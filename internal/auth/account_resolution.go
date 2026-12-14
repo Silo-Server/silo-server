@@ -194,8 +194,8 @@ func (r *AccountResolver) Resolve(ctx context.Context, in ResolveInput) (*models
 	for _, event := range result.audit {
 		auditAuthEvent(ctx, event.event, event.attrs...)
 	}
-	if result.sessionsRevoke && r.onSessionsRevoked != nil {
-		r.onSessionsRevoked(ctx, result.user.ID)
+	if result.sessionsRevoke {
+		RunSessionCleanup(ctx, result.user.ID, r.onSessionsRevoked)
 	}
 	if result.scopeChanged && r.onScopeChanged != nil {
 		r.onScopeChanged(ctx, []int{result.user.ID})
@@ -327,6 +327,12 @@ func (r *AccountResolver) resolve(ctx context.Context, tx pgx.Tx, in ResolveInpu
 					}
 					linked, err := linkIdentityTx(ctx, tx, user, in.InstallationID, identity, true, false)
 					if err != nil {
+						return err
+					}
+					// Whoever held the account before the match may hold its
+					// app keys too. Keys before sessions, the order every
+					// sweep takes (revokeAccountKeysTx).
+					if _, err := revokeAccountKeysTx(ctx, tx, user.ID); err != nil {
 						return err
 					}
 					if err := RevokeSignInsInTransaction(ctx, tx, user.ID); err != nil {
@@ -477,6 +483,11 @@ func linkIdentityTx(ctx context.Context, tx pgx.Tx, user *models.User, installat
 	}
 	if attachSessions && !keepsPassword {
 		if err := attachLocalSessions(ctx, tx, user.ID, linked.ID); err != nil {
+			return nil, err
+		}
+		// Its app keys too: a key enrolled from a password session would
+		// otherwise keep opening sessions the provider never re-checks.
+		if err := bindAccountKeysToIdentity(ctx, tx, user.ID, linked.ID); err != nil {
 			return nil, err
 		}
 	}

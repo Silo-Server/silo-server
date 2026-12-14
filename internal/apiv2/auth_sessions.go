@@ -71,6 +71,8 @@ type RefreshedTokens struct {
 	AccessToken  string `json:"access_token" doc:"Bearer access token" example:"eyJhbGciOi..."`
 	RefreshToken string `json:"refresh_token" doc:"Refresh token for the next refreshSession" example:"eyJhbGciOi..."`
 	ExpiresIn    int    `json:"expires_in" doc:"Access token lifetime in seconds" example:"3600"`
+	// AccountCreatedAt is TokenPair's (tokenPairFromView).
+	AccountCreatedAt *time.Time `json:"account_created_at,omitempty" doc:"When the account was made: RFC 3339 in UTC at the stored microsecond precision, with trailing zeros of the fraction left out. Nothing rewrites it after the account is made, and a full restore brings it back exactly. Compare it as an instant, never as text. Left out of an answer to another app's key, one enrolled through a grant" example:"2026-03-14T09:26:53.589793Z"`
 }
 
 // RefreshSessionOutput is the refreshSession response.
@@ -80,15 +82,17 @@ type RefreshSessionOutput struct {
 
 // LoginSession is one live login session of the caller's account.
 type LoginSession struct {
-	ID             ID              `json:"id" doc:"Session identifier; the value deleteSession takes. A session opened by device sign-in, and a demo visitor (see listSessions), sees every session's id, and of another session nothing else but current" example:"6f1c2a1e-8d3b-4f0e-9a7c-2b5d8e1f3a4c"`
-	DeviceName     string          `json:"device_name" doc:"Device name the client sent in X-Silo-Device-Name when it signed in, else its User-Agent; empty when it sent neither. A device-code sign-in falls back to the name the device started with, then its User-Agent, then This device. Empty on another session's item for a session opened by device sign-in or a demo visitor" example:"Living Room Apple TV"`
-	IPAddress      string          `json:"ip_address" doc:"Client address recorded at login; empty when unknown, and on another session's item for a session opened by device sign-in or a demo visitor" example:"203.0.113.7"`
-	CreatedAt      Instant         `json:"created_at" doc:"When the session was opened. On another session's item, a session opened by device sign-in or a demo visitor sees its own created_at" example:"2026-01-02T03:04:05.678Z"`
-	ExpiresAt      Instant         `json:"expires_at" doc:"When the session expires unless refreshed. On another session's item, a session opened by device sign-in or a demo visitor sees its own expires_at" example:"2026-02-01T03:04:05.678Z"`
-	DeviceID       string          `json:"device_id,omitempty" doc:"Device identifier the client sent in X-Silo-Device-Id when it signed in; absent when it sent none. Client-reported: it identifies the device for display and audit and authorizes nothing. Absent on another session's item for a session opened by device sign-in or a demo visitor" example:"8d2f6a4e-3c1b-4e5f-9a7d-0b1c2d3e4f50"`
-	DevicePlatform string          `json:"device_platform,omitempty" doc:"Platform the client sent in X-Silo-Device-Platform when it signed in; absent when it sent none, and on another session's item for a session opened by device sign-in or a demo visitor" example:"tvOS"`
-	LastSeenAt     NullableInstant `json:"last_seen_at" doc:"Most recent authenticated request, coalesced to at most one update per minute; null until recorded, and on another session's item for a session opened by device sign-in or a demo visitor" example:"2026-01-02T03:04:05.678Z"`
+	Binding        string          `json:"binding,omitempty" pattern:"^[A-Za-z0-9_-]{43}$" doc:"Public fingerprint verified at device sign-in. Use it to identify the pairing when ending a session. Absent for unbound sign-ins or when withheld."`
+	ID             ID              `json:"id" doc:"Session identifier; the value deleteSession takes. A session limited to itself, and a demo visitor (see listSessions), sees every session's id, and of another session nothing else but current" example:"6f1c2a1e-8d3b-4f0e-9a7c-2b5d8e1f3a4c"`
+	DeviceName     string          `json:"device_name" doc:"For a connected app, the server label and approved name. Otherwise the device name the client sent in X-Silo-Device-Name when it signed in, else its User-Agent; empty when it sent neither. A device-code sign-in falls back to the name the device started with, then its User-Agent, then This device. Empty on another session's item for a session limited to itself or a demo visitor" example:"Living Room Apple TV"`
+	IPAddress      string          `json:"ip_address" doc:"Client address recorded at login; empty when unknown, and on another session's item for a session limited to itself or a demo visitor" example:"203.0.113.7"`
+	CreatedAt      Instant         `json:"created_at" doc:"When the session was opened. On another session's item, a session limited to itself or a demo visitor sees its own created_at" example:"2026-01-02T03:04:05.678Z"`
+	ExpiresAt      Instant         `json:"expires_at" doc:"When the session expires unless refreshed. On another session's item, a session limited to itself or a demo visitor sees its own expires_at" example:"2026-02-01T03:04:05.678Z"`
+	DeviceID       string          `json:"device_id,omitempty" doc:"Device identifier the client sent in X-Silo-Device-Id when it signed in; absent when it sent none. Client-reported: it identifies the device for display and audit and authorizes nothing. Absent on another session's item for a session limited to itself or a demo visitor" example:"8d2f6a4e-3c1b-4e5f-9a7d-0b1c2d3e4f50"`
+	DevicePlatform string          `json:"device_platform,omitempty" doc:"Platform the client sent in X-Silo-Device-Platform when it signed in; absent when it sent none, and on another session's item for a session limited to itself or a demo visitor" example:"tvOS"`
+	LastSeenAt     NullableInstant `json:"last_seen_at" doc:"Most recent authenticated request, coalesced to at most one update per minute; null until recorded, and on another session's item for a session limited to itself or a demo visitor" example:"2026-01-02T03:04:05.678Z"`
 	Current        bool            `json:"current" doc:"Whether this is the login session making this request"`
+	DeviceKeyID    *string         `json:"device_key_id" nullable:"true" format:"uuid" doc:"The app device key that opened this session (its id in listAppKeys and listAdminUserAppKeys); null for any other sign-in, and on another session's item for a session limited to itself or a demo visitor. Signing the session out leaves the key, so the device signs in again with it; revoking the key ends the session" example:"0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11"`
 }
 
 // LoginSessionListInput is the listSessions query.
@@ -226,6 +230,7 @@ func registerAuthSessions(reg *Registry) {
 	Register(reg, Operation{
 		Operation: list,
 		Class:     ClassAuthenticated, ServiceBacked: true,
+		Origins: grantedOwnSessionList,
 	}, func(ctx context.Context, in *LoginSessionListInput) (*LoginSessionCollectionOutput, error) {
 		return reg.listSessions(ctx, cursors, in)
 	})
@@ -235,7 +240,7 @@ func registerAuthSessions(reg *Registry) {
 		sessionReachDeleteDescription
 	// 403: another session, refused in demo mode or to a session limited to itself.
 	del.Errors = []int{http.StatusNotFound, http.StatusForbidden}
-	Register(reg, Operation{Operation: del, RetrySafety: RetrySafetyNaturalIdempotent, Class: ClassAuthenticated, ServiceBacked: true, Audited: true}, reg.deleteSession)
+	Register(reg, Operation{Operation: del, RetrySafety: RetrySafetyNaturalIdempotent, Class: ClassAuthenticated, ServiceBacked: true, Audited: true, Origins: grantedOwnSessionEnd}, reg.deleteSession)
 	setup := humaOp(http.MethodPost, Prefix+"/auth/setup", "setupServer", "system",
 		"Create the first administrator account and open its session.")
 	setup.DefaultStatus = http.StatusCreated
@@ -321,7 +326,8 @@ func (reg *Registry) refreshSession(ctx context.Context, in *RefreshSessionInput
 		}
 		return nil, serviceProblem(err)
 	}
-	return &RefreshSessionOutput{Body: RefreshedTokens{AccessToken: pair.AccessToken, RefreshToken: pair.RefreshToken, ExpiresIn: pair.ExpiresIn}}, nil
+	return &RefreshSessionOutput{Body: RefreshedTokens{AccessToken: pair.AccessToken, RefreshToken: pair.RefreshToken, ExpiresIn: pair.ExpiresIn,
+		AccountCreatedAt: accountCreatedAt(pair.AccountCreatedAt)}}, nil
 }
 
 const loginSessionCursorSort = "-created_at,-id"
@@ -384,7 +390,7 @@ func decodeLoginSessionCursor(cursors *Cursors, scope CursorScope, cursor string
 }
 
 func loginSessionView(s *models.AuthSession, currentID string) LoginSession {
-	out := LoginSession{ID: ID(s.ID), DeviceName: s.DeviceName, IPAddress: s.IPAddress, CreatedAt: NewInstant(s.CreatedAt), ExpiresAt: NewInstant(s.ExpiresAt), DeviceID: s.DeviceID, DevicePlatform: s.DevicePlatform, Current: s.ID == currentID}
+	out := LoginSession{ID: ID(s.ID), Binding: s.VerifiedLoginBinding, DeviceName: s.DeviceName, IPAddress: s.IPAddress, CreatedAt: NewInstant(s.CreatedAt), ExpiresAt: NewInstant(s.ExpiresAt), DeviceID: s.DeviceID, DevicePlatform: s.DevicePlatform, Current: s.ID == currentID, DeviceKeyID: s.DeviceKeyID}
 	if s.LastSeenAt != nil {
 		out.LastSeenAt = NullableInstant{Valid: true, Time: NewInstant(*s.LastSeenAt)}
 	}

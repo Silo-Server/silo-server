@@ -677,6 +677,12 @@
       "value": "\u200F\u202EToo many requests. Wait a moment and try again.\u202C"
     }
   ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESign in again, then try again right away.\u202C"
+    }
+  ],
   "error.request_timeout": [
     {
       "type": 0,
@@ -2742,7 +2748,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EChoose which spoken language Silo should prefer first.\u202C"
+      "value": "\u200F\u202EChoose which spoken language Silo plays first. Original language picks the language each title was made in.\u202C"
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2754,7 +2760,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "\u200F\u202ENo preference\u202C"
+      "value": "\u200F\u202EOriginal language\u202C"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -2965,6 +2971,18 @@
     {
       "type": 0,
       "value": "\u200F\u202EMaximum bitrate\u202C"
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow the Next Up card near the end of an episode.\u202C"
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow Next Up\u202C"
     }
   ],
   "settingsManifest.playback.next_up_prompt_seconds.description": [
@@ -3699,6 +3717,18 @@
       "value": "\u200F\u202ECard quick actions enabled\u202C"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow how many episodes a series or season has on its poster before you start watching it.\u202C"
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEpisode counts on unstarted shows\u202C"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -4121,6 +4151,108 @@
       "value": "\u200F\u202EStop shuffling\u202C"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E joined the party\u202C"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E left the party\u202C"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E paused\u202C"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E resumed playback\u202C"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E jumped to \u202C"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E skipped the intro\u202C"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E skipped the recap\u202C"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4143,6 +4275,172 @@
     {
       "type": 0,
       "value": "\u200F\u202EEnd Party\u202C"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAfter an episode\u202C"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPlay next episode automatically\u202C"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECancel\u202C"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPlayback controls\u202C"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPlaying in \u202C"
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": "\u202Es\u202C"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEveryone\u202C"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHidden from your Watch Party picks\u202C"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHide for me\u202C"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHost only\u202C"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGuests can play and pause\u202C"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly the host can seek\u202C"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EContinue Watching\u202C"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPlay now\u202C"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPreparing the next episode…\u202C"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": "\u202E of \u202C"
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "\u202E ready\u202C"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStart from beginning\u202C"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EResume at \u202C"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEveryone can play, pause, seek and skip intros\u202C"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStarting…\u202C"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUp next for everyone\u202C"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EContinue Together\u202C"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUndo\u202C"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWait for host\u202C"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -10156,7 +10454,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "\u200F\u202EThe library's ignore files exclude this file, so it was not scanned.\u202C"
+      "value": "\u200F\u202EScans skip this path because the file or a folder is hidden, or a library ignore rule excludes it.\u202C"
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -75458,6 +75756,18 @@
       "value": "\u200F\u202EGeneral\u202C"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETitle pages show episodes and seasons that have aired but aren’t in the library, and ones that haven’t aired yet.\u202C"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow missing and upcoming episodes\u202C"
+    }
+  ],
   "web.admin.settings.libraryMetadata.maturity.description": [
     {
       "type": 0,
@@ -75974,6 +76284,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ESet up\u202C"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESharing only\u202C"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
@@ -88120,6 +88436,18 @@
       "value": "\u200F\u202EPoster requests\u202C"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo app sign-in: challenge\u202C"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo app sign-in: sign in and add devices\u202C"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -88136,6 +88464,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EChange password\u202C"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo app: profile changes\u202C"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -88328,6 +88662,394 @@
     {
       "type": 0,
       "value": "\u200F\u202ESecurity\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECreate a sign-in link for \u202C"
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPeople sign in with the Silo app on devices they’ve added, without a password, and a change here applies as soon as you confirm it.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo app\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESign in with the Silo app\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet a public server URL before creating a sign-in link.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESign-in link ready until \u202C"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYou can’t create a sign-in link for this account. Review its sign-in settings.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPassword sign-in is off, so this account can’t use a sign-in link. \u202C"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202ELink a sign-in provider account\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E for it, or turn password sign-in back on and give it a password.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t check who still needs a way to sign in.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChecking who still needs a way to sign in…\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMake another link\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMake another sign-in link for \u202C"
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo live sign-in link\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo password or sign-in provider account\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EA link works once, for 24 hours. Anyone who doesn’t set a password before it expires needs another link from you.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESomeone’s sign-in changed in the meantime: a link was used or expired, or someone new now signs in only with the Silo app. The list is up to date again: make a link where one is missing.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn off\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurning this off will sign out every device signed in with the Silo app.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn off becomes available once every account above has a sign-in link.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn off becomes available once every account above has a sign-in link or a sign-in provider account.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t check which accounts sign in only with the Silo app, so it can’t be turned off yet.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChecking which accounts sign in only with the Silo app…\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEvery account has another way to sign in.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDevices those people approved from a Silo app device keep their own sessions: a TV, a Jellyfin app paired with Quick Connect, or a remote-playback handoff. To sign them out, \u202C"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202Eend that account’s sessions\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E in Users.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYou’re signed in here with the Silo app, so turning it off signs you out of this page too. You’ll need a password or the sign-in provider to sign in again.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe server owner is signed in with the Silo app right now. Turning it off would sign them out, so only the owner can turn it off while they are.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E account signs in only with the Silo app.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E accounts sign in only with the Silo app.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "\u202E Create a sign-in link for each, so they can set a password.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E account signs in only with the Silo app.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E accounts sign in only with the Silo app.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "\u202E Password sign-in is off, so only a break-glass administrator can use a sign-in link. Everyone else needs a sign-in provider account.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn off sign in with the Silo app?\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurning off…\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn on\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDevices with a Silo app key sign back in by themselves. Nobody needs to do anything.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn on sign in with the Silo app?\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurning on…\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t change this setting. Try again.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe settings changed elsewhere since this page loaded. The page has the latest settings now. If you have unsaved changes on this page, discard them first, then try again.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThese accounts signed in only with the Silo app. Each needs a password, which a sign-in link lets the person set, or a sign-in provider account.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThese accounts signed in only with the Silo app. Password sign-in is off, so each needs a sign-in provider account; only a break-glass administrator can use a sign-in link to set a password.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E person hasn’t got back in yet\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E people haven’t got back in yet\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESign in with the Silo app is off. Devices that used it are signed out.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESign in with the Silo app is on.\u202C"
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -89508,6 +90230,60 @@
       "value": "\u200F\u202ELet users create API keys\u202C"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPassword sign-in can't be turned off while these accounts are listed. Link each one to a \u202C"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "\u202E account from its page in Users, or give a break-glass admin a password.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E account would be left with only Silo app keys, or no way in\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E accounts would be left with only Silo app keys, or no way in\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -89526,6 +90302,20 @@
     {
       "type": 0,
       "value": "\u202E.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWhile password sign-in is off, only break-glass administrators can sign in with a password. You can still set a password for other accounts, but they can use it only after you turn password sign-in back on. Link each account to a \u202C"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "\u202E account before continuing. Revoking its app keys would leave it without a way to sign in.\u202C"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -89594,6 +90384,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELink a provider account\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELink a provider account for \u202C"
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -89714,6 +90520,32 @@
       "value": "\u200F\u202EEvery account can still sign in after this.\u202C"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EUnless this person is a break-glass administrator, they won’t be able to sign in with a password while password sign-in is off.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EOnly break-glass administrators will be able to sign in with a password while password sign-in is off.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -89726,10 +90558,22 @@
       "value": "\u200F\u202EEmail matching is off\u202C"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly app keys would sign it in\u202C"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "\u200F\u202ENo email\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn't sign in at all\u202C"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -101780,7 +102624,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E’s phone has been asked to sync.\u202C"
+      "value": "\u202E’s device has been asked to sync.\u202C"
     }
   ],
   "web.admin.users.detail.profiles.setEdits.noticeNextSync": [
@@ -101808,7 +102652,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E’s phone has been asked to sync.\u202C"
+      "value": "\u202E’s device has been asked to sync.\u202C"
     }
   ],
   "web.admin.users.detail.profiles.setEdits.removedBy": [
@@ -103315,13 +104159,13 @@
   "web.admin.users.signInLinkDialog.emailUnconfirmed": [
     {
       "type": 0,
-      "value": "\u200F\u202EThe mail server did not confirm delivery. The link below still works: copy it and send it another way.\u202C"
+      "value": "\u200F\u202EThe mail server didn’t confirm delivery. The link below still works: copy it and send it another way.\u202C"
     }
   ],
   "web.admin.users.signInLinkDialog.failed": [
     {
       "type": 0,
-      "value": "\u200F\u202ECould not create a sign-in link.\u202C"
+      "value": "\u200F\u202ECouldn’t create a sign-in link.\u202C"
     }
   ],
   "web.admin.users.signInLinkDialog.linkShare": [
@@ -103357,7 +104201,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E to sign in with the provider on this server's site, then use Open in Silo in their account settings.\u202C"
+      "value": "\u202E to sign in with the provider on this server’s site, then use Open in Silo in their account settings.\u202C"
     }
   ],
   "web.admin.users.signInLinkDialog.title": [
@@ -125577,6 +126421,304 @@
       "value": "\u200F\u202EYes\u202C"
     }
   ],
+  "web.detail.missing.aired": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAired \u202C"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.cardLabel": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, missing, aired \u202C"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.fold": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFold\u202C"
+    }
+  ],
+  "web.detail.missing.notifyHint": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "\u202E is already requested. Get notified when the request is complete\u202C"
+    }
+  ],
+  "web.detail.missing.notifyMe": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENotify me\u202C"
+    }
+  ],
+  "web.detail.missing.notifying": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENotifying\u202C"
+    }
+  ],
+  "web.detail.missing.request": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequest\u202C"
+    }
+  ],
+  "web.detail.missing.requestHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests \u202C"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "\u202E for its missing episodes\u202C"
+    }
+  ],
+  "web.detail.missing.requested": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequested\u202C"
+    }
+  ],
+  "web.detail.missing.requesting": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequesting…\u202C"
+    }
+  ],
+  "web.detail.missing.showAll": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow all\u202C"
+    }
+  ],
+  "web.detail.missing.stackAired": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAired \u202C"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "\u202E – \u202C"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E missing episode\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E missing episodes\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "\u202E – \u202C"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackLabel": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E missing episode\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E missing episodes\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, \u202C"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "\u202E to \u202C"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. Show all.\u202C"
+    }
+  ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E missing episode\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E missing episodes\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, \u202C"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. Show all.\u202C"
+    }
+  ],
+  "web.detail.missing.stopNotifyHint": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "\u202E is already requested. Turn off notifications for the whole request\u202C"
+    }
+  ],
+  "web.detail.missing.tag": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMissing\u202C"
+    }
+  ],
   "web.detail.overview.byAuthors": [
     {
       "type": 0,
@@ -126123,6 +127265,242 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.seasons.missingLabel": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, missing. \u202C"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E episode aired\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E episodes aired\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.detail.seasons.missingMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E episode aired\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E episodes aired\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRun": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESeasons \u202C"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "\u202E–\u202C"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": "\u202E missing\u202C"
+    }
+  ],
+  "web.detail.seasons.missingRunCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E season\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E seasons\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRunFold": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFold\u202C"
+    }
+  ],
+  "web.detail.seasons.missingRunLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESeasons \u202C"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "\u202E to \u202C"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": "\u202E missing, \u202C"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E season\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E seasons\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. Show all.\u202C"
+    }
+  ],
+  "web.detail.seasons.missingRunTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESeasons \u202C"
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "\u202E–\u202C"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.seasons.missingTag": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMissing\u202C"
+    }
+  ],
   "web.detail.seasons.navigationRegion": [
     {
       "type": 0,
@@ -126181,6 +127559,34 @@
     {
       "type": 0,
       "value": "\u202E total\u202C"
+    }
+  ],
+  "web.detail.seasons.upcomingLabel": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, upcoming. Premieres \u202C"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.detail.seasons.upcomingTag": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUpcoming\u202C"
     }
   ],
   "web.detail.seasons.watchedCount": [
@@ -126645,6 +128051,92 @@
     {
       "type": 0,
       "value": "\u200F\u202ETranslating…\u202C"
+    }
+  ],
+  "web.detail.upcoming.airs": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAirs – \u202C"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.airsToday": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAirs today\u202C"
+    }
+  ],
+  "web.detail.upcoming.cardLabel": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, airs \u202C"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.inDays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202Ein \u202C"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E day\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202Ein \u202C"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E days\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.upcoming.tag": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUpcoming\u202C"
+    }
+  ],
+  "web.detail.upcoming.tomorrow": [
+    {
+      "type": 0,
+      "value": "\u200F\u202Etomorrow\u202C"
     }
   ],
   "web.detail.versions.editionButton": [
@@ -143041,6 +144533,36 @@
       "value": "\u200F\u202ECouldn't load this person\u202C"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo titles to show outside the library.\u202C"
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECan't load the titles outside the library.\u202C"
+    }
+  ],
+  "web.person.missingRequestStatusFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECan't check whether requests are on, so these titles can't be requested right now.\u202C"
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERequests are turned off on this server, so these titles can't be requested.\u202C"
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis person isn't linked to TMDB, so titles outside the library can't be listed.\u202C"
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -143099,6 +144621,18 @@
     {
       "type": 0,
       "value": "\u200F\u202EThis person isn't available\u202C"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIn library\u202C"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENot in library\u202C"
     }
   ],
   "web.player.audioMenu.defaultBadge": [
@@ -147053,6 +148587,12 @@
       "value": "\u200F\u202ESaving...\u202C"
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet the avatar, name, and access rules. Only the account holder can change a synced PIN.\u202C"
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -150835,6 +152375,30 @@
       "value": "\u200F\u202EAccessibility\u202C"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet password\u202C"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis account has no password yet. Set one to sign in on this server's site and in apps that ask for a password.\u202C"
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPassword set. You can now sign in with it.\u202C"
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESetting…\u202C"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -150875,6 +152439,18 @@
     {
       "type": 0,
       "value": "\u200F\u202EOnly the primary profile can change the shared account password. Your current password is required.\u202C"
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFailed to set the password.\u202C"
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis account already has a password. You can change it on this page.\u202C"
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -152015,6 +153591,20 @@
       "value": "\u200F\u202ERemove device\u202C"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERemoving \u202C"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "\u202E signs it out and stops future downloads. Files already saved may remain on the device. To use this app again, allow it in Silo Sync.\u202C"
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -152270,7 +153860,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "\u200F\u202EOther app\u202C"
+      "value": "\u200F\u202EThird-party\u202C"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -152521,6 +154111,12 @@
       "value": "\u200F\u202ECouldn't reset shortcuts\u202C"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn't save this setting\u202C"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -152615,6 +154211,12 @@
     {
       "type": 0,
       "value": "\u202E badge is on.\u202C"
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn't load this setting. Refresh the page to try again.\u202C"
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
@@ -157703,6 +159305,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EEnter the main profile’s PIN to get a code for the Silo app.\u202C"
+    }
+  ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESign in with your provider on this site, then try Open in Silo again.\u202C"
     }
   ],
   "web.settings.openInSilo.title": [

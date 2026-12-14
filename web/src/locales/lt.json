@@ -677,6 +677,12 @@
       "value": "Per daug užklausų. Palaukite akimirką ir bandykite dar kartą."
     }
   ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Prisijunkite dar kartą ir iš karto pakartokite veiksmą."
+    }
+  ],
   "error.request_timeout": [
     {
       "type": 0,
@@ -2800,7 +2806,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Pasirinkite, kuriai sakytinei kalbai „Silo“ turėtų teikti pirmenybę."
+      "value": "Pasirinkite, kurią sakytinę kalbą „Silo“ turėtų leisti pirmiausia. Pasirinkus „Originalo kalba“, naudojama kalba, kuria buvo sukurtas kiekvienas pavadinimas."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2812,7 +2818,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Nėra pirmenybės"
+      "value": "Originalo kalba"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -3023,6 +3029,18 @@
     {
       "type": 0,
       "value": "Didžiausia sparta"
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.description": [
+    {
+      "type": 0,
+      "value": "Rodyti kortelę „Kiti epizodai“ artėjant epizodo pabaigai."
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.label": [
+    {
+      "type": 0,
+      "value": "Rodyti kitus epizodus"
     }
   ],
   "settingsManifest.playback.next_up_prompt_seconds.description": [
@@ -3757,6 +3775,18 @@
       "value": "Kortelių spartieji veiksmai įjungti"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Rodyti serialo ar sezono epizodų skaičių ant plakato, kol nepradėjote jo žiūrėti."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Epizodų skaičius nepradėtuose serialuose"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -4183,6 +4213,80 @@
       "value": "Išjungti maišymą"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " prisijungė prie „Watch Party“"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " išėjo iš „Watch Party“"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " pristabdė"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " tęsė atkūrimą"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " persuko į "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " praleido įžangą"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " praleido santrauką"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4205,6 +4309,168 @@
     {
       "type": 0,
       "value": "Baigti „Watch Party“"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "Po epizodo"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Automatiškai leisti kitą epizodą"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Atšaukti"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Atkūrimo valdikliai"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "Bus leidžiama po "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " sek."
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Visi"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Paslėpta iš jūsų „Watch Party“ pasirinkimų"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Paslėpti man"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Tik organizatorius"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Svečiai gali leisti ir pristabdyti"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Persukti gali tik organizatorius"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Tęsti žiūrėjimą"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Leisti dabar"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "Ruošiamas kitas epizodas…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 0,
+      "value": "Pasiruošė "
+    },
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": " iš "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Pradėti nuo pradžių"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Tęsti nuo "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Visi gali leisti, pristabdyti, persukti ir praleisti įžangas"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "Paleidžiama…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "Toliau visiems"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Tęsti kartu"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Anuliuoti"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Laukti organizatoriaus"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -10686,7 +10952,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Bibliotekos ignoravimo failai neįtraukia šio failo, todėl jis nenuskaitytas."
+      "value": "Nuskaitant šis kelias praleidžiamas, nes failas ar kuris nors jo aplankas yra paslėptas arba jį atmeta bibliotekos ignoravimo taisyklė."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -87091,6 +87357,18 @@
       "value": "Bendrieji"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
+    {
+      "type": 0,
+      "value": "Elementų puslapiuose rodomi epizodai ir sezonai, kurie jau parodyti, bet jų nėra bibliotekoje, ir tie, kurie dar nerodyti."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.label": [
+    {
+      "type": 0,
+      "value": "Rodyti trūkstamus ir būsimus epizodus"
+    }
+  ],
   "web.admin.settings.libraryMetadata.maturity.description": [
     {
       "type": 0,
@@ -87611,6 +87889,12 @@
     {
       "type": 0,
       "value": "Nustatyti"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Tik bendrinama"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
@@ -99879,6 +100163,18 @@
       "value": "Plakatų užklausos"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Prisijungimas per „Silo“ programą: iššūkis"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Prisijungimas per „Silo“ programą: prisijungimas ir įrenginių pridėjimas"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -99895,6 +100191,12 @@
     {
       "type": 0,
       "value": "Keisti slaptažodį"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "„Silo“ programa: profilių pakeitimai"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -100087,6 +100389,444 @@
     {
       "type": 0,
       "value": "Sauga"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "Sukurti prisijungimo nuorodą naudotojui "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "Žmonės prisijungia per „Silo“ programą savo pridėtuose įrenginiuose be slaptažodžio, o čia atliktas pakeitimas įsigalioja iškart, kai jį patvirtinate."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "„Silo“ programa"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Prisijungimas per „Silo“ programą"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Prieš kurdami prisijungimo nuorodą, nustatykite viešą serverio URL."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Prisijungimo nuoroda galioja iki "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "Negalite sukurti prisijungimo nuorodos šiai paskyrai. Peržiūrėkite jos prisijungimo nustatymus."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "Prisijungimas slaptažodžiu išjungtas, todėl ši paskyra negali naudoti prisijungimo nuorodos. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Susiekite jai prisijungimo teikėjo paskyrą"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " arba vėl įjunkite prisijungimą slaptažodžiu ir suteikite jai slaptažodį."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko patikrinti, kam dar reikia būdo prisijungti."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "Tikrinama, kam dar reikia būdo prisijungti…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Sukurti naują nuorodą"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "Sukurti naują prisijungimo nuorodą naudotojui "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Nėra galiojančios prisijungimo nuorodos"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Nėra slaptažodžio ar prisijungimo teikėjo paskyros"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "Nuoroda veikia vieną kartą, 24 val. Kas nenustatys slaptažodžio iki jos galiojimo pabaigos, turės gauti iš jūsų naują nuorodą."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "Tuo metu pasikeitė kieno nors prisijungimas: nuoroda buvo panaudota ar nebegalioja arba kas nors naujas dabar prisijungia tik per „Silo“ programą. Sąrašas vėl atnaujintas: sukurkite nuorodą ten, kur jos trūksta."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Išjungti"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Tai išjungus, bus atjungti visi įrenginiai, prisijungę naudojant „Silo“ programą."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "Mygtukas „Išjungti“ taps pasiekiamas, kai kiekviena aukščiau nurodyta paskyra turės prisijungimo nuorodą."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Mygtukas „Išjungti“ taps pasiekiamas, kai kiekviena aukščiau nurodyta paskyra turės prisijungimo nuorodą arba prisijungimo teikėjo paskyrą."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko patikrinti, kurios paskyros prisijungia tik per „Silo“ programą, todėl šios parinkties kol kas negalima išjungti."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Tikrinama, kurios paskyros prisijungia tik per „Silo“ programą…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "Kiekviena paskyra turi kitą būdą prisijungti."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Įrenginiai, kuriuos šie žmonės patvirtino iš „Silo“ programos įrenginio, išlaiko savo seansus: televizorius, „Jellyfin“ programa, susieta per „Quick Connect“, arba nuotolinio atkūrimo perdavimas. Kad juos atjungtumėte, skiltyje „Naudotojai“ "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "užbaikite tos paskyros seansus"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "Čia prisijungėte per „Silo“ programą, todėl išjungus šią parinktį jūsų seansas šiame puslapyje taip pat bus baigtas. Kad vėl prisijungtumėte, reikės slaptažodžio arba prisijungimo teikėjo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "Serverio savininko seansas šiuo metu atidarytas per „Silo“ programą. Išjungus šią parinktį tas seansas būtų baigtas, todėl, kol jis aktyvus, ją išjungti gali tik savininkas."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " paskyra prisijungia tik per „Silo“ programą."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " paskyros prisijungia tik per „Silo“ programą."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " paskyros prisijungia tik per „Silo“ programą."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " paskyrų prisijungia tik per „Silo“ programą."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Sukurkite prisijungimo nuorodą kiekvienai iš jų, kad būtų galima nustatyti slaptažodį."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " paskyra prisijungia tik per „Silo“ programą."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " paskyros prisijungia tik per „Silo“ programą."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " paskyros prisijungia tik per „Silo“ programą."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " paskyrų prisijungia tik per „Silo“ programą."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Prisijungimas slaptažodžiu išjungtas, todėl prisijungimo nuorodą gali naudoti tik avarinės prieigos administratorius. Visiems kitiems reikia prisijungimo teikėjo paskyros."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Išjungti prisijungimą per „Silo“ programą?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "Išjungiama…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Įjungti"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Įrenginiai su „Silo“ programos raktu vėl prisijungs patys. Nieko daryti nereikia."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Įjungti prisijungimą per „Silo“ programą?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "Įjungiama…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko pakeisti šio nustatymo. Bandykite dar kartą."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "Nustatymai buvo pakeisti kitur po to, kai šis puslapis buvo įkeltas. Dabar puslapyje rodomi naujausi nustatymai. Jei šiame puslapyje turite neišsaugotų pakeitimų, pirmiausia juos atmeskite, tada bandykite dar kartą."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "Šios paskyros prisijungdavo tik per „Silo“ programą. Kiekvienai reikia slaptažodžio, kurį asmuo gali nustatyti per prisijungimo nuorodą, arba prisijungimo teikėjo paskyros."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Šios paskyros prisijungdavo tik per „Silo“ programą. Prisijungimas slaptažodžiu išjungtas, todėl kiekvienai reikia prisijungimo teikėjo paskyros; prisijungimo nuorodą slaptažodžiui nustatyti gali naudoti tik avarinės prieigos administratorius."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " asmuo dar neprisijungė iš naujo"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " asmenys dar neprisijungė iš naujo"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " asmens dar neprisijungė iš naujo"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " asmenų dar neprisijungė iš naujo"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Prisijungimas per „Silo“ programą išjungtas. Ją naudoję įrenginiai atjungti."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Prisijungimas per „Silo“ programą įjungtas."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -101409,6 +102149,74 @@
       "value": "Leisti naudotojams kurti API raktus"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "Prisijungimo slaptažodžiu negalima išjungti, kol sąraše yra šios paskyros. Kiekvieną iš jų susiekite su „"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "“ paskyra jos puslapyje skiltyje „Naudotojai“ arba suteikite slaptažodį avarinės prieigos administratoriui."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " paskyrai liktų tik „Silo“ programos raktai arba jokio būdo prisijungti"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " paskyroms liktų tik „Silo“ programos raktai arba jokio būdo prisijungti"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " paskyros liktų tik su „Silo“ programos raktais arba be jokio būdo prisijungti"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " paskyrų liktų tik su „Silo“ programos raktais arba be jokio būdo prisijungti"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -101427,6 +102235,20 @@
     {
       "type": 0,
       "value": "“."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Kol prisijungimas slaptažodžiu išjungtas, slaptažodžiu prisijungti gali tik avarinės prieigos administratoriai. Kitoms paskyroms slaptažodį vis tiek galite nustatyti, tačiau jos galės jį naudoti tik tada, kai vėl įjungsite prisijungimą slaptažodžiu. Prieš tęsdami susiekite kiekvieną paskyrą su „"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "“ paskyra. Atšaukus paskyros programų raktus, ji liktų be jokio būdo prisijungti."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -101509,6 +102331,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Susieti teikėjo paskyrą"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "Susieti teikėjo paskyrą naudotojui "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -101657,6 +102495,48 @@
       "value": "Po to visos paskyros vis tiek galės prisijungti."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kol prisijungimas slaptažodžiu išjungtas, slaptažodžiu galės prisijungti tik avarinės prieigos administratoriai."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kol prisijungimas slaptažodžiu išjungtas, slaptažodžiu galės prisijungti tik avarinės prieigos administratoriai."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kol prisijungimas slaptažodžiu išjungtas, slaptažodžiu galės prisijungti tik avarinės prieigos administratoriai."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kol prisijungimas slaptažodžiu išjungtas, slaptažodžiu galės prisijungti tik avarinės prieigos administratoriai."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -101669,10 +102549,22 @@
       "value": "Susiejimas pagal el. paštą išjungtas"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Prisijungti būtų galima tik programų raktais"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "Nėra el. pašto"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "Prisijungti būtų visai neįmanoma"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -114935,7 +115827,7 @@
     },
     {
       "type": 0,
-      "value": " telefono paprašyta sinchronizuoti."
+      "value": " įrenginio paprašyta sinchronizuoti."
     }
   ],
   "web.admin.users.detail.profiles.setEdits.noticeNextSync": [
@@ -114963,7 +115855,7 @@
     },
     {
       "type": 0,
-      "value": " telefono paprašyta sinchronizuoti."
+      "value": " įrenginio paprašyta sinchronizuoti."
     }
   ],
   "web.admin.users.detail.profiles.setEdits.removedBy": [
@@ -142387,6 +143279,334 @@
       "value": "Taip"
     }
   ],
+  "web.detail.missing.aired": [
+    {
+      "type": 0,
+      "value": "Parodyta "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", trūksta, parodyta "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.fold": [
+    {
+      "type": 0,
+      "value": "Suskleisti"
+    }
+  ],
+  "web.detail.missing.notifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ": užklausa jau pateikta. Gaukite pranešimą, kai užklausa bus įvykdyta"
+    }
+  ],
+  "web.detail.missing.notifyMe": [
+    {
+      "type": 0,
+      "value": "Pranešti man"
+    }
+  ],
+  "web.detail.missing.notifying": [
+    {
+      "type": 0,
+      "value": "Bus pranešta"
+    }
+  ],
+  "web.detail.missing.request": [
+    {
+      "type": 0,
+      "value": "Pateikti užklausą"
+    }
+  ],
+  "web.detail.missing.requestHint": [
+    {
+      "type": 0,
+      "value": "Pateikia užklausą dėl trūkstamų epizodų: "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    }
+  ],
+  "web.detail.missing.requested": [
+    {
+      "type": 0,
+      "value": "Užklausta"
+    }
+  ],
+  "web.detail.missing.requesting": [
+    {
+      "type": 0,
+      "value": "Pateikiama užklausa…"
+    }
+  ],
+  "web.detail.missing.showAll": [
+    {
+      "type": 0,
+      "value": "Rodyti visus"
+    }
+  ],
+  "web.detail.missing.stackAired": [
+    {
+      "type": 0,
+      "value": "Parodyta "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trūkstamas epizodas"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trūkstami epizodai"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trūkstamo epizodo"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trūkstamų epizodų"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trūkstamas epizodas"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trūkstami epizodai"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trūkstamo epizodo"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trūkstamų epizodų"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", nuo "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " iki "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ". Rodyti visus."
+    }
+  ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trūkstamas epizodas"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trūkstami epizodai"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trūkstamo epizodo"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trūkstamų epizodų"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ". Rodyti visus."
+    }
+  ],
+  "web.detail.missing.stopNotifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ": užklausa jau pateikta. Išjunkite pranešimus apie visą užklausą"
+    }
+  ],
+  "web.detail.missing.tag": [
+    {
+      "type": 0,
+      "value": "Trūksta"
+    }
+  ],
   "web.detail.overview.byAuthors": [
     {
       "type": 0,
@@ -143013,6 +144233,310 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.seasons.missingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", trūksta. "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodas parodytas"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodai parodyti"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodo parodyta"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodų parodyta"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.missingMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodas parodytas"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodai parodyti"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodo parodyta"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodų parodyta"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRun": [
+    {
+      "type": 0,
+      "value": "Trūksta "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " sezonų"
+    }
+  ],
+  "web.detail.seasons.missingRunCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezonas"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezonai"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezono"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezonų"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRunFold": [
+    {
+      "type": 0,
+      "value": "Suskleisti"
+    }
+  ],
+  "web.detail.seasons.missingRunLabel": [
+    {
+      "type": 0,
+      "value": "Trūksta sezonų nuo "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " iki "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezonas"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezonai"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezono"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezonų"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". Rodyti visus."
+    }
+  ],
+  "web.detail.seasons.missingRunTitle": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " sezonai"
+    }
+  ],
+  "web.detail.seasons.missingTag": [
+    {
+      "type": 0,
+      "value": "Trūksta"
+    }
+  ],
   "web.detail.seasons.navigationRegion": [
     {
       "type": 0,
@@ -143067,6 +144591,30 @@
     {
       "type": 1,
       "value": "count"
+    }
+  ],
+  "web.detail.seasons.upcomingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", netrukus. Premjera "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.upcomingTag": [
+    {
+      "type": 0,
+      "value": "Netrukus"
     }
   ],
   "web.detail.seasons.watchedCount": [
@@ -143635,6 +145183,118 @@
     {
       "type": 0,
       "value": "Verčiama…"
+    }
+  ],
+  "web.detail.upcoming.airs": [
+    {
+      "type": 0,
+      "value": "Pasirodys – "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.airsToday": [
+    {
+      "type": 0,
+      "value": "Pasirodys šiandien"
+    }
+  ],
+  "web.detail.upcoming.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", pasirodys "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.inDays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "po "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dienos"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "po "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dienų"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "po "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dienos"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "po "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dienų"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.upcoming.tag": [
+    {
+      "type": 0,
+      "value": "Netrukus"
+    }
+  ],
+  "web.detail.upcoming.tomorrow": [
+    {
+      "type": 0,
+      "value": "rytoj"
     }
   ],
   "web.detail.versions.editionButton": [
@@ -161546,6 +163206,36 @@
       "value": "Nepavyko įkelti šio asmens"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "Nėra rodomų kūrinių, kurių nėra bibliotekoje."
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti kūrinių, kurių nėra bibliotekoje."
+    }
+  ],
+  "web.person.missingRequestStatusFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko patikrinti, ar užklausos įjungtos, todėl šiuo metu negalima pateikti užklausų dėl šių kūrinių."
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "Šiame serveryje užklausos išjungtos, todėl negalima pateikti užklausų dėl šių kūrinių."
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "Šis asmuo nesusietas su „TMDB“, todėl negalima išvardyti kūrinių, kurių nėra bibliotekoje."
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -161604,6 +163294,18 @@
     {
       "type": 0,
       "value": "Šis asmuo nepasiekiamas"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "Bibliotekoje"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "Nėra bibliotekoje"
     }
   ],
   "web.player.audioMenu.defaultBadge": [
@@ -165968,6 +167670,12 @@
       "value": "Išsaugoma…"
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Nustatykite avatarą, vardą ir prieigos taisykles. Sinchronizuotą PIN gali pakeisti tik paskyros savininkas."
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -170168,6 +171876,30 @@
       "value": "Pritaikymas neįgaliesiems"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Nustatyti slaptažodį"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "Ši paskyra dar neturi slaptažodžio. Nustatykite jį, kad galėtumėte prisijungti šio serverio svetainėje ir programose, kurios prašo slaptažodžio."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Slaptažodis nustatytas. Dabar galite juo prisijungti."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "Nustatoma…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -170208,6 +171940,18 @@
     {
       "type": 0,
       "value": "Bendrą paskyros slaptažodį gali keisti tik pagrindinis profilis. Reikia jūsų dabartinio slaptažodžio."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko nustatyti slaptažodžio."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "Ši paskyra jau turi slaptažodį. Jį galite pakeisti šiame puslapyje."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -171464,6 +173208,20 @@
       "value": "Pašalinti įrenginį"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "Pašalinus programą „"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "“, ji bus atjungta, o būsimi atsisiuntimai sustabdyti. Jau išsaugoti failai gali likti įrenginyje. Kad vėl naudotumėte šią programą, leiskite ją skiltyje „Silo Sync“."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -171727,7 +173485,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "Kita programa"
+      "value": "Trečiosios šalies"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -171990,6 +173748,12 @@
       "value": "Nepavyko atkurti sparčiųjų mygtukų"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko išsaugoti šio nustatymo"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -172080,6 +173844,12 @@
     {
       "type": 0,
       "value": "“."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti šio nustatymo. Atnaujinkite puslapį, kad bandytumėte dar kartą."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
@@ -177568,6 +179338,12 @@
     {
       "type": 0,
       "value": "Įveskite pagrindinio profilio PIN, kad gautumėte kodą „Silo“ programai."
+    }
+  ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Prisijunkite per savo teikėją šioje svetainėje, tada dar kartą pasirinkite „Atidaryti ‚Silo‘ programoje“."
     }
   ],
   "web.settings.openInSilo.title": [

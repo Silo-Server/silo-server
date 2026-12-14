@@ -832,3 +832,25 @@ func TestValidABSCron(t *testing.T) {
 		}
 	}
 }
+
+// A watcher reports the "._" file macOS writes beside each copy like any
+// other; scans skip hidden files, so it is acknowledged without a scan.
+func TestWatcherUpdateAcknowledgesIgnoredPaths(t *testing.T) {
+	hb := newAdminHarness(t)
+	// Scans skip hidden files, such as the "._" file macOS writes beside
+	// each copy, and Silo refuses to scan one as ignored: the watcher
+	// acknowledges the change instead of failing it.
+	hb.world.runErr = &AdminError{Status: http.StatusBadRequest, Message: "Hidden files are not scanned", Ignored: true}
+	for _, kind := range []string{"add", "unlink"} {
+		body := `{"libraryId":"1","path":"/books/Author/Book/._Book.m4b","type":"` + kind + `"}`
+		if code, got := hb.do("1", http.MethodPost, "/api/watcher/update", body); code != http.StatusOK || got != "OK" {
+			t.Fatalf("%s = %d %q, want 200 OK", body, code, got)
+		}
+	}
+	// Any other refusal still reaches the watcher.
+	hb.world.runErr = &AdminError{Status: http.StatusBadRequest, Message: "Path is not within the requested library"}
+	body := `{"libraryId":"1","path":"/elsewhere/._Book.m4b","type":"unlink"}`
+	if code, _ := hb.do("1", http.MethodPost, "/api/watcher/update", body); code != http.StatusBadRequest {
+		t.Fatalf("%s = %d, want 400", body, code)
+	}
+}

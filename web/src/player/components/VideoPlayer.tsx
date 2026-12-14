@@ -752,7 +752,10 @@ export function VideoPlayer({
   const autoEnterPictureInPictureAttemptedRef = useRef(false);
   const autoSkippedRecapKeyRef = useRef<string | null>(null);
   const lastInputWasKeyboardRef = useRef(false);
-  const endedFiredRef = useRef(false);
+  // A seek from the end holds the original finish until the stream changes.
+  // Only that seek can restore the finish if the server refuses it.
+  const endStateRef = useRef<"playing" | "ended" | { revision: number }>("playing");
+  const [refusedEndSeek, setRefusedEndSeek] = useState<{ revision: number } | null>(null);
   const [hasEnded, setHasEnded] = useState(false);
   const onEndedRef = useRef(onEnded);
   const currentTimeRef = useRef(0);
@@ -1805,6 +1808,12 @@ export function VideoPlayer({
     if (!roomNudgeActiveRef.current) video.playbackRate = baseRate;
   }, [baseRate]);
 
+  const resumeAfterEnd = useCallback(() => {
+    if (endStateRef.current === "playing") return;
+    endStateRef.current = "playing";
+    setHasEnded(false);
+  }, []);
+
   // Records a seek the viewer made: where playback is heading and, while a
   // replan is in flight, where the stream that replan brings starts. The
   // newest seek replaces an older one either way.
@@ -1825,22 +1834,28 @@ export function VideoPlayer({
   const reanchorAt = useCallback(
     (seconds: number): boolean | Promise<boolean> => {
       if (!onReanchorSeek) return false;
-      noteViewerSeek(seconds);
-      const accepted = onReanchorSeek(seconds);
-      if (typeof accepted === "boolean") {
-        if (!accepted) releasePendingSeek(seconds);
-        return accepted;
+      const seekFromEnd =
+        endStateRef.current !== "playing" && seconds < durationRef.current
+          ? { revision: planRevisionRef.current }
+          : null;
+      if (seekFromEnd) {
+        endStateRef.current = seekFromEnd;
+        setHasEnded(false);
       }
-      return accepted.then(
-        (ok) => {
-          if (!ok) releasePendingSeek(seconds);
-          return ok;
-        },
-        (error: unknown) => {
+      noteViewerSeek(seconds);
+      const finish = (ok: boolean) => {
+        if (!ok) {
           releasePendingSeek(seconds);
-          throw error;
-        },
-      );
+          if (seekFromEnd && endStateRef.current === seekFromEnd) setRefusedEndSeek(seekFromEnd);
+        }
+        return ok;
+      };
+      const accepted = onReanchorSeek(seconds);
+      if (typeof accepted === "boolean") return finish(accepted);
+      return accepted.then(finish, (error: unknown) => {
+        finish(false);
+        throw error;
+      });
     },
     [noteViewerSeek, onReanchorSeek, releasePendingSeek],
   );
@@ -1863,6 +1878,7 @@ export function VideoPlayer({
       // A seek this stream takes: the replan in flight, and a change queued
       // behind it, resume there too.
       const takeSeek = () => {
+        if (seconds < durationRef.current) resumeAfterEnd();
         noteViewerSeek(seconds);
         onSeek?.(seconds);
       };
@@ -1882,6 +1898,9 @@ export function VideoPlayer({
       const seekGeneration = ++playerSeekGenerationRef.current;
       const reconnectAtTarget = () => {
         if (!hlsDrainingRef.current || playerSeekGenerationRef.current !== seekGeneration) return;
+        // Reconnect owns the seek now. A refused reanchor must not
+        // restore the old finish while the replacement stream loads.
+        setRefusedEndSeek(null);
         rememberPendingSeek(seconds);
         setCurrentTime(seconds);
         reconnectFromDrainedStream();
@@ -1929,6 +1948,7 @@ export function VideoPlayer({
       reconnectFromDrainedStream,
       rememberPendingSeek,
       resetRoomCatchupRate,
+      resumeAfterEnd,
     ],
   );
 
@@ -2712,13 +2732,27 @@ export function VideoPlayer({
   }, [sessionId]);
 
   useEffect(() => {
-    endedFiredRef.current = false;
+    endStateRef.current = "playing";
     setHasEnded(false);
   }, [sessionId]);
 
   useEffect(() => {
     onEndedRef.current = onEnded;
   }, [onEnded]);
+
+  // The seek can resolve before React replaces the transport. Ignore the old
+  // stream's end until its replacement commits, even if a queued quality or
+  // track change took over the seek and declined the separate reanchor.
+  useEffect(() => {
+    const held = endStateRef.current;
+    if (typeof held === "object" && held.revision !== planRevision) resumeAfterEnd();
+    if (!refusedEndSeek || replanSeekChangeInFlight) return;
+    setRefusedEndSeek(null);
+    if (endStateRef.current !== refusedEndSeek) return;
+    endStateRef.current = "ended";
+    setHasEnded(true);
+    onEndedRef.current?.();
+  }, [refusedEndSeek, replanSeekChangeInFlight, planRevision, resumeAfterEnd]);
 
   const onFirstFrameRef = useRef(onFirstFrame);
   useEffect(() => {
@@ -3609,12 +3643,19 @@ export function VideoPlayer({
     const video = videoRef.current;
     if (!video) return;
 
+    // Native and HLS end events can describe the same finish. Accept another
+    // one only after playback restarts or the viewer seeks back into the file.
+    const onResume = () => {
+      if (video.ended || video.currentTime >= video.duration) return;
+      resumeAfterEnd();
+    };
     const onPlay = () => {
       // Nothing can play until the reconnect hands over a new transport.
       if (connectionReplacedRef.current || connectionStatusRef.current !== "connected") {
         video.pause();
         return;
       }
+      onResume();
       viewerPlayingRef.current = true;
       setPlaying(true);
       const idleSince = transportIdleSinceRef.current;
@@ -3807,8 +3848,8 @@ export function VideoPlayer({
     const onVideoEnded = () => {
       // The stream finished, so there is nothing left to reopen.
       transportIdleSinceRef.current = null;
-      if (endedFiredRef.current) return;
-      endedFiredRef.current = true;
+      if (endStateRef.current !== "playing") return;
+      endStateRef.current = "ended";
       setHasEnded(true);
       // Flush progress so the server records the final position.
       flushWatchProgressRef.current().catch(() => {});
@@ -3820,6 +3861,8 @@ export function VideoPlayer({
     video.addEventListener("play", onPlay);
     video.addEventListener("pause", onPause);
     video.addEventListener("timeupdate", onTimeUpdate);
+    // A seek outside the buffer can take longer than a pending settings read.
+    video.addEventListener("seeking", onResume);
     video.addEventListener("seeked", onSeeked);
     video.addEventListener("durationchange", onDurationChange);
     video.addEventListener("progress", onProgress);
@@ -3844,6 +3887,7 @@ export function VideoPlayer({
       video.removeEventListener("play", onPlay);
       video.removeEventListener("pause", onPause);
       video.removeEventListener("timeupdate", onTimeUpdate);
+      video.removeEventListener("seeking", onResume);
       video.removeEventListener("seeked", onSeeked);
       video.removeEventListener("durationchange", onDurationChange);
       video.removeEventListener("progress", onProgress);
@@ -3868,6 +3912,7 @@ export function VideoPlayer({
     reportConnectionLost,
     reportCurrentPlanFailure,
     resetRoomCatchupRate,
+    resumeAfterEnd,
     roomReadinessPending,
     scheduleDrainCheck,
     sessionId,
@@ -5544,9 +5589,19 @@ export function VideoPlayer({
       currentTime,
       duration,
       playing,
+      // An end event may have arrived since the render that queued this effect.
+      ended: endStateRef.current === "ended",
       fileId: activeFileId ?? selectedVersion?.file_id,
     });
-  }, [activeFileId, currentTime, duration, onPlaybackStateChange, playing, selectedVersion]);
+  }, [
+    activeFileId,
+    currentTime,
+    duration,
+    hasEnded,
+    onPlaybackStateChange,
+    playing,
+    selectedVersion,
+  ]);
 
   useEffect(() => {
     if (!onPlaybackTransportReady) {

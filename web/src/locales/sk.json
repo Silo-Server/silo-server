@@ -677,6 +677,12 @@
       "value": "Príliš veľa požiadaviek. Chvíľu počkajte a skúste to znova."
     }
   ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Prihláste sa znova a potom to hneď skúste znova."
+    }
+  ],
   "error.request_timeout": [
     {
       "type": 0,
@@ -2784,7 +2790,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Vyberte, ktorý hovorený jazyk má Silo uprednostniť ako prvý."
+      "value": "Vyberte, ktorý hovorený jazyk má Silo prehrať ako prvý. Možnosť Pôvodný jazyk vyberie jazyk, v ktorom bol daný titul natočený."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2796,7 +2802,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Bez preferencie"
+      "value": "Pôvodný jazyk"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -3007,6 +3013,18 @@
     {
       "type": 0,
       "value": "Maximálny dátový tok"
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.description": [
+    {
+      "type": 0,
+      "value": "Ku koncu epizódy zobrazí kartu Ďalšie epizódy."
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.label": [
+    {
+      "type": 0,
+      "value": "Zobraziť Ďalšie epizódy"
     }
   ],
   "settingsManifest.playback.next_up_prompt_seconds.description": [
@@ -3741,6 +3759,18 @@
       "value": "Rýchle akcie na kartách zapnuté"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Zobrazí na plagáte seriálu alebo série počet epizód ešte pred začatím pozerania."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Počet epizód pri nezačatých seriáloch"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -4163,6 +4193,108 @@
       "value": "Zastaviť náhodné prehrávanie"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 0,
+      "value": "Účastník "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " sa pripojil k Watch Party"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 0,
+      "value": "Účastník "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " opustil Watch Party"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 0,
+      "value": "Účastník "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " pozastavil prehrávanie"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 0,
+      "value": "Účastník "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " obnovil prehrávanie"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 0,
+      "value": "Účastník "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " pretočil na "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 0,
+      "value": "Účastník "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " preskočil úvod"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 0,
+      "value": "Účastník "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " preskočil zhrnutie"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4185,6 +4317,168 @@
     {
       "type": 0,
       "value": "Ukončiť Watch Party"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "Po epizóde"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Automaticky prehrať ďalšiu epizódu"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Zrušiť"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Ovládanie prehrávania"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "Prehrávanie o "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " s"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Všetci"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Skryté vo vašich tipoch pre Watch Party"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Skryť pre mňa"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Iba hostiteľ"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Hostia môžu prehrávať a pozastaviť"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Pretáčať môže iba hostiteľ"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Pokračovať v sledovaní"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Prehrať teraz"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "Pripravuje sa ďalšia epizóda…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 0,
+      "value": "Pripravení: "
+    },
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": " z "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Prehrať od začiatku"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Pokračovať od "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Prehrávať, pozastaviť, pretáčať a preskakovať úvody môžu všetci"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "Spúšťa sa…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "Nasleduje pre všetkých"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Pokračovať spoločne"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Vrátiť späť"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Počkať na hostiteľa"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -10638,7 +10932,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Ignorovacie súbory knižnice vylučujú tento súbor, preto nebol naskenovaný."
+      "value": "Skenovanie túto cestu preskakuje, pretože súbor alebo niektorý priečinok je skrytý, alebo ju vylučuje pravidlo ignorovania v knižnici."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -86450,6 +86744,18 @@
       "value": "Všeobecné"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
+    {
+      "type": 0,
+      "value": "Na stránkach titulov sa zobrazia epizódy a série, ktoré sa už odvysielali, ale nie sú v knižnici, aj tie, ktoré sa ešte nevysielali."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.label": [
+    {
+      "type": 0,
+      "value": "Zobrazovať chýbajúce a pripravované epizódy"
+    }
+  ],
   "web.admin.settings.libraryMetadata.maturity.description": [
     {
       "type": 0,
@@ -86966,6 +87272,12 @@
     {
       "type": 0,
       "value": "Nastaviť"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Iba zdieľanie"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
@@ -99190,6 +99502,18 @@
       "value": "Požiadavky na plagáty"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Prihlásenie v aplikácii Silo: výzva"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Prihlásenie v aplikácii Silo: prihlásenie a pridanie zariadení"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -99206,6 +99530,12 @@
     {
       "type": 0,
       "value": "Zmena hesla"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Aplikácia Silo: zmeny profilov"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -99398,6 +99728,444 @@
     {
       "type": 0,
       "value": "Zabezpečenie"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "Vytvoriť prihlasovací odkaz pre používateľa "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "Používatelia sa prihlasujú cez aplikáciu Silo na zariadeniach, ktoré si pridali, bez hesla a zmena tu sa prejaví hneď, ako ju potvrdíte."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Aplikácia Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Prihlásenie cez aplikáciu Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Pred vytvorením odkazu na prihlásenie nastavte verejnú URL servera."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Prihlasovací odkaz platí do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "Pre tento účet nemôžete vytvoriť odkaz na prihlásenie. Skontrolujte jeho nastavenia prihlásenia."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "Prihlásenie heslom je vypnuté, takže tento účet nemôže použiť prihlasovací odkaz. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Prepojte s ním účet poskytovateľa prihlásenia"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " alebo znova zapnite prihlásenie heslom a nastavte mu heslo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa skontrolovať, kto ešte potrebuje spôsob prihlásenia."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "Kontroluje sa, kto ešte potrebuje spôsob prihlásenia…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Vytvoriť ďalší odkaz"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "Vytvoriť ďalší prihlasovací odkaz pre používateľa "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Žiadny platný prihlasovací odkaz"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Žiadne heslo ani účet poskytovateľa prihlásenia"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "Odkaz funguje iba raz a platí 24 hodín. Kto si do jeho vypršania nenastaví heslo, potrebuje od vás ďalší odkaz."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "Prihlásenie niektorého účtu sa medzitým zmenilo: odkaz bol použitý alebo vypršal, alebo sa niekto nový teraz prihlasuje iba cez aplikáciu Silo. Zoznam je znova aktuálny: vytvorte odkaz tam, kde chýba."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Vypnúť"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Vypnutím sa odhlásia všetky zariadenia prihlásené cez aplikáciu Silo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "Možnosť Vypnúť bude dostupná, keď bude mať každý účet vyššie prihlasovací odkaz."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Možnosť Vypnúť bude dostupná, keď bude mať každý účet vyššie prihlasovací odkaz alebo účet poskytovateľa prihlásenia."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa skontrolovať, ktoré účty sa prihlasujú iba cez aplikáciu Silo, preto sa toto prihlásenie zatiaľ nedá vypnúť."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Kontroluje sa, ktoré účty sa prihlasujú iba cez aplikáciu Silo…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "Každý účet má iný spôsob prihlásenia."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Zariadenia, ktoré títo používatelia schválili zo zariadenia s aplikáciou Silo, si ponechajú vlastné relácie: televízor, aplikácia Jellyfin spárovaná cez Quick Connect alebo odovzdanie vzdialeného prehrávania. Ak ich chcete odhlásiť, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "ukončite relácie daného účtu"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " v časti Používatelia."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "Tu ste sa prihlásili cez aplikáciu Silo, takže jej vypnutím sa odhlásite aj z tejto stránky. Na opätovné prihlásenie budete potrebovať heslo alebo poskytovateľa prihlásenia."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "Vlastník servera je práve prihlásený cez aplikáciu Silo. Vypnutím by sa odhlásil, preto túto možnosť môže vypnúť iba vlastník, kým je takto prihlásený."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účet sa prihlasuje iba cez aplikáciu Silo."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účty sa prihlasujú iba cez aplikáciu Silo."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účtu sa prihlasuje iba cez aplikáciu Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účtov sa prihlasuje iba cez aplikáciu Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Pre každý vytvorte prihlasovací odkaz, aby si používatelia mohli nastaviť heslo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účet sa prihlasuje iba cez aplikáciu Silo."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účty sa prihlasujú iba cez aplikáciu Silo."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účtu sa prihlasuje iba cez aplikáciu Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účtov sa prihlasuje iba cez aplikáciu Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Prihlásenie heslom je vypnuté, takže prihlasovací odkaz môže použiť iba núdzový správca. Všetci ostatní potrebujú účet poskytovateľa prihlásenia."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Vypnúť prihlásenie cez aplikáciu Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "Vypína sa…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Zapnúť"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Zariadenia s kľúčom aplikácie Silo sa znova prihlásia samy. Nikto nemusí nič robiť."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Zapnúť prihlásenie cez aplikáciu Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "Zapína sa…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "Toto nastavenie sa nepodarilo zmeniť. Skúste to znova."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "Nastavenia sa od načítania tejto stránky zmenili inde. Stránka teraz obsahuje najnovšie nastavenia. Ak máte na tejto stránke neuložené zmeny, najprv ich zahoďte a potom to skúste znova."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "Tieto účty sa prihlasovali iba cez aplikáciu Silo. Každý potrebuje heslo, ktoré si používateľ môže nastaviť cez prihlasovací odkaz, alebo účet poskytovateľa prihlásenia."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Tieto účty sa prihlasovali iba cez aplikáciu Silo. Prihlásenie heslom je vypnuté, takže každý potrebuje účet poskytovateľa prihlásenia; prihlasovací odkaz na nastavenie hesla môže použiť iba núdzový správca."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " používateľ sa ešte znova neprihlásil"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " používatelia sa ešte znova neprihlásili"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " používateľa sa ešte znova neprihlásilo"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " používateľov sa ešte znova neprihlásilo"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Prihlásenie cez aplikáciu Silo je vypnuté. Zariadenia, ktoré ho používali, sú odhlásené."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Prihlásenie cez aplikáciu Silo je zapnuté."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -100704,6 +101472,74 @@
       "value": "Povoliť používateľom vytvárať kľúče API"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "Prihlásenie heslom sa nedá vypnúť, kým sú tu uvedené tieto účty. Každý z nich prepojte s účtom poskytovateľa "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " na jeho stránke v časti Používatelia alebo nastavte heslo núdzovému správcovi."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účet by mal iba kľúče aplikácie Silo alebo žiadny spôsob prihlásenia"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účty by mali iba kľúče aplikácie Silo alebo žiadny spôsob prihlásenia"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účtu by malo iba kľúče aplikácie Silo alebo žiadny spôsob prihlásenia"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účtov by malo iba kľúče aplikácie Silo alebo žiadny spôsob prihlásenia"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -100722,6 +101558,20 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Kým je prihlásenie heslom vypnuté, heslom sa môžu prihlásiť iba núdzoví správcovia. Pre ostatné účty môžete heslo naďalej nastaviť, ale použiť ho budú môcť až po opätovnom zapnutí prihlásenia heslom. Pred pokračovaním prepojte každý účet s účtom poskytovateľa "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ". Odvolaním kľúčov aplikácií by účet zostal bez spôsobu prihlásenia."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -100804,6 +101654,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Prepojiť účet poskytovateľa"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "Prepojiť účet poskytovateľa pre používateľa "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -100968,6 +101834,48 @@
       "value": "Aj potom sa bude môcť prihlásiť každý účet."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pokiaľ tento používateľ nie je núdzový správca, nebude sa môcť prihlásiť heslom, kým je prihlásenie heslom vypnuté."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kým je prihlásenie heslom vypnuté, heslom sa budú môcť prihlásiť iba núdzoví správcovia."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kým je prihlásenie heslom vypnuté, heslom sa budú môcť prihlásiť iba núdzoví správcovia."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kým je prihlásenie heslom vypnuté, heslom sa budú môcť prihlásiť iba núdzoví správcovia."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -100980,10 +101888,22 @@
       "value": "Priraďovanie podľa e-mailu je vypnuté"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Prihlásenie iba kľúčmi aplikácií"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "Bez e-mailu"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "Žiadny spôsob prihlásenia"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -114094,7 +115014,7 @@
     },
     {
       "type": 0,
-      "value": " sa môže vrátiť pri ďalšej synchronizácii aplikácie, ak ho jej profily stále obsahujú. Telefón používateľa "
+      "value": " sa môže vrátiť pri ďalšej synchronizácii aplikácie, ak ho jej profily stále obsahujú. Zariadenie používateľa "
     },
     {
       "type": 1,
@@ -114102,7 +115022,7 @@
     },
     {
       "type": 0,
-      "value": " dostal výzvu na synchronizáciu."
+      "value": " dostalo výzvu na synchronizáciu."
     }
   ],
   "web.admin.users.detail.profiles.setEdits.noticeNextSync": [
@@ -114122,7 +115042,7 @@
   "web.admin.users.detail.profiles.setEdits.noticeWoken": [
     {
       "type": 0,
-      "value": "Vymazané. Telefón používateľa "
+      "value": "Vymazané. Zariadenie používateľa "
     },
     {
       "type": 1,
@@ -114130,7 +115050,7 @@
     },
     {
       "type": 0,
-      "value": " dostal výzvu na synchronizáciu."
+      "value": " dostalo výzvu na synchronizáciu."
     }
   ],
   "web.admin.users.detail.profiles.setEdits.removedBy": [
@@ -141323,6 +142243,342 @@
       "value": "Áno"
     }
   ],
+  "web.detail.missing.aired": [
+    {
+      "type": 0,
+      "value": "Odvysielané "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", chýba, odvysielané "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.fold": [
+    {
+      "type": 0,
+      "value": "Zbaliť"
+    }
+  ],
+  "web.detail.missing.notifyHint": [
+    {
+      "type": 0,
+      "value": "Už vyžiadané: "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ". Dostanete upozornenie, keď bude žiadosť vybavená"
+    }
+  ],
+  "web.detail.missing.notifyMe": [
+    {
+      "type": 0,
+      "value": "Upozorniť ma"
+    }
+  ],
+  "web.detail.missing.notifying": [
+    {
+      "type": 0,
+      "value": "Upozornenie zapnuté"
+    }
+  ],
+  "web.detail.missing.request": [
+    {
+      "type": 0,
+      "value": "Vyžiadať"
+    }
+  ],
+  "web.detail.missing.requestHint": [
+    {
+      "type": 0,
+      "value": "Pre chýbajúce epizódy vyžiada: "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    }
+  ],
+  "web.detail.missing.requested": [
+    {
+      "type": 0,
+      "value": "Vyžiadané"
+    }
+  ],
+  "web.detail.missing.requesting": [
+    {
+      "type": 0,
+      "value": "Odosiela sa žiadosť…"
+    }
+  ],
+  "web.detail.missing.showAll": [
+    {
+      "type": 0,
+      "value": "Zobraziť všetky"
+    }
+  ],
+  "web.detail.missing.stackAired": [
+    {
+      "type": 0,
+      "value": "Odvysielané "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " chýbajúca epizóda"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " chýbajúce epizódy"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " chýbajúcej epizódy"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " chýbajúcich epizód"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " chýbajúca epizóda"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " chýbajúce epizódy"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " chýbajúcej epizódy"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " chýbajúcich epizód"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " až "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ". Zobraziť všetky."
+    }
+  ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " chýbajúca epizóda"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " chýbajúce epizódy"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " chýbajúcej epizódy"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " chýbajúcich epizód"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ". Zobraziť všetky."
+    }
+  ],
+  "web.detail.missing.stopNotifyHint": [
+    {
+      "type": 0,
+      "value": "Už vyžiadané: "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ". Vypnúť upozornenia pre celú žiadosť"
+    }
+  ],
+  "web.detail.missing.tag": [
+    {
+      "type": 0,
+      "value": "Chýba"
+    }
+  ],
   "web.detail.overview.byAuthors": [
     {
       "type": 0,
@@ -141945,6 +143201,342 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.seasons.missingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", chýba. "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Odvysielala sa "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizóda"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Odvysielali sa "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódy"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Odvysielalo sa "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódy"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Odvysielalo sa "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizód"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.missingMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Odvysielala sa "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizóda"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Odvysielali sa "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódy"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Odvysielalo sa "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódy"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Odvysielalo sa "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizód"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRun": [
+    {
+      "type": 0,
+      "value": "Série "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " chýbajú"
+    }
+  ],
+  "web.detail.seasons.missingRunCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " séria"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " série"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " série"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sérií"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRunFold": [
+    {
+      "type": 0,
+      "value": "Zbaliť"
+    }
+  ],
+  "web.detail.seasons.missingRunLabel": [
+    {
+      "type": 0,
+      "value": "Série "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " až "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " chýbajú, "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " séria"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " série"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " série"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sérií"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". Zobraziť všetky."
+    }
+  ],
+  "web.detail.seasons.missingRunTitle": [
+    {
+      "type": 0,
+      "value": "Série "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.seasons.missingTag": [
+    {
+      "type": 0,
+      "value": "Chýba"
+    }
+  ],
   "web.detail.seasons.navigationRegion": [
     {
       "type": 0,
@@ -141999,6 +143591,30 @@
     {
       "type": 1,
       "value": "count"
+    }
+  ],
+  "web.detail.seasons.upcomingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", čoskoro. Premiéra "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.upcomingTag": [
+    {
+      "type": 0,
+      "value": "Čoskoro"
     }
   ],
   "web.detail.seasons.watchedCount": [
@@ -142551,6 +144167,118 @@
     {
       "type": 0,
       "value": "Prekladá sa…"
+    }
+  ],
+  "web.detail.upcoming.airs": [
+    {
+      "type": 0,
+      "value": "Vysielanie – "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.airsToday": [
+    {
+      "type": 0,
+      "value": "Vysiela sa dnes"
+    }
+  ],
+  "web.detail.upcoming.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", vysielanie "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.inDays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "za "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " deň"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "za "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dni"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "za "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dňa"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "za "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dní"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.upcoming.tag": [
+    {
+      "type": 0,
+      "value": "Čoskoro"
+    }
+  ],
+  "web.detail.upcoming.tomorrow": [
+    {
+      "type": 0,
+      "value": "zajtra"
     }
   ],
   "web.detail.versions.editionButton": [
@@ -160345,6 +162073,36 @@
       "value": "Túto osobu sa nepodarilo načítať"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "Mimo knižnice nie sú žiadne tituly na zobrazenie."
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "Tituly mimo knižnice sa nepodarilo načítať."
+    }
+  ],
+  "web.person.missingRequestStatusFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa overiť, či sú žiadosti zapnuté, preto si tieto tituly teraz nemožno vyžiadať."
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "Žiadosti sú na tomto serveri vypnuté, preto si tieto tituly nemožno vyžiadať."
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "Táto osoba nie je prepojená so službou TMDB, preto sa tituly mimo knižnice nedajú zobraziť."
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -160403,6 +162161,18 @@
     {
       "type": 0,
       "value": "Táto osoba nie je dostupná"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "V knižnici"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "Mimo knižnice"
     }
   ],
   "web.player.audioMenu.defaultBadge": [
@@ -164759,6 +166529,12 @@
       "value": "Ukladá sa…"
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Nastavte avatar, meno a pravidlá prístupu. Synchronizovaný PIN môže zmeniť iba držiteľ účtu."
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -168923,6 +170699,30 @@
       "value": "Prístupnosť"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Nastaviť heslo"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "Tento účet zatiaľ nemá heslo. Nastavte ho, aby ste sa mohli prihlásiť na stránke tohto servera a v aplikáciách, ktoré heslo vyžadujú."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Heslo je nastavené. Teraz sa ním môžete prihlásiť."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "Nastavuje sa…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -168963,6 +170763,18 @@
     {
       "type": 0,
       "value": "Zdieľané heslo účtu môže zmeniť iba primárny profil. Vyžaduje sa vaše aktuálne heslo."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Heslo sa nepodarilo nastaviť."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "Tento účet už má heslo. Môžete ho zmeniť na tejto stránke."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -170195,6 +172007,20 @@
       "value": "Odstrániť zariadenie"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "Odobratím aplikácie "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ju odhlásite a zastavíte budúce sťahovania. Už uložené súbory môžu v zariadení zostať. Ak chcete túto aplikáciu znova používať, povoľte ju v Silo Sync."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -170450,7 +172276,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "Iná aplikácia"
+      "value": "Aplikácia tretej strany"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -170701,6 +172527,12 @@
       "value": "Nepodarilo sa obnoviť skratky"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa uložiť toto nastavenie"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -170791,6 +172623,12 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa načítať toto nastavenie. Ak to chcete skúsiť znova, obnovte stránku."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
@@ -176247,6 +178085,12 @@
     {
       "type": 0,
       "value": "Ak chcete získať kód pre aplikáciu Silo, zadajte PIN hlavného profilu."
+    }
+  ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Prihláste sa na tejto stránke cez svojho poskytovateľa a potom znova vyberte „Otvoriť v aplikácii Silo“."
     }
   ],
   "web.settings.openInSilo.title": [

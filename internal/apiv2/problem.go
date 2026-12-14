@@ -82,6 +82,42 @@ var TypeBackupUnauthenticated = ProblemType{"backup_unauthenticated", http.Statu
 // restart the API servers first.
 var TypeNodeDeploymentManaged = ProblemType{"node_deployment_managed", http.StatusConflict, "Node managed by deployment configuration"}
 
+// App key sign-in refusals (docs/architecture/app-keys.md, "Problems").
+var (
+	// TypeChallengeInvalid: the challenge a signed request names is unknown,
+	// already used or expired. Ask for a new one.
+	TypeChallengeInvalid = ProblemType{"challenge_invalid", http.StatusUnauthorized, "Challenge invalid"}
+	// TypeSignatureInvalid: the signed request did not verify: a bad
+	// signature, a key this server doesn't hold or holds revoked, the wrong
+	// purpose or server_id, or a time outside iat and exp.
+	TypeSignatureInvalid = ProblemType{"signature_invalid", http.StatusUnauthorized, "Signature invalid"}
+	// TypeOriginMismatch: the signed origin is one this server knows to be
+	// wrong for the address the request arrived on.
+	TypeOriginMismatch = ProblemType{"origin_mismatch", http.StatusForbidden, "Origin mismatch"}
+	// TypeKeyDenied: an administrator denied this device key, or it waited
+	// for approval too long.
+	TypeKeyDenied = ProblemType{"key_denied", http.StatusForbidden, "Device key denied"}
+	// TypeProviderSignInRequired: the request needs the person to sign in
+	// through the server's sign-in provider first; after that it works.
+	TypeProviderSignInRequired = ProblemType{"provider_sign_in_required", http.StatusConflict, "Provider sign-in required"}
+	// TypeRecentSignInRequired: the session can't make this change as it was
+	// signed in (too long ago, or approved in a way that doesn't qualify); the
+	// person signs in again as the detail says and repeats it soon after.
+	TypeRecentSignInRequired = ProblemType{"recent_sign_in_required", http.StatusForbidden, "Recent sign-in required"}
+	// TypeAppGrantInvalid: the grant another app presented was already used, is
+	// for another server or address, does not verify by the
+	// account's live person key, or names an administrator's or disabled
+	// account.
+	TypeAppGrantInvalid = ProblemType{"app_grant_invalid", http.StatusForbidden, "App grant invalid"}
+	// TypeAppGrantExpired: the grant's own exp has passed. A clock that is
+	// wrong where the grant was signed shows up here.
+	TypeAppGrantExpired = ProblemType{"app_grant_expired", http.StatusForbidden, "App grant expired"}
+	// TypeAppCodeInvalid: the app code is unknown, already redeemed or
+	// expired, or what it was for can no longer be done (its invitation was
+	// revoked, replaced or accepted, or the session that made it ended).
+	TypeAppCodeInvalid = ProblemType{"app_code_invalid", http.StatusNotFound, "App code invalid"}
+)
+
 // The two enrollment refusals that need their own client behavior: show the
 // device limit, or make a new node key and enroll again.
 var (
@@ -130,6 +166,7 @@ var (
 	TypeTokenRefreshRequired                          = ProblemType{"token_refresh_required", http.StatusUnauthorized, "Token refresh required"}
 	TypePermissionDenied                              = ProblemType{"permission_denied", http.StatusForbidden, "Permission denied"}
 	TypeProfileVerificationRequired                   = ProblemType{"profile_verification_required", http.StatusForbidden, "Profile verification required"}
+	TypeMainProfileRequired                           = ProblemType{"main_profile_required", http.StatusForbidden, "Main profile required"}
 	TypePushInstallationKeyMismatch                   = ProblemType{"push_installation_key_mismatch", http.StatusForbidden, "Push installation key mismatch"}
 	TypePasswordChangeRequired                        = ProblemType{"password_change_required", http.StatusForbidden, "Password change required"}
 	TypeNotFound                                      = ProblemType{"not_found", http.StatusNotFound, "Not found"}
@@ -152,7 +189,8 @@ var (
 	TypeCapabilityUnsupported                         = ProblemType{"capability_unsupported", http.StatusNotImplemented, "Capability unsupported"}
 	TypeDependencyUnavailable                         = ProblemType{"dependency_unavailable", http.StatusServiceUnavailable, "Dependency unavailable"}
 	TypeClientUpgradeRequired                         = ProblemType{"client_upgrade_required", http.StatusGone, "Client upgrade required"}
-	catalog                                           = []ProblemType{TypeRangeNotSatisfiable, TypeDeviceLoginExpired, TypeUnsupportedSource, TypeMalformedRequest, TypeInvalidCursor, TypeAuthenticationRequired, TypeInvalidToken, TypeSessionExpired, TypePermissionDenied, TypeProfileVerificationRequired, TypePushInstallationKeyMismatch, TypeNotFound, TypeMethodNotAllowed, TypeNotAcceptable, TypeRequestTimeout, TypeConflict, TypeIdempotencyConflict, TypeJobNotCancelable, TypeCapabilityDisabled, TypeCapabilityNotConfigured, TypePreconditionFailed, TypePayloadTooLarge, TypeUnsupportedMediaType, TypeValidationFailed, TypePreconditionRequired, TypeRateLimited, TypeInternalError, TypeCapabilityUnsupported, TypeDependencyUnavailable, TypeClientUpgradeRequired, TypeSyncResetRequired, TypeSnapshotRequestConflict, TypeProgressSnapshotTooLarge, TypePlaybackInstallationChanged, TypePlaybackSessionEnded, TypePlaybackSessionPausedTimeout, TypePlaybackTransportSuperseded, TypePlaybackProgressConflict, TypePasswordChangeRequired, TypeNotPermitted, TypeAccountRequired, TypeLocalLoginDisabled, TypeProviderPasswordExpired, TypeEmailInUse, TypeIdentityLinkedElsewhere, TypeProviderAlreadyEnabled, TypeBreakGlassRequired, TypeLastSignInMethod, TypeProviderUnavailable, TypeInvalidGrant, TypeAccountDisabled, TypeLocalPasswordRequired, TypeAlreadyLinked, TypeTokenRefreshRequired, TypeNetworkIdentityRequired, TypePreparedFileExpired, TypeDeviceBindingMismatch, TypeRestoreSetChanged, TypeBackupUnauthenticated, TypeNodeDeploymentManaged, TypeUploadLimitReached, TypeSignInProviderRequired, TypeDirectDeviceLimit, TypeDirectNodeKeyConflict}
+	TypeProfileSetStale                               = ProblemType{"profile_set_stale", http.StatusConflict, "Profile set stale"}
+	catalog                                           = []ProblemType{TypeRangeNotSatisfiable, TypeDeviceLoginExpired, TypeUnsupportedSource, TypeMalformedRequest, TypeInvalidCursor, TypeAuthenticationRequired, TypeInvalidToken, TypeSessionExpired, TypePermissionDenied, TypeProfileVerificationRequired, TypePushInstallationKeyMismatch, TypeNotFound, TypeMethodNotAllowed, TypeNotAcceptable, TypeRequestTimeout, TypeConflict, TypeIdempotencyConflict, TypeJobNotCancelable, TypeCapabilityDisabled, TypeCapabilityNotConfigured, TypePreconditionFailed, TypePayloadTooLarge, TypeUnsupportedMediaType, TypeValidationFailed, TypePreconditionRequired, TypeRateLimited, TypeInternalError, TypeCapabilityUnsupported, TypeDependencyUnavailable, TypeClientUpgradeRequired, TypeSyncResetRequired, TypeSnapshotRequestConflict, TypeProgressSnapshotTooLarge, TypePlaybackInstallationChanged, TypePlaybackSessionEnded, TypePlaybackSessionPausedTimeout, TypePlaybackTransportSuperseded, TypePlaybackProgressConflict, TypePasswordChangeRequired, TypeNotPermitted, TypeAccountRequired, TypeLocalLoginDisabled, TypeProviderPasswordExpired, TypeEmailInUse, TypeIdentityLinkedElsewhere, TypeProviderAlreadyEnabled, TypeBreakGlassRequired, TypeLastSignInMethod, TypeProviderUnavailable, TypeInvalidGrant, TypeAccountDisabled, TypeLocalPasswordRequired, TypeAlreadyLinked, TypeTokenRefreshRequired, TypeNetworkIdentityRequired, TypePreparedFileExpired, TypeDeviceBindingMismatch, TypeRestoreSetChanged, TypeBackupUnauthenticated, TypeNodeDeploymentManaged, TypeUploadLimitReached, TypeChallengeInvalid, TypeSignatureInvalid, TypeOriginMismatch, TypeKeyDenied, TypeProviderSignInRequired, TypeRecentSignInRequired, TypeAppGrantInvalid, TypeAppGrantExpired, TypeProfileSetStale, TypeMainProfileRequired, TypeAppCodeInvalid, TypeSignInProviderRequired, TypeDirectDeviceLimit, TypeDirectNodeKeyConflict}
 	defaultTypeByStatus                               = map[int]ProblemType{}
 	problemContentType                                = "application/problem+json"
 	_                               error             = (*Problem)(nil)
@@ -448,6 +486,9 @@ const (
 	codePasswordTooLong        = "password_too_long"
 	codePasswordNeedsUppercase = "password_needs_uppercase"
 	codePasswordNeedsSpecial   = "password_needs_special"
+	// codeKeyEnrolled: the public key is already enrolled on this server, so
+	// the app makes a new one (docs/auth-api.md, "App codes").
+	codeKeyEnrolled = "key_enrolled"
 	// codeReorderedSeries refuses a change to one season or episode that
 	// only the whole series can take, because it uses its own episode order.
 	codeReorderedSeries = "reordered_series"

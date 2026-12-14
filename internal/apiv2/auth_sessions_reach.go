@@ -11,12 +11,15 @@ import (
 // sessionReachListDescription and sessionReachDeleteDescription describe
 // listSessions and deleteSession for a session limited to itself.
 const (
-	sessionReachListDescription = "A session opened by device sign-in (a code a signed-in person approved, Jellyfin Quick Connect, or a remote-playback handoff), " +
-		"and a session from before this rule was recorded whose X-Silo-Device-Platform was tvOS, android-tv or roku, sees only itself in full. " +
+	sessionReachListDescription = "A session limited to itself sees only itself in full: a session opened by device sign-in " +
+		"(a code a signed-in person approved, Jellyfin Quick Connect, or a remote-playback handoff), a session opened by another app the person allowed " +
+		"(its app key was enrolled through a grant; a session the person's own app key opened is not limited), " +
+		"a session opened by demo sign-in (demoLogin), or collected by a device a demo session approved, with demo mode on or off, " +
+		"and a session from before this rule was recorded whose X-Silo-Device-Platform was tvOS, android-tv or roku. " +
 		"It still gets every live session of the account, but another session's item carries only its id and current: device_name and ip_address are empty, " +
 		"device_id and device_platform are absent, last_seen_at is null, and created_at and expires_at repeat the caller's own. " +
 		"For such a caller the page is ordered by id, not newest first, and a cursor from the other kind of caller is invalid_cursor."
-	sessionReachDeleteDescription = "A session opened by device sign-in (see listSessions) may revoke only itself: " +
+	sessionReachDeleteDescription = "A session limited to itself (opened by device sign-in, by another app the person allowed or by demo sign-in; see listSessions) may revoke only itself: " +
 		"another session of the account is 403 permission_denied, and a session of another account or an unknown id is 404 as for every caller."
 )
 
@@ -100,17 +103,53 @@ func (reg *Registry) limitedLoginSessionPage(ctx context.Context, cursors *Curso
 	return out, nil
 }
 
-// demoVisitorListing reports whether listSessions answers the caller with
-// limitedLoginSessionPage because demo mode restricts it. Demo visitors share
-// one account, so its other sessions are other visitors': each sees them as a
-// session limited to itself does. A setting that can't be read refuses, as
-// deleteSession does, rather than fall back to the full page; so does a
-// restricted caller with no session of its own (an API key), which has no
-// item of its own to show in full.
-func demoVisitorListing(ctx context.Context, settings apimw.DemoSettingsReader, claims *auth.Claims) (bool, *Problem) {
+// demoVisitor reports whether the caller is a demo visitor: demo mode is on
+// and the caller is not an administrator (demoRestricted). It is the one
+// rule for every list of the account's sessions, devices, keys and approvals:
+// demo visitors share one account, so those rows are other visitors'. It
+// looks at the role and demo.enabled only, never at how the session was
+// opened. A setting that can't be read refuses with 500, as deleteSession
+// does, rather than answer the full list.
+func demoVisitor(ctx context.Context, settings apimw.DemoSettingsReader) (bool, *Problem) {
 	restricted, err := demoRestricted(ctx, settings)
 	if err != nil {
 		return false, serviceProblem(err)
+	}
+	return restricted, nil
+}
+
+// demoVisitorOwnSession is demoVisitor for the key reads (listAppKeys,
+// listPendingAppKeys, listDevicePreapprovals, getAppKeySessionAccess),
+// judged before the rule on how the session was opened: every login session
+// of a demo visitor gets the same answer, whether it was opened by password,
+// by device sign-in or with no record of how. A caller that is not the
+// account's own login session (an API key, an administrator acting as the
+// account) and another app's session keep their own answers, and the setting
+// is not read for them. A remote-playback session never gets here:
+// RequireAuth refuses it on these routes first.
+func demoVisitorOwnSession(ctx context.Context, settings apimw.DemoSettingsReader) (bool, *Problem) {
+	claims := claimsFrom(ctx)
+	if !claims.IsOwnLoginSession() || claims.IsGrantedApp() {
+		return false, nil
+	}
+	return demoVisitor(ctx, settings)
+}
+
+// demoVisitorKeyListRule is what listAppKeys, listPendingAppKeys and
+// listDevicePreapprovals answer a demo visitor.
+const demoVisitorKeyListRule = " In demo mode a caller that is not an administrator gets an empty list, whatever the account holds: demo visitors share one account, so its devices and approvals are other visitors'. " +
+	"That holds for every login session of such a caller, however it was opened, so it is decided before the session rule above: a session opened by device sign-in, or before this server recorded how sessions open, gets the empty list too rather than 403. " +
+	"An API key, an administrator acting as the account, a remote-playback session and another app's session are refused as above, and the setting is not read for them. " +
+	"For any other such caller, a server whose every read of whether demo mode is on has failed since it started answers 500 internal_error rather than the list; once a read has succeeded, a failed read answers from the last value. An administrator gets the full list."
+
+// demoVisitorListing reports whether listSessions answers the caller with
+// limitedLoginSessionPage because demo mode restricts it (demoVisitor). A
+// restricted caller with no session of its own (an API key) is refused, as
+// it has no item of its own to show in full.
+func demoVisitorListing(ctx context.Context, settings apimw.DemoSettingsReader, claims *auth.Claims) (bool, *Problem) {
+	restricted, p := demoVisitor(ctx, settings)
+	if p != nil {
+		return false, p
 	}
 	if restricted && claims.SessionID == "" {
 		return false, demoRestrictedProblem()

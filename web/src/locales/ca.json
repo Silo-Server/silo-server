@@ -677,6 +677,12 @@
       "value": "Massa sol·licituds. Espera un moment i torna-ho a provar."
     }
   ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Torna a iniciar la sessió i, tot seguit, torna-ho a provar."
+    }
+  ],
   "error.request_timeout": [
     {
       "type": 0,
@@ -2751,7 +2757,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Tria quin idioma parlat ha de preferir Silo en primer lloc."
+      "value": "Tria quin idioma parlat reprodueix Silo en primer lloc. L’opció Idioma original tria l’idioma en què es va fer cada títol."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2763,7 +2769,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Sense preferència"
+      "value": "Idioma original"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -2974,6 +2980,18 @@
     {
       "type": 0,
       "value": "Velocitat de bits màxima"
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.description": [
+    {
+      "type": 0,
+      "value": "Mostra la targeta Propers episodis prop del final d’un episodi."
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.label": [
+    {
+      "type": 0,
+      "value": "Mostra Propers episodis"
     }
   ],
   "settingsManifest.playback.next_up_prompt_seconds.description": [
@@ -3708,6 +3726,18 @@
       "value": "Accions ràpides de les targetes activades"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Mostra al pòster quants episodis té una sèrie o una temporada abans que la comencis a veure."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Nombre d’episodis a les sèries no començades"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -4130,6 +4160,80 @@
       "value": "Atura la reproducció aleatòria"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " s’ha unit a la Watch Party"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ha sortit de la Watch Party"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ha posat en pausa"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ha reprès la reproducció"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ha saltat a "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ha saltat la introducció"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ha saltat el resum"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4152,6 +4256,168 @@
     {
       "type": 0,
       "value": "Finalitza la Watch Party"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "Després d’un episodi"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Reproducció automàtica de l’episodi següent"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Cancel·la"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Controls de reproducció"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "Es reproduirà d’aquí a "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " s"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Tothom"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "S’ha amagat de les teves propostes de la Watch Party"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Amaga-ho per a mi"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Només qui organitza"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Els convidats poden reproduir i posar en pausa"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Només qui organitza pot avançar o retrocedir"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Continua veient"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Reprodueix ara"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "S’està preparant l’episodi següent…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " a punt"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Comença des del principi"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Reprèn a "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Tothom pot reproduir, posar en pausa, avançar o retrocedir i saltar introduccions"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "S’està iniciant…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "A continuació per a tothom"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Continua en grup"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Desfés"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Espera qui organitza"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -10233,7 +10499,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Els fitxers d’exclusió de la biblioteca exclouen aquest fitxer, així que no s’ha escanejat."
+      "value": "Els escanejos ometen aquest camí perquè el fitxer o una carpeta estan ocults, o bé una regla d’exclusió de la biblioteca l’exclou."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -78906,6 +79172,18 @@
       "value": "General"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
+    {
+      "type": 0,
+      "value": "Les pàgines dels títols mostren els episodis i les temporades que s’han emès però no són a la biblioteca, i els que encara no s’han emès."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.label": [
+    {
+      "type": 0,
+      "value": "Mostra els episodis absents i els pròxims"
+    }
+  ],
   "web.admin.settings.libraryMetadata.maturity.description": [
     {
       "type": 0,
@@ -79422,6 +79700,12 @@
     {
       "type": 0,
       "value": "Configura"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Només per compartir"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
@@ -91423,6 +91707,18 @@
       "value": "Sol·licituds de pòsters"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Inici de sessió amb l’aplicació Silo: repte"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Inici de sessió amb l’aplicació Silo: iniciar la sessió i afegir dispositius"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -91439,6 +91735,12 @@
     {
       "type": 0,
       "value": "Canvi de contrasenya"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Aplicació Silo: canvis als perfils"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -91631,6 +91933,411 @@
     {
       "type": 0,
       "value": "Seguretat"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "Crea un enllaç d’inici de sessió per a l’usuari "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "Les persones inicien la sessió amb l’aplicació Silo als dispositius que han afegit, sense contrasenya, i un canvi fet aquí s’aplica tan bon punt el confirmes."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Aplicació Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Inici de sessió amb l’aplicació Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Defineix una URL pública del servidor abans de crear un enllaç d’inici de sessió."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Enllaç d’inici de sessió disponible fins a "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "No pots crear un enllaç d’inici de sessió per a aquest compte. Revisa’n la configuració d’inici de sessió."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "L’inici de sessió amb contrasenya està desactivat, així que aquest compte no pot utilitzar cap enllaç d’inici de sessió. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Vincula-hi un compte d’un proveïdor d’inici de sessió"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", o torna a activar l’inici de sessió amb contrasenya i assigna-li una contrasenya."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut comprovar qui encara necessita una manera d’iniciar la sessió."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "S’està comprovant qui encara necessita una manera d’iniciar la sessió…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Crea un altre enllaç"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "Crea un altre enllaç d’inici de sessió per a l’usuari "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Cap enllaç d’inici de sessió vigent"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Sense contrasenya ni compte d’un proveïdor d’inici de sessió"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "Un enllaç funciona una sola vegada, durant 24 hores. Qui no defineixi una contrasenya abans que caduqui necessitarà un altre enllaç teu."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "L’inici de sessió d’algú ha canviat mentrestant: s’ha utilitzat o ha caducat un enllaç, o algú nou ara inicia la sessió només amb l’aplicació Silo. La llista torna a estar actualitzada: crea un enllaç on en falti un."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Desactiva"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Si ho desactives, es tancarà la sessió de tots els dispositius que hagin iniciat la sessió amb l’aplicació Silo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "Desactiva estarà disponible quan tots els comptes de dalt tinguin un enllaç d’inici de sessió."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Desactiva estarà disponible quan tots els comptes de dalt tinguin un enllaç d’inici de sessió o un compte d’un proveïdor d’inici de sessió."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut comprovar quins comptes inicien la sessió només amb l’aplicació Silo, així que encara no es pot desactivar."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "S’està comprovant quins comptes inicien la sessió només amb l’aplicació Silo…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "Tots els comptes tenen una altra manera d’iniciar la sessió."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Els dispositius que aquestes persones han aprovat des d’un dispositiu amb l’aplicació Silo mantenen les seves pròpies sessions: una TV, una aplicació de Jellyfin vinculada amb Quick Connect o una transferència de reproducció remota. Per tancar-ne la sessió, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "finalitza les sessions del compte"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " a Usuaris."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "Has iniciat la sessió aquí amb l’aplicació Silo, així que desactivar-ho també tancarà la teva sessió en aquesta pàgina. Necessitaràs una contrasenya o el proveïdor d’inici de sessió per tornar a iniciar la sessió."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "La persona propietària del servidor té la sessió iniciada amb l’aplicació Silo ara mateix. Desactivar-ho li tancaria la sessió, així que només ella ho pot desactivar mentre la tingui iniciada."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " compte inicia la sessió només amb l’aplicació Silo."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de comptes inicien la sessió només amb l’aplicació Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " comptes inicien la sessió només amb l’aplicació Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Crea un enllaç d’inici de sessió per a cadascun perquè puguin definir una contrasenya."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " compte inicia la sessió només amb l’aplicació Silo."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de comptes inicien la sessió només amb l’aplicació Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " comptes inicien la sessió només amb l’aplicació Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " L’inici de sessió amb contrasenya està desactivat, així que només un administrador d’emergència pot utilitzar un enllaç d’inici de sessió. Tots els altres necessiten un compte d’un proveïdor d’inici de sessió."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Vols desactivar l’inici de sessió amb l’aplicació Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "S’està desactivant…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Activa"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Els dispositius amb una clau de l’aplicació Silo tornen a iniciar la sessió automàticament. Ningú no ha de fer res."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Vols activar l’inici de sessió amb l’aplicació Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "S’està activant…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut canviar aquesta opció. Torna-ho a provar."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "La configuració ha canviat en un altre lloc des que s’ha carregat aquesta pàgina. Ara la pàgina té la configuració més recent. Si tens canvis sense desar en aquesta pàgina, descarta’ls primer i, després, torna-ho a provar."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "Aquests comptes iniciaven la sessió només amb l’aplicació Silo. Cadascun necessita una contrasenya, que la persona pot definir amb un enllaç d’inici de sessió, o un compte d’un proveïdor d’inici de sessió."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Aquests comptes iniciaven la sessió només amb l’aplicació Silo. L’inici de sessió amb contrasenya està desactivat, així que cadascun necessita un compte d’un proveïdor d’inici de sessió; només un administrador d’emergència pot utilitzar un enllaç d’inici de sessió per definir una contrasenya."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " persona encara no ha tornat a entrar"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de persones encara no han tornat a entrar"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " persones encara no han tornat a entrar"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "L’inici de sessió amb l’aplicació Silo està desactivat. S’ha tancat la sessió dels dispositius que l’utilitzaven."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "L’inici de sessió amb l’aplicació Silo està activat."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -92858,6 +93565,63 @@
       "value": "Permet que els usuaris creïn claus d’API"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "No es pot desactivar l’inici de sessió amb contrasenya mentre hi hagi comptes en aquesta llista. Vincula cadascun a un compte del proveïdor "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " des de la seva pàgina a Usuaris, o assigna una contrasenya a un administrador d’emergència."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " compte es quedaria només amb claus de l’aplicació Silo, o sense cap manera d’entrar"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de comptes es quedarien només amb claus de l’aplicació Silo, o sense cap manera d’entrar"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " comptes es quedarien només amb claus de l’aplicació Silo, o sense cap manera d’entrar"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -92876,6 +93640,20 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Mentre l’inici de sessió amb contrasenya estigui desactivat, només els administradors d’emergència podran iniciar la sessió amb una contrasenya. Encara pots definir una contrasenya per a altres comptes, però només la podran utilitzar quan tornis a activar l’inici de sessió amb contrasenya. Vincula cada compte a un compte del proveïdor "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " abans de continuar. Revocar-ne les claus d’aplicació el deixaria sense cap manera d’iniciar la sessió."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -92943,6 +93721,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Vincula un compte d’un proveïdor"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "Vincula un compte d’un proveïdor per a l’usuari "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -93081,6 +93875,40 @@
       "value": "Tots els comptes encara podran iniciar la sessió després d’aquest canvi."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tret que aquesta persona tingui un compte d’administrador d’emergència, no podrà iniciar la sessió amb una contrasenya mentre l’inici de sessió amb contrasenya estigui desactivat."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Només els administradors d’emergència podran iniciar la sessió amb una contrasenya mentre l’inici de sessió amb contrasenya estigui desactivat."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Només els administradors d’emergència podran iniciar la sessió amb una contrasenya mentre l’inici de sessió amb contrasenya estigui desactivat."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -93093,10 +93921,22 @@
       "value": "La coincidència per correu electrònic està desactivada"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Només podria iniciar la sessió amb claus d’aplicació"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "Sense correu electrònic"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "No podria iniciar la sessió de cap manera"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -105389,7 +106229,7 @@
     },
     {
       "type": 0,
-      "value": " pot tornar quan la seva aplicació se sincronitzi, si els seus perfils encara l’inclouen. S’ha demanat al telèfon de l’usuari "
+      "value": " pot tornar la propera vegada que la seva aplicació se sincronitzi, si els seus perfils encara l’inclouen. S’ha demanat al dispositiu de l’usuari "
     },
     {
       "type": 1,
@@ -105417,7 +106257,7 @@
   "web.admin.users.detail.profiles.setEdits.noticeWoken": [
     {
       "type": 0,
-      "value": "S’ha esborrat. S’ha demanat al telèfon de l’usuari "
+      "value": "S’ha esborrat. S’ha demanat al dispositiu de l’usuari "
     },
     {
       "type": 1,
@@ -130387,6 +131227,313 @@
       "value": "Sí"
     }
   ],
+  "web.detail.missing.aired": [
+    {
+      "type": 0,
+      "value": "Emissió: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", absent, data d’emissió: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.fold": [
+    {
+      "type": 0,
+      "value": "Replega"
+    }
+  ],
+  "web.detail.missing.notifyHint": [
+    {
+      "type": 0,
+      "value": "Ja hi ha una sol·licitud per a "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ". Rep un avís quan la sol·licitud s’hagi completat"
+    }
+  ],
+  "web.detail.missing.notifyMe": [
+    {
+      "type": 0,
+      "value": "Avisa’m"
+    }
+  ],
+  "web.detail.missing.notifying": [
+    {
+      "type": 0,
+      "value": "Avís activat"
+    }
+  ],
+  "web.detail.missing.request": [
+    {
+      "type": 0,
+      "value": "Sol·licita"
+    }
+  ],
+  "web.detail.missing.requestHint": [
+    {
+      "type": 0,
+      "value": "Sol·licita "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " per obtenir-ne els episodis que falten"
+    }
+  ],
+  "web.detail.missing.requested": [
+    {
+      "type": 0,
+      "value": "Sol·licitada"
+    }
+  ],
+  "web.detail.missing.requesting": [
+    {
+      "type": 0,
+      "value": "S’està sol·licitant…"
+    }
+  ],
+  "web.detail.missing.showAll": [
+    {
+      "type": 0,
+      "value": "Mostra-ho tot"
+    }
+  ],
+  "web.detail.missing.stackAired": [
+    {
+      "type": 0,
+      "value": "Emissió: "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodi absent"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " d’episodis absents"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodis absents"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodi absent"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " d’episodis absents"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodis absents"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " a "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ". Mostra-ho tot."
+    }
+  ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodi absent"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " d’episodis absents"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodis absents"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ". Mostra-ho tot."
+    }
+  ],
+  "web.detail.missing.stopNotifyHint": [
+    {
+      "type": 0,
+      "value": "Ja hi ha una sol·licitud per a "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ". Desactiva els avisos de tota la sol·licitud"
+    }
+  ],
+  "web.detail.missing.tag": [
+    {
+      "type": 0,
+      "value": "Absent"
+    }
+  ],
   "web.detail.overview.byAuthors": [
     {
       "type": 0,
@@ -130949,6 +132096,266 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.seasons.missingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", absent. "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodi emès"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " d’episodis emesos"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodis emesos"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.missingMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodi emès"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " d’episodis emesos"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodis emesos"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRun": [
+    {
+      "type": 0,
+      "value": "Temporades "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " absents"
+    }
+  ],
+  "web.detail.seasons.missingRunCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " temporada"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de temporades"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " temporades"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRunFold": [
+    {
+      "type": 0,
+      "value": "Replega"
+    }
+  ],
+  "web.detail.seasons.missingRunLabel": [
+    {
+      "type": 0,
+      "value": "Temporades "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " a "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " absents, "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " temporada"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de temporades"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " temporades"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". Mostra-ho tot."
+    }
+  ],
+  "web.detail.seasons.missingRunTitle": [
+    {
+      "type": 0,
+      "value": "Temporades "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.seasons.missingTag": [
+    {
+      "type": 0,
+      "value": "Absent"
+    }
+  ],
   "web.detail.seasons.navigationRegion": [
     {
       "type": 0,
@@ -131003,6 +132410,30 @@
     {
       "type": 0,
       "value": " en total"
+    }
+  ],
+  "web.detail.seasons.upcomingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", pròximament. Estrena: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.upcomingTag": [
+    {
+      "type": 0,
+      "value": "Pròximament"
     }
   ],
   "web.detail.seasons.watchedCount": [
@@ -131489,6 +132920,103 @@
     {
       "type": 0,
       "value": "S’està traduint…"
+    }
+  ],
+  "web.detail.upcoming.airs": [
+    {
+      "type": 0,
+      "value": "Emissió – "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.airsToday": [
+    {
+      "type": 0,
+      "value": "S’emet avui"
+    }
+  ],
+  "web.detail.upcoming.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", data d’emissió: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.inDays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "d’aquí a "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dia"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "d’aquí a "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de dies"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "d’aquí a "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dies"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.upcoming.tag": [
+    {
+      "type": 0,
+      "value": "Pròximament"
+    }
+  ],
+  "web.detail.upcoming.tomorrow": [
+    {
+      "type": 0,
+      "value": "demà"
     }
   ],
   "web.detail.versions.editionButton": [
@@ -148150,6 +149678,36 @@
       "value": "No s’ha pogut carregar aquesta persona"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "No hi ha cap títol per mostrar fora de la biblioteca."
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "No s’han pogut carregar els títols de fora de la biblioteca."
+    }
+  ],
+  "web.person.missingRequestStatusFailed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut comprovar si les sol·licituds estan activades, així que ara mateix no es poden sol·licitar aquests títols."
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "Les sol·licituds estan desactivades en aquest servidor, així que no es poden sol·licitar aquests títols."
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "Aquesta persona no està vinculada a TMDB, així que no es poden mostrar els títols de fora de la biblioteca."
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -148208,6 +149766,18 @@
     {
       "type": 0,
       "value": "Aquesta persona no està disponible"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "A la biblioteca"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "Fora de la biblioteca"
     }
   ],
   "web.player.audioMenu.defaultBadge": [
@@ -152281,6 +153851,12 @@
       "value": "S’està desant…"
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Defineix l’avatar, el nom i les regles d’accés. Només qui és titular del compte pot canviar un PIN sincronitzat."
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -156175,6 +157751,30 @@
       "value": "Accessibilitat"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Defineix la contrasenya"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "Aquest compte encara no té contrasenya. Defineix-ne una per iniciar la sessió al lloc web d’aquest servidor i a les aplicacions que demanen una contrasenya."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "S’ha definit la contrasenya. Ara ja la pots utilitzar per iniciar la sessió."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "S’està definint…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -156215,6 +157815,18 @@
     {
       "type": 0,
       "value": "Només el perfil principal pot canviar la contrasenya compartida del compte. Cal la contrasenya actual."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut definir la contrasenya."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "Aquest compte ja té una contrasenya. Pots canviar-la en aquesta pàgina."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -157379,6 +158991,20 @@
       "value": "Treu el dispositiu"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "Si treus l’aplicació "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": ", se’n tanca la sessió i s’aturen les baixades futures. Els fitxers ja desats poden continuar al dispositiu. Per tornar a utilitzar aquesta aplicació, permet-la a Silo Sync."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -157626,7 +159252,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "Una altra aplicació"
+      "value": "De tercers"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -157877,6 +159503,12 @@
       "value": "No s’han pogut restablir les dreceres"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut desar aquesta opció"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -157967,6 +159599,12 @@
     {
       "type": 0,
       "value": " estigui activat."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut carregar aquesta opció. Actualitza la pàgina per tornar-ho a provar."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
@@ -163157,6 +164795,12 @@
     {
       "type": 0,
       "value": "Introdueix el PIN del perfil principal per obtenir un codi per a l’aplicació Silo."
+    }
+  ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Inicia la sessió amb el teu proveïdor en aquest lloc i torna a provar Obre a Silo."
     }
   ],
   "web.settings.openInSilo.title": [

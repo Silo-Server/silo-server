@@ -677,6 +677,12 @@
       "value": "Çok fazla istek gönderildi. Biraz bekleyip tekrar deneyin."
     }
   ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Tekrar oturum açın, ardından hemen yeniden deneyin."
+    }
+  ],
   "error.request_timeout": [
     {
       "type": 0,
@@ -2738,7 +2744,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Silo’nun öncelikle tercih edeceği konuşma dilini seçin."
+      "value": "Silo’nun öncelikle oynatacağı konuşma dilini seçin. “Orijinal dil” seçeneği, her içeriğin yapıldığı dili seçer."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2750,7 +2756,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Tercih yok"
+      "value": "Orijinal dil"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -2961,6 +2967,18 @@
     {
       "type": 0,
       "value": "En yüksek bit hızı"
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.description": [
+    {
+      "type": 0,
+      "value": "Bir bölümün sonuna doğru Sıradaki bölümler kartını gösterir."
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.label": [
+    {
+      "type": 0,
+      "value": "Sıradaki bölümleri göster"
     }
   ],
   "settingsManifest.playback.next_up_prompt_seconds.description": [
@@ -3695,6 +3713,18 @@
       "value": "Kart hızlı eylemleri açık"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "İzlemeye başlamadan önce bir dizinin veya sezonun kaç bölümü olduğunu posterinde gösterir."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Başlanmamış dizilerde bölüm sayıları"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -4117,6 +4147,84 @@
       "value": "Karıştırmayı durdur"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " partiye katıldı"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " partiden ayrıldı"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " duraklattı"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " oynatmaya devam etti"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " konumuna atladı"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " girişi atladı"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " özeti atladı"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4139,6 +4247,164 @@
     {
       "type": 0,
       "value": "Partiyi bitir"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "Bir bölümden sonra"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Sonraki bölümü otomatik oynat"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "İptal"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Oynatma kontrolleri"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " sn sonra oynatılacak"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Herkes"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Watch Party seçimlerinizden gizlendi"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Benim için gizle"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Yalnızca ev sahibi"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Misafirler oynatıp duraklatabilir"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Yalnızca ev sahibi ileri veya geri sarabilir"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "İzlemeye devam et"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Şimdi oynat"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "Sonraki bölüm hazırlanıyor…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " kişi hazır"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Baştan başlat"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " konumundan devam et"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Herkes oynatabilir, duraklatabilir, sarabilir ve girişleri atlayabilir"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "Başlatılıyor…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "Herkes için sıradaki"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Birlikte devam et"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Geri al"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Ev sahibini bekle"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -9884,7 +10150,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Kitaplığın yok sayma dosyaları bu dosyayı hariç tuttuğu için taranmadı."
+      "value": "Dosya veya bir klasör gizli olduğundan ya da bir kitaplık yok sayma kuralı bu yolu hariç tuttuğundan taramalar bu yolu atlar."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -70958,6 +71224,18 @@
       "value": "Genel"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
+    {
+      "type": 0,
+      "value": "İçerik sayfalarında, yayınlanmış ancak kitaplıkta bulunmayan bölümler ve sezonlar ile henüz yayınlanmamış olanlar gösterilir."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.label": [
+    {
+      "type": 0,
+      "value": "Eksik ve yakında yayınlanacak bölümleri göster"
+    }
+  ],
   "web.admin.settings.libraryMetadata.maturity.description": [
     {
       "type": 0,
@@ -71474,6 +71752,12 @@
     {
       "type": 0,
       "value": "Kur"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Yalnızca paylaşım"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
@@ -83200,6 +83484,18 @@
       "value": "Poster istekleri"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Silo uygulamasıyla oturum açma: sınama"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Silo uygulamasıyla oturum açma: oturum açma ve cihaz ekleme"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -83216,6 +83512,12 @@
     {
       "type": 0,
       "value": "Parolayı değiştir"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Silo uygulaması: profil değişiklikleri"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -83408,6 +83710,382 @@
     {
       "type": 0,
       "value": "Güvenlik"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " için oturum açma bağlantısı oluştur"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "Kişiler, ekledikleri cihazlarda Silo uygulamasıyla parola olmadan oturum açar; buradaki bir değişiklik onayladığınız anda geçerli olur."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Silo uygulaması"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Silo uygulamasıyla oturum açma"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Oturum açma bağlantısı oluşturmadan önce herkese açık bir sunucu URL’si ayarlayın."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Oturum açma bağlantısı hazır (son geçerlilik: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "Bu hesap için oturum açma bağlantısı oluşturamazsınız. Hesabın oturum açma ayarlarını inceleyin."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "Parolayla oturum açma kapalı, bu nedenle bu hesap oturum açma bağlantısı kullanamaz. Hesap için "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "bir oturum açma sağlayıcısı hesabı bağlayın"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " veya parolayla oturum açmayı yeniden açıp hesaba bir parola verin."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "Kimin hâlâ bir oturum açma yöntemine ihtiyacı olduğu kontrol edilemedi."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "Kimin hâlâ bir oturum açma yöntemine ihtiyacı olduğu kontrol ediliyor…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Yeni bağlantı oluştur"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " için yeni bir oturum açma bağlantısı oluştur"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Geçerli oturum açma bağlantısı yok"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Parola veya oturum açma sağlayıcısı hesabı yok"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "Bir bağlantı 24 saat boyunca yalnızca bir kez çalışır. Süresi dolmadan parola belirlemeyen herkesin sizden yeni bir bağlantı alması gerekir."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "Bu arada bir kişinin oturum açma durumu değişti: bir bağlantı kullanıldı veya süresi doldu ya da yeni biri artık yalnızca Silo uygulamasıyla oturum açıyor. Liste yeniden güncel: bağlantısı eksik olanlar için bağlantı oluşturun."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Kapat"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Bunu kapatmak, Silo uygulamasıyla oturum açmış tüm cihazların oturumunu kapatır."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "“Kapat” düğmesi, yukarıdaki her hesabın bir oturum açma bağlantısı olduğunda kullanılabilir hâle gelir."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "“Kapat” düğmesi, yukarıdaki her hesabın bir oturum açma bağlantısı veya oturum açma sağlayıcısı hesabı olduğunda kullanılabilir hâle gelir."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Hangi hesapların yalnızca Silo uygulamasıyla oturum açtığı kontrol edilemedi, bu nedenle bu özellik henüz kapatılamaz."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Hangi hesapların yalnızca Silo uygulamasıyla oturum açtığı kontrol ediliyor…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "Her hesabın başka bir oturum açma yolu var."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Bu kişilerin bir Silo uygulaması cihazından onayladığı cihazlar kendi oturumlarını korur: bir TV, Quick Connect ile eşlenmiş bir Jellyfin uygulaması veya bir uzaktan oynatma aktarımı. Bunların oturumunu kapatmak için Kullanıcılar sayfasında "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "o hesabın oturumlarını sonlandırın"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "Burada Silo uygulamasıyla oturum açtınız, bu nedenle bu özelliği kapatmak bu sayfadaki oturumunuzu da kapatır. Yeniden oturum açmak için bir parolaya veya oturum açma sağlayıcısına ihtiyacınız olacak."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "Sunucu sahibi şu anda Silo uygulamasıyla oturum açmış durumda. Bu özelliği kapatmak sahibin oturumunu kapatacağından, sahip oturum açıkken bu özelliği yalnızca sahip kapatabilir."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hesap yalnızca Silo uygulamasıyla oturum açıyor."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hesap yalnızca Silo uygulamasıyla oturum açıyor."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Parola belirleyebilmeleri için her biri için bir oturum açma bağlantısı oluşturun."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hesap yalnızca Silo uygulamasıyla oturum açıyor."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hesap yalnızca Silo uygulamasıyla oturum açıyor."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Parolayla oturum açma kapalı, bu nedenle oturum açma bağlantısını yalnızca bir acil durum yöneticisi kullanabilir. Diğer herkesin bir oturum açma sağlayıcısı hesabına ihtiyacı var."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Silo uygulamasıyla oturum açma kapatılsın mı?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "Kapatılıyor…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Aç"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Silo uygulaması anahtarı olan cihazlar kendiliğinden yeniden oturum açar. Kimsenin bir şey yapmasına gerek yok."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Silo uygulamasıyla oturum açma açılsın mı?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "Açılıyor…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "Bu ayar değiştirilemedi. Tekrar deneyin."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "Bu sayfa yüklendikten sonra ayarlar başka bir yerde değiştirildi. Sayfada artık en güncel ayarlar var. Bu sayfada kaydedilmemiş değişiklikleriniz varsa önce bunları atın, ardından tekrar deneyin."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "Bu hesaplar yalnızca Silo uygulamasıyla oturum açıyordu. Her birinin, kişinin oturum açma bağlantısıyla belirleyebileceği bir parolaya veya bir oturum açma sağlayıcısı hesabına ihtiyacı var."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Bu hesaplar yalnızca Silo uygulamasıyla oturum açıyordu. Parolayla oturum açma kapalı, bu nedenle her birinin bir oturum açma sağlayıcısı hesabına ihtiyacı var; parola belirlemek için oturum açma bağlantısını yalnızca bir acil durum yöneticisi kullanabilir."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kişi henüz yeniden oturum açamadı"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kişi henüz yeniden oturum açamadı"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Silo uygulamasıyla oturum açma kapalı. Bunu kullanan cihazların oturumu kapatıldı."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Silo uygulamasıyla oturum açma açık."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -84516,6 +85194,52 @@
       "value": "Kullanıcıların API anahtarı oluşturmasına izin ver"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "Bu hesaplar listelendiği sürece parolayla oturum açma kapatılamaz. Her birini Kullanıcılar altındaki kendi sayfasından bir "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " hesabına bağlayın veya bir acil durum yöneticisine parola verin."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hesap yalnızca Silo uygulaması anahtarlarıyla kalır veya hiç oturum açamaz"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hesap yalnızca Silo uygulaması anahtarlarıyla kalır veya hiç oturum açamaz"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -84534,6 +85258,20 @@
     {
       "type": 0,
       "value": " ile oturum açar."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Parolayla oturum açma kapalıyken yalnızca acil durum yöneticileri parolayla oturum açabilir. Diğer hesaplar için yine parola belirleyebilirsiniz ancak bu hesaplar parolayı yalnızca siz parolayla oturum açmayı yeniden açtıktan sonra kullanabilir. Devam etmeden önce her hesabı bir "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " hesabına bağlayın. Hesabın uygulama anahtarlarını iptal etmek, hesabı oturum açma yolu olmadan bırakır."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -84590,6 +85328,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Sağlayıcı hesabı bağla"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " için sağlayıcı hesabı bağla"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -84690,6 +85444,32 @@
       "value": "Bundan sonra da tüm hesaplar oturum açabilir."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bu kişi bir acil durum yöneticisi değilse, parolayla oturum açma kapalıyken parolayla oturum açamaz."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Parolayla oturum açma kapalıyken yalnızca acil durum yöneticileri parolayla oturum açabilir."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -84702,10 +85482,22 @@
       "value": "E-posta eşleştirme kapalı"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Yalnızca uygulama anahtarlarıyla oturum açabilir"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "E-posta yok"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "Hiç oturum açamaz"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -96136,7 +96928,7 @@
     },
     {
       "type": 0,
-      "value": " kullanıcısının telefonundan eşitleme yapması istendi."
+      "value": " kullanıcısının cihazına eşitleme isteği gönderildi."
     }
   ],
   "web.admin.users.detail.profiles.setEdits.noticeNextSync": [
@@ -96164,7 +96956,7 @@
     },
     {
       "type": 0,
-      "value": " kullanıcısının telefonundan eşitleme yapması istendi."
+      "value": " kullanıcısının cihazına eşitleme isteği gönderildi."
     }
   ],
   "web.admin.users.detail.profiles.setEdits.removedBy": [
@@ -118327,6 +119119,268 @@
       "value": "Evet"
     }
   ],
+  "web.detail.missing.aired": [
+    {
+      "type": 0,
+      "value": "Yayınlandı: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", eksik, yayın tarihi: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.fold": [
+    {
+      "type": 0,
+      "value": "Daralt"
+    }
+  ],
+  "web.detail.missing.notifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " zaten istendi. İstek tamamlandığında bildirim alın"
+    }
+  ],
+  "web.detail.missing.notifyMe": [
+    {
+      "type": 0,
+      "value": "Bana bildir"
+    }
+  ],
+  "web.detail.missing.notifying": [
+    {
+      "type": 0,
+      "value": "Bildirim açık"
+    }
+  ],
+  "web.detail.missing.request": [
+    {
+      "type": 0,
+      "value": "İste"
+    }
+  ],
+  "web.detail.missing.requestHint": [
+    {
+      "type": 0,
+      "value": "Eksik bölümler için istenir: "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    }
+  ],
+  "web.detail.missing.requested": [
+    {
+      "type": 0,
+      "value": "İstendi"
+    }
+  ],
+  "web.detail.missing.requesting": [
+    {
+      "type": 0,
+      "value": "İstek gönderiliyor…"
+    }
+  ],
+  "web.detail.missing.showAll": [
+    {
+      "type": 0,
+      "value": "Tümünü göster"
+    }
+  ],
+  "web.detail.missing.stackAired": [
+    {
+      "type": 0,
+      "value": "Yayınlandı: "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " eksik bölüm"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " eksik bölüm"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " eksik bölüm"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " eksik bölüm"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ". Tümünü göster."
+    }
+  ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " eksik bölüm"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " eksik bölüm"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ". Tümünü göster."
+    }
+  ],
+  "web.detail.missing.stopNotifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " zaten istendi. İsteğin tamamı için bildirimleri kapatın"
+    }
+  ],
+  "web.detail.missing.tag": [
+    {
+      "type": 0,
+      "value": "Eksik"
+    }
+  ],
   "web.detail.overview.byAuthors": [
     {
       "type": 0,
@@ -118825,6 +119879,222 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.seasons.missingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", eksik. "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bölüm yayınlandı"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bölüm yayınlandı"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.missingMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bölüm yayınlandı"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bölüm yayınlandı"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRun": [
+    {
+      "type": 0,
+      "value": "Sezon "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " eksik"
+    }
+  ],
+  "web.detail.seasons.missingRunCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezon"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezon"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRunFold": [
+    {
+      "type": 0,
+      "value": "Daralt"
+    }
+  ],
+  "web.detail.seasons.missingRunLabel": [
+    {
+      "type": 0,
+      "value": "Sezon "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " ile "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " arası eksik, "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezon"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezon"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". Tümünü göster."
+    }
+  ],
+  "web.detail.seasons.missingRunTitle": [
+    {
+      "type": 0,
+      "value": "Sezon "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.seasons.missingTag": [
+    {
+      "type": 0,
+      "value": "Eksik"
+    }
+  ],
   "web.detail.seasons.navigationRegion": [
     {
       "type": 0,
@@ -118879,6 +120149,30 @@
     {
       "type": 1,
       "value": "count"
+    }
+  ],
+  "web.detail.seasons.upcomingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", yakında. Başlangıç: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.upcomingTag": [
+    {
+      "type": 0,
+      "value": "Yakında"
     }
   ],
   "web.detail.seasons.watchedCount": [
@@ -119299,6 +120593,80 @@
     {
       "type": 0,
       "value": "Çevriliyor…"
+    }
+  ],
+  "web.detail.upcoming.airs": [
+    {
+      "type": 0,
+      "value": "Yayın – "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.airsToday": [
+    {
+      "type": 0,
+      "value": "Bugün yayında"
+    }
+  ],
+  "web.detail.upcoming.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", yayın tarihi: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.inDays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " gün sonra"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " gün sonra"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.upcoming.tag": [
+    {
+      "type": 0,
+      "value": "Yakında"
+    }
+  ],
+  "web.detail.upcoming.tomorrow": [
+    {
+      "type": 0,
+      "value": "yarın"
     }
   ],
   "web.detail.versions.editionButton": [
@@ -134771,6 +136139,36 @@
       "value": "Bu kişi yüklenemedi"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "Kitaplık dışında gösterilecek içerik yok."
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "Kitaplık dışındaki içerikler yüklenemedi."
+    }
+  ],
+  "web.person.missingRequestStatusFailed": [
+    {
+      "type": 0,
+      "value": "İsteklerin açık olup olmadığı kontrol edilemedi, bu nedenle bu içerikler için şu anda istek gönderilemez."
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "Bu sunucuda istekler kapalı, bu nedenle bu içerikler için istek gönderilemez."
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "Bu kişi TMDB’ye bağlı değil, bu nedenle kitaplık dışındaki içerikler listelenemez."
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -134829,6 +136227,18 @@
     {
       "type": 0,
       "value": "Bu kişi kullanılamıyor"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "Kitaplıkta"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "Kitaplıkta yok"
     }
   ],
   "web.player.audioMenu.defaultBadge": [
@@ -138531,6 +139941,12 @@
       "value": "Kaydediliyor…"
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Avatarı, adı ve erişim kurallarını ayarlayın. Eşitlenmiş bir PIN’i yalnızca hesap sahibi değiştirebilir."
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -142153,6 +143569,30 @@
       "value": "Erişilebilirlik"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Parola belirle"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "Bu hesabın henüz parolası yok. Bu sunucunun sitesinde ve parola isteyen uygulamalarda oturum açmak için bir parola belirleyin."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Parola belirlendi. Artık bu parolayla oturum açabilirsiniz."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "Belirleniyor…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -142193,6 +143633,18 @@
     {
       "type": 0,
       "value": "Ortak hesap parolasını yalnızca birincil profil değiştirebilir. Geçerli parolanız gereklidir."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Parola belirlenemedi."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "Bu hesabın zaten bir parolası var. Parolayı bu sayfadan değiştirebilirsiniz."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -143261,6 +144713,16 @@
       "value": "Cihazı kaldır"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " uygulaması kaldırıldığında oturumu kapatılır ve gelecekteki indirmeler durur. Önceden kaydedilmiş dosyalar cihazda kalabilir. Bu uygulamayı yeniden kullanmak için Silo Sync’te izin verin."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 1,
@@ -143492,7 +144954,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "Diğer uygulama"
+      "value": "Üçüncü taraf"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -143743,6 +145205,12 @@
       "value": "Kısayollar sıfırlanamadı"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Bu ayar kaydedilemedi"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -143833,6 +145301,12 @@
     {
       "type": 0,
       "value": " rozeti açıkken gizlenir."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Bu ayar yüklenemedi. Tekrar denemek için sayfayı yenileyin."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
@@ -148673,6 +150147,12 @@
     {
       "type": 0,
       "value": "Silo uygulaması için kod almak üzere ana profilin PIN’ini girin."
+    }
+  ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Bu sitede sağlayıcınızla oturum açın, ardından “Silo’da aç” seçeneğini tekrar deneyin."
     }
   ],
   "web.settings.openInSilo.title": [

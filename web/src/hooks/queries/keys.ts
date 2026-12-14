@@ -391,6 +391,9 @@ export const themeKeys = {
   branding: () => ["theme", "branding"] as const,
 };
 
+export const appKeyCapabilityKey = (serverOrigin: string) =>
+  ["app-key-capability", serverOrigin] as const;
+
 export const adminKeys = {
   users: () => ["admin", "users"] as const,
   // Outside users(): saving an account does not change the server defaults.

@@ -677,6 +677,12 @@
       "value": "बहुत ज़्यादा अनुरोध। थोड़ी देर रुकें और फिर से कोशिश करें।"
     }
   ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "फिर से साइन इन करें और उसके तुरंत बाद फिर से कोशिश करें।"
+    }
+  ],
   "error.request_timeout": [
     {
       "type": 0,
@@ -2738,7 +2744,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "चुनें कि Silo सबसे पहले किस बोली जाने वाली भाषा को प्राथमिकता दे।"
+      "value": "चुनें कि Silo सबसे पहले कौन-सी बोली जाने वाली भाषा चलाए। “मूल भाषा” चुनने पर हर टाइटल के लिए वह भाषा चुनी जाती है, जिसमें उसे बनाया गया था।"
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2750,7 +2756,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "कोई प्राथमिकता नहीं"
+      "value": "मूल भाषा"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -2961,6 +2967,18 @@
     {
       "type": 0,
       "value": "अधिकतम बिटरेट"
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.description": [
+    {
+      "type": 0,
+      "value": "एपिसोड खत्म होने के करीब “अगले एपिसोड” कार्ड दिखाएँ।"
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.label": [
+    {
+      "type": 0,
+      "value": "अगले एपिसोड दिखाएँ"
     }
   ],
   "settingsManifest.playback.next_up_prompt_seconds.description": [
@@ -3695,6 +3713,18 @@
       "value": "कार्ड के क्विक ऐक्शन चालू"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "किसी सीरीज़ या सीज़न को देखना शुरू करने से पहले, उसके पोस्टर पर दिखाएँ कि उसमें कितने एपिसोड हैं।"
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "शुरू न की गई सीरीज़ पर एपिसोड की संख्या"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -4117,6 +4147,84 @@
       "value": "शफ़ल बंद करें"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " अब पार्टी में हैं"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ने पार्टी छोड़ दी"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ने प्लेबैक रोक दिया"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ने प्लेबैक फिर से शुरू किया"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ने पोज़िशन बदलकर "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " कर दी"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ने इंट्रो स्किप किया"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ने रीकैप स्किप किया"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4139,6 +4247,164 @@
     {
       "type": 0,
       "value": "पार्टी खत्म करें"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "एपिसोड खत्म होने पर"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "अगले एपिसोड का ऑटोप्ले"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "रद्द करें"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "प्लेबैक कंट्रोल"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " से॰ में चलेगा"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "सभी"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "आपके Watch Party विकल्पों से छिपाया गया"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "मेरे लिए छिपाएँ"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "सिर्फ़ होस्ट"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "मेहमान चला और रोक सकते हैं"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "सिर्फ़ होस्ट आगे-पीछे कर सकते हैं"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "देखना जारी रखें"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "अभी चलाएँ"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "अगला एपिसोड तैयार हो रहा है…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " में से "
+    },
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": " तैयार"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "शुरू से चलाएँ"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " से जारी रखें"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "सभी लोग चला, रोक, आगे-पीछे और इंट्रो स्किप कर सकते हैं"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "शुरू हो रहा है…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "सभी के लिए इसके बाद"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "साथ में देखना जारी रखें"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "पहले जैसा करें"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "होस्ट का इंतज़ार करें"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -9868,7 +10134,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "लाइब्रेरी की ignore फ़ाइलें इस फ़ाइल को बाहर रखती हैं, इसलिए इसे स्कैन नहीं किया गया।"
+      "value": "स्कैन इस पाथ को छोड़ देते हैं, क्योंकि फ़ाइल या कोई फ़ोल्डर छिपा हुआ है, या लाइब्रेरी का कोई अनदेखा करने वाला नियम इसे बाहर रखता है।"
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -71206,6 +71472,18 @@
       "value": "सामान्य"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
+    {
+      "type": 0,
+      "value": "टाइटल पेजों पर वे एपिसोड और सीज़न दिखते हैं जो प्रसारित हो चुके हैं लेकिन लाइब्रेरी में नहीं हैं, और वे भी जो अभी प्रसारित नहीं हुए हैं।"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.label": [
+    {
+      "type": 0,
+      "value": "गायब और आगामी एपिसोड दिखाएँ"
+    }
+  ],
   "web.admin.settings.libraryMetadata.maturity.description": [
     {
       "type": 0,
@@ -71722,6 +72000,12 @@
     {
       "type": 0,
       "value": "सेट अप करें"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "सिर्फ़ शेयरिंग"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
@@ -83496,6 +83780,18 @@
       "value": "पोस्टर के अनुरोध"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Silo ऐप साइन इन: चैलेंज"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Silo ऐप साइन इन: साइन इन करना और डिवाइस जोड़ना"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -83512,6 +83808,12 @@
     {
       "type": 0,
       "value": "पासवर्ड बदलें"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Silo ऐप: प्रोफ़ाइल में बदलाव"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -83704,6 +84006,382 @@
     {
       "type": 0,
       "value": "सुरक्षा"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " के लिए साइन इन लिंक बनाएँ"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "लोग अपने जोड़े गए डिवाइसों पर Silo ऐप से बिना पासवर्ड के साइन इन करते हैं, और यहाँ किया गया बदलाव आपके पुष्टि करते ही लागू हो जाता है।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Silo ऐप"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Silo ऐप से साइन इन"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "साइन इन लिंक बनाने से पहले सर्वर का सार्वजनिक URL सेट करें।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "साइन इन लिंक "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " तक तैयार है"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "इस खाते के लिए साइन इन लिंक नहीं बनाया जा सकता। इसकी साइन इन सेटिंग की समीक्षा करें।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "पासवर्ड से साइन इन बंद है, इसलिए यह खाता साइन इन लिंक इस्तेमाल नहीं कर सकता। इसके लिए "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "कोई साइन इन प्रोवाइडर खाता लिंक करें"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", या पासवर्ड से साइन इन फिर से चालू करें और इसे पासवर्ड दें।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "यह जाँचा नहीं जा सका कि अभी भी किसे साइन इन करने का तरीका चाहिए।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "यह जाँच हो रही है कि अभी भी किसे साइन इन करने का तरीका चाहिए…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "दूसरा लिंक बनाएँ"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " के लिए दूसरा साइन इन लिंक बनाएँ"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "कोई मान्य साइन इन लिंक नहीं"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "न पासवर्ड, न साइन इन प्रोवाइडर खाता"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "लिंक सिर्फ़ एक बार, 24 घंटे के लिए काम करता है। जिसने भी इसकी समय-सीमा खत्म होने से पहले पासवर्ड सेट नहीं किया, उसे आपसे दूसरा लिंक लेना होगा।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "इस बीच किसी का साइन इन बदल गया: कोई लिंक इस्तेमाल हुआ या उसकी समय-सीमा खत्म हो गई, या अब कोई नया खाता सिर्फ़ Silo ऐप से साइन इन करता है। सूची फिर से अप-टू-डेट है: जहाँ लिंक नहीं है, वहाँ लिंक बनाएँ।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "बंद करें"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "इसे बंद करने पर, Silo ऐप से साइन इन किया गया हर डिवाइस साइन आउट हो जाएगा।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "ऊपर दिए गए हर खाते के पास साइन इन लिंक होने के बाद “बंद करें” उपलब्ध होगा।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "ऊपर दिए गए हर खाते के पास साइन इन लिंक या साइन इन प्रोवाइडर खाता होने के बाद “बंद करें” उपलब्ध होगा।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "यह जाँचा नहीं जा सका कि कौन-से खाते सिर्फ़ Silo ऐप से साइन इन करते हैं, इसलिए इसे अभी बंद नहीं किया जा सकता।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "यह जाँच हो रही है कि कौन-से खाते सिर्फ़ Silo ऐप से साइन इन करते हैं…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "हर खाते के पास साइन इन करने का कोई दूसरा तरीका है।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "उन लोगों ने Silo ऐप वाले डिवाइस से जिन डिवाइसों को मंज़ूरी दी, उनके अपने सेशन बने रहते हैं: कोई टीवी, Quick Connect से पेयर किया गया Jellyfin ऐप, या रिमोट प्लेबैक हैंडऑफ़। उन्हें साइन आउट करने के लिए, उपयोगकर्ता में "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "उस खाते के सेशन खत्म करें"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "आपने यहाँ Silo ऐप से साइन इन किया है, इसलिए इसे बंद करने पर इस पेज से भी आपका साइन आउट हो जाएगा। फिर से साइन इन करने के लिए आपको पासवर्ड या साइन इन प्रोवाइडर की ज़रूरत होगी।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "सर्वर के मालिक ने अभी Silo ऐप से साइन इन किया हुआ है। इसे बंद करने पर उनका साइन आउट हो जाएगा, इसलिए जब तक उनका साइन इन बना है, सिर्फ़ मालिक ही इसे बंद कर सकते हैं।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " खाता सिर्फ़ Silo ऐप से साइन इन करता है।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " खाते सिर्फ़ Silo ऐप से साइन इन करते हैं।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " हर खाते के लिए साइन इन लिंक बनाएँ, ताकि वे पासवर्ड सेट कर सकें।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " खाता सिर्फ़ Silo ऐप से साइन इन करता है।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " खाते सिर्फ़ Silo ऐप से साइन इन करते हैं।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " पासवर्ड से साइन इन बंद है, इसलिए सिर्फ़ ब्रेक-ग्लास एडमिन ही साइन इन लिंक इस्तेमाल कर सकते हैं। बाकी सभी को साइन इन प्रोवाइडर खाते की ज़रूरत है।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Silo ऐप से साइन इन बंद करें?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "बंद हो रहा है…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "चालू करें"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "जिन डिवाइसों पर Silo ऐप कुंजी है, वे अपने-आप फिर से साइन इन हो जाएँगे। किसी को कुछ करने की ज़रूरत नहीं है।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Silo ऐप से साइन इन चालू करें?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "चालू हो रहा है…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "यह सेटिंग बदली नहीं जा सकी। फिर से कोशिश करें।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "इस पेज के लोड होने के बाद सेटिंग कहीं और बदली गई हैं। अब पेज पर नई सेटिंग हैं। अगर इस पेज पर आपके कुछ बदलाव सेव नहीं हुए हैं, तो पहले उन्हें रद्द करें, फिर दोबारा कोशिश करें।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "ये खाते सिर्फ़ Silo ऐप से साइन इन करते थे। हर खाते को या तो पासवर्ड चाहिए, जिसे व्यक्ति साइन इन लिंक से सेट कर सकता है, या साइन इन प्रोवाइडर खाता।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "ये खाते सिर्फ़ Silo ऐप से साइन इन करते थे। पासवर्ड से साइन इन बंद है, इसलिए हर खाते को साइन इन प्रोवाइडर खाता चाहिए; सिर्फ़ ब्रेक-ग्लास एडमिन ही पासवर्ड सेट करने के लिए साइन इन लिंक इस्तेमाल कर सकते हैं।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " व्यक्ति का वापस साइन इन करना अभी बाकी है"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " लोगों का वापस साइन इन करना अभी बाकी है"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Silo ऐप से साइन इन बंद है। जिन डिवाइसों पर इसका इस्तेमाल हुआ था, उन्हें साइन आउट कर दिया गया है।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Silo ऐप से साइन इन चालू है।"
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -84828,6 +85506,52 @@
       "value": "उपयोगकर्ताओं को API कुंजियाँ बनाने दें"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "इन खातों के सूची में रहते हुए पासवर्ड से साइन इन बंद नहीं किया जा सकता। उपयोगकर्ता में हर खाते के पेज से उसे किसी "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " खाते से लिंक करें, या किसी ब्रेक-ग्लास एडमिन को पासवर्ड दें।"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " खाते के पास सिर्फ़ Silo ऐप कुंजियाँ बचेंगी, या साइन इन का कोई तरीका नहीं"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " खातों के पास सिर्फ़ Silo ऐप कुंजियाँ बचेंगी, या साइन इन का कोई तरीका नहीं"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -84846,6 +85570,20 @@
     {
       "type": 0,
       "value": " से साइन इन करेंगे।"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "जब तक पासवर्ड से साइन इन बंद है, सिर्फ़ ब्रेक-ग्लास एडमिनिस्ट्रेटर ही पासवर्ड से साइन इन कर सकते हैं। दूसरे खातों के लिए अब भी पासवर्ड सेट किया जा सकता है, लेकिन उससे साइन इन तभी हो पाएगा जब पासवर्ड से साइन इन फिर से चालू किया जाए। जारी रखने से पहले हर खाते को किसी "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " खाते से लिंक करें। किसी खाते की ऐप कुंजियाँ रद्द करने पर उसके पास साइन इन का कोई तरीका नहीं बचेगा।"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -84914,6 +85652,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "प्रोवाइडर खाता लिंक करें"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " के लिए प्रोवाइडर खाता लिंक करें"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -85018,6 +85772,32 @@
       "value": "इसके बाद भी हर खाते से साइन इन किया जा सकेगा।"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "अगर यह व्यक्ति ब्रेक-ग्लास एडमिनिस्ट्रेटर नहीं है, तो जब तक पासवर्ड से साइन इन बंद है, उनका पासवर्ड से साइन इन नहीं हो पाएगा।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "जब तक पासवर्ड से साइन इन बंद है, सिर्फ़ ब्रेक-ग्लास एडमिनिस्ट्रेटर ही पासवर्ड से साइन इन कर पाएँगे।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -85030,10 +85810,22 @@
       "value": "ईमेल मैचिंग बंद है"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "सिर्फ़ ऐप कुंजियों से साइन इन होगा"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "कोई ईमेल नहीं"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "बिल्कुल साइन इन नहीं हो सकेगा"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -96508,7 +97300,7 @@
     },
     {
       "type": 0,
-      "value": " के फ़ोन से सिंक करने का अनुरोध किया गया है।"
+      "value": " के डिवाइस से सिंक करने का अनुरोध किया गया है।"
     }
   ],
   "web.admin.users.detail.profiles.setEdits.noticeNextSync": [
@@ -96536,7 +97328,7 @@
     },
     {
       "type": 0,
-      "value": " के फ़ोन से सिंक करने का अनुरोध किया गया है।"
+      "value": " के डिवाइस से सिंक करने का अनुरोध किया गया है।"
     }
   ],
   "web.admin.users.detail.profiles.setEdits.removedBy": [
@@ -98001,7 +98793,7 @@
   "web.admin.users.signInLinkDialog.failed": [
     {
       "type": 0,
-      "value": "साइन-इन लिंक नहीं बनाया जा सका।"
+      "value": "साइन इन लिंक नहीं बनाया जा सका।"
     }
   ],
   "web.admin.users.signInLinkDialog.linkShare": [
@@ -98029,7 +98821,7 @@
   "web.admin.users.signInLinkDialog.providerRequired": [
     {
       "type": 0,
-      "value": "इस सर्वर पर लोकल पासवर्ड से साइन इन बंद है, इसलिए साइन-इन लिंक इसके साइन-इन प्रोवाइडर को बायपास कर देगा। "
+      "value": "इस सर्वर पर लोकल पासवर्ड से साइन इन बंद है, इसलिए साइन इन लिंक इसके साइन इन प्रोवाइडर को बायपास कर देगा। "
     },
     {
       "type": 1,
@@ -118901,6 +119693,272 @@
       "value": "हाँ"
     }
   ],
+  "web.detail.missing.aired": [
+    {
+      "type": 0,
+      "value": "प्रसारण: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", गायब, प्रसारण: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.fold": [
+    {
+      "type": 0,
+      "value": "समेटें"
+    }
+  ],
+  "web.detail.missing.notifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " का अनुरोध पहले ही किया जा चुका है। अनुरोध पूरा होने पर सूचना पाएँ"
+    }
+  ],
+  "web.detail.missing.notifyMe": [
+    {
+      "type": 0,
+      "value": "मुझे सूचना दें"
+    }
+  ],
+  "web.detail.missing.notifying": [
+    {
+      "type": 0,
+      "value": "सूचना चालू"
+    }
+  ],
+  "web.detail.missing.request": [
+    {
+      "type": 0,
+      "value": "अनुरोध करें"
+    }
+  ],
+  "web.detail.missing.requestHint": [
+    {
+      "type": 0,
+      "value": "गायब एपिसोड के लिए "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " का अनुरोध किया जाएगा"
+    }
+  ],
+  "web.detail.missing.requested": [
+    {
+      "type": 0,
+      "value": "अनुरोध किया गया"
+    }
+  ],
+  "web.detail.missing.requesting": [
+    {
+      "type": 0,
+      "value": "अनुरोध भेजा जा रहा है…"
+    }
+  ],
+  "web.detail.missing.showAll": [
+    {
+      "type": 0,
+      "value": "सभी दिखाएँ"
+    }
+  ],
+  "web.detail.missing.stackAired": [
+    {
+      "type": 0,
+      "value": "प्रसारण: "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " गायब एपिसोड"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " गायब एपिसोड"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " गायब एपिसोड"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " गायब एपिसोड"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " से "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " तक। सभी दिखाएँ।"
+    }
+  ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " गायब एपिसोड"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " गायब एपिसोड"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "। सभी दिखाएँ।"
+    }
+  ],
+  "web.detail.missing.stopNotifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " का अनुरोध पहले ही किया जा चुका है। पूरे अनुरोध की सूचनाएँ बंद करें"
+    }
+  ],
+  "web.detail.missing.tag": [
+    {
+      "type": 0,
+      "value": "गायब"
+    }
+  ],
   "web.detail.overview.byAuthors": [
     {
       "type": 0,
@@ -119399,6 +120457,222 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.seasons.missingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", गायब। "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड प्रसारित हुआ"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड प्रसारित हुए"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "।"
+    }
+  ],
+  "web.detail.seasons.missingMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड प्रसारित हुआ"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड प्रसारित हुए"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRun": [
+    {
+      "type": 0,
+      "value": "सीज़न "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " गायब"
+    }
+  ],
+  "web.detail.seasons.missingRunCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " सीज़न"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " सीज़न"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRunFold": [
+    {
+      "type": 0,
+      "value": "समेटें"
+    }
+  ],
+  "web.detail.seasons.missingRunLabel": [
+    {
+      "type": 0,
+      "value": "सीज़न "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " से "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " तक गायब, "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " सीज़न"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " सीज़न"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "। सभी दिखाएँ।"
+    }
+  ],
+  "web.detail.seasons.missingRunTitle": [
+    {
+      "type": 0,
+      "value": "सीज़न "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.seasons.missingTag": [
+    {
+      "type": 0,
+      "value": "गायब"
+    }
+  ],
   "web.detail.seasons.navigationRegion": [
     {
       "type": 0,
@@ -119453,6 +120727,30 @@
     {
       "type": 1,
       "value": "count"
+    }
+  ],
+  "web.detail.seasons.upcomingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", आगामी। "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " को प्रीमियर।"
+    }
+  ],
+  "web.detail.seasons.upcomingTag": [
+    {
+      "type": 0,
+      "value": "आगामी"
     }
   ],
   "web.detail.seasons.watchedCount": [
@@ -119873,6 +121171,80 @@
     {
       "type": 0,
       "value": "अनुवाद हो रहा है…"
+    }
+  ],
+  "web.detail.upcoming.airs": [
+    {
+      "type": 0,
+      "value": "प्रसारण – "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.airsToday": [
+    {
+      "type": 0,
+      "value": "आज प्रसारण"
+    }
+  ],
+  "web.detail.upcoming.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", प्रसारण: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.inDays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " दिन में"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " दिन में"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.upcoming.tag": [
+    {
+      "type": 0,
+      "value": "आगामी"
+    }
+  ],
+  "web.detail.upcoming.tomorrow": [
+    {
+      "type": 0,
+      "value": "कल"
     }
   ],
   "web.detail.versions.editionButton": [
@@ -135481,6 +136853,36 @@
       "value": "इस व्यक्ति की जानकारी लोड नहीं की जा सकी"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "लाइब्रेरी के बाहर दिखाने के लिए कोई टाइटल नहीं है।"
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "लाइब्रेरी के बाहर के टाइटल लोड नहीं किए जा सके।"
+    }
+  ],
+  "web.person.missingRequestStatusFailed": [
+    {
+      "type": 0,
+      "value": "यह पता नहीं चल सका कि अनुरोध चालू हैं या नहीं, इसलिए अभी इन टाइटल का अनुरोध नहीं किया जा सकता।"
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "इस सर्वर पर अनुरोध बंद हैं, इसलिए इन टाइटल का अनुरोध नहीं किया जा सकता।"
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "इस व्यक्ति को TMDB से लिंक नहीं किया गया है, इसलिए लाइब्रेरी के बाहर के टाइटल की सूची नहीं दिखाई जा सकती।"
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -135539,6 +136941,18 @@
     {
       "type": 0,
       "value": "यह व्यक्ति उपलब्ध नहीं है"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "लाइब्रेरी में"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "लाइब्रेरी में नहीं"
     }
   ],
   "web.player.audioMenu.defaultBadge": [
@@ -139261,6 +140675,12 @@
       "value": "सेव हो रहा है…"
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "अवतार, नाम और ऐक्सेस के नियम सेट करें। सिंक किया गया PIN सिर्फ़ खाताधारक ही बदल सकता है।"
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -142911,6 +144331,30 @@
       "value": "सुलभता"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "पासवर्ड सेट करें"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "इस खाते का अभी कोई पासवर्ड नहीं है। इस सर्वर की साइट पर और पासवर्ड माँगने वाले ऐप में साइन इन करने के लिए पासवर्ड सेट करें।"
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "पासवर्ड सेट हो गया। अब इससे साइन इन किया जा सकता है।"
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "सेट हो रहा है…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -142951,6 +144395,18 @@
     {
       "type": 0,
       "value": "खाते का साझा पासवर्ड सिर्फ़ मुख्य प्रोफ़ाइल बदल सकती है। आपका मौजूदा पासवर्ड ज़रूरी है।"
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "पासवर्ड सेट नहीं किया जा सका।"
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "इस खाते का पहले से एक पासवर्ड है। इसे इस पेज पर बदला जा सकता है।"
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -144047,6 +145503,16 @@
       "value": "डिवाइस हटाएँ"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " को हटाने पर उसका साइन आउट हो जाता है और आगे के डाउनलोड रुक जाते हैं। पहले से सेव की गई फ़ाइलें डिवाइस पर रह सकती हैं। इस ऐप को फिर से इस्तेमाल करने के लिए, Silo Sync में इसे अनुमति दें।"
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -144294,7 +145760,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "दूसरा ऐप"
+      "value": "थर्ड-पार्टी"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -144545,6 +146011,12 @@
       "value": "शॉर्टकट रीसेट नहीं किए जा सके"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "यह सेटिंग सेव नहीं की जा सकी"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -144635,6 +146107,12 @@
     {
       "type": 0,
       "value": " चालू होने तक छिपा है।"
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "यह सेटिंग लोड नहीं की जा सकी। फिर से कोशिश करने के लिए पेज रीफ़्रेश करें।"
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
@@ -149503,6 +150981,12 @@
     {
       "type": 0,
       "value": "Silo ऐप के लिए कोड पाने के लिए मुख्य प्रोफ़ाइल का PIN डालें।"
+    }
+  ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "इस साइट पर अपने प्रोवाइडर से साइन इन करें, फिर “Silo में खोलें” को फिर से आज़माएँ।"
     }
   ],
   "web.settings.openInSilo.title": [

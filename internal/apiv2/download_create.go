@@ -57,7 +57,7 @@ func registerDownloadCreation(reg *Registry) {
 	op.DefaultStatus = http.StatusAccepted
 	op.MaxBodyBytes = 256 << 10
 	op.Errors = []int{409, 429, 501}
-	Register(reg, op, func(ctx context.Context, in *DownloadCreateInput) (*DownloadCreateOutput, error) {
+	Register(reg, withOrigins(op, grantedOwnDownload), func(ctx context.Context, in *DownloadCreateInput) (*DownloadCreateOutput, error) {
 		return reg.createDownloads(ctx, cursors, in)
 	})
 }
@@ -94,7 +94,7 @@ func (reg *Registry) createDownloads(ctx context.Context, cursors *Cursors, in *
 		return nil, p
 	}
 	body := in.Body
-	req := downloads.CreateRequest{StrictIdentity: true, VersionFromHistory: true, BulkQuality: true, ContentID: body.ContentID, EpisodeID: body.EpisodeID, Quality: body.Quality, ProfileID: profile, DeviceID: in.DeviceID, DeviceName: in.DeviceName, DevicePlatform: in.DevicePlatform, ExpectedRevision: body.ExpectedRevision, BatchID: string(body.BatchID), ExpectedDownloadID: string(body.ExpectedDownloadID)}
+	req := downloads.CreateRequest{StrictIdentity: true, VersionFromHistory: true, BulkQuality: true, ContentID: body.ContentID, EpisodeID: body.EpisodeID, Quality: body.Quality, ProfileID: profile, DeviceID: in.DeviceID, DeviceName: downloadDeviceName(ctx, in.DeviceName), DevicePlatform: in.DevicePlatform, ExpectedRevision: body.ExpectedRevision, BatchID: string(body.BatchID), ExpectedDownloadID: string(body.ExpectedDownloadID)}
 	if body.MediaFileID != "" {
 		id, err := strconv.Atoi(string(body.MediaFileID))
 		if err != nil || id < 1 || strconv.Itoa(id) != string(body.MediaFileID) {

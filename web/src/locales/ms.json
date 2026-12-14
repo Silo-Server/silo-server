@@ -677,6 +677,12 @@
       "value": "Terlalu banyak permintaan. Tunggu sebentar dan cuba lagi."
     }
   ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Log masuk semula, kemudian cuba lagi dengan segera."
+    }
+  ],
   "error.request_timeout": [
     {
       "type": 0,
@@ -2685,7 +2691,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Pilih bahasa pertuturan yang patut diutamakan dahulu oleh Silo."
+      "value": "Pilih bahasa pertuturan yang dimainkan dahulu oleh Silo. Bahasa asal memilih bahasa yang digunakan semasa setiap tajuk dihasilkan."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2697,7 +2703,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Tiada pilihan"
+      "value": "Bahasa asal"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -2908,6 +2914,18 @@
     {
       "type": 0,
       "value": "Kadar bit maksimum"
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.description": [
+    {
+      "type": 0,
+      "value": "Tunjukkan kad Episod seterusnya apabila episod hampir tamat."
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.label": [
+    {
+      "type": 0,
+      "value": "Tunjukkan Episod seterusnya"
     }
   ],
   "settingsManifest.playback.next_up_prompt_seconds.description": [
@@ -3642,6 +3660,18 @@
       "value": "Tindakan pantas kad didayakan"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Tunjukkan bilangan episod siri atau musim pada posternya sebelum anda mula menontonnya."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Bilangan episod pada siri yang belum dimulakan"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -4064,6 +4094,80 @@
       "value": "Berhenti merombak"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " menyertai Watch Party"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " meninggalkan Watch Party"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " menjeda"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " menyambung semula main balik"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " melompat ke "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " melangkau intro"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " melangkau ringkasan"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4086,6 +4190,168 @@
     {
       "type": 0,
       "value": "Tamatkan Watch Party"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "Selepas episod"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Main episod seterusnya secara automatik"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Batal"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Kawalan main balik"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "Dimainkan dalam "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " saat"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Semua orang"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Disembunyikan daripada pilihan Watch Party anda"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Sembunyikan untuk saya"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Hos sahaja"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Tetamu boleh main dan jeda"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Hanya hos boleh melompat ke kedudukan lain"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Teruskan menonton"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Main sekarang"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "Menyediakan episod seterusnya…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": " daripada "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " sedia"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Mula dari awal"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Sambung semula pada "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Semua orang boleh main, jeda, lompat dan langkau intro"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "Memulakan…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "Seterusnya untuk semua"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Teruskan bersama"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Buat asal"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Tunggu hos"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -9503,7 +9769,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Fail abaikan pustaka mengecualikan fail ini, jadi fail ini tidak diimbas."
+      "value": "Imbasan melangkau laluan ini kerana fail atau folder tersembunyi, atau peraturan abaikan pustaka mengecualikannya."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -64375,6 +64641,18 @@
       "value": "Umum"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
+    {
+      "type": 0,
+      "value": "Halaman tajuk menunjukkan episod dan musim yang telah ditayangkan tetapi tiada dalam pustaka, serta yang belum ditayangkan."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.label": [
+    {
+      "type": 0,
+      "value": "Paparan episod yang tiada dan akan datang"
+    }
+  ],
   "web.admin.settings.libraryMetadata.maturity.description": [
     {
       "type": 0,
@@ -64891,6 +65169,12 @@
     {
       "type": 0,
       "value": "Sediakan"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Perkongsian sahaja"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
@@ -76402,6 +76686,18 @@
       "value": "Permintaan poster"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Log masuk apl Silo: cabaran"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Log masuk apl Silo: log masuk dan tambah peranti"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -76418,6 +76714,12 @@
     {
       "type": 0,
       "value": "Tukar kata laluan"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Apl Silo: perubahan profil"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -76610,6 +76912,345 @@
     {
       "type": 0,
       "value": "Keselamatan"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "Cipta pautan log masuk untuk "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "Pengguna log masuk dengan apl Silo pada peranti yang telah mereka tambah, tanpa kata laluan, dan perubahan di sini berkuat kuasa sebaik sahaja anda mengesahkannya."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Apl Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Log masuk dengan apl Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Tetapkan URL awam pelayan sebelum mencipta pautan log masuk."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Pautan log masuk sedia sehingga "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "Anda tidak boleh mencipta pautan log masuk untuk akaun ini. Semak tetapan log masuk akaun ini."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "Log masuk dengan kata laluan dimatikan, jadi akaun ini tidak boleh menggunakan pautan log masuk. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Pautkan akaun pembekal log masuk"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " untuk akaun ini, atau hidupkan semula log masuk dengan kata laluan dan berikan kata laluan kepada akaun ini."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat menyemak siapa yang masih memerlukan cara untuk log masuk."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "Menyemak siapa yang masih memerlukan cara untuk log masuk…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Buat pautan lain"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "Buat pautan log masuk lain untuk "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Tiada pautan log masuk yang boleh digunakan"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Tiada kata laluan atau akaun pembekal log masuk"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "Pautan berfungsi sekali sahaja, selama 24 jam. Sesiapa yang tidak menetapkan kata laluan sebelum pautan tamat tempoh memerlukan pautan lain daripada anda."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "Log masuk seseorang telah berubah sementara itu: pautan telah digunakan atau tamat tempoh, atau ada pengguna baharu yang kini log masuk dengan apl Silo sahaja. Senarai telah dikemas kini semula: buat pautan bagi akaun yang belum mempunyainya."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Matikan"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Mematikan pilihan ini akan melog keluar setiap peranti yang log masuk dengan apl Silo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "Butang Matikan akan tersedia setelah setiap akaun di atas mempunyai pautan log masuk."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Butang Matikan akan tersedia setelah setiap akaun di atas mempunyai pautan log masuk atau akaun pembekal log masuk."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat menyemak akaun yang log masuk dengan apl Silo sahaja, jadi ciri ini belum boleh dimatikan."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Menyemak akaun yang log masuk dengan apl Silo sahaja…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "Setiap akaun mempunyai cara lain untuk log masuk."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Peranti yang diluluskan oleh pengguna tersebut daripada peranti apl Silo mengekalkan sesi masing-masing: TV, apl Jellyfin yang digandingkan dengan Quick Connect atau penyerahan main jauh. Untuk melog keluar peranti itu, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "tamatkan sesi akaun tersebut"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " dalam Pengguna."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "Anda log masuk di sini dengan apl Silo, jadi mematikannya turut melog keluar anda daripada halaman ini. Anda memerlukan kata laluan atau pembekal log masuk untuk log masuk semula."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "Pemilik pelayan sedang log masuk dengan apl Silo sekarang. Mematikannya akan melog keluar pemilik, jadi hanya pemilik boleh mematikannya selagi pemilik masih log masuk dengan cara itu."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " akaun log masuk dengan apl Silo sahaja."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Cipta pautan log masuk untuk setiap akaun, supaya pengguna boleh menetapkan kata laluan."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " akaun log masuk dengan apl Silo sahaja."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Log masuk dengan kata laluan dimatikan, jadi hanya pentadbir kecemasan boleh menggunakan pautan log masuk. Pengguna lain memerlukan akaun pembekal log masuk."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Matikan log masuk dengan apl Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "Mematikan…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Hidupkan"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Peranti yang mempunyai kunci apl Silo akan log masuk semula dengan sendirinya. Tiada sesiapa perlu melakukan apa-apa."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Hidupkan log masuk dengan apl Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "Menghidupkan…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat mengubah tetapan ini. Cuba lagi."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "Tetapan telah diubah di tempat lain sejak halaman ini dimuatkan. Halaman kini memaparkan tetapan terkini. Jika terdapat perubahan yang belum disimpan di halaman ini, buang perubahan itu dahulu, kemudian cuba lagi."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "Akaun ini log masuk dengan apl Silo sahaja. Setiap akaun memerlukan kata laluan, yang boleh ditetapkan oleh pengguna melalui pautan log masuk, atau akaun pembekal log masuk."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Akaun ini log masuk dengan apl Silo sahaja. Log masuk dengan kata laluan dimatikan, jadi setiap akaun memerlukan akaun pembekal log masuk; hanya pentadbir kecemasan boleh menggunakan pautan log masuk untuk menetapkan kata laluan."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " orang belum dapat log masuk semula"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Log masuk dengan apl Silo dimatikan. Peranti yang menggunakannya telah dilog keluar."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Log masuk dengan apl Silo dihidupkan."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -77671,6 +78312,41 @@
       "value": "Benarkan pengguna mencipta kunci API"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "Log masuk dengan kata laluan tidak boleh dimatikan selagi akaun ini tersenarai. Pautkan setiap akaun kepada akaun "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " dari halaman akaun itu dalam Pengguna, atau berikan kata laluan kepada pentadbir kecemasan."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " akaun akan tinggal dengan kunci apl Silo sahaja, atau tiada cara untuk log masuk"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -77689,6 +78365,20 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Semasa log masuk dengan kata laluan dimatikan, hanya pentadbir kecemasan boleh log masuk dengan kata laluan. Anda masih boleh menetapkan kata laluan untuk akaun lain, tetapi akaun itu hanya boleh menggunakannya selepas anda menghidupkan semula log masuk dengan kata laluan. Pautkan setiap akaun kepada akaun "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " sebelum meneruskan. Membatalkan kunci apl akaun itu akan menyebabkan akaun itu tiada cara untuk log masuk."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -77742,6 +78432,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Pautkan akaun pembekal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "Pautkan akaun pembekal untuk "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -77828,6 +78534,24 @@
       "value": "Setiap akaun masih boleh log masuk selepas ini."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kecuali pentadbir kecemasan, akaun ini tidak akan dapat log masuk dengan kata laluan semasa log masuk dengan kata laluan dimatikan."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -77840,10 +78564,22 @@
       "value": "Padanan e-mel dimatikan"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Hanya boleh log masuk dengan kunci apl"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "Tiada e-mel"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "Tidak dapat log masuk sama sekali"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -88592,7 +89328,7 @@
     },
     {
       "type": 0,
-      "value": " boleh kembali apabila apl pengguna itu disegerakkan seterusnya, jika profil dalam apl itu masih merangkuminya. Telefon "
+      "value": " boleh kembali apabila apl pengguna itu disegerakkan seterusnya, jika profil dalam apl itu masih merangkuminya. Peranti "
     },
     {
       "type": 1,
@@ -88620,7 +89356,7 @@
   "web.admin.users.detail.profiles.setEdits.noticeWoken": [
     {
       "type": 0,
-      "value": "Dikosongkan. Telefon "
+      "value": "Dikosongkan. Peranti "
     },
     {
       "type": 1,
@@ -109023,6 +109759,239 @@
       "value": "Ya"
     }
   ],
+  "web.detail.missing.aired": [
+    {
+      "type": 0,
+      "value": "Ditayangkan "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", tiada, ditayangkan "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.fold": [
+    {
+      "type": 0,
+      "value": "Lipat"
+    }
+  ],
+  "web.detail.missing.notifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " sudah diminta. Dapatkan pemberitahuan apabila permintaan selesai"
+    }
+  ],
+  "web.detail.missing.notifyMe": [
+    {
+      "type": 0,
+      "value": "Beritahu saya"
+    }
+  ],
+  "web.detail.missing.notifying": [
+    {
+      "type": 0,
+      "value": "Akan diberitahu"
+    }
+  ],
+  "web.detail.missing.request": [
+    {
+      "type": 0,
+      "value": "Minta"
+    }
+  ],
+  "web.detail.missing.requestHint": [
+    {
+      "type": 0,
+      "value": "Meminta "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " untuk episod yang tiada"
+    }
+  ],
+  "web.detail.missing.requested": [
+    {
+      "type": 0,
+      "value": "Diminta"
+    }
+  ],
+  "web.detail.missing.requesting": [
+    {
+      "type": 0,
+      "value": "Meminta…"
+    }
+  ],
+  "web.detail.missing.showAll": [
+    {
+      "type": 0,
+      "value": "Tunjukkan semua"
+    }
+  ],
+  "web.detail.missing.stackAired": [
+    {
+      "type": 0,
+      "value": "Ditayangkan "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episod tiada"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episod tiada"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " hingga "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ". Tunjukkan semua."
+    }
+  ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episod tiada"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ". Tunjukkan semua."
+    }
+  ],
+  "web.detail.missing.stopNotifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " sudah diminta. Matikan pemberitahuan untuk keseluruhan permintaan"
+    }
+  ],
+  "web.detail.missing.tag": [
+    {
+      "type": 0,
+      "value": "Tiada"
+    }
+  ],
   "web.detail.overview.byAuthors": [
     {
       "type": 0,
@@ -109465,6 +110434,178 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.seasons.missingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", tiada. "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episod telah ditayangkan"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.missingMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episod telah ditayangkan"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRun": [
+    {
+      "type": 0,
+      "value": "Musim "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " tiada"
+    }
+  ],
+  "web.detail.seasons.missingRunCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " musim"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRunFold": [
+    {
+      "type": 0,
+      "value": "Lipat"
+    }
+  ],
+  "web.detail.seasons.missingRunLabel": [
+    {
+      "type": 0,
+      "value": "Musim "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " hingga "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " tiada, "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " musim"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". Tunjukkan semua."
+    }
+  ],
+  "web.detail.seasons.missingRunTitle": [
+    {
+      "type": 0,
+      "value": "Musim "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.seasons.missingTag": [
+    {
+      "type": 0,
+      "value": "Tiada"
+    }
+  ],
   "web.detail.seasons.navigationRegion": [
     {
       "type": 0,
@@ -109519,6 +110660,30 @@
     {
       "type": 0,
       "value": " kesemuanya"
+    }
+  ],
+  "web.detail.seasons.upcomingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", akan datang. Mula ditayangkan "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.upcomingTag": [
+    {
+      "type": 0,
+      "value": "Akan datang"
     }
   ],
   "web.detail.seasons.watchedCount": [
@@ -109873,6 +111038,73 @@
     {
       "type": 0,
       "value": "Menterjemah…"
+    }
+  ],
+  "web.detail.upcoming.airs": [
+    {
+      "type": 0,
+      "value": "Tayangan – "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.airsToday": [
+    {
+      "type": 0,
+      "value": "Ditayangkan hari ini"
+    }
+  ],
+  "web.detail.upcoming.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", akan ditayangkan "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.inDays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "dalam "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hari"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.upcoming.tag": [
+    {
+      "type": 0,
+      "value": "Akan datang"
+    }
+  ],
+  "web.detail.upcoming.tomorrow": [
+    {
+      "type": 0,
+      "value": "esok"
     }
   ],
   "web.detail.versions.editionButton": [
@@ -124523,6 +125755,36 @@
       "value": "Tidak dapat memuatkan individu ini"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "Tiada judul di luar pustaka untuk dipaparkan."
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuatkan judul di luar pustaka."
+    }
+  ],
+  "web.person.missingRequestStatusFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat menyemak sama ada permintaan dihidupkan, jadi judul ini tidak boleh diminta buat masa ini."
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "Permintaan dimatikan pada pelayan ini, jadi judul ini tidak boleh diminta."
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "Orang ini tidak dipautkan kepada TMDB, jadi judul di luar pustaka tidak dapat disenaraikan."
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -124581,6 +125843,18 @@
     {
       "type": 0,
       "value": "Individu ini tidak tersedia"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "Dalam pustaka"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "Tiada dalam pustaka"
     }
   ],
   "web.player.audioMenu.defaultBadge": [
@@ -128072,6 +129346,12 @@
       "value": "Menyimpan…"
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Tetapkan avatar, nama dan peraturan akses. Hanya pemegang akaun boleh menukar PIN yang disegerakkan."
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -131492,6 +132772,30 @@
       "value": "Kebolehcapaian"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Tetapkan kata laluan"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "Akaun ini belum mempunyai kata laluan. Tetapkan kata laluan untuk log masuk di laman pelayan ini dan dalam apl yang meminta kata laluan."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Kata laluan ditetapkan. Anda kini boleh log masuk dengannya."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "Menetapkan…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -131532,6 +132836,18 @@
     {
       "type": 0,
       "value": "Hanya profil utama boleh menukar kata laluan akaun yang dikongsi. Kata laluan semasa anda diperlukan."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Gagal menetapkan kata laluan."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "Akaun ini sudah mempunyai kata laluan. Anda boleh menukarnya di halaman ini."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -132580,6 +133896,20 @@
       "value": "Alih keluar peranti"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "Mengalih keluar "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " akan melog keluar apl itu dan menghentikan muat turun akan datang. Fail yang sudah disimpan mungkin kekal pada peranti. Untuk menggunakan apl ini semula, benarkannya dalam Silo Sync."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -132823,7 +134153,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "Apl lain"
+      "value": "Pihak ketiga"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -133074,6 +134404,12 @@
       "value": "Tidak dapat menetapkan semula pintasan"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat menyimpan tetapan ini"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -133164,6 +134500,12 @@
     {
       "type": 0,
       "value": " hidup."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuatkan tetapan ini. Muat semula halaman untuk mencuba lagi."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
@@ -137834,6 +139176,12 @@
     {
       "type": 0,
       "value": "Masukkan PIN profil utama untuk mendapatkan kod untuk apl Silo."
+    }
+  ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Log masuk dengan pembekal anda di tapak ini, kemudian cuba Buka dalam Silo semula."
     }
   ],
   "web.settings.openInSilo.title": [

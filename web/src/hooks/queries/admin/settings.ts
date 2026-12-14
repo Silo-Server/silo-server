@@ -27,7 +27,7 @@ import type {
   JellyfinCompatWebInstallRequest,
 } from "@/api/types";
 import { serverText } from "@/i18n";
-import { adminKeys, compatKeys, settingsKeys, themeKeys } from "../keys";
+import { adminKeys, appKeyCapabilityKey, compatKeys, settingsKeys, themeKeys } from "../keys";
 import { invalidateAdminDefaultQueries } from "../settingValues";
 import { adminDefaultSettingFor } from "@/lib/settingsAdminDefaults";
 import { toast } from "sonner";
@@ -232,13 +232,26 @@ export function useAdminServerStatus(enabled = true) {
   });
 }
 
+/**
+ * The server acknowledged the settings write, but the account or profile
+ * the page acts for ended before the save returned: the write itself can
+ * have ended this session (turning Silo app sign-in off ends every session a
+ * key opened). Unlike its parent class, it never means the write wasn't sent.
+ */
+export class SettingsWrittenSessionEndedError extends StaleApiRequestContextError {
+  constructor() {
+    super();
+    this.name = "SettingsWrittenSessionEndedError";
+  }
+}
+
 export function useUpdateServerSettings(displayed?: SettingsValues) {
   const { data: current } = useAdminServerSettings();
   const retained = useRetainedSettingsBaseline(displayed, current);
   const queryClient = useQueryClient();
   const mutation = useMutation({
     retry: false,
-    mutationFn: async (intent: SettingsBaseline & { values: SettingsValues }) => {
+    mutationFn: async (intent: SettingsBaseline & { values: SettingsValues; quiet?: boolean }) => {
       let acknowledgedETag = "";
       const result = await v2("PUT /api/v2/admin/settings", {
         body: { values: intent.values },
@@ -263,6 +276,13 @@ export function useUpdateServerSettings(displayed?: SettingsValues) {
       ];
       if (keys.includes("auth.local_password_login") || keys.includes("server.public_url")) {
         invalidations.push(refreshAuthProviders(queryClient));
+      }
+      if (keys.includes("auth.app_key_sign_in")) {
+        invalidations.push(
+          queryClient.invalidateQueries({
+            queryKey: appKeyCapabilityKey(profileContext.serverOrigin),
+          }),
+        );
       }
       if (keys.some((key) => key.startsWith("jellyfin_compat."))) {
         invalidations.push(
@@ -305,9 +325,13 @@ export function useUpdateServerSettings(displayed?: SettingsValues) {
     },
     onError: (err, intent) => {
       if (!isCapturedProfileAuthorityActive(intent.profileContext)) return;
-      toast.error(
-        err instanceof Error ? err.message : t("web.admin.settings.hooks.settings.updateFailed"),
-      );
+      // A caller that reports the refusal itself, in its own words, asks
+      // for no toast.
+      if (!intent.quiet) {
+        toast.error(
+          err instanceof Error ? err.message : t("web.admin.settings.hooks.settings.updateFailed"),
+        );
+      }
       // A validation refusal can mean a restart left one of these keys set by
       // the environment. Read the list again so the form drops that draft and
       // the next save can go through.
@@ -343,21 +367,23 @@ export function useUpdateServerSettings(displayed?: SettingsValues) {
         );
       }
     },
-    mutateAsync: async (values: SettingsValues) => {
+    mutateAsync: async (values: SettingsValues, { quiet = false }: { quiet?: boolean } = {}) => {
       let intent;
       try {
-        intent = capture(values);
+        intent = { ...capture(values), quiet };
       } catch (error) {
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : t("web.admin.settings.hooks.settings.reloadBeforeSaving"),
-        );
+        if (!quiet) {
+          toast.error(
+            error instanceof Error
+              ? error.message
+              : t("web.admin.settings.hooks.settings.reloadBeforeSaving"),
+          );
+        }
         throw error;
       }
       const result = await mutation.mutateAsync(intent);
       if (!isCapturedProfileAuthorityActive(intent.profileContext))
-        throw new StaleApiRequestContextError();
+        throw new SettingsWrittenSessionEndedError();
       // The refetch may already include a competing write. Advance retained
       // edits only when it matches the state captured by our acknowledged PUT.
       const refreshed = queryClient.getQueryState<SettingsValues>(
@@ -401,6 +427,13 @@ export function useUpdateServerSetting(displayed?: SettingsValues) {
       ];
       if (variables.key === "auth.local_password_login" || variables.key === "server.public_url") {
         invalidations.push(refreshAuthProviders(queryClient));
+      }
+      if (variables.key === "auth.app_key_sign_in") {
+        invalidations.push(
+          queryClient.invalidateQueries({
+            queryKey: appKeyCapabilityKey(variables.profileContext.serverOrigin),
+          }),
+        );
       }
       if (variables.key.startsWith("jellyfin_compat.")) {
         invalidations.push(
