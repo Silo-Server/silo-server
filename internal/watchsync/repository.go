@@ -73,6 +73,8 @@ type Repository interface {
 	UpsertDroppedSyncStates(ctx context.Context, states []DroppedSyncState) error
 	DeleteDroppedSyncStates(ctx context.Context, connectionID, providerAccountID string, seriesIDs []string) error
 	ClearDroppedSyncStates(ctx context.Context, connectionID, keepAccountID string) error
+	// Wrappers embedding Repository forward the optional durable party store.
+	partyStore() partyScrobbleStore
 	ListScrobbleConnections(ctx context.Context, event ScrobbleEvent, confirm bool) ([]Connection, error)
 	UpsertScrobbleSession(ctx context.Context, event ScrobbleEvent, connectionID string, action string) error
 	PrepareConfirmedScrobbleStop(ctx context.Context, event ScrobbleEvent, connectionID string, staleBefore time.Time) (confirmedStopPreparation, time.Time, error)

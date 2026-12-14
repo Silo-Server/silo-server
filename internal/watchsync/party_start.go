@@ -52,6 +52,26 @@ func (r *Registry) scrobbleKeys() []string {
 	return keys
 }
 
+type partyScrobbleStore interface {
+	claimPartyStarts(context.Context, string) ([]partyStartClaim, error)
+	claimPartyStops(context.Context, string) ([]partyStartClaim, error)
+	partyStartConnections(context.Context, []string) (map[string]Connection, error)
+	newPartyStartSubmission(partyStartClaim) *partyStartSubmission
+	retirePartyStart(context.Context, partyStartClaim) error
+	retryPartyStart(context.Context, partyStartClaim, string) error
+	completePartyStart(context.Context, partyStartClaim, string) error
+	queueStopBehindPartyStart(context.Context, ScrobbleEvent, bool) error
+	partyStopCurrent(context.Context, partyStartClaim) (bool, error)
+	retryPartyStop(context.Context, partyStartClaim) error
+	canDispatchScrobble(context.Context, string, Connection) (bool, error)
+}
+
+func (r *PostgresRepository) partyStore() partyScrobbleStore { return r }
+
+func (r *PostgresRepository) newPartyStartSubmission(claim partyStartClaim) *partyStartSubmission {
+	return &partyStartSubmission{repo: r, claim: claim}
+}
+
 type partyStartClaim struct {
 	ScrobbleSession
 	ClaimedAt         time.Time
@@ -150,8 +170,8 @@ func (r *PostgresRepository) partyStartConnections(ctx context.Context, ids []st
 // DispatchPartyStarts handles a just-committed start, or a bounded recovery
 // batch on any API server when sessionID is empty.
 func (s *Service) DispatchPartyStarts(ctx context.Context, sessionID string) error {
-	repo, ok := s.repo.(*PostgresRepository)
-	if !ok {
+	repo := s.repo.partyStore()
+	if repo == nil {
 		return nil
 	}
 	claims, err := repo.claimPartyStarts(ctx, sessionID)
@@ -174,7 +194,7 @@ func (s *Service) DispatchPartyStarts(ctx context.Context, sessionID string) err
 	}
 }
 
-func (s *Service) dispatchClaimedPartyStarts(ctx context.Context, repo *PostgresRepository, claims []partyStartClaim) error {
+func (s *Service) dispatchClaimedPartyStarts(ctx context.Context, repo partyScrobbleStore, claims []partyStartClaim) error {
 	ids := make([]string, len(claims))
 	media := make([]string, len(claims))
 	for i, claim := range claims {
@@ -218,7 +238,7 @@ func (s *Service) dispatchClaimedPartyStarts(ctx context.Context, repo *Postgres
 	return joined
 }
 
-func (s *Service) deliverPartyStart(parent context.Context, repo *PostgresRepository, claim partyStartClaim, provider Provider, scrobbler Scrobbler, conn Connection, event ScrobbleEvent) error {
+func (s *Service) deliverPartyStart(parent context.Context, repo partyScrobbleStore, claim partyStartClaim, provider Provider, scrobbler Scrobbler, conn Connection, event ScrobbleEvent) error {
 	// The lease starts when the row is claimed, including time spent behind
 	// an earlier event in the same connection's ordered queue.
 	if err := parent.Err(); err != nil {
@@ -238,7 +258,7 @@ func (s *Service) deliverPartyStart(parent context.Context, repo *PostgresReposi
 	if conn.ProviderAccountID != claim.ProviderAccountID {
 		return repo.retirePartyStart(ctx, claim)
 	}
-	submission := &partyStartSubmission{repo: repo, claim: claim}
+	submission := repo.newPartyStartSubmission(claim)
 	if plugin, ok := scrobbler.(*PluginProvider); ok {
 		// Resolve the client and credentials before taking any row locks.
 		err = plugin.applyScrobble(ctx, conn, event, pluginv1.WatchSyncOperation_WATCH_SYNC_OPERATION_SCROBBLE_START, submission)

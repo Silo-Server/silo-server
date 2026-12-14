@@ -71,7 +71,7 @@ func (r *PostgresRepository) claimPartyStops(ctx context.Context, sessionID stri
 	return pgx.CollectRows(rows, pgx.RowToStructByNameLax[partyStartClaim])
 }
 
-func (s *Service) recoverPartyStops(ctx context.Context, repo *PostgresRepository, sessionID string) error {
+func (s *Service) recoverPartyStops(ctx context.Context, repo partyScrobbleStore, sessionID string) error {
 	claims, err := repo.claimPartyStops(ctx, sessionID)
 	if err != nil || len(claims) == 0 {
 		return err
@@ -115,7 +115,7 @@ func (s *Service) recoverPartyStops(ctx context.Context, repo *PostgresRepositor
 	return joined
 }
 
-func (s *Service) deliverPartyStop(ctx context.Context, repo *PostgresRepository, claim partyStartClaim, provider Provider, scrobbler Scrobbler, conn Connection, event ScrobbleEvent) error {
+func (s *Service) deliverPartyStop(ctx context.Context, repo partyScrobbleStore, claim partyStartClaim, provider Provider, scrobbler Scrobbler, conn Connection, event ScrobbleEvent) error {
 	cfg, err := s.serverConfig(ctx, conn.Provider)
 	if err == nil {
 		conn, err = s.refreshConnectionIfNeeded(ctx, provider, cfg, conn)
@@ -125,18 +125,23 @@ func (s *Service) deliverPartyStop(ctx context.Context, repo *PostgresRepository
 	}
 	// Setup and the ordered queue may outlive the caller, a rebind or a
 	// terminal playback event. Recheck ownership before using credentials.
+	current, err := repo.partyStopCurrent(ctx, claim)
+	if err != nil || !current {
+		return errors.Join(err, repo.retryPartyStop(ctx, claim))
+	}
+	return s.dispatchScrobble(ctx, scrobbler, cfg, conn, event, scrobbleActionStop, &claim.ClaimedAt)
+}
+
+func (r *PostgresRepository) partyStopCurrent(ctx context.Context, claim partyStartClaim) (bool, error) {
 	var current bool
-	err = repo.pool.QueryRow(ctx, `SELECT EXISTS (
+	err := r.pool.QueryRow(ctx, `SELECT EXISTS (
 		SELECT 1 FROM watch_provider_scrobble_sessions p JOIN watch_provider_connections c ON c.id=p.connection_id
 		WHERE p.playback_session_id=$1 AND p.connection_id=$2 AND p.updated_at=$3
 		  AND p.last_action='party_stop_sending' AND p.stop_sent_at IS NULL
 		  AND c.provider_account_id=p.party_provider_account_id AND c.provider_account_id=$4
 		  AND c.scrobble_enabled AND (c.rate_limited_until IS NULL OR c.rate_limited_until<=now())
 	)`, claim.PlaybackSessionID, claim.ConnectionID, claim.ClaimedAt, claim.ProviderAccountID).Scan(&current)
-	if err != nil || !current {
-		return errors.Join(err, repo.retryPartyStop(ctx, claim))
-	}
-	return s.dispatchScrobble(ctx, scrobbler, cfg, conn, event, scrobbleActionStop, &claim.ClaimedAt)
+	return current, err
 }
 
 func (r *PostgresRepository) retryPartyStop(ctx context.Context, claim partyStartClaim) error {

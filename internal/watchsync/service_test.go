@@ -2081,6 +2081,45 @@ func TestServiceCompletedScrobbleDurablyRetriesSatisfiedPersistenceWithoutResend
 	}
 }
 
+func TestServiceScrobbleRefreshRunsInBackground(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		repo := newServiceFakeRepo()
+		conn := Connection{
+			ID: "conn-1", Provider: "trakt", UserID: 7, ProfileID: "profile-1", ScrobbleEnabled: true,
+			RefreshToken: testOldRefreshToken, TokenExpiresAt: new(time.Now().Add(-time.Minute)),
+		}
+		repo.scrobbleConnections = []Connection{conn}
+		release := make(chan struct{})
+		repo.beforeTokenRefresh = func() { <-release }
+		provider := &scrobblerStub{refreshErr: errors.New("provider offline")}
+		service := NewService(repo, registryWith(t, provider))
+		event := ScrobbleEvent{PlaybackSessionID: "session-1", UserID: conn.UserID, ProfileID: conn.ProfileID}
+
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		returned := make(chan error, 1)
+		go func() { returned <- service.ScrobbleStart(ctx, event) }()
+		synctest.Wait()
+		select {
+		case err := <-returned:
+			if err != nil {
+				t.Errorf("queuing start: %v", err)
+			}
+			cancel()
+		default:
+			t.Error("playback waited for token refresh")
+		}
+		close(release)
+		synctest.Wait()
+
+		updates := repo.scrobbleUpdatesSnapshot()
+		if len(updates) != 1 || updates[0].connectionID != conn.ID || updates[0].playbackSessionID != event.PlaybackSessionID ||
+			!strings.Contains(updates[0].lastError, provider.refreshErr.Error()) {
+			t.Fatalf("expected a refresh failure on the original session and connection, got %+v", updates)
+		}
+	})
+}
+
 func TestServiceOrderedScrobblerDispatchesInQueueOrder(t *testing.T) {
 	repo := newServiceFakeRepo()
 	repo.scrobbleConnections = []Connection{{ID: "conn-1", Provider: "simkl", UserID: 7, ProfileID: "profile-1", ScrobbleEnabled: true}}

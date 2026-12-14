@@ -8,6 +8,8 @@ import (
 	"github.com/google/uuid"
 )
 
+func (*serviceFakeRepo) partyStore() partyScrobbleStore { return nil }
+
 // Return the connections a pause or resume selected before a different
 // worker claimed the Stop. The writes still go to PostgreSQL.
 type staleScrobbleTargets struct {
@@ -35,16 +37,32 @@ func (p staleEventProvider) AuthMethod() string {
 func TestScrobbleStopClaimDB(t *testing.T) {
 	ctx := t.Context()
 	repo, conn, now := newSyncStateTestConnection(t)
+	t.Run("wrapper forwards party delivery", func(t *testing.T) {
+		event := ScrobbleEvent{PlaybackSessionID: uuid.NewString(), UserID: conn.UserID, ProfileID: conn.ProfileID,
+			MediaItemID: testMovieMediaID, OccurredAt: now}
+		if _, err := repo.pool.Exec(ctx, `INSERT INTO watch_provider_scrobble_sessions
+			(playback_session_id,connection_id,media_item_id,party_provider_account_id,last_action)
+			VALUES ($1,$2,$3,$4,'start')`, event.PlaybackSessionID, conn.ID, event.MediaItemID, conn.ProviderAccountID); err != nil {
+			t.Fatal(err)
+		}
+		provider := staleEventProvider{orderedScrobblerStub: newOrderedScrobblerStub()}
+		close(provider.release)
+		service := NewService(struct{ Repository }{repo}, registryWith(t, provider))
+		if err := service.ScrobbleStopConfirmed(ctx, event); err != nil || len(provider.started) != 1 {
+			t.Fatalf("wrapped provider stop: calls=%d err=%v", len(provider.started), err)
+		}
+	})
 	t.Run("stop during resume setup", func(t *testing.T) {
 		event := ScrobbleEvent{PlaybackSessionID: uuid.NewString(), UserID: conn.UserID, ProfileID: conn.ProfileID,
 			MediaItemID: testMovieMediaID, OccurredAt: now}
 		provider := staleEventProvider{orderedScrobblerStub: newOrderedScrobblerStub(), setup: func() {
 			_, claim, err := repo.PrepareConfirmedScrobbleStop(ctx, event, conn.ID, now.Add(-time.Minute))
 			if err != nil {
-				t.Fatal(err)
+				t.Error(err)
+				return
 			}
 			if err := repo.CompleteConfirmedScrobbleStop(ctx, event.PlaybackSessionID, conn.ID, 42, "", claim, now); err != nil {
-				t.Fatal(err)
+				t.Error(err)
 			}
 		}}
 		close(provider.release)

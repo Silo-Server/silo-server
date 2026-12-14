@@ -2402,7 +2402,7 @@ func (s *Service) scrobble(ctx context.Context, event ScrobbleEvent, action stri
 		return nil
 	}
 	if action == scrobbleActionStop {
-		if repo, ok := s.repo.(*PostgresRepository); ok {
+		if repo := s.repo.partyStore(); repo != nil {
 			if err := repo.queueStopBehindPartyStart(ctx, event, confirm); err != nil {
 				return err
 			}
@@ -2485,21 +2485,7 @@ func (s *Service) scrobble(ctx context.Context, event ScrobbleEvent, action stri
 			})
 			continue
 		}
-		cfg, err := s.serverConfig(ctx, conn.Provider)
-		if err != nil {
-			_ = s.repo.UpdateScrobbleSession(ctx, event.PlaybackSessionID, conn.ID, connAction, event.PositionSeconds, event.HistoryID, err.Error(), nil)
-			continue
-		}
-		account := conn.ProviderAccountID
-		conn, err = s.refreshConnectionIfNeeded(ctx, provider, cfg, conn)
-		if err != nil {
-			_ = s.repo.UpdateScrobbleSession(ctx, event.PlaybackSessionID, conn.ID, connAction, event.PositionSeconds, event.HistoryID, err.Error(), nil)
-			continue
-		}
-		if conn.ProviderAccountID != account {
-			continue
-		}
-		s.dispatchScrobbleAsync(scrobbler, cfg, conn, event, startTitles(), connAction)
+		s.dispatchScrobbleAsync(provider, scrobbler, conn, event, startTitles(), connAction)
 	}
 	if len(confirmedTargets) > 0 {
 		confirmedTitles := startTitles()
@@ -2559,13 +2545,31 @@ func (s *Service) persistCompletedScrobbleExport(ctx context.Context, conn Conne
 	}})
 }
 
-func (s *Service) dispatchScrobbleAsync(scrobbler Scrobbler, cfg ServerConfig, conn Connection, event ScrobbleEvent, titled func() ScrobbleEvent, action string) {
+func (s *Service) dispatchScrobbleAsync(provider Provider, scrobbler Scrobbler, conn Connection, event ScrobbleEvent, titled func() ScrobbleEvent, action string) {
 	s.enqueueOrderedScrobble(scrobbleDispatchKey(scrobbler, conn, event), func() {
+		// Refresh can wait for another node or the provider. Keep it in queue
+		// order and independent of the request that submitted this event.
+		setup, cancel := context.WithTimeout(context.Background(), ConfirmedStopDispatchTimeout)
+		cfg, err := s.serverConfig(setup, conn.Provider)
+		var refreshed Connection
+		if err == nil {
+			refreshed, err = s.refreshConnectionIfNeeded(setup, provider, cfg, conn)
+		}
+		cancel()
+		if err != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			_ = s.repo.UpdateScrobbleSession(ctx, event.PlaybackSessionID, conn.ID, action, event.PositionSeconds, event.HistoryID, err.Error(), nil)
+			return
+		}
+		if refreshed.ProviderAccountID != conn.ProviderAccountID {
+			return
+		}
 		event := titled()
-		if repo, ok := s.repo.(*PostgresRepository); ok {
+		if repo := s.repo.partyStore(); repo != nil {
 			// Another node may have finished playback during setup or title lookup.
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			current, err := repo.canDispatchScrobble(ctx, event.PlaybackSessionID, conn)
+			current, err := repo.canDispatchScrobble(ctx, event.PlaybackSessionID, refreshed)
 			cancel()
 			if err != nil {
 				slog.Warn("failed to check watch provider event", "component", "watchsync", "error", err)
@@ -2575,7 +2579,7 @@ func (s *Service) dispatchScrobbleAsync(scrobbler Scrobbler, cfg ServerConfig, c
 				return
 			}
 		}
-		_ = s.dispatchScrobble(context.Background(), scrobbler, cfg, conn, event, action, nil)
+		_ = s.dispatchScrobble(context.Background(), scrobbler, cfg, refreshed, event, action, nil)
 	})
 }
 
@@ -2607,8 +2611,8 @@ func (s *Service) dispatchScrobbleConfirmed(ctx context.Context, provider Provid
 		case confirmedPartyStopPrepared:
 			// This receipt belongs to the account bound at party start.
 			// Recheck the binding after setup, just as a recovery worker does.
-			repo, ok := s.repo.(*PostgresRepository)
-			if !ok {
+			repo := s.repo.partyStore()
+			if repo == nil {
 				return errConfirmedStopClaimLost
 			}
 			claim := partyStartClaim{ClaimedAt: claimVersion, ProviderAccountID: conn.ProviderAccountID,
