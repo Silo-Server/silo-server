@@ -13,7 +13,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
-	"github.com/Silo-Server/silo-server/internal/watchtogether"
 )
 
 type fakeHistoryItemRepo struct {
@@ -113,7 +112,6 @@ func TestRemoveHistoryHidesEpisodesWithoutLibraryFilePostgres(t *testing.T) {
 	handler := NewPersonalDataHandler(testUserStoreProvider{store: store}, &fakeHistoryItemRepo{
 		items: map[string]*models.MediaItem{series: {ContentID: series, Type: "series", Title: "History Series"}},
 	})
-	handler.PartyHistory = watchtogether.NewRepository(pool)
 	handler.SetEpisodeRepo(episodes)
 	handler.SetSeasonRepo(catalog.NewSeasonRepository(pool))
 

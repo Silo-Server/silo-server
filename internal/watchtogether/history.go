@@ -53,11 +53,11 @@ func historyParticipants(state roomRuntime) []MemberSummary {
 // create joint history. The room's own Stop bookmark is independent.
 func (s *Service) checkpointHistory(ctx context.Context, before Room, prior roomRuntime, after Room, current roomRuntime) error {
 	op := operationFrom(ctx)
-	if op == nil || s.historyScopes == nil || before.Phase != RoomPhasePlaying || before.SelectedFileID == nil ||
+	repo, shared := s.repo.(*Repository)
+	if !shared || op == nil || s.historyScopes == nil || before.Phase != RoomPhasePlaying || before.SelectedFileID == nil ||
 		before.SelectedContentID == nil || prior.UpNext != nil || prior.SelectionRevision != before.SelectionRevision {
 		return nil
 	}
-	now := s.now().UTC()
 	leaving := before.SelectionRevision != after.SelectionRevision || after.Phase != RoomPhasePlaying
 	viewers := historyParticipants(prior)
 	next := historyParticipants(current)
@@ -73,11 +73,16 @@ func (s *Service) checkpointHistory(ctx context.Context, before Room, prior room
 	force := leaving || rosterChanged || before.Generation != after.Generation
 	s.mu.Lock()
 	live := s.rooms[before.ID]
-	recent := live != nil && now.Sub(live.lastHistoryAt) < 15*time.Second
+	recent := live != nil && s.now().Sub(live.lastHistoryAt) < 15*time.Second
 	s.mu.Unlock()
 	if !force && (recent || before.IsPaused) {
 		return nil
 	}
+	users, profiles, err := repo.lockViewers(ctx, op.tx, viewers)
+	if err != nil || len(users) == 0 {
+		return err
+	}
+	now := s.now().UTC()
 	position := expectedPosition(before, now)
 	if !leaving && !rosterChanged {
 		position = expectedPosition(after, now)
@@ -85,15 +90,9 @@ func (s *Service) checkpointHistory(ctx context.Context, before Room, prior room
 	if !validPosition(position) {
 		return nil
 	}
-	users := make([]int, 0, len(viewers))
-	profiles := make([]string, 0, len(viewers))
-	for _, viewer := range viewers {
-		users = append(users, viewer.UserID)
-		profiles = append(profiles, viewer.ProfileID)
-	}
 	// Use the group timeline even on rewind; GREATEST(position) would erase
 	// deliberate rewinds. A replay of the same checkpoint keeps Hide intact.
-	_, err := op.tx.Exec(ctx, `
+	_, err = op.tx.Exec(ctx, `
 		INSERT INTO watch_together_history AS h
 		  (user_id,profile_id,unit_id,group_key,content_id,file_id,duration_seconds,position_seconds,completed,updated_at)
 		SELECT m.uid, m.profile, COALESCE(e.series_id,$3),$4,$3,f.id,COALESCE(f.duration,0),$6,$7,$8
@@ -144,6 +143,9 @@ func (s *Service) savedBookmark(ctx context.Context, room Room, members []Member
 	repo, ok := s.repo.(*Repository)
 	if !ok || s.historyScopes == nil || room.SelectedContentID == nil {
 		return 0, 0, nil
+	}
+	if err := repo.flushExternalHistory(ctx, room.HostUserID, room.HostProfileID); err != nil {
+		return 0, 0, err
 	}
 	var fileID int
 	var position float64
@@ -211,11 +213,11 @@ func (s *Service) HideTogether(ctx context.Context, user int, profile, contentID
 	if !ok || user <= 0 || profile == "" || strings.TrimSpace(contentID) == "" {
 		return ErrInvalidSelection
 	}
-	return repo.execHistory(ctx, `
+	return repo.execHistory(ctx, user, profile, `
 		UPDATE watch_together_history SET hidden=$4
 		WHERE user_id=$1 AND profile_id=$2
 		  AND unit_id=COALESCE((SELECT series_id FROM episodes WHERE content_id=$3),$3)
-		  AND hidden<>$4`, user, profile, contentID, hidden)
+		  AND hidden<>$4`, contentID, hidden)
 }
 
 // HistoryPick names a movie or episode. A completed episode's successor
@@ -233,6 +235,9 @@ func (s *Service) SharedHistory(ctx context.Context, user int, profile string, m
 	repo, ok := s.repo.(*Repository)
 	if !ok || s.historyScopes == nil {
 		return nil, nil
+	}
+	if err := repo.flushExternalHistory(ctx, user, profile); err != nil {
+		return nil, err
 	}
 	filterSQL, args := catalog.MediaFileAccessSQL("f", filter, []any{user, profile, historyGroup(members), sharedHistoryLimit})
 	filterSQL = append(filterSQL, "f.missing_since IS NULL", "f.duration=h.duration_seconds", "h.position_seconds<h.duration_seconds",
@@ -288,37 +293,6 @@ func (s *Service) SharedHistory(ctx context.Context, user int, profile string, m
 	return out, nil
 }
 
-// PurgeProfile also serves installations whose profiles live outside Postgres.
-func (r *Repository) PurgeProfile(ctx context.Context, userID int, profileID string) error {
-	_, err := r.pool.Exec(ctx, `WITH preferences AS (
-		DELETE FROM watch_party_host_options WHERE user_id=$1 AND profile_id=$2
-	), removed AS (
-		DELETE FROM watch_together_dismissals WHERE user_id=$1 AND profile_id=$2
-	) DELETE FROM watch_together_history WHERE user_id=$1 AND profile_id=$2`, userID, profileID)
-	return err
-}
-
-// RemoveHistoryItems respects a viewer clearing their personal watch history.
-func (r *Repository) RemoveHistoryItems(ctx context.Context, userID int, profileID string, ids []string, at time.Time) error {
-	_, err := r.pool.Exec(ctx, `WITH removed AS (
-		DELETE FROM watch_together_dismissals WHERE user_id=$1 AND profile_id=$2
-		AND content_id=ANY($3::text[]) AND hidden_at<=$4
-	) DELETE FROM watch_together_history WHERE user_id=$1 AND profile_id=$2
-		AND content_id=ANY($3::text[]) AND updated_at<=$4`, userID, profileID, ids, at)
-	return err
-}
-
-// Socket actions already hold the room transaction. Avoid waiting for a
-// second pool connection while holding the room lock.
-func (r *Repository) execHistory(ctx context.Context, query string, args ...any) error {
-	if op := operationFrom(ctx); op != nil {
-		_, err := op.tx.Exec(ctx, query, args...)
-		return err
-	}
-	_, err := r.pool.Exec(ctx, query, args...)
-	return err
-}
-
 // HidePersonal is a separate dismissal surface from Home and shared picks.
 func (s *Service) HidePersonal(ctx context.Context, user int, profile, contentID string, hidden bool) error {
 	repo, ok := s.repo.(*Repository)
@@ -326,9 +300,9 @@ func (s *Service) HidePersonal(ctx context.Context, user int, profile, contentID
 		return ErrInvalidSelection
 	}
 	if !hidden {
-		return repo.execHistory(ctx, `DELETE FROM watch_together_dismissals WHERE user_id=$1 AND profile_id=$2 AND content_id=$3`, user, profile, contentID)
+		return repo.execHistory(ctx, user, profile, `DELETE FROM watch_together_dismissals WHERE user_id=$1 AND profile_id=$2 AND content_id=$3`, contentID)
 	}
-	return repo.execHistory(ctx, `
+	return repo.execHistory(ctx, user, profile, `
 		WITH trim AS (
 			DELETE FROM watch_together_dismissals WHERE ctid IN (
 				SELECT ctid FROM watch_together_dismissals
@@ -338,7 +312,7 @@ func (s *Service) HidePersonal(ctx context.Context, user int, profile, contentID
 		)
 		INSERT INTO watch_together_dismissals(user_id,profile_id,content_id,hidden_at)
 		VALUES ($1,$2,$3,$4)
-		ON CONFLICT (user_id,profile_id,content_id) DO UPDATE SET hidden_at=EXCLUDED.hidden_at`, user, profile, contentID, s.now().UTC())
+		ON CONFLICT (user_id,profile_id,content_id) DO UPDATE SET hidden_at=EXCLUDED.hidden_at`, contentID, s.now().UTC())
 }
 
 // HiddenPersonal reads progress in one batch via the profile's actual
@@ -347,6 +321,9 @@ func (s *Service) HiddenPersonal(ctx context.Context, user int, profile string, 
 	repo, ok := s.repo.(*Repository)
 	if !ok || s.historyScopes == nil {
 		return nil, nil
+	}
+	if err := repo.flushExternalHistory(ctx, user, profile); err != nil {
+		return nil, err
 	}
 	rows, err := repo.pool.Query(ctx, `SELECT content_id,hidden_at FROM watch_together_dismissals
 		WHERE user_id=$1 AND profile_id=$2 ORDER BY hidden_at DESC, content_id LIMIT 200`, user, profile)

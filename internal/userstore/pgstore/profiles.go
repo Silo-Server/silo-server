@@ -497,6 +497,9 @@ var profileCascadeTables = []string{
 	"user_watch_progress",
 	"user_watch_history",
 	"user_history_hidden_items",
+	"watch_together_history",
+	"watch_together_dismissals",
+	"watch_party_host_options",
 	"user_home_item_dismissals",
 	"user_collection_sort_preferences",
 	"user_personal_collection_profiles",
@@ -720,6 +723,11 @@ func deleteProfileDataTx(ctx context.Context, tx pgx.Tx, userID int, id string) 
 		return nil, fmt.Errorf("deleting collections for profile %s: %w", id, err)
 	}
 
+	// Both ordinary deletes and profile-set removals come through here.
+	// A room holding the shared lock must commit before this purge.
+	if err := userstore.LockImportedHistory(ctx, tx, userID, id); err != nil {
+		return nil, err
+	}
 	for _, table := range profileCascadeTables {
 		if _, err := tx.Exec(ctx, fmt.Sprintf("DELETE FROM %s WHERE user_id = $1 AND profile_id = $2", table), userID, id); err != nil {
 			return nil, fmt.Errorf("deleting from %s for profile %s: %w", table, id, err)

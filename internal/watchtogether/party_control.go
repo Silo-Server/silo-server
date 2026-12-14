@@ -3,7 +3,6 @@ package watchtogether
 import (
 	"context"
 	"errors"
-	"slices"
 	"time"
 )
 
@@ -60,10 +59,11 @@ func (s *Service) partyControl(ctx context.Context, reg *Registration, user int,
 	case "party_features":
 		m.partyFeatures = true
 		m.preparation = msg.Preparation
-		if !m.otherApp && !msg.Preparation && live.UpNext != nil && slices.Contains(live.Audience, reg.memberKey) {
-			u, p := live.room.HostUserID, live.room.HostProfileID
+		// Only the host can withdraw the room's scheduled start. A guest
+		// who cannot prepare waits in the lobby and catches up at release.
+		if host && !m.otherApp && !msg.Preparation && live.UpNext != nil {
 			s.mu.Unlock()
-			_, err = s.stopPlaybackOnce(ctx, reg.roomID, u, p)
+			_, err = s.stopPlaybackOnce(ctx, reg.roomID, user, profile)
 			return err
 		}
 		var packets []snapshotDispatch
@@ -204,7 +204,7 @@ func (s *Service) setPartyOptionsLocked(ctx context.Context, live *liveRoom, msg
 	if msg.GuestControlPolicy != "" {
 		grant = &seek
 	}
-	if err := savePartyOptions(ctx, user, profile, msg.AutoAdvance, grant); err != nil {
+	if err := s.savePartyOptions(ctx, user, profile, msg.AutoAdvance, grant); err != nil {
 		return err
 	}
 	if cancel {
@@ -217,14 +217,14 @@ func (s *Service) setPartyOptionsLocked(ctx context.Context, live *liveRoom, msg
 
 // The host can operate more than one room. Keep changes made elsewhere to
 // whichever setting this request leaves out.
-func savePartyOptions(ctx context.Context, user int, profile string, auto, seek *bool) error {
-	if op := operationFrom(ctx); op != nil {
-		if _, err := op.tx.Exec(ctx, `INSERT INTO watch_party_host_options(user_id,profile_id,auto_advance,guests_can_seek)
+func (s *Service) savePartyOptions(ctx context.Context, user int, profile string, auto, seek *bool) error {
+	if repo, ok := s.repo.(*Repository); ok && operationFrom(ctx) != nil {
+		if err := repo.execHistory(ctx, user, profile, `INSERT INTO watch_party_host_options(user_id,profile_id,auto_advance,guests_can_seek)
    VALUES($1,$2,COALESCE($3::boolean,true),COALESCE($4::boolean,false))
    ON CONFLICT(user_id,profile_id) DO UPDATE SET
    auto_advance=COALESCE($3,watch_party_host_options.auto_advance),
    guests_can_seek=COALESCE($4,watch_party_host_options.guests_can_seek)`,
-			user, profile, auto, seek); err != nil {
+			auto, seek); err != nil {
 			return errors.New("could not save Watch Party options")
 		}
 	}

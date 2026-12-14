@@ -161,6 +161,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/watchlist"
 	"github.com/Silo-Server/silo-server/internal/watchstate"
 	"github.com/Silo-Server/silo-server/internal/watchsync"
+	"github.com/Silo-Server/silo-server/internal/watchtogether"
 	"github.com/Silo-Server/silo-server/internal/worker"
 	"github.com/Silo-Server/silo-server/internal/workmetrics"
 	"github.com/Silo-Server/silo-server/migrations"
@@ -2820,7 +2821,11 @@ func main() {
 				DataDir:     "/var/lib/silo/userdb",
 			}
 			pool := userdb.NewUserDBPool(poolConfig)
-			userStoreProvider = userdb.NewSQLiteProvider(pool)
+			sqlite := userdb.NewSQLiteProvider(pool)
+			if deps.DB != nil {
+				sqlite.WithPartyCleanup(appCtx, watchtogether.NewRepository(deps.DB))
+			}
+			userStoreProvider = sqlite
 			slog.Info("user store initialized", "backend", "sqlite", "max_open", poolConfig.MaxOpen)
 		default: // "postgres"
 			// The stores judge a setting edit on the effective value the

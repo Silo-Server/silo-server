@@ -357,7 +357,7 @@ export function BrowseShelf({
         </section>
       ) : (
         <>
-          {rows.isError && !rows.data ? (
+          {rows.isError ? (
             <div
               role="alert"
               className="text-muted-foreground flex items-center gap-2 py-6 text-sm"

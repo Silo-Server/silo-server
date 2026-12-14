@@ -1176,6 +1176,7 @@
 ./internal/audiobooks TestABSTranscodeSessionOpensItsStreamDB
 ./internal/audiobooks TestABSTranscodeSessionMovesItsStreamOnceDB
 ./internal/api/handlers TestPlaybackLifecycleTransitionsDB
+./internal/api/handlers TestPreparedPartyActivationDB
 ./internal/api/handlers TestNativeSessionsListLifecycleDB
 ./internal/api/handlers TestPlaybackLifecycleOrderAndStartStateDB
 ./internal/api/handlers TestConfirmedPauseLifecycleDB
@@ -2503,3 +2504,8 @@
 # The person refresh sweep claims never-looked-up people by credit prominence
 # first; a newer id only breaks ties.
 ./internal/catalog TestClaimRefreshCandidatesRanksProminenceBeforeIDDB
+
+# Party state follows profile and history removal under concurrent playback.
+./internal/userstore/pgstore TestPartyHistoryAndProfileRemovalDB
+./internal/watchtogether TestPartyHistoryRemovalOrdersPendingCheckpointPG
+./internal/watchtogether TestPendingSQLiteRemovalCannotResurfacePG

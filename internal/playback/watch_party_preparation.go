@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 type partyPreparationKey struct{}
@@ -33,12 +34,15 @@ func partyPreparationConflict(a, b AttemptRecordV3) bool {
 	return pa != nil && pb != nil && pa.RoomID == pb.RoomID && a.UserID == b.UserID && a.ProfileID == b.ProfileID
 }
 
-func (s *MemoryPlanStoreV3) ActivateWatchPartyPreparation(_ context.Context, roomID, sessionID string, revision int64) (bool, error) {
+func (s *MemoryPlanStoreV3) ActivateWatchPartyPreparation(_ context.Context, roomID, sessionID string, revision int64, saveStart func(pgx.Tx) error) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	id, r := s.findAttemptLocked(sessionID)
 	if r == nil || r.StoppedAt != nil || revision <= 0 || r.PartyPreparationRevision != revision || r.NormalizedRequest.WatchPartyPreparation == nil || r.NormalizedRequest.WatchPartyPreparation.RoomID != roomID {
 		return false, nil
+	}
+	if err := saveStart(nil); err != nil {
+		return false, err
 	}
 	r.PartyPreparationRevision = 0
 	r.LastSampleAt = time.Now()

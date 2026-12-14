@@ -36,9 +36,6 @@ type LocalListEventDispatcher interface {
 
 // PersonalDataHandler handles favorites, watchlist, and history endpoints.
 type PersonalDataHandler struct {
-	PartyHistory interface {
-		RemoveHistoryItems(ctx context.Context, userID int, profileID string, ids []string, at time.Time) error
-	}
 	storeProvider       userstore.UserStoreProvider
 	itemRepo            personalDataItemRepository
 	episodeRepo         *catalog.EpisodeRepository
@@ -716,17 +713,11 @@ func (h *PersonalDataHandler) RemoveHistory(ctx context.Context, userID int, pro
 	if err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to remove history")
 	}
-	removedAt := time.Now().UTC()
-	if h.PartyHistory != nil && (len(mediaItemIDs) > 0 || len(filelessIDs) > 0) {
-		// A missing episode can have a shared bookmark even when the profile
-		// has no personal watch. The party store only deletes existing rows.
-		partyIDs := append(filelessIDs, mediaItemIDs...)
-		if err := h.PartyHistory.RemoveHistoryItems(ctx, userID, profileID, partyIDs, removedAt); err != nil {
-			return apiError(http.StatusInternalServerError, "internal_error", "Failed to remove history")
-		}
-	}
+	// Include every targeted missing episode in the party cleanup. Only
+	// episodes with personal progress or plays need a personal cutoff.
+	partyIDs := append(filelessIDs, mediaItemIDs...)
 	addMediaItems(watchedFileless)
-	if err := store.RemoveHistoryItems(ctx, profileID, mediaItemIDs, removedAt); err != nil {
+	if err := store.RemoveHistoryWithBookmarks(ctx, profileID, mediaItemIDs, partyIDs, time.Now().UTC()); err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to remove history")
 	}
 

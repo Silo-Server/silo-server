@@ -857,6 +857,14 @@ if it arrives over HTTP. A real cancellation returns a lobby without the flag.
   Keep the current profile's Home resume list private and filter it with
   `hidden_personal`. Send `hide_together` or `hide_personal` with
   `content_id` and `hidden:true` for one row. Undo sends false.
+- For `hide_together`, `hide_personal`, `party_start` or `advance_action`,
+  include a unique `request_id` of 1 to 64 ASCII letters, digits, hyphens or
+  underscores to request a reply. Only the sending socket receives
+  `{"type":"party_result","action":"hide_personal","request_id":"hide-1","ok":true}`.
+  The action names the original message type. A rejected operation returns
+  `ok: false` and the usual error. A snapshot may arrive before the reply.
+  If disconnected or connected to a server without replies, check the
+  current picker or room before assuming the change took effect.
 - A playing snapshot with `up_next` identifies the new selection. The object
   includes `transition_id`, UTC `starts_at`, `ready_count` and
   `participant_count`. Use the room clock for display. The host sends

@@ -1345,7 +1345,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 		}
 		if deps.DB != nil {
 			// Drops live in Postgres whichever store holds the profile.
-			profileHandler.PartyHistoryPurger = watchtogether.NewRepository(deps.DB)
 			profileHandler.DroppedSeriesPurger = catalog.NewDroppedSeriesRepo(deps.DB)
 			profileHandler.WatchlistTitlesPurger = watchlistTitles
 			if issueSvc != nil {
@@ -1402,9 +1401,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 		profileHandler.ProfileSetWaker = deps.ProfileEditsWaker
 		profileHandler.AdminDefaults = adminDefaults
 		personalDataHandler = handlers.NewPersonalDataHandler(deps.UserStoreProvider, itemRepo)
-		if deps.DB != nil {
-			personalDataHandler.PartyHistory = watchtogether.NewRepository(deps.DB)
-		}
 		if detailSvc != nil {
 			personalDataHandler.SetDetailService(detailSvc)
 		}
@@ -1860,8 +1856,12 @@ func newChiRouter(deps Dependencies) chi.Router {
 
 		if deps.DB != nil && deps.FileRepo != nil && viewerResolver != nil && deps.Config != nil && detailSvc != nil {
 			roomTokenService := watchtogether.NewRoomTokenService(deps.Config.Auth.JWTSecret, 24*time.Hour)
+			partyRepo := watchtogether.NewRepository(deps.DB)
+			if deps.Config.UserDB.Backend == "sqlite" {
+				partyRepo.SetExternalProfiles(deps.UserStoreProvider)
+			}
 			watchTogetherService := watchtogether.NewService(
-				watchtogether.NewRepository(deps.DB),
+				partyRepo,
 				deps.SessionMgr,
 				deps.FileRepo,
 				watchtogether.NewCatalogSelectionResolver(detailSvc),

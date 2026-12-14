@@ -14,8 +14,17 @@ import (
 // The room can change between reading its snapshot and committing the first
 // frame. Lock the matching room first, then promote only its current attached
 // session. A scheduled play has a future anchor until it actually runs.
-func (s *Postgres) ActivateWatchPartyPreparation(ctx context.Context, roomID, sessionID string, revision int64) (bool, error) {
-	tag, err := s.db.Exec(ctx, `
+func (s *Postgres) ActivateWatchPartyPreparation(ctx context.Context, roomID, sessionID string, revision int64, saveStart func(pgx.Tx) error) (bool, error) {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer func() {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer cancel()
+		_ = tx.Rollback(cleanup)
+	}()
+	tag, err := tx.Exec(ctx, `
  WITH released AS MATERIALIZED (
   SELECT id, selected_file_id
   FROM watch_together_rooms r
@@ -34,7 +43,19 @@ func (s *Postgres) ActivateWatchPartyPreparation(ctx context.Context, roomID, se
   AND a.stopped_at IS NULL AND a.expires_at>NOW()
   AND a.normalized_request #>> '{watch_party_preparation,room_id}'=released.id
   AND a.effective_media_file_id=released.selected_file_id`, roomID, sessionID, revision)
-	return tag.RowsAffected() == 1, err
+	if err != nil || tag.RowsAffected() == 0 {
+		return false, err
+	}
+	// The hold, lifecycle row and provider submissions cross one commit
+	// boundary. Losing this worker either rolls back all three or leaves
+	// all of them visible to recovery. A competing stop waits on the row.
+	if err := saveStart(tx); err != nil {
+		return false, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // A canceled stream has no playback to finalize. Seal its stop receipt in

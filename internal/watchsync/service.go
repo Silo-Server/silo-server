@@ -2633,15 +2633,7 @@ func (s *Service) dispatchScrobble(ctx context.Context, scrobbler Scrobbler, cfg
 		err = scrobbler.Start(ctx, cfg, conn, event)
 	}
 	if err != nil {
-		if limited, ok := AsRateLimited(err); ok {
-			if deferErr := s.deferRateLimitedConnection(ctx, conn, limited); deferErr != nil {
-				err = errors.Join(err, deferErr)
-			}
-		}
-		var persistErr error
-		if isWatchSyncInvalidCredentialError(err) {
-			persistErr = s.persistConnectionError(ctx, conn, err.Error())
-		}
+		err, persistErr := s.handleScrobbleError(ctx, conn, err)
 		if confirmedClaim != nil {
 			_ = s.repo.FailConfirmedScrobbleStop(
 				ctx, event.PlaybackSessionID, conn.ID,
@@ -2673,6 +2665,18 @@ func (s *Service) dispatchScrobble(ctx context.Context, scrobbler Scrobbler, cfg
 		}
 	}
 	return nil
+}
+
+func (s *Service) handleScrobbleError(ctx context.Context, conn Connection, err error) (error, error) {
+	if limited, ok := AsRateLimited(err); ok {
+		if deferErr := s.deferRateLimitedConnection(ctx, conn, limited); deferErr != nil {
+			err = errors.Join(err, deferErr)
+		}
+	}
+	if isWatchSyncInvalidCredentialError(err) {
+		return err, s.persistConnectionError(ctx, conn, err.Error())
+	}
+	return err, nil
 }
 
 func (s *Service) SweepOpenScrobbles(ctx context.Context) error {

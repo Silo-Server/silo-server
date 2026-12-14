@@ -894,3 +894,38 @@ it("negotiates preparation before an already mounted player reattaches", async (
       .filter((type) => type !== "ping"),
   ).toEqual(["party_features", "attach_session"]);
 });
+
+it("shows the compatibility lobby until this client negotiates preparation on the same socket", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ticket()),
+  );
+  const view = renderHook(
+    ({ enabled }) =>
+      useWatchTogetherRoomConnection({
+        roomId: "room",
+        roomToken: "proof",
+        partyUpgrades: enabled,
+      }),
+    { initialProps: { enabled: false } },
+  );
+  await waitFor(() => expect(RoomSocket.all).toHaveLength(1));
+  const socket = RoomSocket.all[0]!;
+  act(() => socket.open());
+  const pending = {
+    type: "snapshot",
+    room: { room_id: "room", generation: 2, phase: "lobby", preparation_pending: true },
+  };
+  act(() => socket.message(pending));
+  expect(view.result.current.room?.phase).toBe("lobby");
+  view.rerender({ enabled: true });
+  act(() =>
+    socket.message({
+      type: "snapshot",
+      room: { room_id: "room", generation: 2, phase: "playing" },
+    }),
+  );
+  act(() => socket.message(pending));
+  expect(view.result.current.room?.phase).toBe("playing");
+  expect(RoomSocket.all).toHaveLength(1);
+});

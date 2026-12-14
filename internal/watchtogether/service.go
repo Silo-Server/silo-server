@@ -1661,7 +1661,7 @@ func (s *Service) updatePolicy(
 	dispatches := s.prepareSnapshotDispatchesLocked(live)
 	s.mu.Unlock()
 
-	if err := savePartyOptions(ctx, userID, profileID, nil, &snapshot.GuestsCanSeek); err != nil {
+	if err := s.savePartyOptions(ctx, userID, profileID, nil, &snapshot.GuestsCanSeek); err != nil {
 		return Snapshot{}, err
 	}
 	s.sendDispatches(ctx, dispatches)

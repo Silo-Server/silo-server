@@ -7,7 +7,10 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/watchsync"
 	"github.com/Silo-Server/silo-server/internal/watchtogether"
 )
 
@@ -20,10 +23,17 @@ type partyPreparationStore interface {
 	PartyPreparationChanges(ctx context.Context, sessionIDs []string) ([]playback.PartyPreparationChange, error)
 	// ActivateWatchPartyPreparation returns true to the single caller that
 	// changed a pending attempt into a play. A concurrent stop also fences it.
-	ActivateWatchPartyPreparation(ctx context.Context, roomID, sessionID string, revision int64) (bool, error)
+	ActivateWatchPartyPreparation(ctx context.Context, roomID, sessionID string, revision int64, saveStart func(pgx.Tx) error) (bool, error)
 	// CancelWatchPartyPreparations stops only pending attempts. Supply an exact
 	// room and transition, or leave both empty to expire abandoned attempts.
 	CancelWatchPartyPreparations(ctx context.Context, roomID, transitionID string, before time.Time) ([]string, error)
+}
+
+// Watch Sync stores each eligible submission in the same transaction as the
+// playback start. Dispatch runs after commit and picks up interrupted work.
+type partyStartScrobbler interface {
+	QueuePartyStart(ctx context.Context, tx pgx.Tx, event watchsync.ScrobbleEvent) error
+	DispatchPartyStarts(ctx context.Context, sessionID string) error
 }
 
 type partyRoomReader interface {
@@ -163,7 +173,27 @@ func (h *PlaybackHandler) activatePartyAttempt(ctx context.Context, record *play
 	if err != nil || file == nil {
 		return playbackStoreOperationError()
 	}
-	won, err := store.ActivateWatchPartyPreparation(ctx, p.RoomID, record.SessionID, record.PartyPreparationRevision)
+	session, err := h.sessionMgr.GetSession(record.SessionID)
+	if err != nil || session == nil {
+		session = h.attemptSessionV2(ctx, record, floatOrZeroHandlerV3(record.NormalizedRequest.StartPosition), false)
+		h.fillDetachedSession(ctx, session, record.CreatedAt)
+		applyAttemptPlanFacts(session, record, false)
+	}
+	session.StartedAt = time.Now()
+	session.IsPaused = false
+	session.PreparingParty = false
+	start := h.lifecycleStart(ctx, session, LifecycleFrontendNative)
+	var event watchsync.ScrobbleEvent
+	if target := playbackProgressTarget(file); !session.DisableProgressPersistence && h.WatchScrobbler != nil && target != "" {
+		event = h.scrobbleEventForSession(ctx, session, target, float64(file.Duration), session.Position)
+		event.OccurredAt = start.StartedAt
+	}
+	var transition LifecycleTransition
+	won, err := store.ActivateWatchPartyPreparation(ctx, p.RoomID, record.SessionID, record.PartyPreparationRevision, func(tx pgx.Tx) error {
+		var writeErr error
+		transition, writeErr = h.writePartyStart(ctx, tx, start, event)
+		return writeErr
+	})
 	if err != nil {
 		return playbackStoreOperationError()
 	}
@@ -183,20 +213,53 @@ func (h *PlaybackHandler) activatePartyAttempt(ctx context.Context, record *play
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	h.releaseLocalPreparation(record.SessionID)
-	session, err := h.sessionMgr.GetSession(record.SessionID)
-	if err != nil || session == nil {
-		session = h.attemptSessionV2(ctx, record, floatOrZeroHandlerV3(record.NormalizedRequest.StartPosition), false)
-		h.fillDetachedSession(ctx, session, record.CreatedAt)
-		applyAttemptPlanFacts(session, record, false)
-	}
-	session.StartedAt = time.Now()
-	session.IsPaused = false
 	slog.InfoContext(ctx, "watch party preparation started playing",
 		logComponentKey, playbackLogValueV3, "playback_attempt_id", record.PlaybackAttemptID,
 		"delivery", record.CurrentPlan.Delivery, "preparation_ms", time.Since(record.CreatedAt).Milliseconds())
-	h.SessionStarted(ctx, session, LifecycleFrontendNative)
-	h.enqueuePlaybackStartSideEffectsV3(ctx, session, file, nil, record.UserID, record.ProfileID, nil)
+	if _, ready := h.lifecycleEventsReady(); ready && transition.Started {
+		h.publishLifecycle(ctx, transition, PlaybackSessionsQuery{Detached: start.LiveRow})
+	}
+	h.enqueuePlaybackStartSideEffectsV3(ctx, session, file, nil, record.UserID, record.ProfileID, nil, true)
 	return nil
+}
+
+func (h *PlaybackHandler) writePartyStart(ctx context.Context, tx pgx.Tx, start LifecycleStart, event watchsync.ScrobbleEvent) (LifecycleTransition, error) {
+	var transition LifecycleTransition
+	var started bool
+	var err error
+	if tx != nil {
+		transition, started, err = writeLifecycleStart(ctx, tx, start)
+	} else if store, available := h.AdminStore.(playbackLifecycleStore); available {
+		// The in-memory plan store holds its own lock until both writes finish.
+		transition, started, err = store.StartLifecycle(ctx, start)
+	} else {
+		started = true
+	}
+	if err != nil {
+		return LifecycleTransition{}, err
+	}
+	if !started {
+		return LifecycleTransition{}, errPartyNotPlaying
+	}
+	if event.PlaybackSessionID == "" {
+		return transition, nil
+	}
+	if tx == nil {
+		return transition, h.WatchScrobbler.ScrobbleStart(ctx, event)
+	}
+	queue, ok := h.WatchScrobbler.(partyStartScrobbler)
+	if !ok {
+		return LifecycleTransition{}, errors.New("watch provider cannot persist a prepared playback start")
+	}
+	return transition, queue.QueuePartyStart(ctx, tx, event)
+}
+
+func (h *PlaybackHandler) dispatchPartyStarts(ctx context.Context, sessionID string) {
+	if queue, ok := h.WatchScrobbler.(partyStartScrobbler); ok {
+		if err := queue.DispatchPartyStarts(ctx, sessionID); err != nil {
+			slog.WarnContext(ctx, "failed to dispatch pending watch party starts", logComponentKey, playbackLogValueV3, "error", err)
+		}
+	}
 }
 
 // The session owning the bytes may be on another API server. That copy
@@ -299,6 +362,8 @@ func (h *PlaybackHandler) StartPartyPreparationSweep(ctx context.Context) {
 }
 
 func (h *PlaybackHandler) reconcilePartyPreparations(ctx context.Context, store partyPreparationStore) {
+	// A fresh replica may have no local sessions at all.
+	defer h.dispatchPartyStarts(ctx, "")
 	var ids []string
 	h.partyPreparations.Range(func(k, _ any) bool {
 		if id, ok := k.(string); ok {

@@ -21,11 +21,15 @@ It starts once and ends once; an id never starts again.
 - [Watch Party preparation](../playback-api.md#prepare-a-watch-party-episode)
   holds a stream slot while the player buffers. The attempt stores the selected
   revision until the room releases the attached session and its first moving
-  frame reaches the server. One update clears that revision and wins the
-  lifecycle start and provider notification. A competing stop on any replica
-  records whether the session never played in its receipt. An unplayed session
-  releases its resources without publishing lifecycle events, writing viewing
-  history or notifying watch providers.
+  frame reaches the server. A single transaction clears the revision, starts
+  the lifecycle and records a pending Watch Sync start for each eligible
+  connection. A failed write leaves the preparation available to retry. A
+  stop that wins first releases the stream without recording a play.
+  The ordinary start worker dispatches committed submissions. Any API server
+  can recover a pending submission or an expired dispatch lease. Recovery
+  checks the room and attempt before dispatch, so a stop or a backup restored
+  without the room cannot trigger a stale start. If a worker loses the reply
+  after a plugin applies a start, the retry uses the same plugin event ID.
 - Jellyfin: one upstream native session is one logical session, and the PlaySessionId
   is not exposed. It starts when a new upstream id wins the attach CAS in
   `ensureUpstreamPlayback`. It ends on a Stopped report or ActiveEncodings teardown,

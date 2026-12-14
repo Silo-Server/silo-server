@@ -15,7 +15,9 @@ import (
 
 // SQLiteUserStore implements userstore.UserStore using a per-user SQLite database.
 type SQLiteUserStore struct {
-	db *sql.DB
+	userID  int
+	cleanup *partyCleanup
+	db      *sql.DB
 }
 
 // NewSQLiteUserStore wraps an existing *sql.DB as a UserStore.
@@ -55,7 +57,12 @@ func (s *SQLiteUserStore) UpdateProfile(_ context.Context, id string, u userstor
 }
 
 func (s *SQLiteUserStore) DeleteProfile(ctx context.Context, id string) ([]string, error) {
-	return DeleteProfile(ctx, s.db, id)
+	collections, err := deleteProfile(ctx, s.db, id, s.cleanup != nil)
+	if err == nil && s.cleanup != nil {
+		// The profile handler may still hold a PostgreSQL avatar lock.
+		s.cleanup.schedule(s.userID)
+	}
+	return collections, err
 }
 
 // --- Progress ---
@@ -226,8 +233,8 @@ func (s *SQLiteUserStore) VisibleHistoryTimestamps(_ context.Context, profileID 
 	return VisibleHistoryTimestamps(s.db, profileID, mediaItemIDs, at)
 }
 
-func (s *SQLiteUserStore) RemoveHistoryItems(_ context.Context, profileID string, mediaItemIDs []string, removedAt time.Time) error {
-	return RemoveHistoryItems(s.db, profileID, mediaItemIDs, removedAt)
+func (s *SQLiteUserStore) RemoveHistoryItems(ctx context.Context, profileID string, mediaItemIDs []string, removedAt time.Time) error {
+	return s.RemoveHistoryWithBookmarks(ctx, profileID, mediaItemIDs, mediaItemIDs, removedAt)
 }
 
 func (s *SQLiteUserStore) ClearWatchedState(_ context.Context, profileID string, mediaItemIDs []string, clearedAt time.Time) error {

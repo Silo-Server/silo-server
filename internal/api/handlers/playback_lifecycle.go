@@ -116,6 +116,12 @@ func (s *PGPlaybackAdminStore) StartLifecycle(ctx context.Context, start Lifecyc
 	if s == nil || s.pool == nil {
 		return LifecycleTransition{}, false, nil
 	}
+	return writeLifecycleStart(ctx, s.pool, start)
+}
+
+func writeLifecycleStart(ctx context.Context, db interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, start LifecycleStart) (LifecycleTransition, bool, error) {
 	facts := start.LiveRow
 	if len(facts) == 0 {
 		facts = json.RawMessage("{}")
@@ -124,7 +130,7 @@ func (s *PGPlaybackAdminStore) StartLifecycle(ctx context.Context, start Lifecyc
 	// The state starts at the attempt's latest accepted sample, read under a
 	// share lock: progress accepted before the row exists is not lost, and
 	// progress after it waits for the row and then updates it.
-	err := s.pool.QueryRow(ctx, `
+	err := db.QueryRow(ctx, `
 		WITH accepted AS (
 			SELECT COALESCE((last_sample->>'is_paused')::boolean, FALSE) AS paused
 			FROM playback_v3_attempts WHERE session_id = $1 FOR SHARE
@@ -300,6 +306,18 @@ func (h *PlaybackHandler) SessionStarted(ctx context.Context, session *playback.
 	}
 	ctx, cancel := lifecycleContext(ctx)
 	defer cancel()
+	start := h.lifecycleStart(ctx, session, frontend)
+	t, started, err := store.StartLifecycle(ctx, start)
+	if err != nil {
+		slog.WarnContext(ctx, "failed to record a session start", "component", "api", "session", session.ID, "error", err)
+		return
+	}
+	if started {
+		h.publishLifecycle(ctx, t, PlaybackSessionsQuery{Detached: start.LiveRow})
+	}
+}
+
+func (h *PlaybackHandler) lifecycleStart(ctx context.Context, session *playback.Session, frontend string) LifecycleStart {
 	var row json.RawMessage
 	if h.LiveRowJSON != nil {
 		var err error
@@ -307,18 +325,11 @@ func (h *PlaybackHandler) SessionStarted(ctx context.Context, session *playback.
 			slog.WarnContext(ctx, "failed to render a starting session's live row", "component", "api", "session", session.ID, "error", err)
 		}
 	}
-	t, started, err := store.StartLifecycle(ctx, LifecycleStart{
+	return LifecycleStart{
 		SessionID: session.ID, Frontend: frontend, UserID: session.UserID, ProfileID: session.ProfileID,
 		MediaFileID: session.MediaFileID, RequestedMediaFileID: requestedMediaFileID(session),
 		PersistenceDisabled: session.DisableProgressPersistence, StartedAt: session.StartedAt, LiveRow: row,
 		Watch: playback.WatchTimeJSON(session.Watch),
-	})
-	if err != nil {
-		slog.WarnContext(ctx, "failed to record a session start", "component", "api", "session", session.ID, "error", err)
-		return
-	}
-	if started {
-		h.publishLifecycle(ctx, t, PlaybackSessionsQuery{Detached: row})
 	}
 }
 

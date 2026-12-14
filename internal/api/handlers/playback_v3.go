@@ -222,6 +222,7 @@ func (t *playbackStartTimingsV3) log(ctx context.Context, attemptID string) {
 }
 
 type playbackStartSideEffectsV3 struct {
+	partyStart     bool
 	session        playback.Session
 	file           models.MediaFile
 	preferenceFile *models.MediaFile
@@ -2942,7 +2943,7 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 		preferenceFile = requestedFile
 	}
 	if intent.partyRevision == 0 {
-		h.enqueuePlaybackStartSideEffectsV3(r.Context(), session, effectiveFile, preferenceFile, userID, profileID, nil)
+		h.enqueuePlaybackStartSideEffectsV3(r.Context(), session, effectiveFile, preferenceFile, userID, profileID, nil, false)
 	}
 	h.prefetchSubtitlesV3(session.ID, effectiveFile, req, result)
 	h.enqueueRouteEventV3(playback.RouteEventRecordV3{RouteEventV3: playback.RouteEventV3{ProtocolVersion: playback.ProtocolV3, PlaybackAttemptID: req.PlaybackAttemptID, SessionID: session.ID, PlanID: result.Plan.PlanID, Event: playback.RouteEventPlanSelectedV3, AppliedQuirkIDs: appliedQuirkIDsV3(result.Plan), QuirkRegistryRevision: appliedQuirkRevisionV3(result.Plan), OutputContextID: req.ClientPlaybackContext.Output.OutputContextID}, UserID: userID, ProfileID: profileID, ClientName: clientInfo.Name, ClientVersion: clientInfo.Version, ClientBuild: clientInfo.Build, ClientChannel: clientInfo.Channel, ClientModel: req.ClientPlaybackContext.Device.Model, RouteSnapshot: &playback.PlanRouteSnapshotV3{PlayMethod: string(result.PlayMethod), AdaptationReasons: frozenRecipe.AdaptationReasons}})
@@ -2982,7 +2983,7 @@ func (h *PlaybackHandler) replayDuplicateStartV3(ctx context.Context, userID int
 	return replay, nil
 }
 
-func (h *PlaybackHandler) enqueuePlaybackStartSideEffectsV3(ctx context.Context, session *playback.Session, file, preferenceFile *models.MediaFile, userID int, profileID string, legacyAudioTrackIndex *int) {
+func (h *PlaybackHandler) enqueuePlaybackStartSideEffectsV3(ctx context.Context, session *playback.Session, file, preferenceFile *models.MediaFile, userID int, profileID string, legacyAudioTrackIndex *int, partyStart bool) {
 	if h == nil || session == nil || file == nil {
 		return
 	}
@@ -3005,11 +3006,12 @@ func (h *PlaybackHandler) enqueuePlaybackStartSideEffectsV3(ctx context.Context,
 		done:   make(chan struct{}),
 	}
 	task := playbackStartSideEffectsV3{
-		session:   *session,
-		file:      *file,
-		userID:    userID,
-		profileID: profileID,
-		state:     state,
+		partyStart: partyStart,
+		session:    *session,
+		file:       *file,
+		userID:     userID,
+		profileID:  profileID,
+		state:      state,
 
 		legacyAudioTrackIndex: legacyAudioTrackIndex,
 	}
@@ -3076,6 +3078,24 @@ func declaresLiteralOverrideTagsV3(req playback.StartRequestV3) bool {
 	return false
 }
 
+func (h *PlaybackHandler) submitPlaybackStart(ctx context.Context, task playbackStartSideEffectsV3) {
+	if task.partyStart {
+		h.dispatchPartyStarts(ctx, task.session.ID)
+		return
+	}
+	if task.session.DisableProgressPersistence || h.WatchScrobbler == nil {
+		return
+	}
+	targetID := playbackProgressTarget(&task.file)
+	if targetID == "" {
+		return
+	}
+	event := h.scrobbleEventForSession(ctx, &task.session, targetID, float64(task.file.Duration), task.session.Position)
+	if err := h.WatchScrobbler.ScrobbleStart(ctx, event); err != nil {
+		slog.WarnContext(ctx, "failed to queue watch provider start scrobble", "component", "api", "session", task.session.ID, "error", err)
+	}
+}
+
 func (h *PlaybackHandler) runPlaybackStartSideEffectsV3(task playbackStartSideEffectsV3) {
 	state := task.state
 	if state == nil {
@@ -3099,15 +3119,7 @@ func (h *PlaybackHandler) runPlaybackStartSideEffectsV3(task playbackStartSideEf
 	}
 	ctx := state.ctx
 
-	if !task.session.DisableProgressPersistence && h.WatchScrobbler != nil {
-		targetID := playbackProgressTarget(&task.file)
-		if targetID != "" {
-			event := h.scrobbleEventForSession(ctx, &task.session, targetID, float64(task.file.Duration), task.session.Position)
-			if err := h.WatchScrobbler.ScrobbleStart(ctx, event); err != nil {
-				slog.WarnContext(ctx, "failed to queue watch provider start scrobble", "component", "api", "session", task.session.ID, "error", err)
-			}
-		}
-	}
+	h.submitPlaybackStart(ctx, task)
 	if ctx.Err() != nil {
 		return
 	}

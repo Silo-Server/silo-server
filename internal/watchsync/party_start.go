@@ -1,0 +1,212 @@
+package watchsync
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// QueuePartyStart records exactly one submission per eligible connection
+// before the first frame commits. Do not refresh credentials or call a
+// provider while holding the playback and room locks.
+func (s *Service) QueuePartyStart(ctx context.Context, tx pgx.Tx, event ScrobbleEvent) error {
+	keys := s.registry.scrobbleKeys()
+	if len(keys) == 0 {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `
+		INSERT INTO watch_provider_scrobble_sessions (
+			playback_session_id, connection_id, media_item_id, provider_item_key, kind,
+			imdb_id, tmdb_id, tvdb_id, series_imdb_id, series_tmdb_id, series_tvdb_id,
+			season_number, episode_number, started_at, last_progress, duration_seconds, last_action
+		)
+		SELECT $1, c.id, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'party_start_pending'
+		FROM watch_provider_connections c
+		WHERE c.user_id=$16 AND c.profile_id=$17 AND c.provider=ANY($18::text[])
+		  AND c.scrobble_enabled AND (c.rate_limited_until IS NULL OR c.rate_limited_until<=now())
+		ON CONFLICT (playback_session_id, connection_id) DO NOTHING`,
+		event.PlaybackSessionID, event.MediaItemID, event.ProviderItemKey, event.Kind,
+		event.IMDbID, event.TMDBID, event.TVDBID, event.SeriesIMDbID, event.SeriesTMDBID, event.SeriesTVDBID,
+		event.SeasonNumber, event.EpisodeNumber, event.OccurredAt, event.PositionSeconds, event.DurationSeconds,
+		event.UserID, event.ProfileID, keys)
+	return err
+}
+
+func (r *Registry) scrobbleKeys() []string {
+	if r == nil {
+		return nil
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	var keys []string
+	for key, provider := range r.providers {
+		if _, ok := provider.(Scrobbler); ok && provider.Capabilities().ScrobblePlayback {
+			keys = append(keys, key)
+		}
+	}
+	return keys
+}
+
+type partyStartClaim struct {
+	ScrobbleSession
+	ClaimedAt time.Time
+}
+
+// A process can die with work already in its in-memory ordering queue.
+// Reclaim only after the dispatch deadline. The provider's event ID is
+// derived from the operation and session, so a retry keeps its identity.
+func (r *PostgresRepository) claimPartyStarts(ctx context.Context, sessionID string) ([]partyStartClaim, error) {
+	rows, err := r.pool.Query(ctx, `
+		WITH pending AS (
+			SELECT playback_session_id,connection_id FROM watch_provider_scrobble_sessions
+			WHERE last_action IN ('party_start_pending','party_start_sending') AND stop_sent_at IS NULL
+			  AND (last_action='party_start_pending' OR updated_at < now()-$2::interval)
+			  AND ($1::text='' OR playback_session_id=$1)
+			ORDER BY updated_at,playback_session_id
+			LIMIT 16 FOR UPDATE SKIP LOCKED
+		), checked AS (
+			-- A backup can restore the attempt and the scrobble, but never
+			-- the room. Retire stale work before loading any credentials.
+			SELECT p.*, EXISTS (
+				SELECT 1 FROM playback_v3_attempts a
+				JOIN watch_together_rooms r ON r.id=a.normalized_request #>> '{watch_party_preparation,room_id}'
+				JOIN watch_provider_connections c ON c.id=p.connection_id
+				WHERE a.session_id=p.playback_session_id::uuid AND a.stopped_at IS NULL AND a.expires_at>now()
+				  AND r.phase='playing' AND r.selected_file_id=a.effective_media_file_id
+				  AND c.user_id=a.user_id AND c.profile_id=a.profile_id
+			) AS active FROM pending p
+		), discarded AS (
+			DELETE FROM watch_provider_scrobble_sessions s USING checked p
+			WHERE NOT p.active AND s.playback_session_id=p.playback_session_id AND s.connection_id=p.connection_id
+		)
+		UPDATE watch_provider_scrobble_sessions s
+		SET last_action='party_start_sending',updated_at=clock_timestamp()
+		FROM checked p WHERE p.active AND s.playback_session_id=p.playback_session_id AND s.connection_id=p.connection_id
+		RETURNING s.playback_session_id,s.connection_id::text,s.media_item_id,s.provider_item_key,s.kind,
+			s.imdb_id,s.tmdb_id,s.tvdb_id,s.series_imdb_id,s.series_tmdb_id,s.series_tvdb_id,
+			s.season_number,s.episode_number,s.started_at,s.last_progress,s.duration_seconds,s.updated_at AS claimed_at`, sessionID, confirmedStopLease)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByNameLax[partyStartClaim])
+}
+
+func (r *PostgresRepository) partyStartConnections(ctx context.Context, claims []partyStartClaim) (map[string]Connection, error) {
+	ids := make([]string, 0, len(claims))
+	for _, claim := range claims {
+		ids = append(ids, claim.ConnectionID)
+	}
+	rows, err := r.pool.Query(ctx, `SELECT `+connectionColumns+` FROM watch_provider_connections
+	WHERE id=ANY($1::uuid[]) AND scrobble_enabled AND (rate_limited_until IS NULL OR rate_limited_until<=now())`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[string]Connection, len(ids))
+	for rows.Next() {
+		conn, err := r.scanConnection(rows)
+		if err != nil {
+			return nil, err
+		}
+		out[conn.ID] = conn
+	}
+	return out, rows.Err()
+}
+
+// DispatchPartyStarts handles a just-committed start, or a bounded recovery
+// batch on any API server when sessionID is empty.
+func (s *Service) DispatchPartyStarts(ctx context.Context, sessionID string) error {
+	repo, ok := s.repo.(*PostgresRepository)
+	if !ok {
+		return nil
+	}
+	claims, err := repo.claimPartyStarts(ctx, sessionID)
+	if err != nil || len(claims) == 0 {
+		return err
+	}
+	ids := make([]string, 0, len(claims))
+	for _, claim := range claims {
+		ids = append(ids, claim.MediaItemID)
+	}
+	titles := s.mediaTitles(ctx, ids)
+	connections, err := repo.partyStartConnections(ctx, claims)
+	if err != nil {
+		return err
+	}
+	results := make(chan error, len(claims))
+	for _, claim := range claims {
+		conn := connections[claim.ConnectionID]
+		provider, _ := s.registry.Get(conn.Provider)
+		scrobbler, ok := provider.(Scrobbler)
+		if !ok || !provider.Capabilities().ScrobblePlayback || !conn.ScrobbleEnabled {
+			results <- repo.discardPartyStart(ctx, claim)
+			continue
+		}
+		event := scrobbleWithTitles(scrobbleEventFromSession(claim.ScrobbleSession, conn, claim.StartedAt), titles)
+		s.enqueueOrderedScrobble(scrobbleDispatchKey(scrobbler, conn, event), func() {
+			results <- s.deliverPartyStart(ctx, repo, claim, provider, scrobbler, conn, event)
+		})
+	}
+	var joined error
+	for range claims {
+		select {
+		case err := <-results:
+			joined = errors.Join(joined, err)
+		case <-ctx.Done():
+			return errors.Join(joined, ctx.Err())
+		}
+	}
+	return joined
+}
+
+func (s *Service) deliverPartyStart(parent context.Context, repo *PostgresRepository, claim partyStartClaim, provider Provider, scrobbler Scrobbler, conn Connection, event ScrobbleEvent) error {
+	// The lease starts when the row is claimed, including time spent behind
+	// an earlier event in the same connection's ordered queue.
+	ctx, cancel := context.WithDeadline(context.WithoutCancel(parent), claim.ClaimedAt.Add(ConfirmedStopDispatchTimeout))
+	defer cancel()
+	cfg, err := s.serverConfig(ctx, conn.Provider)
+	if err == nil {
+		conn, err = s.refreshConnectionIfNeeded(ctx, provider, cfg, conn)
+	}
+	if err != nil {
+		return errors.Join(err, repo.completePartyStart(ctx, claim, err.Error()))
+	}
+	// A stop, pause or replacement can win while the start waits in the
+	// queue. Never send that stale start or overwrite the winning state.
+	var current bool
+	err = repo.pool.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM watch_provider_scrobble_sessions s
+		JOIN playback_v3_attempts a ON a.session_id=$1::text::uuid
+		WHERE s.playback_session_id=$1 AND s.connection_id=$2 AND s.updated_at=$3
+		  AND s.last_action='party_start_sending' AND s.stop_sent_at IS NULL
+		  AND a.stopped_at IS NULL AND a.expires_at>now()
+	)`, claim.PlaybackSessionID, claim.ConnectionID, claim.ClaimedAt).Scan(&current)
+	if err != nil {
+		return err
+	}
+	if !current {
+		return repo.discardPartyStart(ctx, claim)
+	}
+	if err := scrobbler.Start(ctx, cfg, conn, event); err != nil {
+		err, persistErr := s.handleScrobbleError(ctx, conn, err)
+		return errors.Join(err, persistErr, repo.completePartyStart(ctx, claim, err.Error()))
+	}
+	return repo.completePartyStart(ctx, claim, "")
+}
+
+func (r *PostgresRepository) discardPartyStart(ctx context.Context, claim partyStartClaim) error {
+	_, err := r.pool.Exec(ctx, `DELETE FROM watch_provider_scrobble_sessions
+	WHERE playback_session_id=$1 AND connection_id=$2 AND updated_at=$3 AND last_action='party_start_sending'`,
+		claim.PlaybackSessionID, claim.ConnectionID, claim.ClaimedAt)
+	return err
+}
+
+func (r *PostgresRepository) completePartyStart(ctx context.Context, claim partyStartClaim, message string) error {
+	_, err := r.pool.Exec(ctx, `UPDATE watch_provider_scrobble_sessions
+	SET last_action='start', last_error=$4, updated_at=now()
+	WHERE playback_session_id=$1 AND connection_id=$2 AND updated_at=$3 AND last_action='party_start_sending'`,
+		claim.PlaybackSessionID, claim.ConnectionID, claim.ClaimedAt, message)
+	return err
+}

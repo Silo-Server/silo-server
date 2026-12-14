@@ -182,9 +182,19 @@ export function useWatchTogetherRoomConnection({
   const socketAuthorityRef = useRef<ReturnType<typeof captureProfileRequestContext>>(null);
   const closedReasonRef = useRef<string | null>(null);
   const socketSnapshotVersion = useRef(0);
+  // The capability read can finish after the first HTTP or socket snapshot.
+  // Newly enabled negotiation must not tear down a connected socket.
+  const negotiatingPreparation = useRef(partyUpgrades);
+  useLayoutEffect(() => {
+    negotiatingPreparation.current = partyUpgrades;
+  }, [partyUpgrades]);
   const applyHTTPRoomSnapshot = useCallback(
     (incoming: WatchTogetherRoomSnapshot, socketVersionAtRequest: number) => {
-      if (closedReasonRef.current || incoming.preparation_pending) return;
+      if (
+        closedReasonRef.current ||
+        (incoming.preparation_pending && negotiatingPreparation.current)
+      )
+        return;
       const receivedSocketSnapshot = socketSnapshotVersion.current !== socketVersionAtRequest;
       // Runtime-only changes do not advance generation. Preserve the socket's
       // attachment/readiness when an overlapping HTTP request returns that generation.
@@ -431,7 +441,7 @@ export function useWatchTogetherRoomConnection({
             const payload = message.room as WatchTogetherRoomSnapshot | undefined;
             // Until party_features arrives the server projects a countdown
             // as a lobby for older viewers. Keep the prepared player mounted.
-            if (payload && !payload.preparation_pending) {
+            if (payload && !(payload.preparation_pending && negotiatingPreparation.current)) {
               socketSnapshotVersion.current++;
               setRoom((current) =>
                 current?.room_id === payload.room_id && current.generation > payload.generation

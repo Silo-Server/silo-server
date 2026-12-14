@@ -1944,7 +1944,7 @@ func (r *PostgresRepository) ListOpenScrobbleSessions(ctx context.Context) ([]Sc
 			duration_seconds, completed, last_action, stop_sent_at, last_error
 		FROM watch_provider_scrobble_sessions
 		WHERE stop_sent_at IS NULL
-			AND last_action NOT IN ('stop_confirming', 'stop_retry')
+			AND last_action NOT IN ('stop_confirming', 'stop_retry', 'party_start_pending', 'party_start_sending')
 		ORDER BY started_at ASC
 	`)
 	if err != nil {

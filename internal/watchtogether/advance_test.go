@@ -329,14 +329,24 @@ func TestNaturalEndRechecksUncheckedOrStaleSuccessor(t *testing.T) {
 	}
 }
 
-func TestLateSpectatorCannotCancelCountdown(t *testing.T) {
+func TestOnlyTheHostCanStopACountdownByWithdrawingPreparation(t *testing.T) {
 	s, live, h, g, _ := countdownFixture(t, false)
-	live.Audience = []string{h.memberKey}
-	if _, err := s.HandlePartyControl(t.Context(), g, 8, "guest", PartyControl{Type: "party_features"}); err != nil {
+	transition := live.UpNext.TransitionID
+	withdraw := PartyControl{Type: "party_features"}
+	if _, err := s.HandlePartyControl(t.Context(), g, 8, "guest", withdraw); err != nil {
 		t.Fatal(err)
 	}
-	if live.UpNext == nil || live.room.Phase != RoomPhasePlaying {
-		t.Fatal("spectator stopped the countdown")
+	if live.UpNext == nil || live.UpNext.TransitionID != transition || live.room.Phase != RoomPhasePlaying {
+		t.Fatal("guest stopped the countdown")
+	}
+	if got := s.buildSnapshotLocked(live, 8, "guest"); got.Phase != RoomPhaseLobby || got.PreparationPending {
+		t.Fatal("the guest who cannot prepare should see the compatibility lobby")
+	}
+	if _, err := s.HandlePartyControl(t.Context(), h, 7, "host", withdraw); err != nil {
+		t.Fatal(err)
+	}
+	if live.UpNext != nil || live.room.Phase != RoomPhaseLobby {
+		t.Fatal("host could not fall back to a manual start")
 	}
 }
 

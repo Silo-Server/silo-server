@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -53,8 +54,12 @@ func TestWatchPartyPreparationDB(t *testing.T) {
 	}
 	activate := func(want bool) {
 		t.Helper()
-		won, err := store.ActivateWatchPartyPreparation(ctx, room, record.SessionID, 8)
-		if err != nil || won != want {
+		var submitted bool
+		won, err := store.ActivateWatchPartyPreparation(ctx, room, record.SessionID, 8, func(pgx.Tx) error {
+			submitted = true
+			return nil
+		})
+		if err != nil || won != want || submitted != want {
 			t.Fatalf("activation = %v, %v; want %v", won, err, want)
 		}
 	}
@@ -71,6 +76,12 @@ func TestWatchPartyPreparationDB(t *testing.T) {
 	}
 	activate(true)
 	activate(false)
+	testReplacementAfterActivation(t, pool, store, room, record, duplicate)
+}
+
+func testReplacementAfterActivation(t *testing.T, pool *pgxpool.Pool, store *Postgres, room string, record, duplicate playback.AttemptRecordV3) {
+	t.Helper()
+	ctx := t.Context()
 	if err := store.SaveAttempt(ctx, duplicate); err != nil {
 		t.Fatal(err)
 	}
