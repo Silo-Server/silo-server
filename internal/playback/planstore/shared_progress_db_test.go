@@ -185,6 +185,12 @@ func TestProgressSaveSkipsBusyPlayDB(t *testing.T) {
 	if err != nil {
 		t.Fatalf("busy row blocked a different play: %v", err)
 	}
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM playback_v3_attempts WHERE session_id=$1 FOR UPDATE`, busy); err != nil {
+		t.Fatal(err)
+	}
+	if ended, err := store.ExpireStalled(limited, busy, uuid.NewString()); err != nil || ended {
+		t.Fatalf("busy attempt should defer only its own expiry: ended=%v err=%v", ended, err)
+	}
 	if saved[busy] || !saved[playing] {
 		t.Fatalf("wrong progress acknowledgements: %v", saved)
 	}

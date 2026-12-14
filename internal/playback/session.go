@@ -821,21 +821,7 @@ func (m *SessionManager) RegisterReconstructed(s *Session) *Session {
 	if existing, ok := m.sessions[s.ID]; ok {
 		return existing
 	}
-	now := time.Now()
-	if s.StartedAt.IsZero() {
-		s.StartedAt = now
-	}
-	s.UpdatedAt = now
-	if s.PositionAt.IsZero() {
-		s.PositionAt = now
-	}
-	s.LastActivityAt = now
-	// A rebuilt copy may carry the play's shared progress (SharedProgressAt).
-	if s.LastPlaybackAt.IsZero() || s.LastPlaybackAt.After(now) {
-		s.LastPlaybackAt = now
-	}
-	s.PlanCommittedAt = now
-	m.sessions[s.ID] = s
+	m.registerRebuiltLocked(s)
 	return s
 }
 
@@ -885,6 +871,11 @@ func (m *SessionManager) RegisterReconstructedWithLimits(ctx context.Context, s 
 		return nil, ErrTooManyTranscodes
 	}
 
+	m.registerRebuiltLocked(s)
+	return s, nil
+}
+
+func (m *SessionManager) registerRebuiltLocked(s *Session) {
 	now := time.Now()
 	if s.StartedAt.IsZero() {
 		s.StartedAt = now
@@ -898,9 +889,13 @@ func (m *SessionManager) RegisterReconstructedWithLimits(ctx context.Context, s 
 	if s.LastPlaybackAt.IsZero() || s.LastPlaybackAt.After(now) {
 		s.LastPlaybackAt = now
 	}
+	// A retry can arrive after this server dropped its idle copy while
+	// another server kept the attempt alive.
+	if u := m.unheld[s.ID]; u != nil {
+		s.recentSegments = u.segments
+	}
 	s.PlanCommittedAt = now
 	m.sessions[s.ID] = s
-	return s, nil
 }
 
 // RollbackReconstructedToneMap removes a failed tone-map reconstruction only
@@ -2348,6 +2343,11 @@ func (m *SessionManager) cleanInactive(activeIdle, pausedIdle, startupIdle time.
 		m.stopTransportsLocked(id)
 		cp := *s
 		cp.ExpiredStalled = over[s] || stalled && !idle
+		if idle && !cp.ExpiredStalled && s.recentSegments != (httpstream.RecentSegments{}) {
+			if u := m.unheldLocked(id, now); u != nil {
+				u.segments = s.recentSegments
+			}
+		}
 		expired = append(expired, &cp)
 		delete(m.sessions, id)
 	}

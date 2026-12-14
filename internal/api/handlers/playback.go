@@ -1833,6 +1833,12 @@ func (h *PlaybackHandler) expireSessionCopy(ctx context.Context, session *playba
 		return
 	}
 	claim.applyAccepted(session)
+	if session.ExpiredStalled && claim.leased() {
+		// Another server may have received the reports and committed a
+		// replan while this copy served retries of the same segment.
+		h.restoreSavedWatch(ctx, session)
+		applyAttemptPlanFacts(session, claim.record, true)
+	}
 	if claim.leased() {
 		ctx = withNativeStopHistory(ctx, session.ID, claim.receipt.StopID)
 	}
@@ -1954,12 +1960,16 @@ func (h *PlaybackHandler) fillDetachedSession(ctx context.Context, session *play
 	if session.StartedAt.IsZero() {
 		session.StartedAt = time.Now()
 	}
+	h.restoreSavedWatch(ctx, session)
+	return fromLiveRow
+}
+
+func (h *PlaybackHandler) restoreSavedWatch(ctx context.Context, session *playback.Session) {
 	// The saved measurement wins over none, and over an older one carried by
 	// a copy that stopped receiving reports while another server measured on.
 	if watch, ok := h.savedWatch(ctx, session.ID); ok && (!session.Watch.Measured || watch.Until.After(session.Watch.Until)) {
 		session.Watch = watch
 	}
-	return fromLiveRow
 }
 
 // sessionWatchReader reads the watch-time measurement a session's server

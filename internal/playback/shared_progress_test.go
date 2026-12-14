@@ -287,3 +287,36 @@ func TestNodeContactIsNotPlaybackProgress(t *testing.T) {
 		t.Fatalf("progress clock = %v, want the media's %v saved once, not %v", got, delivery.Media, store.saved)
 	}
 }
+
+// Reports on another server can keep the attempt alive after this server
+// drops its idle copy. Rebuilding it must not turn a retry into progress.
+func TestRepeatedSegmentAfterIdleReconstruction(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		manager := NewSessionManager(0, 0)
+		store := &fakeSharedProgress{}
+		useSharedProgress(manager, store)
+		session := startPlaybackTestSession(t, manager, 1, "profile", 1, PlayTranscode)
+		manager.TouchPlayback(session.ID, 7)
+		manager.CleanStale()
+		time.Sleep(3 * time.Minute) //nolint:forbidigo // synctest advances the local idle clock
+		if expired := manager.CleanStale(); len(expired) != 1 {
+			t.Fatal("local copy did not expire")
+		}
+		_, err := manager.RegisterReconstructedWithLimits(t.Context(), &Session{
+			ID: session.ID, UserID: 1, PlayMethod: PlayTranscode, LastPlaybackAt: session.LastPlaybackAt,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		manager.TouchPlayback(session.ID, 7)
+		manager.CleanStale()
+		if len(store.saved) != 1 {
+			t.Fatalf("same segment saved as fresh progress after reconstruction: %v", store.saved)
+		}
+		manager.TouchPlayback(session.ID, 8)
+		manager.CleanStale()
+		if len(store.saved) != 2 {
+			t.Fatal("new segment did not advance progress")
+		}
+	})
+}

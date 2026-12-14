@@ -126,7 +126,9 @@ instead of starting a new attempt that would stall again.
 - An HLS media segment, once, with its first bytes, served or relayed. A Jellyfin
   segment counts even when the server relaying it holds no copy. A segment whose index
   is among the last four distinct ones sent for the session
-  (`httpstream.RecentSegments`) is a repeat and does not count. At the default segment
+  (`httpstream.RecentSegments`) is a repeat and does not count. Each server remembers
+  those indices across idle eviction and reconstruction for up to 32 minutes after
+  eviction. A process restart clears them. At the default segment
   length that is about 8 seconds. A loop over five or more segments, or repeated
   requests for the same part of a direct-play file or remux, still counts.
 - Not a failed response, a `HEAD`, a playlist, an init segment, a subtitle, trickplay or
@@ -167,7 +169,8 @@ that shows playback moving forward:
 Proxy nodes apply the media rules and keep two records per session in Redis for 36 minutes
 (`nodesessions.RecordDelivery`): media, and everything else, which is contact only. The
 reaper reads them for every session without progress for a minute, and does not end one
-for lack of progress while that read fails. A node from before the split writes every
+for lack of progress while that read fails. The local five minute slot limit still
+applies during a read failure. A node from before the split writes every
 delivery to the legacy record, which the server reads with its original 6 minute lifetime.
 A server may first check a play with no local copy after 31 minutes, so the new records
 outlast both the progress and paused contact limits. New nodes also write the

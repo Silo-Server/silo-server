@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
@@ -118,9 +119,9 @@ func (s *Postgres) StalledCandidates(ctx context.Context, ids []string) ([]strin
 //
 // The attempt is locked first, as every other stop does, so it ends once, and
 // the lifecycle row is read by a second statement, which sees progress saved
-// while this one waited. An attempt whose last accepted sample is paused is
-// kept: the paused timeout, with its setting and exemptions, decides when it
-// ends. For Audiobookshelf the open book session is what lets a request
+// before it took the lock. A busy attempt waits for the next sweep. If the
+// last accepted sample is paused, the paused timeout decides when it ends.
+// For Audiobookshelf the open book session is what lets a request
 // start a new transcode. Close it under the same lifecycle lock.
 func (s *Postgres) ExpireStalled(ctx context.Context, sessionID, stopID string) (bool, error) {
 	if !isUUID(stopID) {
@@ -139,7 +140,11 @@ func (s *Postgres) ExpireStalled(ctx context.Context, sessionID, stopID string) 
 		SELECT stopped_at IS NOT NULL, COALESCE((last_sample->>'is_paused')::boolean, FALSE)
 		FROM playback_v3_attempts
 		WHERE session_id = $1::uuid AND expires_at > NOW()
-		FOR UPDATE`, sessionID).Scan(&stopped, &paused)
+		FOR UPDATE NOWAIT`, sessionID).Scan(&stopped, &paused)
+	// SKIP LOCKED would mistake a busy attempt for a missing one.
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "55P03" {
+		return false, nil
+	}
 	hasAttempt := err == nil
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return false, err

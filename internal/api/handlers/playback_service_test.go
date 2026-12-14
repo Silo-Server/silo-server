@@ -693,8 +693,8 @@ func TestReplayedStopFinishesAnUnfinalizedStop(t *testing.T) {
 
 // lockedPlaybackAdminStore records history written by an expiry goroutine.
 type lockedPlaybackAdminStore struct {
-	mu      sync.Mutex
-	history []AdminPlaybackHistoryEntry
+	savedWatchAdminStore
+	mu sync.Mutex
 }
 
 func (s *lockedPlaybackAdminStore) RecordHistory(_ context.Context, entry AdminPlaybackHistoryEntry) error {
@@ -859,11 +859,23 @@ func (s endingStore) ExpireStalled(ctx context.Context, sessionID, stopID string
 func TestStalledPlayTheStoreEndedIsFinished(t *testing.T) {
 	f := newPlaybackServiceFixture(t)
 	admin := &lockedPlaybackAdminStore{}
+	// Another replica measured the play and saved its watch before the stall.
+	start := time.Now().Add(-time.Hour)
+	admin.watch.Observe(0, false, start)
+	admin.watch.Observe(42, false, start.Add(42*time.Second))
 	f.handler.AdminStore = admin
 	f.handler.StoreProvider = testUserStoreProvider{store: newPlaybackTestStore(t)}
 	f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie-1", Duration: 3600}}
 	f.handler.StreamDeny = relayStreamDeny(t)
-	f.handler.UseSharedPlanStore(endingStore{f.handler.PlanStoreV3.(*playback.MemoryPlanStoreV3)})
+	plans := f.handler.PlanStoreV3.(*playback.MemoryPlanStoreV3)
+	record, err := plans.GetAttempt(t.Context(), f.session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record.CurrentPlanID = "new-plan"
+	record.CurrentPlan.SelectedTracks.Audio = &playback.TrackIdentityV3{Index: new(2)}
+	plans.ReplaceAttempt(t.Context(), *record)
+	f.handler.UseSharedPlanStore(endingStore{plans})
 	if err := f.manager.TouchActivity(f.session.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -887,13 +899,20 @@ func TestStalledPlayTheStoreEndedIsFinished(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond) //nolint:forbidigo // polls observable state: the recorded end
 	}
-	if history := admin.recorded(); len(history) != 1 || history[0].EndReason != PlaybackEndExpired {
+	history := admin.recorded()
+	if len(history) != 1 || history[0].EndReason != PlaybackEndExpired {
 		t.Fatalf("history = %+v, want one expired end", history)
+	}
+	if history[0].Watch.PlayedSeconds != 42 {
+		t.Errorf("lost the other replica's watch: %+v", history[0].Watch)
+	}
+	if audio := history[0].AudioTrackIndex; audio == nil || *audio != 2 {
+		t.Error("history did not use the committed audio track")
 	}
 	if !f.handler.StreamDeny.Denied(t.Context(), f.session.ID) {
 		t.Fatal("the ended play kept its tokens")
 	}
-	_, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: 2, Position: 42})
+	_, err = f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: 2, Position: 42})
 	assertPlaybackOperationError(t, err, http.StatusGone, "playback_session_ended")
 	requireEndedReason(t, err, PlaybackEndedReasonNoProgress)
 }
