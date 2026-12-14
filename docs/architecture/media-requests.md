@@ -311,6 +311,12 @@ unknown legacy work conservatively to avoid ordering a second copy.
 Neither a different destination nor a different folder creates a new
 desired version.
 
+An automatic request with one required destination reserves its version
+while planning is paused. If the route changes before submission, an
+administrator can approve the revised automatic plan. The title lock
+protects the overlap check against other selections. Approval cannot
+change a version the requester explicitly chose.
+
 The migration backfills title rows for existing requests. Its downgrade
 rebuilds the old title-wide uniqueness constraint first, so it cannot
 discard concurrent live selections. Deploy selection-aware workers before
