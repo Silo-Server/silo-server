@@ -812,6 +812,9 @@ func (t secretTable) carryInto(ctx context.Context, tx pgx.Tx, live string, resu
 	c := t.carry
 	signIn := t.name == tablePluginAuthBindings || t.name == tablePluginAuthIdentities
 	if live == "[]" {
+		if c.restoredStay {
+			return nil
+		}
 		deleted, err := tx.Exec(ctx, fmt.Sprintf(`DELETE FROM %s t WHERE %s`, t.name, c.credential))
 		if err != nil {
 			return err
