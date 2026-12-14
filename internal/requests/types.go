@@ -267,6 +267,9 @@ type EffectivePolicy struct {
 
 type Request struct {
 	RequesterChoices RequesterChoices `json:"-"`
+	// A submission response has no attached targets. Remember that it came
+	// from a recorded plan before attaching unfiltered library counts.
+	planRecorded bool
 	// Only the orders reopened by this transaction may be dispatched on Retry.
 	retryOrderIDs        []int64
 	AutomaticSeasons     bool      `json:"-"`
@@ -406,7 +409,7 @@ func (r *Request) State() State {
 		// Ordinary counts combine resolutions. A planned request needs
 		// independent verification of every required order, including
 		// versions picked by automatic routing.
-		needsVerification := r.RequesterChoices.Intent != nil || r.hasPlannedOrders()
+		needsVerification := r.RequesterChoices.Intent != nil || r.planRecorded || r.hasPlannedOrders()
 		if (!needsVerification || r.Status == StatusCompleted) && seasonsDelivered(r.SeasonProgress, r.Status == StatusCompleted) {
 			return StateAvailable
 		}
@@ -581,8 +584,8 @@ type ListFilter struct {
 	// reaches it.
 	RequestedByProfileID string
 	// AvailableCandidates narrows the list to requests whose state can be
-	// available: completed ones, and season requests past pending, which
-	// turn available once their seasons are in (Request.State).
+	// available: completed requests or legacy season requests past pending.
+	// Ordinary episode counts cannot establish delivery for planned orders.
 	AvailableCandidates bool
 	Limit               int
 	Offset              int

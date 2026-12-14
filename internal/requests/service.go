@@ -3788,9 +3788,11 @@ func (s *Service) dispatchRecorded(ctx context.Context, recorded *Request, fc *f
 		var updated *Request
 		updated, err = s.processOrders(ctx, *recorded, fc, targets)
 		if err == nil {
+			updated.planRecorded = true
 			return updated
 		}
 	}
 	slog.WarnContext(ctx, "request orders await reconciliation", "request_id", recorded.ID, "err", err)
+	recorded.planRecorded = true
 	return recorded
 }

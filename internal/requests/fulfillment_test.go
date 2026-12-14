@@ -237,3 +237,32 @@ func TestSeriesPlannerKeepsAutomaticScope(t *testing.T) {
 		})
 	}
 }
+
+type scanDuringPlan struct {
+	samplePlanner
+	library *fakePresence
+}
+
+func (p scanDuringPlan) Plan(ctx context.Context, in *v1.PlanRequest, opts ...grpc.CallOption) (*v1.PlanResponse, error) {
+	// The scanner discovers one version after submission has been claimed.
+	found := severanceInLibrary()
+	p.library.available = found.available
+	p.library.seasons = found.seasons
+	p.library.seasons[fakePresenceContentID(MediaTypeSeries, 95396)][2] = SeasonCounts{Have: 10, Aired: 10}
+	return p.samplePlanner.Plan(ctx, in, opts...)
+}
+
+func TestCreateDoesNotExposeUnverifiedSeasonAsAvailable(t *testing.T) {
+	st := newFakeStore()
+	st.settings.GlobalAutoApprovalEnabled = true
+	st.integrations = []Integration{routerInst("desk")}
+	library := &fakePresence{}
+	svc := seasonService(st, library)
+	svc.store = &previewActivationStore{fakeStore: st, settings: RoutingSettings{Mode: RoutingAdvanced, PlanSeries: true}}
+	planner := scanDuringPlan{samplePlanner: samplePlanner{variants: []*v1.FulfillmentVariant{{Id: "uhd", Label: "4K", Is_4K: true, IsDefault: true}}}, library: library}
+	svc.SetRouterProvider(groupingProvider{orderProvider{&fakeRouterProvider{}, planner.samplePlanner}, planner})
+	req, err := svc.CreateRequest(t.Context(), testViewer(1), CreateRequestInput{MediaType: MediaTypeSeries, TMDBID: 95396, Title: "Severance", TVDBID: new(123)})
+	if err != nil || req.Status != StatusQueued || req.State() == StateAvailable {
+		t.Fatalf("before 4K verification: %v %v", req, err)
+	}
+}

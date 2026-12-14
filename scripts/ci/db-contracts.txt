@@ -867,6 +867,7 @@
 ./internal/requests TestRouterServerMovedToMissingInstallationForgetsItsPluginDatabase
 ./internal/requests TestRouterServerWrittenByPreviousReleaseKeepsItsPluginDatabase
 ./internal/requests TestAvailableRequestedContentIDsDatabase
+./internal/requests TestHomeWaitsForPlannedSeasonsDatabase
 ./internal/requests TestAdminFulfillmentQueueDatabase
 ./internal/requests TestAdminLegacyDeliveryDatabase
 ./internal/requests TestAdminLegacyPremiereDatabase

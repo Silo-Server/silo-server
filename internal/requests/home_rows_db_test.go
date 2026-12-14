@@ -169,3 +169,33 @@ func TestAvailableRequestedContentIDsDatabase(t *testing.T) {
 		t.Errorf("the Home read wrote TMDB ID %q onto %s", tmdb, byTVDB)
 	}
 }
+
+func TestHomeWaitsForPlannedSeasonsDatabase(t *testing.T) {
+	repo, pool := lifecycleTestRepository(t)
+	ctx := t.Context()
+	svc := NewService(requestsOnStore{repo}, nil, severanceInLibrary())
+	req, err := repo.CreateRequest(ctx, CreateRequestRecord{
+		ID: "season", Input: CreateRequestInput{MediaType: MediaTypeSeries, TMDBID: 95396, Title: "Severance", Seasons: []int{1}, AutomaticSeasons: true},
+		Requester: testViewer(1), Status: StatusQueued, Outcome: OutcomeActive,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(want bool) {
+		t.Helper()
+		ids, err := svc.AvailableRequestedContentIDs(ctx, req.RequestedByUserID, req.RequestedByProfileID)
+		if err != nil || slices.Contains(ids, fakePresenceContentID(MediaTypeSeries, 95396)) != want {
+			t.Fatalf("request row %v, want present %t, err %v", ids, want, err)
+		}
+	}
+	// Ordinary season counts establish availability for a legacy request.
+	check(true)
+	if _, err = repo.CreateTarget(ctx, Target{RequestID: req.ID, OperationKey: "uhd", Dispatch: "accepted", Status: StatusQueued, Job: []byte("{}"), Quality: Quality2160p}); err != nil {
+		t.Fatal(err)
+	}
+	check(false)
+	if _, err = pool.Exec(ctx, `UPDATE media_request_targets SET status='completed',dispatch='verified'; UPDATE media_requests SET status='completed',completed_at=now()`); err != nil {
+		t.Fatal(err)
+	}
+	check(true)
+}
