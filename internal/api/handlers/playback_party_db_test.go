@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -11,6 +12,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -24,6 +27,8 @@ type partyStartProvider struct {
 	key    string
 	starts atomic.Int32
 	setup  func() string
+	start  func(context.Context) error
+	stop   func()
 }
 
 func (p *partyStartProvider) Key() string         { return p.key }
@@ -37,14 +42,20 @@ func (p *partyStartProvider) AuthMethod() string {
 func (p *partyStartProvider) Capabilities() watchsync.Capabilities {
 	return watchsync.Capabilities{ScrobblePlayback: true}
 }
-func (p *partyStartProvider) Start(context.Context, watchsync.ServerConfig, watchsync.Connection, watchsync.ScrobbleEvent) error {
+func (p *partyStartProvider) Start(ctx context.Context, _ watchsync.ServerConfig, _ watchsync.Connection, _ watchsync.ScrobbleEvent) error {
 	p.starts.Add(1)
+	if p.start != nil {
+		return p.start(ctx)
+	}
 	return nil
 }
 func (*partyStartProvider) Pause(context.Context, watchsync.ServerConfig, watchsync.Connection, watchsync.ScrobbleEvent) error {
 	return nil
 }
-func (*partyStartProvider) Stop(context.Context, watchsync.ServerConfig, watchsync.Connection, watchsync.ScrobbleEvent) error {
+func (p *partyStartProvider) Stop(context.Context, watchsync.ServerConfig, watchsync.Connection, watchsync.ScrobbleEvent) error {
+	if p.stop != nil {
+		p.stop()
+	}
 	return nil
 }
 
@@ -113,6 +124,9 @@ func preparedPartyDB(t *testing.T) (*PlaybackHandler, *pgxpool.Pool, *partyStart
 // multiple workers and changes to the room between claim and delivery.
 func TestPreparedPartyActivationDB(t *testing.T) {
 	t.Run("provider queue", testPartyStartQueue)
+	t.Run("submission ordering", testPartySubmissionOrdering)
+	t.Run("submission timeout", testPartySubmissionTimeout)
+	t.Run("unsupported plugin media", testPartyUnsupportedMedia)
 
 	for _, scenario := range []string{"failed lifecycle", "interrupted", "expired claim", "stop before dispatch", "restored without room", "client persistence"} {
 		t.Run(scenario, func(t *testing.T) {
@@ -229,15 +243,7 @@ func testPartyStartQueue(t *testing.T) {
 			ctx := t.Context()
 			h, pool, provider, r := preparedPartyDB(t)
 			queue := h.WatchScrobbler.(*watchsync.Service)
-			err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-				if _, err := tx.Exec(ctx, `UPDATE playback_v3_attempts SET party_preparation_revision=NULL WHERE session_id=$1`, r.SessionID); err != nil {
-					return err
-				}
-				return queue.QueuePartyStart(ctx, tx, watchsync.ScrobbleEvent{UserID: r.UserID, ProfileID: r.ProfileID, PlaybackSessionID: r.SessionID, MediaItemID: "next", OccurredAt: time.Now()})
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
+			queuePreparedStart(t, pool, queue, r)
 			room := r.NormalizedRequest.WatchPartyPreparation.RoomID
 			change := func(query string) {
 				if _, err := pool.Exec(ctx, query, room); err != nil {
@@ -270,7 +276,7 @@ func testPartyStartQueue(t *testing.T) {
 				checkPartySetupRetry(t, pool, queue, provider, r.SessionID)
 				return
 			}
-			err = queue.DispatchPartyStarts(ctx, r.SessionID)
+			err := queue.DispatchPartyStarts(ctx, r.SessionID)
 			if err != nil || provider.starts.Load() != 0 {
 				t.Fatalf("superseded start reached provider: calls=%d err=%v", provider.starts.Load(), err)
 			}
@@ -303,5 +309,184 @@ func checkPartySetupRetry(t *testing.T, pool *pgxpool.Pool, queue *watchsync.Ser
 	}
 	if provider.starts.Load() != 1 {
 		t.Fatalf("starts after recovery=%d", provider.starts.Load())
+	}
+}
+
+func queuePreparedStart(t *testing.T, pool *pgxpool.Pool, queue *watchsync.Service, r playback.AttemptRecordV3) watchsync.ScrobbleEvent {
+	t.Helper()
+	ctx := t.Context()
+	event := watchsync.ScrobbleEvent{UserID: r.UserID, ProfileID: r.ProfileID, PlaybackSessionID: r.SessionID, MediaItemID: "next", Kind: "episode", OccurredAt: time.Now()}
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE playback_v3_attempts SET party_preparation_revision=NULL WHERE session_id=$1`, r.SessionID); err != nil {
+			return err
+		}
+		return queue.QueuePartyStart(ctx, tx, event)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return event
+}
+
+// A different process has a separate ordered queue. Its confirmed stop and
+// a change of selection must wait for a Start already inside the provider.
+func testPartySubmissionOrdering(t *testing.T) {
+	for _, action := range []string{"confirmed stop", "replace selection"} {
+		t.Run(action, func(t *testing.T) {
+			h, pool, provider, record := preparedPartyDB(t)
+			queue := h.WatchScrobbler.(*watchsync.Service)
+			event := queuePreparedStart(t, pool, queue, record)
+			app := "party-writer-" + uuid.NewString()
+			config := pool.Config()
+			config.ConnConfig.RuntimeParams["application_name"] = app
+			peer, err := pgxpool.NewWithConfig(t.Context(), config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(peer.Close)
+			other := partyDispatchService(t, peer, provider)
+			if err := peer.Ping(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+
+			entered, release := make(chan struct{}), make(chan struct{})
+			unblock := sync.OnceFunc(func() { close(release) })
+			defer unblock()
+			var returned, outOfOrder atomic.Bool
+			provider.start = func(ctx context.Context) error {
+				close(entered)
+				select {
+				case <-release:
+					returned.Store(true)
+					return nil
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}
+			provider.stop = func() { outOfOrder.Store(!returned.Load()) }
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			started := make(chan error, 1)
+			go func() { started <- queue.DispatchPartyStarts(ctx, record.SessionID) }()
+			select {
+			case <-entered:
+			case err := <-started:
+				t.Fatalf("start never entered provider: %v", err)
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+			finished := make(chan error, 1)
+			go func() {
+				if action == "confirmed stop" {
+					finished <- other.ScrobbleStopConfirmed(ctx, event)
+					return
+				}
+				_, err := peer.Exec(ctx, `UPDATE watch_together_rooms SET selection_revision=selection_revision+1,runtime='{}' WHERE id=$1`, record.NormalizedRequest.WatchPartyPreparation.RoomID)
+				finished <- err
+			}()
+			waitForPartyWriter(t, ctx, pool, app, finished)
+			unblock()
+			if err := <-started; err != nil {
+				t.Fatal(err)
+			}
+			if err := <-finished; err != nil || outOfOrder.Load() {
+				t.Fatalf("concurrent %s: out of order=%v, err=%v", action, outOfOrder.Load(), err)
+			}
+		})
+	}
+}
+
+func waitForPartyWriter(t *testing.T, ctx context.Context, pool *pgxpool.Pool, app string, finished <-chan error) {
+	t.Helper()
+	for {
+		var blocked bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity
+			WHERE datname=current_database() AND application_name=$1 AND cardinality(pg_blocking_pids(pid))>0)`, app).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		if blocked {
+			return
+		}
+		select {
+		case err := <-finished:
+			t.Fatalf("competing writer finished while Start was blocked: %v", err)
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+}
+
+// A stuck RPC cannot monopolize the room, a pool connection or the ordered
+// queue. Recover the same event while that call still ignores cancellation.
+func testPartySubmissionTimeout(t *testing.T) {
+	h, pool, provider, record := preparedPartyDB(t)
+	queue := h.WatchScrobbler.(*watchsync.Service)
+	queuePreparedStart(t, pool, queue, record)
+	release := make(chan struct{})
+	defer close(release)
+	provider.start = func(context.Context) error {
+		if provider.starts.Load() == 1 {
+			<-release
+		}
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if err := queue.DispatchPartyStarts(ctx, record.SessionID); !errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
+		t.Fatalf("start must time out before its caller: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `SELECT 1 FROM watch_together_rooms WHERE id=$1 FOR UPDATE NOWAIT`, record.NormalizedRequest.WatchPartyPreparation.RoomID); err != nil {
+		t.Fatalf("room still locked after timeout: %v", err)
+	}
+	tag, err := pool.Exec(ctx, `UPDATE watch_provider_scrobble_sessions SET updated_at=now()-interval '1 minute'
+		WHERE playback_session_id=$1 AND last_action='party_start_pending' AND last_error<>''`, record.SessionID)
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("missing retry after timeout: %v", err)
+	}
+	if err := queue.DispatchPartyStarts(ctx, record.SessionID); err != nil || provider.starts.Load() != 2 {
+		t.Fatalf("retry after timeout: calls=%d, err=%v", provider.starts.Load(), err)
+	}
+}
+
+func partyDispatchService(t *testing.T, pool *pgxpool.Pool, provider watchsync.Provider) *watchsync.Service {
+	t.Helper()
+	registry := watchsync.NewRegistry()
+	if err := registry.Register(provider); err != nil {
+		t.Fatal(err)
+	}
+	cipher, err := secret.New([]byte("party-start-integration-test-secret"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return watchsync.NewService(watchsync.NewPostgresRepository(pool, cipher), registry)
+}
+
+func testPartyUnsupportedMedia(t *testing.T) {
+	_, pool, provider, record := preparedPartyDB(t)
+	plugin, err := watchsync.NewPluginProvider(watchsync.PluginProviderOptions{
+		InstallationID: 1, CapabilityID: "movies", ProviderKey: provider.key,
+		Descriptor: &pluginv1.WatchSyncProviderDescriptor{
+			AuthMethods:         []pluginv1.WatchSyncAuthMethod{pluginv1.WatchSyncAuthMethod_WATCH_SYNC_AUTH_METHOD_API_KEY},
+			ScrobblePlayback:    true,
+			SupportedMediaTypes: []pluginv1.WatchSyncMediaType{pluginv1.WatchSyncMediaType_WATCH_SYNC_MEDIA_TYPE_MOVIE},
+		},
+		ResolveClient: func(context.Context, int, string) (watchsync.WatchSyncPluginClient, error) {
+			t.Error("unsupported episode reached the plugin")
+			return nil, errors.New("unavailable")
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	queue := partyDispatchService(t, pool, plugin)
+	queuePreparedStart(t, pool, queue, record)
+	if err := queue.DispatchPartyStarts(t.Context(), record.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	err = pool.QueryRow(t.Context(), `SELECT count(*) FROM watch_provider_scrobble_sessions WHERE playback_session_id=$1`, record.SessionID).Scan(&count)
+	if err != nil || count != 0 {
+		t.Fatalf("unsupported episode left %d queued or started sessions: %v", count, err)
 	}
 }

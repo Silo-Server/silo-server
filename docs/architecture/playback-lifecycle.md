@@ -27,9 +27,18 @@ It starts once and ends once; an id never starts again.
   stop that wins first releases the stream without recording a play.
   The ordinary start worker dispatches committed submissions. Any API server
   can recover a pending submission or an expired dispatch lease. Recovery
-  checks the room and attempt before dispatch, so a stop or a backup restored
-  without the room cannot trigger a stale start. If a worker loses the reply
-  after a plugin applies a start, the retry uses the same plugin event ID.
+  checks the room, current attachment and attempt before dispatch. A stop or
+  a backup restored without its room cannot trigger a stale start.
+  The final check takes a shared lock on the room and locks the provider
+  submission for update. A selection change or confirmed stop on another
+  API server must then wait for the start submission to finish or time out.
+  Title lookup and plugin setup run before locking. Credential updates run
+  after release. Each node admits at most four of these sessions and never
+  more than its pool size. Admission, connection, checks and the provider
+  call share a 1.5 second deadline. PostgreSQL also ends a transaction that
+  stays idle for two seconds. A retry after a lost reply uses the same plugin
+  event ID. A remote service may have applied a timed out operation, so it
+  must honor the event ID to prevent duplicate effects.
 - Jellyfin: one upstream native session is one logical session, and the PlaySessionId
   is not exposed. It starts when a new upstream id wins the attach CAS in
   `ensureUpstreamPlayback`. It ends on a Stopped report or ActiveEncodings teardown,

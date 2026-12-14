@@ -158,6 +158,8 @@ type PostgresRepository struct {
 	// tokenRefreshLock serializes a connection's token refresh; see
 	// WithTokenRefreshLock.
 	tokenRefreshLock connectionLock
+	// Only the session cap is needed here. Row locks order party starts.
+	partyStartLock connectionLock
 }
 
 // connectionLock is one class of cluster-wide advisory lock keyed by

@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 )
 
 // QueuePartyStart records exactly one submission per eligible connection
@@ -180,39 +182,125 @@ func (s *Service) DispatchPartyStarts(ctx context.Context, sessionID string) err
 func (s *Service) deliverPartyStart(parent context.Context, repo *PostgresRepository, claim partyStartClaim, provider Provider, scrobbler Scrobbler, conn Connection, event ScrobbleEvent) error {
 	// The lease starts when the row is claimed, including time spent behind
 	// an earlier event in the same connection's ordered queue.
-	ctx, cancel := context.WithDeadline(context.WithoutCancel(parent), claim.ClaimedAt.Add(ConfirmedStopDispatchTimeout))
+	ctx, cancel := context.WithDeadline(parent, claim.ClaimedAt.Add(ConfirmedStopDispatchTimeout))
 	defer cancel()
 	cfg, err := s.serverConfig(ctx, conn.Provider)
 	if err == nil {
 		conn, err = s.refreshConnectionIfNeeded(ctx, provider, cfg, conn)
 	}
 	if err != nil {
-		return errors.Join(err, repo.retryPartyStart(ctx, claim, err.Error()))
+		return errors.Join(err, repo.retryPartyStart(ctx, claim, "watch sync setup failed"))
 	}
-	// A stop, pause or replacement can win while the start waits in the
-	// queue. Never send that stale start or overwrite the winning state.
-	var current bool
-	err = repo.pool.QueryRow(ctx, `SELECT EXISTS (
-		SELECT 1 FROM watch_provider_scrobble_sessions p
-		WHERE p.playback_session_id=$1 AND p.connection_id=$2 AND p.updated_at=$3
-		  AND p.last_action='party_start_sending' AND p.stop_sent_at IS NULL
-		  AND (`+partyStartSelectionSQL+`)=$4
-	)`, claim.PlaybackSessionID, claim.ConnectionID, claim.ClaimedAt, claim.SelectionRevision).Scan(&current)
-	if err != nil {
-		return err
+	submission := &partyStartSubmission{repo: repo, claim: claim}
+	if plugin, ok := scrobbler.(*PluginProvider); ok {
+		// Resolve the client and credentials before taking any row locks.
+		err = plugin.applyScrobble(ctx, conn, event, pluginv1.WatchSyncOperation_WATCH_SYNC_OPERATION_SCROBBLE_START, submission)
+	} else {
+		err = submission.submit(ctx, func(call context.Context) error {
+			return scrobbler.Start(call, cfg, conn, event)
+		})
 	}
-	if !current {
+	// A provider may decline the media type before any RPC. There is no
+	// session to close or retry when the provider cannot play this item.
+	if errors.Is(err, errPartyStartSuperseded) || (!submission.replied && errors.As(err, &watchSyncProviderFaultError{})) {
 		return repo.discardPartyStart(ctx, claim)
 	}
-	if err := scrobbler.Start(ctx, cfg, conn, event); err != nil {
+	if err != nil {
 		err, persistErr := s.handleScrobbleError(ctx, conn, err)
+		if !submission.replied || isRetryableProviderError(err) {
+			return errors.Join(err, persistErr, repo.retryPartyStart(ctx, claim, err.Error()))
+		}
 		return errors.Join(err, persistErr, repo.completePartyStart(ctx, claim, err.Error()))
 	}
 	return repo.completePartyStart(ctx, claim, "")
 }
 
-// A configuration or credential read failed before the provider saw the
-// start. Release just this lease and give setup a short retry delay.
+var errPartyStartSuperseded = errors.New("party start superseded")
+
+type partyStartSubmission struct {
+	repo    *PostgresRepository
+	claim   partyStartClaim
+	replied bool
+}
+
+// submit runs only the provider RPC under the locks. Other Watch Sync
+// operations pass nil and use their usual context and call path.
+func (s *partyStartSubmission) submit(parent context.Context, send func(context.Context) error) error {
+	if s == nil {
+		return send(parent)
+	}
+	ctx, cancel := context.WithTimeout(parent, 1500*time.Millisecond)
+	defer cancel()
+	sessions := s.repo.partyStartLock.sessionLimit(s.repo.pool)
+	select {
+	case sessions <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	// A provider ignoring cancellation must not keep a transaction alive.
+	// Keep its admission slot until both the call and the session have ended.
+	var released chan struct{}
+	defer func() {
+		if released == nil {
+			<-sessions
+		} else {
+			close(released)
+		}
+	}()
+
+	session, err := pgx.ConnectConfig(ctx, s.repo.pool.Config().ConnConfig)
+	if err != nil {
+		return retryableProviderError{message: "could not open party start lock session"}
+	}
+	defer func() {
+		closeCtx, stop := context.WithTimeout(context.Background(), 250*time.Millisecond)
+		defer stop()
+		_ = session.Close(closeCtx)
+	}()
+	if err := s.lockCurrent(ctx, session); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errPartyStartSuperseded
+		}
+		return retryableProviderError{message: "could not check the party start claim"}
+	}
+	released = make(chan struct{})
+	result := make(chan error, 1)
+	go func() {
+		err := ctx.Err()
+		if err == nil {
+			err = send(ctx)
+		}
+		result <- err
+		<-released
+		<-sessions
+	}()
+	select {
+	case err := <-result:
+		s.replied = ctx.Err() == nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded)
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// A confirmed stop writes p and changing the selection writes r. Wait for
+// earlier writers and recheck the exact claim and selection under both
+// locks. Closing the dedicated session rolls back this read-only work.
+func (s *partyStartSubmission) lockCurrent(ctx context.Context, session *pgx.Conn) error {
+	if _, err := session.Exec(ctx, "BEGIN; SET LOCAL statement_timeout='1500ms'; SET LOCAL idle_in_transaction_session_timeout='2s'"); err != nil {
+		return err
+	}
+	claim := s.claim
+	var current bool
+	return session.QueryRow(ctx, `SELECT true FROM watch_provider_scrobble_sessions p
+		WHERE p.playback_session_id=$1 AND p.connection_id=$2 AND p.updated_at=$3
+		  AND p.last_action='party_start_sending' AND p.stop_sent_at IS NULL
+		  AND (`+partyStartSelectionSQL+` FOR SHARE OF r)=$4
+		FOR UPDATE OF p`, claim.PlaybackSessionID, claim.ConnectionID, claim.ClaimedAt, claim.SelectionRevision).Scan(&current)
+}
+
+// Setup, lock acquisition or delivery failed. Release just this lease and
+// let the next sweep retry the same event after a short delay.
 func (r *PostgresRepository) retryPartyStart(ctx context.Context, claim partyStartClaim, message string) error {
 	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
