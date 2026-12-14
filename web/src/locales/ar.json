@@ -103891,6 +103891,18 @@
       "value": "الحفظ في المكتبة"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "اختر مظهر الترجمة ووقت ظهورها. تحتفظ الملفات الشخصية الحالية بإعداداتها."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "الترجمة للملفات الشخصية الجديدة"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -133353,6 +133365,20 @@
       "value": "الموافقة على تسجيل الدخول"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " على "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -133395,6 +133421,12 @@
       "value": "اضغط على «فتح Silo» للمتابعة في تطبيق Silo على هذا الجهاز. إذا لم يكن التطبيق مثبّتًا، فثبّته ثم عد إلى علامة التبويب هذه واضغط على «فتح Silo» مرة أخرى."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "إدخال الرمز يدويًا"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -133405,6 +133437,12 @@
     {
       "type": 0,
       "value": "فتح Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "المسح أو إدخال رمز بدلًا من ذلك"
     }
   ],
   "web.auth.appCode.renew": [
@@ -133429,6 +133467,18 @@
     {
       "type": 0,
       "value": "امسح هذا الرمز بالماسح في تطبيق Silo، أو اكتب عنوان الخادم والرمز أدناه أو انسخهما."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "امسح الرمز ضوئيًا باستخدام تطبيق Silo لإنشاء حسابك. يمكن لأي شخص لديه هذا الرمز الانضمام بدلًا منك. احتفظ به سرًا."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "امسح الرمز ضوئيًا باستخدام تطبيق Silo لتسجيل الدخول. يمكن لأي شخص لديه هذا الرمز تسجيل الدخول إلى هذا الحساب. احتفظ به سرًا."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -202366,7 +202416,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "سجّل الدخول مجددًا لإدارة أجهزتك"
+      "value": "لمواصلة المشاهدة هنا، أدر أجهزتك في تطبيق Silo أو سجّل الدخول إلى هذا الخادم في نافذة تصفح خاصة."
     }
   ],
   "web.settings.signInAgain.useApp": [

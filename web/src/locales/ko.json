@@ -69613,6 +69613,18 @@
       "value": "라이브러리에 저장"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "자막의 모양과 표시 시점을 선택하세요. 기존 프로필은 현재 설정을 유지해요."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "새 프로필의 자막"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -93019,6 +93031,20 @@
       "value": "로그인 승인"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": "의 "
+    },
+    {
+      "type": 1,
+      "value": "account"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -93061,6 +93087,12 @@
       "value": "이 기기의 Silo 앱에서 계속하려면 Silo 열기를 누르세요. 앱이 설치되어 있지 않다면 앱을 설치한 후 이 탭으로 돌아와서 Silo 열기를 다시 누르세요."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "코드 직접 입력"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -93071,6 +93103,12 @@
     {
       "type": 0,
       "value": "Silo 열기"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "대신 코드 스캔 또는 입력"
     }
   ],
   "web.auth.appCode.renew": [
@@ -93095,6 +93133,18 @@
     {
       "type": 0,
       "value": "Silo 앱의 스캐너로 이 코드를 스캔하거나, 아래의 서버 주소와 코드를 입력하거나 복사하세요."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Silo 앱으로 스캔해 계정을 만드세요. 이 코드가 있으면 누구나 대신 참여할 수 있어요. 비공개로 보관하세요."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Silo 앱으로 스캔해 로그인하세요. 이 코드가 있으면 누구나 이 계정에 로그인할 수 있어요. 비공개로 보관하세요."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -142868,7 +142918,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "기기를 관리하려면 다시 로그인하세요"
+      "value": "여기에서 계속 시청하려면 Silo 앱에서 기기를 관리하거나 비공개 브라우저 창에서 이 서버에 로그인하세요."
     }
   ],
   "web.settings.signInAgain.useApp": [

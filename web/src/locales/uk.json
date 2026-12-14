@@ -91201,6 +91201,18 @@
       "value": "Зберігати в бібліотеці"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Виберіть, як виглядають субтитри та коли вони з’являються. Наявні профілі зберігають свої налаштування."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Субтитри для нових профілів"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -118605,6 +118617,20 @@
       "value": "Схвалити вхід"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " на "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -118647,6 +118673,12 @@
       "value": "Натисніть «Відкрити Silo», щоб продовжити в застосунку Silo на цьому пристрої. Якщо застосунок не встановлено, установіть його, поверніться до цієї вкладки й знову натисніть «Відкрити Silo»."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Ввести код вручну"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -118657,6 +118689,12 @@
     {
       "type": 0,
       "value": "Відкрити Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Натомість відсканувати або ввести код"
     }
   ],
   "web.auth.appCode.renew": [
@@ -118681,6 +118719,18 @@
     {
       "type": 0,
       "value": "Відскануйте його сканером у застосунку Silo або введіть чи скопіюйте адресу сервера й код нижче."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Відскануйте в застосунку Silo, щоб створити обліковий запис. Будь-хто з цим кодом може приєднатися замість вас. Нікому його не показуйте."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Відскануйте в застосунку Silo, щоб увійти. Будь-хто з цим кодом може ввійти в цей обліковий запис. Нікому його не показуйте."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -180705,7 +180755,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Увійдіть знову, щоб керувати своїми пристроями"
+      "value": "Щоб і далі дивитися тут, керуйте своїми пристроями в застосунку Silo або ввійдіть на цей сервер у приватному вікні браузера."
     }
   ],
   "web.settings.signInAgain.useApp": [

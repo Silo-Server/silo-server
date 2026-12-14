@@ -75972,6 +75972,18 @@
       "value": "Opslaan in bibliotheek"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Kies hoe ondertitels eruitzien en wanneer ze verschijnen. Bestaande profielen behouden hun instellingen."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Ondertitels voor nieuwe profielen"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -100668,6 +100680,20 @@
       "value": "Inloggen goedkeuren"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " op "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -100710,6 +100736,12 @@
       "value": "Druk op Silo openen om verder te gaan in de Silo-app op dit apparaat. Is de app niet geïnstalleerd? Installeer de app, kom terug naar dit tabblad en druk opnieuw op Silo openen."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Code handmatig invoeren"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -100720,6 +100752,12 @@
     {
       "type": 0,
       "value": "Silo openen"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Code scannen of invoeren"
     }
   ],
   "web.auth.appCode.renew": [
@@ -100744,6 +100782,18 @@
     {
       "type": 0,
       "value": "Scan dit met de scanner in de Silo-app, of typ of kopieer hieronder het serveradres en de code."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Scan met de Silo-app om je account aan te maken. Iedereen met deze code kan in jouw plaats lid worden. Houd de code privé."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Scan met de Silo-app om in te loggen. Iedereen met deze code kan inloggen op dit account. Houd de code privé."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -154022,7 +154072,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Log opnieuw in om je apparaten te beheren"
+      "value": "Om hier te blijven kijken, beheer je je apparaten in de Silo-app of log je in op deze server in een privévenster van je browser."
     }
   ],
   "web.settings.signInAgain.useApp": [

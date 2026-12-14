@@ -83660,6 +83660,18 @@
       "value": "Guardar en la biblioteca"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Elige cómo se ven los subtítulos y cuándo aparecen. Los perfiles existentes conservan su configuración."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Subtítulos para perfiles nuevos"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -109658,6 +109670,20 @@
       "value": "Aprobar inicio de sesión"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " en "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -109700,6 +109726,12 @@
       "value": "Selecciona Abrir Silo para continuar en la app Silo en este dispositivo. Si la app no está instalada, instálala, vuelve a esta pestaña y selecciona Abrir Silo de nuevo."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Introducir el código manualmente"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -109710,6 +109742,12 @@
     {
       "type": 0,
       "value": "Abrir Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Escanear o introducir un código"
     }
   ],
   "web.auth.appCode.renew": [
@@ -109734,6 +109772,18 @@
     {
       "type": 0,
       "value": "Escanéalo con el escáner de la app Silo, o escribe o copia abajo la dirección del servidor y el código."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Escanea con la app de Silo para crear tu cuenta. Cualquier persona con este código puede unirse en tu lugar. Mantenlo en privado."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Escanea con la app de Silo para iniciar sesión. Cualquier persona con este código puede iniciar sesión en esta cuenta. Mantenlo en privado."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -167602,7 +167652,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Vuelve a iniciar sesión para administrar tus dispositivos"
+      "value": "Para seguir viendo contenido aquí, administra tus dispositivos en la app de Silo o inicia sesión en este servidor en una ventana privada del navegador."
     }
   ],
   "web.settings.signInAgain.useApp": [

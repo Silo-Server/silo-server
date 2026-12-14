@@ -76180,6 +76180,18 @@
       "value": "Spara i biblioteket"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Välj hur undertexter ser ut och när de visas. Befintliga profiler behåller sina inställningar."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Undertexter för nya profiler"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -100884,6 +100896,20 @@
       "value": "Godkänn inloggning"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " på "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -100926,6 +100952,12 @@
       "value": "Tryck på Öppna Silo för att fortsätta i Silo-appen på den här enheten. Om appen inte är installerad: installera den, gå tillbaka till den här fliken och tryck på Öppna Silo igen."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Ange koden manuellt"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -100936,6 +100968,12 @@
     {
       "type": 0,
       "value": "Öppna Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Skanna eller ange en kod i stället"
     }
   ],
   "web.auth.appCode.renew": [
@@ -100960,6 +100998,18 @@
     {
       "type": 0,
       "value": "Skanna den här med skannern i Silo-appen, eller skriv eller kopiera serveradressen och koden nedan."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Skanna med Silo-appen för att skapa ditt konto. Vem som helst med den här koden kan gå med i ditt ställe. Håll den privat."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Skanna med Silo-appen för att logga in. Vem som helst med den här koden kan logga in på det här kontot. Håll den privat."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -154790,7 +154840,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Logga in igen för att hantera dina enheter"
+      "value": "Om du vill fortsätta titta här hanterar du dina enheter i Silo-appen eller loggar in på den här servern i ett privat webbläsarfönster."
     }
   ],
   "web.settings.signInAgain.useApp": [

@@ -83760,6 +83760,18 @@
       "value": "Desa a la biblioteca"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Tria l’aspecte dels subtítols i quan apareixen. Els perfils existents mantenen la seva configuració."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Subtítols per als perfils nous"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -109854,6 +109866,20 @@
       "value": "Aprova l’inici de sessió"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " a "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -109896,6 +109922,12 @@
       "value": "Prem Obre Silo per continuar a l’aplicació Silo en aquest dispositiu. Si l’aplicació no està instal·lada, instal·la-la, torna a aquesta pestanya i torna a prémer Obre Silo."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Introdueix el codi manualment"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -109906,6 +109938,12 @@
     {
       "type": 0,
       "value": "Obre Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Escaneja o introdueix un codi en lloc d’això"
     }
   ],
   "web.auth.appCode.renew": [
@@ -109930,6 +109968,18 @@
     {
       "type": 0,
       "value": "Escaneja’l amb l’escàner de l’aplicació Silo, o escriu o copia l’adreça del servidor i el codi que hi ha a sota."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Escaneja amb l’aplicació Silo per crear el teu compte. Qualsevol persona amb aquest codi pot unir-s’hi en lloc teu. Mantén-lo en privat."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Escaneja amb l’aplicació Silo per iniciar la sessió. Qualsevol persona amb aquest codi pot iniciar la sessió en aquest compte. Mantén-lo en privat."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -168039,7 +168089,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Torna a iniciar la sessió per gestionar els teus dispositius"
+      "value": "Per continuar veient contingut aquí, gestiona els dispositius a l’aplicació Silo o inicia la sessió en aquest servidor en una finestra privada del navegador."
     }
   ],
   "web.settings.signInAgain.useApp": [

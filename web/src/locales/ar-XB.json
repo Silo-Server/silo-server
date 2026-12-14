@@ -80348,6 +80348,18 @@
       "value": "\u200F\u202ESave to library\u202C"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose how subtitles look and when they appear. Existing profiles keep their settings.\u202C"
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESubtitles for new profiles\u202C"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -106128,6 +106140,24 @@
       "value": "\u200F\u202EApprove sign-in\u202C"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": "\u202E on \u202C"
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -106170,6 +106200,12 @@
       "value": "\u200F\u202EPress Open Silo to continue in the Silo app on this device. If the app isn’t installed, install it, come back to this tab and press Open Silo again.\u202C"
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEnter the code manually\u202C"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -106180,6 +106216,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EOpen Silo\u202C"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EScan or enter a code instead\u202C"
     }
   ],
   "web.auth.appCode.renew": [
@@ -106204,6 +106246,18 @@
     {
       "type": 0,
       "value": "\u200F\u202EScan this with the scanner in the Silo app, or type or copy the server address and code below.\u202C"
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EScan with the Silo app to create your account. Anyone with this code can join in your place. Keep it private.\u202C"
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EScan with the Silo app to sign in. Anyone with this code can sign in to this account. Keep it private.\u202C"
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -162442,7 +162496,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "\u200F\u202ESign in again to manage your devices\u202C"
+      "value": "\u200F\u202ETo keep watching here, manage your devices in the Silo app or sign in to this server in a private browser window.\u202C"
     }
   ],
   "web.settings.signInAgain.useApp": [

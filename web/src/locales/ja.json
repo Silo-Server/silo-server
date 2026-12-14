@@ -69157,6 +69157,18 @@
       "value": "ライブラリに保存"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "字幕の見た目と表示するタイミングを選択してください。既存のプロフィールの設定は変更されません。"
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "新しいプロフィールの字幕"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -92527,6 +92539,20 @@
       "value": "サインインを承認"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": "の"
+    },
+    {
+      "type": 1,
+      "value": "account"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -92569,6 +92595,12 @@
       "value": "「Siloを開く」を押すと、このデバイスのSiloアプリで続行できます。アプリがインストールされていない場合は、インストールしてからこのタブに戻り、もう一度「Siloを開く」を押してください。"
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "コードを手動で入力"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -92579,6 +92611,12 @@
     {
       "type": 0,
       "value": "Siloを開く"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "代わりにコードをスキャンまたは入力"
     }
   ],
   "web.auth.appCode.renew": [
@@ -92603,6 +92641,18 @@
     {
       "type": 0,
       "value": "Siloアプリのスキャナーでスキャンするか、下のサーバーのアドレスとコードを入力またはコピーしてください。"
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Siloアプリでスキャンしてアカウントを作成してください。このコードがあれば誰でも本人に代わって参加できます。コードは他人に教えないでください。"
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Siloアプリでスキャンしてサインインしてください。このコードがあれば誰でもこのアカウントにサインインできます。コードは他人に教えないでください。"
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -141656,7 +141706,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "デバイスを管理するには再度サインインしてください"
+      "value": "ここで視聴を続けるには、Siloアプリでデバイスを管理するか、ブラウザのプライベートウィンドウでこのサーバーにサインインしてください。"
     }
   ],
   "web.settings.signInAgain.useApp": [

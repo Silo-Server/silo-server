@@ -91448,6 +91448,18 @@
       "value": "Uložiť do knižnice"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Vyberte, ako budú titulky vyzerať a kedy sa zobrazia. Existujúce profily si ponechajú svoje nastavenia."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Titulky pre nové profily"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -118924,6 +118936,20 @@
       "value": "Schváliť prihlásenie"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " na serveri "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -118966,6 +118992,12 @@
       "value": "Stlačte Otvoriť Silo a pokračujte v aplikácii Silo v tomto zariadení. Ak aplikácia nie je nainštalovaná, nainštalujte ju, vráťte sa na túto kartu a znova stlačte Otvoriť Silo."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Zadať kód ručne"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -118976,6 +119008,12 @@
     {
       "type": 0,
       "value": "Otvoriť Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Radšej naskenovať alebo zadať kód"
     }
   ],
   "web.auth.appCode.renew": [
@@ -119000,6 +119038,18 @@
     {
       "type": 0,
       "value": "Naskenujte ho skenerom v aplikácii Silo alebo adresu servera a kód uvedené nižšie zadajte ručne či skopírujte."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Naskenujte kód v aplikácii Silo a vytvorte si účet. Ktokoľvek s týmto kódom sa môže pripojiť namiesto vás. Uchovajte ho v súkromí."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Naskenujte kód v aplikácii Silo a prihláste sa. Ktokoľvek s týmto kódom sa môže prihlásiť do tohto účtu. Uchovajte ho v súkromí."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -181500,7 +181550,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Ak chcete spravovať svoje zariadenia, znova sa prihláste"
+      "value": "Ak chcete pokračovať v pozeraní tu, spravujte svoje zariadenia v aplikácii Silo alebo sa prihláste na tento server v súkromnom okne prehliadača."
     }
   ],
   "web.settings.signInAgain.useApp": [

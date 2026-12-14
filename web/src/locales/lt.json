@@ -92073,6 +92073,18 @@
       "value": "Išsaugoti bibliotekoje"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Pasirinkite, kaip atrodo subtitrai ir kada jie rodomi. Esami profiliai išlaiko savo nustatymus."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Naujų profilių subtitrai"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -119753,6 +119765,20 @@
       "value": "Patvirtinti prisijungimą"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " serveryje "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -119795,6 +119821,12 @@
       "value": "Paspauskite „Atidaryti ‚Silo‘“, kad tęstumėte „Silo“ programėlėje šiame įrenginyje. Jei programėlė neįdiegta, įdiekite ją, grįžkite į šį skirtuką ir dar kartą paspauskite „Atidaryti ‚Silo‘“."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Įvesti kodą rankiniu būdu"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -119805,6 +119837,12 @@
     {
       "type": 0,
       "value": "Atidaryti „Silo“"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Nuskaityti arba įvesti kodą"
     }
   ],
   "web.auth.appCode.renew": [
@@ -119829,6 +119867,18 @@
     {
       "type": 0,
       "value": "Nuskenuokite šį kodą „Silo“ programėlės skeneriu arba įveskite ar nukopijuokite toliau pateiktą serverio adresą ir kodą."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Nuskaitykite programa „Silo“, kad sukurtumėte paskyrą. Kiekvienas, turintis šį kodą, gali prisijungti jūsų vietoje. Laikykite jį paslaptyje."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Nuskaitykite programa „Silo“, kad prisijungtumėte. Kiekvienas, turintis šį kodą, gali prisijungti prie šios paskyros. Laikykite jį paslaptyje."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -182777,7 +182827,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Prisijunkite iš naujo, kad galėtumėte tvarkyti savo įrenginius"
+      "value": "Kad galėtumėte toliau žiūrėti čia, tvarkykite įrenginius programoje „Silo“ arba prisijunkite prie šio serverio privačiame naršyklės lange."
     }
   ],
   "web.settings.signInAgain.useApp": [

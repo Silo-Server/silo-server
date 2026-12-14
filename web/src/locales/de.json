@@ -76084,6 +76084,18 @@
       "value": "In Mediathek speichern"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Lege fest, wie Untertitel aussehen und wann sie erscheinen. Bestehende Profile behalten ihre Einstellungen."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Untertitel für neue Profile"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -100832,6 +100844,20 @@
       "value": "Anmeldung genehmigen"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " auf "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -100874,6 +100900,12 @@
       "value": "Wähle „Silo öffnen“, um in der Silo-App auf diesem Gerät fortzufahren. Wenn die App nicht installiert ist, installiere sie, kehre zu diesem Tab zurück und wähle erneut „Silo öffnen“."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Code manuell eingeben"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -100884,6 +100916,12 @@
     {
       "type": 0,
       "value": "Silo öffnen"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Stattdessen Code scannen oder eingeben"
     }
   ],
   "web.auth.appCode.renew": [
@@ -100908,6 +100946,18 @@
     {
       "type": 0,
       "value": "Scanne diesen Code mit dem Scanner in der Silo-App, oder gib die Serveradresse und den Code unten ein oder kopiere sie."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Scanne den Code mit der Silo-App, um dein Konto zu erstellen. Wer diesen Code hat, kann an deiner Stelle beitreten. Halte ihn geheim."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Scanne den Code mit der Silo-App, um dich anzumelden. Wer diesen Code hat, kann sich bei diesem Konto anmelden. Halte ihn geheim."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -154337,7 +154387,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Melde dich erneut an, um deine Geräte zu verwalten"
+      "value": "Um hier weiterzuschauen, verwalte deine Geräte in der Silo-App oder melde dich in einem privaten Browserfenster bei diesem Server an."
     }
   ],
   "web.settings.signInAgain.useApp": [

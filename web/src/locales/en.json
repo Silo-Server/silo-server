@@ -76324,6 +76324,18 @@
       "value": "Save to library"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Choose how subtitles look and when they appear. Existing profiles keep their settings."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Subtitles for new profiles"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -101012,6 +101024,20 @@
       "value": "Approve sign-in"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " on "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -101054,6 +101080,12 @@
       "value": "Press Open Silo to continue in the Silo app on this device. If the app isn’t installed, install it, come back to this tab and press Open Silo again."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Enter the code manually"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -101064,6 +101096,12 @@
     {
       "type": 0,
       "value": "Open Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Scan or enter a code instead"
     }
   ],
   "web.auth.appCode.renew": [
@@ -101088,6 +101126,18 @@
     {
       "type": 0,
       "value": "Scan this with the scanner in the Silo app, or type or copy the server address and code below."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Scan with the Silo app to create your account. Anyone with this code can join in your place. Keep it private."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Scan with the Silo app to sign in. Anyone with this code can sign in to this account. Keep it private."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -154894,7 +154944,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Sign in again to manage your devices"
+      "value": "To keep watching here, manage your devices in the Silo app or sign in to this server in a private browser window."
     }
   ],
   "web.settings.signInAgain.useApp": [

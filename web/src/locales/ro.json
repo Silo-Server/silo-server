@@ -83780,6 +83780,18 @@
       "value": "Salvați în bibliotecă"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Alegeți cum arată subtitrările și când apar. Profilurile existente își păstrează setările."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Subtitrări pentru profilurile noi"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -109926,6 +109938,20 @@
       "value": "Aprobați conectarea"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " pe serverul "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -109968,6 +109994,12 @@
       "value": "Apăsați „Deschideți Silo” pentru a continua în aplicația Silo pe acest dispozitiv. Dacă aplicația nu este instalată, instalați-o, reveniți la această filă și apăsați din nou „Deschideți Silo”."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Introduceți codul manual"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -109978,6 +110010,12 @@
     {
       "type": 0,
       "value": "Deschideți Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Scanați sau introduceți un cod în schimb"
     }
   ],
   "web.auth.appCode.renew": [
@@ -110002,6 +110040,18 @@
     {
       "type": 0,
       "value": "Scanați acest cod cu scanerul din aplicația Silo sau introduceți ori copiați adresa serverului și codul de mai jos."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Scanați cu aplicația Silo pentru a vă crea contul. Oricine are acest cod se poate alătura în locul dvs. Păstrați-l privat."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Scanați cu aplicația Silo pentru a vă conecta. Oricine are acest cod se poate conecta la acest cont. Păstrați-l privat."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -168089,7 +168139,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Conectați-vă din nou pentru a vă gestiona dispozitivele"
+      "value": "Pentru a continua vizionarea aici, gestionați dispozitivele în aplicația Silo sau conectați-vă la acest server într-o fereastră privată de browser."
     }
   ],
   "web.settings.signInAgain.useApp": [

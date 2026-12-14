@@ -70113,6 +70113,18 @@
       "value": "บันทึกลงในคลัง"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "เลือกลักษณะของคำบรรยายและเวลาที่คำบรรยายจะปรากฏ โปรไฟล์ที่มีอยู่จะยังคงใช้การตั้งค่าเดิม"
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "คำบรรยายสำหรับโปรไฟล์ใหม่"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -93759,6 +93771,20 @@
       "value": "อนุมัติการลงชื่อเข้าใช้"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " บนเซิร์ฟเวอร์ "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -93801,6 +93827,12 @@
       "value": "กด “เปิด Silo” เพื่อดำเนินการต่อในแอป Silo บนอุปกรณ์นี้ หากยังไม่ได้ติดตั้งแอป ให้ติดตั้งแล้วกลับมาที่แท็บนี้และกด “เปิด Silo” อีกครั้ง"
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "ป้อนรหัสด้วยตนเอง"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -93811,6 +93843,12 @@
     {
       "type": 0,
       "value": "เปิด Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "สแกนหรือป้อนรหัสแทน"
     }
   ],
   "web.auth.appCode.renew": [
@@ -93835,6 +93873,18 @@
     {
       "type": 0,
       "value": "สแกนโค้ดนี้ด้วยเครื่องสแกนในแอป Silo หรือพิมพ์หรือคัดลอกที่อยู่เซิร์ฟเวอร์และรหัสด้านล่าง"
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "สแกนด้วยแอป Silo เพื่อสร้างบัญชี ทุกคนที่มีรหัสนี้เข้าร่วมแทนคุณได้ โปรดเก็บรหัสไว้เป็นความลับ"
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "สแกนด้วยแอป Silo เพื่อลงชื่อเข้าใช้ ทุกคนที่มีรหัสนี้ลงชื่อเข้าใช้บัญชีนี้ได้ โปรดเก็บรหัสไว้เป็นความลับ"
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -143820,7 +143870,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "ลงชื่อเข้าใช้อีกครั้งเพื่อจัดการอุปกรณ์"
+      "value": "หากต้องการดูต่อที่นี่ โปรดจัดการอุปกรณ์ในแอป Silo หรือลงชื่อเข้าใช้เซิร์ฟเวอร์นี้ในหน้าต่างเบราว์เซอร์ส่วนตัว"
     }
   ],
   "web.settings.signInAgain.useApp": [

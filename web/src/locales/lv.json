@@ -84881,6 +84881,18 @@
       "value": "Saglabāt bibliotēkā"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Izvēlieties, kā subtitri izskatās un kad tie tiek rādīti. Esošie profili saglabā savus iestatījumus."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Subtitri jauniem profiliem"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -111127,6 +111139,20 @@
       "value": "Apstiprināt pierakstīšanos"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " serverī "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -111169,6 +111195,12 @@
       "value": "Nospiediet pogu „Atvērt Silo”, lai turpinātu Silo lietotnē šajā ierīcē. Ja lietotne nav instalēta, instalējiet to, atgriezieties šajā cilnē un vēlreiz nospiediet pogu „Atvērt Silo”."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Ievadīt kodu manuāli"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -111179,6 +111211,12 @@
     {
       "type": 0,
       "value": "Atvērt Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Skenēt vai ievadīt kodu"
     }
   ],
   "web.auth.appCode.renew": [
@@ -111203,6 +111241,18 @@
     {
       "type": 0,
       "value": "Noskenējiet šo ar Silo lietotnes skeneri vai tālāk ievadiet vai nokopējiet servera adresi un kodu."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Skenējiet ar Silo lietotni, lai izveidotu kontu. Ikviens, kam ir šis kods, var pievienoties jūsu vietā. Neizpaudiet to."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Skenējiet ar Silo lietotni, lai pierakstītos. Ikviens, kam ir šis kods, var pierakstīties šajā kontā. Neizpaudiet to."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -170063,7 +170113,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Pierakstieties vēlreiz, lai pārvaldītu savas ierīces"
+      "value": "Lai turpinātu skatīties šeit, pārvaldiet savas ierīces Silo lietotnē vai pierakstieties šajā serverī privātā pārlūkprogrammas logā."
     }
   ],
   "web.settings.signInAgain.useApp": [

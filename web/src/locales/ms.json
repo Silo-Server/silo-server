@@ -68997,6 +68997,18 @@
       "value": "Simpan ke pustaka"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Pilih rupa sari kata dan bila ia dipaparkan. Profil sedia ada mengekalkan tetapannya."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Sari kata untuk profil baharu"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -92415,6 +92427,20 @@
       "value": "Luluskan log masuk"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " pada pelayan "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -92457,6 +92483,12 @@
       "value": "Tekan Buka Silo untuk meneruskan dalam apl Silo pada peranti ini. Jika apl belum dipasang, pasangkannya, kembali ke tab ini dan tekan Buka Silo sekali lagi."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Masukkan kod secara manual"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -92467,6 +92499,12 @@
     {
       "type": 0,
       "value": "Buka Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Imbas atau masukkan kod sebagai ganti"
     }
   ],
   "web.auth.appCode.renew": [
@@ -92491,6 +92529,18 @@
     {
       "type": 0,
       "value": "Imbas kod ini dengan pengimbas dalam apl Silo, atau taip atau salin alamat pelayan dan kod di bawah."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Imbas dengan apl Silo untuk mencipta akaun anda. Sesiapa yang mempunyai kod ini boleh menyertai di tempat anda. Rahsiakan kod ini."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Imbas dengan apl Silo untuk log masuk. Sesiapa yang mempunyai kod ini boleh log masuk ke akaun ini. Rahsiakan kod ini."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -142082,7 +142132,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Log masuk semula untuk mengurus peranti anda"
+      "value": "Untuk terus menonton di sini, urus peranti anda dalam apl Silo atau log masuk ke pelayan ini dalam tetingkap pelayar peribadi."
     }
   ],
   "web.settings.signInAgain.useApp": [

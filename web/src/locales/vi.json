@@ -76536,6 +76536,18 @@
       "value": "Lưu vào thư viện"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Chọn cách phụ đề hiển thị và thời điểm phụ đề xuất hiện. Các hồ sơ hiện có giữ nguyên cài đặt của mình."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Phụ đề cho hồ sơ mới"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -101352,6 +101364,20 @@
       "value": "Phê duyệt đăng nhập"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " trên "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -101394,6 +101420,12 @@
       "value": "Nhấn Mở Silo để tiếp tục trong ứng dụng Silo trên thiết bị này. Nếu chưa cài ứng dụng, cài ứng dụng, quay lại thẻ này rồi nhấn Mở Silo lần nữa."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Nhập mã thủ công"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -101404,6 +101436,12 @@
     {
       "type": 0,
       "value": "Mở Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Thay vào đó, quét hoặc nhập mã"
     }
   ],
   "web.auth.appCode.renew": [
@@ -101428,6 +101466,18 @@
     {
       "type": 0,
       "value": "Quét mã này bằng trình quét trong ứng dụng Silo, hoặc nhập hay sao chép địa chỉ máy chủ và mã bên dưới."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Quét bằng ứng dụng Silo để tạo tài khoản của bạn. Bất kỳ ai có mã này đều có thể tham gia thay bạn. Giữ bí mật mã này."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Quét bằng ứng dụng Silo để đăng nhập. Bất kỳ ai có mã này đều có thể đăng nhập vào tài khoản này. Giữ bí mật mã này."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -155292,7 +155342,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Đăng nhập lại để quản lý thiết bị của bạn"
+      "value": "Để tiếp tục xem tại đây, quản lý thiết bị của bạn trong ứng dụng Silo hoặc đăng nhập vào máy chủ này trong cửa sổ trình duyệt riêng tư."
     }
   ],
   "web.settings.signInAgain.useApp": [

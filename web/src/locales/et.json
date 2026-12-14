@@ -76888,6 +76888,18 @@
       "value": "Salvesta meediakogusse"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Valige, kuidas subtiitrid välja näevad ja millal need kuvatakse. Olemasolevad profiilid säilitavad oma seaded."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Uute profiilide subtiitrid"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -101792,6 +101804,20 @@
       "value": "Kinnita sisselogimine"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " serveris "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -101834,6 +101860,12 @@
       "value": "Vajutage nuppu „Ava Silo“, et jätkata selles seadmes Silo rakenduses. Kui rakendus pole installitud, installige see, naaske sellele vahelehele ja vajutage uuesti nuppu „Ava Silo“."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Sisesta kood käsitsi"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -101844,6 +101876,12 @@
     {
       "type": 0,
       "value": "Ava Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Skanni või sisesta hoopis kood"
     }
   ],
   "web.auth.appCode.renew": [
@@ -101868,6 +101906,18 @@
     {
       "type": 0,
       "value": "Skannige see Silo rakenduse skanneriga või sisestage või kopeerige allolev serveri aadress ja kood."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Konto loomiseks skannige Silo rakendusega. Selle koodiga saab igaüks teie asemel liituda. Hoidke see privaatsena."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Sisselogimiseks skannige Silo rakendusega. Selle koodiga saab igaüks sellesse kontosse sisse logida. Hoidke see privaatsena."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -155906,7 +155956,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Seadmete haldamiseks logige uuesti sisse"
+      "value": "Siin edasi vaatamiseks hallake oma seadmeid Silo rakenduses või logige privaatses brauseriaknas sellesse serverisse sisse."
     }
   ],
   "web.settings.signInAgain.useApp": [

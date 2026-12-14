@@ -75944,6 +75944,18 @@
       "value": "लाइब्रेरी में सेव करें"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "चुनें कि सबटाइटल कैसे दिखें और कब दिखाई दें। मौजूदा प्रोफ़ाइलों की सेटिंग नहीं बदलेगी।"
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "नई प्रोफ़ाइलों के लिए सबटाइटल"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -100620,6 +100632,20 @@
       "value": "साइन-इन को मंज़ूरी दें"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": " पर "
+    },
+    {
+      "type": 1,
+      "value": "account"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -100662,6 +100688,12 @@
       "value": "इस डिवाइस पर Silo ऐप में जारी रखने के लिए “Silo खोलें” दबाएँ। अगर ऐप इंस्टॉल नहीं है, तो उसे इंस्टॉल करें, इस टैब पर वापस आएँ और फिर से “Silo खोलें” दबाएँ।"
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "कोड मैन्युअल रूप से डालें"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -100672,6 +100704,12 @@
     {
       "type": 0,
       "value": "Silo खोलें"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "इसके बजाय कोड स्कैन करें या डालें"
     }
   ],
   "web.auth.appCode.renew": [
@@ -100696,6 +100734,18 @@
     {
       "type": 0,
       "value": "इसे Silo ऐप के स्कैनर से स्कैन करें, या नीचे दिया गया सर्वर का पता और कोड टाइप या कॉपी करें।"
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "अपना खाता बनाने के लिए Silo ऐप से स्कैन करें। यह कोड जिसके पास भी है, वह आपकी जगह जुड़ सकता है। इसे निजी रखें।"
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "साइन इन करने के लिए Silo ऐप से स्कैन करें। यह कोड जिसके पास भी है, वह इस खाते में साइन इन कर सकता है। इसे निजी रखें।"
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -153998,7 +154048,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "अपने डिवाइस मैनेज करने के लिए फिर से साइन इन करें"
+      "value": "यहाँ देखना जारी रखने के लिए, Silo ऐप में अपने डिवाइस मैनेज करें या किसी प्राइवेट ब्राउज़र विंडो में इस सर्वर पर साइन इन करें।"
     }
   ],
   "web.settings.signInAgain.useApp": [

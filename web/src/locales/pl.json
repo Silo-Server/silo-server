@@ -91958,6 +91958,18 @@
       "value": "Zapisuj do biblioteki"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Wybierz wygląd napisów i to, kiedy się pojawiają. Istniejące profile zachowują swoje ustawienia."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Napisy dla nowych profili"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -119406,6 +119418,20 @@
       "value": "Zatwierdź logowanie"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " na serwerze "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -119448,6 +119474,12 @@
       "value": "Naciśnij „Otwórz Silo”, aby kontynuować w aplikacji Silo na tym urządzeniu. Jeśli aplikacja nie jest zainstalowana, zainstaluj ją, wróć do tej karty i ponownie naciśnij „Otwórz Silo”."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Wpisz kod ręcznie"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -119458,6 +119490,12 @@
     {
       "type": 0,
       "value": "Otwórz Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Zamiast tego zeskanuj lub wpisz kod"
     }
   ],
   "web.auth.appCode.renew": [
@@ -119482,6 +119520,18 @@
     {
       "type": 0,
       "value": "Zeskanuj go skanerem w aplikacji Silo albo wpisz lub skopiuj adres serwera i kod podane poniżej."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Zeskanuj kod w aplikacji Silo, aby utworzyć konto. Każdy, kto ma ten kod, może dołączyć zamiast ciebie. Nie udostępniaj go."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Zeskanuj kod w aplikacji Silo, aby się zalogować. Każdy, kto ma ten kod, może zalogować się na to konto. Nie udostępniaj go."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -181424,7 +181474,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Zaloguj się ponownie, aby zarządzać urządzeniami"
+      "value": "Aby dalej oglądać tutaj, zarządzaj urządzeniami w aplikacji Silo lub zaloguj się na ten serwer w prywatnym oknie przeglądarki."
     }
   ],
   "web.settings.signInAgain.useApp": [

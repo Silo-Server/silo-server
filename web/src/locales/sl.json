@@ -91201,6 +91201,18 @@
       "value": "Shrani v knjižnico"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Izberite, kako so videti podnapisi in kdaj se prikažejo. Obstoječi profili ohranijo svoje nastavitve."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Podnapisi za nove profile"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -118656,6 +118668,20 @@
       "value": "Odobri prijavo"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " na strežniku "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -118698,6 +118724,12 @@
       "value": "Pritisnite „Odpri Silo“, da nadaljujete v aplikaciji Silo v tej napravi. Če aplikacija ni nameščena, jo namestite, se vrnite na ta zavihek in znova pritisnite „Odpri Silo“."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Ročno vnesi kodo"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -118708,6 +118740,12 @@
     {
       "type": 0,
       "value": "Odpri Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Raje skeniraj ali vnesi kodo"
     }
   ],
   "web.auth.appCode.renew": [
@@ -118732,6 +118770,18 @@
     {
       "type": 0,
       "value": "To kodo skenirajte s skenerjem v aplikaciji Silo ali pa spodnji naslov strežnika in kodo vnesite ročno oziroma ju kopirajte."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Skenirajte z aplikacijo Silo, da ustvarite račun. Kdor koli ima to kodo, se lahko pridruži namesto vas. Ne delite je z nikomer."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Skenirajte z aplikacijo Silo, da se prijavite. Kdor koli ima to kodo, se lahko prijavi v ta račun. Ne delite je z nikomer."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -180808,7 +180858,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Za upravljanje svojih naprav se znova prijavite"
+      "value": "Če želite tukaj nadaljevati gledanje, upravljajte svoje naprave v aplikaciji Silo ali se v zasebnem oknu brskalnika prijavite v ta strežnik."
     }
   ],
   "web.settings.signInAgain.useApp": [

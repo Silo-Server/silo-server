@@ -76324,6 +76324,18 @@
       "value": "Tallennus kirjastoon"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Valitse tekstityksen ulkoasu ja se, milloin tekstitys näytetään. Nykyiset profiilit säilyttävät asetuksensa."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Uusien profiilien tekstitys"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -101068,6 +101080,20 @@
       "value": "Hyväksy kirjautuminen"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " palvelimella "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -101110,6 +101136,12 @@
       "value": "Jatka tämän laitteen Silo-sovelluksessa valitsemalla Avaa Silo. Jos sovellusta ei ole asennettu, asenna se, palaa tähän välilehteen ja valitse Avaa Silo uudelleen."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Anna koodi käsin"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -101120,6 +101152,12 @@
     {
       "type": 0,
       "value": "Avaa Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Skannaa tai anna koodi sen sijaan"
     }
   ],
   "web.auth.appCode.renew": [
@@ -101144,6 +101182,18 @@
     {
       "type": 0,
       "value": "Skannaa tämä Silo-sovelluksen skannerilla tai kirjoita tai kopioi alla oleva palvelimen osoite ja koodi."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Luo tilisi skannaamalla koodi Silo-sovelluksella. Kuka tahansa, jolla on tämä koodi, voi liittyä sinun sijastasi. Pidä se yksityisenä."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Kirjaudu sisään skannaamalla koodi Silo-sovelluksella. Kuka tahansa, jolla on tämä koodi, voi kirjautua sisään tälle tilille. Pidä se yksityisenä."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -155188,7 +155238,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Kirjaudu uudelleen sisään hallitaksesi laitteitasi"
+      "value": "Jos haluat jatkaa katselua täällä, hallitse laitteitasi Silo-sovelluksessa tai kirjaudu sisään tälle palvelimelle yksityisessä selainikkunassa."
     }
   ],
   "web.settings.signInAgain.useApp": [

@@ -82940,6 +82940,18 @@
       "value": "שמירה בספרייה"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "אפשר לבחור איך הכתוביות ייראו ומתי הן יופיעו. פרופילים קיימים שומרים על ההגדרות שלהם."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "כתוביות לפרופילים חדשים"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -108945,6 +108957,24 @@
       "value": "אישור ההתחברות"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 0,
+      "value": "החשבון "
+    },
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " בשרת "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -108987,6 +109017,12 @@
       "value": "יש ללחוץ על ”פתיחת Silo” כדי להמשיך באפליקציית Silo במכשיר הזה. אם האפליקציה לא מותקנת, יש להתקין אותה, לחזור לכרטיסייה הזו וללחוץ שוב על ”פתיחת Silo”."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "הזנת הקוד באופן ידני"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -108997,6 +109033,12 @@
     {
       "type": 0,
       "value": "פתיחת Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "סריקה או הזנה של קוד במקום זאת"
     }
   ],
   "web.auth.appCode.renew": [
@@ -109021,6 +109063,18 @@
     {
       "type": 0,
       "value": "אפשר לסרוק את הקוד הזה עם הסורק באפליקציית Silo, או להקליד או להעתיק את כתובת השרת ואת הקוד שלמטה."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "יש לסרוק עם אפליקציית Silo כדי ליצור את החשבון שלך. כל מי שיש לו את הקוד הזה יכול להצטרף במקומך. יש לשמור עליו בפרטיות."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "יש לסרוק עם אפליקציית Silo כדי להתחבר. כל מי שיש לו את הקוד הזה יכול להתחבר לחשבון הזה. יש לשמור עליו בפרטיות."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -166064,7 +166118,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "כדי לנהל את המכשירים שלך, יש להתחבר מחדש"
+      "value": "כדי להמשיך לצפות כאן, יש לנהל את המכשירים שלך באפליקציית Silo או להתחבר לשרת הזה בחלון גלישה פרטית בדפדפן."
     }
   ],
   "web.settings.signInAgain.useApp": [
