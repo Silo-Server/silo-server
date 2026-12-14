@@ -86,15 +86,14 @@ func writePlaybackSessionEnded(w http.ResponseWriter) {
 	writeError(w, http.StatusGone, playbackSessionEndedErrorCode, "Playback session has ended")
 }
 
-// writePlaybackSessionEndedError answers a serve error that ends the session
-// for this request: the deny marker (errPlaybackSessionEnded), answered as
-// writeDeniedPlaybackSession does, or a keyframe playlist that can't be
-// rebuilt, which is over too because no rebuild can serve the playlist its
-// player holds.
-func writePlaybackSessionEndedError(w http.ResponseWriter, r *http.Request, store playback.PlanStoreV3, sessionID string, err error) bool {
+// writePlaybackReconstructionError distinguishes temporary keyframe reads
+// from a denied session or a playlist the executor can no longer reproduce.
+func writePlaybackReconstructionError(w http.ResponseWriter, r *http.Request, store playback.PlanStoreV3, sessionID string, err error) bool {
 	switch {
 	case errors.Is(err, errPlaybackSessionEnded):
 		writeDeniedPlaybackSession(w, r, store, sessionID)
+	case errors.Is(err, playback.ErrKeyframePlanUnavailable):
+		writeError(w, http.StatusServiceUnavailable, "unavailable", "Transcode session is temporarily unavailable")
 	case errors.Is(err, playback.ErrKeyframePlanChanged):
 		writePlaybackSessionEnded(w)
 	default:
