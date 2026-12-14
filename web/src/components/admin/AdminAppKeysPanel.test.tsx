@@ -118,6 +118,7 @@ it("shows the address each key was added from, and none when it is unknown", () 
   );
   const shown = [...container.querySelectorAll("bdi")].map((el) => el.parentElement?.textContent);
   expect(shown).toHaveLength(2);
+  expect(screen.queryByText(/The Silo app uses this key/)).toBeNull();
   expect(shown[0]).toBe("From 203.0.113.7");
   expect(shown[1]).toMatch(/ · From 198\.51\.100\.24$/);
 });

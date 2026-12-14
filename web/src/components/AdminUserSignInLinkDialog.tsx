@@ -4,6 +4,8 @@ import { toast } from "sonner";
 import type { AdminUser } from "@/api/types";
 import type { AdminSignInLink } from "@/api/v2/adminUsers";
 import { V2ProblemError } from "@/api/v2/request";
+import { appCodesAvailable } from "@/components/appKeys/appCodeAvailability";
+import { useAppKeyCapability } from "@/hooks/queries/appKeySession";
 import { useCreateSignInLink } from "@/hooks/queries/admin/signInLinks";
 import { useT } from "@/i18n";
 import { copyTextToClipboard } from "@/lib/clipboard";
@@ -23,7 +25,7 @@ import {
 
 /**
  * Makes a single-use sign-in link for a person who lost every device: its
- * page lets the person choose a password. The
+ * page hands the Silo app a code, or lets the person choose a password. The
  * link is always shown to copy; with mail set up and an address on the
  * account it can also be emailed.
  */
@@ -32,11 +34,12 @@ export function AdminUserSignInLinkDialog({
   emailAvailable,
   onClose,
 }: {
-  user: Pick<AdminUser, "id" | "username" | "email">;
+  user: Pick<AdminUser, "id" | "username" | "email"> & { role?: string };
   emailAvailable: boolean;
   onClose: () => void;
 }) {
   const t = useT();
+  const canOfferCode = appCodesAvailable(useAppKeyCapability()) && user.role === "user";
   const create = useCreateSignInLink();
   const busy = useRef(false);
   const [pending, setPending] = useState(false);
@@ -55,7 +58,9 @@ export function AdminUserSignInLinkDialog({
     } catch (err) {
       setError(
         err instanceof V2ProblemError && err.problemType === "provider_sign_in_required"
-          ? t("web.auth.signInLink.providerRequired")
+          ? canOfferCode
+            ? t("web.admin.users.signInLinkDialog.providerRequired", { username: user.username })
+            : t("web.auth.signInLink.providerRequired")
           : err instanceof Error
             ? err.message
             : t("web.admin.users.signInLinkDialog.failed"),
@@ -85,12 +90,16 @@ export function AdminUserSignInLinkDialog({
         if (!open && !busy.current) onClose();
       }}
     >
-      <DialogContent className={cn("min-w-0 sm:max-w-lg", TOUCH_TARGETS)}>
+      <DialogContent className={cn("min-w-0 wrap-anywhere sm:max-w-lg", TOUCH_TARGETS)}>
         <DialogHeader>
           <DialogTitle>
             {t("web.admin.users.signInLinkDialog.title", { username: user.username })}
           </DialogTitle>
-          <DialogDescription>{t("web.admin.users.signInLinkDialog.actionHint")}</DialogDescription>
+          <DialogDescription>
+            {canOfferCode
+              ? t("web.admin.users.signInLinkDialog.description", { username: user.username })
+              : t("web.admin.users.signInLinkDialog.actionHint")}
+          </DialogDescription>
         </DialogHeader>
 
         {error && (

@@ -1497,11 +1497,19 @@ func redisURLError(err error) error {
 }
 
 func normalizeAdminBool(key, value string) (string, error) {
-	parsed, err := strconv.ParseBool(strings.ToLower(value))
+	parsed, err := parseSettingBool(key, value)
 	if err != nil {
-		return "", fmt.Errorf("%s must be true or false", key)
+		return "", err
 	}
 	return strconv.FormatBool(parsed), nil
+}
+
+func parseSettingBool(key, value string) (bool, error) {
+	parsed, err := strconv.ParseBool(strings.ToLower(value))
+	if err != nil {
+		return false, fmt.Errorf("%s must be true or false", key)
+	}
+	return parsed, nil
 }
 
 func normalizeAdminInt(key, value string, minValue, maxValue int) (string, error) {

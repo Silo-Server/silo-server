@@ -3016,7 +3016,13 @@ func newChiRouter(deps Dependencies) chi.Router {
 		v2deps.PersonalAPIKeys = newPersonalAPIKeyHandler(apiKeyRepo, deps.UserStoreProvider, deps.Config)
 	}
 	if deps.DB != nil && authHandler != nil && authService != nil {
-		appKeySignIn := auth.NewAppKeySignIn(deps.DB, authService, auth.ExistingAppKeysOnly)
+		// Enrollment is a process opt-in. Keep the service wired for existing
+		// devices, recovery and revocation even when new setup is closed.
+		enrollment := auth.ExistingAppKeysOnly
+		if deps.Config != nil && deps.Config.SyncEnabled {
+			enrollment = auth.AllowAppKeyEnrollment
+		}
+		appKeySignIn := auth.NewAppKeySignIn(deps.DB, authService, enrollment)
 		if invitationService != nil {
 			appKeySignIn.SetJoinClaimer(invitationService)
 		}

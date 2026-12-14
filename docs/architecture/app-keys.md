@@ -14,20 +14,31 @@ operations in `internal/apiv2/app_keys.go`, `app_key_sign_in.go` and
 The server never sees a private key: it stores only public keys, and the
 private halves stay on the devices.
 
-## Returning to an existing account
+## Enrollment and returning devices
 
-The API server starts with `ExistingAppKeysOnly`. People who already use
-Sync can sign in, recover with an existing person key, approve a replacement
-device and revoke a lost one. After an administrator removes the person key,
-a session opened by a remaining personal device key can set a new one.
-A recovery link lets the recipient choose a password. New setup, codes and
-grant redemption are unavailable. Protocol
-examples for enrollment apply to builds that enable it.
+Integrated and API servers read `SILO_SYNC_ENABLED` at startup. When it is
+unset, empty or false, the router selects `ExistingAppKeysOnly`. Setting it
+to `true` selects `AllowAppKeyEnrollment` for eligible accounts on that
+server. A malformed value stops startup. This choice stays local to the
+process and survives settings reloads. It has no database row or admin
+control.
 
-This policy belongs to the API build. Replace all API processes together to
-avoid giving a client conflicting answers during an update. Older processes
-can still enroll accounts and accept unexpired codes. The administrator's
-sign-in switch remains separate. Turning it off ends existing key sessions.
+Use the same value on every API replica. Recreate the containers or restart
+the processes together when changing it. During a mixed rollout, one
+replica may still accept enrollment or an unexpired code after another
+has stopped offering it.
+
+The web client checks the API capabilities for each action. The API also
+enforces the enrollment policy on every request, including those from a
+client with stale capabilities. Closing enrollment stops new setup, app
+codes and grant redemption. People who already use Sync can still sign in,
+recover with an existing person key, approve a replacement device and
+revoke a lost one. After an administrator removes the person key, a session
+opened by a remaining personal device key can set a new one.
+
+The administrator's `auth.app_key_sign_in` switch and demo mode still
+take precedence. Turning off app key sign-in ends existing key sessions.
+Closing enrollment alone keeps them working.
 
 ## Two kinds of key
 
@@ -2460,10 +2471,10 @@ spent it by the time the account's limit refuses the set.
 
 ## Multi-node rules
 
-Nothing about app keys lives in a node's memory. Challenges, used grants, app codes, keys,
+Each API process chooses its enrollment policy at startup. Challenges, used grants, app codes, keys,
 waiting keys' last tries and sessions are Postgres rows, so a challenge issued by one
 API process is spent once on any of them, and a revocation on one ends the
-sessions every node checks. The switch and the local-password setting are read
+sessions every node checks. The app key sign-in and local password settings are read
 from `server_settings` on each request. The rate-limit budgets follow the
 rate limiter's backend (cluster-wide with Redis).
 The profile set wake's one-a-minute limit holds across API processes

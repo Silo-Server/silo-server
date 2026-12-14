@@ -1,8 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useBlocker } from "react-router";
-import { redeemSignInLink, setSignInLinkPassword } from "@/api/v2/signInLinks";
+import {
+  redeemSignInLink,
+  setSignInLinkPassword,
+  type SignInLinkRedeemed,
+} from "@/api/v2/appCodes";
 import { V2ProblemError } from "@/api/v2/request";
+import { appCodesAvailable } from "@/components/appKeys/appCodeAvailability";
+import { useAppKeyCapability } from "@/hooks/queries/appKeySession";
+import { SessionCodeStep } from "@/components/appKeys/AppCodeStep";
 import { AuthCard, SignInHint } from "@/components/auth/AuthCard";
 import { PasswordInput } from "@/components/PasswordInput";
 import {
@@ -26,14 +33,30 @@ import { useT } from "@/i18n";
 
 type Stage =
   | { kind: "intro" }
-  | { kind: "redeemed"; passwordToken: string }
+  | {
+      kind: "redeemed";
+      redeemed: SignInLinkRedeemed;
+      view: "code" | "password";
+      /** When the code expires: the redeem's answer time plus expires_in. */
+      codeExpiresAt?: number;
+    }
   | { kind: "passwordSet" }
   | { kind: "unavailable" }
   | { kind: "provider" };
 
-/** Continue spends the link. The password token lives only in this page until it is used. */
+/**
+ * The page a sign-in link opens. A link works once and its app code lives
+ * ten minutes, so nothing happens on load: the page says what will happen,
+ * and redeems when the person presses Continue. The code is a session code
+ * for an existing account, shown to type with the shared step and never put
+ * in a link. The code and the set-password token live in memory only, so
+ * while either is on screen the page says to keep it open and asks before
+ * it is left; after a reload it says the link has been used.
+ */
 export default function SignInLink() {
   const token = useLinkToken();
+  const capability = useAppKeyCapability();
+  const canOfferCode = appCodesAvailable(capability);
   const t = useT();
   useDocumentTitle(t("web.auth.signInLink.documentTitle"));
   const [stage, setStage] = useState<Stage>(() =>
@@ -47,7 +70,9 @@ export default function SignInLink() {
   // From Continue until the answer settles the link may already be spent, so
   // the page asks before it is left then too; after a handled failure it
   // holds nothing.
-  const holding = stage.kind === "redeemed" || pending;
+  const needsCode = stage.kind === "redeemed" && !stage.redeemed.setPasswordToken;
+  const holding =
+    pending || (stage.kind === "redeemed" && (!needsCode || canOfferCode || capability.isPending));
   useEffect(() => {
     if (!holding) return;
     const ask = (event: BeforeUnloadEvent) => event.preventDefault();
@@ -67,9 +92,19 @@ export default function SignInLink() {
     setPending(true);
     setError("");
     try {
-      const passwordToken = await redeemSignInLink(token);
+      // A slow capability read must neither block password recovery nor
+      // discard a valid code when Continue wins the race.
+      const redeemed = await redeemSignInLink(token, canOfferCode || capability.isPending);
       markLinkTokenSpent();
-      setStage({ kind: "redeemed", passwordToken });
+      setStage({
+        kind: "redeemed",
+        redeemed,
+        // Keep a password draft in place if support is confirmed later.
+        view: redeemed.appCode && canOfferCode ? "code" : "password",
+        codeExpiresAt: redeemed.appCode
+          ? Date.now() + redeemed.appCode.expires_in * 1000
+          : undefined,
+      });
     } catch (err) {
       if (err instanceof V2ProblemError && err.status === 404) setStage({ kind: "unavailable" });
       else if (err instanceof V2ProblemError && err.problemType === "provider_sign_in_required")
@@ -83,13 +118,22 @@ export default function SignInLink() {
     }
   }
 
-  if (stage.kind === "unavailable") {
+  if (needsCode && capability.isPending) {
+    return (
+      <AuthCard title={t("web.auth.signInLink.title")}>
+        <p role="status">{t("common.loading")}</p>
+        <LeaveDialog blocker={leave} />
+      </AuthCard>
+    );
+  }
+  if (stage.kind === "unavailable" || (needsCode && !canOfferCode)) {
     return (
       <AuthCard
         title={t("web.auth.passwordReset.unavailableTitle")}
         description={t("web.auth.signInLink.unavailable")}
       >
         <SignInHint />
+        <LeaveDialog blocker={leave} />
       </AuthCard>
     );
   }
@@ -121,25 +165,69 @@ export default function SignInLink() {
     );
   }
   if (stage.kind === "redeemed") {
-    return (
-      <>
-        <SetPasswordForm
-          token={stage.passwordToken}
-          onDone={() => setStage({ kind: "passwordSet" })}
-          onUnavailable={() => setStage({ kind: "unavailable" })}
-        />
-        <LeaveDialog blocker={leave} />
-      </>
-    );
+    const { redeemed } = stage;
+    if ((stage.view === "password" || !canOfferCode) && redeemed.setPasswordToken) {
+      // Commit the fallback so a reconnect cannot replace a password draft.
+      // Only Back to the code should take the person away from the form.
+      if (stage.view === "code") setStage({ ...stage, view: "password" });
+      return (
+        <>
+          <SetPasswordForm
+            token={redeemed.setPasswordToken}
+            administrator={canOfferCode && redeemed.noCodeReason === "administrator"}
+            onBack={
+              canOfferCode && redeemed.appCode
+                ? () => setStage({ ...stage, view: "code" })
+                : undefined
+            }
+            onDone={() => setStage({ kind: "passwordSet" })}
+            onUnavailable={() => setStage({ kind: "unavailable" })}
+          />
+          <LeaveDialog blocker={leave} />
+        </>
+      );
+    }
+    if (canOfferCode && redeemed.appCode) {
+      return (
+        <AuthCard title={t("web.auth.signInLink.title")}>
+          <KeepOpen />
+          <SessionCodeStep
+            appCode={redeemed.appCode}
+            expiresAt={stage.codeExpiresAt}
+            // The link is spent, so there is no new code to get; the password
+            // route below stays while its token lives.
+            expiredNote={t("web.auth.signInLink.codeExpired")}
+          />
+          {redeemed.setPasswordToken && (
+            <Button
+              type="button"
+              variant="outline"
+              className="mt-4 h-auto min-h-9 w-full whitespace-normal"
+              onClick={() => setStage({ ...stage, view: "password" })}
+            >
+              {t("web.auth.signInLink.setPasswordInstead")}
+            </Button>
+          )}
+          <LeaveDialog blocker={leave} />
+        </AuthCard>
+      );
+    }
   }
   return (
     <AuthCard
       title={t("web.auth.signInLink.title")}
-      description={t("web.auth.signInLink.passwordTitle")}
+      description={
+        canOfferCode ? t("web.auth.signInLink.intro") : t("web.auth.signInLink.passwordTitle")
+      }
     >
       {error && (
         <p role="alert" className="text-destructive mb-4 text-sm">
           {error}
+        </p>
+      )}
+      {canOfferCode && (
+        <p className="text-muted-foreground mb-4 text-sm">
+          {t("web.auth.signInLink.installFirst")}
         </p>
       )}
       <Button type="button" className="w-full" disabled={pending} onClick={() => void redeem()}>
@@ -200,10 +288,14 @@ function KeepOpen() {
 /** Chooses a password with the token the redeem handed out, once. */
 function SetPasswordForm({
   token,
+  administrator,
+  onBack,
   onDone,
   onUnavailable,
 }: {
   token: string;
+  administrator: boolean;
+  onBack?: () => void;
   onDone: () => void;
   onUnavailable: () => void;
 }) {
@@ -244,6 +336,9 @@ function SetPasswordForm({
       description={t("web.auth.signInLink.passwordDescription")}
     >
       <KeepOpen />
+      {administrator && (
+        <p className="mb-4 text-sm">{t("web.auth.signInLink.noCodeAdministrator")}</p>
+      )}
       {error && (
         <p role="alert" className="text-destructive mb-4 text-sm">
           {error}
@@ -279,6 +374,17 @@ function SetPasswordForm({
         <Button type="submit" className="w-full" disabled={submitting}>
           {submitting ? t("web.ui.saving") : t("web.auth.passwordRules.savePassword")}
         </Button>
+        {onBack && (
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-auto min-h-9 w-full whitespace-normal"
+            disabled={submitting}
+            onClick={onBack}
+          >
+            {t("web.auth.signInLink.backToCode")}
+          </Button>
+        )}
       </form>
     </AuthCard>
   );

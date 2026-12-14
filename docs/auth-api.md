@@ -450,8 +450,8 @@ only, as a reset link's does. The architecture is in
   "set_password_token" }`, every member optional. `code`, `expires_in`,
   `server_address` and `link_allowed` (always `false`) come together while
   the server offers app codes, allows app key sign-in and is outside demo
-  mode, for accounts without administrator rights. This build returns
-  `set_password_token` and `no_code_reason` only. The reason is
+  mode, for accounts without administrator rights. Otherwise the response
+  contains only `set_password_token` and `no_code_reason`. The reason is
   `administrator` for an administrator at redemption time. For other
   accounts, `app_keys_off` means that the link cannot issue a code.
   Read the sign-in capability separately for devices that already have a key. `set_password_token` comes with every successful redeem, which
@@ -1653,11 +1653,17 @@ password. The rules (who decides, the origin rule, revocation, multi-node
 behaviour) are in [app-keys.md](architecture/app-keys.md); this section is the
 operation contract.
 
-This build supports accounts that already use app keys. It reports `false`
-for `enroll`, `app_codes`, `grants` and the invitation's `app_join`. Attempts
+New enrollment is off by default. The server reads `SILO_SYNC_ENABLED`
+at startup. When enabled, the web client may offer setup if the capability
+state is `available` and the operation flag is true. Invitations use the
+lookup's `app_join` field. See [enrollment and returning devices](architecture/app-keys.md#enrollment-and-returning-devices)
+for the policy on replicas and its interaction with app key sign-in.
+
+With enrollment off, the server reports `false` for `enroll`, `app_codes`,
+`grants` and the invitation's `app_join`. Attempts
 to enroll, issue or redeem a code, redeem a grant or set a first person key
 return 409 `capability_disabled` for otherwise eligible callers. This includes
-codes issued before the update. The original invitation can still be claimed
+codes issued before enrollment closed. The original invitation can still be claimed
 by password. Existing person keys can introduce a replacement device, and
 holders can rotate a current key or revoke a device. After removal, a
 session opened by one of the account's own enrolled device keys can set a
