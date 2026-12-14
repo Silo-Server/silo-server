@@ -150,7 +150,11 @@ export function RequestVersionPicker({
                     undefined,
                     "This request needs admin approval.",
                   )
-              : text("web.requests.versions.automatic", undefined, "No approval needed.")}
+              : text(
+                  "web.requests.versions.automatic",
+                  undefined,
+                  "Usually approved automatically.",
+                )}
           </p>
         ) : null}
       </div>

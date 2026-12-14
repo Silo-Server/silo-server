@@ -14,6 +14,8 @@ import { serverInstallation } from "./requestServerModel";
 
 type Action = RouteActions[number];
 
+const selectableSlots = ["standard", "uhd"];
+
 export function ActionSummary({ actions, scope }: { actions: RouteActions; scope: RoutingScope }) {
   return actions.map((action) => <ActionLine key={action.slot} action={action} scope={scope} />);
 }
@@ -196,8 +198,7 @@ export function RequestRouteActions({
   if (!scope.planning && !list.length) return children;
   const slots = Array.from(
     new Set([
-      "standard",
-      "uhd",
+      ...selectableSlots,
       ...[...scope.rules, scope.fallback].flatMap(
         (route) => route?.actions?.map((a) => a.slot) ?? [],
       ),
@@ -232,12 +233,26 @@ export function RequestRouteActions({
             <div className="flex items-end gap-1">
               <label className="grid min-w-0 flex-1 gap-1 text-xs">
                 {t("web.admin.settings.requests.ruleEditor.name")}
-                <Input
-                  list={listId}
-                  maxLength={100}
-                  value={action.slot}
-                  onChange={(event) => update({ ...action, slot: event.target.value })}
-                />
+                {action.explicit_only ? (
+                  <select
+                    className="bg-background border-input h-9 min-w-0 rounded-md border px-2 text-sm"
+                    value={action.slot}
+                    onChange={(event) => update({ ...action, slot: event.target.value })}
+                  >
+                    {selectableSlots.map((slot) => (
+                      <option key={slot} value={slot}>
+                        {slot}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <Input
+                    list={listId}
+                    maxLength={100}
+                    value={action.slot}
+                    onChange={(event) => update({ ...action, slot: event.target.value })}
+                  />
+                )}
               </label>
               <Button
                 type="button"
@@ -300,7 +315,10 @@ export function RequestRouteActions({
                   {t("web.admin.plugins.settings.required")}
                 </label>
               ) : null}
-              {scope.versionsSupported && !action.skip && !action.required ? (
+              {scope.versionsSupported &&
+              selectableSlots.includes(action.slot) &&
+              !action.skip &&
+              !action.required ? (
                 <label className="flex items-center gap-2">
                   <input
                     type="checkbox"

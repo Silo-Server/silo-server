@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { RequestRouteActions } from "./RequestRouteActions";
@@ -81,19 +81,19 @@ it("refreshes destination settings when switching media on the same connection",
   expect(screen.queryByLabelText("movie destination")).toBeNull();
 });
 
-it("clears the selection-only flag when a copy becomes mandatory", () => {
+function optionalCopy(slot: string, explicitOnly: boolean) {
   const change = vi.fn();
   render(
     <QueryClientProvider client={new QueryClient()}>
       <RequestRouteActions
         actions={[
           {
-            slot: "uhd",
+            slot,
             variant_id: "uhd",
             integration_id: "test",
             required: false,
             skip: false,
-            explicit_only: true,
+            explicit_only: explicitOnly,
           },
         ]}
         scope={{
@@ -116,7 +116,30 @@ it("clears the selection-only flag when a copy becomes mandatory", () => {
       </RequestRouteActions>
     </QueryClientProvider>,
   );
+  return change;
+}
+
+it("does not offer selection-only delivery for a custom slot", () => {
+  optionalCopy("dub", false);
+  expect(screen.queryByRole("checkbox", { name: "Only when selected" })).toBeNull();
+});
+
+it("clears the selection-only flag when a copy becomes mandatory", () => {
+  const change = optionalCopy("uhd", true);
   fireEvent.click(screen.getByRole("checkbox", { name: "Required" }));
   expect(change.mock.calls[0]?.[0][0].required).toBe(true);
   expect(change.mock.calls[0]?.[0][0].explicit_only).toBeFalsy();
+});
+
+it("restricts renaming to selectable slots while keeping the order selection-only", () => {
+  const change = optionalCopy("uhd", true);
+  const slot = screen.getByRole("combobox", { name: "Name" });
+  expect(
+    within(slot)
+      .getAllByRole("option")
+      .map((o) => o.textContent),
+  ).toEqual(["standard", "uhd"]);
+  expect(slot).toHaveValue("uhd");
+  fireEvent.change(slot, { target: { value: "standard" } });
+  expect(change.mock.calls[0]?.[0][0]).toMatchObject({ slot: "standard", explicit_only: true });
 });
