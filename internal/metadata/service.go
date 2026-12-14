@@ -4133,7 +4133,7 @@ func (s *MetadataService) persistItemAndProviderIDsTx(
 	reboundTo, dropped, recoverErr := s.recoverProviderIDConflict(ctx, contentID, providerIDs, contentType, true,
 		conflictMerge{markIdentity: steps.identityChosen, clearSourceLocalizations: steps.clearLocalizations})
 	if recoverErr != nil {
-		return "", fmt.Errorf("recovering provider ID conflict for %s: %w", contentID, recoverErr)
+		return reboundTo, fmt.Errorf("recovering provider ID conflict for %s: %w", contentID, recoverErr)
 	}
 	if reboundTo == "" {
 		return "", fmt.Errorf("persisting provider IDs for %s: %w", contentID, err)
@@ -4276,7 +4276,7 @@ func (s *MetadataService) persistItemAndProviderIDsLegacy(
 		if isProviderIDUniqueConflict(err) {
 			reboundTo, dropped, reboundErr := s.recoverProviderIDConflict(ctx, contentID, providerIDs, contentType, true, conflictMerge{})
 			if reboundErr != nil {
-				return "", fmt.Errorf("recovering provider ID conflict for %s: %w", contentID, reboundErr)
+				return reboundTo, fmt.Errorf("recovering provider ID conflict for %s: %w", contentID, reboundErr)
 			}
 			if reboundTo == "" {
 				return "", fmt.Errorf("persisting provider IDs for %s: %w", contentID, err)
@@ -9137,9 +9137,9 @@ func (s *MetadataService) findExistingByProviderIDs(
 // mode: given otherOwners, it accepts only a matched owner from the
 // provider-ID repository and records every requested key held by another item
 // in otherOwners (findDurableProviderIDOwner). With no such owner it falls
-// back to the item whose TMDB, IMDb or TVDB column holds one of ids; recovery
-// judges that item by its stored provider IDs as well, since a column can lag
-// a corrected row.
+// back to the item whose TMDB, IMDb or TVDB column holds one of ids. Recovery
+// accepts only a matched item here too and checks its stored provider IDs,
+// since a column can lag a corrected row.
 func (s *MetadataService) findProviderIDOwner(
 	ctx context.Context,
 	ids map[string]string,
@@ -9165,6 +9165,11 @@ func (s *MetadataService) findProviderIDOwner(
 			}
 			var stored map[string]string
 			if otherOwners != nil {
+				// A column alone never blocks a write. Only release provisional
+				// owners found by their durable keys in otherOwners.
+				if !isConfirmedOwnershipStatus(item.Status) {
+					return nil, nil
+				}
 				if stored, err = s.loadDurableProviderIDs(ctx, item.ContentID); err != nil {
 					return nil, err
 				}
@@ -10359,7 +10364,8 @@ func (s *MetadataService) rebindItemByProviderIDsLocked(
 // persisting sourceContentID: it merges the source onto the item that owns
 // its IDs and is the same title, or makes room for the source. It returns the
 // content ID to persist under, "" when the conflict stands, and the IDs it
-// removed from providerIDs.
+// removed from providerIDs. A release failure after a committed merge
+// returns the surviving content ID with the error.
 func (s *MetadataService) recoverProviderIDConflict(
 	ctx context.Context,
 	sourceContentID string,
@@ -10422,7 +10428,7 @@ func (s *MetadataService) recoverProviderIDConflict(
 				}
 			}
 		default:
-			return "", nil, err
+			return reboundTo, nil, err
 		}
 	}
 	if reboundTo == "" && (len(dropped) > 0 || cleared) {
@@ -10443,15 +10449,6 @@ func (s *MetadataService) recoverProviderIDConflictWith(
 	if existing == nil || existing.ContentID == "" || existing.ContentID == sourceContentID {
 		return "", nil
 	}
-	if !isConfirmedOwnershipStatus(existing.Status) {
-		if s.dbPool == nil {
-			return "", nil
-		}
-		if err := clearProvisionalProviderIDsLocked(ctx, s.dbPool, existing.ContentID); err != nil {
-			return "", err
-		}
-		return sourceContentID, nil
-	}
 	if s.dbPool != nil {
 		var sourceStatus string
 		statusErr := s.dbPool.QueryRow(ctx, `SELECT status FROM media_items WHERE content_id = $1`, sourceContentID).Scan(&sourceStatus)
@@ -10461,7 +10458,7 @@ func (s *MetadataService) recoverProviderIDConflictWith(
 		if statusErr != nil {
 			return "", fmt.Errorf("loading source status for provider conflict recovery: %w", statusErr)
 		}
-		if isProvisionalOwnershipStatus(sourceStatus) && isConfirmedOwnershipStatus(existing.Status) {
+		if isProvisionalOwnershipStatus(sourceStatus) {
 			canonicalID, err := canonicalizeProviderIDDuplicateInto(ctx, s.dbPool, s.recsStaler, sourceContentID, existing.ContentID, false, merge)
 			if err != nil {
 				return "", err

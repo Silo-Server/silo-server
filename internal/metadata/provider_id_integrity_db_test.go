@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/webhooksync/webhooksynctest"
@@ -131,6 +132,36 @@ func TestPersistRecoveryLeavesOtherTitlesAlonePostgres(t *testing.T) {
 		}
 	})
 
+	// Only the durable owner blocks the write. A provisional item with the
+	// same TMDB column has no claim to release and keeps its unrelated IMDb ID.
+	t.Run("provisional column match", func(t *testing.T) {
+		suffix := uuid.NewString()
+		source, pending, other := "source-"+suffix, "pending-"+suffix, "other-"+suffix
+		tmdb, imdb := "tmdb-"+suffix, "imdb-"+suffix
+		t.Cleanup(func() {
+			_, _ = db.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{source, pending, other})
+		})
+		db.exec(t, `
+			INSERT INTO media_items (content_id, type, title, status, tmdb_id)
+			VALUES ($1, 'movie', 'Source', 'pending', ''),
+			       ($2, 'movie', 'Owner', 'pending', ''),
+			       ($3, 'movie', 'Other Title', 'pending', $4)`,
+			source, pending, other, tmdb)
+		db.exec(t, `
+			INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id)
+			VALUES ($1, 'movie', 'tmdb', $3), ($2, 'movie', 'imdb', $4)`,
+			pending, other, tmdb, imdb)
+
+		item := &models.MediaItem{ContentID: source, Type: "movie", Title: "Source", Status: "matched", TmdbID: tmdb}
+		got, err := db.service().persistItemAndProviderIDs(t.Context(), item, map[string]string{"tmdb": tmdb}, false, nil, false, "movie", itemWriteSteps{})
+		if err != nil || got != source || db.ownerOf(t, "tmdb", tmdb) != source {
+			t.Fatalf("persisted under %q, %v, want the source %q to own TMDB", got, err, source)
+		}
+		if owner := db.ownerOf(t, "imdb", imdb); owner != other {
+			t.Fatalf("unrelated IMDb owner = %q, want %q", owner, other)
+		}
+	})
+
 	// Two matched editions that both have content refuse to merge; the
 	// pending owner of the other ID keeps it.
 	t.Run("refused merge", func(t *testing.T) {
@@ -167,6 +198,74 @@ func TestPersistRecoveryLeavesOtherTitlesAlonePostgres(t *testing.T) {
 	})
 }
 
+// The merge commits before the provisional owner's library is checked.
+// Even on failure the caller needs the surviving ID for the next refresh.
+func TestPersistRecoveryReportsMergeOnReleaseFailurePostgres(t *testing.T) {
+	db := newRecoveryTestDB(t)
+	var folder int
+	if err := db.pool.QueryRow(t.Context(), `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, "recovery-"+uuid.NewString()).Scan(&folder); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = db.pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folder)
+	})
+	denied := errors.New("cannot curate the provisional owner")
+	ctx := access.WithMetadataCurationAuthorizer(t.Context(), func(_ context.Context, libraries []int) error {
+		if len(libraries) != 0 {
+			return denied
+		}
+		return nil
+	})
+	for _, path := range []string{"transactional", "legacy"} {
+		t.Run(path, func(t *testing.T) {
+			suffix := uuid.NewString()
+			source, target, pending := "source-"+suffix, "target-"+suffix, "pending-"+suffix
+			tmdb, tvdb := "tmdb-"+suffix, "tvdb-"+suffix
+			t.Cleanup(func() {
+				_, _ = db.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{source, target, pending})
+			})
+			db.exec(t, `
+				INSERT INTO media_items (content_id, type, title, status, tmdb_id)
+				VALUES ($1, 'movie', 'Source', 'pending', ''),
+				       ($2, 'movie', 'Same Title', 'matched', $4),
+				       ($3, 'movie', 'Pending', 'pending', '')`,
+				source, target, pending, tmdb)
+			db.exec(t, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, pending, folder)
+			db.exec(t, `
+				INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id)
+				VALUES ($1, 'movie', 'tmdb', $3), ($2, 'movie', 'tvdb', $4)`,
+				target, pending, tmdb, tvdb)
+
+			item := &models.MediaItem{ContentID: source, Type: "movie", Title: "Same Title", Status: "pending", TmdbID: tmdb, TvdbID: tvdb}
+			ids := map[string]string{"tmdb": tmdb, "tvdb": tvdb}
+			var got string
+			var err error
+			if path == "legacy" {
+				got, err = db.service().persistItemAndProviderIDsLegacy(ctx, item, ids, false, nil, false, "movie")
+			} else {
+				got, err = db.service().persistItemAndProviderIDs(ctx, item, ids, false, nil, false, "movie", itemWriteSteps{identityChosen: true})
+			}
+			if !errors.Is(err, denied) {
+				t.Fatalf("expected release to be denied, got %v", err)
+			}
+			if _, err := db.items.GetByID(ctx, source); !errors.Is(err, catalog.ErrItemNotFound) {
+				t.Fatalf("expected the merge to retire %q, got %v", source, err)
+			}
+			if path == "transactional" {
+				if chosen, err := db.items.IdentityChosen(ctx, target); err != nil || !chosen {
+					t.Fatalf("merge did not record the identity choice on %q: %v", target, err)
+				}
+			}
+			if got != target {
+				t.Fatalf("reported %q after the merge, want %q", got, target)
+			}
+			if owner := db.ownerOf(t, "tvdb", tvdb); owner != pending {
+				t.Fatalf("TVDB owner = %q, want %q", owner, pending)
+			}
+		})
+	}
+}
+
 // An owner read as pending but matched before its release keeps its ID, and
 // the source is persisted without it.
 func TestPersistRecoveryKeepsOwnerMatchedSinceLookupPostgres(t *testing.T) {
@@ -178,15 +277,15 @@ func TestPersistRecoveryKeepsOwnerMatchedSinceLookupPostgres(t *testing.T) {
 		_, _ = db.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{source, owner})
 	})
 	db.exec(t, `
-		INSERT INTO media_items (content_id, type, title, status, tmdb_id)
+		INSERT INTO media_items (content_id, type, title, status, tvdb_id)
 		VALUES ($1, 'movie', 'Source', 'pending', ''),
-		       ($2, 'movie', 'Owner', 'matched', '')`,
-		source, owner)
+		       ($2, 'movie', 'Owner', 'matched', $3)`,
+		source, owner, tvdb)
 	db.exec(t, `INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id) VALUES ($1, 'movie', 'tvdb', $2)`, owner, tvdb)
 
 	stale := &MetadataService{dbPool: db.pool, itemRepo: staleStatusItemRepo{db.items, owner}, providerIDRepo: db.providers}
 	item := &models.MediaItem{ContentID: source, Type: "movie", Title: "Source", Status: "matched", TmdbID: tmdb, TvdbID: tvdb}
-	got, err := stale.persistItemAndProviderIDs(t.Context(), item, map[string]string{"tmdb": tmdb, "tvdb": tvdb}, false, nil, false, "movie", itemWriteSteps{})
+	got, err := stale.persistItemAndProviderIDsTx(t.Context(), db.items, db.providers, item, map[string]string{"tmdb": tmdb, "tvdb": tvdb}, false, nil, false, "movie", itemWriteSteps{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,6 +297,9 @@ func TestPersistRecoveryKeepsOwnerMatchedSinceLookupPostgres(t *testing.T) {
 	}
 	if got := db.ownerOf(t, "tmdb", tmdb); got != source {
 		t.Fatalf("tmdb owner = %q, want %q", got, source)
+	}
+	if item.TvdbID != "" {
+		t.Fatalf("source kept the late owner's TVDB column %q", item.TvdbID)
 	}
 }
 
@@ -251,6 +353,14 @@ type staleStatusItemRepo struct {
 func (r staleStatusItemRepo) GetByID(ctx context.Context, contentID string) (*models.MediaItem, error) {
 	item, err := r.ItemRepository.GetByID(ctx, contentID)
 	if err == nil && contentID == r.pendingID {
+		item.Status = "pending"
+	}
+	return item, err
+}
+
+func (r staleStatusItemRepo) GetByExternalID(ctx context.Context, tmdb, imdb, tvdb, kind string) (*models.MediaItem, error) {
+	item, err := r.ItemRepository.GetByExternalID(ctx, tmdb, imdb, tvdb, kind)
+	if err == nil && item.ContentID == r.pendingID {
 		item.Status = "pending"
 	}
 	return item, err
