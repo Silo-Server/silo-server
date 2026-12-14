@@ -594,23 +594,7 @@ func TestRelayMoveRequiresTheKeyframePlan(t *testing.T) {
 				nodes = append(nodes, pooledNode(2, unreachableNodeURL(t)))
 			}
 			nodes = append(nodes, pooledNode(3, unplanned.server.URL))
-			f := newRehomeFixture(t, nodes, "ffmpeg")
-			previous := f.handler.PlaybackConfig
-			f.handler.PlaybackConfig = func() config.PlaybackConfig {
-				cfg := previous()
-				cfg.Routing = config.DefaultPlaybackRoutingPolicy()
-				cfg.Routing.RemuxExecution = config.PlaybackExecutionWorkerOnly
-				return cfg
-			}
-			card, _ := verifiedStreamCardFromToken(f.token, f.session.ID, f.handler.JWTSecret)
-			card.PlayMethod, card.CopyFMP4RecipeVersion = streamtoken.PlayMethodCopyFMP4Transcode, playback.CopyFMP4RecipeVersion
-			card.SourceVideoCodec, card.TargetCodecVideo, card.TargetCodecAudio = "h264", "copy", "copy"
-			timeline := 0.083
-			card.KeyframePlaylist, card.KeyframePlanned, card.KeyframePlanTimeline = true, true, &timeline
-			if tc.gone {
-				card.KeyframePlanResume, card.CopySeekAnchorResolved, card.StreamOriginSeconds = true, true, 10
-			}
-			f.token = f.handler.signSessionToken(*card, false)
+			f := newPlannedMoveFixture(t, nodes, tc.gone)
 
 			rr := f.segment("seg_00003.ts")
 			if tc.temporary {
@@ -621,8 +605,8 @@ func TestRelayMoveRequiresTheKeyframePlan(t *testing.T) {
 				t.Fatalf("status = %d, body = %q; want the node that didn't plan refused and the session ended", rr.Code, rr.Body.String())
 			}
 			start := unplanned.lastStart()
-			if unplanned.starts.Load() != 1 || start.KeyframePlanTimeline == nil || *start.KeyframePlanTimeline != timeline {
-				t.Fatalf("starts = %d, request timeline = %v; want one start carrying %v", unplanned.starts.Load(), start.KeyframePlanTimeline, timeline)
+			if unplanned.starts.Load() != 1 || start.KeyframePlanTimeline == nil || *start.KeyframePlanTimeline != plannedMoveTimeline {
+				t.Fatalf("starts = %d, request timeline = %v; want one start carrying %v", unplanned.starts.Load(), start.KeyframePlanTimeline, plannedMoveTimeline)
 			}
 		})
 	}

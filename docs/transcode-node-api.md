@@ -80,10 +80,9 @@ can't move to one. A node that cannot rebuild the recorded plan responds
 to `POST /transcode/start` with 410. The API tries other executors after
 that refusal or a missing playlist echo. A temporary failure reading the
 index returns 503 from the node and keeps the move retryable, even if a
-different candidate refused the plan. When all candidates refuse the plan,
-the segment request that
-found the node gone gets `410 playback_session_ended`, as a rebuild that can't
-plan does, instead of a 502 that would repeat the refused move on every retry.
+different candidate refused the plan. The API tries up to eight executors
+per move. If another candidate remains, the segment request gets a retryable
+502. If every candidate refused the plan, it gets `410 playback_session_ended`.
 
 `playback.copy_keyframe_playlist` covers copies packaged as fMP4. A native copy
 remux packaged as MPEG-TS (`copy_video_mpegts: true`), which only Roku players
