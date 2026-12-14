@@ -2747,7 +2747,10 @@ Mapping lists, details and write responses include the destination account and
 profile names (`silo_username` and `silo_profile_name`) when available. Renaming
 either changes the tag without changing the IDs or redirecting a queued import.
 Updates and deletes check both names and the mapping revision under the same
-transaction locks as the write.
+transaction locks as the write. If another transaction holds the account or
+profile for a conflicting change, edits, deletes and single starts return 409.
+Bulk starts report a failed outcome for that mapping. Review the destination
+again before retrying.
 The web editor changes only the profile within the mapped account.
 
 Lists return `items` and `page`; follow the opaque `next_cursor`. Limits default to 50

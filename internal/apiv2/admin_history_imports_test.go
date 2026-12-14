@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/historyimport"
@@ -394,6 +395,7 @@ func TestAdminImportDestinationGuardsDB(t *testing.T) {
 			t.Fatal(wait.Err())
 		}
 	})
+	checkBusyMappingTargets(t, pool, h, user, first, readTag(t, first))
 	t.Run("run only reviewed destinations", func(t *testing.T) {
 		tags := []string{readTag(t, first), readTag(t, second)}
 		singleBody, _ := json.Marshal(AdminHistoryImportRunCreate{MappingETags: tags[:1]})
@@ -414,4 +416,36 @@ func TestAdminImportDestinationGuardsDB(t *testing.T) {
 			t.Fatalf("queued %d, want only mapping %d: %v", queued, second, err)
 		}
 	})
+}
+
+func checkBusyMappingTargets(t *testing.T, pool *pgxpool.Pool, h http.Handler, user, first int, tag string) {
+	t.Helper()
+	ctx := t.Context()
+	mapping := Prefix + "/admin/history-imports/mappings/" + strconv.Itoa(first)
+	// Account and profile deletes lock the parent first, then cascade to the mapping.
+	for target, lock := range map[string]string{
+		"account":         "SELECT id FROM users WHERE id=$1 FOR UPDATE",
+		"current profile": "SELECT id FROM user_profiles WHERE user_id=$1 AND id='a' FOR UPDATE",
+		"new profile":     "SELECT id FROM user_profiles WHERE user_id=$1 AND id='b' FOR UPDATE",
+	} {
+		t.Run("busy "+target, func(t *testing.T) {
+			tx, err := pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(ctx) }()
+			if _, err = tx.Exec(ctx, lock, user); err != nil {
+				t.Fatal(err)
+			}
+			wait, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+			bounded := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				h.ServeHTTP(w, r.WithContext(wait))
+			})
+			requireProblem(t, do(t, bounded, http.MethodPut, mapping, `{"silo_profile_id":"b"}`, with(actingRequestAdmin, "If-Match", tag)), TypeConflict)
+			if _, err = tx.Exec(ctx, "SELECT id FROM history_import_user_mappings WHERE id=$1 FOR UPDATE NOWAIT", first); err != nil {
+				t.Fatalf("mapping lock retained after conflict: %v", err)
+			}
+		})
+	}
 }

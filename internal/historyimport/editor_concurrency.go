@@ -12,6 +12,7 @@ import (
 )
 
 var (
+	ErrMappingTargetBusy      = errors.New("history import destination is busy")
 	ErrStaleRevision          = errors.New("history import editor revision changed")
 	ErrInvalidInput           = errors.New("invalid history import input")
 	ErrSourceInUse            = errors.New("history import source is still referenced")
@@ -146,11 +147,23 @@ func (r *Repository) DeleteSourceConditional(ctx context.Context, id int, expect
 	return tx.Commit(ctx)
 }
 
-func lockMappingTarget(ctx context.Context, tx pgx.Tx, userID int, profileID string) error {
+// Deleting an account or profile locks the parent before cascading to
+// mappings. Never wait on either parent while holding a mapping lock.
+func lockMappingTarget(ctx context.Context, tx pgx.Tx, userID int, profileID string, mappingLocked bool) error {
+	query := `SELECT u.id FROM users u JOIN user_profiles p ON p.user_id=u.id WHERE u.id=$1 AND p.id=$2 FOR KEY SHARE OF u,p`
+	if mappingLocked {
+		query += " NOWAIT"
+	}
 	var id int
-	err := tx.QueryRow(ctx, `SELECT u.id FROM users u JOIN user_profiles p ON p.user_id=u.id WHERE u.id=$1 AND p.id=$2 FOR KEY SHARE OF u,p`, userID, profileID).Scan(&id)
+	return mappingTargetLockError(tx.QueryRow(ctx, query, userID, profileID).Scan(&id))
+}
+
+func mappingTargetLockError(err error) error {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrProfileNotFound
+	}
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "55P03" {
+		return ErrMappingTargetBusy
 	}
 	return err
 }
@@ -163,12 +176,9 @@ func checkMappingGuard(ctx context.Context, tx pgx.Tx, m *UserMapping, guard Map
 	}
 	err := tx.QueryRow(ctx, `SELECT COALESCE(u.username,''),p.name FROM users u
 		JOIN user_profiles p ON p.user_id=u.id WHERE u.id=$1 AND p.id=$2
-		FOR SHARE OF u,p`, m.SiloUserID, m.SiloProfileID).Scan(&m.SiloUsername, &m.SiloProfileName)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrProfileNotFound
-	}
+		FOR SHARE OF u,p NOWAIT`, m.SiloUserID, m.SiloProfileID).Scan(&m.SiloUsername, &m.SiloProfileName)
 	if err != nil {
-		return err
+		return mappingTargetLockError(err)
 	}
 	return guard(m)
 }
@@ -211,7 +221,7 @@ func (r *Repository) createMappingChecked(ctx context.Context, in CreateMappingI
 	if err = lockMappingSource(ctx, tx, in.SourceID); err != nil {
 		return nil, err
 	}
-	if err = lockMappingTarget(ctx, tx, in.SiloUserID, in.SiloProfileID); err != nil {
+	if err = lockMappingTarget(ctx, tx, in.SiloUserID, in.SiloProfileID, false); err != nil {
 		return nil, err
 	}
 	out, err := scanDisplayMapping(tx.QueryRow(ctx, `
@@ -273,7 +283,7 @@ func (r *Repository) UpdateMappingConditional(ctx context.Context, id int, in Up
 	if in.SiloProfileID != nil {
 		current.SiloProfileID = *in.SiloProfileID
 	}
-	if err = lockMappingTarget(ctx, tx, current.SiloUserID, current.SiloProfileID); err != nil {
+	if err = lockMappingTarget(ctx, tx, current.SiloUserID, current.SiloProfileID, true); err != nil {
 		return nil, err
 	}
 	out, err := scanDisplayMapping(tx.QueryRow(ctx, `

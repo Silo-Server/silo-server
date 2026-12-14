@@ -167,6 +167,8 @@ func adminHistoryProblem(err error) *Problem {
 	switch {
 	case errors.Is(err, historyimport.ErrSourceNotFound), errors.Is(err, historyimport.ErrMappingNotFound), errors.Is(err, historyimport.ErrRunNotFound):
 		return NewProblem(TypeNotFound, "The history import resource was not found.")
+	case errors.Is(err, historyimport.ErrMappingTargetBusy):
+		return NewProblem(TypeConflict, "The destination account or profile is being updated. Review the mapping and try again.")
 	case errors.Is(err, historyimport.ErrRunConfigurationChanged):
 		return NewProblem(TypeConflict, "The mapping changed. Review its destination before starting the import.")
 	case errors.Is(err, historyimport.ErrStaleRevision):

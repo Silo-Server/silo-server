@@ -80,7 +80,9 @@ func registerAdminHistoryImportMappings(reg *Registry, op func(string, string, s
 		}
 		return out, err
 	})
-	Register(reg, op(http.MethodPut, "/admin/history-imports/mappings/{id}", "updateAdminHistoryImportMapping", true), func(ctx context.Context, in *AdminHistoryImportMappingUpdateInput) (*AdminHistoryImportMappingOutput, error) {
+	update := op(http.MethodPut, "/admin/history-imports/mappings/{id}", "updateAdminHistoryImportMapping", true)
+	update.Errors = append(update.Errors, http.StatusConflict)
+	Register(reg, update, func(ctx context.Context, in *AdminHistoryImportMappingUpdateInput) (*AdminHistoryImportMappingOutput, error) {
 		if p := rejectNonNullableNulls(in.RawBody, nil); p != nil {
 			return nil, p
 		}
@@ -107,7 +109,9 @@ func registerAdminHistoryImportMappings(reg *Registry, op func(string, string, s
 		row, err := s.UpdateMappingConditional(ctx, id, input, guard)
 		return reg.adminHistoryMappingWriteResult(ctx, id, row, err)
 	})
-	Register(reg, op(http.MethodDelete, "/admin/history-imports/mappings/{id}", "deleteAdminHistoryImportMapping", true), func(ctx context.Context, in *AdminHistoryImportGuardedInput) (*struct{}, error) {
+	remove := op(http.MethodDelete, "/admin/history-imports/mappings/{id}", "deleteAdminHistoryImportMapping", true)
+	remove.Errors = append(remove.Errors, http.StatusConflict)
+	Register(reg, remove, func(ctx context.Context, in *AdminHistoryImportGuardedInput) (*struct{}, error) {
 		s, p := reg.adminHistoryImports()
 		if p != nil {
 			return nil, p

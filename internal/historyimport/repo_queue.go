@@ -95,6 +95,9 @@ func (r *Repository) EnqueueAdminRun(ctx context.Context, mappingID int, opts Ad
 		if err := checkMappingGuard(ctx, tx, &mapping, opts.Guard); err != nil {
 			return nil, err
 		}
+	} else if err := lockMappingTarget(ctx, tx, userID, profileID, true); err != nil {
+		// The run insert would otherwise wait on these foreign keys.
+		return nil, err
 	}
 	var active bool
 	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM history_import_runs WHERE mapping_id=$1 AND status IN ('queued','running'))`, mappingID).Scan(&active); err != nil {
