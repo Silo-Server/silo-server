@@ -1,7 +1,7 @@
 import { RequestVersionDropdown } from "./RequestVersionDropdown";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useTitleRequestOptions } from "@/hooks/queries/useRequests";
-import { fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import type { RequestOptionOffer, RequestOptionsToSend } from "@/api/types";
 import { V2ProblemError } from "@/api/v2/request";
@@ -118,7 +118,24 @@ it("requires a deliberate version choice and sends only the selected destination
           },
         ],
       },
-      { version: "both" as const, offer: "two", requires_approval: true, options: [] },
+      {
+        version: "both" as const,
+        offer: "two",
+        requires_approval: true,
+        profiles: [
+          { version: "standard" as const, editable: true },
+          { version: "uhd" as const, editable: false, label: "Ultra-HD" },
+        ],
+        options: [
+          {
+            key: "standard-profile",
+            version: "standard" as const,
+            label: "Quality profile",
+            default: "hd",
+            choices: [{ value: "hd", label: "HD-1080p" }],
+          },
+        ],
+      },
     ],
   });
   function Movie() {
@@ -143,10 +160,15 @@ it("requires a deliberate version choice and sends only the selected destination
   fireEvent.click(screen.getByRole("radio", { name: "Standard + 4K" }));
   expect(screen.queryByText("Ultra")).toBeNull();
   expect(screen.queryByText(/Also included/)).toBeNull();
+  const standard = within(screen.getByRole("group", { name: "Standard" }));
+  expect(standard.getByRole("combobox", { name: "Quality profile" })).toHaveTextContent("HD-1080p");
+  const uhd = within(screen.getByRole("group", { name: "4K" }));
+  expect(uhd.queryByRole("combobox")).toBeNull();
+  expect(uhd.getByText("Ultra-HD")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Request both versions" }));
   await waitFor(() =>
     expect(send).toHaveBeenCalledExactlyOnceWith({
-      options: {},
+      options: { "standard-profile": "hd" },
       options_offer: "two",
       intent: { version: 1, selection: "both", offer: "two" },
     }),
@@ -207,6 +229,48 @@ it("shows an exact choice for approval even when the provider has no editable fi
   expect(await screen.findByText("4K")).toBeVisible();
   expect(screen.getByText(/Also included/)).toHaveTextContent("Standard");
   expect(send).not.toHaveBeenCalled();
+});
+
+it("keeps locked profiles separate from editable folders and preserves unrelated saved choices", async () => {
+  const load = async (): Promise<RequestOptionOffer> => ({
+    offer: "approval",
+    requested_version: "uhd",
+    included_versions: ["standard"],
+    profiles: [
+      { version: "standard", editable: false, selected_by: "requester", label: "HD" },
+      { version: "uhd", editable: false },
+    ],
+    saved: [
+      { version: "standard", quality_profile: true, label: "Quality profile", value_label: "HD" },
+      { version: "uhd", label: "Folder", value_label: "Family" },
+    ],
+    options: [
+      {
+        version: "standard",
+        key: "folder",
+        label: "Folder",
+        default: "a",
+        choices: [{ value: "a", label: "Cinema" }],
+      },
+    ],
+  });
+  const send = vi.fn();
+  render(<Approval load={load} send={send} />);
+  fireEvent.click(screen.getByText("Review"));
+  const standard = within(await screen.findByRole("group", { name: "Standard" }));
+  expect(screen.getAllByText("HD")).toHaveLength(1);
+  expect(standard.getByText("HD")).toBeVisible();
+  expect(standard.getByRole("combobox", { name: "Folder" })).toHaveTextContent("Cinema");
+  expect(screen.getByText("Family")).toBeVisible();
+  const uhd = within(screen.getByRole("group", { name: "4K" }));
+  expect(uhd.getByText("Server default")).toBeVisible();
+  fireEvent.click(screen.getByText("Approve"));
+  await waitFor(() =>
+    expect(send).toHaveBeenCalledExactlyOnceWith({
+      options_offer: "approval",
+      options: { folder: "a" },
+    }),
+  );
 });
 
 it("offers 4K when version choice is enabled and all profile and folder settings are locked", async () => {

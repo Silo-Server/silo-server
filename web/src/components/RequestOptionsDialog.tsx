@@ -68,7 +68,7 @@ export function RequestOptionsDialog({
           </DialogDescription>
         </DialogHeader>
         <RequestedVersion request={prompt.offer} />
-        <SavedRequestOptions choices={prompt.offer.saved} />
+        <SavedRequestOptions choices={prompt.offer.saved} profiles={prompt.offer.profiles} />
         {review ? (
           <p role="alert" className="text-sm text-amber-600 dark:text-amber-400">
             {waiting

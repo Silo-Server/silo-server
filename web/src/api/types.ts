@@ -2154,7 +2154,15 @@ export interface DiscoverBrowseResponse {
 
 export type RequestVersion = "standard" | "uhd" | "both";
 
+export interface RequestCopyProfile {
+  version: "standard" | "uhd";
+  editable: boolean;
+  label?: string;
+  selected_by?: "requester" | "approver";
+}
+
 export interface RequestVersionOffer {
+  profiles?: RequestCopyProfile[];
   version: RequestVersion;
   offer: string;
   requires_approval: boolean;
@@ -2163,6 +2171,7 @@ export interface RequestVersionOffer {
 }
 
 export interface RequestOptionOffer {
+  profiles?: RequestCopyProfile[];
   automatic_unavailable?: boolean;
   versions?: RequestVersionOffer[];
   requested_version?: RequestVersion;
@@ -2176,6 +2185,7 @@ export interface RequestOptionOffer {
 }
 
 export interface RequestOption {
+  version?: "standard" | "uhd";
   /** Opaque and scoped to one destination within this offer. */
   key: string;
   label: string;
@@ -2191,6 +2201,8 @@ export interface RequestOptionsToSend {
 }
 
 export interface RequestOptionChoice {
+  quality_profile?: boolean;
+  version?: "standard" | "uhd";
   label: string;
   value_label: string;
   destination?: string;
