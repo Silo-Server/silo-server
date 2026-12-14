@@ -2100,6 +2100,9 @@ guessing a resolution. A saved read-only profile can identify the role that
 selected it in `selected_by`. Approval and pending edit offers follow the same
 rules. Saved choices can carry `version` and `quality_profile` to distinguish a
 profile from other settings. Older offers and records can lack these fields.
+If a required requester profile has no compatible choices, the affected
+version is omitted. When only explicit choices remain viable,
+`automatic_unavailable` is true.
 
 Omit `intent` for the automatic plan and use only the top-level options.
 If `automatic_unavailable` is true, the default plan could not be loaded.

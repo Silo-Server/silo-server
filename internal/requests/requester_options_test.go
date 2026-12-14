@@ -16,6 +16,7 @@ import (
 
 type optionPlanner struct {
 	offlineConnection string
+	noProfilesFor     string
 	offline           bool
 	noAdmin           bool
 	jobs              map[string]string
@@ -34,6 +35,11 @@ func (p *optionPlanner) DescribeConnection(ctx context.Context, in *v1.DescribeC
 	if p.required {
 		folder.DefaultValue = nil
 		folder.Required = true
+	}
+	if p.noProfilesFor != "" && in.GetAction().GetVariantId() == p.noProfilesFor {
+		profile.Required = true
+		profile.Options = nil
+		profile.DefaultValue = nil
 	}
 	d.RequesterFields = []*v1.AdminFormField{profile, folder}
 	d.ApproverFields = []*v1.AdminFormField{profile, folder}

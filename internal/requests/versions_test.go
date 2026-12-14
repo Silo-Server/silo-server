@@ -362,3 +362,33 @@ func TestStandardAutomaticProfiles(t *testing.T) {
 		t.Fatalf("locked 4K should not affect the HD selection: %+v %v", req, err)
 	}
 }
+
+func TestNoCompatibleProfile(t *testing.T) {
+	s, st, provider := versionsFixture()
+	v := Viewer{UserID: 1, ProfileID: "profile"}
+	out, err := s.RequesterOptions(t.Context(), v, MediaTypeMovie, 550)
+	if err != nil || len(out.Versions) != 3 {
+		t.Fatalf("versions: %+v %v", out, err)
+	}
+	previous := out.Versions[1]
+	provider.noProfilesFor = "4k"
+	out, err = s.RequesterOptions(t.Context(), v, MediaTypeMovie, 550)
+	if err != nil || len(out.Versions) != 1 || out.Versions[0].Selection != "standard" || out.AutomaticUnavailable {
+		t.Fatalf("unusable 4K should not be offered: %+v %v", out, err)
+	}
+	input := fightClubInput
+	input.Intent = &CreateVersionIntent{Version: 1, Selection: "uhd", Offer: previous.Token}
+	if _, err := s.CreateRequest(t.Context(), v, input); !errors.Is(err, errUnavailableVersion) {
+		t.Fatalf("expired 4K offer: %v", err)
+	}
+	provider.noProfilesFor = "regular"
+	out, err = s.RequesterOptions(t.Context(), v, MediaTypeMovie, 550)
+	if err != nil || !out.AutomaticUnavailable || len(out.Options) != 0 || len(out.Versions) != 1 || out.Versions[0].Selection != "uhd" {
+		t.Fatalf("automatic unavailable: %+v %v", out, err)
+	}
+	st.integrations[0].RequestOptions = nil
+	out, err = s.RequesterOptions(t.Context(), v, MediaTypeMovie, 550)
+	if err != nil || len(out.Versions) != 3 || out.AutomaticUnavailable {
+		t.Fatalf("locked fallback: %+v %v", out, err)
+	}
+}

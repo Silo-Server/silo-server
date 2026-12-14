@@ -196,6 +196,12 @@ func (s *Service) requestCatalog(ctx context.Context, req Request, fc *fulfillCo
 			return optionCatalog{}, err
 		}
 	}
+	if req.ID == "" && slices.ContainsFunc(catalog.Fields, unavailableProfile) {
+		if req.RequesterChoices.Intent != nil {
+			return optionCatalog{}, errUnavailableVersion
+		}
+		return optionCatalog{}, optionError("options", "No compatible quality profile is available for this request.")
+	}
 	if req.RequesterChoices.Intent != nil && req.ID == "" {
 		// A descriptor alone cannot prove that two connections do not
 		// point at the same backend. Ask each provider to plan the whole set.
@@ -526,6 +532,13 @@ func (c *optionCatalog) displayOffer(ctx context.Context, req Request, viewer Vi
 		out.Profiles = append(out.Profiles, p)
 	}
 	return out
+}
+
+// A required requester choice without a single compatible candidate
+// cannot be completed. Locked settings and approver-only fields retain
+// their normal default and manual review paths.
+func unavailableProfile(f optionField) bool {
+	return f.allows(false) && qualityProfileKey(f.Field.Key) && f.Field.Required && len(f.Field.Options) == 0
 }
 
 func qualityProfileKey(key string) bool { return key == "profile_id" || key == "quality_profile_id" }
