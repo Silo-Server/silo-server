@@ -11,6 +11,7 @@ import {
 } from "@/hooks/queries/admin/stats";
 import { markAdminInsightsRefresh } from "@/hooks/queries/admin/insights";
 import { useAdminPluginInstallations } from "@/hooks/queries/admin/plugins";
+import { useSubtitleJobCapability } from "@/hooks/queries/admin/subtitleJobs";
 import { usePolicyCapability } from "@/hooks/queries/admin/policy";
 import { useAdminUsers } from "@/hooks/queries/admin/users";
 import { useAdminLibraries, useScanAllLibraries } from "@/hooks/queries/admin/libraries";
@@ -72,6 +73,7 @@ export default function AdminDashboard() {
   const usersQuery = useAdminUsers();
   const { data: adminInstallations } = useAdminPluginInstallations();
   const policyCapability = usePolicyCapability();
+  const { available: subtitleJobsAvailable } = useSubtitleJobCapability();
   const scanAll = useScanAllLibraries();
   const pageActivity = usePageActivity();
   const layout = useDashboardLayout();
@@ -107,8 +109,9 @@ export default function AdminDashboard() {
     () =>
       buildAdminCommandNavSections(adminInstallations, {
         policyEditorAvailable: policyCapability.data?.editor_available === true,
+        subtitleJobsAvailable,
       }),
-    [adminInstallations, policyCapability.data?.editor_available],
+    [adminInstallations, policyCapability.data?.editor_available, subtitleJobsAvailable],
   );
 
   useEffect(() => {

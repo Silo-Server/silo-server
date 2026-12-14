@@ -223,8 +223,9 @@ rules on `/api/v2/subtitles/ai/jobs`.
 - `GET /api/v2/admin/subtitle-jobs` lists pending and running work in ascending
   job ID order. Set `limit` for the page size. Omit `cursor` on the first request
   and copy `page.next_cursor` into `cursor` for the next page. The first page
-  reports the total active count for Server Activity. Each page reads current
-  state, so a job may finish between pages.
+  reports the active job count in `total`, including zero for an empty queue.
+  Later pages omit `total`. Jobs can finish between requests, so an empty
+  continuation can still have active jobs on earlier pages.
 - `GET /api/v2/admin/subtitle-jobs/history?period=day` counts completed and
   failed jobs by finish time over the last 24 hours (`day`, the default),
   7 days (`week`) or 30 days (`month`). It returns the five latest outcomes,

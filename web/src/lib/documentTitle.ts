@@ -103,6 +103,7 @@ const ADMIN_TITLES: Record<string, AdminTitle> = {
   recommendations: adminPage("recommendations"),
   requests: adminPage("requests"),
   sections: adminPage("sections"),
+  "subtitle-jobs": { tab: "web.admin.subtitleJobs.title", header: "web.admin.subtitleJobs.title" },
   subtitles: adminPage("subtitles"),
   settings: adminPage("settings"),
   tasks: adminPage("tasks"),

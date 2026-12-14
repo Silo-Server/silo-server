@@ -28625,9 +28625,9 @@ export interface components {
       page: components["schemas"]["PageInfo"];
       /**
        * Format: int64
-       * @description Active jobs across all pages, reported on the first page.
+       * @description Active jobs across all pages. Present only on the first page, including zero for an empty queue.
        */
-      total: number;
+      total?: number;
     };
     AdminSubtitleLanguageCount: {
       /** Format: int64 */

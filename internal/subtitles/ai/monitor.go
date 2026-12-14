@@ -51,13 +51,17 @@ const monitorColumns = `SELECT j.id, j.media_file_id, j.kind, j.status, j.progre
 	LEFT JOIN users u ON u.id = j.requested_by`
 
 func (r *PgJobRepository) ActiveJobs(ctx context.Context, after int64, limit int) ([]MonitoredJob, error) {
+	// Only the first page reports a total. Let later pages stop at the limit.
+	total := "0"
+	if after == 0 {
+		total = "count(*) OVER ()"
+	}
 	rows, err := r.pool.Query(ctx, `
-	WITH active AS (
+	WITH jobs AS (
 		SELECT id, media_file_id, kind, status, progress, `+requestedLanguage+` AS language,
-			updated_at, requested_by, count(*) OVER () AS total
-		FROM subtitle_ai_jobs WHERE status IN ('pending','running')
-	), jobs AS (
-		SELECT * FROM active WHERE id > $1 ORDER BY id LIMIT $2
+			updated_at, requested_by, `+total+` AS total
+		FROM subtitle_ai_jobs WHERE status IN ('pending','running') AND id > $1
+		ORDER BY id LIMIT $2
 	) `+monitorColumns+` ORDER BY j.id`, after, limit)
 	if err != nil {
 		return nil, err

@@ -9,7 +9,7 @@ import {
   jsonResponse,
   renderWithPolicyProviders,
 } from "@/pages/admin-policy/policyTestUtils";
-import { SubtitleJobs } from "./SubtitleJobs";
+import AdminSubtitleJobs from "@/pages/AdminSubtitleJobs";
 
 beforeEach(() => {
   installPolicyStorageMocks();
@@ -47,7 +47,7 @@ it("shows new subtitle kinds and outcomes without offering cancellation", async 
       });
     return jsonResponse({ items: [], total: 0, page: { has_more: false } });
   });
-  renderWithPolicyProviders(<SubtitleJobs />);
+  renderWithPolicyProviders(<AdminSubtitleJobs />);
   expect(await screen.findByText("cancelled")).toBeInTheDocument();
   expect(screen.getByText(/proofread/)).toBeInTheDocument();
   expect(screen.queryByRole("button")).toBeNull();
@@ -62,7 +62,7 @@ it("keeps the current page through a temporary failure but drops it when access 
       : jsonResponse({ items: [job], total: 11, page: { has_more: false } }),
   );
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const { result, rerender } = renderHook(() => useAdminSubtitleJobs("page-two"), {
+  const { result, rerender } = renderHook(() => useAdminSubtitleJobs(), {
     wrapper: ({ children }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     ),
@@ -96,3 +96,43 @@ it("keeps the current page through a temporary failure but drops it when access 
   expect(result.current.total).toBe(0);
   expect(result.current.jobs).toEqual([]);
 });
+
+it.each(["active", "history"])(
+  "hides both subtitle lists when %s access is denied",
+  async (resource) => {
+    let status = 200;
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url.endsWith("/capabilities"))
+        return jsonResponse({ state: "available", available: true, allowed: true });
+      const history = url.includes("/history");
+      if (status !== 200 && history === (resource === "history"))
+        return jsonResponse({ type: "error", title: "Unavailable", status }, status);
+      return history
+        ? jsonResponse({
+            recent: [{ ...job, id: "2", title: "Amber Fields", status: "completed" }],
+            languages: [],
+            completed: 1,
+            failed: 0,
+          })
+        : jsonResponse({ items: [job], total: 1, page: { has_more: false } });
+    });
+    const { client } = renderWithPolicyProviders(<AdminSubtitleJobs />);
+    async function refresh(code: number) {
+      status = code;
+      await act(async () => {
+        await client.invalidateQueries({ predicate: (query) => query.queryKey.includes(resource) });
+      });
+    }
+
+    await screen.findByText("Amber Fields");
+    await refresh(503);
+    await screen.findByRole("alert");
+    expect(screen.getByText(job.title)).toBeInTheDocument();
+    expect(screen.getByText("Amber Fields")).toBeInTheDocument();
+
+    await refresh(403);
+    await waitFor(() => expect(screen.queryByText(job.title)).toBeNull());
+    expect(screen.queryByText("Amber Fields")).toBeNull();
+    expect(screen.queryByRole("button", { name: /cancel/i })).toBeNull();
+  },
+);

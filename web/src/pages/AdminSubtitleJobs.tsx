@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { PageHeader } from "@/components/page/PageHeader";
+import { RouteLoading } from "@/components/RouteLoading";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -14,37 +17,43 @@ import {
 } from "@/hooks/queries/admin/subtitleJobs";
 import { numberText, useT } from "@/i18n";
 import { formatLanguage } from "@/lib/languageNames";
-import { SubtitleJobRow } from "./SubtitleJobRow";
+import { SubtitleJobRow } from "@/components/admin/SubtitleJobRow";
 
 const periods = ["day", "week", "month"] as const;
 
-export function SubtitleJobs() {
+export default function AdminSubtitleJobs() {
   const t = useT();
   const [cursors, setCursors] = useState<string[]>([]);
   const queue = useAdminSubtitleJobs(cursors.at(-1));
   const next = queue.data?.page.next_cursor;
   const [period, setPeriod] = useState<SubtitlePeriod>("day");
   const history = useSubtitleHistory(period, queue.available);
-  if (!queue.available && !queue.capabilityError) return null;
+  if (queue.isLoading) return <RouteLoading />;
   const report = history.data;
   return (
-    <section className="space-y-3" aria-labelledby="subtitle-jobs">
-      <h2
-        id="subtitle-jobs"
-        className="text-muted-foreground text-xs font-medium tracking-[0.24em] uppercase"
-      >
-        {t("web.admin.subtitleJobs.title")}
-      </h2>
+    <div className="space-y-6 pb-4 sm:pb-6">
+      <PageHeader title={t("web.admin.subtitleJobs.title")} />
       <div className="surface-panel divide-border divide-y overflow-hidden rounded-2xl text-sm">
-        {(queue.isError || queue.capabilityError) && (
+        {(queue.isError || queue.capabilityError || !queue.available) && (
           <p role="alert" className="text-destructive p-4">
             {t("web.admin.subtitleJobs.loadError")}
           </p>
         )}
+        {queue.available && (
+          <h2 className="flex items-center gap-2 px-4 py-3 font-semibold">
+            {t("web.admin.shell.nav.item.queue")}
+            {queue.data?.total != null && (
+              <Badge variant="secondary">{numberText(queue.data.total)}</Badge>
+            )}
+          </h2>
+        )}
+        {queue.data && queue.jobs.length === 0 && (
+          <p className="text-muted-foreground px-4 py-3 text-xs">{t("web.ui.select.noResults")}</p>
+        )}
         {queue.jobs.map((job) => (
           <SubtitleJobRow key={job.id} job={job} />
         ))}
-        {(cursors.length > 0 || next) && (
+        {queue.available && (cursors.length > 0 || next) && (
           <div className="flex flex-wrap gap-2 p-3">
             {cursors.length > 0 && (
               <Button variant="outline" size="sm" onClick={() => setCursors(cursors.slice(0, -1))}>
@@ -61,7 +70,7 @@ export function SubtitleJobs() {
         {queue.available && (
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-              <h3 className="font-semibold">{t("web.admin.subtitleJobs.recent")}</h3>
+              <h2 className="font-semibold">{t("web.admin.subtitleJobs.recent")}</h2>
               <Select value={period} onValueChange={(value) => setPeriod(value as SubtitlePeriod)}>
                 <SelectTrigger size="sm" aria-label={t("web.admin.subtitleJobs.period")}>
                   <SelectValue />
@@ -132,6 +141,6 @@ export function SubtitleJobs() {
           </div>
         )}
       </div>
-    </section>
+    </div>
   );
 }

@@ -286,7 +286,7 @@ function ServerActivityContent({
                   <ActivitySection
                     title={t("web.admin.subtitleJobs.title")}
                     count={subtitleJobs.total}
-                    href="/admin/tasks"
+                    href="/admin/subtitle-jobs"
                     onNavigate={() => setOpen(false)}
                   >
                     {subtitleJobs.jobs.slice(0, 3).map((job) => (

@@ -23,12 +23,41 @@ function monitorKey(context: ReturnType<typeof captureProfileRequestContext>) {
   return ["admin", "subtitleJobs", adminAuthorityScope(context)] as const;
 }
 
-// Server Activity and Scheduled Tasks observe the same queue. Only the Tasks
-// page requests historical aggregates, on a separate, slower timer.
-export function useAdminSubtitleJobs(cursor?: string) {
+function accessDenied(error: unknown) {
+  return (
+    (error instanceof V2ProblemError || error instanceof V2TransportError) &&
+    (error.status === 401 || error.status === 403)
+  );
+}
+
+function useMonitorAccess() {
+  const client = useQueryClient();
   const profileContext = captureProfileRequestContext();
-  const { canApplyRealtimeUpdates } = usePageActivity();
   const key = monitorKey(profileContext);
+
+  function clearPages() {
+    client.removeQueries({ queryKey: [...key, "active"] });
+    client.removeQueries({ queryKey: [...key, "history"] });
+  }
+
+  function onReadError(error: unknown): never {
+    if (accessDenied(error)) {
+      // Both views share a grant. An older capability request must not
+      // reinstate it after a queue or history read was refused.
+      const queryKey = [...key, "capabilities"];
+      void client.cancelQueries({ queryKey });
+      client.setQueryData(queryKey, "denied");
+      clearPages();
+    }
+    throw error;
+  }
+
+  return { profileContext, key, clearPages, onReadError };
+}
+
+export function useSubtitleJobCapability() {
+  const { profileContext, key, clearPages } = useMonitorAccess();
+  const { canApplyRealtimeUpdates } = usePageActivity();
   const capability = useQuery({
     queryKey: [...key, "capabilities"],
     enabled: !!profileContext,
@@ -43,13 +72,9 @@ export function useAdminSubtitleJobs(cursor?: string) {
       } catch (error) {
         // Replace the cached grant on a refusal. A later outage must not
         // restore jobs from before access changed.
-        if (isNotFoundProblem(error)) return "unsupported";
-        if (
-          (error instanceof V2ProblemError || error instanceof V2TransportError) &&
-          (error.status === 401 || error.status === 403)
-        )
-          return "denied";
-        throw error;
+        if (!isNotFoundProblem(error) && !accessDenied(error)) throw error;
+        clearPages();
+        return isNotFoundProblem(error) ? "unsupported" : "denied";
       }
     },
     staleTime: ({ state }) =>
@@ -60,6 +85,19 @@ export function useAdminSubtitleJobs(cursor?: string) {
     !!profileContext &&
     capability.data === "available" &&
     (!capability.isError || isTransientV2Error(capability.error));
+  return {
+    available,
+    capabilityError: capability.isError || capability.data === "denied",
+    isLoading: capability.isLoading,
+  };
+}
+
+// Server Activity and the monitor share the first page. Only the monitor
+// requests historical aggregates, on a separate, slower timer.
+export function useAdminSubtitleJobs(cursor?: string) {
+  const { profileContext, key, onReadError } = useMonitorAccess();
+  const { available, capabilityError, isLoading } = useSubtitleJobCapability();
+  const { canApplyRealtimeUpdates } = usePageActivity();
   const query = useQuery({
     queryKey: [...key, "active", cursor],
     enabled: available,
@@ -67,7 +105,7 @@ export function useAdminSubtitleJobs(cursor?: string) {
       v2("GET /api/v2/admin/subtitle-jobs", {
         profileContext: profileContext ?? undefined,
         query: { cursor, limit: 10 },
-      }),
+      }).catch(onReadError),
     staleTime: 4_000,
     refetchInterval: (query) =>
       !canApplyRealtimeUpdates ? false : query.state.data?.items.length ? 5_000 : 30_000,
@@ -78,7 +116,8 @@ export function useAdminSubtitleJobs(cursor?: string) {
   return {
     data,
     available,
-    capabilityError: capability.isError || capability.data === "denied",
+    capabilityError,
+    isLoading: isLoading || query.isLoading,
     isError: query.isError,
     total: data?.total ?? 0,
     jobs: data?.items ?? [],
@@ -86,16 +125,16 @@ export function useAdminSubtitleJobs(cursor?: string) {
 }
 
 export function useSubtitleHistory(period: SubtitlePeriod, enabled: boolean) {
-  const profileContext = captureProfileRequestContext();
+  const { profileContext, key, onReadError } = useMonitorAccess();
   const { canApplyRealtimeUpdates } = usePageActivity();
   return useQuery({
-    queryKey: [...monitorKey(profileContext), "history", period],
+    queryKey: [...key, "history", period],
     enabled: enabled && !!profileContext,
     queryFn: () =>
       v2("GET /api/v2/admin/subtitle-jobs/history", {
         profileContext: profileContext ?? undefined,
         query: { period },
-      }),
+      }).catch(onReadError),
     staleTime: 55_000,
     refetchInterval: canApplyRealtimeUpdates ? 60_000 : false,
   });

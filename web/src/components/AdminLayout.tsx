@@ -18,6 +18,7 @@ import { AdminNavTopicsProvider } from "@/hooks/useAdminNavTopics";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useAdminMessages, useT } from "@/i18n";
 import { useAdminPluginInstallations } from "@/hooks/queries/admin/plugins";
+import { useSubtitleJobCapability } from "@/hooks/queries/admin/subtitleJobs";
 import { usePolicyCapability } from "@/hooks/queries/admin/policy";
 import { useAdminServerStatus } from "@/hooks/queries/admin/settings";
 import { buildAdminCommandNavSections } from "@/lib/adminNavigation";
@@ -49,6 +50,7 @@ function AdminLayoutContent() {
   const location = useLocation();
   const { data: adminInstallations } = useAdminPluginInstallations();
   const policyCapability = usePolicyCapability();
+  const { available: subtitleJobsAvailable } = useSubtitleJobCapability();
   // The one restart prompt for the admin area. Read here, not in a page: a
   // restart is owed by the server, not by the page that happened to ask for
   // it, so the prompt has to survive navigating away from settings. The query
@@ -61,8 +63,9 @@ function AdminLayoutContent() {
     () =>
       buildAdminCommandNavSections(adminInstallations, {
         policyEditorAvailable: policyCapability.data?.editor_available === true,
+        subtitleJobsAvailable,
       }),
-    [adminInstallations, policyCapability.data?.editor_available],
+    [adminInstallations, policyCapability.data?.editor_available, subtitleJobsAvailable],
   );
   const documentTitle = resolveAdminDocumentTitle(location.pathname);
   const mobileTitle = resolveAdminHeaderTitle(location.pathname);

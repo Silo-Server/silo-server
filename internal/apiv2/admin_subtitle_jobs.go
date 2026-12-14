@@ -44,7 +44,7 @@ type AdminSubtitleJobsOutput struct {
 type AdminSubtitleJobPage struct {
 	Items []AdminSubtitleJob `json:"items"`
 	Page  PageInfo           `json:"page"`
-	Total int                `json:"total" doc:"Active jobs across all pages, reported on the first page."`
+	Total *int               `json:"total,omitempty" doc:"Active jobs across all pages. Present only on the first page, including zero for an empty queue."`
 }
 
 type AdminSubtitleJobHistoryInput struct {
@@ -131,8 +131,12 @@ func (reg *Registry) listAdminSubtitleJobs(ctx context.Context, in *AdminSubtitl
 		return nil, serviceProblem(err)
 	}
 	out := new(AdminSubtitleJobsOutput)
-	if len(rows) > 0 {
-		out.Body.Total = rows[0].Total
+	if in.Cursor == "" {
+		total := 0
+		if len(rows) > 0 {
+			total = rows[0].Total
+		}
+		out.Body.Total = &total
 	}
 	if len(rows) > in.Limit {
 		rows = rows[:in.Limit]

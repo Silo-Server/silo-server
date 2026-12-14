@@ -30062,15 +30062,14 @@
             "$ref": "#/components/schemas/PageInfo"
           },
           "total": {
-            "description": "Active jobs across all pages, reported on the first page.",
+            "description": "Active jobs across all pages. Present only on the first page, including zero for an empty queue.",
             "format": "int64",
             "type": "integer"
           }
         },
         "required": [
           "items",
-          "page",
-          "total"
+          "page"
         ],
         "type": "object"
       },

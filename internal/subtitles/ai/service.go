@@ -530,7 +530,7 @@ func (s *Service) runTranscribe(ctx context.Context, job *Job) {
 		Data:        SerializeSRT(transcriptCues),
 	})
 	if err != nil {
-		s.finishWithError(ctx, job, fmt.Errorf("store transcribed subtitle: %w", err))
+		s.finishWithErrorNotify(ctx, job, fmt.Errorf("store transcribed subtitle: %w", err), !liveTranslate.failedNotified)
 		return
 	}
 	if s.notifierFor(job) != nil {
@@ -669,10 +669,19 @@ func (s *Service) finishWithError(ctx context.Context, job *Job, err error) {
 }
 
 func (s *Service) finishWithErrorNotify(ctx context.Context, job *Job, err error, notify bool) {
-	// Another terminal transition may already own the outcome. An uncertain
-	// commit can have completed successfully, so neither a failure write nor
-	// a definitive notification is justified until that state is reconciled.
+	// Publication may have lost to cancellation on another server. Only
+	// relay a confirmed cancellation to the player that selected the live
+	// track. Never replace an existing or uncertain publication outcome.
 	if errors.Is(err, subtitles.ErrAIJobInactive) || errors.Is(err, subtitles.ErrAIPublicationUncertain) {
+		if notify && job.SessionID != "" && s.notifierFor(job) != nil {
+			finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+			defer cancel()
+			finished, readErr := s.repo.GetJob(finishCtx, job.ID)
+			if readErr == nil && finished != nil && finished.Status == JobStatusCancelled {
+				s.notifierFor(job).TranslationFailed(finishCtx, job.SessionID, job.MediaFileID, job.ID,
+					liveTrackKey(job.ID), failureCancelled)
+			}
+		}
 		return
 	}
 	// The job keeps a viewer-facing reason; the raw error, which can carry

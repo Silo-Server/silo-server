@@ -11,6 +11,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/adminjob"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/subtitles/ai"
 	"github.com/Silo-Server/silo-server/internal/taskmanager"
 )
 
@@ -596,4 +597,52 @@ func TestAdminSubtitleJobsRequireActingAdmin(t *testing.T) {
 			t.Errorf("%s %s: member received %d", request.method, request.suffix, r.Code)
 		}
 	}
+}
+
+type subtitleJobQueue struct {
+	fixtureSubtitleMonitor
+	jobs []ai.MonitoredJob
+}
+
+func (q *subtitleJobQueue) ActiveJobs(_ context.Context, after int64, _ int) ([]ai.MonitoredJob, error) {
+	for i, job := range q.jobs {
+		if job.ID > after {
+			return q.jobs[i:], nil
+		}
+	}
+	return nil, nil
+}
+
+func TestAdminSubtitleJobTotalOnlyOnFirstPage(t *testing.T) {
+	queue := &subtitleJobQueue{jobs: []ai.MonitoredJob{
+		{ID: 10, Total: 2, MediaFileID: 42, Kind: ai.JobKindTranslate, Status: ai.JobStatusRunning, UpdatedAt: fixedTime()},
+		{ID: 20, Total: 2, MediaFileID: 43, Kind: ai.JobKindTranslate, Status: ai.JobStatusPending, UpdatedAt: fixedTime()},
+	}}
+	deps := fixtureDeps()
+	deps.AdminSubtitleJobs = queue
+	h := newTestHandler(t, deps)
+	read := func(query, wantTotal string, wantItems int) string {
+		t.Helper()
+		r := do(t, h, "GET", Prefix+"/admin/subtitle-jobs?limit=1"+query, "", bearer(adminToken))
+		var page struct {
+			Items []AdminSubtitleJob
+			Page  PageInfo
+			Total json.RawMessage
+		}
+		decodeJSON(t, r.Body, &page)
+		if r.Code != http.StatusOK || string(page.Total) != wantTotal || len(page.Items) != wantItems {
+			t.Errorf("expected %d items and total %q, got %d %s", wantItems, wantTotal, r.Code, r.Body)
+		}
+		return page.Page.NextCursor
+	}
+	cursor := read("", "2", 1)
+	if cursor == "" {
+		t.Fatal("missing continuation")
+	}
+	read("&cursor="+cursor, "", 1)
+	// The last job can finish before the next read while the first remains active.
+	queue.jobs = queue.jobs[:1]
+	read("&cursor="+cursor, "", 0)
+	queue.jobs = nil
+	read("", "0", 0)
 }
