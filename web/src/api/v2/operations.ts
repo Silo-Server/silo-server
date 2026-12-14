@@ -894,6 +894,7 @@ export const v2Operations = {
   "POST /api/v2/admin/request-routes/preview": "previewRequestRoute",
   "POST /api/v2/admin/requests/{id}/approve": "adminApproveRequest",
   "POST /api/v2/admin/requests/{id}/cancel": "adminCancelRequest",
+  "POST /api/v2/admin/requests/{id}/close": "closeAdminQueuedRequest",
   "POST /api/v2/admin/requests/{id}/decline": "adminDeclineRequest",
   "POST /api/v2/admin/requests/{id}/retry": "adminRetryRequest",
   "POST /api/v2/admin/requests/{id}/targets/{target_id}/confirm-rejection":

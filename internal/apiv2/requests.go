@@ -187,36 +187,13 @@ type DiscoverBrowsePage struct {
 	Results     []RequestMediaResult `json:"results" doc:"Empty, never null"`
 }
 
-// RequestTarget is one order. Two orders can share a quality or omit it.
-type RequestTarget struct {
-	LibraryVerified *bool   `json:"library_verified,omitempty" doc:"Unscoped admin reads of multi-copy legacy requests. Silo found a matching file or complete season coverage at this resolution."`
-	Optional        bool    `json:"optional,omitempty" doc:"Unscoped admins only. This extra order does not delay delivery of the required copies."`
-	ID              ID      `json:"id" example:"42"`
-	RequestID       ID      `json:"request_id" example:"1834729"`
-	IntegrationID   string  `json:"integration_id,omitempty" doc:"Admins only: the download server holding this target"`
-	IntegrationKind string  `json:"integration_kind,omitempty" doc:"Admins only: the download server's kind" example:"radarr"`
-	InstanceName    string  `json:"instance_name,omitempty" doc:"Admins only, and left out of the admin request list for API keys with scopes: the download server's name"`
-	Quality         string  `json:"quality" doc:"Empty when the order has no exact resolution" example:"1080p"`
-	Variant         string  `json:"variant,omitempty" doc:"Public version or order label supplied by the plugin" example:"Standard"`
-	Dispatch        string  `json:"dispatch,omitempty" doc:"Unscoped admins only. Submission state of a planned order" example:"accepted"`
-	IsAnime         bool    `json:"is_anime"`
-	ExternalID      string  `json:"external_id,omitempty" doc:"Admins only: the integration's own identifier"`
-	ExternalStatus  string  `json:"external_status,omitempty" doc:"Admins only: the status as the download server reports it"`
-	Status          string  `json:"status" example:"queued"`
-	LastError       string  `json:"last_error,omitempty" doc:"Admins only, and left out of the admin request list for API keys with scopes: why the download server failed this target"`
-	RouteName       string  `json:"route_name,omitempty" doc:"Admins only, and left out of the admin request list for API keys with scopes: the routing rule that sent this target to its server, as named when it was sent"`
-	CreatedAt       Instant `json:"created_at" example:"2026-01-02T03:04:05.000Z"`
-	UpdatedAt       Instant `json:"updated_at" example:"2026-01-02T03:04:05.000Z"`
-	// Download is set while the target's router plugin reports progress.
-	Download *RequestDownload `json:"download,omitempty" doc:"How far this target's downloads are, while its download server reports them"`
-}
-
 // MediaRequest is one media request.
 type MediaRequest struct {
 	RequestedVersion string   `json:"requested_version,omitempty" enum:"standard,uhd,both" doc:"Explicit version requested. Absent for automatic routing."`
 	IncludedVersions []string `json:"included_versions,omitempty" doc:"Additional versions required by server policy."`
 
 	Options              []RequestOptionChoice   `json:"options,omitempty" doc:"Saved setting labels visible to the requester and administrators. No provider values are included."`
+	CanClose             bool                    `json:"can_close,omitempty" doc:"An unscoped administrator can stop tracking this request in Silo."`
 	CanWithdrawPrepared  bool                    `json:"can_withdraw_prepared,omitempty" doc:"The requester or administrator can cancel this plan because no order has been sent yet."`
 	CanRetryRequired     bool                    `json:"can_retry_required,omitempty" doc:"An unscoped administrator can retry failed required orders while extra copies remain in progress."`
 	ID                   ID                      `json:"id" example:"1834729"`
@@ -877,7 +854,7 @@ func mediaRequestOf(ctx context.Context, r *mediarequests.Request, viewer mediar
 		OutcomeReason:    r.OutcomeReason,
 		Source:           string(requestSourceOf(r.Source)),
 		IsAnime:          r.IsAnime,
-		Targets:          make([]RequestTarget, 0, len(r.Targets)),
+		Targets:          requestTargetsOf(r, viewer.IsAdmin),
 		LibraryContentID: r.LibraryContentID,
 		CreatedAt:        NewInstant(r.CreatedAt),
 		UpdatedAt:        NewInstant(r.UpdatedAt),
@@ -898,46 +875,17 @@ func mediaRequestOf(ctx context.Context, r *mediarequests.Request, viewer mediar
 	out.CanWithdrawPrepared = (viewer.IsAdmin || ownsSelection) && r.CanWithdrawPrepared()
 	if viewer.IsAdmin {
 		out.CanRetryRequired = r.CanRetryRequired()
+		out.CanClose = r.CanCloseQueued()
 		out.IntegrationKind, out.ExternalID, out.ExternalStatus, out.LastError = r.IntegrationKind, r.ExternalID, r.ExternalStatus, r.LastError
 	}
 	if r.RequestedByUserID != 0 {
 		out.RequestedByUserID = IDFromInt(int64(r.RequestedByUserID))
 	}
 	out.RequestedByProfileID = ID(r.RequestedByProfileID)
-	for _, t := range r.Targets {
-		target := RequestTarget{
-			ID: IDFromInt(t.ID), RequestID: ID(t.RequestID), Quality: string(t.Quality), Variant: t.Variant, IsAnime: t.IsAnime,
-			Status: string(t.Status), CreatedAt: NewInstant(t.CreatedAt), UpdatedAt: NewInstant(t.UpdatedAt),
-			Download: requestDownloadOf(t.Download),
-		}
-		if viewer.IsAdmin {
-			target.Dispatch = t.Dispatch
-			target.Optional = t.Optional
-			target.LibraryVerified = t.LibraryVerified
-			target.IntegrationID, target.IntegrationKind, target.InstanceName = t.IntegrationID, t.IntegrationKind, t.InstanceName
-			target.ExternalID, target.ExternalStatus, target.LastError, target.RouteName = t.ExternalID, t.ExternalStatus, t.LastError, t.RouteName
-		}
-		out.Targets = append(out.Targets, target)
+	if viewer.IsAdmin && scopedAPIKey(ctx) {
+		withholdRequestDeployment(&out)
 	}
 	return out
-}
-
-// withholdRequestDeployment drops what names the admin's download setup from
-// a request and its targets for a scoped key: the free-text failures, which
-// can name download servers, their addresses and routing rules, and each
-// target's server name and routing-rule name. The monitoring scope never
-// reads that configuration; integration_kind still says what kind of server
-// took the target.
-func withholdRequestDeployment(r *MediaRequest) {
-	r.CanWithdrawPrepared = false
-	r.CanRetryRequired = false
-	r.LastError = ""
-	for i := range r.Targets {
-		r.Targets[i].Dispatch = ""
-		r.Targets[i].Optional = false
-		r.Targets[i].LibraryVerified = nil
-		r.Targets[i].LastError, r.Targets[i].InstanceName, r.Targets[i].RouteName = "", "", ""
-	}
 }
 
 // requestDownloadOf maps download progress. The byte counts and percent are

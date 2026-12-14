@@ -216,6 +216,7 @@ type AdminRequestCapabilitiesOutputBody struct {
 	ProfilePoliciesSupported bool `json:"profile_policies_supported,omitempty" doc:"Whether this server supports per-destination quality profile restrictions on request integrations and route actions."`
 	RequestOptionsSupported  bool `json:"request_options_supported,omitempty" doc:"Whether this administrator can load per-request settings for approval."`
 	FulfillmentViews         bool `json:"fulfillment_views" doc:"Whether this caller can filter on all, queued and available and request fulfillment counts."`
+	CloseQueued              bool `json:"close_queued,omitempty" doc:"An unscoped administrator can stop tracking queued requests and individual copies locally."`
 	OrderRecovery            bool `json:"order_recovery,omitempty" doc:"An unscoped administrator can recheck one planned order or confirm its rejection."`
 	IntegrationDescriptions  bool `json:"integration_descriptions" doc:"Whether administrators can inspect request integrations using describeRequestIntegration."`
 	Capability
@@ -271,6 +272,8 @@ func registerAdminRequests(reg *Registry) {
 		out.Body.RequestOptionsSupported = requestOptionsSupported(ctx, reg.deps.AdminRequests)
 		_, queue := reg.deps.AdminRequests.(adminRequestQueue)
 		out.Body.FulfillmentViews = queue && !scopedAPIKey(ctx)
+		_, closer := reg.deps.AdminRequests.(queuedRequestCloser)
+		out.Body.CloseQueued = closer && !scopedAPIKey(ctx)
 		_, recovery := reg.deps.AdminRequests.(adminOrderRecovery)
 		out.Body.OrderRecovery = recovery && !scopedAPIKey(ctx)
 		_, out.Body.IntegrationDescriptions = reg.deps.AdminRequests.(adminRequestDescriber)
@@ -293,6 +296,9 @@ func registerAdminRequests(reg *Registry) {
 	reject := op(http.MethodPost, "/admin/requests/{id}/targets/{target_id}/confirm-rejection", "confirmAdminOrderRejection", false)
 	reject.Summary = "Record that an administrator verified the provider never accepted this uncertain order. This does not retry it."
 	Register(reg, reject, reg.confirmAdminOrderRejection)
+	closeQueued := op(http.MethodPost, "/admin/requests/{id}/close", "closeAdminQueuedRequest", false)
+	closeQueued.Summary = "Stop tracking a queued request or copy in Silo without changing the provider or library."
+	Register(reg, closeQueued, reg.closeAdminQueuedRequest)
 	for _, action := range []string{adminActionApprove, adminActionDecline, adminActionCancel, adminActionRetry} {
 		Register(reg, op(http.MethodPost, "/admin/requests/{id}/"+action, "admin"+strings.ToUpper(action[:1])+action[1:]+"Request", false), func(ctx context.Context, in *AdminRequestActionInput) (*MediaRequestOutput, error) {
 			s, p := reg.adminRequestService()
@@ -392,13 +398,9 @@ func (reg *Registry) listAdminRequests(ctx context.Context, cursors *Cursors, in
 		}
 	}
 	items := make([]MediaRequest, 0, len(rows))
-	withhold := scopedAPIKey(ctx)
 	for _, r := range rows {
 		item := mediaRequestOf(ctx, r, v)
 		reg.setRequestPosterURL(&item, r)
-		if withhold {
-			withholdRequestDeployment(&item)
-		}
 		items = append(items, item)
 	}
 	return &MediaRequestCollectionOutput{Body: MediaRequestCollection{Collection: Paginated(items, next)}}, nil

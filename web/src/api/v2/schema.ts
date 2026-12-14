@@ -5475,6 +5475,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/requests/{id}/close": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Stop tracking a queued request or copy in Silo without changing the provider or library. */
+    post: operations["closeAdminQueuedRequest"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/requests/{id}/decline": {
     parameters: {
       query?: never;
@@ -18559,6 +18576,25 @@ export interface components {
       /** @description Owned child workload sampled (for example ffmpeg); new values may appear. */
       workload: string;
     };
+    AdminCloseQueuedInputBody: {
+      /**
+       * Format: int64
+       * @description Required only for a copy. Use its current attempt, or zero for a legacy target.
+       */
+      attempt?: number;
+      /** @description Must be true. Closing leaves the provider and library untouched. */
+      confirm: boolean;
+      /**
+       * @description Stop tracking all outstanding copies of the request or one specific copy.
+       * @enum {string}
+       */
+      scope: "request" | "copy";
+      /**
+       * @description Required only for a copy. Use the target ID from the admin queue.
+       * @example 1
+       */
+      target_id?: string;
+    };
     AdminCollection: {
       backdrop_thumbhash?: string;
       /** Format: uri-reference */
@@ -26387,6 +26423,8 @@ export interface components {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
       available: boolean;
+      /** @description An unscoped administrator can stop tracking queued requests and individual copies locally. */
+      close_queued?: boolean;
       /** @description Whether the Requests Discover page's layout can be edited under /admin/request-discover */
       discover_layout: boolean;
       /** @description Whether an mdblist Discover row takes list.order. Send it only when true */
@@ -36302,6 +36340,8 @@ export interface components {
       approved_at?: string;
       /** @description TMDB image path */
       backdrop_path?: string;
+      /** @description An unscoped administrator can stop tracking this request in Silo. */
+      can_close?: boolean;
       /** @description An unscoped administrator can retry failed required orders while extra copies remain in progress. */
       can_retry_required?: boolean;
       /** @description The requester or administrator can cancel this plan because no order has been sent yet. */
@@ -40963,6 +41003,15 @@ export interface components {
       version: "standard" | "uhd" | "both" | "automatic";
     };
     RequestTarget: {
+      /**
+       * Format: int64
+       * @description The attempt to send when closing this copy. Zero for a legacy target.
+       */
+      attempt?: number;
+      /** @description An unscoped administrator can stop tracking this copy in Silo. */
+      can_close?: boolean;
+      /** @description An administrator stopped tracking this copy in Silo. */
+      closed?: boolean;
       /**
        * Format: date-time
        * @description RFC 3339 instant in UTC with millisecond precision
@@ -95173,6 +95222,146 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": components["schemas"]["AdminRequestActionInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MediaRequest"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  closeAdminQueuedRequest: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The request */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminCloseQueuedInputBody"];
       };
     };
     responses: {

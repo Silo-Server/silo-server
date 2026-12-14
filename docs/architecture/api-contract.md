@@ -2549,6 +2549,20 @@ fulfillment totals. They also receive neither `can_withdraw_prepared` nor
 orders while optional orders are still active. Both flags are per-request
 hints for existing actions. When absent, keep the previous action rules.
 
+Unscoped administrators can use `close_queued` on
+`GET /admin/requests/capabilities` to detect local closure. When the request
+has `can_close: true`, POST `{"scope":"request","confirm":true}` to
+`/admin/requests/{id}/close` to stop tracking its outstanding copies.
+When a target has `can_close: true`, send
+`{"scope":"copy","target_id":"42","attempt":1,"confirm":true}` to the same
+endpoint to close only that copy. Use the target's ID and current attempt
+(zero for a legacy target). Neither field is accepted for a whole request.
+A stale copy attempt or an ineligible selection returns 409. Success returns
+the updated request. The requester and administrator can distinguish a
+local closure (`closed: true`) from a provider failure. Only an unscoped
+administrator sees `can_close` and `attempt`. Nothing is removed from the
+provider or library.
+
 `GET /admin/requests/{id}/events` returns a request's history, newest first and
 bounded to 200 entries. An access group's request approval and limit
 (`/admin/request-groups/{group_id}/limit`) is v2-only and guarded by `If-Match`

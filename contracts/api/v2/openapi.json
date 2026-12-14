@@ -6866,6 +6866,43 @@
         ],
         "type": "object"
       },
+      "AdminCloseQueuedInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "attempt": {
+            "description": "Required only for a copy. Use its current attempt, or zero for a legacy target.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "confirm": {
+            "description": "Must be true. Closing leaves the provider and library untouched.",
+            "type": "boolean"
+          },
+          "scope": {
+            "description": "Stop tracking all outstanding copies of the request or one specific copy.",
+            "enum": [
+              "request",
+              "copy"
+            ],
+            "type": "string"
+          },
+          "target_id": {
+            "description": "Required only for a copy. Use the target ID from the admin queue.",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "confirm"
+        ],
+        "type": "object"
+      },
       "AdminCollection": {
         "additionalProperties": false,
         "properties": {
@@ -26037,6 +26074,10 @@
             "type": "boolean"
           },
           "available": {
+            "type": "boolean"
+          },
+          "close_queued": {
+            "description": "An unscoped administrator can stop tracking queued requests and individual copies locally.",
             "type": "boolean"
           },
           "discover_layout": {
@@ -50248,6 +50289,10 @@
             "description": "TMDB image path",
             "type": "string"
           },
+          "can_close": {
+            "description": "An unscoped administrator can stop tracking this request in Silo.",
+            "type": "boolean"
+          },
           "can_retry_required": {
             "description": "An unscoped administrator can retry failed required orders while extra copies remain in progress.",
             "type": "boolean"
@@ -61162,6 +61207,19 @@
       "RequestTarget": {
         "additionalProperties": false,
         "properties": {
+          "attempt": {
+            "description": "The attempt to send when closing this copy. Zero for a legacy target.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "can_close": {
+            "description": "An unscoped administrator can stop tracking this copy in Silo.",
+            "type": "boolean"
+          },
+          "closed": {
+            "description": "An administrator stopped tracking this copy in Silo.",
+            "type": "boolean"
+          },
           "created_at": {
             "description": "RFC 3339 instant in UTC with millisecond precision",
             "examples": [
@@ -145314,6 +145372,204 @@
           }
         ],
         "summary": "Manage media requests and their configuration.",
+        "tags": [
+          "admin"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-demo-restricted": true,
+        "x-silo-retry-safety": "non_retryable",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/requests/{id}/close": {
+      "post": {
+        "operationId": "closeAdminQueuedRequest",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The request",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The request",
+              "examples": [
+                "1834729"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminCloseQueuedInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaRequest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Stop tracking a queued request or copy in Silo without changing the provider or library.",
         "tags": [
           "admin"
         ],
