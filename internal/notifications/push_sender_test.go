@@ -341,7 +341,7 @@ func TestPushSenderDoesNotAutoRegisterAfterAdminClear(t *testing.T) {
 		return relayResponse(http.StatusOK, credentialJSON("deployment-unwanted", "unwanted.capability", time.Now().Add(24*time.Hour))), nil
 	})}
 
-	_, err := sender.prepareRelayCredential(context.Background(), context.Background())
+	_, err := sender.prepareRelayCredential(context.Background())
 	if err == nil || registrations != 0 {
 		t.Fatalf("err = %v, registrations = %d; cleared state must block first-use registration", err, registrations)
 	}
@@ -591,12 +591,12 @@ func TestPushSenderReadsOneRelaySnapshot(t *testing.T) {
 	_ = settings.PushRelayDeploymentID(ctx)
 	values[SettingPushRelayDeploymentID], values[SettingPushRelayAPIKey] = "new-id", "new"
 	sender := newPushSender(nil, nil, nil, settings)
-	current, err := sender.prepareRelayCredential(ctx, ctx)
+	current, err := sender.prepareRelayCredential(ctx)
 	if err != nil || current.DeploymentID != "new-id" || current.APIKey != "new" {
 		t.Fatal("relay identity and capability must come from the same read")
 	}
 	reader.err = errors.New("unavailable")
-	if _, err := sender.prepareRelayCredential(ctx, ctx); err == nil {
+	if _, err := sender.prepareRelayCredential(ctx); err == nil {
 		t.Fatal("used a partial snapshot after a read failure")
 	}
 }

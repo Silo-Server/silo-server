@@ -15,12 +15,7 @@ type panicSettingReader struct{}
 
 func (panicSettingReader) Get(context.Context, string) (string, error) { panic("settings read failed") }
 
-// An alert, a retry or a test push waits for the relay credential's lock as
-// long as another send holds it, even when its own context has ended, and
-// then goes on; only a profile set wake gives up waiting. Regression: the
-// lock's wait gave up for every send whose context ended, which changed how
-// alerts behave under a held lock.
-func TestRelayCredentialLockWaitsForEverySendButAWake(t *testing.T) {
+func TestRelayCredentialLockHonorsSendCancellation(t *testing.T) {
 	store := mapSettingStore{SettingPushRelayURL: DefaultPushRelayURL, SettingPushRelayAPIKey: "relay-key"}
 	before := maps.Clone(store)
 	var relayed atomic.Int32
@@ -33,34 +28,28 @@ func TestRelayCredentialLockWaitsForEverySendButAWake(t *testing.T) {
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	for _, trigger := range []string{PushTriggerDelivery, PushTriggerTest} {
+	for _, trigger := range []string{PushTriggerDelivery, PushTriggerTest, PushTriggerProfileSet} {
 		sender.renewLock <- struct{}{} // another send holds the lock
 		done := make(chan pushSendResult, 1)
 		go func() {
 			done <- sender.send(ended, PushDeliveryAttempt{ID: "attempt-" + trigger, TriggerType: trigger}, device, "token")
 		}()
-		// A send that gave up returns at once; this one must still be waiting.
 		select {
 		case result := <-done:
-			t.Fatalf("%s send gave up waiting for the credential lock: %+v", trigger, result)
-		case <-time.After(300 * time.Millisecond):
+			sender.unlockRenew()
+			if result.UpstreamReason != "relay_credential_unavailable" || result.evidence != relayNotDispatched {
+				t.Fatalf("%s under a held lock: %+v", trigger, result)
+			}
+		case <-time.After(3 * time.Second):
+			sender.unlockRenew()
+			t.Fatalf("%s still waiting after cancellation", trigger)
 		}
-		calls := relayed.Load()
-		sender.unlockRenew()
-		result := <-done
-		if result.UpstreamReason == "relay_credential_unavailable" || relayed.Load() != calls+1 {
-			t.Fatalf("%s send after the lock was released = %+v with %d relay calls; want it to go on to the relay", trigger, result, relayed.Load()-calls)
-		}
+	}
+	if relayed.Load() != 0 {
+		t.Fatal("sent after cancellation")
 	}
 	if !maps.Equal(store, before) {
 		t.Fatalf("relay credential settings changed: %v, want %v", store, before)
-	}
-
-	// A wake's send gives up when its context ends.
-	sender.renewLock <- struct{}{}
-	defer sender.unlockRenew()
-	if result := sender.send(ended, PushDeliveryAttempt{ID: "wake", TriggerType: PushTriggerProfileSet}, device, "token"); result.UpstreamReason != "relay_credential_unavailable" {
-		t.Fatalf("wake send under a held lock = %+v, want relay_credential_unavailable", result)
 	}
 }
 
@@ -73,7 +62,7 @@ func TestRelayCredentialLockIsReleasedAfterAPanic(t *testing.T) {
 	done := make(chan any, 1)
 	go func() {
 		defer func() { done <- recover() }()
-		_, _ = sender.prepareRelayCredential(context.Background(), context.Background())
+		_, _ = sender.prepareRelayCredential(context.Background())
 	}()
 	select {
 	case p := <-done:

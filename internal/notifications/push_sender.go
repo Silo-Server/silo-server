@@ -198,10 +198,8 @@ type pushSender struct {
 	serverID func(context.Context) (string, error)
 
 	// renewLock serializes credential renewal and replacement in this
-	// process; lastRelayReplacement is guarded by it. It is a one-slot
-	// channel rather than a mutex so that a profile set wake's send can give
-	// up waiting when the wake's budget ends (renewWait); every other send
-	// waits for it as long as it takes, as for a mutex.
+	// process. Each send can stop waiting before its claim expires.
+	// The lock also guards lastRelayReplacement.
 	renewLock            chan struct{}
 	lastRelayReplacement time.Time
 
@@ -226,18 +224,6 @@ func newPushSender(devices *PushDeviceRepository, deliveries *DeliveryRepository
 		relayWithoutTarget:  map[string]time.Time{},
 		renewLock:           make(chan struct{}, 1),
 	}
-}
-
-// renewWait is the context attempt's send waits for renewLock under: the
-// send's own for a profile set wake, which gives up when the wake's budget
-// ends, and one that never ends for every other attempt, which waits as long
-// as the lock is held, as it did for a mutex. What runs after the lock is
-// taken keeps the send's own context.
-func renewWait(ctx context.Context, attempt PushDeliveryAttempt) context.Context {
-	if attempt.TriggerType == PushTriggerProfileSet {
-		return ctx
-	}
-	return context.WithoutCancel(ctx)
 }
 
 // lockRenew takes renewLock, or gives up with wait's error when wait ends
@@ -393,8 +379,7 @@ func (s *pushSender) finalize(ctx context.Context, attempt PushDeliveryAttempt, 
 func (s *pushSender) send(ctx context.Context, attempt PushDeliveryAttempt, device *PushDevice, token string) (result pushSendResult) {
 	ctx, finishObservation := telemetry.StartDependency(ctx, "notifications", "worker", "push")
 	defer func() { finishObservation(deliveryObservationError(ctx, result.OK)) }()
-	wait := renewWait(ctx, attempt)
-	credential, err := s.prepareRelayCredential(ctx, wait)
+	credential, err := s.prepareRelayCredential(ctx)
 	if err != nil {
 		return pushSendResult{evidence: relayNotDispatched, HTTPStatus: http.StatusServiceUnavailable, Message: err.Error(), UpstreamReason: "relay_credential_unavailable"}
 	}
@@ -452,7 +437,7 @@ func (s *pushSender) recoverSend(ctx context.Context, attempt PushDeliveryAttemp
 			return pushSendResult{claimUnavailable: true}
 		}
 	}
-	recovered, err := s.recoverRelayCredential(ctx, renewWait(ctx, attempt), credential, failed.UpstreamReason)
+	recovered, err := s.recoverRelayCredential(ctx, credential, failed.UpstreamReason)
 	if err != nil {
 		if failed.UpstreamReason == relayCodeDeploymentDisabled {
 			return failed
@@ -510,10 +495,8 @@ func (s *pushSender) relaySnapshot(ctx context.Context) (PushRelayCredential, er
 	return credentialFromValues(values), nil
 }
 
-// prepareRelayCredential waits for renewLock under wait (renewWait) and
-// does the rest under ctx.
-func (s *pushSender) prepareRelayCredential(ctx, wait context.Context) (PushRelayCredential, error) {
-	if err := s.lockRenew(wait); err != nil {
+func (s *pushSender) prepareRelayCredential(ctx context.Context) (PushRelayCredential, error) {
+	if err := s.lockRenew(ctx); err != nil {
 		return PushRelayCredential{}, err
 	}
 	defer s.unlockRenew()
@@ -590,10 +573,8 @@ func (s *pushSender) registerRelayCredential(ctx context.Context, relayURL strin
 // recoverRelayCredential answers a relay 401 for the capability that was just
 // sent: an expired capability is renewed, and any other rejection is healed
 // by registering a fresh deployment.
-// It waits for renewLock under wait (renewWait) and does the rest under
-// ctx.
-func (s *pushSender) recoverRelayCredential(ctx, wait context.Context, failed PushRelayCredential, code string) (PushRelayCredential, error) {
-	if err := s.lockRenew(wait); err != nil {
+func (s *pushSender) recoverRelayCredential(ctx context.Context, failed PushRelayCredential, code string) (PushRelayCredential, error) {
+	if err := s.lockRenew(ctx); err != nil {
 		return PushRelayCredential{}, err
 	}
 	defer s.unlockRenew()
