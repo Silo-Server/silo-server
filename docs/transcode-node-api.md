@@ -63,6 +63,27 @@ before that segment. Assembled segments outlive the restart unless the audio
 changes. The session's recipe keeps the position its first run started from,
 the beginning or the resume's, so a rebuilt session plans the same segments.
 
+A node reports a planned session's timeline as `keyframe_plan_timeline` in
+the start response, in seconds: the offset its runs use, which a ready start
+has (a moved session's is the one its start carried). The API records it with
+`keyframe_planned` in the session's recipe and its stream token; a session the
+API runs itself records its own. When the API moves a planned transport to
+another node, the start request carries `keyframe_plan_timeline`, so the new
+node's plan shifts every run onto that timeline instead of letting its own
+first run set it, and its segments line up with the ones the player already
+has. The API refuses a node that answers the move without `keyframe_planned`,
+or without the carried timeline, as it refuses one that drops another
+attestation: such a node serves FFmpeg's playlist under the planned one the
+player holds, or segments a B-frame delay off. Older nodes ignore the request
+field and omit the response field, so a session that recorded a timeline
+can't move to one. A node that cannot rebuild the recorded plan responds
+to `POST /transcode/start` with 410. The API tries other executors after
+that refusal or a missing playlist echo. A temporary failure reading the
+index returns 503 from the node and keeps the move retryable, even if a
+different candidate refused the plan. The API tries up to eight executors
+per move. If another candidate remains, the segment request gets a retryable
+502. If every candidate refused the plan, it gets `410 playback_session_ended`.
+
 `playback.copy_keyframe_playlist` covers copies packaged as fMP4. A native copy
 remux packaged as MPEG-TS (`copy_video_mpegts: true`), which only Roku players
 request, carries `keyframe_playlist: true` whatever the setting. Only H.264 and
