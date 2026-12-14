@@ -398,7 +398,7 @@ function Chooser({
         {search.shown.length > 0 ? (
           <ul
             aria-labelledby={labelId}
-            className="m-0 grid max-h-[280px] list-none gap-0.5 overflow-y-auto p-1.5"
+            className="m-0 grid max-h-[min(17.5rem,50dvh)] list-none gap-0.5 overflow-y-auto p-1.5"
           >
             {search.shown.map((option) => (
               <ChooserOption
@@ -447,7 +447,7 @@ function ChooserOption({
         aria-describedby={metaId}
         disabled={disabled && !added}
         onClick={onToggle}
-        className="hover:bg-accent/60 focus-visible:ring-ring/50 aria-pressed:bg-accent grid w-full grid-cols-[36px_minmax(0,1fr)_auto] items-center gap-3 rounded-xl px-3 py-2 text-start outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-60"
+        className="hover:bg-accent/60 focus-visible:ring-ring/50 aria-pressed:bg-accent grid w-full grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-3 rounded-xl px-3 py-2 text-start outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-60"
       >
         <CollectionOptionBody
           title={option.title}

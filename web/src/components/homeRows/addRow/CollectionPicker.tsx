@@ -70,7 +70,7 @@ export function CollectionPicker({
               const picked = options.find((option) => option.id === id);
               if (picked) onPick(picked);
             }}
-            className="max-h-[280px] gap-0.5 overflow-y-auto p-1.5"
+            className="max-h-[min(17.5rem,50dvh)] gap-0.5 overflow-y-auto p-1.5"
           >
             {search.shown.map((option) => (
               <CollectionRadio
@@ -108,7 +108,7 @@ function CollectionRadio({
       value={option.id}
       aria-label={option.title}
       aria-describedby={metaId}
-      className="group/radio hover:bg-accent/60 focus-visible:ring-ring/50 data-[state=checked]:bg-accent grid grid-cols-[18px_36px_minmax(0,1fr)_auto] items-center gap-3 rounded-xl px-3 py-2 text-start outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-60"
+      className="group/radio hover:bg-accent/60 focus-visible:ring-ring/50 data-[state=checked]:bg-accent grid grid-cols-[18px_2.25rem_minmax(0,1fr)_auto] items-center gap-3 rounded-xl px-3 py-2 text-start outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-60"
     >
       <RadioDot />
       <CollectionOptionBody

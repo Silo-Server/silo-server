@@ -88,8 +88,8 @@ export function RowLine({
       tags={
         <>
           {row.hero ? (
-            <span className="bg-warning/15 text-warning ring-warning/30 inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full px-2 text-xs font-semibold ring-1 ring-inset max-sm:hidden">
-              <Star className="size-3" aria-hidden />
+            <span className="bg-warning/15 text-warning ring-warning/30 inline-flex min-h-[22px] shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset max-sm:hidden">
+              <Star className="size-3 shrink-0" aria-hidden />
               {webOnlyBanner
                 ? t("web.home.rows.line.heroBannerWebOnly")
                 : t("web.home.rows.line.heroBanner")}
