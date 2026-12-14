@@ -974,7 +974,7 @@ func (r *serviceFakeRepo) GetMediaTitles(ctx context.Context, mediaItemIDs []str
 	return result, nil
 }
 
-func (r *serviceFakeRepo) ListScrobbleConnections(_ context.Context, _ int, _ string) ([]Connection, error) {
+func (r *serviceFakeRepo) ListScrobbleConnections(_ context.Context, _ ScrobbleEvent, _ bool) ([]Connection, error) {
 	conns := make([]Connection, 0, len(r.scrobbleConnections))
 	for _, conn := range r.scrobbleConnections {
 		if conn.RateLimitedUntil != nil && conn.RateLimitedUntil.After(time.Now()) {

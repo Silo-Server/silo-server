@@ -1036,10 +1036,8 @@ func (s *Service) notifySignalsChanged(ctx context.Context, userID int, profileI
 // account. The pending export/removal rows are left untouched and picked up
 // by the first run after the deferral expires.
 func (s *Service) deferRateLimitedConnection(ctx context.Context, conn Connection, rle RateLimitedError) error {
-	fresh, err := s.reloadConnection(ctx, conn)
-	if err != nil {
-		return err
-	}
+	// A reconnect can reuse the row while the RPC is in flight. Apply the
+	// throttle to the account that actually received the request.
 	retryAfter := rle.RetryAfter
 	switch {
 	case retryAfter <= 0:
@@ -1053,15 +1051,17 @@ func (s *Service) deferRateLimitedConnection(ctx context.Context, conn Connectio
 	until := s.now().Add(retryAfter)
 	lastError := fmt.Sprintf("%s; sync deferred until %s", rle.Error(), until.Format(time.RFC3339))
 	deferred := 1
-	if strings.TrimSpace(fresh.ProviderAccountID) != "" {
-		deferred, err = s.repo.DeferConnectionsForAccount(ctx, fresh.Provider, fresh.ProviderAccountID, until, lastError)
+	if strings.TrimSpace(conn.ProviderAccountID) != "" {
+		var err error
+		deferred, err = s.repo.DeferConnectionsForAccount(ctx, conn.Provider, conn.ProviderAccountID, until, lastError)
 		if err != nil {
 			return err
 		}
 	} else {
 		update := connectionError(lastError)
 		update.RateLimitedUntil = &until
-		if err := s.repo.UpdateConnectionSyncState(ctx, fresh.ID, update); err != nil {
+		update.ExpectedProviderAccountID = &conn.ProviderAccountID
+		if err := s.repo.UpdateConnectionSyncState(ctx, conn.ID, update); err != nil {
 			return err
 		}
 	}
@@ -2147,7 +2147,9 @@ func (s *Service) exportLocalPlays(
 }
 
 func (s *Service) persistConnectionError(ctx context.Context, conn Connection, message string) error {
-	return s.repo.UpdateConnectionSyncState(ctx, conn.ID, connectionError(message))
+	update := connectionError(message)
+	update.ExpectedProviderAccountID = &conn.ProviderAccountID
+	return s.repo.UpdateConnectionSyncState(ctx, conn.ID, update)
 }
 
 func watchedExportBatchSize(exporter WatchedExporter, fallback int) int {
@@ -2399,7 +2401,7 @@ func (s *Service) scrobble(ctx context.Context, event ScrobbleEvent, action stri
 	if event.PlaybackSessionID == "" || event.UserID == 0 || event.ProfileID == "" {
 		return nil
 	}
-	conns, err := s.repo.ListScrobbleConnections(ctx, event.UserID, event.ProfileID)
+	conns, err := s.repo.ListScrobbleConnections(ctx, event, confirm)
 	if err != nil {
 		return err
 	}
@@ -2478,9 +2480,13 @@ func (s *Service) scrobble(ctx context.Context, event ScrobbleEvent, action stri
 			_ = s.repo.UpdateScrobbleSession(ctx, event.PlaybackSessionID, conn.ID, connAction, event.PositionSeconds, event.HistoryID, err.Error(), nil)
 			continue
 		}
+		account := conn.ProviderAccountID
 		conn, err = s.refreshConnectionIfNeeded(ctx, provider, cfg, conn)
 		if err != nil {
 			_ = s.repo.UpdateScrobbleSession(ctx, event.PlaybackSessionID, conn.ID, connAction, event.PositionSeconds, event.HistoryID, err.Error(), nil)
+			continue
+		}
+		if conn.ProviderAccountID != account {
 			continue
 		}
 		s.dispatchScrobbleAsync(scrobbler, cfg, conn, event, startTitles(), connAction)
@@ -2562,6 +2568,17 @@ func (s *Service) dispatchScrobbleConfirmed(ctx context.Context, provider Provid
 			return nil
 		case confirmedStopInProgress:
 			return ErrConfirmedStopInProgress
+		case confirmedPartyStopPrepared:
+			// This receipt belongs to the account bound at party start.
+			// Recheck the binding after setup, just as a recovery worker does.
+			repo, ok := s.repo.(*PostgresRepository)
+			if !ok {
+				return errConfirmedStopClaimLost
+			}
+			claim := partyStartClaim{ClaimedAt: claimVersion, ProviderAccountID: conn.ProviderAccountID,
+				ScrobbleSession: ScrobbleSession{PlaybackSessionID: event.PlaybackSessionID, ConnectionID: conn.ID,
+					HistoryID: event.HistoryID, LastProgress: event.PositionSeconds}}
+			return s.deliverPartyStop(ctx, repo, claim, provider, scrobbler, conn, titledWithin(ctx, titled, event))
 		}
 
 		cfg, err := s.serverConfig(ctx, conn.Provider)
@@ -2718,6 +2735,18 @@ func (s *Service) SweepOpenScrobbles(ctx context.Context) error {
 		}
 		scrobbler, ok := provider.(Scrobbler)
 		if !ok {
+			continue
+		}
+		if session.PartyProviderAccountID != nil {
+			// Share the party stop lease with terminal playback and recovery.
+			// A reconnect during setup must not redirect this session.
+			event := scrobbleEventFromSession(session, conn, s.now())
+			call, cancel := context.WithTimeout(ctx, ConfirmedStopDispatchTimeout)
+			err := s.dispatchScrobbleConfirmed(call, provider, scrobbler, conn, event, func() ScrobbleEvent {
+				return scrobbleWithTitles(event, titles)
+			})
+			cancel()
+			reconciliationErr = errors.Join(reconciliationErr, err)
 			continue
 		}
 		cfg, err := s.serverConfig(ctx, conn.Provider)

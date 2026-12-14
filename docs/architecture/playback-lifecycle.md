@@ -23,22 +23,30 @@ It starts once and ends once; an id never starts again.
   revision until the room releases the attached session and its first moving
   frame reaches the server. A single transaction clears the revision, starts
   the lifecycle and records a pending Watch Sync start for each eligible
-  connection. A failed write leaves the preparation available to retry. A
-  stop that wins first releases the stream without recording a play.
+  connection. The submission records the provider account that the viewer
+  linked at activation. Refreshing its credentials is safe. Linking a different
+  account on the same connection cannot redirect the old playback events.
+  A failed write leaves the preparation available to retry. A stop that
+  wins first releases the stream without recording a play.
   The ordinary start worker dispatches committed submissions. Any API server
   can recover a pending submission or an expired dispatch lease. Recovery
   checks the room, current attachment and attempt before dispatch. A stop or
   a backup restored without its room cannot trigger a stale start.
-  The final check takes a shared lock on the room and locks the provider
-  submission for update. A selection change or confirmed stop on another
-  API server must then wait for the start submission to finish or time out.
+  The final check takes shared locks on the room and connection and locks
+  the submission for update. Changes to sharing, the provider account or
+  selection and confirmed stops wait for that call to finish or time out.
+  Disabled or throttled accounts can retry while the selection is valid.
+  An unreadable credential delays only its own submission.
   Title lookup and plugin setup run before locking. Credential updates run
   after release. Each node admits at most four of these sessions and never
   more than its pool size. Admission, connection, checks and the provider
   call share a 1.5 second deadline. PostgreSQL also ends a transaction that
   stays idle for two seconds. A retry after a lost reply uses the same plugin
-  event ID. A remote service may have applied a timed out operation, so it
-  must honor the event ID to prevent duplicate effects.
+  event ID. If the room or attempt has since changed, a worker queues a Stop
+  for the original account when Start may have reached the provider. Recovery
+  and ordinary confirmed stops share one lease and delivery record. Recovery
+  abandons the Stop if the viewer linked another account. A remote service
+  must honor the event ID to prevent duplicate effects after a lost reply.
 - Jellyfin: one upstream native session is one logical session, and the PlaySessionId
   is not exposed. It starts when a new upstream id wins the attach CAS in
   `ensureUpstreamPlayback`. It ends on a Stopped report or ActiveEncodings teardown,

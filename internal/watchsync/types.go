@@ -711,6 +711,8 @@ type HistoryExport struct {
 }
 
 type ScrobbleSession struct {
+	PartyProviderAccountID *string
+
 	PlaybackSessionID   string
 	ConnectionID        string
 	MediaItemID         string

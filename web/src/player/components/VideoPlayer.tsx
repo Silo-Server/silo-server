@@ -2171,33 +2171,38 @@ export function VideoPlayer({
       roomPlaybackState !== "playing" ||
       !activeRoomCommand ||
       activeRoomCommand.playback_state !== "playing" ||
+      activeRoomCommand.selection_revision !== watchTogether.room?.selection_revision ||
+      (activeRoomCommand.session_id && activeRoomCommand.session_id !== sessionId) ||
       watchTogetherSync.attachedSessionId !== sessionId ||
       watchTogether.connectionState !== "connected"
     )
       return;
     // A late join can seek to the room time with paused=false. Chromium
     // emits timeupdate for the seek itself, before rendering resumes.
-    let start: number | null =
+    const playbackSample = () =>
       !video.paused &&
       !video.seeking &&
+      !video.ended &&
+      video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
       appliedRoomCommandIdRef.current === activeRoomCommand.command_id
         ? video.currentTime
         : null;
+    let start = playbackSample();
     const playing = () => {
-      start = video.currentTime;
+      start = playbackSample();
     };
     const suspend = () => {
       start = null;
     };
     const confirm = () => {
-      if (
-        video.seeking ||
-        video.paused ||
-        start === null ||
-        video.currentTime <= start ||
-        appliedRoomCommandIdRef.current !== activeRoomCommand.command_id
-      )
+      const current = playbackSample();
+      // A stall can end without another playing event. The first valid
+      // timeupdate sets the baseline, and a later one must advance past it.
+      if (current === null || start === null) {
+        start = current;
         return;
+      }
+      if (current <= start) return;
       if (!sendRoomMessage({ type: "party_started", session_id: sessionId }).ok) return;
       video.removeEventListener("timeupdate", confirm);
       setPendingActivation(null);
@@ -2221,6 +2226,7 @@ export function VideoPlayer({
     sendRoomMessage,
     sessionId,
     watchTogether.connectionState,
+    watchTogether.room?.selection_revision,
     watchTogetherSync.attachedSessionId,
   ]);
   const flushWatchProgress = useWatchProgress(

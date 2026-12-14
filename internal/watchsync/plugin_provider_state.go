@@ -627,6 +627,11 @@ func (p *PluginProvider) applyPluginEventsDetailed(
 			return nil
 		})
 		if err != nil {
+			// The plugin may have applied the event before the transport
+			// failed. Only a response can settle a prepared start.
+			if submission != nil {
+				submission.replied = false
+			}
 			return result, statuses, err
 		}
 		if response.GetUpdatedCredentials() != nil {

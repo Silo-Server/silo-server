@@ -1185,6 +1185,7 @@
 ./internal/audiobooks TestABSTranscodeSessionMovesItsStreamOnceDB
 ./internal/api/handlers TestPlaybackLifecycleTransitionsDB
 ./internal/api/handlers TestPreparedPartyActivationDB
+./internal/api/handlers TestPartyStartConnectionRecoveryDB
 ./internal/api/handlers TestNativeSessionsListLifecycleDB
 ./internal/api/handlers TestPlaybackLifecycleOrderAndStartStateDB
 ./internal/api/handlers TestConfirmedPauseLifecycleDB

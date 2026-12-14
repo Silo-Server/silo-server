@@ -503,7 +503,7 @@ describe("VideoPlayer room catch-up", () => {
     expect(controls.current?.playing).toBe(false);
   });
 
-  it("activates a preparation once, only on advancing playback after the room command", async () => {
+  async function setupPreparedPlayback() {
     const connection = roomConnection({
       transportCommand: roomPlayCommand({ position_seconds: 0 }),
     });
@@ -518,6 +518,11 @@ describe("VideoPlayer room catch-up", () => {
     await act(async () => vi.advanceTimersByTimeAsync(20));
     const activations = () =>
       vi.mocked(connection.sendRoomMessage).mock.calls.filter(([m]) => m.type === "party_started");
+    return { video, activations };
+  }
+
+  it("activates a preparation once, only on advancing playback after the room command", async () => {
+    const { video, activations } = await setupPreparedPlayback();
     expect(activations()).toHaveLength(0);
     Object.defineProperty(video, "paused", { configurable: true, value: false });
     // A late join's seek emits timeupdate before the first playing event.
@@ -533,6 +538,35 @@ describe("VideoPlayer room catch-up", () => {
     fireFrameTimeUpdate(video);
     expect(activations()).toEqual([[{ type: "party_started", session_id: "session-1" }]]);
   });
+
+  it.each([false, true])(
+    "confirms resumed playback after waiting without another playing event (seek: %s)",
+    async (seek) => {
+      const { video, activations } = await setupPreparedPlayback();
+      Object.defineProperty(video, "paused", { configurable: true, value: false });
+      fireEvent.playing(video);
+      fireEvent.waiting(video);
+      if (seek) {
+        Object.defineProperty(video, "seeking", { configurable: true, value: true });
+        fireEvent.seeking(video);
+        video.currentTime = 4;
+        fireFrameTimeUpdate(video);
+        Object.defineProperty(video, "seeking", { configurable: true, value: false });
+        fireEvent.seeked(video);
+      }
+
+      // Only a later, advancing sample proves the transport resumed.
+      video.currentTime += 0.25;
+      fireFrameTimeUpdate(video);
+      fireFrameTimeUpdate(video);
+      expect(activations()).toHaveLength(0);
+      video.currentTime += 0.25;
+      fireFrameTimeUpdate(video);
+      video.currentTime += 0.25;
+      fireFrameTimeUpdate(video);
+      expect(activations()).toEqual([[{ type: "party_started", session_id: "session-1" }]]);
+    },
+  );
 
   it.each([0, 0.021333])(
     "waits for a contiguous buffer from the first media sample at %ss without treating countdown expiry as Play",
