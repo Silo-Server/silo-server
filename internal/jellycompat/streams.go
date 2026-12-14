@@ -1100,7 +1100,7 @@ func writeCompatTranscodeError(w http.ResponseWriter, err error) {
 		// No rebuild can serve the playlist the player holds, so the session
 		// is gone, as for one that has ended.
 		writeError(w, http.StatusNotFound, "NotFound", "Transcode session not found")
-	case errors.Is(err, playback.ErrManifestNotReady):
+	case errors.Is(err, playback.ErrManifestNotReady), errors.Is(err, playback.ErrKeyframePlanUnavailable):
 		writeError(w, http.StatusServiceUnavailable, "NotReady", "Transcode playlist not ready")
 	case errors.Is(err, playback.ErrTranscodeFailed):
 		writeError(w, http.StatusInternalServerError, "TranscodeFailed", "Transcode session failed")
@@ -3291,9 +3291,10 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 			localRecipe.TranscodeNodeURL = ""
 			if requiredToneMapMode != "" && ps.Recipe.ToneMapMode != requiredToneMapMode {
 				// Fall through to build a newly validated recipe in the required mode.
-			} else if reconstructed, reconstructErr := h.tm.ReconstructTranscodeWithError(ctx, upstreamSessionID, -1, localRecipe); reconstructErr != nil && ps.Recipe.ToneMapMode != "" {
-				// A frozen tone-map recipe must not be bypassed by a fresh plan after
-				// execution-time source validation fails.
+			} else if reconstructed, reconstructErr := h.tm.ReconstructTranscodeWithError(ctx, upstreamSessionID, -1, localRecipe); reconstructErr != nil &&
+				(ps.Recipe.ToneMapMode != "" || localRecipe.KeyframePlanned || localRecipe.KeyframePlanResume || errors.Is(reconstructErr, playback.ErrKeyframePlanChanged)) {
+				// A fresh start could bypass tone-map validation or replace the
+				// player's planned playlist with different segment boundaries.
 				return nil, reconstructErr
 			} else if reconstructed != nil && compatTranscodeSessionUsesToneMapMode(reconstructed, requiredToneMapMode) {
 				// ReconstructTranscodeWithError may return a runtime that raced into

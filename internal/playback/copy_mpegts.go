@@ -133,18 +133,38 @@ func joinMPEGTSPackets(groups [][]byte) ([]byte, error) {
 	return out, nil
 }
 
+// FFmpeg starts its program tables with a zero pointer and the table ID.
+// Only repeat a complete section, never an unrecognized PES.
+func completeMPEGTSTable(payload []byte) bool {
+	if len(payload) < 2 || payload[0] != 0 {
+		return false
+	}
+	switch id := payload[1]; id {
+	case 0x00, 0x02, 0x42: // PAT, PMT, SDT
+		_, err := mpegtsSection(payload, id)
+		return err == nil
+	}
+	return false
+}
+
 // FFmpeg emits single-packet PAT, PMT and SDT sections. Repeat a table,
 // or split the tail of one PES packet into at most 15 continuation packets.
 // Keep its PES header, random access flags and PCR in the original packet.
 // Adaptation stuffing fills the space without adding any elementary bytes.
 func stretchMPEGTSPacket(out, p []byte, n int) []byte {
 	pkt, _ := parseMPEGTSPacket(p) // Checked when counting packets.
-	header, pes := mpegtsPESHeader(pkt.payload)
-	if pkt.pusi && !pes {
+	if pkt.pusi && completeMPEGTSTable(pkt.payload) {
 		for range n {
 			out = append(out, p...)
 		}
 		return out
+	}
+	var header []byte
+	if pkt.pusi {
+		var pes bool
+		if header, pes = mpegtsPESHeader(pkt.payload); !pes {
+			return out
+		}
 	}
 	if len(pkt.payload) <= len(header)+n {
 		return out // Try a larger packet of this PID.

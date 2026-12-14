@@ -148,7 +148,7 @@ func planFromKeyframeIndex(ctx context.Context, opts TranscodeOpts) (*copySegmen
 			return nil, ctxErr
 		}
 		if !errors.Is(err, keyframes.ErrNoIndex) {
-			return nil, fmt.Errorf("%w: read keyframe index: %w", ErrKeyframePlanUnavailable, err)
+			return nil, fmt.Errorf("%w: %w", errKeyframeIndexRead, err)
 		}
 		return nil, nil
 	}
@@ -319,7 +319,10 @@ func resolveCopyPlan(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan,
 		// FFmpeg's playlist; a rebuild that plans then still matches the
 		// player's segments, unless it is a resume, whose recipe then keeps
 		// it off the plan.
-		if opts.Reconstructed || mustPlan {
+		// A rebuild without a recorded plan can still use FFmpeg's
+		// playlist if only the optional index is unavailable. Preserve
+		// the existing retry on an inconclusive start-time probe.
+		if mustPlan || (opts.Reconstructed && !errors.Is(err, errKeyframeIndexRead)) {
 			return nil, err
 		}
 		log.Printf("playback: session %s: %v; using FFmpeg's playlist", opts.SessionID, err)
@@ -362,6 +365,8 @@ func keepCarriedTimeline(path string, plan *copySegmentPlan, opts TranscodeOpts)
 // ErrKeyframePlanUnavailable leaves the plan undecided after a temporary
 // source failure. Retrying the same request can succeed.
 var ErrKeyframePlanUnavailable = errors.New("keyframe playlist temporarily unavailable")
+
+var errKeyframeIndexRead = fmt.Errorf("%w: read keyframe index", ErrKeyframePlanUnavailable)
 
 // ErrKeyframePlanChanged reports a rebuilt session whose recorded keyframe
 // playlist can't be planned again; its player needs a new playback session.
