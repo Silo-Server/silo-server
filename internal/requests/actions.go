@@ -120,7 +120,7 @@ func (s *Service) validateActions(ctx context.Context, r Route, integrations []I
 			fields[field] = "This version is unavailable."
 			continue
 		}
-		if !a.profilesFit(in, r.MediaType) || a.ProfilePolicy != nil && !desc.acceptsProfilePolicy(string(r.MediaType)+":"+a.VariantID, *a.ProfilePolicy) {
+		if !a.profilesFit(in, r.MediaType) || a.ProfilePolicy != nil && !desc.acceptsProfilePolicy(profilePolicyKey(r.MediaType, a.VariantID), *a.ProfilePolicy) {
 			fields[field] = "Choose available quality profiles permitted by the server."
 			continue
 		}

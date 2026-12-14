@@ -1,6 +1,9 @@
 package requests
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func TestProfileSelectionPolicy(t *testing.T) {
 	s, st, p := optionFixture()
@@ -131,13 +134,24 @@ func TestProfilePolicyActionSource(t *testing.T) {
 	p.alternateSource = true
 	west.ProfilePolicies = map[string]ProfilePolicy{"movie:regular": {Allowed: []string{"7"}, Default: "7", Source: profileSource(west, p.version)}}
 	st.integrations[0] = west
+	rule.Actions[0].Overrides = map[string]any{"backend": "same"}
+	if err := s.validateRoute(ctx, rule); err != nil {
+		t.Fatalf("same server on rule save: %v", err)
+	}
+	if _, err := s.UpdateIntegration(ctx, routeAdmin, west); err != nil {
+		t.Fatalf("same server on integration save: %v", err)
+	}
 	rule.Actions[0].Overrides = map[string]any{"backend": "other"}
-	if err := s.validateRoute(ctx, rule); err == nil {
-		t.Fatal("applied profile list to a different source on rule save")
+	requireSourceError := func(err error) {
+		t.Helper()
+		var validation *ValidationError
+		if !errors.As(err, &validation) || validation.FieldErrors["profile_policies"] == "" {
+			t.Fatalf("expected profile source validation error, got %v", err)
+		}
 	}
-	if _, err := s.UpdateIntegration(ctx, routeAdmin, west); err == nil {
-		t.Fatal("applied profile list to a different source on server save")
-	}
+	requireSourceError(s.validateRoute(ctx, rule))
+	_, err := s.UpdateIntegration(ctx, routeAdmin, west)
+	requireSourceError(err)
 }
 
 func TestRestrictedAutomaticSubmissionWaitsForPlanning(t *testing.T) {

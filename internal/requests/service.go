@@ -1570,7 +1570,7 @@ func (s *Service) CreateIntegration(ctx context.Context, viewer Viewer, in Integ
 	if err := validateInstance(&in); err != nil {
 		return nil, err
 	}
-	if err := s.validateViaPlugin(ctx, in); err != nil {
+	if err := s.validateViaPlugin(ctx, in, true); err != nil {
 		return nil, err
 	}
 	return s.store.SaveIntegrationWithDefaults(ctx, in, true)
@@ -1589,7 +1589,7 @@ func (s *Service) UpdateIntegration(ctx context.Context, viewer Viewer, in Integ
 	if err := s.ensureRoutesKeepServerKind(ctx, in); err != nil {
 		return nil, err
 	}
-	if err := s.validateViaPlugin(ctx, in); err != nil {
+	if err := s.validateViaPlugin(ctx, in, false); err != nil {
 		return nil, err
 	}
 	return s.store.SaveIntegrationWithDefaults(ctx, in, false)
@@ -1598,7 +1598,7 @@ func (s *Service) UpdateIntegration(ctx context.Context, viewer Viewer, in Integ
 // validateViaPlugin asks the bound request_router plugin to validate the
 // connection config on save. Field/form errors are surfaced as *ValidationError
 // so the API layer can render them inline.
-func (s *Service) validateViaPlugin(ctx context.Context, in Integration) error {
+func (s *Service) validateViaPlugin(ctx context.Context, in Integration, creating bool) error {
 	if s.router == nil || in.InstallationID == nil {
 		return s.validateOptionPolicy(ctx, in)
 	}
@@ -1620,17 +1620,27 @@ func (s *Service) validateViaPlugin(ctx context.Context, in Integration) error {
 	if len(fe) > 0 || form != "" {
 		return &ValidationError{FieldErrors: fe, FormError: form}
 	}
-	if err := s.validateOptionPolicy(ctx, in); err != nil {
+	if err := s.validateOptionPolicy(ctx, in); err != nil || creating {
 		return err
 	}
 	routes, err := s.store.ListRoutes(ctx)
 	if err != nil {
 		return err
 	}
+	// A repeated rule without overrides describes the same destination.
+	// Keep the checked source only for this save, never across requests.
+	checked := map[string]string{}
 	for _, r := range routes {
 		for _, a := range r.Actions {
-			if a.IntegrationID != in.ID || len(a.Overrides) == 0 && a.ProfilePolicy == nil {
+			if a.IntegrationID != in.ID {
 				continue
+			}
+			if len(a.Overrides) == 0 {
+				key := profilePolicyKey(r.MediaType, a.VariantID)
+				if source, ok := checked[key]; a.ProfilePolicy == nil || ok && source == a.ProfilePolicy.Source {
+					continue
+				}
+				checked[key] = a.ProfilePolicy.Source
 			}
 			if err := s.checkProfileSource(ctx, in, r.MediaType, a); err != nil {
 				return err
@@ -2373,8 +2383,9 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 		}
 		fc = built
 	}
-	// The legacy protocol cannot carry saved choices. A pause is temporary,
-	// so leave the approval and submission budget intact until planning resumes.
+	// Legacy routing cannot carry saved choices or enforce restricted
+	// profiles, even on automatic requests. Preserve approval and the
+	// submission budget while planning is paused.
 	if !fc.activation.plansActive(req.MediaType) && (req.RequesterChoices.bound() || fc.restrictedProfiles(req.MediaType)) {
 		return &req, nil
 	}

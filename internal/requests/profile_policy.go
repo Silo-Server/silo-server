@@ -18,6 +18,22 @@ type ProfilePolicy struct {
 	Source  string   `json:"source"`
 }
 
+func profilePolicyKey(media MediaType, variant string) string {
+	return string(media) + ":" + variant
+}
+
+func (p ProfilePolicy) subsetOf(server ProfilePolicy) bool {
+	if p.Source != server.Source {
+		return false
+	}
+	for _, id := range p.Allowed {
+		if !slices.Contains(server.Allowed, id) {
+			return false
+		}
+	}
+	return true
+}
+
 func profileSource(in Integration, revision string) string {
 	return optionID(in.CapabilityID, in.InstallationID, strings.TrimRight(in.BaseURL, "/"), revision)
 }
@@ -36,7 +52,7 @@ func (in Integration) restrictedProfiles(media MediaType) bool {
 }
 
 func (c *optionCatalog) restrictProfiles(in Integration, media MediaType, a *v1.FulfillmentAction, rule *ProfilePolicy, d *v1.DescribeConnectionResponse) error {
-	server, restricted := in.ProfilePolicies[string(media)+":"+a.VariantId]
+	server, restricted := in.ProfilePolicies[profilePolicyKey(media, a.VariantId)]
 	if !restricted && rule == nil {
 		return nil
 	}
@@ -88,6 +104,12 @@ type ProfileCatalog struct {
 	Profiles  []RouterOption `json:"profiles"`
 }
 
+func describeProfileAction(ctx context.Context, client v1.RequestFulfillmentClient, conn *v1.RouterConnection, capability, media, variant string, overrides *structpb.Struct) (*v1.DescribeConnectionResponse, error) {
+	plan := &v1.PlanRequest{CapabilityId: capability, Connections: []*v1.RouterConnection{conn}, Request: &v1.RequestDescriptor{MediaType: media}}
+	action := &v1.FulfillmentAction{Id: variant, ConnectionId: conn.Id, VariantId: variant, Overrides: overrides}
+	return describeOptionFields(ctx, client, plan, action)
+}
+
 // Only the admin receives raw IDs. Fetch the choices for each configured
 // destination, since the connection-level descriptor only declares fields.
 func (d *IntegrationDescription) loadProfileCatalogs(ctx context.Context, in Integration, media MediaType, client v1.RequestFulfillmentClient, conn *v1.RouterConnection) {
@@ -99,12 +121,11 @@ func (d *IntegrationDescription) loadProfileCatalogs(ctx context.Context, in Int
 			continue
 		}
 		for _, variant := range d.Variants {
-			plan := &v1.PlanRequest{CapabilityId: in.CapabilityID, Connections: []*v1.RouterConnection{conn}, Request: &v1.RequestDescriptor{MediaType: kind}}
-			a := &v1.FulfillmentAction{Id: variant.ID, VariantId: variant.ID, ConnectionId: in.ID}
-			desc, err := describeOptionFields(ctx, client, plan, a)
+			desc, err := describeProfileAction(ctx, client, conn, in.CapabilityID, kind, variant.ID, nil)
 			if err != nil {
+				// A missing destination may be what the admin is fixing.
 				continue
-			} // A missing destination may be what the admin is fixing.
+			}
 			for _, f := range desc.RequesterFields {
 				if !qualityProfileKey(f.Key) || f.Secret {
 					continue
@@ -124,7 +145,7 @@ func (d *IntegrationDescription) acceptsProfilePolicy(key string, policy Profile
 		return false
 	}
 	for _, catalog := range d.ProfileCatalogs {
-		if catalog.MediaType+":"+catalog.VariantID != key || catalog.Source != policy.Source {
+		if profilePolicyKey(MediaType(catalog.MediaType), catalog.VariantID) != key || catalog.Source != policy.Source {
 			continue
 		}
 		available := map[string]bool{}
@@ -145,22 +166,15 @@ func (d *IntegrationDescription) acceptsProfilePolicy(key string, policy Profile
 // Both editors and the transaction that serializes their writes enforce the
 // subset. A server edit cannot strand an existing rule on a forbidden default.
 func (a RouteAction) profilesFit(in Integration, media MediaType) bool {
-	server, restricted := in.ProfilePolicies[string(media)+":"+a.VariantID]
+	server, restricted := in.ProfilePolicies[profilePolicyKey(media, a.VariantID)]
 	policy := a.ProfilePolicy
+	if policy == nil && !restricted {
+		return true
+	}
 	if policy == nil {
-		if !restricted {
-			return true
-		}
 		policy = &server
-	} else if restricted {
-		if server.Source != policy.Source {
-			return false
-		}
-		for _, value := range policy.Allowed {
-			if !slices.Contains(server.Allowed, value) {
-				return false
-			}
-		}
+	} else if restricted && !policy.subsetOf(server) {
+		return false
 	}
 	for key, value := range a.Overrides {
 		if qualityProfileKey(key) && !slices.Contains(policy.Allowed, fmt.Sprint(value)) {
@@ -209,7 +223,7 @@ func (r *Route) resolveProfilePolicies(previous *Route) {
 // A route can replace the downstream server. Membership on the connection's
 // default destination is not proof that the same IDs belong to the override.
 func (s *Service) checkProfileSource(ctx context.Context, in Integration, media MediaType, a RouteAction) error {
-	policy, restricted := in.ProfilePolicies[string(media)+":"+a.VariantID]
+	policy, restricted := in.ProfilePolicies[profilePolicyKey(media, a.VariantID)]
 	if a.ProfilePolicy != nil {
 		policy = *a.ProfilePolicy
 	} else if !restricted {
@@ -231,9 +245,7 @@ func (s *Service) checkProfileSource(ctx context.Context, in Integration, media 
 	if err != nil {
 		return ErrInvalidInput
 	}
-	plan := &v1.PlanRequest{CapabilityId: in.CapabilityID, Connections: []*v1.RouterConnection{conn}, Request: &v1.RequestDescriptor{MediaType: string(media)}}
-	action := &v1.FulfillmentAction{Id: a.VariantID, ConnectionId: in.ID, VariantId: a.VariantID, Overrides: overrides}
-	d, err := describeOptionFields(ctx, client, plan, action)
+	d, err := describeProfileAction(ctx, client, conn, in.CapabilityID, string(media), a.VariantID, overrides)
 	if err != nil {
 		return err
 	}

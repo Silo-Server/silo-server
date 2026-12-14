@@ -210,7 +210,7 @@ func (s *Service) UpdateIntegrationConditional(ctx context.Context, v Viewer, in
 	if err = s.ensureRoutesKeepServerKind(ctx, in); err != nil {
 		return nil, err
 	}
-	if err = s.validateViaPlugin(ctx, in); err != nil {
+	if err = s.validateViaPlugin(ctx, in, false); err != nil {
 		return nil, err
 	}
 	return store.UpdateIntegrationConditional(ctx, in, expected)
