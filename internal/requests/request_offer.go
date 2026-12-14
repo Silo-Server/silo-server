@@ -126,6 +126,13 @@ func (s *Service) RequesterOptions(ctx context.Context, viewer Viewer, media Med
 	if automaticErr != nil && len(out.Versions) == 0 {
 		return RequesterOffer{}, automaticErr
 	}
+	// A locked catalog has no fields to authorize. Before offering a
+	// one-click default alongside exact choices, check the automatic plan
+	// under its own eligibility rules, including mandatory companions.
+	if automaticErr == nil && len(out.Versions) > 0 && len(catalog.Fields) == 0 {
+		req.ID = previewRequestID
+		_, _, automaticErr = s.planOrders(ctx, req, fc)
+	}
 	out.AutomaticUnavailable = automaticErr != nil
 	return out, nil
 }
@@ -188,7 +195,7 @@ func (s *Service) requestCatalog(ctx context.Context, req Request, fc *fulfillCo
 	if req.RequesterChoices.Intent != nil && req.ID == "" {
 		// A descriptor alone cannot prove that two connections do not
 		// point at the same backend. Ask each provider to plan the whole set.
-		req.ID = "preview"
+		req.ID = previewRequestID
 		if _, err := planByOwner(ctx, resolver, req, destinations, uhd); err != nil {
 			return optionCatalog{}, errUnavailableVersion
 		}

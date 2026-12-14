@@ -27,6 +27,8 @@ import (
 // route list a small bounded collection.
 const maxRoutesPerMediaType = 100
 
+const previewRequestID = "preview"
+
 // FallbackRouteID is the ID of a media type's fallback route.
 func FallbackRouteID(mediaType MediaType) string { return "fallback-" + string(mediaType) }
 
@@ -317,7 +319,7 @@ func (s *Service) PreviewRoute(ctx context.Context, viewer Viewer, mediaType Med
 	decisions, traces := traceRoutes(routes, req, qualities)
 	preview := &RoutePreview{Facts: req.RoutingFacts, Rules: traces}
 	req.Title = detail.Title
-	req.ID = "preview"
+	req.ID = previewRequestID
 	if detail.TVDBID > 0 {
 		req.TVDBID = &detail.TVDBID
 	}

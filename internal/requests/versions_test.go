@@ -161,3 +161,37 @@ func TestMandatoryVersionCompanion(t *testing.T) {
 		t.Fatalf("missing required 4K companion: %+v %v", got, err)
 	}
 }
+
+func TestLockedAutomaticVersion(t *testing.T) {
+	s, st, p := versionsFixture()
+	for i := range st.integrations {
+		st.integrations[i].RequestOptions = nil
+	}
+	st.settings.GlobalAutoApprovalEnabled = true
+	v := Viewer{UserID: 1, ProfileID: "profile"}
+	ctx := t.Context()
+	extra := &st.routes[0].Actions[1]
+	extra.ExplicitOnly = false
+	extra.Required = true
+	got, err := s.RequesterOptions(ctx, v, MediaTypeMovie, 550)
+	if err != nil || len(got.Versions) != 3 || !got.AutomaticUnavailable {
+		t.Fatalf("required UHD cannot run under the automatic ceiling: %+v %v", got, err)
+	}
+	extra.Required = false
+	extra.ExplicitOnly = true
+	got, err = s.RequesterOptions(ctx, v, MediaTypeMovie, 550)
+	if err != nil || got.AutomaticUnavailable || len(got.Options) != 0 || got.Token != "" {
+		t.Fatalf("one-click default blocked: %+v %v", got, err)
+	}
+	p.jobs = nil
+	req, err := s.CreateRequest(ctx, v, fightClubInput)
+	if _, standard := p.jobs["private-west"]; err != nil || req.Status != StatusQueued || !standard || len(p.jobs) != 1 {
+		t.Fatalf("automatic submission: %+v %v %v", req, p.jobs, err)
+	}
+	st.settings.VersionPolicy = nil
+	p.jobs = nil
+	got, err = s.RequesterOptions(ctx, v, MediaTypeMovie, 551)
+	if err != nil || got.AutomaticUnavailable || len(got.Versions) != 0 || p.jobs != nil {
+		t.Fatalf("ordinary request loaded version plans: %+v %v", got, err)
+	}
+}
