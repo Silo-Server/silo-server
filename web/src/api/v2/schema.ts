@@ -14461,7 +14461,7 @@ export interface paths {
     };
     /**
      * Get one of the account's media requests.
-     * @description A profile the household manager blocked from requests gets 403 for a request another profile made, unless it acts as an admin.
+     * @description A profile blocked from requests or subject to a content rating or advisory age limit gets 403 for another profile’s request unless acting as an administrator.
      */
     get: operations["getRequest"];
     put?: never;
@@ -14705,7 +14705,7 @@ export interface paths {
     };
     /**
      * List the account's media requests, newest first.
-     * @description Lists the requests every profile on the account made. A profile the household manager blocked from requests sees only the requests it made itself.
+     * @description Lists requests across the account. A profile blocked from requests or subject to a content rating or advisory age limit sees only its own requests. The server applies this restriction before pagination.
      */
     get: operations["listMyRequests"];
     put?: never;

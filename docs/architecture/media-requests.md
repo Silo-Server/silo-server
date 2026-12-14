@@ -899,8 +899,8 @@ acting through its primary profile, an admin API key, or an admin login session
 with no profile while no profile on the account has a PIN or an access limit, the
 same decision the admin request queue's gate makes. Only the acting admin
 can read or remove another account's request or manage requests while
-requests are turned off. Other profiles can read their account's requests
-and remove failed entries. A selection ID in a title offer permits a
+requests are turned off. Other profiles can read and remove failed entries
+within the scope of their request history. A selection ID in a title offer permits a
 profile to follow that selection. It grants no access to the requester's
 private details. Only the initiating account and profile can withdraw a
 selection. The legacy cancellation route enforces this too when the
@@ -991,12 +991,17 @@ For a blocked profile `getRequestStatus` reports `allowed: false` and
 `watchlist_titles_supported: false`: the watchlist's titles outside the library
 come from TMDB, so their operations answer 403 like discovery, and its
 watchlist adds request nothing. The onboarding tour leaves out its requests
-step, as it does for a child profile. It can still list, read and cancel the
-requests it made before the block, and only those: `listMyRequests` leaves
-out the account's other profiles' requests before paging, and `getRequest`
-and cancel answer 403 for them, because their titles come from TMDB too. Like the other profile
-access fields, only the household manager can change it, and changing it bumps
-the account's access policy revision.
+step, as it does for a child profile. Only the household manager can change
+this setting. Changing it bumps the account's access policy revision.
+
+Unrestricted profiles share the account's request history. A profile blocked
+from requests or subject to a content rating or advisory age limit sees only
+its own requests, including those it made before the restriction. Requested
+titles can lack maturity metadata, so this rule covers every sibling request
+even when the title would pass discovery. `listMyRequests` filters by profile
+before paging. Outside administrative access, reading, cancelling or removing
+a sibling entry by ID returns 403 for these profiles. A maturity limit alone
+leaves discovery and new requests subject to their usual rules.
 
 The quota counts the requests an account made in the window, except those
 declined or failed: those give their slot back. A cancelled request keeps

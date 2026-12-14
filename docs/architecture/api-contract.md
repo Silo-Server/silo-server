@@ -2146,8 +2146,12 @@ The bundled web client reads discovery and creates media requests through v2.
 `GET /api/v2/requests/mine` returns at most 50 requests per page, ordered by
 creation time and unique request ID descending. Its signed cursor binds the account,
 profile, filters and ordering; deleting an emitted request or inserting a newer one
-does not shift continuation. Request lists belong to the account; profile gates still
-apply to every call. Provider discovery retains the provider's page numbers.
+does not shift continuation. Unrestricted profiles share account history.
+The server limits a profile blocked from requests or subject to a content rating
+or advisory age limit to its own entries before pagination. The profile keeps
+its own past entries when its limits change. Outside administrative access,
+reading or removing a sibling's request by ID also returns `403` for these
+profiles. Provider discovery retains the provider's page numbers.
 
 `POST /api/v2/requests` is non-retryable after an uncertain response. The database
 serializes additions to a title and rejects overlapping active selections. A

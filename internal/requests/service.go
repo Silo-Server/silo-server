@@ -966,15 +966,14 @@ func (s *Service) ListMine(ctx context.Context, viewer Viewer, filter ListFilter
 		return nil, err
 	}
 	filter = normalizeListFilter(filter)
-	// The account's list holds every profile's requests. A profile blocked
-	// from requests sees only its own: the others' titles come from TMDB,
-	// which the block keeps it out of.
-	blocked, err := s.profileRequestsBlocked(ctx, viewer)
+	// Scope the query before paging so sibling requests cannot displace
+	// the profile's own entries or leak through the cursor.
+	limits, err := s.profileRequestLimits(ctx, viewer)
 	if err != nil {
 		return nil, err
 	}
 	filter.RequestedByProfileID = ""
-	if blocked {
+	if limits.ownHistoryOnly {
 		filter.RequestedByProfileID = viewer.ProfileID
 	}
 	reqs, err := s.store.ListMine(ctx, viewer.UserID, filter)
@@ -1229,9 +1228,8 @@ func (s *Service) GetRequest(ctx context.Context, viewer Viewer, id string) (*Re
 	return req, nil
 }
 
-// ensureViewerMayManage lets a viewer read or withdraw a request: an admin
-// any, others their account's, and a profile blocked from requests only the
-// ones it made, as ListMine shows it.
+// ensureViewerMayManage gives administrators access to the full queue.
+// Other viewers can only access the requests ListMine would show them.
 func (s *Service) ensureViewerMayManage(ctx context.Context, viewer Viewer, req *Request) error {
 	if viewer.IsAdmin {
 		return nil
@@ -1242,11 +1240,11 @@ func (s *Service) ensureViewerMayManage(ctx context.Context, viewer Viewer, req 
 	if req.RequestedByProfileID == viewer.ProfileID {
 		return nil
 	}
-	blocked, err := s.profileRequestsBlocked(ctx, viewer)
+	limits, err := s.profileRequestLimits(ctx, viewer)
 	if err != nil {
 		return err
 	}
-	if blocked {
+	if limits.ownHistoryOnly {
 		return ErrForbidden
 	}
 	return nil
@@ -1552,18 +1550,34 @@ func (s *Service) ensureProfileRequestsAllowed(ctx context.Context, viewer Viewe
 }
 
 func (s *Service) profileRequestsBlocked(ctx context.Context, viewer Viewer) (bool, error) {
+	limits, err := s.profileRequestLimits(ctx, viewer)
+	return limits.blocked, err
+}
+
+type profileRequestLimits struct {
+	blocked        bool
+	ownHistoryOnly bool
+}
+
+func (s *Service) profileRequestLimits(ctx context.Context, viewer Viewer) (profileRequestLimits, error) {
 	if s.profiles == nil || strings.TrimSpace(viewer.ProfileID) == "" {
-		return false, nil
+		return profileRequestLimits{}, nil
 	}
 	store, err := s.profiles.ForUser(ctx, viewer.UserID)
 	if err != nil {
-		return false, fmt.Errorf("requests: opening user store: %w", err)
+		return profileRequestLimits{}, fmt.Errorf("requests: opening user store: %w", err)
 	}
 	profile, err := store.GetProfile(ctx, viewer.ProfileID)
 	if err != nil {
-		return false, fmt.Errorf("requests: loading profile: %w", err)
+		return profileRequestLimits{}, fmt.Errorf("requests: loading profile: %w", err)
 	}
-	return profile == nil || profile.RequestsBlocked, nil
+	if profile == nil || profile.RequestsBlocked {
+		return profileRequestLimits{blocked: true, ownHistoryOnly: true}, nil
+	}
+	// History includes titles outside the library, where maturity metadata
+	// can be missing. Limited profiles keep access to their own requests.
+	maturity := access.MaturityLimits{MaxContentRating: profile.MaxContentRating, MaxAdvisoryAge: profile.MaxAdvisoryAge}
+	return profileRequestLimits{ownHistoryOnly: maturity.Active()}, nil
 }
 
 func (s *Service) UpdateSettings(ctx context.Context, viewer Viewer, settings Settings) (Settings, error) {
