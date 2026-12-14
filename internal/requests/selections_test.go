@@ -151,6 +151,9 @@ func TestAutomaticReservationAllowsDifferentVersion(t *testing.T) {
 	if err != nil || len(offer.Versions) != 1 || offer.Versions[0].Selection != "uhd" {
 		t.Fatalf("available upgrades: %+v %v", offer, err)
 	}
+	if len(offer.Selections) != 1 || offer.Selections[0].Version != "automatic" {
+		t.Fatalf("unapproved automatic route promised a specific version: %+v", offer.Selections)
+	}
 	approved, err := s.Approve(t.Context(), Viewer{UserID: 2, IsAdmin: true}, r.ID)
 	if err != nil || approved.RequesterChoices.AutomaticVersion != "standard" || approved.Status != StatusQueued {
 		t.Fatalf("automatic approval: %+v %v", approved, err)

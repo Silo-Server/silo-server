@@ -115,7 +115,19 @@ func (s *Service) selectionSummaries(ctx context.Context, viewer Viewer, rows []
 			continue
 		}
 		own := r.requestedBy(viewer)
-		out = append(out, RequestSelection{ID: r.ID, Version: requestVersion(r, false), Status: r.Status, Seasons: r.Seasons, RequestedByViewer: own, Following: own || follows[r.ID], CanCancel: own && (r.Status == StatusPending || r.Status == StatusApproved && (r.SubmitLeaseUntil == nil || !r.SubmitLeaseUntil.After(s.now())) || r.CanWithdrawPrepared())})
+		// A reservation prevents duplicate orders but an administrator
+		// can still approve a different automatic route before planning.
+		version := versionAutomatic
+		if r.RequesterChoices.Intent != nil || len(r.Targets) > 0 {
+			version = requestVersion(r, false)
+		}
+		withdrawable := r.Status == StatusPending ||
+			r.Status == StatusApproved && (r.SubmitLeaseUntil == nil || !r.SubmitLeaseUntil.After(s.now())) ||
+			r.CanWithdrawPrepared()
+		out = append(out, RequestSelection{
+			ID: r.ID, Version: version, Status: r.Status, Seasons: r.Seasons,
+			RequestedByViewer: own, Following: own || follows[r.ID], CanCancel: own && withdrawable,
+		})
 	}
 	return out, nil
 }
