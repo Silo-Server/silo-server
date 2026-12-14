@@ -10,12 +10,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 import { useT } from "@/i18n";
 
 import { pinLockoutMessage } from "./pinLockout";
+import { ProfilePinInput } from "./ProfilePinInput";
 
 interface ProfilePinDialogProps {
   profile: Profile | null;
@@ -106,10 +106,8 @@ export function ProfilePinDialog({
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor={pinInputId}>{t("web.profiles.pin.label")}</Label>
-            <Input
+            <ProfilePinInput
               id={pinInputId}
-              type="password"
-              inputMode="numeric"
               maxLength={4}
               placeholder={t("web.profiles.pin.placeholder")}
               value={pin}

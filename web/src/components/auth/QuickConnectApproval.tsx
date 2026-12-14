@@ -2,8 +2,8 @@ import { useState } from "react";
 import { captureProfileRequestContext, captureProfileRequestContextAs } from "@/api/client";
 import { v2, V2ProblemError } from "@/api/v2/request";
 import { useProfiles, verifyProfilePIN } from "@/hooks/queries/profiles";
+import { ProfilePinInput } from "@/components/profiles/ProfilePinInput";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioCardItem, RadioGroup } from "@/components/ui/radio-group";
 import { tooManyCodesMessage } from "@/lib/deviceCode";
@@ -157,11 +157,8 @@ export function QuickConnectApproval({
           <Label htmlFor="quick-connect-pin">
             {t("web.auth.quickConnect.pinLabel", { profile: selected?.name ?? "" })}
           </Label>
-          <Input
+          <ProfilePinInput
             id="quick-connect-pin"
-            type="password"
-            inputMode="numeric"
-            autoComplete="off"
             value={pin}
             onChange={(e) => setPin(e.target.value)}
             disabled={disabled}

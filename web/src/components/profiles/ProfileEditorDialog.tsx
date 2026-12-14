@@ -45,6 +45,7 @@ import {
 import { cn } from "@/lib/utils";
 import { AllowedTitlesSection } from "@/components/profiles/AllowedTitlesSection";
 import { ProfileLibraryAccess } from "@/components/profiles/ProfileLibraryAccess";
+import { ProfilePinInput } from "@/components/profiles/ProfilePinInput";
 import {
   profileHasMaturityLimit,
   useCanManageTitleAllowances,
@@ -447,10 +448,8 @@ function ProfileEditorForm({
                       ? t("web.profiles.editor.newPin")
                       : t("web.profiles.editor.pinOptional")}
                 </Label>
-                <Input
+                <ProfilePinInput
                   id={pinId}
-                  type="password"
-                  inputMode="numeric"
                   maxLength={4}
                   placeholder={
                     draft.clearPin
