@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
@@ -19,7 +20,7 @@ import (
 func deliveryCounter(t *testing.T, mark bool, handler http.HandlerFunc) (*httptest.Server, *atomic.Int64) {
 	t.Helper()
 	var recorded atomic.Int64
-	record := func(sessionID string) {
+	record := func(sessionID string, _ int) {
 		if sessionID != "session-1" {
 			t.Errorf("recorded delivery for %q", sessionID)
 		}
@@ -27,7 +28,7 @@ func deliveryCounter(t *testing.T, mark bool, handler http.HandlerFunc) (*httpte
 	}
 	server := httptest.NewServer(meterStream(newEgressMeter(), record, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if mark {
-			noteDelivery(r, &streamtoken.Claims{SessionID: "session-1"})
+			noteDelivery(r, &streamtoken.Claims{SessionID: "session-1"}, httpstream.WholeStream)
 		}
 		handler(w, r)
 	})))
@@ -130,5 +131,15 @@ func TestDeliveryKeepsRecordingWhileALongResponseFlows(t *testing.T) {
 	}
 	if got, want := recorded.Load(), size/meterChunk; got < want {
 		t.Fatalf("recorded delivery %d times over %d bytes, want at least %d (one per %d-byte slice)", got, size, want, meterChunk)
+	}
+}
+
+func TestOneSegmentResponseOnlyReportsProgressOnce(t *testing.T) {
+	var segments []int
+	d := deliveryRecorder{sessionID: "play", segment: 7, record: func(_ string, segment int) { segments = append(segments, segment) }}
+	d.wroteBody(64)
+	d.wroteBody(64)
+	if len(segments) != 2 || segments[0] != 7 || segments[1] != httpstream.NotMedia {
+		t.Fatalf("delivery records = %v, want segment then contact", segments)
 	}
 }

@@ -63,6 +63,43 @@ before that segment. Assembled segments outlive the restart unless the audio
 changes. The session's recipe keeps the position its first run started from,
 the beginning or the resume's, so a rebuilt session plans the same segments.
 
+A node reports a planned session's timeline as `keyframe_plan_timeline` in
+the start response, in seconds: the offset its runs use, which a ready start
+has (a moved session's is the one its start carried). The API records it with
+`keyframe_planned` in the session's recipe and its stream token; a session the
+API runs itself records its own. When the API moves a planned transport to
+another node, the start request carries `keyframe_plan_timeline`, so the new
+node's plan shifts every run onto that timeline instead of letting its own
+first run set it, and its segments line up with the ones the player already
+has. The API refuses a node that answers the move without `keyframe_planned`,
+or without the carried timeline, as it refuses one that drops another
+attestation: such a node serves FFmpeg's playlist under the planned one the
+player holds, or segments a B-frame delay off. Older nodes ignore the request
+field and omit the response field, so a session that recorded a timeline
+can't move to one. A node that cannot rebuild the recorded plan responds
+to `POST /transcode/start` with 410. The API tries other executors after
+that refusal or a missing playlist echo. A temporary failure reading the
+index returns 503 from the node and keeps the move retryable, even if a
+different candidate refused the plan. The API tries up to eight executors
+per move. If another candidate remains, the segment request gets a retryable
+502. If every candidate refused the plan, it gets `410 playback_session_ended`.
+
+`playback.copy_keyframe_playlist` covers copies packaged as fMP4. A native copy
+remux packaged as MPEG-TS (`copy_video_mpegts: true`), which only Roku players
+request, carries `keyframe_playlist: true` whatever the setting. Only H.264 and
+HEVC are planned in MPEG-TS; an MPEG-2 copy keeps FFmpeg's playlist, and a
+Jellyfin MPEG-TS copy doesn't ask for a plan. Each MPEG-TS group carries its own PAT and
+PMT. The assembler joins the groups in order. Moving a run onto
+the session's timeline rewrites every PTS, DTS and PCR in place, modulo
+2^33. The group reader takes the muxer's fixed 10 s timestamp offset off each
+group's first video PTS before placing it; a source too long for the 2^33
+clock (over 26 hours) isn't planned. A planned H.264 MPEG-TS run adds
+`h264_metadata=aud=remove,dump_extra=freq=keyframe` after `h264_mp4toannexb`,
+so a segment that starts at an open-GOP keyframe still carries SPS and PPS,
+and the muxer puts its access unit delimiter in front of them. Each PID starts at counter 0 and ends at 15. The assembler repeats program
+tables and splits media packets to complete the counter cycle without changing
+the media. Segments stay continuous across seeks, restarts and node moves.
+
 An encoded transcode waits for a request up to two segments past the last one
 FFmpeg wrote. A request further ahead that continues the player's in-order
 fetch waits too: another request just below it is still waiting, or it lands

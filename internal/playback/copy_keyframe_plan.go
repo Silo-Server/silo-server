@@ -49,6 +49,9 @@ type copySegmentPlan struct {
 	// at its origin. It can start at the first keyframe: audio that starts
 	// before the video puts that keyframe past the source's start.
 	resume bool
+	// mpegts marks a plan whose segments are MPEG-TS, not fMP4: the container
+	// the session's copy is packaged in when it was planned.
+	mpegts bool
 }
 
 // loadKeyframeIndex reads a source's keyframe index; tests replace it.
@@ -68,12 +71,12 @@ var probeInputStart = func(ctx context.Context, opts TranscodeOpts) (float64, er
 }
 
 // planCopySegments returns the segment plan for a session, or nil when the
-// session keeps FFmpeg's real playlist: the setting is off, the video isn't
-// copied into fMP4, the stream starts past the beginning at a position no
-// resolved copy seek anchor places on a keyframe, or the source has no
-// complete keyframe index. An error reports a failed probe of the source's
-// start, or a caller that went away during the keyframe read, which says
-// nothing about whether the file can be planned.
+// session keeps FFmpeg's real playlist: the setting is off, the copy's
+// container can't be planned (copyContainerPlannable), the stream starts past
+// the beginning at a position no resolved copy seek anchor places on a
+// keyframe, or the source has no complete keyframe index. An error reports a
+// failed probe of the source's start or an interrupted keyframe read.
+// Neither says whether the file can be planned.
 //
 // A resume starts at its resolved anchor (StreamOriginSeconds), which the
 // player was already given as the stream's origin. Its plan starts at that
@@ -81,12 +84,27 @@ var probeInputStart = func(ctx context.Context, opts TranscodeOpts) (float64, er
 // there instead of FFmpeg's growing one (#1466).
 func planCopySegments(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan, error) {
 	if !opts.KeyframePlaylist ||
-		!strings.EqualFold(opts.TargetCodecVideo, "copy") || !videoUsesFMP4(opts) ||
+		!strings.EqualFold(opts.TargetCodecVideo, "copy") || !copyContainerPlannable(opts) ||
 		(!resumesAtAnchor(opts) && (opts.SeekSeconds > 0 || opts.StartSegmentNumber > 0)) ||
 		!CanGenerateSyntheticManifest(opts.TotalDuration, opts.SegmentDuration) {
 		return nil, nil
 	}
 	return planFromKeyframeIndex(ctx, opts)
+}
+
+// copyContainerPlannable reports whether a copy's packaging can be assembled
+// from keyframe groups: fMP4, or MPEG-TS carrying H.264 or HEVC. An MPEG-2
+// copy, which is always MPEG-TS, keeps FFmpeg's playlist. Which copies ask for
+// a plan at all is the caller's choice (KeyframePlaylist).
+func copyContainerPlannable(opts TranscodeOpts) bool {
+	if copyVideoUsesFMP4(opts) {
+		return true
+	}
+	switch normalizeCodecV3(opts.SourceVideoCodec) {
+	case transcodeCodecH264, transcodeCodecHEVC:
+		return true
+	}
+	return false
 }
 
 // resumesAtAnchor reports a session that starts past the beginning at a
@@ -120,8 +138,7 @@ func resumeKeyframe(keys []float64, origin, inputStart float64) (int, bool) {
 }
 
 // planFromKeyframeIndex plans a session's segments from its source's keyframe
-// index, or returns nil when the index can't give a plan. It fails when the
-// source's start can't be probed.
+// index. A failed read or probe leaves the decision open for the next try.
 func planFromKeyframeIndex(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan, error) {
 	idx, err := loadKeyframeIndex(ctx, opts.InputPath)
 	if err != nil {
@@ -131,8 +148,11 @@ func planFromKeyframeIndex(ctx context.Context, opts TranscodeOpts) (*copySegmen
 			return nil, ctxErr
 		}
 		if !errors.Is(err, keyframes.ErrNoIndex) {
-			log.Printf("playback: read keyframe index for %s: %v; using FFmpeg's playlist", opts.SessionID, err)
+			return nil, fmt.Errorf("%w: %w", errKeyframeIndexRead, err)
 		}
+		return nil, nil
+	}
+	if plannedSegmentTooLarge(idx.File) {
 		return nil, nil
 	}
 	segmentSeconds := float64(opts.SegmentDuration)
@@ -149,7 +169,10 @@ func planFromKeyframeIndex(ctx context.Context, opts TranscodeOpts) (*copySegmen
 	// Without the start FFmpeg subtracts, its groups can't be placed.
 	inputStart, err := probeInputStart(ctx, opts)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrKeyframePlanUnavailable, err)
+	}
+	if !copyVideoUsesFMP4(opts) && !mpegtsPlannable(idx.VideoEnd-inputStart) {
+		return nil, nil
 	}
 	if inputStart > idx.Keyframes[0] {
 		log.Printf("playback: session %s: input start %.3fs is after the first keyframe; using FFmpeg's playlist", opts.SessionID, inputStart)
@@ -175,7 +198,8 @@ func planFromKeyframeIndex(ctx context.Context, opts TranscodeOpts) (*copySegmen
 		starts[i] = idx.Keyframes[firstKey[i]]
 	}
 	durations := keyframes.SegmentDurations(starts, idx.VideoEnd)
-	return &copySegmentPlan{durations: durations, keyframes: idx.Keyframes, firstKey: firstKey, inputStart: inputStart, file: idx.File, resume: resume}, nil
+	return &copySegmentPlan{durations: durations, keyframes: idx.Keyframes, firstKey: firstKey, inputStart: inputStart,
+		file: idx.File, resume: resume, mpegts: !copyVideoUsesFMP4(opts)}, nil
 }
 
 // copyPlanRecordFile keeps a session's planning decision in its output
@@ -191,7 +215,13 @@ type copyPlanRecord struct {
 	InputStart *float64 `json:"input_start,omitempty"`
 	Timeline   *float64 `json:"timeline,omitempty"`
 	Resume     bool     `json:"resume,omitempty"`
+	// Container is the segments' packaging: copyPlanContainerMPEGTS, or
+	// empty for fMP4, which every record before MPEG-TS plans used.
+	Container string `json:"container,omitempty"`
 }
+
+// copyPlanContainerMPEGTS is copyPlanRecord.Container for MPEG-TS segments.
+const copyPlanContainerMPEGTS = "mpegts"
 
 // resolveCopyPlan returns the plan a session serves. The first start decides
 // and records the decision; a rebuilt session follows the record, so it
@@ -209,10 +239,9 @@ type copyPlanRecord struct {
 //
 // A resume's plan numbers and cuts segments from its origin, unlike FFmpeg's
 // playlist, so neither can stand in for the other. Without a record, a
-// resume follows its recipe's KeyframePlanResume, which survives a clean
-// shutdown: a rebuilt resume without it keeps FFmpeg's playlist (its first
-// start fell back, or ran on a build that never planned a resume), and one
-// with it plans again or fails with ErrKeyframePlanChanged.
+// rebuilt resume keeps FFmpeg's playlist only if neither the recipe nor
+// the carried timeline identifies a plan. Otherwise it must recover the
+// planned playlist or report that it could not be rebuilt.
 //
 // A record written before plans kept their keyframe groups holds only the
 // segment durations. The session plans again from the index and
@@ -227,29 +256,45 @@ func resolveCopyPlan(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan,
 		}
 		return plan, nil
 	}
+	resume := resumesAtAnchor(opts)
+	// A rebuilt recipe, a moved resume or a carried timeline can each
+	// establish that the player already holds the planned playlist.
+	mustPlan := resume && opts.KeyframePlanResume || opts.Reconstructed && opts.KeyframePlanned || validPlanTimeline(opts.KeyframePlanTimeline)
 	path := filepath.Join(opts.OutputDir, copyPlanRecordFile)
 	if data, err := os.ReadFile(path); err == nil {
 		var rec copyPlanRecord
 		if err := json.Unmarshal(data, &rec); err == nil {
 			if !rec.Planned {
+				if mustPlan {
+					return nil, fmt.Errorf("%w: its record says it kept FFmpeg's playlist", ErrKeyframePlanChanged)
+				}
 				return nil, nil
 			}
 			if plan := rec.plan(); plan != nil {
+				if wantMPEGTS := !copyVideoUsesFMP4(opts); plan.mpegts != wantMPEGTS {
+					// The recipe packages the copy in the other container,
+					// whose segments the recorded playlist doesn't name.
+					return nil, fmt.Errorf("%w: its recorded segments are in another container", ErrKeyframePlanChanged)
+				}
+				keepCarriedTimeline(path, plan, opts)
 				return plan, nil
 			}
 			if rec.durationsOnly() {
-				return migrateCopyPlanRecord(ctx, opts, path, rec.Durations)
+				plan, err := migrateCopyPlanRecord(ctx, opts, path, rec.Durations)
+				if plan != nil {
+					keepCarriedTimeline(path, plan, opts)
+				}
+				return plan, err
 			}
+		}
+		if mustPlan {
+			return nil, fmt.Errorf("%w: its keyframe plan record is unreadable", ErrKeyframePlanChanged)
 		}
 		log.Printf("playback: session %s has an unreadable keyframe plan record; using FFmpeg's playlist", opts.SessionID)
 		return nil, nil
 	}
 
-	resume := resumesAtAnchor(opts)
-	// A resume that must serve its earlier plan: a rebuild, or a move to
-	// another node, of one that planned.
-	mustPlan := resume && opts.KeyframePlanResume
-	if resume && opts.Reconstructed && !opts.KeyframePlanResume {
+	if resume && opts.Reconstructed && !mustPlan {
 		log.Printf("playback: rebuilt session %s resumes without a keyframe plan; using FFmpeg's playlist", opts.SessionID)
 		return nil, nil
 	}
@@ -258,6 +303,12 @@ func resolveCopyPlan(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan,
 	// FFmpeg even if its caller has gone, and that session serves this
 	// playlist.
 	plan, err := planCopySegments(ctx, opts)
+	if plan != nil && validPlanTimeline(opts.KeyframePlanTimeline) {
+		// A session moved here keeps the timeline its player's segments
+		// were written on.
+		timeline := *opts.KeyframePlanTimeline
+		plan.timeline = &timeline
+	}
 	if err != nil {
 		// The source's start couldn't be probed (or the caller went away
 		// during the probe or the keyframe read), which says nothing about
@@ -267,7 +318,10 @@ func resolveCopyPlan(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan,
 		// FFmpeg's playlist; a rebuild that plans then still matches the
 		// player's segments, unless it is a resume, whose recipe then keeps
 		// it off the plan.
-		if opts.Reconstructed || mustPlan {
+		// A rebuild without a recorded plan can still use FFmpeg's
+		// playlist if only the optional index is unavailable. Preserve
+		// the existing retry on an inconclusive start-time probe.
+		if mustPlan || (opts.Reconstructed && !errors.Is(err, errKeyframeIndexRead)) {
 			return nil, err
 		}
 		log.Printf("playback: session %s: %v; using FFmpeg's playlist", opts.SessionID, err)
@@ -277,7 +331,7 @@ func resolveCopyPlan(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan,
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		return nil, fmt.Errorf("%w: the resume's keyframe index gives no plan", ErrKeyframePlanChanged)
+		return nil, fmt.Errorf("%w: the source's keyframe index gives no plan", ErrKeyframePlanChanged)
 	}
 	if err := writeCopyPlanRecord(path, plan); err != nil {
 		// Without a record a rebuilt session can't promise the same
@@ -291,6 +345,28 @@ func resolveCopyPlan(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan,
 	return plan, nil
 }
 
+// keepCarriedTimeline puts a recorded plan on the timeline a start carries
+// (TranscodeOpts.KeyframePlanTimeline): a session moved back to a node that
+// still has its directory, whose record may hold no timeline or another one.
+// The record's segments were removed (removeInheritedSegments), so the
+// timeline the player's segments use wins, and the record keeps it.
+func keepCarriedTimeline(path string, plan *copySegmentPlan, opts TranscodeOpts) {
+	if !validPlanTimeline(opts.KeyframePlanTimeline) || plan.timeline != nil && *plan.timeline == *opts.KeyframePlanTimeline {
+		return
+	}
+	timeline := *opts.KeyframePlanTimeline
+	plan.timeline = &timeline
+	if err := writeCopyPlanRecord(path, plan); err != nil {
+		log.Printf("playback: session %s: record the carried keyframe plan timeline: %v", opts.SessionID, err)
+	}
+}
+
+// ErrKeyframePlanUnavailable leaves the plan undecided after a temporary
+// source failure. Retrying the same request can succeed.
+var ErrKeyframePlanUnavailable = errors.New("keyframe playlist temporarily unavailable")
+
+var errKeyframeIndexRead = fmt.Errorf("%w: read keyframe index", ErrKeyframePlanUnavailable)
+
 // ErrKeyframePlanChanged reports a rebuilt session whose recorded keyframe
 // playlist can't be planned again; its player needs a new playback session.
 var ErrKeyframePlanChanged = errors.New("keyframe playlist can't be rebuilt")
@@ -298,10 +374,11 @@ var ErrKeyframePlanChanged = errors.New("keyframe playlist can't be rebuilt")
 // migrateCopyPlanRecord replaces a durations-only plan record with the plan
 // the index gives, if its durations match.
 func migrateCopyPlanRecord(ctx context.Context, opts TranscodeOpts, path string, durations []float64) (*copySegmentPlan, error) {
-	// The previous implementation also planned copies packaged as MPEG-TS.
-	// Planned segments are now assembled only as fMP4, so a TS session's
-	// playlist can't be served again.
-	if !videoUsesFMP4(opts) {
+	// The previous implementation also planned copies packaged as MPEG-TS,
+	// from durations alone, and served FFmpeg's own cuts. Such a record
+	// can't vouch for the keyframe groups MPEG-TS plans are assembled from
+	// now, so its session needs a new playback.
+	if !copyVideoUsesFMP4(opts) {
 		return nil, fmt.Errorf("%w: its recorded playlist lists MPEG-TS segments", ErrKeyframePlanChanged)
 	}
 	plan, err := planFromKeyframeIndex(ctx, opts)
@@ -345,6 +422,9 @@ func writeCopyPlanRecord(path string, plan *copySegmentPlan) error {
 	if plan != nil {
 		rec.Durations, rec.Keyframes, rec.FirstKey = plan.durations, plan.keyframes, plan.firstKey
 		rec.InputStart, rec.Timeline, rec.Resume = &plan.inputStart, plan.timeline, plan.resume
+		if plan.mpegts {
+			rec.Container = copyPlanContainerMPEGTS
+		}
 	}
 	data, err := json.Marshal(rec)
 	if err != nil {
@@ -376,17 +456,28 @@ func (r copyPlanRecord) plan() *copySegmentPlan {
 			return nil
 		}
 	}
-	if r.Timeline != nil && (math.IsNaN(*r.Timeline) || math.IsInf(*r.Timeline, 0)) {
+	if r.Timeline != nil && !validPlanTimeline(r.Timeline) {
+		return nil
+	}
+	if r.Container != "" && r.Container != copyPlanContainerMPEGTS {
 		return nil
 	}
 	return &copySegmentPlan{durations: r.Durations, keyframes: r.Keyframes, firstKey: r.FirstKey,
-		inputStart: *r.InputStart, timeline: r.Timeline, resume: r.Resume}
+		inputStart: *r.InputStart, timeline: r.Timeline, resume: r.Resume, mpegts: r.Container == copyPlanContainerMPEGTS}
 }
 
 // groupFormat is the container the plan's groups and segments are packaged
 // in.
 func (p *copySegmentPlan) groupFormat() copyGroupFormat {
+	if p.mpegts {
+		return mpegtsGroups
+	}
 	return fmp4Groups
+}
+
+// validPlanTimeline reports a timeline offset a plan can use.
+func validPlanTimeline(t *float64) bool {
+	return t != nil && !math.IsNaN(*t) && !math.IsInf(*t, 0)
 }
 
 // keyframeRange returns segment n's keyframes as [first, end) indices.
@@ -473,6 +564,14 @@ func (s *TranscodeSession) plannedSegmentRecoveryDecision(segNum int, decision S
 		decision.WaitTimeout = activeSegmentWait
 		decision.RestartOnTimeout = false
 		decision.Reason = segmentReasonRestarting
+	case s.copyGroups != nil && s.copyGroups.segmentOnDisk(segNum):
+		// Assembled after the request found it missing, so the progress
+		// read above already counts it: serve it rather than take it for
+		// pruned. A player fetching several segments at once meets this.
+		decision.Wait = true
+		decision.WaitTimeout = activeSegmentWait
+		decision.RestartOnTimeout = true
+		decision.Reason = "planned_segment_assembled"
 	// A missing segment at or behind the produced head was pruned: the
 	// running FFmpeg has passed it and won't write it again.
 	case progress.Running && segNum > progress.ProducedHead && segNum >= progress.StartSegmentNumber &&
@@ -597,6 +696,19 @@ func (s *TranscodeSession) plannedManifestWhenReady() ([]byte, error) {
 func audioRecipeKey(opts TranscodeOpts) string {
 	return fmt.Sprintf("%d/%d/%s/%d/%d", opts.AudioTrackIndex, opts.SourceAudioChannels,
 		strings.ToLower(opts.TargetCodecAudio), opts.TargetAudioChannels, opts.TargetAudioBitrateKbps)
+}
+
+// KeyframePlanTimeline returns a planned session's timeline once a run has
+// set it (TranscodeOpts.KeyframePlanTimeline), or nil.
+func (s *TranscodeSession) KeyframePlanTimeline() *float64 {
+	if s.copyGroups == nil {
+		return nil
+	}
+	timeline, ok := s.copyGroups.timelineOffset()
+	if !ok {
+		return nil
+	}
+	return &timeline
 }
 
 // notePlannedSegmentRequest records a request for planned segment segNum,

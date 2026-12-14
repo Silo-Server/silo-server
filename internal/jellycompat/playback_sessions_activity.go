@@ -47,29 +47,49 @@ func (d *DurableCompatPlaybackStore) NativeSessionActivity(ctx context.Context, 
 // ClaimNativeSessionExpiry locks matching rows and retires only those still
 // inactive. The row lock serializes with ping UPDATE: a winning ping prevents
 // retirement; a winning retirement makes the later ping return NotFound.
+//
+// A candidate offered for stalled progress (ByProgress) is judged by the
+// progress every server saves on its lifecycle row, by the database's clock
+// (playback.SharedProgressSQL). That row is locked after the play's, which
+// re-reads it, so progress saved while the claim waited is seen. One that
+// another writer has locked is refused until the next sweep: waiting for it
+// could time the whole batch out. Contact alone, such as a report repeating a
+// paused position, must not keep a play nobody is progressing, and one server's
+// stale copy must not end a play another is progressing. Unknown progress
+// refuses it. Any other candidate is judged by UpdatedAt.
 func (d *DurableCompatPlaybackStore) ClaimNativeSessionExpiry(ctx context.Context, candidates []playback.SessionExpiryCandidate) (map[string]bool, error) {
 	ids := make([]string, len(candidates))
 	owners := make([]string, len(candidates))
 	cutoffs := make([]time.Time, len(candidates))
+	byProgress := make([]bool, len(candidates))
 	for i, c := range candidates {
 		ids[i] = c.ID
 		owners[i] = PseudoUserID(c.UserID, c.ProfileID).String()
 		cutoffs[i] = c.InactiveBefore
+		byProgress[i] = c.ByProgress
 	}
 	rows, err := d.pool.Query(ctx, `WITH candidates AS (
- SELECT * FROM unnest($1::text[],$2::text[],$3::timestamptz[]) AS c(native_id,owner,cutoff)
+ SELECT * FROM unnest($1::text[],$2::text[],$3::timestamptz[],$5::boolean[]) AS c(native_id,owner,cutoff,by_progress)
  ), locked AS MATERIALIZED (
- SELECT p.id,p.data,c.native_id,c.cutoff FROM jellycompat_playback_sessions p
+ SELECT p.id,p.data,c.native_id,c.cutoff,c.by_progress FROM jellycompat_playback_sessions p
  JOIN candidates c ON p.data->>'UpstreamSessionID'=c.native_id AND p.user_id=c.owner
  WHERE p.expires_at>$4 AND COALESCE((p.data->>'Terminal')::boolean,false)=false
  ORDER BY p.id FOR UPDATE OF p
+ ), stalled AS MATERIALIZED (
+ SELECT l.native_id FROM locked l JOIN playback_session_lifecycle lc
+ ON lc.session_id=CASE WHEN l.native_id ~ '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$' THEN l.native_id::uuid END
+ WHERE l.by_progress AND `+playback.SharedProgressSQL+`<=clock_timestamp()-make_interval(secs=>$6)
+ ORDER BY lc.session_id FOR SHARE OF lc SKIP LOCKED
  ), eligible AS (
  SELECT c.native_id FROM candidates c LEFT JOIN locked l ON l.native_id=c.native_id
- GROUP BY c.native_id HAVING bool_and(l.id IS NULL OR (l.data->>'UpdatedAt')::timestamptz<=l.cutoff)
+ GROUP BY c.native_id HAVING bool_and(l.id IS NULL OR CASE WHEN l.by_progress
+ THEN c.native_id IN (SELECT native_id FROM stalled)
+ ELSE (l.data->>'UpdatedAt')::timestamptz<=l.cutoff END)
  ), retired AS (
  UPDATE jellycompat_playback_sessions p SET data=jsonb_set(p.data,'{Terminal}','true'::jsonb)
  FROM locked l JOIN eligible e ON e.native_id=l.native_id WHERE p.id=l.id RETURNING p.id,p.compat_token,p.data->>'UpstreamSessionID' AS native_id
- ) SELECT e.native_id,COALESCE(r.id,''),COALESCE(r.compat_token,'') FROM eligible e LEFT JOIN retired r ON r.native_id=e.native_id`, ids, owners, cutoffs, d.now())
+ ) SELECT e.native_id,COALESCE(r.id,''),COALESCE(r.compat_token,'') FROM eligible e LEFT JOIN retired r ON r.native_id=e.native_id`, ids, owners, cutoffs, d.now(), byProgress,
+		(playback.NoProgressSessionGrace + playback.SharedProgressMargin).Seconds())
 	if err != nil {
 		return nil, err
 	}
