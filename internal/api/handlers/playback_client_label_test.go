@@ -21,13 +21,13 @@ func TestGrantedAppPlayLabelIsTheServersName(t *testing.T) {
 	if got := playbackClientFullDisplayName(name, "2.4.0", "1400", "beta", userAgent); got != "Granted App 2.4.0 (build 1400, beta)" {
 		t.Fatalf("full label with a version %q", got)
 	}
-	if jellyfinBadge(name, "Jellyfin Android TV/0.17") {
+	if isJellyfinEcosystemClient(name, "Jellyfin Android TV/0.17") {
 		t.Fatal("a play named after another app's session is badged as a Jellyfin client")
 	}
 	if isJellyfinEcosystemClient("Third-party · Findroid", "") {
 		t.Error("a connected app got a Jellyfin badge in history or insights")
 	}
-	if !jellyfinBadge("Findroid", "") {
+	if !isJellyfinEcosystemClient("Findroid", "") {
 		t.Fatal("a Jellyfin client lost its badge")
 	}
 }

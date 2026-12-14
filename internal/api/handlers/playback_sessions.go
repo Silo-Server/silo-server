@@ -522,7 +522,7 @@ func enrichPlaybackSessionRow(row *playbackSessionRow, audioTracksJSON []byte) {
 		row.OutputContainer = row.SourceContainer
 		row.OutputProtocol = playback.OutputProtocolHTTP
 	}
-	row.IsJellyfinClient = row.CompatOrigin || jellyfinBadge(row.ClientName, row.ClientUserAgent)
+	row.IsJellyfinClient = row.CompatOrigin || isJellyfinEcosystemClient(row.ClientName, row.ClientUserAgent)
 
 	var audioTracks []models.AudioTrack
 	if len(audioTracksJSON) > 0 {
@@ -636,55 +636,6 @@ func effectivePlayMethod(videoDecision, audioDecision string) string {
 	default:
 		return effectivePlayMethodRemux
 	}
-}
-
-// jellyfinClientTokens identifies Jellyfin-ecosystem clients — sessions served
-// through the Jellyfin compatibility surface — by client name (parsed from the
-// MediaBrowser auth header) or user agent. This is the single source of truth
-// behind is_jellyfin_client, which the admin UIs surface as the "JF" pill;
-// keep it in step with the display-labeling rules in
-// playbackClientDisplayName so a client that gets a label also gets the flag.
-// Kodi and mpv reach Silo only through the Jellyfin compat surface today
-// (jellyfin-kodi/JellyCon, jellyfin-mpv-shim). Generic browser tokens are
-// deliberately excluded: the native web player shares those user agents.
-var jellyfinClientTokens = []string{
-	"jellyfin",
-	"findroid",
-	"streamyfin",
-	"swiftfin",
-	"jellycon",
-	"wholphin",
-	"fladder",
-	"vidhub",
-	"senplayer",
-	"infuse",
-	"delfin",
-	"finamp",
-	"kodi",
-	"mpv",
-}
-
-// isJellyfinEcosystemClient reports whether the session's client metadata
-// matches a known Jellyfin-ecosystem client. This heuristic remains a fallback
-// for rows created before compat-origin identity was persisted.
-func isJellyfinEcosystemClient(clientName, userAgent string) bool {
-	// An approved name or user agent can contain a Jellyfin client name.
-	// The server knows the play came from a grant.
-	if playback.IsGrantedAppClientName(clientName) {
-		return false
-	}
-	for _, value := range []string{clientName, userAgent} {
-		value = strings.ToLower(strings.TrimSpace(value))
-		if value == "" {
-			continue
-		}
-		for _, token := range jellyfinClientTokens {
-			if strings.Contains(value, token) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func firstNonEmptyValue(values ...string) string {
