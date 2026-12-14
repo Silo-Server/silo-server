@@ -11,8 +11,24 @@ type adminRequestDescriber interface {
 	DescribeIntegration(context.Context, mediarequests.Viewer, mediarequests.Integration) (*mediarequests.IntegrationDescription, error)
 }
 
+type IntegrationDescription struct {
+	DisplayName        string               `json:"display_name"`
+	MediaTypes         []string             `json:"media_types"`
+	SupportsSeasons    bool                 `json:"supports_seasons"`
+	SupportsDelegation bool                 `json:"supports_delegation"`
+	Variants           []IntegrationVariant `json:"variants"`
+	RouteFields        []string             `json:"route_fields"`
+	SuggestedConfig    map[string]any       `json:"suggested_config"`
+}
+
+type IntegrationVariant struct {
+	ID      string `json:"id"`
+	Label   string `json:"label"`
+	Default bool   `json:"default"`
+}
+
 type AdminRequestDescriptionOutput struct {
-	Body mediarequests.IntegrationDescription
+	Body IntegrationDescription
 }
 
 func (reg *Registry) describeAdminRequestIntegration(ctx context.Context, in *AdminRequestOptionsInput) (*AdminRequestDescriptionOutput, error) {
@@ -28,7 +44,15 @@ func (reg *Registry) describeAdminRequestIntegration(ctx context.Context, in *Ad
 	if err != nil {
 		return nil, requestProblem(err)
 	}
-	return &AdminRequestDescriptionOutput{Body: *description}, nil
+	out := IntegrationDescription{
+		DisplayName: description.DisplayName, MediaTypes: description.MediaTypes,
+		SupportsSeasons: description.SupportsSeasons, SupportsDelegation: description.SupportsDelegation,
+		RouteFields: description.RouteFields, SuggestedConfig: description.SuggestedConfig,
+	}
+	for _, v := range description.Variants {
+		out.Variants = append(out.Variants, IntegrationVariant(v))
+	}
+	return &AdminRequestDescriptionOutput{Body: out}, nil
 }
 
 // A draft uses "new" for a fresh connection, or the integration ID when

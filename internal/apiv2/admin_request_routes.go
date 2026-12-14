@@ -105,9 +105,18 @@ type AdminRequestRouteDestination struct {
 	Overrides     map[string]any `json:"overrides,omitempty" doc:"Server settings this route replaces, keyed like the server's plugin config: root_folder, quality_profile_id, tags, series_type, minimum_availability, ..."`
 }
 
+type RouteAction struct {
+	Slot          string         `json:"slot"`
+	IntegrationID string         `json:"integration_id,omitempty"`
+	VariantID     string         `json:"variant_id,omitempty"`
+	Skip          bool           `json:"skip"`
+	Required      bool           `json:"required"`
+	Overrides     map[string]any `json:"overrides,omitempty"`
+}
+
 // AdminRequestRoute is one routing rule, or a media type's fallback.
 type AdminRequestRoute struct {
-	Actions    []mediarequests.RouteAction  `json:"actions,omitempty" doc:"Ordered actions superseding the legacy HD and UHD fields for this rule."`
+	Actions    []RouteAction                `json:"actions,omitempty" doc:"Ordered actions superseding the legacy HD and UHD fields for this rule."`
 	ID         string                       `json:"id" doc:"Opaque route ID; the fallback's is fallback-movie or fallback-series" example:"fallback-movie"`
 	MediaType  string                       `json:"media_type" enum:"movie,series"`
 	Position   int                          `json:"position" doc:"Evaluation order within the media type; the fallback is always last"`
@@ -123,7 +132,7 @@ type AdminRequestRoute struct {
 // AdminRequestRouteBody is the editable part of a route. media_type is read
 // on create only.
 type AdminRequestRouteBody struct {
-	Actions    []mediarequests.RouteAction  `json:"actions,omitempty" maxItems:"64" doc:"Preserve all ordered actions on update. An explicit empty list restores legacy destinations. Omitting actions on a rule that has them is a conflict."`
+	Actions    []RouteAction                `json:"actions,omitempty" maxItems:"64" doc:"Preserve all ordered actions on update. An explicit empty list restores legacy destinations. Omitting actions on a rule that has them is a conflict."`
 	MediaType  string                       `json:"media_type,omitempty" enum:"movie,series" doc:"Required on create; ignored on update"`
 	Name       string                       `json:"name,omitempty" maxLength:"100"`
 	Enabled    bool                         `json:"enabled"`
@@ -245,12 +254,19 @@ type AdminRequestRoutePreviewJob struct {
 	RouteName       string `json:"route_name,omitempty"`
 }
 
+type AdminRequestRouteOmission struct {
+	IntegrationID string `json:"integration_id"`
+	Variant       string `json:"variant"`
+	Reason        string `json:"reason"`
+}
+
 type AdminRequestRoutePreviewOutput struct {
 	Body struct {
-		Facts AdminRequestRouteFacts         `json:"facts"`
-		Jobs  []AdminRequestRoutePreviewJob  `json:"jobs,omitempty" doc:"Orders planned by the destinations. When present, display these instead of the legacy tiers."`
-		Tiers []AdminRequestRoutePreviewTier `json:"tiers"`
-		Rules []AdminRequestRoutePreviewRule `json:"rules" doc:"Every route of the media type in evaluation order, with what it did"`
+		Omissions []AdminRequestRouteOmission    `json:"omissions,omitempty" doc:"Optional versions that would not be ordered, with the reason for each omission."`
+		Facts     AdminRequestRouteFacts         `json:"facts"`
+		Jobs      []AdminRequestRoutePreviewJob  `json:"jobs,omitempty" doc:"Orders planned by the destinations. When present, display these instead of the legacy tiers."`
+		Tiers     []AdminRequestRoutePreviewTier `json:"tiers"`
+		Rules     []AdminRequestRoutePreviewRule `json:"rules" doc:"Every route of the media type in evaluation order, with what it did"`
 	}
 }
 
@@ -345,8 +361,12 @@ func (reg *Registry) adminRequestRouteService() (adminRequestRoutes, *Problem) {
 
 func adminRequestRouteOf(r mediarequests.Route) AdminRequestRoute {
 	c := r.Conditions
+	actions := make([]RouteAction, len(r.Actions))
+	for i, a := range r.Actions {
+		actions[i] = RouteAction(a)
+	}
 	return AdminRequestRoute{
-		Actions: r.Actions,
+		Actions: actions,
 		ID:      r.ID, MediaType: string(r.MediaType), Position: r.Position, Name: r.Name, Enabled: r.Enabled,
 		IsFallback: r.IsFallback, SkipUHD: r.SkipUHD,
 		Conditions: AdminRequestRouteConditions(c),
@@ -357,8 +377,16 @@ func adminRequestRouteOf(r mediarequests.Route) AdminRequestRoute {
 
 func (b AdminRequestRouteBody) domain(id string) mediarequests.Route {
 	c := b.Conditions
+	// A legacy editor omits actions, while [] intentionally clears them.
+	var actions []mediarequests.RouteAction
+	if b.Actions != nil {
+		actions = make([]mediarequests.RouteAction, len(b.Actions))
+		for i, a := range b.Actions {
+			actions[i] = mediarequests.RouteAction(a)
+		}
+	}
 	return mediarequests.Route{
-		Actions: b.Actions,
+		Actions: actions,
 		ID:      id, MediaType: mediarequests.MediaType(b.MediaType), Name: b.Name, Enabled: b.Enabled, SkipUHD: b.SkipUHD,
 		Conditions: mediarequests.RouteConditions(c),
 		HD:         mediarequests.RouteDestination{IntegrationID: b.HD.IntegrationID, Overrides: b.HD.Overrides},
@@ -523,6 +551,9 @@ func (reg *Registry) previewAdminRequestRoute(ctx context.Context, in *AdminRequ
 			RouteID: rule.Route.ID, RouteName: rule.Route.Name, IsFallback: rule.Route.IsFallback, Enabled: rule.Route.Enabled,
 			Unmet: NonNil(rule.Unmet), HD: string(rule.Steps[mediarequests.Quality1080p]), UHD: string(rule.Steps[mediarequests.Quality2160p]),
 		})
+	}
+	for _, o := range preview.Omissions {
+		out.Body.Omissions = append(out.Body.Omissions, AdminRequestRouteOmission(o))
 	}
 	for _, job := range preview.Jobs {
 		out.Body.Jobs = append(out.Body.Jobs, AdminRequestRoutePreviewJob{

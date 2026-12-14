@@ -42,6 +42,14 @@ uncertain. Reconcile that order before attempting another send. Provider
 completion and local verification are separate steps. Neither the operation
 key nor the frozen execution settings are part of the v2 response.
 
+When `order_recovery` is available, an unscoped administrator can POST to
+`/api/v2/admin/requests/{id}/targets/{target_id}/recheck` for a status lookup.
+A sending order with no acknowledgement can become uncertain after two
+minutes. After checking the original provider, the administrator can POST
+to the sibling `confirm-rejection` endpoint with `confirm_not_accepted: true`
+and the current `attempt`. Only an uncertain order can be rejected this way.
+Both operations are audited. Sending another order requires a separate retry.
+
 The `plan_movies` and `plan_series` flags in `GET /api/v2/admin/request-routing`
 indicate which media types support ordered actions. For an enabled type, a
 rule can replace its HD and UHD destinations with `actions`. Each action

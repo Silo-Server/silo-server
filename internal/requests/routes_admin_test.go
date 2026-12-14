@@ -65,6 +65,15 @@ func TestRouteActionsDatabase(t *testing.T) {
 	installRouterPlugin(t, pool, 1, "desk", "orders")
 	insertRouterServer(t, repo, "dest", "orders", 1)
 	r := Route{ID: "fallback-movie", Name: "Default", MediaType: MediaTypeMovie, Enabled: true, IsFallback: true, Actions: []RouteAction{{Slot: "original", IntegrationID: "dest", VariantID: "standard", Required: true}}}
+	if _, err := pool.Exec(ctx, `INSERT INTO request_routing(mode,plan_series) VALUES ('advanced',true)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.SaveRouteConditional(ctx, r, 0); err == nil {
+		t.Fatal("saved movie actions while only series plans were active")
+	}
+	if _, err := pool.Exec(ctx, `UPDATE request_routing SET plan_movies=true`); err != nil {
+		t.Fatal(err)
+	}
 	got, err := repo.SaveRouteConditional(ctx, r, 0)
 	if err != nil || len(got.Actions) != 1 || got.Actions[0].VariantID != "standard" {
 		t.Fatalf("round trip: %+v %v", got, err)
@@ -73,4 +82,20 @@ func TestRouteActionsDatabase(t *testing.T) {
 	if _, err = repo.SaveRouteConditional(ctx, *got, got.Revision); !errors.Is(err, ErrStaleRevision) {
 		t.Fatalf("legacy edit: %v", err)
 	}
+	if _, err := pool.Exec(ctx, `UPDATE request_routing SET mode='standard',plan_movies=false`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.UpdateRoutingModeConditional(ctx, RoutingAdvanced, -1); err == nil {
+		t.Fatal("resumed dormant action rules after a pause")
+	}
+}
+
+type previewActivationStore struct {
+	*fakeStore
+	RoutingModeStore
+	settings RoutingSettings
+}
+
+func (s *previewActivationStore) GetRoutingSettings(context.Context) (RoutingSettings, error) {
+	return s.settings, nil
 }

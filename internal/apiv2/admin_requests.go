@@ -174,6 +174,7 @@ type AdminRequestCapabilitiesOutput struct {
 }
 
 type AdminRequestCapabilitiesOutputBody struct {
+	OrderRecovery           bool `json:"order_recovery,omitempty" doc:"An unscoped administrator can recheck one planned order or confirm its rejection."`
 	IntegrationDescriptions bool `json:"integration_descriptions" doc:"Whether administrators can inspect request integrations using describeRequestIntegration."`
 	Capability
 	Available            bool `json:"available"`
@@ -222,9 +223,11 @@ func registerAdminRequests(reg *Registry) {
 		}
 		return o
 	}
-	Register(reg, op(http.MethodGet, "/admin/requests/capabilities", opGetAdminRequestCapabilities, false), func(_ context.Context, _ *CapabilityInput) (*AdminRequestCapabilitiesOutput, error) {
+	Register(reg, op(http.MethodGet, "/admin/requests/capabilities", opGetAdminRequestCapabilities, false), func(ctx context.Context, _ *CapabilityInput) (*AdminRequestCapabilitiesOutput, error) {
 		out := new(AdminRequestCapabilitiesOutput)
 		out.Body.Available = reg.deps.AdminRequests != nil
+		_, recovery := reg.deps.AdminRequests.(adminOrderRecovery)
+		out.Body.OrderRecovery = recovery && !scopedAPIKey(ctx)
 		_, out.Body.IntegrationDescriptions = reg.deps.AdminRequests.(adminRequestDescriber)
 		_, out.Body.GuardedConfiguration = reg.deps.AdminRequests.(guardedAdminRequests)
 		_, out.Body.Routing = reg.deps.AdminRequests.(adminRequestRoutes)
@@ -237,6 +240,12 @@ func registerAdminRequests(reg *Registry) {
 	Register(reg, op(http.MethodGet, "/admin/requests", opListAdminRequests, false), func(ctx context.Context, in *AdminMediaRequestListInput) (*MediaRequestCollectionOutput, error) {
 		return reg.listAdminRequests(ctx, cursors, in)
 	})
+	recheck := op(http.MethodPost, "/admin/requests/{id}/targets/{target_id}/recheck", "recheckAdminOrder", false)
+	recheck.Summary = "Look up one planned order without submitting it again."
+	Register(reg, recheck, reg.recheckAdminOrder)
+	reject := op(http.MethodPost, "/admin/requests/{id}/targets/{target_id}/confirm-rejection", "confirmAdminOrderRejection", false)
+	reject.Summary = "Record that an administrator verified the provider never accepted this uncertain order. This does not retry it."
+	Register(reg, reject, reg.confirmAdminOrderRejection)
 	for _, action := range []string{adminActionApprove, adminActionDecline, adminActionCancel, adminActionRetry} {
 		Register(reg, op(http.MethodPost, "/admin/requests/{id}/"+action, "admin"+strings.ToUpper(action[:1])+action[1:]+"Request", false), func(ctx context.Context, in *AdminRequestActionInput) (*MediaRequestOutput, error) {
 			s, p := reg.adminRequestService()

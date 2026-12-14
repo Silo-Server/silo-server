@@ -27,6 +27,7 @@ import { useAdminPluginInstallations } from "@/hooks/queries/admin/plugins";
 import { useAdminUsers } from "@/hooks/queries/admin/users";
 import { useT } from "@/i18n";
 import {
+  useAdminRequestCapabilities,
   useAdminRequestEvents,
   useAdminRequestRoutePreview,
   useRequestIntegrations,
@@ -42,6 +43,7 @@ import {
 } from "@/lib/mediaRequests";
 import { RoutePreviewResult } from "@/pages/admin-settings/RequestRoutePreview";
 import { requestRouterInstallations } from "@/pages/admin-settings/requestServerModel";
+import { RequestOrderRecovery } from "./RequestOrderRecovery";
 import { RequestActionButtons, type RequestQueueActionHandlers } from "./RequestActionButtons";
 import { RequestPoster, RequestStateSummary, TargetStatusBadge, TargetVersion } from "./queueParts";
 import { formatRequestEventType, requestQueueView, targetServerName } from "./requestQueueModel";
@@ -274,6 +276,7 @@ function Term({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function TargetsTable({ request }: { request: MediaRequest }) {
+  const capabilities = useAdminRequestCapabilities();
   const t = useT();
   return (
     <div className="border-border overflow-x-auto rounded-lg border">
@@ -292,7 +295,15 @@ function TargetsTable({ request }: { request: MediaRequest }) {
         </TableHeader>
         <TableBody>
           {request.targets?.map((target) => (
-            <TargetRows key={target.id} target={target} />
+            <TargetRows
+              key={target.id}
+              target={target}
+              recoverable={
+                request.outcome === "active" &&
+                capabilities.data?.order_recovery === true &&
+                ["sending", "uncertain", "accepted"].includes(target.dispatch ?? "")
+              }
+            />
           ))}
         </TableBody>
       </Table>
@@ -300,10 +311,16 @@ function TargetsTable({ request }: { request: MediaRequest }) {
   );
 }
 
-function TargetRows({ target }: { target: NonNullable<MediaRequest["targets"]>[number] }) {
+function TargetRows({
+  target,
+  recoverable,
+}: {
+  target: NonNullable<MediaRequest["targets"]>[number];
+  recoverable: boolean;
+}) {
   return (
     <>
-      <TableRow className={target.last_error ? "border-b-0" : undefined}>
+      <TableRow className={target.last_error || recoverable ? "border-b-0" : undefined}>
         <TableCell className="max-w-48 min-w-24 whitespace-normal">
           <TargetVersion target={target} />
         </TableCell>
@@ -325,6 +342,13 @@ function TargetRows({ target }: { target: NonNullable<MediaRequest["targets"]>[n
           </div>
         </TableCell>
       </TableRow>
+      {recoverable ? (
+        <TableRow>
+          <TableCell colSpan={4} className="pt-0 whitespace-normal">
+            <RequestOrderRecovery key={target.updated_at} target={target} />
+          </TableCell>
+        </TableRow>
+      ) : null}
       {target.last_error ? (
         <TableRow>
           <TableCell colSpan={4} className="pt-0 whitespace-normal">

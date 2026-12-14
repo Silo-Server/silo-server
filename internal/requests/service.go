@@ -852,6 +852,7 @@ func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input Create
 		if err != nil {
 			return nil, err
 		}
+		normalized.AutomaticSeasons = len(normalized.Seasons) == 0 && !match.Available
 		normalized.Seasons = seasons
 	}
 

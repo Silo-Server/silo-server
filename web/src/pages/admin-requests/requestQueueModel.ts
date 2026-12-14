@@ -1,6 +1,6 @@
 import type { MediaRequest, RequestMediaType, RequestTarget } from "@/api/types";
 import type { AdminRequestCounts, AdminRequestQueueView } from "@/api/v2/adminRequests";
-import { t, type MessageKey } from "@/i18n";
+import { serverText, t, type MessageKey } from "@/i18n";
 import { canWithdrawRequest, formatRequestStatus } from "@/lib/mediaRequests";
 
 export type { AdminRequestQueueView as RequestQueueView };
@@ -104,6 +104,14 @@ const EVENT_LABELS: Record<string, MessageKey> = {
 
 /** A history entry's type in plain words; a type this client doesn't know shows as it is. */
 export function formatRequestEventType(type: string): string {
+  if (type === "order_rechecked")
+    return serverText("web.admin.requests.order.checked", undefined, "Order checked");
+  if (type === "order_rejection_confirmed")
+    return serverText(
+      "web.admin.requests.order.rejection_confirmed",
+      undefined,
+      "Rejection confirmed",
+    );
   const label = Object.hasOwn(EVENT_LABELS, type) ? EVENT_LABELS[type] : undefined;
   return label ? t(label) : type;
 }
@@ -153,4 +161,13 @@ export function requestProblemText(
   if (request.last_error) return { text: request.last_error, error: true };
   if (request.outcome_reason) return { text: request.outcome_reason, error: false };
   return null;
+}
+
+export function rejectionAttempt(
+  dispatch: string | undefined,
+  lookup?: { dispatch: string; attempt: number },
+) {
+  if (dispatch === "uncertain" && lookup?.dispatch === "uncertain" && lookup.attempt > 0)
+    return lookup.attempt;
+  return undefined;
 }

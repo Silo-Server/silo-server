@@ -400,20 +400,20 @@ func (r *Repository) insertRequest(
 			id, provider, media_type, tmdb_id, tvdb_id, imdb_id, title, year,
 			overview, poster_path, backdrop_path, status, outcome,
 			requested_by_user_id, requested_by_profile_id, is_anime, created_at, updated_at, approved_at,
-			routing_facts, seasons, source, season_details
+			routing_facts, seasons, source, season_details, automatic_seasons
 		)
 		VALUES (
 			$1, 'tmdb', $2, $3, $4, $5, $6, $7,
 			$8, $9, $10, $11, $12,
 			$13, $14, $15, $16, $16, $17,
-			$18, $19, $20, $21
+			$18, $19, $20, $21, $22
 		)
 		RETURNING `+requestColumns(), input.ID, input.Input.MediaType, input.Input.TMDBID, tvdbID,
 		strings.TrimSpace(input.Input.IMDbID), strings.TrimSpace(input.Input.Title), year,
 		strings.TrimSpace(input.Input.Overview), strings.TrimSpace(input.Input.PosterPath),
 		strings.TrimSpace(input.Input.BackdropPath), status, outcome,
 		input.Requester.UserID, input.Requester.ProfileID, input.IsAnime, now, approvedAt,
-		facts, nonNilSeasons(input.Input.Seasons), requestSource(input.Input.Source), details)
+		facts, nonNilSeasons(input.Input.Seasons), requestSource(input.Input.Source), details, input.Input.AutomaticSeasons)
 	req, err := scanRequest(row)
 	if err != nil {
 		return nil, fmt.Errorf("insert request: %w", err)
@@ -801,7 +801,8 @@ func (r *Repository) ReopenFailed(ctx context.Context, id string, actor Viewer) 
 	}
 	// Reuse the frozen operation and its attempt counter. Reopening must
 	// never route a planned failure via the legacy quality-based path.
-	tag, err := tx.Exec(ctx, `UPDATE media_request_targets SET dispatch='prepared', status='queued',last_error='',external_id='',updated_at=now()
+	tag, err := tx.Exec(ctx, `UPDATE media_request_targets SET dispatch='prepared',status='queued',last_error='',external_id='',updated_at=now(),
+ previous_attempts=previous_attempts||jsonb_build_object('attempt',attempt,'outcome',dispatch,'external_id',external_id,'error',last_error,'at',now())
  WHERE request_id=$1 AND dispatch='rejected' AND status='failed'`, id)
 	if err != nil {
 		return nil, err
@@ -1026,7 +1027,7 @@ func (r *Repository) RecomputeStatus(ctx context.Context, id string, leaseUntil 
 
 const integrationColumns = `id, name, enabled, base_url, api_key_ref,
 	last_check_at, last_check_status, last_check_error, updated_at,
-	capability_id, installation_id, supported_media_types, plugin_config, revision`
+	capability_id, installation_id, supported_media_types, plugin_config, revision, plugin_id`
 
 func (r *Repository) ListIntegrations(ctx context.Context) ([]Integration, error) {
 	return r.listIntegrations(ctx, r.pool)
@@ -1613,7 +1614,7 @@ func requestColumns() string {
 	        overview, poster_path, backdrop_path, status, outcome,
 	        requested_by_user_id, requested_by_profile_id, is_anime,
 	        last_error, created_at, updated_at, approved_at, completed_at,
-	        submit_attempts, submit_lease_until, next_submit_at, outcome_reason, routing_facts, seasons, source, season_details`
+	        submit_attempts, submit_lease_until, next_submit_at, outcome_reason, routing_facts, seasons, source, season_details, automatic_seasons`
 }
 
 type requestScanner interface {
@@ -1655,6 +1656,7 @@ func scanRequest(row requestScanner) (*Request, error) {
 		&req.Seasons,
 		&req.Source,
 		&rawDetails,
+		&req.AutomaticSeasons,
 	); err != nil {
 		return nil, err
 	}
@@ -1701,7 +1703,7 @@ func (r *Repository) scanIntegration(row integrationScanner) (Integration, error
 	if err := row.Scan(
 		&i.ID, &i.Name, &i.Enabled, &i.BaseURL, &i.APIKeyRef,
 		&lastCheckAt, &i.LastCheckStatus, &i.LastCheckError, &i.UpdatedAt,
-		&i.CapabilityID, &installationID, &i.SupportedMediaTypes, &pluginConfigRaw, &i.Revision,
+		&i.CapabilityID, &installationID, &i.SupportedMediaTypes, &pluginConfigRaw, &i.Revision, &i.PluginID,
 	); err != nil {
 		return Integration{}, err
 	}

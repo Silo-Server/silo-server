@@ -26,6 +26,7 @@ type RouteAction struct {
 type chosenAction struct {
 	RouteAction
 	routeID, name string
+	revision      int64
 }
 
 func hasActions(routes []Route) bool {
@@ -55,7 +56,7 @@ func selectActions(routes []Route, req Request) []chosenAction {
 			}
 			seen[a.Slot] = true
 			if !a.Skip {
-				out = append(out, chosenAction{a, r.ID, r.Name})
+				out = append(out, chosenAction{a, r.ID, r.Name, r.Revision})
 			}
 		}
 	}

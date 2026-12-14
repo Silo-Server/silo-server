@@ -2255,7 +2255,10 @@
 ./internal/requests TestPlannedPresenceDatabase
 ./internal/requests TestPlanActivationDatabase
 ./internal/requests TestLostReplyDatabase
+./internal/requests TestAdminOrderRecoveryDatabase
 ./internal/requests TestRetryPlannedSiblingDatabase
 ./internal/requests TestRouteActionsDatabase
 ./internal/requests TestChangePlanActivationDatabase
 ./internal/requests TestOptionalPlanDeliveryDatabase
+./internal/requests TestOperationRetryDatabase
+./internal/requests TestPlanChangeBeforeDispatchDatabase

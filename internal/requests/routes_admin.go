@@ -51,9 +51,10 @@ var (
 
 // RoutePreview is how the routes would send one title right now.
 type RoutePreview struct {
-	Jobs  []Target
-	Facts RoutingFacts
-	Tiers []RoutePreviewTier
+	Omissions []PlanOmission
+	Jobs      []Target
+	Facts     RoutingFacts
+	Tiers     []RoutePreviewTier
 	// Rules explains the decision: every route of the media type in
 	// evaluation order, the conditions it failed, and what it did per tier.
 	Rules []RouteTrace
@@ -320,12 +321,16 @@ func (s *Service) PreviewRoute(ctx context.Context, viewer Viewer, mediaType Med
 	if detail.TVDBID > 0 {
 		req.TVDBID = &detail.TVDBID
 	}
-	jobs, planned, err := s.planOrders(ctx, req, fc)
+	preview.Jobs, err = s.previewActiveOrders(ctx, req, fc, routes)
 	if err != nil {
 		return nil, err
 	}
-	if planned {
-		preview.Jobs = jobs
+	for _, job := range preview.Jobs {
+		var frozen plannedJob
+		if err := json.Unmarshal(job.Job, &frozen); err != nil {
+			return nil, err
+		}
+		preview.Omissions = append(preview.Omissions, frozen.Omissions...)
 	}
 	for _, q := range qualities {
 		tier := RoutePreviewTier{Quality: q}
@@ -368,6 +373,21 @@ func (s *Service) PreviewRoute(ctx context.Context, viewer Viewer, mediaType Med
 		preview.Tiers = append(preview.Tiers, tier)
 	}
 	return preview, nil
+}
+
+// A preview reports effective execution. A router may support planning
+// while this media type is still using the legacy protocol.
+func (s *Service) previewActiveOrders(ctx context.Context, req Request, fc *fulfillContext, routes []Route) ([]Target, error) {
+	if fc.activation.plansActive(req.MediaType) {
+		jobs, planned, err := s.planOrders(ctx, req, fc)
+		if err != nil || planned {
+			return jobs, err
+		}
+	}
+	if hasActions(routes) {
+		return nil, &ValidationError{FormError: "These actions require a compatible active request planner."}
+	}
+	return nil, nil
 }
 
 // routedServerProblem explains why a tier routed to the server would fail
@@ -799,6 +819,11 @@ func (r *Repository) SaveRouteConditional(ctx context.Context, route Route, expe
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if len(route.Actions) > 0 {
+		if err := requireActionActivation(ctx, tx, route.MediaType); err != nil {
+			return nil, err
+		}
+	}
 	// Only a create (expected 0) or the fallback's first save may find no
 	// row; a rule deleted under an editor must not come back.
 	allowMissing := expected == 0 || route.IsFallback
@@ -832,6 +857,23 @@ func (r *Repository) SaveRouteConditional(ctx context.Context, route Route, expe
 		return nil, fmt.Errorf("save request route: %w", err)
 	}
 	return &saved, tx.Commit(ctx)
+}
+
+// Order the activation read before destination locks, as the offline
+// cutover does. A pause racing this save must either observe the committed
+// action or make the save fail before any action can be written.
+func requireActionActivation(ctx context.Context, tx pgx.Tx, media MediaType) error {
+	if err := lockRoutingMode(ctx, tx); err != nil {
+		return err
+	}
+	cfg, err := scanRoutingSettings(tx.QueryRow(ctx, `SELECT mode, revision, updated_at, plan_movies, plan_series FROM request_routing WHERE id FOR SHARE`))
+	if err != nil {
+		return err
+	}
+	if !cfg.plansActive(media) {
+		return &ValidationError{FieldErrors: map[string]string{"actions": "Enable request plans for this media type before saving actions."}}
+	}
+	return nil
 }
 
 // ensureDestinationsFit checks the route's servers again inside the save,

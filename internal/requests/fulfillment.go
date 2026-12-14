@@ -17,72 +17,211 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
+const dispatchPrepared = "prepared"
+
+type PlanOmission struct {
+	IntegrationID string `json:"integration_id"`
+	Variant       string `json:"variant"`
+	Reason        string `json:"reason"`
+}
+
 type plannedJob struct {
-	Optional     bool `json:"optional,omitempty"`
-	Installation int
-	Capability   string
-	Address      [32]byte
-	Job          *v1.FulfillmentJob
-	UHD          bool
+	Omissions           []PlanOmission `json:"omissions,omitempty"`
+	IntegrationRevision int64          `json:"integration_revision,omitempty"`
+	RouteRevision       int64          `json:"route_revision,omitempty"`
+	PluginID            string
+	Optional            bool `json:"optional,omitempty"`
+	Installation        int
+	Capability          string
+	Address             [32]byte
+	Job                 *v1.FulfillmentJob
+	UHD                 bool
 }
 
 func resolvedConnection(in Integration) (*v1.RouterConnection, error) {
 	return routerProtoConn(ResolvedRouterConnection{ID: in.ID, BaseURL: in.BaseURL, APIKey: in.APIKeyRef, Config: in.PluginConfig})
 }
 
+type destinationPlan struct {
+	in       Integration
+	routes   map[Quality]RouteDecision
+	chosen   []chosenAction
+	selected map[string]chosenAction
+	offers   map[string]*v1.FulfillmentVariant
+	omitted  []PlanOmission
+}
+
 func planDestination(ctx context.Context, client v1.RequestFulfillmentClient, req Request, in Integration, routes map[Quality]RouteDecision, allowUHD bool, chosen ...chosenAction) ([]Target, error) {
+	targets, omissions, err := planGroup(ctx, client, req, []destinationPlan{{in: in, routes: routes, chosen: chosen}}, allowUHD)
+	if err != nil {
+		return nil, err
+	}
+	return recordOmissions(targets, omissions)
+}
+
+// A provider needs all its authorized destinations together to detect
+// incompatible orders, including distinct connections to one backend.
+func planGroup(ctx context.Context, client v1.RequestFulfillmentClient, req Request, destinations []destinationPlan, allowUHD bool) ([]Target, []PlanOmission, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
+	plan := &v1.PlanRequest{CapabilityId: destinations[0].in.CapabilityID, Request: routerDescriptor(req), RequestId: req.ID, Source: string(req.Source), ExactSeasons: len(req.Seasons) > 0 && !req.AutomaticSeasons}
+	byConnection := make(map[string]*destinationPlan, len(destinations))
+	var omitted []PlanOmission
+	for i := range destinations {
+		dest := &destinations[i]
+		if err := dest.authorize(ctx, client, plan, allowUHD); err != nil {
+			return nil, nil, err
+		}
+		omitted = append(omitted, dest.omitted...)
+		if len(dest.offers) > 0 {
+			byConnection[dest.in.ID] = dest
+		}
+	}
+	if len(plan.Actions) == 0 {
+		return nil, omitted, nil
+	}
+	if len(plan.Actions) > fulfillment.MaxJobs {
+		return nil, nil, errPlanUnavailable
+	}
+	resp, err := client.Plan(ctx, plan)
+	if err != nil {
+		return nil, nil, errors.New("request planning unavailable")
+	}
+	if err = fulfillment.ValidatePlanGroup(plan, resp); err != nil {
+		return nil, nil, err
+	}
+	omissions, err := groupOmissions(plan, resp, byConnection)
+	if err != nil {
+		return nil, nil, err
+	}
+	jobs, err := plannedTargets(req, byConnection, resp.Jobs)
+	return jobs, append(omitted, omissions...), err
+}
+
+// Resolve omission labels from the same authorized offers as the jobs.
+// The plugin only supplies the diagnostic. Never persist an upstream body.
+func groupOmissions(plan *v1.PlanRequest, resp *v1.PlanResponse, byConnection map[string]*destinationPlan) ([]PlanOmission, error) {
+	actions := map[string]*v1.FulfillmentAction{}
+	for _, a := range plan.Actions {
+		actions[a.Id] = a
+	}
+	var out []PlanOmission
+	for _, o := range resp.Omissions {
+		a := actions[o.ActionId]
+		if o.Reason.Retryable {
+			return nil, errPlanUnavailable
+		}
+		v := byConnection[a.ConnectionId].offers[a.VariantId]
+		label := v.Label
+		if label == "" {
+			label = v.Id
+		}
+		reason := o.Reason.Message
+		if reason == "" {
+			reason = "This version is unavailable."
+		}
+		out = append(out, PlanOmission{IntegrationID: a.ConnectionId, Variant: label, Reason: reason})
+	}
+	for _, dest := range byConnection {
+		if err := rejectCredentialEcho(dest.in.APIKeyRef, out); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// Keep one copy of the omission record with a required order, even when
+// the omitted work belonged to an entirely different provider.
+func recordOmissions(jobs []Target, omissions []PlanOmission) ([]Target, error) {
+	if len(omissions) == 0 {
+		return jobs, nil
+	}
+	if len(omissions) > fulfillment.MaxJobs {
+		return nil, errPlanUnavailable
+	}
+	for i, t := range jobs {
+		var frozen plannedJob
+		if err := json.Unmarshal(t.Job, &frozen); err != nil {
+			return nil, err
+		}
+		if frozen.Optional {
+			continue
+		}
+		frozen.Omissions = omissions
+		raw, err := json.Marshal(frozen)
+		if err != nil {
+			return nil, err
+		}
+		jobs[i].Job = raw
+		return jobs, nil
+	}
+	return nil, errPlanUnavailable
+}
+
+func (dest *destinationPlan) authorize(ctx context.Context, client v1.RequestFulfillmentClient, plan *v1.PlanRequest, allowUHD bool) error {
+	in, chosen, routes := dest.in, dest.chosen, dest.routes
 	conn, err := resolvedConnection(in)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	desc, err := client.DescribeConnection(ctx, &v1.DescribeConnectionRequest{CapabilityId: in.CapabilityID, Connection: conn, MediaType: string(req.MediaType)})
+	desc, err := client.DescribeConnection(ctx, &v1.DescribeConnectionRequest{CapabilityId: in.CapabilityID, Connection: conn, MediaType: plan.Request.MediaType})
 	if err != nil {
-		return nil, errors.New("cannot describe request destination")
+		return errors.New("cannot describe request destination")
 	}
 	if err = fulfillment.ValidateDescription(desc); err != nil {
-		return nil, err
+		return err
 	}
-	if !slices.Contains(desc.MediaTypes, string(req.MediaType)) || len(desc.Diagnostics) > 0 {
-		return nil, errors.New("destination unavailable for this media type")
+	if !slices.Contains(desc.MediaTypes, plan.Request.MediaType) || len(desc.Diagnostics) > 0 {
+		return errors.New("destination unavailable for this media type")
 	}
-	plan := &v1.PlanRequest{CapabilityId: in.CapabilityID, Connections: []*v1.RouterConnection{conn}, Request: routerDescriptor(req), RequestId: req.ID, Source: string(req.Source), ExactSeasons: len(req.Seasons) > 0}
+	start := len(plan.Actions)
 	if plan.ExactSeasons && !desc.SupportsSeasons {
-		return nil, errors.New("destination cannot request exact seasons")
+		return errors.New("destination cannot request exact seasons")
 	}
 	for _, id := range desc.RequiredIds {
 		if plan.Request.ExternalIds[id] == "" {
-			return nil, fmt.Errorf("destination needs %s", id)
+			return fmt.Errorf("destination needs %s", id)
 		}
 	}
 	selected, err := resolveActionVariants(chosen, desc.Variants)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	offers, err := authorizeOffers(ctx, client, plan, in, desc, selected, routes, allowUHD)
+	offers, err := authorizeOffers(ctx, client, plan, conn, desc, selected, routes, allowUHD)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for _, a := range chosen {
-		if offers[a.VariantID] == nil && a.Required {
-			return nil, errors.New("required variant is not available")
+		if offers[a.VariantID] != nil {
+			continue
 		}
+		if a.Required {
+			return errors.New("required variant is not available")
+		}
+		label, reason := a.VariantID, "This version is no longer offered."
+		for _, v := range desc.Variants {
+			if v.Id == a.VariantID {
+				label, reason = v.Label, "Request policy does not allow this version."
+				break
+			}
+		}
+		if label == "" {
+			label = a.Slot
+		}
+		if err := rejectCredentialEcho(in.APIKeyRef, label); err != nil {
+			return err
+		}
+		dest.omitted = append(dest.omitted, PlanOmission{IntegrationID: in.ID, Variant: label, Reason: reason})
 	}
-	if len(plan.Actions) == 0 && len(chosen) > 0 {
-		return nil, nil
+	if len(plan.Actions) == start && len(chosen) > 0 {
+		return nil
 	}
-	if len(plan.Actions) == 0 || routes != nil && len(plan.Actions) != len(routes) {
-		return nil, errors.New("requested versions unavailable or ambiguous")
+	if len(plan.Actions) == start || routes != nil && len(plan.Actions)-start != len(routes) {
+		return errors.New("requested versions unavailable or ambiguous")
 	}
-	resp, err := client.Plan(ctx, plan)
-	if err != nil {
-		return nil, errors.New("request planning unavailable")
-	}
-	if err = fulfillment.ValidatePlan(plan, resp); err != nil {
-		return nil, err
-	}
-	return plannedTargets(req, in, routes, selected, offers, resp.Jobs)
+	dest.selected, dest.offers = selected, offers
+	plan.Connections = append(plan.Connections, conn)
+	return nil
 }
 
 // The compatibility path names an output slot instead of a plugin variant.
@@ -120,7 +259,7 @@ func resolveActionVariants(chosen []chosenAction, variants []*v1.FulfillmentVari
 	return selected, nil
 }
 
-func authorizeOffers(ctx context.Context, client v1.RequestFulfillmentClient, plan *v1.PlanRequest, in Integration, desc *v1.DescribeConnectionResponse, selected map[string]chosenAction, routes map[Quality]RouteDecision, allowUHD bool) (map[string]*v1.FulfillmentVariant, error) {
+func authorizeOffers(ctx context.Context, client v1.RequestFulfillmentClient, plan *v1.PlanRequest, conn *v1.RouterConnection, desc *v1.DescribeConnectionResponse, selected map[string]chosenAction, routes map[Quality]RouteDecision, allowUHD bool) (map[string]*v1.FulfillmentVariant, error) {
 	offers := map[string]*v1.FulfillmentVariant{}
 	for _, v := range desc.Variants {
 		q := Quality1080p
@@ -137,7 +276,7 @@ func authorizeOffers(ctx context.Context, client v1.RequestFulfillmentClient, pl
 				continue
 			}
 			d.Overrides = choice.Overrides
-		} else if routes == nil && !v.IsDefault || routes != nil && (!explicit || d.Skip || d.IntegrationID != in.ID) {
+		} else if routes == nil && !v.IsDefault || routes != nil && (!explicit || d.Skip || d.IntegrationID != conn.Id) {
 			continue
 		}
 		if explicit && len(desc.Variants) > 1 && !v.IsDefault && q == Quality1080p {
@@ -147,11 +286,11 @@ func authorizeOffers(ctx context.Context, client v1.RequestFulfillmentClient, pl
 		if err != nil {
 			return nil, err
 		}
-		a := &v1.FulfillmentAction{Id: v.Id, ConnectionId: in.ID, VariantId: v.Id, Required: true, DescriptionRevision: desc.Revision, Overrides: overrides}
+		a := &v1.FulfillmentAction{Id: fmt.Sprintf("%x", sha256.Sum256([]byte(conn.Id+"\x00"+v.Id))), ConnectionId: conn.Id, VariantId: v.Id, Required: true, DescriptionRevision: desc.Revision, Overrides: overrides}
 		if matched {
 			a.Required = choice.Required
 		}
-		check, err := client.ValidateDestination(ctx, &v1.ValidateDestinationRequest{CapabilityId: in.CapabilityID, Connection: plan.Connections[0], Action: a, MediaType: plan.Request.MediaType})
+		check, err := client.ValidateDestination(ctx, &v1.ValidateDestinationRequest{CapabilityId: plan.CapabilityId, Connection: conn, Action: a, MediaType: plan.Request.MediaType})
 		if err != nil || check == nil || len(check.Diagnostics) > 0 || len(check.FieldErrors) > 0 {
 			return nil, errors.New("destination rejected the request settings")
 		}
@@ -161,14 +300,19 @@ func authorizeOffers(ctx context.Context, client v1.RequestFulfillmentClient, pl
 	return offers, nil
 }
 
-func plannedTargets(req Request, in Integration, routes map[Quality]RouteDecision, selected map[string]chosenAction, offers map[string]*v1.FulfillmentVariant, jobs []*v1.FulfillmentJob) ([]Target, error) {
+func plannedTargets(req Request, byConnection map[string]*destinationPlan, jobs []*v1.FulfillmentJob) ([]Target, error) {
 	var out []Target
 	for _, job := range jobs {
+		dest := byConnection[job.ConnectionId]
+		if dest == nil {
+			return nil, errPlanUnavailable
+		}
+		in, routes, selected, offers := dest.in, dest.routes, dest.selected, dest.offers
 		v := offers[job.VariantId]
 		if v == nil {
 			return nil, errors.New("unauthorized request variant")
 		}
-		frozen := plannedJob{Capability: in.CapabilityID, Address: sha256.Sum256([]byte(in.BaseURL)), Job: job, UHD: v.Is_4K || v.Attributes.GetHeight() >= 2160}
+		frozen := plannedJob{IntegrationRevision: in.Revision, PluginID: in.PluginID, Capability: in.CapabilityID, Address: sha256.Sum256([]byte(in.BaseURL)), Job: job, UHD: v.Is_4K || v.Attributes.GetHeight() >= 2160}
 		if choice, ok := selected[v.Id]; ok {
 			frozen.Optional = !choice.Required
 		}
@@ -193,14 +337,20 @@ func plannedTargets(req Request, in Integration, routes map[Quality]RouteDecisio
 		if job.Attributes.GetHeight() >= 2160 && !frozen.UHD {
 			return nil, errors.New("unapproved resolution")
 		}
-		if err := rejectCredentialEcho(in.APIKeyRef, []any{v.Label, frozen.Job}); err != nil {
-			return nil, err
+		// The planning RPC can see every selected connection in this group.
+		for _, peer := range byConnection {
+			if err := rejectCredentialEcho(peer.in.APIKeyRef, []any{v.Label, frozen.Job}); err != nil {
+				return nil, err
+			}
+		}
+		if a, ok := selected[v.Id]; ok {
+			frozen.RouteRevision = a.revision
 		}
 		raw, err := json.Marshal(frozen)
 		if err != nil {
 			return nil, err
 		}
-		t := Target{IntegrationID: in.ID, InstanceName: in.Name, Variant: v.Label, Status: StatusQueued, OperationKey: uuid.NewString(), Job: raw, Dispatch: "prepared", IsAnime: req.IsAnime}
+		t := Target{IntegrationID: in.ID, InstanceName: in.Name, Variant: v.Label, Status: StatusQueued, OperationKey: uuid.NewString(), Job: raw, Dispatch: dispatchPrepared, IsAnime: req.IsAnime}
 		switch job.Attributes.GetHeight() {
 		case 1080:
 			t.Quality = Quality1080p
@@ -239,8 +389,16 @@ func (s *Service) planOrders(ctx context.Context, req Request, fc *fulfillContex
 	if !ok {
 		return nil, false, nil
 	}
+	routes := fc.routesFor(req.MediaType)
+	var selected []chosenAction
+	if hasActions(routes) {
+		selected = selectActions(routes, req)
+	}
 	var eligible []Integration
 	for _, in := range fc.integrations {
+		if len(selected) > 0 && !slices.ContainsFunc(selected, func(a chosenAction) bool { return a.IntegrationID == in.ID }) {
+			continue
+		}
 		if !eligibleRouterConnection(in, req.MediaType) {
 			continue
 		}
@@ -264,9 +422,8 @@ func (s *Service) planOrders(ctx context.Context, req Request, fc *fulfillContex
 	if !uhd {
 		allowed = []Quality{Quality1080p}
 	}
-	routes := fc.routesFor(req.MediaType)
 	if hasActions(routes) {
-		return planSelectedActions(ctx, resolver, req, eligible, routes, uhd)
+		return planSelectedActions(ctx, resolver, req, eligible, selected, uhd)
 	}
 	byID := routeDecisionsByConnection(routes, req, allowed, fc.standardOn)
 	if len(routes) > 0 && len(byID) == 0 {
@@ -278,22 +435,18 @@ func (s *Service) planOrders(ctx context.Context, req Request, fc *fulfillContex
 	if fc.standardOn {
 		req.Source = Source(RoutingStandard)
 	}
-	var jobs []Target
+	var destinations []destinationPlan
 	for _, in := range eligible {
 		picks := byID[in.ID]
 		if len(routes) > 0 && picks == nil {
 			continue
 		}
 		delete(byID, in.ID)
-		client, err := resolver.FulfillmentClient(ctx, *in.InstallationID, in.CapabilityID)
-		if err != nil {
-			return nil, true, err
-		}
-		targets, err := planDestination(ctx, client, req, in, picks, uhd)
-		if err != nil {
-			return nil, true, err
-		}
-		jobs = append(jobs, targets...)
+		destinations = append(destinations, destinationPlan{in: in, routes: picks})
+	}
+	jobs, err := planByOwner(ctx, resolver, req, destinations, uhd)
+	if err != nil {
+		return nil, true, err
 	}
 	if len(byID) > 0 || len(jobs) == 0 || len(jobs) > fulfillment.MaxJobs {
 		return nil, true, errors.New("unavailable or invalid request destinations")
@@ -321,12 +474,42 @@ func routeDecisionsByConnection(routes []Route, req Request, allowed []Quality, 
 	return byID
 }
 
-func planSelectedActions(ctx context.Context, resolver FulfillmentResolver, req Request, eligible []Integration, routes []Route, uhd bool) ([]Target, bool, error) {
-	picks := selectActions(routes, req)
+func planByOwner(ctx context.Context, resolver FulfillmentResolver, req Request, destinations []destinationPlan, uhd bool) ([]Target, error) {
+	type owner struct {
+		installation int
+		capability   string
+	}
+	var owners []owner
+	groups := map[owner][]destinationPlan{}
+	for _, d := range destinations {
+		key := owner{*d.in.InstallationID, d.in.CapabilityID}
+		if len(groups[key]) == 0 {
+			owners = append(owners, key)
+		}
+		groups[key] = append(groups[key], d)
+	}
+	var jobs []Target
+	var omissions []PlanOmission
+	for _, key := range owners {
+		client, err := resolver.FulfillmentClient(ctx, key.installation, key.capability)
+		if err != nil {
+			return nil, err
+		}
+		targets, skipped, err := planGroup(ctx, client, req, groups[key], uhd)
+		if err != nil {
+			return nil, err
+		}
+		jobs = append(jobs, targets...)
+		omissions = append(omissions, skipped...)
+	}
+	return recordOmissions(jobs, omissions)
+}
+
+func planSelectedActions(ctx context.Context, resolver FulfillmentResolver, req Request, eligible []Integration, picks []chosenAction, uhd bool) ([]Target, bool, error) {
 	if !slices.ContainsFunc(picks, func(a chosenAction) bool { return a.Required }) {
 		return nil, true, errors.New("no required action was selected")
 	}
-	var jobs []Target
+	var destinations []destinationPlan
 	for _, in := range eligible {
 		var selected []chosenAction
 		for _, a := range picks {
@@ -337,15 +520,11 @@ func planSelectedActions(ctx context.Context, resolver FulfillmentResolver, req 
 		if len(selected) == 0 {
 			continue
 		}
-		client, err := resolver.FulfillmentClient(ctx, *in.InstallationID, in.CapabilityID)
-		if err != nil {
-			return nil, true, err
-		}
-		targets, err := planDestination(ctx, client, req, in, nil, uhd, selected...)
-		if err != nil {
-			return nil, true, err
-		}
-		jobs = append(jobs, targets...)
+		destinations = append(destinations, destinationPlan{in: in, chosen: selected})
+	}
+	jobs, err := planByOwner(ctx, resolver, req, destinations, uhd)
+	if err != nil {
+		return nil, true, err
 	}
 	for _, a := range picks {
 		if a.Required && !slices.ContainsFunc(jobs, func(t Target) bool { return t.IntegrationID == a.IntegrationID }) {
@@ -395,14 +574,14 @@ func (s *Service) processOrder(ctx context.Context, repo *Repository, req Reques
 		}
 	}
 	in := integrationByID(fc, t.IntegrationID)
-	if in == nil || !eligibleRouterConnection(*in, req.MediaType) || *in.InstallationID != saved.Installation || in.CapabilityID != saved.Capability || sha256.Sum256([]byte(in.BaseURL)) != saved.Address {
-		return errors.New("original request destination unavailable")
+	if in == nil || !eligibleRouterConnection(*in, req.MediaType) || !saved.sameOwner(*in, t.Dispatch) || in.CapabilityID != saved.Capability || sha256.Sum256([]byte(in.BaseURL)) != saved.Address {
+		return repo.holdOrder(ctx, t, "The original request destination is disabled or has changed.")
 	}
 	resolver, ok := s.router.(FulfillmentResolver)
 	if !ok {
 		return errors.New("request provider unavailable")
 	}
-	client, err := resolver.FulfillmentClient(ctx, saved.Installation, saved.Capability)
+	client, err := resolver.FulfillmentClient(ctx, *in.InstallationID, saved.Capability)
 	if err != nil {
 		return err
 	}
@@ -414,31 +593,55 @@ func (s *Service) processOrder(ctx context.Context, repo *Repository, req Reques
 	ops := []*v1.FulfillmentOperation{{TargetId: strconv.FormatInt(t.ID, 10), OperationKey: t.OperationKey, Job: saved.Job, ExternalId: t.ExternalID}}
 	call, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
-	if t.Dispatch == "prepared" {
-		won, err := s.claimOrder(ctx, repo, req, fc, t, saved)
-		if err != nil || !won {
-			return err
-		}
-		t.Dispatch = "sending"
-		t.Attempt++
-		resp, err := client.Submit(call, &v1.SubmitRequest{CapabilityId: saved.Capability, Request: routerDescriptor(req), Connections: conns, Operations: ops, RequestId: req.ID, PlanRevision: 1})
+	if t.Dispatch != dispatchPrepared {
+		resp, err := client.GetStatus(call, &v1.GetStatusRequest{CapabilityId: saved.Capability, Request: routerDescriptor(req), Connections: conns, Operations: ops, RequestId: req.ID})
 		if err != nil {
-			return recordOrderResults(ctx, repo, t, ops, nil, true)
+			return errors.New("request status unavailable")
 		}
-		return recordOrderResults(ctx, repo, t, ops, resp.GetResults(), true)
+		return recordOrderResults(ctx, repo, t, ops, resp.GetResults(), false)
 	}
-	resp, err := client.GetStatus(call, &v1.GetStatusRequest{CapabilityId: saved.Capability, Request: routerDescriptor(req), Connections: conns, Operations: ops, RequestId: req.ID})
+	won, err := s.claimOrder(ctx, repo, req, fc, t, saved)
+	if errors.Is(err, ErrStaleRevision) || errors.Is(err, ErrRequestsDisabled) || errors.Is(err, ErrUserBlocked) {
+		return repo.observeOperation(ctx, t, "rejected", StatusFailed, "", "Request permission or routing changed. Review before retrying.")
+	}
 	if err != nil {
-		return errors.New("request status unavailable")
+		return errors.Join(err, repo.holdOrder(ctx, t, "Could not verify access. The order has not been sent."))
 	}
-	return recordOrderResults(ctx, repo, t, ops, resp.GetResults(), false)
+	if !won {
+		return nil
+	}
+	t.Dispatch = "sending"
+	t.Attempt++
+	resp, err := client.Submit(call, &v1.SubmitRequest{CapabilityId: saved.Capability, Request: routerDescriptor(req), Connections: conns, Operations: ops, RequestId: req.ID, PlanRevision: 1})
+	if err != nil {
+		return recordOrderResults(ctx, repo, t, ops, nil, true)
+	}
+	return recordOrderResults(ctx, repo, t, ops, resp.GetResults(), true)
 }
 
 func (s *Service) claimOrder(ctx context.Context, repo *Repository, req Request, fc *fulfillContext, t Target, saved plannedJob) (bool, error) {
+	if saved.IntegrationRevision > 0 {
+		policy, err := s.resolvePolicy(ctx, req.RequestedByUserID)
+		if err != nil {
+			return false, err
+		}
+		if err = validateCreateAccess(policy); err != nil {
+			return false, err
+		}
+	}
+	if saved.RouteRevision > 0 {
+		route, err := repo.GetRoute(ctx, t.RouteID)
+		if err != nil || !route.Enabled || route.Revision != saved.RouteRevision {
+			return false, ErrStaleRevision
+		}
+	}
 	if saved.UHD && !fc.settings.ForceDualQuality {
 		qs, resolved := s.allowedQualities(ctx, req, fc.settings)
-		if !resolved || !slices.Contains(qs, Quality2160p) {
+		if !resolved {
 			return false, errors.New("4K eligibility unavailable")
+		}
+		if !slices.Contains(qs, Quality2160p) {
+			return false, ErrUserBlocked
 		}
 	}
 	return repo.beginDispatch(ctx, t)
@@ -452,6 +655,14 @@ func recordOrderResults(ctx context.Context, repo *Repository, t Target, ops []*
 		return repo.observeOperation(ctx, t, "uncertain", StatusQueued, "", "Awaiting provider confirmation")
 	}
 	r := results[0]
+	if r.Outcome == v1.FulfillmentOutcome_FULFILLMENT_OUTCOME_RETRYABLE {
+		if !sending {
+			return nil
+		}
+		if t.Attempt < maxSubmitAttempts {
+			return repo.deferOperation(ctx, t, r.GetDiagnostic().GetRetryAfterSeconds())
+		}
+	}
 	if r.Outcome == v1.FulfillmentOutcome_FULFILLMENT_OUTCOME_REJECTED || r.Outcome == v1.FulfillmentOutcome_FULFILLMENT_OUTCOME_RETRYABLE || r.Status == "failed" {
 		return repo.observeOperation(ctx, t, "rejected", StatusFailed, r.ExternalId, "The provider could not complete this order")
 	}
@@ -466,4 +677,13 @@ func recordOrderResults(ctx context.Context, repo *Repository, t Target, ops []*
 		return repo.UpdateTargetDownload(ctx, t.ID, downloadProgressFromProto(r.Progress))
 	}
 	return nil
+}
+
+// A verified reinstall can resume observation of previously submitted work.
+// Unsubmitted work remains bound to its original installation.
+func (j plannedJob) sameOwner(in Integration, dispatch string) bool {
+	if j.PluginID != "" && j.PluginID != in.PluginID {
+		return false
+	}
+	return *in.InstallationID == j.Installation || (dispatch != dispatchPrepared && j.PluginID != "")
 }

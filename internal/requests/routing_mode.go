@@ -35,6 +35,10 @@ type RoutingSettings struct {
 	UpdatedAt              time.Time
 }
 
+func (cfg RoutingSettings) plansActive(media MediaType) bool {
+	return media == MediaTypeMovie && cfg.PlanMovies || media == MediaTypeSeries && cfg.PlanSeries
+}
+
 // StandardDestination is where Standard sends a media type: its one normal
 // server and its one 4K server, either of which may be missing.
 type StandardDestination struct {
@@ -350,6 +354,21 @@ func (r *Repository) UpdateRoutingModeConditional(ctx context.Context, mode Rout
 }
 
 func setRoutingMode(ctx context.Context, tx pgx.Tx, mode RoutingMode) (RoutingSettings, error) {
+	// Both manual and automatic transitions can resume rules paused under
+	// Standard. The caller holds lockRoutingMode through commit.
+	if mode == RoutingAdvanced {
+		var dormant bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (
+ SELECT 1 FROM request_routes r
+ WHERE r.enabled AND r.actions <> '[]'::jsonb AND NOT EXISTS (
+ SELECT 1 FROM request_routing m WHERE m.id AND
+ ((r.media_type='movie' AND m.plan_movies) OR (r.media_type='series' AND m.plan_series))))`).Scan(&dormant); err != nil {
+			return RoutingSettings{}, err
+		}
+		if dormant {
+			return RoutingSettings{}, &ValidationError{FormError: "Enable request plans before resuming routing actions."}
+		}
+	}
 	return scanRoutingSettings(tx.QueryRow(ctx, `
 		INSERT INTO request_routing (id, mode, updated_at) VALUES (true, $1, now())
 		ON CONFLICT (id) DO UPDATE SET mode = EXCLUDED.mode, updated_at = now()

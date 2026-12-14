@@ -892,6 +892,9 @@ export const v2Operations = {
   "POST /api/v2/admin/requests/{id}/cancel": "adminCancelRequest",
   "POST /api/v2/admin/requests/{id}/decline": "adminDeclineRequest",
   "POST /api/v2/admin/requests/{id}/retry": "adminRetryRequest",
+  "POST /api/v2/admin/requests/{id}/targets/{target_id}/confirm-rejection":
+    "confirmAdminOrderRejection",
+  "POST /api/v2/admin/requests/{id}/targets/{target_id}/recheck": "recheckAdminOrder",
   "POST /api/v2/admin/sections": "createAdminSection",
   "POST /api/v2/admin/sections/bulk": "bulkCreateAdminSections",
   "POST /api/v2/admin/sections/preview": "previewAdminSection",

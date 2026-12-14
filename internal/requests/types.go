@@ -261,6 +261,7 @@ type EffectivePolicy struct {
 }
 
 type Request struct {
+	AutomaticSeasons     bool      `json:"-"`
 	ID                   string    `json:"id"`
 	Provider             string    `json:"provider"`
 	MediaType            MediaType `json:"media_type"`
@@ -521,15 +522,16 @@ type MediaDetail struct {
 }
 
 type CreateRequestInput struct {
-	MediaType    MediaType `json:"media_type"`
-	TMDBID       int       `json:"tmdb_id"`
-	TVDBID       *int      `json:"tvdb_id,omitempty"`
-	IMDbID       string    `json:"imdb_id,omitempty"`
-	Title        string    `json:"title"`
-	Year         *int      `json:"year,omitempty"`
-	Overview     string    `json:"overview,omitempty"`
-	PosterPath   string    `json:"poster_path,omitempty"`
-	BackdropPath string    `json:"backdrop_path,omitempty"`
+	AutomaticSeasons bool      `json:"-"`
+	MediaType        MediaType `json:"media_type"`
+	TMDBID           int       `json:"tmdb_id"`
+	TVDBID           *int      `json:"tvdb_id,omitempty"`
+	IMDbID           string    `json:"imdb_id,omitempty"`
+	Title            string    `json:"title"`
+	Year             *int      `json:"year,omitempty"`
+	Overview         string    `json:"overview,omitempty"`
+	PosterPath       string    `json:"poster_path,omitempty"`
+	BackdropPath     string    `json:"backdrop_path,omitempty"`
 	// Seasons are the season numbers a series request asks for; none means
 	// every aired season still missing. v2 only; the frozen v1 body does not
 	// carry it.
@@ -602,6 +604,7 @@ type AdminViewCounts struct {
 }
 
 type Integration struct {
+	PluginID string `json:"-"`
 	Revision int64  `json:"-"`
 	ID       string `json:"id"`
 	Name     string `json:"name"`

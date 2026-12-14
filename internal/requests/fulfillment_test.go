@@ -16,7 +16,7 @@ type samplePlanner struct {
 }
 
 func (p samplePlanner) DescribeConnection(context.Context, *v1.DescribeConnectionRequest, ...grpc.CallOption) (*v1.DescribeConnectionResponse, error) {
-	return &v1.DescribeConnectionResponse{DisplayName: "Orders", Revision: "1", MediaTypes: []string{"movie"}, Variants: p.variants}, nil
+	return &v1.DescribeConnectionResponse{DisplayName: "Orders", Revision: "1", MediaTypes: []string{"movie", "series"}, Variants: p.variants}, nil
 }
 func (p samplePlanner) ValidateDestination(context.Context, *v1.ValidateDestinationRequest, ...grpc.CallOption) (*v1.ValidateDestinationResponse, error) {
 	return &v1.ValidateDestinationResponse{}, nil
@@ -64,7 +64,14 @@ func TestPreviewPlannedOrders(t *testing.T) {
 	svc := newTestServiceWithTMDB(st, &fakeTMDBClient{detail: &tmdb.MediaDetail{ID: 550}})
 	svc.SetEntitlementResolver(fixedCeiling{q: "2160p"})
 	svc.SetRouterProvider(orderProvider{&fakeRouterProvider{}, samplePlanner{variants: []*v1.FulfillmentVariant{{Id: "order", Label: "Manual order", IsDefault: true}}}})
+	activation := &previewActivationStore{fakeStore: st, settings: RoutingSettings{Mode: RoutingAdvanced, PlanSeries: true}}
+	svc.store = activation
 	got, err := svc.PreviewRoute(t.Context(), Viewer{IsAdmin: true}, MediaTypeMovie, 550, 1)
+	if err != nil || len(got.Jobs) != 0 || len(got.Tiers) != 2 {
+		t.Fatalf("dormant preview = %+v, %v", got, err)
+	}
+	activation.settings.PlanMovies = true
+	got, err = svc.PreviewRoute(t.Context(), Viewer{IsAdmin: true}, MediaTypeMovie, 550, 1)
 	if err != nil || len(got.Jobs) != 1 || got.Jobs[0].Variant != "Manual order" || len(st.targets) != 0 {
 		t.Fatalf("preview = %+v, %v", got, err)
 	}
@@ -100,11 +107,18 @@ func TestLostReplyDatabase(t *testing.T) {
 	svc.SetRouterProvider(recoverProvider{orderProvider{&fakeRouterProvider{}, client.samplePlanner}, client})
 	svc.SetEntitlementResolver(fixedCeiling{q: "1080p"})
 	fc := &fulfillContext{integrations: []Integration{routerInst("desk")}, activation: RoutingSettings{PlanMovies: true}}
+	fc.integrations[0].PluginID = "sample.desk"
 	got, err := svc.submitApprovedRequest(ctx, *req, Viewer{}, fc)
 	if err != nil || client.sends != 1 {
 		t.Fatalf("submission: %v sends %d", err, client.sends)
 	}
 	fc.activation.PlanMovies = false
+	fc.integrations[0].InstallationID = new(2)
+	fc.integrations[0].PluginID = "different"
+	if _, err = svc.reconcileRequest(ctx, *got, fc, false); err == nil {
+		t.Fatal("unrelated plugin could poll old operation")
+	}
+	fc.integrations[0].PluginID = "sample.desk"
 	if _, err = svc.reconcileRequest(ctx, *got, fc, false); err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +147,14 @@ func TestOrderedPlanPreview(t *testing.T) {
 	st.routes = []Route{{ID: "first", MediaType: MediaTypeMovie, Enabled: true, Actions: []RouteAction{{Slot: "original", Skip: true}}}, {ID: "fallback-movie", MediaType: MediaTypeMovie, Enabled: true, IsFallback: true, Actions: []RouteAction{{Slot: "original", IntegrationID: "desk", VariantID: "original", Required: true}, {Slot: "dub", IntegrationID: "desk", VariantID: "dub", Required: true}}}}
 	svc := newTestServiceWithTMDB(st, &fakeTMDBClient{detail: &tmdb.MediaDetail{ID: 550}})
 	svc.SetRouterProvider(orderProvider{&fakeRouterProvider{}, samplePlanner{variants: []*v1.FulfillmentVariant{{Id: "original", Label: "Original"}, {Id: "dub", Label: "Dub"}}}})
+	activation := &previewActivationStore{fakeStore: st, settings: RoutingSettings{Mode: RoutingAdvanced, PlanSeries: true}}
+	svc.store = activation
 	got, err := svc.PreviewRoute(t.Context(), Viewer{IsAdmin: true}, MediaTypeMovie, 550, 1)
+	if err == nil || got != nil {
+		t.Fatalf("dormant preview = %+v, %v", got, err)
+	}
+	activation.settings.PlanMovies = true
+	got, err = svc.PreviewRoute(t.Context(), Viewer{IsAdmin: true}, MediaTypeMovie, 550, 1)
 	if err != nil || len(got.Jobs) != 1 || got.Jobs[0].Variant != "Dub" {
 		t.Fatalf("preview = %+v, %v", got, err)
 	}
@@ -150,6 +171,7 @@ func TestActionsPreserveLegacyFallback(t *testing.T) {
 	st.routes = []Route{{ID: "first", MediaType: MediaTypeMovie, Enabled: true, Actions: []RouteAction{{Slot: "uhd", Skip: true}}}, {ID: "fallback-movie", MediaType: MediaTypeMovie, Enabled: true, IsFallback: true, HD: RouteDestination{IntegrationID: "desk"}}}
 	svc := newTestServiceWithTMDB(st, &fakeTMDBClient{detail: &tmdb.MediaDetail{ID: 550}})
 	svc.SetRouterProvider(orderProvider{&fakeRouterProvider{}, samplePlanner{variants: []*v1.FulfillmentVariant{{Id: "regular", Label: "Standard", IsDefault: true}}}})
+	svc.store = &previewActivationStore{fakeStore: st, settings: RoutingSettings{Mode: RoutingAdvanced, PlanMovies: true}}
 	got, err := svc.PreviewRoute(t.Context(), Viewer{IsAdmin: true}, MediaTypeMovie, 550, 1)
 	if err != nil || len(got.Jobs) != 1 || got.Jobs[0].Variant != "Standard" {
 		t.Fatalf("lost fallback: %+v, %v", got, err)
@@ -184,5 +206,34 @@ func TestRuleRejectsUnavailablePreset(t *testing.T) {
 	r := Route{Name: "Default", MediaType: MediaTypeMovie, IsFallback: true, Actions: []RouteAction{{Slot: "standard", VariantID: "ticket", IntegrationID: "desk", Required: true}}}
 	if err := svc.validateRoute(t.Context(), &r); err == nil {
 		t.Fatal("rule saved despite plugin rejecting the effective destination")
+	}
+}
+
+func TestSeriesPlannerKeepsAutomaticScope(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		seasons   []int
+		available bool
+		want      bool
+	}{
+		{"automatic", nil, false, true}, {"explicit", []int{1}, false, false}, {"partial library", nil, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := newFakeStore()
+			p := &fakePresence{}
+			if tc.available {
+				p = severanceInLibrary()
+			}
+			svc := seasonService(st, p)
+			req, err := svc.CreateRequest(t.Context(), testViewer(1), CreateRequestInput{MediaType: MediaTypeSeries, TMDBID: 95396, Title: "Series", Seasons: tc.seasons})
+			if err != nil {
+				t.Fatal(err)
+			}
+			planner := samplePlanner{variants: []*v1.FulfillmentVariant{{Id: "series", Label: "Series", IsDefault: true}}}
+			_, err = planDestination(t.Context(), planner, *req, routerInst("desk"), nil, false)
+			if (err == nil) != tc.want {
+				t.Fatalf("whole-series plan: %v", err)
+			}
+		})
 	}
 }

@@ -220,9 +220,19 @@ export function RoutePreviewResult({
                 installations={installations}
               />
             ))}
+        {preview.omissions?.map((omission, index) => (
+          <li key={`omitted-${index}`} className="text-muted-foreground break-words">
+            {t("web.admin.settings.requests.preview.tierLine", {
+              tier: omission.variant,
+              outcome: t("web.admin.settings.requests.preview.outcomeNotSent"),
+              label: (chunks) => <span className="font-medium">{chunks}</span>,
+            })}
+            <p className="text-xs">{omission.reason}</p>
+          </li>
+        ))}
       </ul>
-      {/* Under Standard one route decides everything; there is nothing to explain. */}
-      {preview.rules.some((rule) => !isStandardRoute(rule.route_id)) ? (
+      {/* A tier trace cannot explain arbitrary variants or skipped actions. */}
+      {!preview.jobs?.length && preview.rules.some((rule) => !isStandardRoute(rule.route_id)) ? (
         <div>
           <button
             type="button"

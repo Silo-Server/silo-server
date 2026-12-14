@@ -563,3 +563,16 @@ function integrationProbe(id: string, body: Partial<LoadRequestIntegrationOption
     },
   };
 }
+
+export function recheckAdminOrderV2(id: string, targetId: number) {
+  return v2("POST /api/v2/admin/requests/{id}/targets/{target_id}/recheck", {
+    path: { id, target_id: String(targetId) },
+  });
+}
+
+export function confirmAdminOrderRejectionV2(id: string, targetId: number, attempt: number) {
+  return v2("POST /api/v2/admin/requests/{id}/targets/{target_id}/confirm-rejection", {
+    path: { id, target_id: String(targetId) },
+    body: { attempt, confirm_not_accepted: true },
+  });
+}
