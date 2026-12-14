@@ -430,3 +430,4 @@
 # The scan-cost write counter sees writes inside CTEs and triggers, and
 # setup writes do not leak into a measured interval.
 ./internal/metadata TestScanCostCounterSeesNestedWritesDB
+./internal/historyimport TestMappingTargetsInOneRead

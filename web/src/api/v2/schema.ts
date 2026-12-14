@@ -21571,6 +21571,10 @@ export interface components {
       available: boolean;
       durable_runs: boolean;
       guarded_configuration: boolean;
+      /** @description Mapping updates accept expected_profile_name and check the replacement profile name before saving. */
+      guarded_profile_edits?: boolean;
+      /** @description Run and bulk-run accept mapping_etags to check each destination before queueing. */
+      guarded_runs?: boolean;
       /** Format: int64 */
       max_bulk_mappings: number;
       /**
@@ -21589,6 +21593,8 @@ export interface components {
       state: "available" | "disabled" | "not_configured" | "unsupported";
     };
     AdminHistoryImportMapping: {
+      /** @description Strong validator for this mapping. Send it unchanged in If-Match for updates and deletes. */
+      etag?: string;
       external_user_id: string;
       external_user_name: string;
       /**
@@ -21601,11 +21607,13 @@ export interface components {
        * @example 1
        */
       silo_profile_id: string;
+      silo_profile_name?: string;
       /**
        * @description Opaque identifier
        * @example 1
        */
       silo_user_id: string;
+      silo_username?: string;
       /**
        * @description Opaque identifier
        * @example 1
@@ -21632,6 +21640,8 @@ export interface components {
       source_id: string;
     };
     AdminHistoryImportMappingUpdateInputBody: {
+      /** @description Name of the selected destination profile when reviewed. A mismatch returns 412 without changing the mapping. */
+      expected_profile_name?: string;
       /**
        * @description Opaque identifier
        * @example 1
@@ -21771,6 +21781,8 @@ export interface components {
        * @example 72
        */
       lookback_hours?: number | null;
+      /** @description Strong tags of reviewed mapping rows. Only matching versions can start. A mismatch returns 409 for one run or a failed bulk outcome. Omit to use the latest mappings. */
+      mapping_etags?: string[];
     };
     AdminHistoryImportSource: {
       /** Format: uri-reference */
@@ -66970,6 +66982,15 @@ export interface operations {
           "application/problem+json": components["schemas"]["Problem"];
         };
       };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
       /** @description Precondition Failed */
       412: {
         headers: {
@@ -67112,6 +67133,15 @@ export interface operations {
       };
       /** @description Not Acceptable */
       406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
         headers: {
           [name: string]: unknown;
         };

@@ -2731,8 +2731,9 @@ demo restriction; reads do not.
 configuration, durable administrative runs, the 200-mapping bulk limit, and
 `played_lookback` with its `max_lookback_hours` bound.
 
-Read a source or mapping by ID before editing it. The response contains its canonical
-configuration and a strong `ETag`. Send that exact tag in `If-Match` on source,
+Read a source or mapping by ID to get its configuration and strong `ETag`. Mapping
+list items also include the same tag in `etag`, so clients can edit the displayed
+version directly. Send that exact tag in `If-Match` on source,
 mapping, or token updates and deletes. Missing preconditions return 428; stale
 versions return 412 with the current tag. Reload explicitly before retrying an edit.
 Token replacement advances the source version without exposing the saved token.
@@ -2740,7 +2741,27 @@ Legacy credential-bearing source URLs are redacted and marked `needs_reconfigura
 review and save a safe address before using the source again.
 Changing a credential-bearing source address or system ID also requires a replacement
 token or an explicit empty-string clear. Source and mapping deletes, including token
-clear, return 204. Mapping labels and import timestamps are not canonical editor fields.
+clear, return 204. Import timestamps do not affect the editor tag.
+
+Mapping lists, details and write responses include the destination account and
+profile names (`silo_username` and `silo_profile_name`) when available. Renaming
+either changes the tag without changing the IDs or redirecting a queued import.
+Updates and deletes check both names and the mapping revision under the same
+transaction locks as the write. If another transaction holds the account or
+profile for a conflicting change, edits, deletes and single starts return 409.
+Bulk starts report a failed outcome for that mapping. Review the destination
+again before retrying.
+
+The web editor requires both `guarded_runs` and `guarded_profile_edits`.
+Servers that advertise only `guarded_runs` can display the destination and
+check it at import time. Web hides the profile editor on those servers.
+
+The editor changes only the profile within the mapped account. It sends
+the selected profile ID and the name the admin saw in `expected_profile_name`.
+The server checks that name under the same lock as the write. If the selected
+profile disappeared or changed names, the edit returns 412 and the mapping
+stays unchanged. Reload the mapping and profiles before selecting again.
+Clients that omit this field retain the existing ID check.
 
 Lists return `items` and `page`; follow the opaque `next_cursor`. Limits default to 50
 and cannot exceed 200. Mapping and run lists optionally filter by `source_id`; without
@@ -2753,6 +2774,21 @@ and run timestamps are UTC instants.
 The web history-import page displays mapping loads and failures explicitly. A
 failed list request is not an empty mapping set: the page offers a retry and
 withholds mapping controls until the list succeeds.
+
+When `guarded_runs` is available, the web app sends the displayed mapping tags
+in `mapping_etags` on both run endpoints. Send one strong tag for a single run
+or up to 200 tags for a bulk run. The server checks each destination under lock
+before queuing it. A changed destination returns 409 for a single run. Bulk
+reports `failed` for changed or newly added mappings and continues with the
+others. Refresh the list and review the destinations before retrying.
+Clients that omit `mapping_etags` continue to start the latest mapping versions.
+On older servers without `guarded_runs`, the web app shows the account and
+keeps the original run controls. It does not show or edit a destination profile
+on the mapping row.
+
+Editing a mapping does not redirect an active run. The old run still
+occupies the mapping's single run slot until it finishes or cancellation
+completes. Review the corrected destination and start the new run then.
 
 Starting a mapping run returns 202 only after durable dispatch intent is stored. Poll
 its `Location`, respecting `Retry-After`, until `terminal` is true. Polling supports

@@ -12526,6 +12526,14 @@
           "guarded_configuration": {
             "type": "boolean"
           },
+          "guarded_profile_edits": {
+            "description": "Mapping updates accept expected_profile_name and check the replacement profile name before saving.",
+            "type": "boolean"
+          },
+          "guarded_runs": {
+            "description": "Run and bulk-run accept mapping_etags to check each destination before queueing.",
+            "type": "boolean"
+          },
           "max_bulk_mappings": {
             "format": "int64",
             "type": "integer"
@@ -12570,6 +12578,10 @@
       "AdminHistoryImportMapping": {
         "additionalProperties": false,
         "properties": {
+          "etag": {
+            "description": "Strong validator for this mapping. Send it unchanged in If-Match for updates and deletes.",
+            "type": "string"
+          },
           "external_user_id": {
             "type": "string"
           },
@@ -12592,12 +12604,18 @@
             "minLength": 1,
             "type": "string"
           },
+          "silo_profile_name": {
+            "type": "string"
+          },
           "silo_user_id": {
             "description": "Opaque identifier",
             "examples": [
               "1"
             ],
             "minLength": 1,
+            "type": "string"
+          },
+          "silo_username": {
             "type": "string"
           },
           "source_id": {
@@ -12668,6 +12686,10 @@
       "AdminHistoryImportMappingUpdateInputBody": {
         "additionalProperties": false,
         "properties": {
+          "expected_profile_name": {
+            "description": "Name of the selected destination profile when reviewed. A mismatch returns 412 without changing the mapping.",
+            "type": "string"
+          },
           "silo_profile_id": {
             "description": "Opaque identifier",
             "examples": [
@@ -12934,6 +12956,15 @@
               "integer",
               "null"
             ]
+          },
+          "mapping_etags": {
+            "description": "Strong tags of reviewed mapping rows. Only matching versions can start. A mismatch returns 409 for one run or a failed bulk outcome. Omit to use the latest mappings.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "type": "array"
           }
         },
         "type": "object"
@@ -102122,6 +102153,16 @@
             },
             "description": "Not Acceptable"
           },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
           "412": {
             "content": {
               "application/problem+json": {
@@ -102524,6 +102565,16 @@
               }
             },
             "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "412": {
             "content": {
