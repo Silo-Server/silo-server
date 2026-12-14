@@ -8937,7 +8937,7 @@ func recoveryEndBoundV3(planIdentity *playback.AttemptPlanIdentityV3, planID str
 		return time.Time{}, false
 	}
 	if planIdentity.Stopped && planIdentity.SessionID != "" &&
-		(planIdentity.StopID == expiredStopID(planIdentity.SessionID) || planIdentity.StopID == pausedTimeoutStopID(planIdentity.SessionID)) {
+		endReasonForStop(planIdentity.SessionID, planIdentity.StopID) == PlaybackEndExpired {
 		return time.Time{}, false
 	}
 	var endAt time.Time
