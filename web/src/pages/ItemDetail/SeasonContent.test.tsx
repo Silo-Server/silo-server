@@ -119,6 +119,22 @@ describe("SeasonContent", () => {
     expect(await screen.findByText("Pilot")).toBeTruthy();
   });
 
+  it("offers a retry when a refresh fails with no episodes to keep on screen", async () => {
+    fetchEpisodes
+      .mockResolvedValueOnce({ items: [] })
+      .mockRejectedValueOnce(new Error("Internal error"))
+      .mockResolvedValueOnce({ items: [{ content_id: "episode-1", title: "Pilot" }] });
+    const client = renderSeason();
+    expect(await screen.findByText("No episodes")).toBeTruthy();
+
+    await act(() => client.refetchQueries());
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.queryByText("No episodes")).toBeNull();
+
+    fireEvent.click(retry);
+    expect(await screen.findByText("Pilot")).toBeTruthy();
+  });
+
   it("keeps episodes hidden after a 404 until a retry succeeds", async () => {
     fetchEpisodes
       .mockResolvedValueOnce({ items: [{ content_id: "episode-1", title: "Pilot" }] })

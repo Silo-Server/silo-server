@@ -59,16 +59,16 @@ export default function SeasonContent({
     // Pending, not isLoading: a retry queued while offline is pending but
     // not fetching, and must not read as a season with no episodes.
     isPending: episodesLoading,
+    fetchStatus: episodesFetchStatus,
     error: episodesError,
     refetch: refetchEpisodes,
   } = useItemEpisodes(item.content_id, libraryId);
-  // Keep a list already on screen through transient failures. A 404 retires
-  // it: a later failed retry replaces the error but still carries the old data.
+  // Keep visible episodes through transient failures. After a 404, even a
+  // failed retry can carry the old data, so only a success can restore it.
   const [shown, setShown] = useState<typeof cachedEpisodes>();
-  const episodesData =
-    !episodesError || (cachedEpisodes === shown && !isNotFoundProblem(episodesError))
-      ? cachedEpisodes
-      : undefined;
+  const keepShown =
+    shown?.episodes.length && cachedEpisodes === shown && !isNotFoundProblem(episodesError);
+  const episodesData = !episodesError || keepShown ? cachedEpisodes : undefined;
   if (shown !== episodesData) setShown(episodesData);
 
   const episodes = episodesData?.episodes ?? [];
@@ -239,6 +239,7 @@ export default function SeasonContent({
                   type="button"
                   variant="outline"
                   size="sm"
+                  disabled={episodesFetchStatus !== "idle"}
                   onClick={() => void refetchEpisodes({ cancelRefetch: false })}
                 >
                   {t("common.tryAgain")}
