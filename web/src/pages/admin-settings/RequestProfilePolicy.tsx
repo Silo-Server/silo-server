@@ -1,6 +1,6 @@
 import { useId } from "react";
 import type { RequestIntegration, RequestProfilePolicy } from "@/api/types";
-import type { RequestIntegrationDescription } from "@/api/v2/adminRequests";
+import type { RequestIntegrationDescription, RequestRouting } from "@/api/v2/adminRequests";
 import { useServerText, useT } from "@/i18n";
 import { profileKey } from "./requestServerModel";
 
@@ -126,16 +126,20 @@ export function ProfileChoices({
 
 export function ServerProfiles({
   description,
+  routing,
   policies,
   onChange,
 }: {
   description: RequestIntegrationDescription;
+  routing?: Pick<RequestRouting, "plan_movies" | "plan_series">;
   policies?: Policies;
   onChange: (value: Policies) => void;
 }) {
   const t = useT();
   const text = useServerText();
-  const catalogs = description.profile_catalogs ?? [];
+  const catalogs = (description.profile_catalogs ?? []).filter(({ media_type }) =>
+    media_type === "movie" ? routing?.plan_movies : media_type === "series" && routing?.plan_series,
+  );
   if (!catalogs.length && !Object.keys(policies ?? {}).length) return null;
   function change(key: string, value?: RequestProfilePolicy) {
     const next = { ...policies };

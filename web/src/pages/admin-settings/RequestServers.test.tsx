@@ -75,7 +75,7 @@ function renderEditor(source: RequestIntegration | null = null) {
             ]}
             routes={[]}
             servers={[]}
-            standard
+            routing={{ mode: "standard", plan_movies: true, plan_series: false }}
             onDone={() => {}}
           />
         </DialogContent>
@@ -172,4 +172,39 @@ it("removes the connection default from permissions when a destination overrides
   expect(screen.queryByText("Default · HD-1080p")).toBeNull();
   fireEvent.change(control, { target: { value: "all" } });
   expect(screen.getByText("Default · HD-1080p")).toBeVisible();
+});
+
+it("only allows clearing saved restrictions for media with planning off", async () => {
+  const profiles = [
+    { value: "1", label: "SD" },
+    { value: "2", label: "HD" },
+  ];
+  describeConnection.mockResolvedValue({
+    display_name: "Desk",
+    media_types: ["movie", "series"],
+    variants: [
+      { id: "original", label: "Standard" },
+      { id: "uhd", label: "4K" },
+    ],
+    profile_catalogs: [
+      { media_type: "movie", variant_id: "original", source: "a", profiles, default: "1" },
+      { media_type: "series", variant_id: "original", source: "b", profiles, default: "2" },
+      { media_type: "series", variant_id: "uhd", source: "c", profiles, default: "1" },
+    ],
+  });
+  renderEditor({
+    id: "desk",
+    name: "Desk",
+    enabled: true,
+    base_url: "",
+    installation_id: 1,
+    capability_id: "orders",
+    profile_policies: { "series:original": { default: "2", allowed: ["1", "2"], source: "b" } },
+  });
+  expect(await screen.findByRole("combobox", { name: "Movies · Standard" })).toBeEnabled();
+  expect(screen.queryByRole("combobox", { name: "Series · 4K" })).toBeNull();
+  expect(screen.queryByRole("radio", { name: "Default · SD" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Remove restriction" }));
+  expect(screen.queryByRole("combobox", { name: "Series · Standard" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Remove restriction" })).toBeNull();
 });

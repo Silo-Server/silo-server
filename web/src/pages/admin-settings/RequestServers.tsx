@@ -337,7 +337,7 @@ export function RequestServersGroup({
               installations={installations}
               routes={routes}
               servers={servers}
-              standard={routing.data?.mode === "standard"}
+              routing={routing.data}
               onDone={() => setEditing(null)}
             />
           ) : editingServer ? (
@@ -349,7 +349,7 @@ export function RequestServersGroup({
               installations={installations}
               routes={routes}
               servers={servers}
-              standard={routing.data?.mode === "standard"}
+              routing={routing.data}
               onDone={() => setEditing(null)}
             />
           ) : null}
@@ -532,7 +532,7 @@ export function RequestServerEditor({
   installations,
   routes,
   servers,
-  standard,
+  routing,
   onDone,
 }: {
   source: RequestIntegration | null;
@@ -540,11 +540,11 @@ export function RequestServerEditor({
   routes: RequestRoute[];
   /** Every server, to tell whether this is the last of its kind. */
   servers: readonly RequestIntegration[];
-  /** Whether Standard routing is on, which hides Everything else. */
-  standard: boolean;
+  routing?: Pick<RequestRouting, "mode" | "plan_movies" | "plan_series">;
   onDone: () => void;
 }) {
   const t = useT();
+  const standard = routing?.mode === "standard";
   const sole = installations.length === 1 ? installations[0] : undefined;
   const [form, setForm] = useState<ServerFormState>(() => serverForm(source, sole));
   const [pluginConfig, setPluginConfig] = useState<Record<string, unknown>>(() => ({
@@ -1081,6 +1081,7 @@ export function RequestServerEditor({
       {description ? (
         <ServerProfiles
           description={description}
+          routing={routing}
           policies={profiles}
           onChange={(next) => {
             clearSaveErrors();
