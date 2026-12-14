@@ -355,29 +355,9 @@ func (r *titlesRepo) removeByTMDB(ctx context.Context, userID int, profileID, me
 	if err != nil || !found {
 		return nil, false, err
 	}
-	var title Title
-	if observed != nil {
-		if titleID != observed.Title.ID {
-			return nil, false, nil
-		}
-		// Every writer takes the title lock first. A shared title can
-		// outlive the viewer's entry, so check its version under that lock.
-		var same bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (
-			SELECT 1 FROM user_watchlist_titles
-			WHERE user_id = $1 AND profile_id = $2 AND title_id = $3 AND xmin::text = $4
-		)`, userID, profileID, titleID, observed.EntryVersion).Scan(&same); err != nil {
-			return nil, false, fmt.Errorf("checking watchlist entry: %w", err)
-		}
-		if !same {
-			return nil, false, nil
-		}
-		title = observed.Title
-	} else {
-		title, err = scanTitle(tx.QueryRow(ctx, `SELECT `+titleColumns+` FROM watchlist_titles t WHERE t.id = $1`, titleID))
-		if err != nil {
-			return nil, false, fmt.Errorf("reading watchlist title: %w", err)
-		}
+	title, err := removalTitleLocked(ctx, tx, userID, profileID, titleID, observed)
+	if err != nil || title == nil {
+		return nil, false, err
 	}
 	if err := keepSyncTitleIDsLocked(ctx, tx, userID, profileID, titleID); err != nil {
 		return nil, false, err
@@ -389,7 +369,33 @@ func (r *titlesRepo) removeByTMDB(ctx context.Context, userID int, profileID, me
 	if err := tx.Commit(ctx); err != nil {
 		return nil, false, fmt.Errorf("committing watchlist title remove: %w", err)
 	}
-	return &title, removed, nil
+	return title, removed, nil
+}
+
+// Every writer takes the title lock first. A shared title can outlive
+// the viewer's entry, so check its version under that lock.
+func removalTitleLocked(ctx context.Context, tx pgx.Tx, userID int, profileID string, titleID int64, observed *Observation) (*Title, error) {
+	if observed == nil {
+		title, err := scanTitle(tx.QueryRow(ctx, `SELECT `+titleColumns+` FROM watchlist_titles t WHERE t.id = $1`, titleID))
+		if err != nil {
+			return nil, fmt.Errorf("reading watchlist title: %w", err)
+		}
+		return &title, nil
+	}
+	if titleID != observed.Title.ID {
+		return nil, nil
+	}
+	var same bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (
+        SELECT 1 FROM user_watchlist_titles
+        WHERE user_id = $1 AND profile_id = $2 AND title_id = $3 AND xmin::text = $4
+    )`, userID, profileID, titleID, observed.EntryVersion).Scan(&same); err != nil {
+		return nil, fmt.Errorf("checking watchlist entry: %w", err)
+	}
+	if !same {
+		return nil, nil
+	}
+	return &observed.Title, nil
 }
 
 // promoteEntry moves the profile's entry on one title to the library
