@@ -206,6 +206,14 @@ function PrimaryActionButton({ action }: { action: ActionBarPrimaryAction }) {
       <PopoverContent
         aria-label={alternative.label}
         collisionPadding={12}
+        sideOffset={8}
+        // While options load, Radix measures the short side first. Let
+        // growing content reach at least half the usable height so Radix
+        // can detect a collision and flip before we start scrolling.
+        style={{
+          maxHeight:
+            "max(var(--radix-popover-content-available-height), calc((100dvh - var(--radix-popover-trigger-height)) / 2 - 20px))",
+        }}
         className="w-[min(22rem,calc(100vw-1.5rem))] overscroll-contain shadow-xl"
       >
         {alternative.content}
