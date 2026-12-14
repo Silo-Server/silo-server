@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -716,10 +717,13 @@ func guardMiss(ctx context.Context, exec requestExecutor, id string) error {
 }
 
 func (r *Repository) SavePending(ctx context.Context, prior Request, status Status, actor Viewer, choices RequesterChoices, review bool) (*Request, error) {
-	// Approval can change acquisition settings, never the reserved outcome.
-	choices.AutomaticVersion = prior.RequesterChoices.AutomaticVersion
-	if selectionVersion(&prior) != selectionVersion(&Request{RequesterChoices: choices}) {
+	// An explicit selection and its required companions belong to the viewer.
+	if !reflect.DeepEqual(prior.RequesterChoices.Intent, choices.Intent) {
 		return nil, ErrInvalidState
+	}
+	reserved := prior.RequesterChoices.AutomaticVersion
+	if status != StatusApproved || !actor.IsAdmin || reserved == "" || choices.Intent != nil {
+		choices.AutomaticVersion = reserved
 	}
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -727,6 +731,17 @@ func (r *Repository) SavePending(ctx context.Context, prior Request, status Stat
 	}
 	defer tx.Rollback(ctx)
 
+	if choices.AutomaticVersion != reserved {
+		// A changed automatic route must compete with new admissions before
+		// any selection row is locked. The UPDATE still guards the snapshot.
+		prior.RequesterChoices = choices
+		if err := lockTitle(ctx, tx, &prior); err != nil {
+			return nil, err
+		}
+		if _, err := checkSelection(ctx, tx, &prior, false); err != nil {
+			return nil, err
+		}
+	}
 	id := prior.ID
 	var message string
 	if review {

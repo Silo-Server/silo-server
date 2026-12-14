@@ -41,4 +41,30 @@ func TestRequestChoicesDatabase(t *testing.T) {
 	if err != nil || len(got.RequesterChoices.Choices) != 2 || got.RequesterChoices.Choices[1].ActorID != 2 {
 		t.Fatalf("approval choices: %v %v", got, err)
 	}
+
+	// Current routing now requires both copies. Keep the approved selection
+	// independent of an existing 4K request from a different account.
+	automatic := newSelectionRecord("original", "", 1, 200)
+	automatic.RequesterChoices.AutomaticVersion = legacyStandardSlot
+	first, err := repo.CreateRequest(ctx, automatic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := repo.CreateRequest(ctx, newSelectionRecord("upgrade", versionUHD, 2, 200))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.SavePending(ctx, *first, StatusApproved, actor, RequesterChoices{}, false); !errors.Is(err, ErrAlreadyRequested) {
+		t.Fatalf("approved overlapping copies: %v", err)
+	}
+	if _, err := repo.SavePending(ctx, *second, StatusApproved, actor, RequesterChoices{}, false); !errors.Is(err, ErrInvalidState) {
+		t.Fatalf("changed explicit version: %v", err)
+	}
+	if _, err := repo.SetOutcome(ctx, second.ID, guardPending, OutcomeCancelled, actor, ""); err != nil {
+		t.Fatal(err)
+	}
+	approved, err := repo.SavePending(ctx, *first, StatusApproved, actor, RequesterChoices{}, false)
+	if err != nil || approved.RequesterChoices.AutomaticVersion != "" || approved.Status != StatusApproved {
+		t.Fatalf("approval did not release obsolete reservation: %+v %v", approved, err)
+	}
 }

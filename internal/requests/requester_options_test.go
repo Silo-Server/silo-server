@@ -659,3 +659,35 @@ func TestSeriesUpgradeRequiresExactSeasonSupport(t *testing.T) {
 		})
 	}
 }
+
+func TestApproveAutomaticReservationAfterRouteChange(t *testing.T) {
+	s, st, _ := versionsFixture()
+	s.SetEntitlementResolver(fixedCeiling{q: "2160p"})
+	st.settings.GlobalAutoApprovalEnabled = false
+	ctx := t.Context()
+	req, err := s.CreateRequest(ctx, Viewer{UserID: 1, ProfileID: "one"}, fightClubInput)
+	if err != nil || req.Status != StatusPending || req.RequesterChoices.AutomaticVersion != legacyStandardSlot {
+		t.Fatalf("initial reservation: %+v %v", req, err)
+	}
+	admin := Viewer{UserID: 2, IsAdmin: true}
+	activation := s.store.(*previewActivationStore)
+	activation.settings.PlanMovies = false
+	held, err := s.Approve(ctx, admin, req.ID)
+	if err != nil || held.Status != StatusApproved || held.SubmitAttempts != 0 || held.RequesterChoices.AutomaticVersion != legacyStandardSlot {
+		t.Fatalf("paused approval lost its reservation: %+v %v", held, err)
+	}
+	st.routes[0].Actions[1].ExplicitOnly = false
+	st.routes[0].Actions[1].Required = true
+	activation.settings.PlanMovies = true
+	if _, err := s.reconcileRequest(ctx, *held, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	pending, err := st.GetRequest(ctx, req.ID)
+	if err != nil || pending.Status != StatusPending || len(st.targets[req.ID]) != 0 {
+		t.Fatalf("worker adopted new route without approval: %+v %v", pending, err)
+	}
+	approved, err := s.Approve(ctx, admin, req.ID)
+	if err != nil || approved.Status != StatusQueued || len(st.targets[req.ID]) != 2 {
+		t.Fatalf("admin approval did not adopt current route: %+v %v", approved, err)
+	}
+}

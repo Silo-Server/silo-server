@@ -140,14 +140,18 @@ func (s *Service) selectOptions(ctx context.Context, req Request, viewer Viewer,
 		// normal submission backoff. bindOptions checks all required defaults
 		// before any plan is recorded and returns missing choices to review.
 		if !supplied && !req.RequesterChoices.bound() && errors.Is(err, ErrIntegrationUnreachable) {
-			return RequesterChoices{}, false, nil
+			return req.RequesterChoices, false, nil
 		}
 		return RequesterChoices{}, false, err
 	}
 	choices, review, err := catalog.selectValues(req, viewer, admin, token, picks)
-	if req.ID == "" && fc.activation.plansActive(req.MediaType) {
-		// Only a single, named route can reserve one tier before planning.
-		// Leave delegated, custom and mixed routes conservative until jobs exist.
+	// Only an administrator approving the current routes can revise an
+	// automatic reservation. Paused plans retain their reservation and wait
+	// for planning to resume rather than falling back to legacy routing.
+	reapprove := admin && req.RequesterChoices.AutomaticVersion != "" && req.RequesterChoices.Intent == nil
+	if (req.ID == "" || reapprove) && fc.activation.plansActive(req.MediaType) {
+		// Delegated, custom and mixed routes reserve both tiers until planned.
+		choices.AutomaticVersion = ""
 		if actions := selectActions(fc.routesFor(req.MediaType), req); len(actions) == 1 && actions[0].Required && (actions[0].Slot == legacyStandardSlot || actions[0].Slot == versionUHD) {
 			choices.AutomaticVersion = actions[0].Slot
 		}
