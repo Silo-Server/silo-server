@@ -1,6 +1,6 @@
 import type { MediaRequest, RequestMediaType, RequestTarget } from "@/api/types";
 import type { AdminRequestQueueView } from "@/api/v2/adminRequests";
-import { serverText, t, type MessageKey } from "@/i18n";
+import { serverText, t, type MessageKey, type Translate } from "@/i18n";
 import { canWithdrawRequest } from "@/lib/mediaRequests";
 
 export type { AdminRequestQueueView as RequestQueueView };
@@ -143,6 +143,11 @@ export function parseRequestQueueUser(value: string | null): number | undefined 
 }
 
 export type RequestQueueMediaFilter = RequestMediaType | "all";
+
+/** An account's name when its username isn't known: "User 7". */
+export function accountFallback(translate: Translate, id: number) {
+  return translate("web.admin.requests.userFallback", { id });
+}
 
 /** A target's server, falling back to the kind of integration. */
 export function targetServerName(
