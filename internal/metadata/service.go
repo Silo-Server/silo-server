@@ -11894,6 +11894,42 @@ func primaryProviderID(ids map[string]string) string {
 	return "unknown"
 }
 
+// ImageProviderIDs builds an artwork lookup for a title or the series that
+// owns a season or episode. Populated columns take precedence over durable IDs.
+func (s *MetadataService) ImageProviderIDs(ctx context.Context, item *models.MediaItem) map[string]string {
+	ids, err := s.imageLookupIDs(ctx, item)
+	if err != nil {
+		// Keep column IDs, local images and uploads available on a read failure.
+		slog.WarnContext(ctx, "metadata: load artwork provider IDs failed", "content_id", item.ContentID, "error", err)
+		ids = make(map[string]string)
+	}
+	for key, value := range storedIdentityProviderIDs(item) {
+		if id := strings.TrimSpace(value); id != "" {
+			ids[key] = id
+		}
+	}
+	return ids
+}
+
+func (s *MetadataService) imageLookupIDs(ctx context.Context, item *models.MediaItem) (map[string]string, error) {
+	if s.providerIDRepo == nil {
+		return make(map[string]string), nil
+	}
+	rows, err := s.providerIDRepo.GetByContentID(ctx, item.ContentID)
+	if err != nil {
+		return nil, err
+	}
+	ids := catalog.ExternalProviderIDs(item.Type, rows)
+	if len(ids) > 0 {
+		stale, err := s.loadRecordedStaleProviderIDs(ctx, item.ContentID)
+		if err != nil {
+			return nil, err
+		}
+		suppressProviderIDValues(ids, stale)
+	}
+	return ids, nil
+}
+
 // FetchItemImages queries all enabled ImageProviders for available images.
 // providerIDs should come from the parent MediaItem (for seasons/episodes,
 // the caller resolves up to the series item). contentType is "movie" or "series".

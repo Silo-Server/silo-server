@@ -22,6 +22,7 @@ import (
 // ImageService defines the image-related methods on MetadataService
 // needed by the admin image handler.
 type ImageService interface {
+	ImageProviderIDs(ctx context.Context, item *models.MediaItem) map[string]string
 	FetchItemImages(ctx context.Context, providerIDs map[string]string, contentType string, language string, folderID int) ([]metadata.RemoteImage, map[string]string, error)
 	FetchSeasonImages(ctx context.Context, providerIDs map[string]string, language string, folderID int, seasonNumber int) ([]metadata.RemoteImage, map[string]string, error)
 	FetchEpisodeImages(ctx context.Context, providerIDs map[string]string, language string, folderID int, seasonNumber, episodeNumber int, episodeIDs map[string]string) ([]metadata.RemoteImage, map[string]string, error)
@@ -242,7 +243,7 @@ func (h *AdminImageHandler) listItemImages(ctx context.Context, contentID string
 	}
 
 	// Build provider IDs map from the parent item.
-	providerIDs := buildProviderIDs(resolved.parentItem)
+	providerIDs := h.imageSvc.ImageProviderIDs(ctx, resolved.parentItem)
 
 	// Determine the language preference. Use the parent item's default
 	// metadata language, or fall back to "en".
@@ -711,21 +712,6 @@ func (h *AdminImageHandler) resolveImageFolderID(ctx context.Context, contentID 
 		return 0, fmt.Errorf("resolving folder for %s: %w", contentID, err)
 	}
 	return folderID, nil
-}
-
-// buildProviderIDs extracts the provider IDs map from a MediaItem.
-func buildProviderIDs(item *models.MediaItem) map[string]string {
-	ids := make(map[string]string)
-	if item.TmdbID != "" {
-		ids["tmdb"] = item.TmdbID
-	}
-	if item.TvdbID != "" {
-		ids["tvdb"] = item.TvdbID
-	}
-	if item.ImdbID != "" {
-		ids["imdb"] = item.ImdbID
-	}
-	return ids
 }
 
 // primaryProvider returns the primary provider slug for a media item.

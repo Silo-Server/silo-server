@@ -3,6 +3,7 @@ package metadata
 import (
 	"context"
 	"errors"
+	"maps"
 	"sync"
 	"testing"
 
@@ -772,5 +773,18 @@ func TestMergeAndPersist_DoesNotRebindSkeletonToPendingProviderMatch(t *testing.
 	}
 	if result == nil || result.ContentID != "pending-source" {
 		t.Fatalf("result = %#v, want content_id pending-source", result)
+	}
+}
+
+func TestImageProviderIDsUseCurrentTitle(t *testing.T) {
+	h := newTestHarness()
+	item := &models.MediaItem{ContentID: "show", Type: "series", TmdbID: "95396"}
+	seedProviderIdentity(t, h, item,
+		[]string{"tmdb", "123", "tvdb", "456", "imdb", "tt1234567", "archive", "show-42", "manga_series", "anchor", "_filepath", "private"},
+		[]string{"imdb", "TT1234567", "archive", "old"})
+	got := h.service.ImageProviderIDs(t.Context(), item)
+	want := map[string]string{"tmdb": "95396", "tvdb": "456", "archive": "show-42"}
+	if !maps.Equal(got, want) {
+		t.Fatalf("image provider IDs = %v, want %v", got, want)
 	}
 }
