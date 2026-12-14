@@ -185,8 +185,22 @@ func TestProfileSetDetachedOverridesDB(t *testing.T) {
 	if !f.profileBySyncID(t, main.syncID()).RequestsBlocked {
 		t.Fatal("opt-out lost the owner's change to the main profile")
 	}
-	f.update(t, f.admin(), otherID, ProfileUpdateRequest{RequestsBlocked: new(true)}, true)
+	f.update(t, f.admin(), otherID, ProfileUpdateRequest{RequestsBlocked: new(true), MaxContentRating: new("G")}, true)
 	f.mustApply(t, setDoc(t, 6, main))
+	// Local edits replace only the touched override, even while disconnected.
+	f.update(t, f.account(), otherID, ProfileUpdateRequest{MaxContentRating: new("PG-13")}, false)
+	retained := 0
+	for _, e := range f.edits(t) {
+		if e.DetachedID == otherID {
+			retained++
+			if e.Field != "requests_blocked" {
+				t.Fatalf("retained a replaced field: %s", e.Field)
+			}
+		}
+	}
+	if retained != 1 {
+		t.Fatalf("retained %d overrides after a local edit, want 1", retained)
+	}
 	if err := f.handler.DeleteProfile(f.admin(), ProfileDeleteCommand{UserID: f.userID, ProfileID: otherID, AccountAdmin: true}); err != nil {
 		t.Fatal(err)
 	}

@@ -34,7 +34,8 @@ func touchesRecordedFields(u userstore.UpdateProfileInput) bool {
 // readRecordedFields locks profile id at the strength its UPDATE takes and
 // reads the fields a set carries, when ctx records edits to the account and
 // u writes one of them. It answers nil when nothing is to be recorded: no
-// recording actor, no such field in u, or a profile outside any set.
+// recording actor or no such field in u. A local profile may still hold
+// detached owner overrides. Only a shared profile has a shared PIN.
 func readRecordedFields(ctx context.Context, exec preferenceSettingsExecutor, userID int, id string, u userstore.UpdateProfileInput) (*recordedProfileFields, error) {
 	actor, ok := profileedits.ActorFor(ctx, userID)
 	if !ok || !touchesRecordedFields(u) {
@@ -54,10 +55,7 @@ func readRecordedFields(ctx context.Context, exec preferenceSettingsExecutor, us
 	if err != nil {
 		return nil, fmt.Errorf("reading profile %s before an edit: %w", id, err)
 	}
-	if !synced {
-		return nil, nil
-	}
-	if u.PINHash != nil && actor.By == profileedits.ByOwner {
+	if synced && u.PINHash != nil && actor.By == profileedits.ByOwner {
 		return nil, userstore.ErrSharedProfilePIN
 	}
 	return &f, nil
