@@ -561,6 +561,7 @@ export interface CreateHistoryImportMappingRequest {
 }
 
 export interface UpdateHistoryImportMappingRequest {
+  expected_profile_name?: string;
   silo_user_id?: number;
   silo_profile_id?: string;
 }
