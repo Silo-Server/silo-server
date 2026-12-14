@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -129,13 +130,13 @@ func (p *PlexProvider) ParseWebhook(ctx context.Context, conn *Connection, r *ht
 		// A bad account or item field can still have a well-formed origin.
 		var source origin
 		foreign := json.Unmarshal([]byte(payloadRaw), &source) == nil && foreignServer(source)
-		return &CanonicalEvent{ForeignServer: foreign}, fmt.Errorf("invalid Plex payload")
+		return &CanonicalEvent{ForeignServer: foreign}, errors.New("invalid Plex payload")
 	}
 	foreign := foreignServer(payload.origin)
 	action, completed, supported := plexWebhookAction(payload.Event)
 	missingItem := payload.Account.ID == 0 || payload.Metadata.RatingKey == "" || payload.Metadata.Type == ""
 	if payload.Event == "" || (supported && missingItem) {
-		return &CanonicalEvent{ForeignServer: foreign}, fmt.Errorf("invalid Plex webhook payload")
+		return &CanonicalEvent{ForeignServer: foreign}, errors.New("invalid Plex webhook payload")
 	}
 	if supported && !storableID(payload.Metadata.RatingKey) {
 		return &CanonicalEvent{ForeignServer: foreign}, errUnstorableID
