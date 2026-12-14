@@ -216,7 +216,7 @@ func (s *Service) requestCatalog(ctx context.Context, req Request, fc *fulfillCo
 
 // Standard routing and older rules select quality tiers directly. Keep
 // their original action binding intact and use only the selected tiers
-// when labelling presentation fields.
+// when labeling presentation fields.
 func (dest *destinationPlan) profileSlots() []string {
 	var slots []string
 	for _, action := range dest.chosen {
