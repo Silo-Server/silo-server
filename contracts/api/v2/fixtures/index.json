@@ -1860,7 +1860,7 @@
     {
       "name": "admin_history_mapping_canonical",
       "operation_id": "getAdminHistoryImportMapping",
-      "scenario": "Canonical mapping configuration excludes enriched labels and import bookkeeping.",
+      "scenario": "The mapping identifies the destination account and profile and carries its editor tag.",
       "request": {
         "method": "GET",
         "path": "/api/v2/admin/history-imports/mappings/2",
@@ -1873,7 +1873,7 @@
       "response_headers": {
         "Cache-Control": "no-store",
         "Content-Type": "application/json",
-        "ETag": "\"ca8bd025e4a68f72eeabc8d6.52w4obzprrwu\""
+        "ETag": "\"81ea0199748f9cb843f014c7.qz8c6juo21aq\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminHistoryImportMapping",
