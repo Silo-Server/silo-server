@@ -4041,6 +4041,8 @@ type itemWriteSteps struct {
 	// another row and before it is retried there, so the artwork the retry
 	// stores is chosen for that row (see artworkFence).
 	rebound func(ctx context.Context, reboundID string) error
+	// survivor binds a retry to the identity recovery saw under lock.
+	survivor *providerIdentitySnapshot
 }
 
 // forRetry is the steps for the write retried after conflict recovery. A row
@@ -4130,8 +4132,9 @@ func (s *MetadataService) persistItemAndProviderIDsTx(
 	// copies its localization rows, the previous title's, into languages that
 	// row lacks, so that merge clears them first in its own transaction. A
 	// retry on this row clears them with the identity write.
+	var survivor providerIdentitySnapshot
 	reboundTo, dropped, recoverErr := s.recoverProviderIDConflict(ctx, contentID, providerIDs, contentType, true,
-		conflictMerge{markIdentity: steps.identityChosen, clearSourceLocalizations: steps.clearLocalizations})
+		conflictMerge{markIdentity: steps.identityChosen, clearSourceLocalizations: steps.clearLocalizations, survivor: &survivor})
 	if recoverErr != nil {
 		return reboundTo, fmt.Errorf("recovering provider ID conflict for %s: %w", contentID, recoverErr)
 	}
@@ -4145,6 +4148,9 @@ func (s *MetadataService) persistItemAndProviderIDsTx(
 			// Recovery committed its merge, so the item is reboundTo now.
 			return reboundTo, fmt.Errorf("choosing artwork for %s after conflict recovery: %w", reboundTo, err)
 		}
+	}
+	if survivor.row.contentID != "" {
+		steps.survivor = &survivor
 	}
 	if retryErr := s.persistItemAndProviderIDsOnceTx(ctx, itemRepo, providerRepo, item, providerIDs, steps.forRetry(reboundTo == contentID)); retryErr != nil {
 		// Recovery committed its merge, so the item is reboundTo now.
@@ -4190,6 +4196,11 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 
 	if err := catalog.GuardMetadataCurationItems(ctx, tx, item.ContentID); err != nil {
 		return err
+	}
+	if steps.survivor != nil {
+		if err := steps.survivor.checkRetry(ctx, tx, item.ContentID); err != nil {
+			return err
+		}
 	}
 	// A Reset to Provider drops the stored locks before the upsert, whose
 	// artwork columns read them, and commits or fails with the reset's values.
@@ -4274,7 +4285,8 @@ func (s *MetadataService) persistItemAndProviderIDsLegacy(
 	}
 	if err := s.providerIDRepo.ReplaceByContentID(ctx, contentID, providerIDs); err != nil {
 		if isProviderIDUniqueConflict(err) {
-			reboundTo, dropped, reboundErr := s.recoverProviderIDConflict(ctx, contentID, providerIDs, contentType, true, conflictMerge{})
+			var survivor providerIdentitySnapshot
+			reboundTo, dropped, reboundErr := s.recoverProviderIDConflict(ctx, contentID, providerIDs, contentType, true, conflictMerge{survivor: &survivor})
 			if reboundErr != nil {
 				return reboundTo, fmt.Errorf("recovering provider ID conflict for %s: %w", contentID, reboundErr)
 			}
@@ -4283,6 +4295,16 @@ func (s *MetadataService) persistItemAndProviderIDsLegacy(
 			}
 			item.ContentID = reboundTo
 			clearDroppedIdentityColumns(item, dropped)
+			// A database merge requires a transactional retry even here.
+			// In-memory repositories have no database survivor to check.
+			if survivor.row.contentID != "" {
+				items, okItems := s.itemRepo.(*catalog.ItemRepository)
+				providers, okProviders := s.providerIDRepo.(*catalog.ProviderIDRepository)
+				if !okItems || !okProviders {
+					return reboundTo, errors.New("provider conflict retry requires transactional repositories")
+				}
+				return reboundTo, s.persistItemAndProviderIDsOnceTx(ctx, items, providers, item, providerIDs, itemWriteSteps{survivor: &survivor})
+			}
 			if err := s.itemRepo.Upsert(ctx, item); err != nil {
 				return reboundTo, fmt.Errorf("updating rebound item after provider conflict: %w", err)
 			}
@@ -9173,19 +9195,24 @@ func (s *MetadataService) findProviderIDOwner(
 			if excludeContentID != "" && item.ContentID == excludeContentID {
 				return nil, nil
 			}
-			var stored map[string]string
 			if conflicts != nil {
-				conflicts.columnFallback = true
 				// A column alone never blocks a write. Only release provisional
 				// owners found by their durable keys in otherOwners.
 				if !isConfirmedOwnershipStatus(item.Status) {
 					return nil, nil
 				}
-				if stored, err = s.loadDurableProviderIDs(ctx, item.ContentID); err != nil {
+				stored, err := s.loadDurableProviderIDs(ctx, item.ContentID)
+				if err != nil {
 					return nil, err
 				}
+				request := providerOwnerRequest{itemType: strings.TrimSpace(itemType), ids: ids, columnFallback: true}
+				if !request.eligible(item, stored) {
+					return nil, nil
+				}
+				conflicts.columnFallback = true
+				return item, nil
 			}
-			if identityProviderIDsContradict(itemType, ids, itemIdentityProviderIDs(item, stored)) {
+			if identityProviderIDsContradict(itemType, ids, itemIdentityProviderIDs(item, nil)) {
 				return nil, nil
 			}
 			return item, nil
@@ -10468,8 +10495,12 @@ func (s *MetadataService) recoverProviderIDConflictWith(
 				return "", err
 			}
 			defer func() { _ = tx.Rollback(ctx) }()
-			if err := merge.owner.checkLocked(ctx, tx, existing.ContentID); err != nil {
+			identity, err := merge.owner.checkLocked(ctx, tx, existing.ContentID)
+			if err != nil {
 				return "", err
+			}
+			if merge.survivor != nil {
+				*merge.survivor = identity
 			}
 			return existing.ContentID, nil
 		}
