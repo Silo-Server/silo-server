@@ -24,13 +24,10 @@ import (
 )
 
 const (
-	defaultBaseURL  = "https://api.themoviedb.org/3"
-	projectAPIKey   = "4ef0d7355d9ffb5151e987764708ce96"
-	maxRetries      = 3
-	maxResponseBody = 1 << 20 // 1 MB
-	// maxAggregateCreditsBody is larger because a long-running series
-	// credits thousands of people across its run.
-	maxAggregateCreditsBody    = 16 << 20
+	defaultBaseURL             = "https://api.themoviedb.org/3"
+	projectAPIKey              = "4ef0d7355d9ffb5151e987764708ce96"
+	maxRetries                 = 3
+	maxResponseBody            = 1 << 20 // 1 MB
 	maxCollectionPresetResults = maxPages * 20
 	defaultResponseCacheTTL    = 2 * time.Hour
 	// certificationCacheTTL is deliberately much longer than the shared
@@ -148,6 +145,10 @@ func (c *Client) Close() {
 func (c *Client) doGet(ctx context.Context, path string, dest any) error {
 	return c.doGetLimited(ctx, path, dest, maxResponseBody)
 }
+
+// maxAggregateCreditsBody is larger than maxResponseBody because a
+// long-running series credits thousands of people across its run.
+const maxAggregateCreditsBody = 16 << 20
 
 // doGetLimited is doGet with its own cap on the response body.
 func (c *Client) doGetLimited(ctx context.Context, path string, dest any, maxBody int64) error {
