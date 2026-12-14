@@ -238,11 +238,13 @@ func TestOnlyRequiredCopiesDetermineSelectionDelivery(t *testing.T) {
 	required := Target{OperationKey: "standard", Status: StatusCompleted}
 	optional := Target{OperationKey: "extra", Quality: Quality2160p, Optional: true, Status: StatusQueued}
 	st.targets = map[string][]Target{
-		"standard": {required},
-		"olderHD":  {{Quality: Quality1080p, Status: StatusCompleted}},
-		"pair":     {required, optional},
-		"uhd":      {{OperationKey: "4k", Quality: Quality2160p, Status: StatusCompleted}},
-		"unknown":  {{Status: StatusCompleted}},
+		"standard":   {required},
+		"olderHD":    {{OperationKey: "hd", Quality: Quality1080p, Status: StatusCompleted}},
+		"legacyHD":   {{Quality: Quality1080p, Status: StatusCompleted}},
+		"legacyPair": {{Quality: Quality1080p, Status: StatusCompleted}, {Quality: Quality2160p, Status: StatusCompleted}},
+		"pair":       {required, optional},
+		"uhd":        {{OperationKey: "4k", Quality: Quality2160p, Status: StatusCompleted}},
+		"unknown":    {{Status: StatusCompleted}},
 	}
 	active := activeRequestFor(st, 550)
 	active.Targets = st.targets["pair"]
@@ -251,12 +253,12 @@ func TestOnlyRequiredCopiesDetermineSelectionDelivery(t *testing.T) {
 	if err != nil || len(offer.Selections) != 1 || offer.Selections[0].Version != "standard" || len(offer.Versions) != 0 {
 		t.Fatalf("required version or live reservation incorrect: %+v %v", offer, err)
 	}
-	st.unnotified = []string{"standard", "pair", "uhd", "unknown", "olderHD"}
+	st.unnotified = []string{"standard", "pair", "uhd", "unknown", "legacyHD", "legacyPair", "olderHD"}
 	for _, id := range st.unnotified {
 		st.requests[id] = completedRequestFixture(id, 550)
 	}
 	s.notifyFulfilledPending(t.Context())
-	if !slices.Equal(notifier.requestIDs, []string{"uhd", "unknown"}) {
+	if !slices.Equal(notifier.requestIDs, []string{"uhd", "unknown", "legacyHD", "legacyPair"}) {
 		t.Errorf("4K file notified: %v", notifier.requestIDs)
 	}
 	for _, id := range []string{"standard", "pair"} {
@@ -270,7 +272,7 @@ func TestOnlyRequiredCopiesDetermineSelectionDelivery(t *testing.T) {
 	}
 	files.uhd, files.hd = false, true
 	s.notifyFulfilledPending(t.Context())
-	if !slices.Equal(notifier.requestIDs, []string{"uhd", "unknown", "standard", "pair", "olderHD"}) {
+	if !slices.Equal(notifier.requestIDs, []string{"uhd", "unknown", "legacyHD", "legacyPair", "standard", "pair", "olderHD"}) {
 		t.Fatalf("Standard file notified: %v", notifier.requestIDs)
 	}
 }

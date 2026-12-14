@@ -1022,7 +1022,7 @@ func (s *Service) adminPage(ctx context.Context, filter ListFilter) ([]*Request,
 	if err := s.attachTargets(ctx, reqs...); err != nil {
 		return nil, err
 	}
-	if err := s.attachLibraryResults(ctx, true, reqs...); err != nil {
+	if err := s.attachLibraryContent(ctx, reqs...); err != nil {
 		return nil, err
 	}
 	if err := s.attachLegacyCopies(ctx, reqs...); err != nil {
@@ -1090,10 +1090,6 @@ func (s *Service) attachTargets(ctx context.Context, reqs ...*Request) error {
 }
 
 func (s *Service) attachLibraryContent(ctx context.Context, reqs ...*Request) error {
-	return s.attachLibraryResults(ctx, false, reqs...)
-}
-
-func (s *Service) attachLibraryResults(ctx context.Context, verifyLegacyCopies bool, reqs ...*Request) error {
 	if s == nil || s.presence == nil || len(reqs) == 0 {
 		return nil
 	}
@@ -1115,10 +1111,7 @@ func (s *Service) attachLibraryResults(ctx context.Context, verifyLegacyCopies b
 		if req == nil || req.TMDBID <= 0 {
 			continue
 		}
-		// The admin queue checks legacy copies individually against the
-		// matched title, including partially delivered sets.
-		separate := verifyLegacyCopies && len(req.Targets) > 1 && !req.hasPlannedOrders()
-		if req.Status == StatusCompleted && !separate && (req.RequesterChoices.deliveryIntent() != nil || s.deliveryLookup() != nil && req.requiredIntent() != nil) {
+		if req.Status == StatusCompleted && (req.RequesterChoices.deliveryIntent() != nil || s.deliveryLookup() != nil && req.requiredIntent() != nil) {
 			completed[req.MediaType] = append(completed[req.MediaType], req)
 			req.LibraryContentID = ""
 			req.SeasonProgress = nil
@@ -1225,7 +1218,7 @@ func (s *Service) GetRequest(ctx context.Context, viewer Viewer, id string) (*Re
 	if err := s.ensureViewerMayManage(ctx, viewer, req); err != nil {
 		return nil, err
 	}
-	if err := s.attachLibraryResults(ctx, viewer.IsAdmin, req); err != nil {
+	if err := s.attachLibraryContent(ctx, req); err != nil {
 		return nil, err
 	}
 	if viewer.IsAdmin {

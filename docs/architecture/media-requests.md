@@ -307,7 +307,10 @@ and the current policy determine whether it can be requested again.
 Take the account quota lock before locking the title for an addition.
 Compare the requested versions and overlapping season scopes while holding
 that lock. An unspecified season scope covers the whole series. Treat
-unknown legacy work conservatively to avoid ordering a second copy.
+legacy provider work without a plan as a title-wide request. Its
+acquisition quality is a routing hint. It retains one availability
+notification for the title, even when the provider upgraded the file.
+The admin queue can still show evidence for each legacy copy.
 Neither a different destination nor a different folder creates a new
 desired version.
 

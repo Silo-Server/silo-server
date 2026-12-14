@@ -48,6 +48,12 @@ func requestVersion(req *Request, includeOptional bool) string {
 		}
 		return intent.Selection
 	}
+	// Older routers described the acquisition quality, but promised one
+	// notification for the title. Do not treat those targets as exact
+	// versions or admit an overlapping selection while they are active.
+	if !req.hasPlannedOrders() && req.RequesterChoices.AutomaticVersion == "" {
+		return versionAutomatic
+	}
 	if len(req.Targets) > 0 {
 		var hd, uhd bool
 		for _, t := range req.Targets {
@@ -357,9 +363,8 @@ func filterUpgradeOffers(req Request, offers []VersionOffer, candidates []int, a
 	return out
 }
 
-// Earlier automatic selections have no saved intent. Their orders are
-// authoritative once available. A legacy order of unknown quality retains
-// its original title-level delivery rule.
+// Planned orders created before automatic reservations were stored
+// still identify their required versions.
 func (r *Request) requiredIntent() *VersionIntent {
 	if intent := r.RequesterChoices.deliveryIntent(); intent != nil {
 		return intent
