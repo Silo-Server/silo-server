@@ -6,6 +6,14 @@ import { adminKeys } from "@/hooks/queries/keys";
 import { useServerText, useT } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { ProfileChoices } from "./RequestProfilePolicy";
 import { DestinationOverrides } from "./RequestRouteFields";
 import type { RoutingScope } from "./RequestRuleEditor";
@@ -15,6 +23,7 @@ import { isQualityProfileKey, profileKey, serverInstallation } from "./requestSe
 
 type Action = RouteActions[number];
 
+const noServer = "__none__";
 const selectableSlots = ["standard", "uhd"];
 
 export function ActionSummary({ actions, scope }: { actions: RouteActions; scope: RoutingScope }) {
@@ -88,6 +97,8 @@ function ActionDestination({
   index: number;
 }) {
   const t = useT();
+  const serverId = useId();
+  const versionId = useId();
   const servers = scope.servers.filter(
     (s) =>
       s.enabled &&
@@ -135,67 +146,78 @@ function ActionDestination({
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="grid gap-1 text-xs">
-          {t("web.admin.requests.detail.column.server")}
-          <select
-            className="bg-background border-input h-9 min-w-0 rounded-md border px-2 text-sm"
-            value={action.integration_id ?? ""}
-            onChange={(event) =>
+        <div className="grid min-w-0 gap-1 text-xs">
+          <label htmlFor={serverId}>{t("web.admin.requests.detail.column.server")}</label>
+          <Select
+            value={action.integration_id || noServer}
+            onValueChange={(value) =>
               onChange({
                 ...action,
-                integration_id: event.target.value,
+                integration_id: value === noServer ? "" : value,
                 variant_id: "",
                 profile_policy: undefined,
                 overrides: {},
               })
             }
           >
-            <option value="">{t("web.admin.settings.requests.shared.chooseServer")}</option>
-            {!selected && action.integration_id ? (
-              <option value={action.integration_id} disabled>
-                {scope.allServers.find((s) => s.id === action.integration_id)?.name ||
-                  action.integration_id}
-              </option>
-            ) : null}
-            {servers.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="grid gap-1 text-xs">
-          {t("web.player.quality.version")}
-          <select
-            className="bg-background border-input h-9 min-w-0 rounded-md border px-2 text-sm"
+            <SelectTrigger id={serverId} className="w-full min-w-0">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={noServer}>
+                {t("web.admin.settings.requests.shared.chooseServer")}
+              </SelectItem>
+              {!selected && action.integration_id ? (
+                <SelectItem value={action.integration_id} disabled>
+                  {scope.allServers.find((s) => s.id === action.integration_id)?.name ||
+                    action.integration_id}
+                </SelectItem>
+              ) : null}
+              {servers.map((s) => (
+                <SelectItem key={s.id} value={s.id}>
+                  {s.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="grid min-w-0 gap-1 text-xs">
+          <label htmlFor={versionId}>{t("web.player.quality.version")}</label>
+          <Select
             value={action.variant_id ?? ""}
             disabled={!selected || !probe.data}
-            onChange={(event) =>
+            onValueChange={(value) =>
               onChange({
                 ...action,
-                variant_id: event.target.value,
+                variant_id: value,
                 overrides: {},
                 profile_policy: undefined,
               })
             }
           >
-            <option value="" disabled>
-              {selected && probe.isPending
-                ? t("web.admin.settings.requests.destination.optionsLoading")
-                : t("web.player.quality.version")}
-            </option>
-            {action.variant_id && !variants.some((v) => v.id === action.variant_id) ? (
-              <option disabled value={action.variant_id}>
-                {action.variant_id}
-              </option>
-            ) : null}
-            {variants.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.label || v.id}
-              </option>
-            ))}
-          </select>
-        </label>
+            <SelectTrigger id={versionId} className="w-full min-w-0">
+              <SelectValue
+                placeholder={
+                  selected && probe.isPending
+                    ? t("web.admin.settings.requests.destination.optionsLoading")
+                    : t("web.player.quality.version")
+                }
+              />
+            </SelectTrigger>
+            <SelectContent>
+              {action.variant_id && !variants.some((v) => v.id === action.variant_id) ? (
+                <SelectItem disabled value={action.variant_id}>
+                  {action.variant_id}
+                </SelectItem>
+              ) : null}
+              {variants.map((v) => (
+                <SelectItem key={v.id} value={v.id}>
+                  {v.label || v.id}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
       {probe.isError ? (
         <p role="alert" className="text-destructive text-xs">
@@ -319,17 +341,21 @@ export function RequestRouteActions({
               <label className="grid min-w-0 flex-1 gap-1 text-xs">
                 {t("web.admin.settings.requests.ruleEditor.name")}
                 {action.explicit_only ? (
-                  <select
-                    className="bg-background border-input h-9 min-w-0 rounded-md border px-2 text-sm"
-                    value={action.slot}
-                    onChange={(event) => update({ ...action, slot: event.target.value })}
-                  >
-                    {selectableSlots.map((slot) => (
-                      <option key={slot} value={slot}>
-                        {slot}
-                      </option>
-                    ))}
-                  </select>
+                  <Select value={action.slot} onValueChange={(slot) => update({ ...action, slot })}>
+                    <SelectTrigger
+                      aria-label={t("web.admin.settings.requests.ruleEditor.name")}
+                      className="w-full min-w-0"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {selectableSlots.map((slot) => (
+                        <SelectItem key={slot} value={slot}>
+                          {slot}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 ) : (
                   <Input
                     list={listId}
@@ -371,14 +397,13 @@ export function RequestRouteActions({
             </div>
             <div className="flex flex-wrap gap-4 text-sm">
               <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={action.skip}
-                  onChange={(event) =>
+                  onCheckedChange={(checked) =>
                     update({
                       slot: action.slot,
-                      skip: event.target.checked,
-                      required: !event.target.checked,
+                      skip: checked === true,
+                      required: checked !== true,
                     })
                   }
                 />
@@ -386,13 +411,12 @@ export function RequestRouteActions({
               </label>
               {!action.skip ? (
                 <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={action.required}
-                    onChange={(event) =>
+                    onCheckedChange={(checked) =>
                       update({
                         ...action,
-                        required: event.target.checked,
+                        required: checked === true,
                         explicit_only: undefined,
                       })
                     }
@@ -405,10 +429,11 @@ export function RequestRouteActions({
               !action.skip &&
               !action.required ? (
                 <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={action.explicit_only === true}
-                    onChange={(event) => update({ ...action, explicit_only: event.target.checked })}
+                    onCheckedChange={(checked) =>
+                      update({ ...action, explicit_only: checked === true })
+                    }
                   />
                   {text("web.requests.versions.onDemand", undefined, "Only when selected")}
                 </label>

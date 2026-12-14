@@ -1,4 +1,12 @@
-import { useId } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from "@/components/ui/select";
 import type { RequestIntegration, RequestProfilePolicy } from "@/api/types";
 import type { RequestIntegrationDescription, RequestRouting } from "@/api/v2/adminRequests";
 import { useServerText, useT } from "@/i18n";
@@ -20,7 +28,6 @@ export function ProfileChoices({
   rule?: boolean;
   onChange: (value?: RequestProfilePolicy) => void;
 }) {
-  const name = useId();
   const text = useServerText();
   const profiles = catalog.profiles ?? [];
   const allowed = policy?.allowed ?? [];
@@ -35,13 +42,12 @@ export function ProfileChoices({
   }
   return (
     <div className="bg-card min-w-0 overflow-hidden rounded-lg border">
-      <label className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm font-medium">
+      <div className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm font-medium">
         <span className="min-w-0 wrap-anywhere">{label}</span>
-        <select
-          className="bg-background border-input h-8 max-w-full min-w-0 rounded-md border px-2 text-xs font-normal"
+        <Select
           value={policy ? "selected" : "all"}
-          onChange={(event) => {
-            if (event.target.value === "all") onChange();
+          onValueChange={(value) => {
+            if (value === "all") onChange();
             else
               select(
                 profiles.map((p) => p.value),
@@ -49,16 +55,25 @@ export function ProfileChoices({
               );
           }}
         >
-          <option value="all">
-            {rule
-              ? text("web.admin.requests.profiles.inherit", undefined, "Inherit from server")
-              : text("web.admin.requests.profiles.all", undefined, "All compatible profiles")}
-          </option>
-          <option value="selected" disabled={!profiles.length}>
-            {text("web.admin.requests.profiles.selected", undefined, "Selected profiles")}
-          </option>
-        </select>
-      </label>
+          <SelectTrigger
+            aria-label={label}
+            size="sm"
+            className="max-w-full min-w-0 text-xs font-normal"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">
+              {rule
+                ? text("web.admin.requests.profiles.inherit", undefined, "Inherit from server")
+                : text("web.admin.requests.profiles.all", undefined, "All compatible profiles")}
+            </SelectItem>
+            <SelectItem value="selected" disabled={!profiles.length}>
+              {text("web.admin.requests.profiles.selected", undefined, "Selected profiles")}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
       {stale ? (
         <p role="alert" className="border-t p-3 text-sm text-amber-600 dark:text-amber-400">
           {text(
@@ -73,18 +88,21 @@ export function ProfileChoices({
             <span>{text("web.admin.requests.profiles.allowed", undefined, "Available")}</span>
             <span>{text("web.admin.requests.profiles.default", undefined, "Default")}</span>
           </div>
-          <div className="max-h-64 divide-y overflow-y-auto">
+          <RadioGroup
+            aria-label={label}
+            value={current ?? ""}
+            onValueChange={(value) => select(allowed, value)}
+            className="max-h-64 gap-0 divide-y overflow-y-auto"
+          >
             {profiles.map(({ value, label }) => {
               const enabled = allowed.includes(value);
               return (
                 <div key={value} className="flex min-h-10 items-center justify-between gap-2 px-3">
                   <label className="flex min-w-0 flex-1 items-center gap-2 py-2 text-sm wrap-anywhere">
-                    <input
-                      type="checkbox"
-                      className="accent-primary size-4 shrink-0"
+                    <Checkbox
                       checked={enabled}
                       disabled={enabled && allowed.length === 1}
-                      onChange={() =>
+                      onCheckedChange={() =>
                         select(
                           enabled ? allowed.filter((id) => id !== value) : [...allowed, value],
                           current,
@@ -93,26 +111,20 @@ export function ProfileChoices({
                     />
                     {label}
                   </label>
-                  <label className="grid size-10 shrink-0 place-items-center">
-                    <input
-                      type="radio"
-                      name={name}
-                      value={value}
-                      className="accent-primary size-4 disabled:opacity-30"
-                      checked={current === value}
-                      disabled={!enabled}
-                      aria-label={text(
-                        "web.admin.requests.profiles.defaultLabel",
-                        { profile: label },
-                        `Default · ${label}`,
-                      )}
-                      onChange={() => select(allowed, value)}
-                    />
-                  </label>
+                  <RadioGroupItem
+                    value={value}
+                    className="grid size-10 shrink-0 place-items-center disabled:opacity-30"
+                    disabled={!enabled}
+                    aria-label={text(
+                      "web.admin.requests.profiles.defaultLabel",
+                      { profile: label },
+                      `Default · ${label}`,
+                    )}
+                  />
                 </div>
               );
             })}
-          </div>
+          </RadioGroup>
           {!current ? (
             <p role="alert" className="border-t p-3 text-xs text-amber-600 dark:text-amber-400">
               {text("web.admin.requests.profiles.choose", undefined, "Choose a default profile.")}

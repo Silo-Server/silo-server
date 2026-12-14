@@ -8,7 +8,7 @@ import type { MediaRequest } from "@/api/types";
 import { RequestOptionsDialog } from "@/components/RequestOptionsDialog";
 import { useRequestOptionPrompt } from "@/hooks/useRequestOptionPrompt";
 import { listAdminRequestOptionsV2, type AdminRequestCounts } from "@/api/v2/adminRequests";
-import { BulkSelectionCheckbox } from "@/components/BulkSelectionCheckbox";
+import { Checkbox } from "@/components/ui/checkbox";
 import { RequestCopies, VersionSummary } from "./RequestCopies";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -644,15 +644,10 @@ function BulkBar({
     <div className="space-y-2">
       <div className="flex min-h-9 flex-wrap items-center gap-3">
         <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="accent-primary size-4 cursor-pointer"
-            checked={allSelected}
-            ref={(element) => {
-              if (element) element.indeterminate = someSelected;
-            }}
+          <Checkbox
+            checked={someSelected ? "indeterminate" : allSelected}
             disabled={rows.length === 0 || bulk.isRunning}
-            onChange={(event) => onSelectAll(event.target.checked)}
+            onCheckedChange={(checked) => onSelectAll(checked === true)}
           />
           {count > 0
             ? t("web.admin.requests.bulk.selected", countValues)
@@ -733,10 +728,10 @@ function QueueRow({
         }}
       >
         {selectable ? (
-          <BulkSelectionCheckbox
-            label={t("web.admin.requests.queue.selectRequest", { title })}
-            selected={selected}
-            onSelectionChange={onSelect}
+          <Checkbox
+            aria-label={t("web.admin.requests.queue.selectRequest", { title })}
+            checked={selected}
+            onCheckedChange={(checked) => onSelect(checked === true)}
           />
         ) : null}
         <RequestPoster request={request} className="w-10" />

@@ -4,6 +4,7 @@ import { RefreshCw } from "lucide-react";
 import type { RequestTarget } from "@/api/types";
 import { confirmAdminOrderRejectionV2, recheckAdminOrderV2 } from "@/api/v2/adminRequests";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { invalidateRequestSurfaces } from "@/hooks/queries/useRequests";
 import { useServerText } from "@/i18n";
 import { formatTargetStatus, rejectionAttempt } from "./requestQueueModel";
@@ -71,11 +72,10 @@ export function RequestOrderRecovery({ target }: { target: RequestTarget }) {
       {attempt !== undefined ? (
         <div className="border-border space-y-2 rounded-md border p-3">
           <label className="flex items-start gap-2">
-            <input
-              type="checkbox"
+            <Checkbox
               className="mt-0.5"
               checked={confirmed}
-              onChange={(event) => setConfirmed(event.target.checked)}
+              onCheckedChange={(checked) => setConfirmed(checked === true)}
             />
             {text(
               "web.admin.requests.order.confirm",

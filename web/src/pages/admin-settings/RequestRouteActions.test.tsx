@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { useState } from "react";
@@ -150,16 +150,15 @@ it("clears the selection-only flag when a copy becomes mandatory", () => {
   expect(change.mock.calls[0]?.[0][0].explicit_only).toBeFalsy();
 });
 
-it("restricts renaming to selectable slots while keeping the order selection-only", () => {
+it("restricts renaming to selectable slots while keeping the order selection-only", async () => {
   const change = optionalCopy("uhd", true);
   const slot = screen.getByRole("combobox", { name: "Name" });
-  expect(
-    within(slot)
-      .getAllByRole("option")
-      .map((o) => o.textContent),
-  ).toEqual(["standard", "uhd"]);
-  expect(slot).toHaveValue("uhd");
-  fireEvent.change(slot, { target: { value: "standard" } });
+  expect(slot).toHaveTextContent("uhd");
+  HTMLElement.prototype.scrollIntoView ??= () => {};
+  fireEvent.keyDown(slot, { key: "ArrowDown" });
+  const slots = await screen.findAllByRole("option");
+  expect(slots.map((o) => o.textContent)).toEqual(["standard", "uhd"]);
+  fireEvent.click(slots[0]!);
   expect(change.mock.calls[0]?.[0][0]).toMatchObject({ slot: "standard", explicit_only: true });
 });
 
@@ -191,7 +190,9 @@ it("narrows the server's allowed profiles and resets only the rule's restriction
     </QueryClientProvider>,
   );
   const picker = await screen.findByRole("combobox", { name: "Available quality profiles" });
-  fireEvent.change(picker, { target: { value: "selected" } });
+  HTMLElement.prototype.scrollIntoView ??= () => {};
+  fireEvent.keyDown(picker, { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("option", { name: "Selected profiles" }));
   expect(screen.queryByRole("checkbox", { name: "Any" })).toBeNull();
   expect(screen.getByRole("radio", { name: "Default · HD" })).toBeChecked();
   fireEvent.click(screen.getByRole("checkbox", { name: "HD" }));
@@ -200,7 +201,8 @@ it("narrows the server's allowed profiles and resets only the rule's restriction
     default: "3",
     allowed: ["3"],
   });
-  fireEvent.change(picker, { target: { value: "all" } });
+  fireEvent.keyDown(picker, { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("option", { name: "Inherit from server" }));
   expect(change.mock.lastCall?.[0][0].profile_policy).toEqual({});
 });
 
