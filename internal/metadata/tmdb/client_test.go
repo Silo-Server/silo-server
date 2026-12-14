@@ -2,8 +2,8 @@ package tmdb
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
+	"fmt"
 
 	"net/http"
 	"net/http/httptest"
@@ -452,64 +452,67 @@ func TestGetCollectionLanguage(t *testing.T) {
 
 // A series' plain credits list only its latest season, which leaves a
 // long-running series with no cast. The detail reads the whole-run aggregate
-// credits instead and falls back to the plain ones.
+// credits in a second request and falls back to the plain ones.
 func TestGetMediaDetailCast(t *testing.T) {
+	// A long run's credits are far larger than the cap on other responses.
+	var longRun strings.Builder
+	longRun.WriteString(`{"cast": [`)
+	for i := range 6000 {
+		fmt.Fprintf(&longRun, `{"id": %d, "name": "Extra %d", "order": %d, "total_episode_count": 1, "roles": [{"character": "Passer-by with a long credit %d", "episode_count": 1}], "profile_path": "/extra-%d.jpg", "known_for_department": "Acting", "original_name": "Extra %d"},`, 100+i, i, 100+i, i, i, i)
+	}
+	longRun.WriteString(castAggregateEntries + `]}`)
+	if longRun.Len() <= maxResponseBody {
+		t.Fatalf("long-run fixture is %d bytes, want more than %d", longRun.Len(), maxResponseBody)
+	}
+	fromAggregate := []MediaCastMember{
+		{Name: "Long Runner", Character: "Sam", ProfilePath: "/long.jpg", Order: 0},
+		{Name: "Uncredited Role", Order: 1},
+		{Name: "Tie Billed First", Character: "Lee", Order: 2},
+		{Name: "Tie Billed Later", Character: "Pat", Order: 3},
+		{Name: "Guest Star", Character: "Visitor", ProfilePath: "/guest.jpg", Order: 4},
+	}
+
 	tests := []struct {
 		name      string
 		mediaType string
-		// appended holds what TMDB returns for each append_to_response name.
-		appended map[string]string
-		wantCast []MediaCastMember
+		// aggregate is the /tv/{id}/aggregate_credits body; empty answers 404.
+		aggregate string
+		wantCast  []MediaCastMember
 	}{
-		{
-			name:      "series cast comes from aggregate credits",
-			mediaType: "series",
-			appended:  map[string]string{"credits": `{"cast": []}`, "aggregate_credits": castAggregateFixture},
-			wantCast: []MediaCastMember{
-				{Name: "Long Runner", Character: "Sam", ProfilePath: "/long.jpg", Order: 0},
-				{Name: "Uncredited Role", Order: 1},
-				{Name: "Tie Billed First", Character: "Lee", Order: 2},
-				{Name: "Tie Billed Later", Character: "Pat", Order: 3},
-				{Name: "Guest Star", Character: "Visitor", ProfilePath: "/guest.jpg", Order: 4},
-			},
-		},
-		{
-			name:      "series without aggregate credits falls back to credits",
-			mediaType: "series",
-			appended:  map[string]string{"credits": castBilledFixture, "aggregate_credits": `{"cast": []}`},
-			wantCast:  castBilledWant,
-		},
-		{
-			name:      "series with neither has no cast",
-			mediaType: "series",
-			appended:  map[string]string{},
-		},
-		{
-			// A movie has no aggregate credits; the server fails the test
-			// if they are requested.
-			name:      "movie keeps billing order",
-			mediaType: "movie",
-			appended:  map[string]string{"credits": castBilledFixture},
-			wantCast:  castBilledWant,
-		},
+		{name: "series cast comes from aggregate credits", mediaType: "series", aggregate: castAggregateFixture, wantCast: fromAggregate},
+		{name: "series whose aggregate credits exceed the usual cap", mediaType: "series", aggregate: longRun.String(), wantCast: fromAggregate},
+		{name: "series falls back to credits when aggregate credits fail", mediaType: "series", wantCast: castBilledWant},
+		// The server fails the test if a movie asks for aggregate credits.
+		{name: "movie keeps billing order", mediaType: "movie", wantCast: castBilledWant},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-				body := map[string]json.RawMessage{"id": json.RawMessage(`1`)}
-				for _, name := range strings.Split(r.URL.Query().Get("append_to_response"), ",") {
-					if name == "aggregate_credits" && !strings.HasPrefix(r.URL.Path, "/tv/") {
-						t.Errorf("aggregate_credits requested for %s", r.URL.Path)
+				switch r.URL.Path {
+				case "/tv/1/aggregate_credits":
+					if tt.aggregate == "" {
+						http.NotFound(w, r)
+						return
 					}
-					if part, ok := tt.appended[name]; ok {
-						body[name] = json.RawMessage(part)
+					_, _ = w.Write([]byte(tt.aggregate))
+				case "/tv/1", "/movie/1":
+					// The latest season credits no one when the whole run is served.
+					credits := castBilledFixture
+					if tt.aggregate != "" {
+						credits = `{"cast": []}`
 					}
+					_, _ = w.Write([]byte(`{"id": 1, "credits": ` + credits + `}`))
+				default:
+					t.Errorf("unexpected request for %s", r.URL.Path)
 				}
-				_ = json.NewEncoder(w).Encode(body)
 			})
 			detail, err := client.GetMediaDetail(context.Background(), tt.mediaType, 1)
 			if err != nil {
 				t.Fatalf("GetMediaDetail: %v", err)
+			}
+			if tt.aggregate == longRun.String() {
+				// Only the extras' count differs from the short fixture.
+				detail.Cast = detail.Cast[:min(len(detail.Cast), len(tt.wantCast))]
 			}
 			if !slices.Equal(detail.Cast, tt.wantCast) {
 				t.Errorf("cast = %+v, want %+v", detail.Cast, tt.wantCast)
@@ -519,20 +522,19 @@ func TestGetMediaDetailCast(t *testing.T) {
 }
 
 // Hand-written from TMDB's documented credits shapes.
-const castAggregateFixture = `{
-	"cast": [
-		{"id": 1, "name": "Guest Star", "profile_path": "/guest.jpg", "order": 0, "total_episode_count": 3,
-			"roles": [{"character": "Visitor", "episode_count": 3}]},
-		{"id": 2, "name": "Long Runner", "profile_path": "/long.jpg", "order": 40, "total_episode_count": 5000,
-			"roles": [{"character": "Young Sam", "episode_count": 20}, {"character": "Sam", "episode_count": 4980}]},
-		{"id": 3, "name": "Uncredited Role", "order": 7, "total_episode_count": 900,
-			"roles": [{"character": "", "episode_count": 900}]},
-		{"id": 4, "name": "Tie Billed Later", "order": 9, "total_episode_count": 100,
-			"roles": [{"character": "Pat", "episode_count": 100}]},
-		{"id": 5, "name": "Tie Billed First", "order": 2, "total_episode_count": 100,
-			"roles": [{"character": "Lee", "episode_count": 100}]}
-	]
-}`
+const castAggregateEntries = `
+	{"id": 1, "name": "Guest Star", "profile_path": "/guest.jpg", "order": 0, "total_episode_count": 3,
+		"roles": [{"character": "Visitor", "episode_count": 3}]},
+	{"id": 2, "name": "Long Runner", "profile_path": "/long.jpg", "order": 40, "total_episode_count": 5000,
+		"roles": [{"character": "Young Sam", "episode_count": 20}, {"character": "Sam", "episode_count": 4980}]},
+	{"id": 3, "name": "Uncredited Role", "order": 7, "total_episode_count": 900,
+		"roles": [{"character": "", "episode_count": 900}]},
+	{"id": 4, "name": "Tie Billed Later", "order": 9, "total_episode_count": 100,
+		"roles": [{"character": "Pat", "episode_count": 100}]},
+	{"id": 5, "name": "Tie Billed First", "order": 2, "total_episode_count": 100,
+		"roles": [{"character": "Lee", "episode_count": 100}]}`
+
+const castAggregateFixture = `{"cast": [` + castAggregateEntries + `]}`
 
 const castBilledFixture = `{
 	"cast": [

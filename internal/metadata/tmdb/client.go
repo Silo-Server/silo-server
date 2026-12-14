@@ -24,10 +24,13 @@ import (
 )
 
 const (
-	defaultBaseURL             = "https://api.themoviedb.org/3"
-	projectAPIKey              = "4ef0d7355d9ffb5151e987764708ce96"
-	maxRetries                 = 3
-	maxResponseBody            = 1 << 20 // 1 MB
+	defaultBaseURL  = "https://api.themoviedb.org/3"
+	projectAPIKey   = "4ef0d7355d9ffb5151e987764708ce96"
+	maxRetries      = 3
+	maxResponseBody = 1 << 20 // 1 MB
+	// maxAggregateCreditsBody is larger because a long-running series
+	// credits thousands of people across its run.
+	maxAggregateCreditsBody    = 16 << 20
 	maxCollectionPresetResults = maxPages * 20
 	defaultResponseCacheTTL    = 2 * time.Hour
 	// certificationCacheTTL is deliberately much longer than the shared
@@ -143,6 +146,11 @@ func (c *Client) Close() {
 // exponential backoff on 5xx/429, and JSON decoding into dest. Every attempt
 // waits on the limiter.
 func (c *Client) doGet(ctx context.Context, path string, dest any) error {
+	return c.doGetLimited(ctx, path, dest, maxResponseBody)
+}
+
+// doGetLimited is doGet with its own cap on the response body.
+func (c *Client) doGetLimited(ctx context.Context, path string, dest any, maxBody int64) error {
 	sep := "?"
 	if strings.Contains(path, "?") {
 		sep = "&"
@@ -211,7 +219,7 @@ func (c *Client) doGet(ctx context.Context, path string, dest any) error {
 			return errors.Join(notFound, fmt.Errorf("tmdb: HTTP %d", resp.StatusCode))
 		}
 
-		decodeErr := json.NewDecoder(io.LimitReader(resp.Body, maxResponseBody)).Decode(dest)
+		decodeErr := json.NewDecoder(io.LimitReader(resp.Body, maxBody)).Decode(dest)
 		resp.Body.Close()
 		if decodeErr != nil {
 			return fmt.Errorf("tmdb: decode response: %w", decodeErr)
@@ -1062,9 +1070,10 @@ func (c *Client) WatchProviders(ctx context.Context, mediaType, region string) (
 // normalized MediaDetail. mediaType accepts Silo-facing "movie" or "series".
 //
 // A movie's cast is sorted by TMDB billing order. A series' cast comes from
-// its aggregate credits, which cover every season, and is sorted by episode
-// count; TMDB's plain series credits list only the latest season. Both are
-// capped at 24 entries to keep the payload bounded.
+// its aggregate credits, which cover every season and are read in a second
+// request, and is sorted by episode count; TMDB's plain series credits list
+// only the latest season. Both are capped at 24 entries to keep the payload
+// bounded.
 //
 // A detail is cached for mediaDetailCacheTTL, and concurrent callers for one
 // title share a fetch. Each caller gets its own copy.
@@ -1086,9 +1095,20 @@ func (c *Client) GetMediaDetail(ctx context.Context, mediaType string, id int) (
 	case "series", "tv":
 		mediaType = "tv"
 		fetch = func(fetchCtx context.Context) (*MediaDetail, error) {
-			path := fmt.Sprintf("/tv/%d?append_to_response=credits,aggregate_credits,external_ids,recommendations,content_ratings,keywords", id)
+			path := fmt.Sprintf("/tv/%d?append_to_response=credits,external_ids,recommendations,content_ratings,keywords", id)
 			var resp tvDetailResponse
 			if err := c.doGet(fetchCtx, path, &resp); err != nil {
+				return nil, err
+			}
+			// The whole-run credits are read on their own. Appended to the
+			// request above they would count against its size cap, and a
+			// long-running series would fail the whole detail. Read apart,
+			// a failure only costs the cast, which falls back to credits.
+			var aggregate aggregateCreditsResponse
+			err := c.doGetLimited(fetchCtx, fmt.Sprintf("/tv/%d/aggregate_credits", id), &aggregate, maxAggregateCreditsBody)
+			if err == nil {
+				resp.AggregateCredits = &aggregate
+			} else if fetchCtx.Err() != nil {
 				return nil, err
 			}
 			return normalizeTVDetail(&resp), nil

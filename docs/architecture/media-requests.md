@@ -653,16 +653,20 @@ is empty or nearly so for a long-running series. The people in the most
 episodes come first, with billing order breaking ties, and each carries the
 character they played for the most episodes. Episode count is used because an
 aggregate entry's billing order comes from single seasons, so a guest billed
-first in one season would outrank a regular of many years. `order` is the
+first in one season would outrank a regular of many years. The cost is that a
+lead who misses episodes ranks below a regular who misses none. `order` is the
 position in the list, so a client that sorts by it keeps the sequence. A
 series whose aggregate credits are missing or empty falls back to the plain
 credits.
 
-Aggregate credits ride the same TMDB request as the rest of a series' detail
-(`append_to_response`). For a series with thousands of credits that response is
-several times larger, which the two-minute detail cache bounds to one fetch per
-title per server. The other readers of the TMDB detail (routing facts,
-watchlist titles, the admin route preview) do not read its cast.
+Aggregate credits are a second TMDB request (`/tv/{id}/aggregate_credits`),
+made when a series' detail is fetched and kept with it in the two-minute
+detail cache. They are not appended to the detail request, because a series
+with thousands of credits would push that response past the client's 1 MB cap
+and fail the whole detail. The second request has its own 16 MB cap, and when
+it fails the cast falls back to the plain credits. Every reader of a series'
+TMDB detail pays for the second request; only the title detail uses its
+result.
 
 ## Re-requesting a failed title
 

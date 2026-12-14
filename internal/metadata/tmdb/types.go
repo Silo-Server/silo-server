@@ -453,17 +453,19 @@ type tvDetailResponse struct {
 		Keywords []idEntry `json:"keywords"` // movies
 		Results  []idEntry `json:"results"`  // tv
 	} `json:"keywords"`
-	Genres           []genreEntry               `json:"genres"`
-	OriginCountry    []string                   `json:"origin_country"`
-	VoteAverage      float64                    `json:"vote_average"`
-	VoteCount        int                        `json:"vote_count"`
-	Status           string                     `json:"status"`
-	Homepage         string                     `json:"homepage"`
-	Networks         []networkEntry             `json:"networks"`
-	Seasons          []seasonEntry              `json:"seasons"`
-	CreatedBy        []personEntry              `json:"created_by"`
-	Credits          *creditsResponse           `json:"credits"`
-	AggregateCredits *aggregateCreditsResponse  `json:"aggregate_credits"`
+	Genres        []genreEntry     `json:"genres"`
+	OriginCountry []string         `json:"origin_country"`
+	VoteAverage   float64          `json:"vote_average"`
+	VoteCount     int              `json:"vote_count"`
+	Status        string           `json:"status"`
+	Homepage      string           `json:"homepage"`
+	Networks      []networkEntry   `json:"networks"`
+	Seasons       []seasonEntry    `json:"seasons"`
+	CreatedBy     []personEntry    `json:"created_by"`
+	Credits       *creditsResponse `json:"credits"`
+	// AggregateCredits is filled from /tv/{id}/aggregate_credits, not from
+	// this response.
+	AggregateCredits *aggregateCreditsResponse  `json:"-"`
 	ExternalIDs      *ExternalIDs               `json:"external_ids"`
 	Recommendations  *recommendationsTVResponse `json:"recommendations"`
 	ContentRatings   *contentRatingsResponse    `json:"content_ratings"`
