@@ -465,7 +465,7 @@ func (m liveStopSnapshotRace) GetSession(id string) (*playback.Session, error) {
 // of the ids the server mints for its own ends: it is refused, so a client
 // cannot record its play as terminated, expired or aborted.
 func TestStopPlaybackV2RefusesServerStopIDs(t *testing.T) {
-	for _, minted := range []func(string) string{adminStopID, expiredStopID, abortStopID, pausedTimeoutStopID} {
+	for _, minted := range []func(string) string{adminStopID, expiredStopID, abortStopID, pausedTimeoutStopID, stalledStopID} {
 		f := newPlaybackServiceFixture(t)
 		_, err := f.handler.StopPlaybackV2(f.ctx, f.caller, f.session.ID, PlaybackStopCommand{StopID: minted(f.session.ID)})
 		assertPlaybackOperationError(t, err, http.StatusBadRequest, "bad_request")
@@ -862,11 +862,11 @@ func TestStopFinalizationRunsOnce(t *testing.T) {
 	}
 }
 
-// An attempt an administrator or the paused timeout ended answers 410 on
-// progress and replan, so the player exits: the paused timeout with its own
-// type for a client that advertised paused_timeout_v1. An expired attempt
-// keeps answering 404 so the player renews. Another profile gets 403 either
-// way.
+// An attempt an administrator, the paused timeout or the lack of playback
+// progress ended answers 410 on progress and replan, so the player exits: the
+// paused timeout with its own type for a client that advertised
+// paused_timeout_v1. An expired attempt keeps answering 404 so the player
+// renews. Another profile gets 403 either way.
 func TestStoppedAttemptAnswersGoneWhenThePlayerMustLeave(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -874,11 +874,14 @@ func TestStoppedAttemptAnswersGoneWhenThePlayerMustLeave(t *testing.T) {
 		features []string
 		status   int
 		code     string
+		// reason names who ended a 410 playback_session_ended.
+		reason string
 	}{
-		{"administrator", adminStopID, nil, http.StatusGone, "playback_session_ended"},
-		{"paused timeout", pausedTimeoutStopID, []string{playback.FeaturePausedTimeoutV3}, http.StatusGone, "playback_session_paused_timeout"},
-		{"paused timeout, legacy client", pausedTimeoutStopID, nil, http.StatusGone, "playback_session_ended"},
-		{"expiry", expiredStopID, []string{playback.FeaturePausedTimeoutV3}, http.StatusNotFound, "session_not_found"},
+		{"administrator", adminStopID, nil, http.StatusGone, "playback_session_ended", PlaybackEndedReasonAdmin},
+		{"paused timeout", pausedTimeoutStopID, []string{playback.FeaturePausedTimeoutV3}, http.StatusGone, "playback_session_paused_timeout", ""},
+		{"paused timeout, legacy client", pausedTimeoutStopID, nil, http.StatusGone, "playback_session_ended", ""},
+		{"no progress", stalledStopID, []string{playback.FeaturePausedTimeoutV3}, http.StatusGone, "playback_session_ended", PlaybackEndedReasonNoProgress},
+		{"expiry", expiredStopID, []string{playback.FeaturePausedTimeoutV3}, http.StatusNotFound, "session_not_found", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newPlaybackServiceFixture(t)
@@ -886,9 +889,11 @@ func TestStoppedAttemptAnswersGoneWhenThePlayerMustLeave(t *testing.T) {
 			stopAttemptAs(f.handler, f.session.ID, tc.stopID(f.session.ID))
 			_, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: 1, Position: 10})
 			assertPlaybackOperationError(t, err, tc.status, tc.code)
+			requireEndedReason(t, err, tc.reason)
 			replan := PlaybackReplanCommand{Request: playback.ReplanRequestV3{ProtocolVersion: playback.ProtocolV3, PlaybackAttemptID: record.PlaybackAttemptID, ReplanRequestID: "replan-0123456789", FailedPlanID: "plan-0123456789", PlanAttemptID: "plan-attempt-0123", PlanAttemptKey: "v3:0123456789abcdef", AttemptCount: 1, QualityPreference: "auto"}, Digest: "d"}
 			_, err = f.handler.ReplanPlaybackV2(f.ctx, f.caller, f.session.ID, replan)
 			assertPlaybackOperationError(t, err, tc.status, tc.code)
+			requireEndedReason(t, err, tc.reason)
 			// Another profile is refused before it learns how the play ended.
 			other := f.caller
 			other.ProfileID = "profile-2"
@@ -898,6 +903,14 @@ func TestStoppedAttemptAnswersGoneWhenThePlayerMustLeave(t *testing.T) {
 			_, err = f.handler.ReplanPlaybackV2(otherCtx, other, f.session.ID, replan)
 			assertPlaybackOperationError(t, err, http.StatusForbidden, "forbidden")
 		})
+	}
+}
+
+func requireEndedReason(t *testing.T, err error, want string) {
+	t.Helper()
+	operation, ok := errors.AsType[*PlaybackOperationError](err)
+	if !ok || operation.Reason != want {
+		t.Fatalf("reason of %v = %+v, want %q", err, operation, want)
 	}
 }
 
@@ -1527,6 +1540,67 @@ func (s *claimRacePlanStoreV3) ClaimStopFinalization(ctx context.Context, sessio
 		s.race()
 	}
 	return s.MemoryPlanStoreV3.ClaimStopFinalization(ctx, sessionID, lease)
+}
+
+// A client that has all of a single-response play reports its progress, so its
+// accepted reports count as playback progress, even on a server that does not
+// hold the session. Reports of an HLS play, and a report sent again, do not.
+func TestProgressReportsCountAsPlaybackProgressForSingleResponsePlays(t *testing.T) {
+	for delivery, want := range map[playback.DeliveryV3]bool{
+		playback.DeliveryOriginalHTTPV3:     true,
+		playback.DeliveryRemuxProgressiveV3: true,
+		playback.DeliveryRemuxHLSV3:         false,
+		playback.DeliveryTranscodeHLSV3:     false,
+	} {
+		t.Run(string(delivery), func(t *testing.T) {
+			f := newPlaybackServiceFixture(t)
+			manager := &positionReportManager{SessionManager: f.manager}
+			handler := newKeyedPlaybackHandler(manager)
+			handler.InstallationID = serviceInstallation
+			runtime := 3600.0
+			if err := handler.PlanStoreV3.SaveAttempt(context.Background(), playback.AttemptRecordV3{
+				PlaybackAttemptID: uuid.NewString(), SessionID: f.session.ID, UserID: 1, ProfileID: "profile-1",
+				RequestedMediaFileID: 100, EffectiveMediaFileID: 100, ExpiresAt: time.Now().Add(time.Hour),
+				CurrentPlan: playback.PlanV3{
+					Delivery: delivery,
+					Source:   playback.SourceDescriptorV3{DurationSeconds: &runtime},
+				},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.manager.StopSession(f.session.ID); err != nil {
+				t.Fatal(err)
+			}
+			for _, command := range []PlaybackProgressCommand{
+				{Sequence: 1, Position: 100}, {Sequence: 2, Position: 110, IsPaused: true},
+				{Sequence: 2, Position: 110, IsPaused: true}, {Sequence: 1, Position: 100},
+			} {
+				if _, err := handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, command); err != nil {
+					t.Fatalf("report %+v: %v", command, err)
+				}
+			}
+			var wantReports []playback.PositionReport
+			if want {
+				wantReports = []playback.PositionReport{
+					{Position: 100, Runtime: runtime},
+					{Position: 110, Paused: true, Runtime: runtime},
+				}
+			}
+			if !slices.Equal(manager.reports, wantReports) {
+				t.Fatalf("counted %+v, want %+v", manager.reports, wantReports)
+			}
+		})
+	}
+}
+
+// positionReportManager records what TouchPosition is told.
+type positionReportManager struct {
+	*playback.SessionManager
+	reports []playback.PositionReport
+}
+
+func (m *positionReportManager) TouchPosition(_ string, report playback.PositionReport) {
+	m.reports = append(m.reports, report)
 }
 
 // TestPlaybackMutationsV2KeepAnotherAppToItsStreams: progress, stop, replan
