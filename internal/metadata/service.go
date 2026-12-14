@@ -11897,6 +11897,7 @@ func primaryProviderID(ids map[string]string) string {
 // ImageProviderIDs builds an artwork lookup for a title or the series that
 // owns a season or episode. Identify can replace a show without changing its
 // content ID, so read all IDs from one snapshot, including the title fields.
+// A failed read returns nil. A title with no eligible IDs returns an empty map.
 func (s *MetadataService) ImageProviderIDs(ctx context.Context, item *models.MediaItem) map[string]string {
 	if s.dbPool != nil {
 		ids, err := s.readImageProviderIDs(ctx, item.ContentID, item.Type)

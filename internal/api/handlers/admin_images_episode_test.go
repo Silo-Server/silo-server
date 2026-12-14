@@ -137,3 +137,41 @@ func TestAdminEpisodeUploadRefusesOtherSlots(t *testing.T) {
 		t.Fatal("an episode poster upload was accepted; episodes only have stills")
 	}
 }
+
+type seriesImageService struct {
+	ImageService
+	ids map[string]string
+}
+
+func (s *seriesImageService) ImageProviderIDs(context.Context, *models.MediaItem) map[string]string {
+	return s.ids
+}
+
+func (*seriesImageService) FetchItemImagesWithLocal(context.Context, map[string]string, string, string, int, string) ([]metadata.RemoteImage, map[string]string, error) {
+	return []metadata.RemoteImage{{Type: metadata.ImagePoster, URL: "file:///show/poster.jpg"}}, nil, nil
+}
+
+func (*seriesImageService) LocalImagePreview(context.Context, string, string) (string, error) {
+	return "preview", nil
+}
+
+func TestAdminImagesReportFailedIDLookupAlongsideLocalChoices(t *testing.T) {
+	svc := &seriesImageService{}
+	handler := &AdminImageHandler{items: episodeItems{}, imageSvc: svc}
+	view, err := handler.GetAdminItemImages(t.Context(), "series-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(view.Images) != 1 || view.Images[0].URL != "preview" || view.ProviderErrors["chain"] == "" {
+		t.Fatalf("failed lookup: got images %v and errors %v, want local preview and chain error", view.Images, view.ProviderErrors)
+	}
+
+	svc.ids = map[string]string{}
+	view, err = handler.GetAdminItemImages(t.Context(), "series-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(view.ProviderErrors) != 0 {
+		t.Fatalf("successful lookup without IDs reported errors: %v", view.ProviderErrors)
+	}
+}

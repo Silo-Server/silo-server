@@ -962,8 +962,9 @@ together so a concurrent Identify cannot mix IDs from two shows. It excludes
 rejected IDs from both sources. Populated TMDB, TVDB and IMDb fields take
 precedence over other stored values. Season and episode lookups use the
 series IDs. The picker uses the episode's own IDs separately to match stills.
-If the lookup fails, the picker omits unverified title IDs. It can still
-offer local artwork and uploads.
+If the lookup fails, the picker omits unverified title IDs and reports a
+generic error under `chain` in `provider_errors`. It can still offer local
+artwork and uploads. A successful lookup with no eligible IDs adds no error.
 
 For a movie or series the list also offers its local sidecar artwork (the
 `poster.jpg`, `fanart.jpg` and similar files a refresh would use), found by

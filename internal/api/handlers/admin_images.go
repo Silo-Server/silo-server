@@ -22,6 +22,7 @@ import (
 // ImageService defines the image-related methods on MetadataService
 // needed by the admin image handler.
 type ImageService interface {
+	// ImageProviderIDs returns nil only when the lookup failed.
 	ImageProviderIDs(ctx context.Context, item *models.MediaItem) map[string]string
 	FetchItemImages(ctx context.Context, providerIDs map[string]string, contentType string, language string, folderID int) ([]metadata.RemoteImage, map[string]string, error)
 	FetchSeasonImages(ctx context.Context, providerIDs map[string]string, language string, folderID int, seasonNumber int) ([]metadata.RemoteImage, map[string]string, error)
@@ -281,6 +282,12 @@ func (h *AdminImageHandler) listItemImages(ctx context.Context, contentID string
 	if err != nil {
 		slog.ErrorContext(ctx, "admin images: fetch failed", "component", "api", "content_id", contentID, "error", err)
 		return AdminItemImagesView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to fetch images")
+	}
+	if providerIDs == nil {
+		if providerErrors == nil {
+			providerErrors = map[string]string{}
+		}
+		providerErrors["chain"] = "Image provider lookup failed"
 	}
 
 	// An image an admin uploaded exists only in artwork storage, so the list

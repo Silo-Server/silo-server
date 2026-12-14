@@ -478,8 +478,8 @@ func TestArtworkLookupAfterIdentifyKeepsContentID(t *testing.T) {
 	if err := f.service.staleIDRepo.Upsert(t.Context(), id, "tvdb", right); err != nil {
 		t.Fatal(err)
 	}
-	if ids := f.service.ImageProviderIDs(t.Context(), parent); len(ids) != 0 {
-		t.Fatalf("rejected column ID returned without durable rows: %v", ids)
+	if ids := f.service.ImageProviderIDs(t.Context(), parent); ids == nil || len(ids) != 0 {
+		t.Fatalf("lookup with only a rejected ID = %#v, want an empty map", ids)
 	}
 	// Losing the snapshot must not bring back a rejected column value.
 	parent, err = f.items.GetByID(t.Context(), id)
@@ -488,8 +488,8 @@ func TestArtworkLookupAfterIdentifyKeepsContentID(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if ids := f.service.ImageProviderIDs(ctx, parent); len(ids) != 0 {
-		t.Fatalf("failed lookup returned unverified IDs: %v", ids)
+	if ids := f.service.ImageProviderIDs(ctx, parent); ids != nil {
+		t.Fatalf("failed lookup = %#v, want nil", ids)
 	}
 }
 
