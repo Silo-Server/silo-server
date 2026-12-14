@@ -70113,6 +70113,18 @@
       "value": "บันทึกลงในคลัง"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "เลือกลักษณะของคำบรรยายและเวลาที่คำบรรยายจะปรากฏ โปรไฟล์ที่มีอยู่จะยังคงใช้การตั้งค่าเดิม"
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "คำบรรยายสำหรับโปรไฟล์ใหม่"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -82449,6 +82461,150 @@
       "value": "ID ผู้ใช้"
     }
   ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "อัตโนมัติ"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "การถอดเสียงและการแปล"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "ยกเลิกงานคำบรรยายของ "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "ยกเลิกงานคำบรรยายไม่ได้"
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "เสร็จสมบูรณ์"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "24 ชั่วโมงที่ผ่านมา"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "ไม่มีงานที่เสร็จสมบูรณ์หรือล้มเหลวในช่วงเวลานี้"
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "ล้มเหลว"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "ไฟล์ "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "โหลดประวัติงานคำบรรยายไม่ได้"
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "ภาษายอดนิยมตามงานที่เสร็จสมบูรณ์"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "โหลดงานคำบรรยายไม่ได้"
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "30 วันที่ผ่านมา"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "แสดงงานเพิ่มเติม"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "ช่วงเวลา"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "งานล่าสุด"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "ขอโดย "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "งานคำบรรยาย AI"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "การถอดเสียง"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "การแปล"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "ไม่ทราบผู้ขอ"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "7 วันที่ผ่านมา"
+    }
+  ],
   "web.admin.subtitles.page.loadFailed": [
     {
       "type": 0,
@@ -93759,6 +93915,20 @@
       "value": "อนุมัติการลงชื่อเข้าใช้"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " บนเซิร์ฟเวอร์ "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -93801,6 +93971,12 @@
       "value": "กด “เปิด Silo” เพื่อดำเนินการต่อในแอป Silo บนอุปกรณ์นี้ หากยังไม่ได้ติดตั้งแอป ให้ติดตั้งแล้วกลับมาที่แท็บนี้และกด “เปิด Silo” อีกครั้ง"
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "ป้อนรหัสด้วยตนเอง"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -93811,6 +93987,12 @@
     {
       "type": 0,
       "value": "เปิด Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "สแกนหรือป้อนรหัสแทน"
     }
   ],
   "web.auth.appCode.renew": [
@@ -93835,6 +94017,18 @@
     {
       "type": 0,
       "value": "สแกนโค้ดนี้ด้วยเครื่องสแกนในแอป Silo หรือพิมพ์หรือคัดลอกที่อยู่เซิร์ฟเวอร์และรหัสด้านล่าง"
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "สแกนด้วยแอป Silo เพื่อสร้างบัญชี ทุกคนที่มีรหัสนี้เข้าร่วมแทนคุณได้ โปรดเก็บรหัสไว้เป็นความลับ"
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "สแกนด้วยแอป Silo เพื่อลงชื่อเข้าใช้ ทุกคนที่มีรหัสนี้ลงชื่อเข้าใช้บัญชีนี้ได้ โปรดเก็บรหัสไว้เป็นความลับ"
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -143820,7 +144014,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "ลงชื่อเข้าใช้อีกครั้งเพื่อจัดการอุปกรณ์"
+      "value": "หากต้องการดูต่อที่นี่ โปรดจัดการอุปกรณ์ในแอป Silo หรือลงชื่อเข้าใช้เซิร์ฟเวอร์นี้ในหน้าต่างเบราว์เซอร์ส่วนตัว"
     }
   ],
   "web.settings.signInAgain.useApp": [

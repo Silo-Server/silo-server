@@ -82952,6 +82952,18 @@
       "value": "⟦Šåṽé ţö ļîƀŕåŕý~~~~~~⟧"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "⟦Çĥööšé ĥöŵ šûƀţîţļéš ļööķ åñđ ŵĥéñ ţĥéý åþþéåŕ. Éẋîšţîñĝ þŕöƒîļéš ķééþ ţĥéîŕ šéţţîñĝš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "⟦Šûƀţîţļéš ƒöŕ ñéŵ þŕöƒîļéš~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -96494,6 +96506,162 @@
       "value": "⟦Ûšéŕ ÎĐ~~~⟧"
     }
   ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "⟦Åûţöɱåţîç~~~~⟧"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "⟦Ţŕåñšçŕîþţîöñ åñđ ţŕåñšļåţîöñ~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "⟦Çåñçéļ šûƀţîţļé ĵöƀ ƒöŕ "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ çåñçéļ ţĥé šûƀţîţļé ĵöƀ.~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "⟦Çöɱþļéţéđ~~~~⟧"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "⟦Ļåšţ 24 ĥöûŕš~~~~~~⟧"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "⟦Ñö çöɱþļéţéđ öŕ ƒåîļéđ ĵöƀš îñ ţĥîš þéŕîöđ.~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "⟦Ƒåîļéđ~~~⟧"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "⟦Ƒîļé "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    },
+    {
+      "type": 0,
+      "value": "~~⟧"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ ļöåđ šûƀţîţļé ĵöƀ ĥîšţöŕý.~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "⟦Ţöþ ļåñĝûåĝéš ƀý çöɱþļéţéđ ĵöƀš~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ ļöåđ šûƀţîţļé ĵöƀš.~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "⟦Ļåšţ 30 đåýš~~~~~⟧"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "⟦Šĥöŵ ɱöŕé ĵöƀš~~~~~~⟧"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "⟦Ţîɱé þéŕîöđ~~~~~⟧"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéçéñţ ĵöƀš~~~~~⟧"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéǫûéšţéđ ƀý "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~⟧"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "⟦ÅÎ šûƀţîţļé ĵöƀš~~~~~~~⟧"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "⟦Ţŕåñšçŕîþţîöñ~~~~~~⟧"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "⟦Ţŕåñšļåţîöñ~~~~~⟧"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "⟦Ûñķñöŵñ ŕéǫûéšţéŕ~~~~~~~⟧"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "⟦Ļåšţ 7 đåýš~~~~~⟧"
+    }
+  ],
   "web.admin.subtitles.page.loadFailed": [
     {
       "type": 0,
@@ -109668,6 +109836,28 @@
       "value": "⟦Åþþŕöṽé šîĝñ-îñ~~~~~~⟧"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " öñ "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": "~~⟧"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -109710,6 +109900,12 @@
       "value": "⟦Þŕéšš Öþéñ Šîļö ţö çöñţîñûé îñ ţĥé Šîļö åþþ öñ ţĥîš đéṽîçé. Îƒ ţĥé åþþ îšñ’ţ îñšţåļļéđ, îñšţåļļ îţ, çöɱé ƀåçķ ţö ţĥîš ţåƀ åñđ þŕéšš Öþéñ Šîļö åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "⟦Éñţéŕ ţĥé çöđé ɱåñûåļļý~~~~~~~~~~⟧"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -109720,6 +109916,12 @@
     {
       "type": 0,
       "value": "⟦Öþéñ Šîļö~~~~⟧"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "⟦Šçåñ öŕ éñţéŕ å çöđé îñšţéåđ~~~~~~~~~~~~⟧"
     }
   ],
   "web.auth.appCode.renew": [
@@ -109744,6 +109946,18 @@
     {
       "type": 0,
       "value": "⟦Šçåñ ţĥîš ŵîţĥ ţĥé šçåññéŕ îñ ţĥé Šîļö åþþ, öŕ ţýþé öŕ çöþý ţĥé šéŕṽéŕ åđđŕéšš åñđ çöđé ƀéļöŵ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "⟦Šçåñ ŵîţĥ ţĥé Šîļö åþþ ţö çŕéåţé ýöûŕ åççöûñţ. Åñýöñé ŵîţĥ ţĥîš çöđé çåñ ĵöîñ îñ ýöûŕ þļåçé. Ķééþ îţ þŕîṽåţé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "⟦Šçåñ ŵîţĥ ţĥé Šîļö åþþ ţö šîĝñ îñ. Åñýöñé ŵîţĥ ţĥîš çöđé çåñ šîĝñ îñ ţö ţĥîš åççöûñţ. Ķééþ îţ þŕîṽåţé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -168086,7 +168300,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "⟦Šîĝñ îñ åĝåîñ ţö ɱåñåĝé ýöûŕ đéṽîçéš~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ţö ķééþ ŵåţçĥîñĝ ĥéŕé, ɱåñåĝé ýöûŕ đéṽîçéš îñ ţĥé Šîļö åþþ öŕ šîĝñ îñ ţö ţĥîš šéŕṽéŕ îñ å þŕîṽåţé ƀŕöŵšéŕ ŵîñđöŵ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.settings.signInAgain.useApp": [

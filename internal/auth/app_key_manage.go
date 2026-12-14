@@ -99,7 +99,8 @@ func (a *AppKeySignIn) RevokeOwnDeviceKey(ctx context.Context, claims *Claims, i
 // checked again under the account lock. The new key records the request's
 // client address (clientip), the one a key sign-in's session records.
 func (a *AppKeySignIn) ReplacePersonKey(ctx context.Context, claims *Claims, key appkeys.PublicKey, acting ActingProfile) error {
-	if err := SessionAllows(ctx, a.pool, claims, ActionManageKeys); err != nil {
+	origin, err := allowedSessionOrigin(ctx, a.pool, claims, ActionManageKeys)
+	if err != nil {
 		return err
 	}
 	unlocked, err := sessionChainUnlocked(ctx, a.pool, claims.SessionID, claims.UserID)
@@ -131,6 +132,13 @@ func (a *AppKeySignIn) ReplacePersonKey(ctx context.Context, claims *Claims, key
 		current, err := livePersonKeyTx(ctx, tx, user.ID)
 		if err != nil {
 			return err
+		}
+		// After an administrator removes the person key, a surviving
+		// device can replace it. Password and provider sessions alone
+		// cannot start setup. ActionManageKeys already excluded grants.
+		if current == nil && !a.AppKeyEnrollmentEnabled() &&
+			(origin.OpenedVia != models.SessionOpenedAppKey || origin.DeviceKeyID == "") {
+			return ErrAppKeySignInDisabled
 		}
 		before := map[string]any{}
 		var denied int64

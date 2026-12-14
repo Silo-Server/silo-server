@@ -40,7 +40,10 @@ func scanProfile(scanner interface {
 }
 
 func (s *PostgresUserStore) CreateProfile(ctx context.Context, p userstore.Profile) error {
-	return createProfile(ctx, s.pool, s.userID, p)
+	return s.WithPreferenceSettingsTransaction(ctx, func(tx userstore.PreferenceSettingsWriter) error {
+		_, err := userstore.CreateProfileWithSubtitles(ctx, tx, p, nil)
+		return err
+	})
 }
 
 func createProfile(

@@ -2821,7 +2821,7 @@ func main() {
 				DataDir:     "/var/lib/silo/userdb",
 			}
 			pool := userdb.NewUserDBPool(poolConfig)
-			sqlite := userdb.NewSQLiteProvider(pool)
+			sqlite := userdb.NewSQLiteProvider(pool).WithProfileDefaults(settingsRepo)
 			if deps.DB != nil {
 				sqlite.WithPartyCleanup(appCtx, watchtogether.NewRepository(deps.DB))
 			}

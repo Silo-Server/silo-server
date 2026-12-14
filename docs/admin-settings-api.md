@@ -546,6 +546,38 @@ after 10 seconds, even for a URL that turns the socket timeouts off.
   changes the stored Redis settings in the meantime, the write is refused the
   same way and can be sent again.
 
+## Subtitles for new profiles
+
+`playback.new_profile_subtitles` is a JSON object encoded as a string in
+the administrator settings dictionary. Its presence in the effective
+settings advertises support. The initial value is `{}`. For example,
+an administrator can save the following value using the normal settings
+write and its revision check.
+
+```json
+{
+  "playback.subtitle_language": "pt-BR",
+  "playback.subtitle_mode": "always",
+  "playback.show_forced_subtitles": false,
+  "playback.subtitle_appearance": { "fontSize": "large", "position": "top" }
+}
+```
+
+Each field is optional and uses the [profile settings contract](settings-api.md).
+The server validates the language tag, mode (`auto`, `always`, `off`), boolean
+and appearance object together. Saving replaces the whole object. Save `{}`
+to return to the standard defaults. If an older node stored an invalid value,
+profile creation uses the standard defaults until an administrator corrects it.
+
+Account provisioning, household and administrator profile creation, and new
+profiles created by profile sync copy these values into profile settings in
+the creation transaction. An explicit choice or sync reset takes priority.
+For a create request, an empty language means no preference and an empty mode
+means automatic selection. Omitting a field accepts the administrator's choice.
+Changing the server setting leaves existing profiles alone. Restoring a backup
+preserves its preferences. Profile edits, resets and overrides follow the
+usual resolution order.
+
 ## Lower-version transcoding
 
 `playback.prefer_lower_version_transcode` is a boolean setting, default

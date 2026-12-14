@@ -26,6 +26,9 @@ func (h *AuthHandler) SetAppKeySignIn(keys *auth.AppKeySignIn) { h.appKeys = key
 // AppKeySignInConfigured reports whether app key sign-in is wired.
 func (h *AuthHandler) AppKeySignInConfigured() bool { return h != nil && h.appKeys != nil }
 
+// AppKeyEnrollmentEnabled reports whether this server offers new setup.
+func (h *AuthHandler) AppKeyEnrollmentEnabled() bool { return h.appKeys.AppKeyEnrollmentEnabled() }
+
 // AppKeySignInEnabled reads the auth.app_key_sign_in switch.
 func (h *AuthHandler) AppKeySignInEnabled(ctx context.Context) (bool, error) {
 	return h.appKeys.AppKeySignInEnabled(ctx)
