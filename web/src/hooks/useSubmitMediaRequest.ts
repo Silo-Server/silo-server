@@ -23,7 +23,11 @@ export function useSubmitMediaRequest() {
 
   function submit(item: RequestMediaResult, chooseVersion = false) {
     const input = requestInputFromMediaResult(item);
-    if (chooseVersion || status.data?.request_options_supported) {
+    if (
+      chooseVersion ||
+      status.data?.request_options_supported ||
+      status.data?.request_versions_supported
+    ) {
       return options.start({
         chooseVersion,
         title: item.title,

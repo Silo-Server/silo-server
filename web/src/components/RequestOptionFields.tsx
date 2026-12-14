@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/select";
 
 export function RequestOptionFields({
+  automaticUnavailable,
   versions,
   version,
   onVersion,
@@ -26,6 +27,15 @@ export function RequestOptionFields({
   if (!offer?.options.length && !stale && !versions) return null;
   return (
     <div className="min-w-0">
+      {automaticUnavailable && versions?.length ? (
+        <p role="status" className="text-muted-foreground mb-3 text-sm">
+          {text(
+            "web.requests.versions.unavailable",
+            undefined,
+            "The usual request is unavailable. Choose a version to continue.",
+          )}
+        </p>
+      ) : null}
       {versions ? (
         <RequestVersionPicker
           versions={versions}

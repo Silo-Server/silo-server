@@ -100,3 +100,19 @@ it("never reuses an exact selection when a season scope changes even with matchi
   rerender({ offer: "other", options: [], versions });
   expect(result.current.chosen).toBeNull();
 });
+
+it("stops an automatic request if only explicit versions remain available", async () => {
+  const send = vi.fn();
+  const load = async () => ({
+    offer: "",
+    options: [],
+    automatic_unavailable: true,
+    versions: [
+      { version: "standard" as const, offer: "standard", requires_approval: true, options: [] },
+    ],
+  });
+  const { result } = renderHook(() => useRequestOptionPrompt());
+  await act(() => result.current.start({ title: "Movie", load, send }));
+  expect(send).not.toHaveBeenCalled();
+  expect(result.current.prompt?.chooseVersion).toBe(true);
+});

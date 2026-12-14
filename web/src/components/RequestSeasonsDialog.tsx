@@ -97,7 +97,14 @@ export function RequestSeasonsDialog({
     scope,
     open && requestable && !refreshing && (serverChooses || selected.length > 0),
   );
-  const { fields, chosen, reset } = useRequestPicks(settings.offer, stale, chooseVersion);
+  const [requireVersion, setRequireVersion] = useState(false);
+  if (open && settings.offer?.automatic_unavailable && !requireVersion) setRequireVersion(true);
+  if (!open && requireVersion) setRequireVersion(false);
+  const { fields, chosen, reset } = useRequestPicks(
+    settings.offer,
+    stale,
+    chooseVersion || requireVersion,
+  );
 
   const close = (next: boolean) => {
     if (!next) {

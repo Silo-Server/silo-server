@@ -2163,6 +2163,7 @@ export interface RequestVersionOffer {
 }
 
 export interface RequestOptionOffer {
+  automatic_unavailable?: boolean;
   versions?: RequestVersionOffer[];
   requested_version?: RequestVersion;
   included_versions?: string[];

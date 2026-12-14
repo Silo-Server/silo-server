@@ -65,6 +65,9 @@ export function useRequestOptionPrompt() {
       return true;
     }
 
+    // Once a viewer has been asked for an exact version, a later refresh
+    // must not switch them back to an automatic order.
+    let chooseVersion = intent.chooseVersion;
     async function read(stale: boolean) {
       setBusy(true);
       let offer: RequestOptionOffer;
@@ -95,8 +98,9 @@ export function useRequestOptionPrompt() {
         close();
         return;
       }
+      if (offer.automatic_unavailable) chooseVersion = true;
       if (
-        !intent.chooseVersion &&
+        !chooseVersion &&
         !offer.requested_version &&
         !stale &&
         !offer.options.length &&
@@ -108,7 +112,7 @@ export function useRequestOptionPrompt() {
       }
       setPrompt({
         edit: intent.edit,
-        chooseVersion: intent.chooseVersion,
+        chooseVersion,
         title: intent.title,
         offer,
         stale,
@@ -180,6 +184,7 @@ export function useRequestPicks(source?: RequestOptionOffer, stale = false, choo
     },
     fields: {
       offer,
+      automaticUnavailable: source?.automatic_unavailable,
       versions,
       version,
       onVersion: (value: string) => {
