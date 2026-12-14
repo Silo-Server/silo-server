@@ -42,7 +42,7 @@ it("draws no scan code for an address over 128 bytes", () => {
   const long = `https://example.com/${"a".repeat(109)}`;
   const { container } = step(long);
   expect(container.querySelector("svg[data-qr-value]")).toBeNull();
-  expect(screen.getByText(long)).toBeTruthy();
+  expect(screen.getAllByRole("definition")[0]?.textContent).toBe(long);
   expect(screen.getByText(known.app_code!)).toBeTruthy();
   expect(screen.getByText(/too long for a scan code/)).toBeTruthy();
   expect(screen.getByRole("button", { name: "Copy code" })).toBeTruthy();

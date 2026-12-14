@@ -27,7 +27,7 @@ import type {
   JellyfinCompatWebInstallRequest,
 } from "@/api/types";
 import { serverText } from "@/i18n";
-import { adminKeys, compatKeys, settingsKeys, themeKeys } from "../keys";
+import { adminKeys, appKeyCapabilityKey, compatKeys, settingsKeys, themeKeys } from "../keys";
 import { invalidateAdminDefaultQueries } from "../settingValues";
 import { adminDefaultSettingFor } from "@/lib/settingsAdminDefaults";
 import { toast } from "sonner";
@@ -277,6 +277,13 @@ export function useUpdateServerSettings(displayed?: SettingsValues) {
       if (keys.includes("auth.local_password_login") || keys.includes("server.public_url")) {
         invalidations.push(refreshAuthProviders(queryClient));
       }
+      if (keys.includes("auth.app_key_sign_in")) {
+        invalidations.push(
+          queryClient.invalidateQueries({
+            queryKey: appKeyCapabilityKey(profileContext.serverOrigin),
+          }),
+        );
+      }
       if (keys.some((key) => key.startsWith("jellyfin_compat."))) {
         invalidations.push(
           queryClient.invalidateQueries({ queryKey: adminKeys.jellyfinCompatStatus() }),
@@ -420,6 +427,13 @@ export function useUpdateServerSetting(displayed?: SettingsValues) {
       ];
       if (variables.key === "auth.local_password_login" || variables.key === "server.public_url") {
         invalidations.push(refreshAuthProviders(queryClient));
+      }
+      if (variables.key === "auth.app_key_sign_in") {
+        invalidations.push(
+          queryClient.invalidateQueries({
+            queryKey: appKeyCapabilityKey(variables.profileContext.serverOrigin),
+          }),
+        );
       }
       if (variables.key.startsWith("jellyfin_compat.")) {
         invalidations.push(

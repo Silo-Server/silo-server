@@ -22,7 +22,8 @@ export function OpenInSiloSection() {
   const t = useT();
   const { isImpersonating, profile, selectProfile, verifyProfilePin } = useAuth();
   const capability = useAppKeyCapability();
-  const available = capability.data?.state === "available" && capability.data.app_codes;
+  const available =
+    !capability.isError && capability.data?.state === "available" && capability.data.app_codes;
   const access = useAppKeySessionAccess(Boolean(available) && !isImpersonating);
   const [appCode, setAppCode] = useState<SessionAppCode | null>(null);
   const [pending, setPending] = useState(false);
@@ -33,7 +34,7 @@ export function OpenInSiloSection() {
   // for this session, with the refreshed answer's sign-in-again choice.
   const [denied, setDenied] = useState(false);
 
-  if (!available || isImpersonating || access.isPending) return null;
+  if (isImpersonating || (!capability.isError && (!available || access.isPending))) return null;
 
   async function issue() {
     setPending(true);
@@ -61,13 +62,19 @@ export function OpenInSiloSection() {
   }
 
   let body;
-  if (!access.data) {
+  if (capability.isError || !access.data) {
+    const failedQuery = capability.isError ? capability : access;
     // Reading what this session may do failed: say so, rather than look as
     // if the server had no Silo app support.
     body = (
       <div role="alert" className="space-y-3">
         <p className="text-sm">{t("web.settings.openInSilo.loadFailed")}</p>
-        <Button type="button" variant="outline" onClick={() => void access.refetch()}>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={failedQuery.isFetching}
+          onClick={() => void failedQuery.refetch()}
+        >
           {t("common.retry")}
         </Button>
       </div>

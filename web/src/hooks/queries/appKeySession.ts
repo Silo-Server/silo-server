@@ -1,3 +1,4 @@
+import { appKeyCapabilityKey } from "./keys";
 import { useQuery } from "@tanstack/react-query";
 import { captureSessionIdentity } from "@/api/client";
 import { v2, type V2Result } from "@/api/v2/request";
@@ -30,7 +31,7 @@ export function useAppKeySessionAccess(enabled = true) {
 export function useAppKeyCapability() {
   const session = captureSessionIdentity();
   return useQuery({
-    queryKey: ["app-key-capability", session.serverOrigin],
+    queryKey: appKeyCapabilityKey(session.serverOrigin),
     queryFn: () => v2("GET /api/v2/auth/keys/capability"),
   });
 }

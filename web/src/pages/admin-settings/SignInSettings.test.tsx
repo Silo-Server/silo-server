@@ -13,6 +13,8 @@ import { breakGlassRequiredText } from "@/lib/externalSignInAdmin";
 import SignInSettings from "./SignInSettings";
 
 const state = vi.hoisted(() => ({
+  loadError: false,
+  retryLoad: vi.fn(),
   keys: [] as string[],
   values: {} as Record<string, string>,
   dirty: new Set<string>(),
@@ -31,6 +33,9 @@ vi.mock("@/hooks/useSettingsForm", () => ({
     state.keys = options.keys;
     return {
       isLoading: false,
+      loadError: state.loadError,
+      loaded: !state.loadError,
+      retryLoad: state.retryLoad,
       getValue: (key: string) => state.values[key] ?? "",
       getPersistedValue: (key: string) => state.values[key] ?? "",
       setValue: state.setValue,
@@ -242,6 +247,7 @@ function problem(type: string, status: number, detail = `raw ${type}`) {
 }
 
 beforeEach(() => {
+  state.loadError = false;
   setAccessToken("account");
   setProfileId("owner");
   setProfileToken(null);
@@ -1527,4 +1533,12 @@ describe("SignInSettings password rules", () => {
     await user.click(screen.getByRole("switch", { name: "Require a capital letter" }));
     expect(state.setValue).toHaveBeenLastCalledWith("auth.password_require_uppercase", "true");
   });
+});
+
+it("offers a retry instead of assuming app sign-in is on after a settings failure", async () => {
+  state.loadError = true;
+  mount();
+  expect(screen.queryByRole("switch", { name: "Sign in with the Silo app" })).toBeNull();
+  await userEvent.setup().click(screen.getByRole("button", { name: "Retry" }));
+  expect(state.retryLoad).toHaveBeenCalledOnce();
 });

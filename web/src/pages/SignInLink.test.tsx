@@ -87,7 +87,7 @@ it("never puts the code in a link", async () => {
   const { container } = mount();
   fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
   expect(await screen.findByText(redeemed.code)).toBeTruthy();
-  expect(screen.getByText(redeemed.server_address)).toBeTruthy();
+  expect(screen.getAllByRole("definition")[0]?.textContent).toBe(redeemed.server_address);
   expect(screen.getByRole("img", { name: "Scan code for the Silo app" })).toBeTruthy();
   expectNoLinkCarrying(container, redeemed.code);
   expect(container.querySelector("a[href^='silo:'], img, canvas")).toBeNull();

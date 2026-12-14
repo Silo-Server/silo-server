@@ -301,7 +301,7 @@ export function AdminAppKeysPanel({
         <p className="text-muted-foreground text-xs leading-relaxed">{t(`${S}.footnote`)}</p>
       )}
       <AlertDialog
-        open={selection !== null}
+        open={selection !== null && !keys.isPending && !keys.isError}
         onOpenChange={(next) => {
           if (!next && !pending) setSelection(null);
         }}

@@ -22,7 +22,12 @@ const key = (id: string, name: string, extra: Record<string, unknown> = {}) => (
   waiting_until: null,
   ...extra,
 });
-const mocks = vi.hoisted(() => ({ revokeDevice: vi.fn(), capability: "available" }));
+const mocks = vi.hoisted(() => ({
+  failed: false,
+  refetch: vi.fn(),
+  revokeDevice: vi.fn(),
+  capability: "available",
+}));
 const idle = { isPending: false, mutateAsync: vi.fn() };
 vi.mock("@/hooks/queries/appKeys", () => ({
   useAppKeyCapability: () => ({ data: { state: mocks.capability } }),
@@ -31,9 +36,9 @@ vi.mock("@/hooks/queries/admin/appKeys", () => ({
   useAdminAppKeys: () => ({
     keys: {
       isPending: false,
-      isError: false,
+      isError: mocks.failed,
       isFetching: false,
-      refetch: vi.fn(),
+      refetch: mocks.refetch,
       data: {
         person_key: {
           kid: "p",
@@ -144,4 +149,20 @@ it.each([
   expect(dialog).toHaveTextContent(account.username);
   expect(dialog).toHaveTextContent("Third-party");
   expect(dialog).toHaveTextContent(/Files already saved may remain/);
+});
+
+it("lets the admin retry a failed refresh and resumes the selected removal", async () => {
+  const viewer = userEvent.setup();
+  const panel = () => <AdminAppKeysPanel user={{ id: 2, username: "Sam" }} manageable />;
+  const { rerender } = render(panel(), { wrapper: MemoryRouter });
+  await viewer.click(screen.getByRole("button", { name: "Remove Example Player" }));
+  mocks.failed = true;
+  rerender(panel());
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  await viewer.click(screen.getByRole("button", { name: "Retry" }));
+  expect(mocks.refetch).toHaveBeenCalledOnce();
+  mocks.failed = false;
+  rerender(panel());
+  expect(screen.getByRole("alertdialog")).toHaveTextContent("Example Player");
+  expect(mocks.revokeDevice).not.toHaveBeenCalled();
 });

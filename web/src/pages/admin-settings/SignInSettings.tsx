@@ -8,6 +8,7 @@ import { V2ProblemError } from "@/api/v2/request";
 import { FeedbackLine, type Feedback } from "@/components/admin/FeedbackLine";
 import { AdvancedSection } from "@/components/settings/AdvancedSection";
 import { SettingsPageHeader } from "@/components/settings/SettingsPageHeader";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAdminPluginInstallations } from "@/hooks/queries/admin/plugins";
 import {
@@ -214,7 +215,7 @@ export default function SignInSettings() {
     }
   }
 
-  if (form.isLoading) {
+  if (form.isPending) {
     return (
       <div
         className="space-y-6"
@@ -225,6 +226,18 @@ export default function SignInSettings() {
         <Skeleton className="h-24 w-full" />
         <Skeleton className="h-24 w-full" />
         <span className="sr-only">{t("web.admin.settings.signIn.page.loading")}</span>
+      </div>
+    );
+  }
+
+  if (form.loadError && !form.loaded) {
+    return (
+      <div className="space-y-3">
+        <SettingsPageHeader title={t("web.admin.settings.signIn.page.title")} />
+        <p role="alert">{t("web.admin.issues.settings.loadFailed")}</p>
+        <Button variant="outline" onClick={() => void form.retryLoad()}>
+          {t("common.retry")}
+        </Button>
       </div>
     );
   }

@@ -10,6 +10,7 @@ import { copyTextToClipboard } from "@/lib/clipboard";
 import { formatDateTime } from "@/lib/datetime";
 import { TOUCH_TARGETS } from "@/lib/touchTargets";
 import { cn } from "@/lib/utils";
+import { PathText } from "@/components/PathText";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -113,7 +114,9 @@ export function AdminUserSignInLinkDialog({
           <div className="min-w-0 space-y-2">
             <div className="bg-muted min-w-0 overflow-hidden rounded-md p-2.5">
               {/* On a phone the whole link shows, wrapped; wider screens truncate it. */}
-              <code className="block text-xs max-lg:wrap-anywhere lg:truncate">{link.url}</code>
+              <code dir="ltr" className="block text-xs max-lg:wrap-anywhere lg:truncate">
+                <PathText path={link.url} />
+              </code>
             </div>
             <p className="text-muted-foreground text-xs">
               {t("web.admin.users.signInLinkDialog.linkShare", {

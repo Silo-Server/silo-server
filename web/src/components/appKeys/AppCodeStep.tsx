@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Copy, Smartphone } from "lucide-react";
 import QRCode from "react-qr-code";
 import type { AppCode, JoinAppCode, LinkableJoinAppCode, SessionAppCode } from "@/api/v2/appCodes";
+import { PathText } from "@/components/PathText";
 import { Button } from "@/components/ui/button";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { buildJoinLink } from "@/lib/joinLink";
@@ -163,7 +164,9 @@ function CodeToType({ appCode }: { appCode: AppCode }) {
       <dl className="space-y-2">
         <div>
           <dt className="text-muted-foreground text-xs">{t("web.auth.appCode.serverAddress")}</dt>
-          <dd className="font-mono text-sm break-all select-all">{appCode.server_address}</dd>
+          <dd dir="ltr" className="font-mono text-sm break-all select-all">
+            <PathText path={appCode.server_address} />
+          </dd>
         </div>
         <div>
           <dt className="text-muted-foreground text-xs">{t("web.auth.appCode.code")}</dt>

@@ -7,6 +7,7 @@ import { expectNoLinkCarrying } from "./codeLinkGuard.test-support";
 import { OpenInSiloSection } from "./OpenInSiloSection";
 
 const state = vi.hoisted(() => ({
+  capability: {} as Record<string, unknown>,
   access: {} as Record<string, unknown>,
   createSessionAppCode: vi.fn(),
   selectProfile: vi.fn(),
@@ -22,7 +23,7 @@ vi.mock("@/hooks/useAuth", () => ({
   }),
 }));
 vi.mock("@/hooks/queries/appKeySession", () => ({
-  useAppKeyCapability: () => ({ data: { state: "available", app_codes: true } }),
+  useAppKeyCapability: () => state.capability,
   useAppKeySessionAccess: () => state.access,
 }));
 vi.mock("@/api/v2/appCodes", () => ({ createSessionAppCode: state.createSessionAppCode }));
@@ -56,6 +57,7 @@ function mount() {
 }
 
 beforeEach(() => {
+  state.capability = { data: { state: "available", app_codes: true } };
   state.access = {
     isPending: false,
     data: { list: true, manage: true, approve: false, sign_in_again: false },
@@ -132,7 +134,7 @@ it("never puts the session code in a link", async () => {
   );
   fireEvent.click(screen.getByRole("button", { name: "Get a code for the Silo app" }));
   expect(await screen.findByText(code.code)).toBeTruthy();
-  expect(screen.getByText(code.server_address)).toBeTruthy();
+  expect(screen.getAllByRole("definition")[0]?.textContent).toBe(code.server_address);
   expect(screen.getByRole("img", { name: "Scan code for the Silo app" })).toBeTruthy();
   expectNoLinkCarrying(container, code.code);
   expect(container.querySelector("a, img, canvas")).toBeNull();
@@ -143,4 +145,12 @@ it("directs a surviving password session to the provider when local login is dis
   mount();
   fireEvent.click(screen.getByRole("button", { name: "Get a code for the Silo app" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(/sign in with your provider/i);
+});
+
+it("retries the failed capability read even while the session query is disabled", () => {
+  state.capability = { isError: true, refetch: vi.fn() };
+  state.access = { isPending: true };
+  mount();
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(state.capability.refetch).toHaveBeenCalledOnce();
 });

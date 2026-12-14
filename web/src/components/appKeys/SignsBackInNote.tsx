@@ -25,6 +25,21 @@ export function SignsBackInNote({
 }) {
   const t = useT();
   const capability = useAppKeyCapability();
+  if (capability.isError) {
+    return (
+      <span role="alert" className={className ?? "mt-1 block"}>
+        {t("web.settings.signedInSessions.loadFailed")}
+        <button
+          type="button"
+          className="ms-1 underline underline-offset-4"
+          disabled={capability.isFetching}
+          onClick={() => void capability.refetch()}
+        >
+          {t("common.retry")}
+        </button>
+      </span>
+    );
+  }
   if (capability.data?.state !== "available") return null;
   return (
     <span className={className ?? "mt-1 block"}>
