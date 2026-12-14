@@ -403,9 +403,11 @@ func (r *Request) State() State {
 		return StatePending
 	}
 	if len(r.SeasonProgress) > 0 {
-		// Ordinary counts combine resolutions. Until every exact order is verified,
-		// a complete season can still be missing its second requested version.
-		if (r.RequesterChoices.Intent == nil || r.Status == StatusCompleted) && seasonsDelivered(r.SeasonProgress, r.Status == StatusCompleted) {
+		// Ordinary counts combine resolutions. A planned request needs
+		// independent verification of every required order, including
+		// versions picked by automatic routing.
+		needsVerification := r.RequesterChoices.Intent != nil || r.hasPlannedOrders()
+		if (!needsVerification || r.Status == StatusCompleted) && seasonsDelivered(r.SeasonProgress, r.Status == StatusCompleted) {
 			return StateAvailable
 		}
 		for _, p := range r.SeasonProgress {

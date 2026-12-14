@@ -706,10 +706,14 @@ func (s *Service) GetDetail(ctx context.Context, viewer Viewer, mediaType MediaT
 			available = !more
 		}
 	}
-	primaryState := requestStateFor(viewer, policy, available, primaryRequests[raw.ID])
-	primaryState.Following = primaryRequests[raw.ID] != nil && primaryFollowing[raw.ID]
-	if primaryState.Download, err = s.activeRequestDownload(ctx, primaryRequests[raw.ID]); err != nil {
+	active, err := s.withActiveTargets(ctx, primaryRequests[raw.ID])
+	if err != nil {
 		return nil, err
+	}
+	primaryState := requestStateFor(viewer, policy, available, active)
+	if active != nil {
+		primaryState.Following = primaryFollowing[raw.ID]
+		primaryState.Download = active.Download()
 	}
 
 	detail := &MediaDetail{

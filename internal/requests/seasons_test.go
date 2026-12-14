@@ -184,3 +184,37 @@ func TestLegacyRouterWaitsForPremiere(t *testing.T) {
 		}
 	}
 }
+
+func TestAutomaticSeasonRequestWaitsForRequiredVersions(t *testing.T) {
+	store := newFakeStore()
+	svc := seasonService(store, severanceInLibrary())
+	viewer := testViewer(1)
+	req := &Request{ID: "dual", MediaType: MediaTypeSeries, TMDBID: 95396, Status: StatusQueued, Outcome: OutcomeActive, RequestedByUserID: viewer.UserID, RequestedByProfileID: viewer.ProfileID, Seasons: []int{1}, AutomaticSeasons: true}
+	store.requests[req.ID] = req
+	store.active[req.MediaType][req.TMDBID] = req
+	store.targets = map[string][]Target{req.ID: {
+		{OperationKey: "standard", Status: StatusCompleted, Dispatch: "verified"},
+		{OperationKey: "uhd", Quality: Quality2160p, Status: StatusQueued, Dispatch: "accepted"},
+	}}
+	check := func(want State) {
+		t.Helper()
+		detail, err := svc.GetDetail(t.Context(), viewer, req.MediaType, req.TMDBID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		row, err := svc.GetRequest(t.Context(), viewer, req.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if detail.Request.State != want || row.State() != want {
+			t.Errorf("title %s, request %s, want %s", detail.Request.State, row.State(), want)
+		}
+	}
+	// The library has every episode, but only one of two required versions.
+	check(StatePartiallyAvailable)
+	// Legacy season requests may still use ordinary episode counts.
+	for i := range store.targets[req.ID] {
+		store.targets[req.ID][i].OperationKey = ""
+	}
+	check(StateAvailable)
+}

@@ -213,16 +213,17 @@ func (s *Service) keepsReportedProgress(ctx context.Context, fc *fulfillContext,
 	return features.ReportsDownloadProgress, nil
 }
 
-// activeRequestDownload loads an active request's targets for its download
-// progress. Only a queued or downloading request can have any, so any other
-// costs no query.
-func (s *Service) activeRequestDownload(ctx context.Context, req *Request) (*DownloadProgress, error) {
+// withActiveTargets loads one snapshot of the orders needed for both
+// planned season verification and download progress on the title page.
+func (s *Service) withActiveTargets(ctx context.Context, req *Request) (*Request, error) {
 	if req == nil || req.Outcome != OutcomeActive || (req.Status != StatusQueued && req.Status != StatusDownloading) {
-		return nil, nil
+		return req, nil
 	}
 	targets, err := s.store.ListTargets(ctx, req.ID)
 	if err != nil {
 		return nil, err
 	}
-	return (&Request{Targets: targets}).Download(), nil
+	active := *req
+	active.Targets = targets
+	return &active, nil
 }
