@@ -230,3 +230,28 @@ func rejectableRun(t *testing.T, dir string) (a *copyGroupAssembler, prefix stri
 		return errors.Is(err, keyframes.ErrIncompleteIndex)
 	}
 }
+
+// Enforce the budget while the segment is still incomplete. The sparse
+// files stand in for groups whose timestamps the reader has already read.
+func TestCopyGroupBudgetBeforeSegmentCompletes(t *testing.T) {
+	dir := t.TempDir()
+	plan := &copySegmentPlan{mpegts: true, durations: []float64{2, 2}, keyframes: []float64{0, 2, 2.5, 3}, firstKey: []int{0, 1}}
+	a := newCopyGroupAssembler(dir, plan)
+	a.startRun(0, "copy", 0)
+	for i, size := range []int64{maxPlannedSegmentBytes, maxPlannedSegmentBytes - 1, 2} {
+		path := filepath.Join(dir, fmt.Sprintf("group%d.ts", i))
+		if err := os.WriteFile(path, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Truncate(path, size); err != nil {
+			t.Fatal(err)
+		}
+		err := a.placeLocked(a.run, path, plan.keyframes[i])
+		if i < 2 && err != nil {
+			t.Fatalf("group %d within its own segment budget: %v", i, err)
+		}
+		if i == 2 && !errors.Is(err, errPlannedSegmentTooLarge) {
+			t.Fatalf("incomplete segment over budget: got %v, want errPlannedSegmentTooLarge", err)
+		}
+	}
+}
