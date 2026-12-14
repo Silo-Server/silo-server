@@ -101,7 +101,7 @@ type RequestMediaDetail struct {
 	FirstAirDate        string                   `json:"first_air_date,omitempty" format:"date" doc:"Calendar date, YYYY-MM-DD"`
 	LastAirDate         string                   `json:"last_air_date,omitempty" format:"date" doc:"Calendar date, YYYY-MM-DD"`
 	Networks            []string                 `json:"networks" doc:"Empty, never null"`
-	Cast                []RequestMediaCastMember `json:"cast" doc:"Empty, never null"`
+	Cast                []RequestMediaCastMember `json:"cast" doc:"Empty, never null. In display order. A series lists its cast across every season, the people in the most episodes first, each with the character they played longest"`
 	Director            string                   `json:"director,omitempty"`
 	Creators            []string                 `json:"creators" doc:"Empty, never null"`
 	Recommendations     []RequestMediaResult     `json:"recommendations" doc:"Empty, never null"`

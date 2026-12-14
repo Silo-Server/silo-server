@@ -644,6 +644,26 @@ polling otherwise. The TMDB client keeps a title's detail for two minutes, so
 title pages polling a download share one TMDB fetch per server however many are
 open.
 
+## Cast on the title detail
+
+The title detail's `cast` holds at most 24 people. A movie's is TMDB's cast in
+billing order. A series' is built from TMDB's aggregate credits, which cover
+every season: TMDB's plain series credits list only the latest season, which
+is empty or nearly so for a long-running series. The people in the most
+episodes come first, with billing order breaking ties, and each carries the
+character they played for the most episodes. Episode count is used because an
+aggregate entry's billing order comes from single seasons, so a guest billed
+first in one season would outrank a regular of many years. `order` is the
+position in the list, so a client that sorts by it keeps the sequence. A
+series whose aggregate credits are missing or empty falls back to the plain
+credits.
+
+Aggregate credits ride the same TMDB request as the rest of a series' detail
+(`append_to_response`). For a series with thousands of credits that response is
+several times larger, which the two-minute detail cache bounds to one fetch per
+title per server. The other readers of the TMDB detail (routing facts,
+watchlist titles, the admin route preview) do not read its cast.
+
 ## Re-requesting a failed title
 
 Creating a request deletes the requester's own failed requests for the same

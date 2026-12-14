@@ -2,13 +2,13 @@ package tmdb
 
 import (
 	"context"
-
+	"encoding/json"
 	"errors"
 
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -448,4 +448,100 @@ func TestGetCollectionLanguage(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A series' plain credits list only its latest season, which leaves a
+// long-running series with no cast. The detail reads the whole-run aggregate
+// credits instead and falls back to the plain ones.
+func TestGetMediaDetailCast(t *testing.T) {
+	tests := []struct {
+		name      string
+		mediaType string
+		// appended holds what TMDB returns for each append_to_response name.
+		appended map[string]string
+		wantCast []MediaCastMember
+	}{
+		{
+			name:      "series cast comes from aggregate credits",
+			mediaType: "series",
+			appended:  map[string]string{"credits": `{"cast": []}`, "aggregate_credits": castAggregateFixture},
+			wantCast: []MediaCastMember{
+				{Name: "Long Runner", Character: "Sam", ProfilePath: "/long.jpg", Order: 0},
+				{Name: "Uncredited Role", Order: 1},
+				{Name: "Tie Billed First", Character: "Lee", Order: 2},
+				{Name: "Tie Billed Later", Character: "Pat", Order: 3},
+				{Name: "Guest Star", Character: "Visitor", ProfilePath: "/guest.jpg", Order: 4},
+			},
+		},
+		{
+			name:      "series without aggregate credits falls back to credits",
+			mediaType: "series",
+			appended:  map[string]string{"credits": castBilledFixture, "aggregate_credits": `{"cast": []}`},
+			wantCast:  castBilledWant,
+		},
+		{
+			name:      "series with neither has no cast",
+			mediaType: "series",
+			appended:  map[string]string{},
+		},
+		{
+			// A movie has no aggregate credits; the server fails the test
+			// if they are requested.
+			name:      "movie keeps billing order",
+			mediaType: "movie",
+			appended:  map[string]string{"credits": castBilledFixture},
+			wantCast:  castBilledWant,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+				body := map[string]json.RawMessage{"id": json.RawMessage(`1`)}
+				for _, name := range strings.Split(r.URL.Query().Get("append_to_response"), ",") {
+					if name == "aggregate_credits" && !strings.HasPrefix(r.URL.Path, "/tv/") {
+						t.Errorf("aggregate_credits requested for %s", r.URL.Path)
+					}
+					if part, ok := tt.appended[name]; ok {
+						body[name] = json.RawMessage(part)
+					}
+				}
+				_ = json.NewEncoder(w).Encode(body)
+			})
+			detail, err := client.GetMediaDetail(context.Background(), tt.mediaType, 1)
+			if err != nil {
+				t.Fatalf("GetMediaDetail: %v", err)
+			}
+			if !slices.Equal(detail.Cast, tt.wantCast) {
+				t.Errorf("cast = %+v, want %+v", detail.Cast, tt.wantCast)
+			}
+		})
+	}
+}
+
+// Hand-written from TMDB's documented credits shapes.
+const castAggregateFixture = `{
+	"cast": [
+		{"id": 1, "name": "Guest Star", "profile_path": "/guest.jpg", "order": 0, "total_episode_count": 3,
+			"roles": [{"character": "Visitor", "episode_count": 3}]},
+		{"id": 2, "name": "Long Runner", "profile_path": "/long.jpg", "order": 40, "total_episode_count": 5000,
+			"roles": [{"character": "Young Sam", "episode_count": 20}, {"character": "Sam", "episode_count": 4980}]},
+		{"id": 3, "name": "Uncredited Role", "order": 7, "total_episode_count": 900,
+			"roles": [{"character": "", "episode_count": 900}]},
+		{"id": 4, "name": "Tie Billed Later", "order": 9, "total_episode_count": 100,
+			"roles": [{"character": "Pat", "episode_count": 100}]},
+		{"id": 5, "name": "Tie Billed First", "order": 2, "total_episode_count": 100,
+			"roles": [{"character": "Lee", "episode_count": 100}]}
+	]
+}`
+
+const castBilledFixture = `{
+	"cast": [
+		{"id": 6, "name": "Second Billed", "character": "Ali", "profile_path": "/second.jpg", "order": 1},
+		{"id": 7, "name": "First Billed", "character": "Kim", "order": 0}
+	]
+}`
+
+var castBilledWant = []MediaCastMember{
+	{Name: "First Billed", Character: "Kim", Order: 0},
+	{Name: "Second Billed", Character: "Ali", ProfilePath: "/second.jpg", Order: 1},
 }

@@ -1061,8 +1061,10 @@ func (c *Client) WatchProviders(ctx context.Context, mediaType, region string) (
 // IDs, recommendations, and the appropriate certification feed, returning a
 // normalized MediaDetail. mediaType accepts Silo-facing "movie" or "series".
 //
-// Cast is sorted by TMDB billing order and capped at 24 entries to keep the
-// payload bounded.
+// A movie's cast is sorted by TMDB billing order. A series' cast comes from
+// its aggregate credits, which cover every season, and is sorted by episode
+// count; TMDB's plain series credits list only the latest season. Both are
+// capped at 24 entries to keep the payload bounded.
 //
 // A detail is cached for mediaDetailCacheTTL, and concurrent callers for one
 // title share a fetch. Each caller gets its own copy.
@@ -1084,7 +1086,7 @@ func (c *Client) GetMediaDetail(ctx context.Context, mediaType string, id int) (
 	case "series", "tv":
 		mediaType = "tv"
 		fetch = func(fetchCtx context.Context) (*MediaDetail, error) {
-			path := fmt.Sprintf("/tv/%d?append_to_response=credits,external_ids,recommendations,content_ratings,keywords", id)
+			path := fmt.Sprintf("/tv/%d?append_to_response=credits,aggregate_credits,external_ids,recommendations,content_ratings,keywords", id)
 			var resp tvDetailResponse
 			if err := c.doGet(fetchCtx, path, &resp); err != nil {
 				return nil, err
@@ -1274,7 +1276,11 @@ func normalizeTVDetail(resp *tvDetailResponse) *MediaDetail {
 		detail.IMDbID = resp.ExternalIDs.IMDbID
 		detail.TVDBID = resp.ExternalIDs.TVDBID
 	}
-	if resp.Credits != nil {
+	if resp.AggregateCredits != nil {
+		detail.Cast = normalizeAggregateCast(resp.AggregateCredits.Cast)
+	}
+	// A response without aggregate credits still shows the latest season's.
+	if len(detail.Cast) == 0 && resp.Credits != nil {
 		detail.Cast = normalizeCast(resp.Credits.Cast)
 	}
 	for _, person := range resp.CreatedBy {
@@ -1338,7 +1344,6 @@ func normalizeCast(cast []castEntry) []MediaCastMember {
 	sort.SliceStable(sorted, func(i, j int) bool {
 		return sorted[i].Order < sorted[j].Order
 	})
-	const maxCast = 24
 	if len(sorted) > maxCast {
 		sorted = sorted[:maxCast]
 	}
@@ -1353,6 +1358,53 @@ func normalizeCast(cast []castEntry) []MediaCastMember {
 			Character:   strings.TrimSpace(member.Character),
 			ProfilePath: member.ProfilePath,
 			Order:       member.Order,
+		})
+	}
+	return out
+}
+
+const maxCast = 24
+
+// normalizeAggregateCast turns a series' whole-run cast into the detail's
+// cast: the people in the most episodes first, each with the character they
+// played longest. Episode count rather than billing order, because an
+// aggregate entry's order comes from single seasons, so a one-season guest
+// can outrank a regular of twenty years. Billing order breaks ties, which
+// keeps a new series (everyone in every episode) in billing order.
+//
+// Order in the result is the position in this list, so a client that sorts
+// by it keeps the sequence.
+func normalizeAggregateCast(cast []aggregateCastEntry) []MediaCastMember {
+	sorted := make([]aggregateCastEntry, 0, len(cast))
+	for _, member := range cast {
+		if strings.TrimSpace(member.Name) != "" {
+			sorted = append(sorted, member)
+		}
+	}
+	sort.SliceStable(sorted, func(i, j int) bool {
+		if sorted[i].TotalEpisodeCount != sorted[j].TotalEpisodeCount {
+			return sorted[i].TotalEpisodeCount > sorted[j].TotalEpisodeCount
+		}
+		return sorted[i].Order < sorted[j].Order
+	})
+	if len(sorted) > maxCast {
+		sorted = sorted[:maxCast]
+	}
+	var out []MediaCastMember
+	for i, member := range sorted {
+		// The most-credited role that names a character; the first listed
+		// wins a tie.
+		character, episodes := "", -1
+		for _, role := range member.Roles {
+			if name := strings.TrimSpace(role.Character); name != "" && role.EpisodeCount > episodes {
+				character, episodes = name, role.EpisodeCount
+			}
+		}
+		out = append(out, MediaCastMember{
+			Name:        strings.TrimSpace(member.Name),
+			Character:   character,
+			ProfilePath: member.ProfilePath,
+			Order:       i,
 		})
 	}
 	return out

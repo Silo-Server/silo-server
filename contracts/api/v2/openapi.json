@@ -59912,7 +59912,7 @@
             "type": "string"
           },
           "cast": {
-            "description": "Empty, never null",
+            "description": "Empty, never null. In display order. A series lists its cast across every season, the people in the most episodes first, each with the character they played longest",
             "items": {
               "$ref": "#/components/schemas/RequestMediaCastMember"
             },
