@@ -110,11 +110,16 @@ type TranscodeOpts struct {
 	KeyframePlanned bool
 	// KeyframePlanResume records that a resume serves a keyframe plan. A
 	// resume's plan numbers and cuts segments differently from FFmpeg's
-	// playlist, so a rebuild follows this rather than deciding afresh: a
-	// rebuilt resume without it keeps FFmpeg's playlist, and one with it that
-	// can no longer plan fails. The session sets it when it starts a resume's
-	// plan, so its recipe and its node's start response carry it.
+	// playlist. This flag also identifies planned resumes in older recipes
+	// that predate KeyframePlanned. A rebuild honors either flag.
 	KeyframePlanResume bool
+	// KeyframePlanTimeline is a planned session's timeline offset
+	// (copyGroupAssembler.timeline), once its first run has set it. A start
+	// that carries it, a move of the session to another node, gives the new
+	// plan that timeline instead of letting the new node's first run decide,
+	// so the segments it writes line up with the ones the player has. It is
+	// durable for that move; a node reports it in its start response.
+	KeyframePlanTimeline *float64
 	// Reconstructed marks a session rebuilt from its recipe after its server
 	// or node lost it. It isn't durable: each rebuild sets it.
 	Reconstructed bool
@@ -5596,13 +5601,21 @@ func (s *TranscodeSession) Opts() TranscodeOpts {
 // moved the current run, so its recipe starts where its first run did: from
 // the beginning, or at a resume's origin. The rebuild plans the same segments
 // again, and a segment request restarts FFmpeg at the player's position.
+// Once a run has set the plan's timeline, the recipe carries it too, so a
+// rebuild without this directory's plan record lines its segments up with
+// the ones the player has.
 func (s *TranscodeSession) RecipeOpts() TranscodeOpts {
+	// The assembler has its own lock; read it outside s.mu.
+	timeline := s.KeyframePlanTimeline()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	opts := s.opts
 	if s.copyPlan != nil {
 		opts.SeekSeconds, opts.StartSegmentNumber = s.planResumeSeconds, 0
 		opts.StreamOriginSeconds, opts.CopySeekAnchorResolved = s.planStreamOrigin, s.planSeekAnchorResolved
+		if timeline != nil {
+			opts.KeyframePlanTimeline = timeline
+		}
 	}
 	return opts
 }
