@@ -114,6 +114,8 @@ export default function Login() {
   const providerPickerId = useId();
   const providerPickerHintId = useId();
   const [loginRefusal, setLoginRefusal] = useState<string | null>(null);
+  const [usernameRequired, setUsernameRequired] = useState(false);
+  const usernameInputRef = useRef<HTMLInputElement>(null);
   // Read once: a sign-out in this tab keeps the page from sending the person
   // straight back to the provider (see markSignedOut).
   const [signedOutHere] = useState(wasSignedOut);
@@ -372,13 +374,19 @@ export default function Login() {
     return <Navigate to={`${CHANGE_PASSWORD_PATH}${redirect}`} replace />;
   }
 
+  const trimmedUsername = username.trim();
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    setSubmitting(true);
     setLoginRefusal(null);
+    if (!trimmedUsername) {
+      setUsernameRequired(true);
+      usernameInputRef.current?.focus();
+      return;
+    }
+    setSubmitting(true);
     try {
       const signedIn = await login(
-        username,
+        trimmedUsername,
         password,
         selectedProvider && selectedProvider !== AUTO_PROVIDER ? selectedProvider : undefined,
       );
@@ -397,6 +405,7 @@ export default function Login() {
 
   async function handleNetworkSignIn(entry: (typeof networkProviders)[number]) {
     setNetworkSigningIn(entry.id);
+    setUsernameRequired(false);
     setLoginRefusal(null);
     try {
       const pair = await v2("POST /api/v2/auth/network/{id}/sign-in", {
@@ -477,8 +486,9 @@ export default function Login() {
         return null;
     }
   }
-  const forgotPasswordHref = username.trim()
-    ? `/forgot-password?login=${encodeURIComponent(username.trim())}`
+  const loginLabel = t("web.auth.forgotPassword.loginLabel");
+  const forgotPasswordHref = trimmedUsername
+    ? `/forgot-password?login=${encodeURIComponent(trimmedUsername)}`
     : "/forgot-password";
 
   return (
@@ -621,15 +631,26 @@ export default function Login() {
           {passwordFormShown && (
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="username">{t("web.auth.username")}</Label>
+                <Label htmlFor="username">{loginLabel}</Label>
                 <Input
+                  ref={usernameInputRef}
                   id="username"
                   value={username}
-                  onChange={(e) => setUsername(e.target.value)}
+                  onChange={(e) => {
+                    setUsername(e.target.value);
+                    setUsernameRequired(false);
+                  }}
+                  aria-invalid={usernameRequired || undefined}
+                  aria-describedby={usernameRequired ? "username-error" : undefined}
                   autoComplete="username"
                   autoFocus
                   required
                 />
+                {usernameRequired && (
+                  <p id="username-error" role="alert" className="text-destructive-label text-xs">
+                    {t("web.common.schemaForm.required", { label: loginLabel })}
+                  </p>
+                )}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="password">{t("web.auth.password")}</Label>

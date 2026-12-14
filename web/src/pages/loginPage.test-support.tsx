@@ -19,9 +19,9 @@ export function renderLogin(
   return { ...view, client };
 }
 
-/** Types a username and password and presses Sign in. */
+/** Types a username or email and password and presses Sign in. */
 export function signInWithPassword(username: string, password = "pw") {
-  fireEvent.change(screen.getByLabelText("Username"), { target: { value: username } });
+  fireEvent.change(screen.getByLabelText("Username or email"), { target: { value: username } });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: password } });
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 }
