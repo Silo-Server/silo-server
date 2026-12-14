@@ -222,4 +222,35 @@ describe("useProfileDefaultWriter", () => {
 
     expect(writes).toEqual(["PUT first"]);
   });
+
+  it("stops before dispatch when the active profile changes during onMutate without caching secrets", async () => {
+    setProfileToken("secret-pin-proof");
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const customWrapper = ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client }, children);
+
+    const { result } = renderHook(() => useProfileDefaultWriter(deviceOverrideMap), {
+      wrapper: customWrapper,
+    });
+
+    await act(async () => {
+      // Switching synchronously after invoking save lands in TanStack Query's
+      // await onMutate microtask gap before mutationFn dispatches v2().
+      const pending = result.current.save(NEXT_UP_SECONDS, 10);
+      setProfileId("second");
+      await expect(pending).rejects.toBeInstanceOf(StaleApiRequestContextError);
+    });
+
+    expect(v2Mock).not.toHaveBeenCalled();
+    const cachedVariables = JSON.stringify(
+      client
+        .getMutationCache()
+        .getAll()
+        .map((mutation) => mutation.state.variables),
+    );
+    expect(cachedVariables).not.toContain("secret-pin-proof");
+    expect(cachedVariables).not.toContain('"accessToken"');
+  });
 });

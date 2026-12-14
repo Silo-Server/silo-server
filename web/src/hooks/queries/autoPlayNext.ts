@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { captureProfileAuthorityGuard } from "@/hooks/queries/profileDefaults";
+import { captureProfileAuthority } from "@/hooks/queries/profileDefaults";
 import {
   isSettingValueMissing,
   useClearSettingValue,
@@ -53,10 +53,15 @@ export function useAutoPlayNextSetting() {
 
   const setEnabled = useCallback(
     async (next: boolean) => {
-      const checkActive = captureProfileAuthorityGuard();
+      const { checkActive, profileAuthority } = captureProfileAuthority();
       checkActive();
       try {
-        await setValue.mutateAsync({ key: KEY, value: next, identity: PROFILE_SCOPE });
+        await setValue.mutateAsync({
+          key: KEY,
+          value: next,
+          identity: PROFILE_SCOPE,
+          profileAuthority,
+        });
       } catch (error) {
         checkActive();
         throw error;
@@ -67,7 +72,7 @@ export function useAutoPlayNextSetting() {
       if (!hasDeviceOverride) return;
       checkActive();
       try {
-        await clearValue.mutateAsync({ key: KEY, identity: DEVICE_SCOPE });
+        await clearValue.mutateAsync({ key: KEY, identity: DEVICE_SCOPE, profileAuthority });
       } catch (error) {
         if (isSettingValueMissing(error)) return;
         checkActive();
