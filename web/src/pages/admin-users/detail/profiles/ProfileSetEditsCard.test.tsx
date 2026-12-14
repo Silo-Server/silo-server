@@ -203,17 +203,17 @@ it("names the value that comes back for a field the server can restore", async (
   ).toBeInTheDocument();
 });
 
-// A nullable setting's null is a value ("No preference"), not the text
+// A nullable setting's null is a value ("Original language"), not the text
 // "null", in the list and in the confirmation.
 it("shows a null setting as the setting's unset label", async () => {
   mocks.edits = [
     edit({ field: "settings.playback.audio_language", value: null, set_value: null } as never),
   ];
   render(<ProfileSetEditsCard user={user} manage />);
-  expect(screen.getByText("Preferred audio language: No preference")).toBeInTheDocument();
+  expect(screen.getByText("Preferred audio language: Original language")).toBeInTheDocument();
   const dialog = await openClear(/Clear the change to Preferred audio language on Kiddo/);
   expect(
-    within(dialog).getByText(/goes back to No preference, the value from their app/),
+    within(dialog).getByText(/goes back to Original language, the value from their app/),
   ).toBeInTheDocument();
   expect(screen.queryByText(/null/)).toBeNull();
 });
