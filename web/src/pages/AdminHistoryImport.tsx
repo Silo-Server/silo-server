@@ -1270,6 +1270,8 @@ function SourceMappings({
   const query = useAdminHistoryImportMappings(source.id, hasActiveRuns);
   const { data: capabilities } = useAdminHistoryImportCapabilities();
   const [editTarget, setEditTarget] = useState<HistoryImportUserMapping | null>(null);
+  const editProfile =
+    capabilities?.guarded_runs && capabilities.guarded_profile_edits ? setEditTarget : undefined;
 
   // A failed refresh must hide stale run actions without discarding an open draft.
   return (
@@ -1292,10 +1294,10 @@ function SourceMappings({
           source={source}
           mappings={query.data}
           capabilities={capabilities}
-          onEdit={setEditTarget}
+          onEdit={editProfile}
         />
       )}
-      {capabilities?.guarded_runs && editTarget && (
+      {editProfile && editTarget && (
         <MappingProfileDialog mapping={editTarget} onClose={() => setEditTarget(null)} />
       )}
     </>
@@ -1311,7 +1313,7 @@ function MappingsSection({
   source: HistoryImportSource;
   mappings: HistoryImportUserMapping[];
   capabilities: ReturnType<typeof useAdminHistoryImportCapabilities>["data"];
-  onEdit: (mapping: HistoryImportUserMapping) => void;
+  onEdit?: (mapping: HistoryImportUserMapping) => void;
 }) {
   const t = useT();
   const userIdBase = useId();
@@ -1496,7 +1498,7 @@ function MappingsSection({
                       >
                         <Play className="h-3.5 w-3.5" />
                       </Button>
-                      {capabilities?.guarded_runs && (
+                      {onEdit && (
                         <Button
                           size="icon-sm"
                           variant="ghost"

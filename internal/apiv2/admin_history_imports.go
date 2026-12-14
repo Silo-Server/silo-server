@@ -232,6 +232,7 @@ type AdminHistoryImportCapabilitiesOutputBody struct {
 	GuardedConfiguration bool `json:"guarded_configuration"`
 	DurableRuns          bool `json:"durable_runs"`
 	GuardedRuns          bool `json:"guarded_runs,omitempty" doc:"Run and bulk-run accept mapping_etags to check each destination before queueing."`
+	GuardedProfileEdits  bool `json:"guarded_profile_edits,omitempty" doc:"Mapping updates accept expected_profile_name and check the replacement profile name before saving."`
 	MaxBulkMappings      int  `json:"max_bulk_mappings"`
 	PlayedLookback       bool `json:"played_lookback" doc:"Run and bulk-run accept lookback_hours for Jellyfin sources."`
 	MaxLookbackHours     int  `json:"max_lookback_hours" doc:"Largest accepted lookback_hours."`
@@ -363,6 +364,7 @@ func registerAdminHistoryImports(reg *Registry) {
 		out.Body.GuardedConfiguration = available
 		out.Body.DurableRuns = available
 		out.Body.GuardedRuns = available
+		out.Body.GuardedProfileEdits = available
 		out.Body.MaxBulkMappings = 200
 		out.Body.PlayedLookback = available
 		out.Body.MaxLookbackHours = adminHistoryMaxLookbackHours

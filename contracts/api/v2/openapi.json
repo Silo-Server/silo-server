@@ -12526,6 +12526,10 @@
           "guarded_configuration": {
             "type": "boolean"
           },
+          "guarded_profile_edits": {
+            "description": "Mapping updates accept expected_profile_name and check the replacement profile name before saving.",
+            "type": "boolean"
+          },
           "guarded_runs": {
             "description": "Run and bulk-run accept mapping_etags to check each destination before queueing.",
             "type": "boolean"

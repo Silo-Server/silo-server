@@ -21554,6 +21554,8 @@ export interface components {
       available: boolean;
       durable_runs: boolean;
       guarded_configuration: boolean;
+      /** @description Mapping updates accept expected_profile_name and check the replacement profile name before saving. */
+      guarded_profile_edits?: boolean;
       /** @description Run and bulk-run accept mapping_etags to check each destination before queueing. */
       guarded_runs?: boolean;
       /** Format: int64 */

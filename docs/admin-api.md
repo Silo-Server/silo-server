@@ -2752,7 +2752,11 @@ profile for a conflicting change, edits, deletes and single starts return 409.
 Bulk starts report a failed outcome for that mapping. Review the destination
 again before retrying.
 
-The web editor changes only the profile within the mapped account. It sends
+The web editor requires both `guarded_runs` and `guarded_profile_edits`.
+Servers that advertise only `guarded_runs` can display the destination and
+check it at import time. Web hides the profile editor on those servers.
+
+The editor changes only the profile within the mapped account. It sends
 the selected profile ID and the name the admin saw in `expected_profile_name`.
 The server checks that name under the same lock as the write. If the selected
 profile disappeared or changed names, the edit returns 412 and the mapping

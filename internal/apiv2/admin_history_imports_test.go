@@ -300,6 +300,11 @@ func TestAdminHistorySourceCallFailuresKeepTheirStatus(t *testing.T) {
 func TestAdminHistoryMappingDestination(t *testing.T) {
 	f := fixtureAdminHistoryImports()
 	h := adminHistoryHandler(f)
+	caps := do(t, h, http.MethodGet, Prefix+"/admin/history-imports/capabilities", "", actingRequestAdmin)
+	var features map[string]any
+	if err := json.Unmarshal(caps.Body.Bytes(), &features); err != nil || features["guarded_runs"] != true || features["guarded_profile_edits"] != true {
+		t.Fatalf("missing destination checks for the profile editor: %s", caps.Body)
+	}
 	path := Prefix + "/admin/history-imports/mappings"
 	list := do(t, h, http.MethodGet, path, "", actingRequestAdmin)
 	detail := do(t, h, http.MethodGet, path+"/2", "", actingRequestAdmin)
