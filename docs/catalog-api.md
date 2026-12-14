@@ -3,6 +3,16 @@
 > **API lifecycle:** this documents the stable `/api/v2` native contract, which locks with Silo
 > 1.0. See [the native API contract](architecture/api-contract.md).
 
+## Refreshing recommendations
+
+`GET /api/v2/recommendations/discover` may return an opaque
+`X-Silo-Discover-Scope` header on a successful read and on a 429 or 5xx problem
+after the server resolves the viewer’s access. The value only supports equality
+checks for the current viewer. It grants no access. A client may keep previously
+displayed rows after a transient failure only when both responses have the same
+nonempty value and the active profile and session are unchanged. If the server
+cannot confirm the policy, the client needs a new successful read.
+
 ## Recommendation limits
 
 `GET /api/v2/recommendations/because-watched/{item_id}` accepts `limit` from

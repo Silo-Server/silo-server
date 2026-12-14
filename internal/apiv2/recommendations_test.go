@@ -3,7 +3,10 @@ package apiv2
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"testing"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/recommendations"
@@ -172,4 +175,42 @@ func fakeWatchTonightCard() handlers.WatchTonightCardView {
 	// the swipe card; mirror that so the test proves v2 reads the outer member.
 	card.Runtime = 0
 	return handlers.NewWatchTonightCardView(card, "recommendation", 170, []handlers.WatchTonightCastMemberView{{Name: "Al Pacino", Character: "Lt. Vincent Hanna"}})
+}
+
+func TestDiscoverRefreshScope(t *testing.T) {
+	policy := &access.Scope{}
+	deps := scopedViewerDeps(t, policy, nil, nil)
+	deps.CursorSecret = []byte("test-discover-scope")
+	svc := &fakeRecommendations{}
+	deps.Recommendations = svc
+	h := newTestHandler(t, deps)
+	read := func(status int) string {
+		t.Helper()
+		res := do(t, h, http.MethodGet, Prefix+"/recommendations/discover", "", viewerHeaders())
+		if res.Code != status {
+			t.Fatalf("discover status %d, want %d", res.Code, status)
+		}
+		return res.Header().Get("X-Silo-Discover-Scope")
+	}
+	first := read(200)
+	svc.err = NewProblem(TypeDependencyUnavailable, "Unavailable")
+	if first == "" || read(503) != first {
+		t.Fatal("matching access must be confirmed even when discovery is unavailable")
+	}
+	policy.MaxContentRating = "PG"
+	if read(503) == first {
+		t.Fatal("a changed rating limit must invalidate the earlier scope")
+	}
+	svc.err = NewProblem(TypePermissionDenied, "Denied")
+	if read(403) != "" {
+		t.Fatal("refusal must not confirm access")
+	}
+}
+
+func TestDiscoverOmitsScopeWhenPreferencesDegraded(t *testing.T) {
+	reg := Registry{deps: pilotDeps(nil, nil)}
+	ctx := access.SetScope(t.Context(), access.Scope{ProfileVerified: true, PreferencesDegraded: true})
+	if reg.discoverScope(ctx) != "" {
+		t.Fatal("incomplete viewer preferences cannot confirm cached rows")
+	}
 }

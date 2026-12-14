@@ -1,5 +1,5 @@
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -11,10 +11,12 @@ import Recommendations from "./Recommendations";
 
 vi.mock("embla-carousel-react", () => ({ default: () => [null, undefined] }));
 
-function showRecommendations(live = true) {
+function showRecommendations(
+  live = true,
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   setAccessToken("test-session");
   setProfileId("family");
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
   render(
     <MemoryRouter>
@@ -30,7 +32,7 @@ function showRecommendations(live = true) {
 }
 
 describe("For You load failures", () => {
-  async function failedRefresh(live = true, denied = false) {
+  async function failedRefresh(live = true, failure = "same") {
     let loaded = false;
     vi.stubGlobal(
       "fetch",
@@ -39,19 +41,32 @@ describe("For You load failures", () => {
         if (url.includes("/recommendations/discover")) {
           if (!loaded) {
             loaded = true;
-            return Response.json({
-              items: [
-                {
-                  type: "recently_added",
-                  title: "Recently Added",
-                  items: [{ content_id: "movie-1", type: "movie", title: "Beacon" }],
-                },
-              ],
-            });
+            return Response.json(
+              {
+                items: [
+                  {
+                    type: "recently_added",
+                    title: "Recently Added",
+                    items: [{ content_id: "movie-1", type: "movie", title: "Beacon" }],
+                  },
+                ],
+              },
+              { headers: { "X-Silo-Discover-Scope": "scope-one" } },
+            );
           }
-          if (denied) {
-            denied = false;
+          if (failure === "malformed") return new Response("{", { status: 200 });
+          if (failure === "denied") {
+            failure = "offline";
             return Response.json({ status: 403, title: "Forbidden" }, { status: 403 });
+          }
+          if (failure !== "offline") {
+            const headers = new Headers();
+            if (failure !== "missing")
+              headers.set("X-Silo-Discover-Scope", failure === "same" ? "scope-one" : "scope-two");
+            return Response.json(
+              { type: "about:blank", status: 503, title: "Unavailable" },
+              { status: 503, headers },
+            );
           }
         }
         throw new TypeError("offline");
@@ -63,14 +78,67 @@ describe("For You load failures", () => {
     return client;
   }
 
+  it("refetches after leaving during a retry without flashing the empty state", async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: 1, retryDelay: 60_000 } },
+    });
+    let reads = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async (input) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (!url.includes("/recommendations/discover"))
+          return Response.json({ top_genres: [], favorite_directors: [] });
+        reads++;
+        if (reads === 2) return new Response("{", { status: 200 });
+        return Response.json({
+          items: [
+            {
+              type: "recently_added",
+              title: "Recently Added",
+              items: [
+                {
+                  content_id: "movie-1",
+                  type: "movie",
+                  title: reads === 1 ? "Beacon" : "Refreshed",
+                },
+              ],
+            },
+          ],
+        });
+      }),
+    );
+    showRecommendations(true, client);
+    await screen.findByText("Beacon");
+    void client.invalidateQueries({ queryKey: recKeys.discover() });
+    await waitFor(() => expect(screen.queryByText("Beacon")).toBeNull());
+    expect(screen.queryByText("Nothing to show yet")).toBeNull();
+    cleanup();
+    showRecommendations(true, client);
+    await screen.findByText("Refreshed");
+    client.clear();
+  });
+
   it("does not restore a denied result on a later network error", async () => {
-    const client = await failedRefresh(true, true);
+    const client = await failedRefresh(true, "denied");
     await screen.findByRole("button", { name: "Retry" });
     await client.invalidateQueries({ queryKey: recKeys.discover() });
     expect(screen.queryByText("Beacon")).toBeNull();
     expect(client.getQueriesData({ queryKey: recKeys.discover() })[0]?.[1]).toEqual({ rows: [] });
     client.clear();
   });
+
+  it.each(["changed", "missing", "offline", "malformed"])(
+    "requires a new read when the refresh cannot confirm the loaded scope (%s)",
+    async (failure) => {
+      const client = await failedRefresh(true, failure);
+      await screen.findByRole("button", { name: "Retry" });
+      expect(screen.queryByText("Beacon")).toBeNull();
+      const query = client.getQueryCache().find({ queryKey: recKeys.discover(), exact: false });
+      expect(query?.isStaleByTime(300_000)).toBe(true);
+      client.clear();
+    },
+  );
 
   it("keeps loaded recommendations available when a refresh fails", async () => {
     const client = await failedRefresh();

@@ -6,7 +6,13 @@ import {
   recommendationSectionFromV2,
 } from "@/api/v2/recommendations";
 import { captureProfileRequestContext } from "@/api/client";
-import { isTransientV2Error, v2, type V2PathParams, type V2Result } from "@/api/v2/request";
+import {
+  isTransientV2Error,
+  V2ProblemError,
+  v2,
+  type V2PathParams,
+  type V2Result,
+} from "@/api/v2/request";
 import { artworkQuery } from "@/lib/artworkWidths";
 import { recKeys } from "./keys";
 
@@ -48,6 +54,8 @@ export function useTasteProfile() {
   });
 }
 
+const scopeHeader = "X-Silo-Discover-Scope";
+
 export function useDiscover() {
   const client = useQueryClient();
   const profile = captureProfileRequestContext();
@@ -63,15 +71,27 @@ export function useDiscover() {
     queryKey,
     queryFn: async ({ signal }) => {
       try {
+        let scope: string | null = null;
         const result = await v2("GET /api/v2/recommendations/discover", {
+          onResponse: (response) => {
+            scope = response.headers.get(scopeHeader);
+          },
           signal,
           profileContext: profile ?? undefined,
         });
-        return discoverFromV2(result);
+        return { ...discoverFromV2(result), scope };
       } catch (error) {
-        // A later network failure must not bring back a previously denied result.
-        if (!signal.aborted && !isTransientV2Error(error)) {
-          client.setQueryData(queryKey, { rows: [] });
+        // An open socket cannot confirm this request's access. Keep rows only
+        // when the failed read independently resolved the same viewer policy.
+        const current =
+          error instanceof V2ProblemError && isTransientV2Error(error)
+            ? error.headers.get(scopeHeader)
+            : null;
+        const cached = client.getQueryData<{ scope?: string | null }>(queryKey);
+        if (!signal.aborted && cached && (!current || current !== cached.scope)) {
+          // Cancelling a retry restores the last manual write. It must remain
+          // stale so returning to For You starts a read instead of staying empty.
+          client.setQueryData(queryKey, { rows: [] }, { updatedAt: 0 });
         }
         throw error;
       }

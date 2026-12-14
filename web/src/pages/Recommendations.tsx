@@ -165,9 +165,11 @@ export default function Recommendations() {
   useDocumentTitle(t("web.recommendations.title"));
 
   const tasteProfileQuery = useTasteProfile();
-  const { data, isLoading, isError, isPaused, isFetching, error, refetch } = useDiscover();
+  const { data, dataUpdatedAt, isLoading, isError, isPaused, isFetching, error, refetch } =
+    useDiscover();
   const connection = useRealtimeConnectionState();
   const canKeepRows =
+    !isPaused &&
     connection === "live" &&
     captureProfileRequestContext() !== null &&
     (!isError || isTransientV2Error(error));
@@ -211,7 +213,7 @@ export default function Recommendations() {
       )}
 
       {/* Content */}
-      {isLoading ? (
+      {isLoading || (isFetching && dataUpdatedAt === 0) ? (
         <DiscoverSkeletons posterWidthClasses={posterWidthClasses} />
       ) : loadFailed ? (
         <DiscoverErrorState onRetry={() => refetch()} />

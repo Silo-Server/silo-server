@@ -169273,6 +169273,7 @@ export interface operations {
       /** @description OK */
       200: {
         headers: {
+          "X-Silo-Discover-Scope"?: string;
           [name: string]: unknown;
         };
         content: {
@@ -169336,6 +169337,8 @@ export interface operations {
       /** @description Too Many Requests */
       429: {
         headers: {
+          /** @description Present only after resolving the viewer policy. Compare with the last successful Discover response. */
+          "X-Silo-Discover-Scope"?: string;
           [name: string]: unknown;
         };
         content: {
@@ -169345,6 +169348,8 @@ export interface operations {
       /** @description Internal Server Error */
       500: {
         headers: {
+          /** @description Present only after resolving the viewer policy. Compare with the last successful Discover response. */
+          "X-Silo-Discover-Scope"?: string;
           [name: string]: unknown;
         };
         content: {
@@ -169354,6 +169359,8 @@ export interface operations {
       /** @description Service Unavailable */
       503: {
         headers: {
+          /** @description Present only after resolving the viewer policy. Compare with the last successful Discover response. */
+          "X-Silo-Discover-Scope"?: string;
           [name: string]: unknown;
         };
         content: {
