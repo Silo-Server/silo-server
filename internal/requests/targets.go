@@ -119,11 +119,15 @@ func listTargets(ctx context.Context, exec requestExecutor, requestID string) ([
 
 // ListTargetsForRequests reads the targets of many requests in one query.
 func (r *Repository) ListTargetsForRequests(ctx context.Context, requestIDs []string) (map[string][]Target, error) {
+	return listTargetsForRequests(ctx, r.pool, requestIDs)
+}
+
+func listTargetsForRequests(ctx context.Context, exec requestExecutor, requestIDs []string) (map[string][]Target, error) {
 	out := map[string][]Target{}
 	if len(requestIDs) == 0 {
 		return out, nil
 	}
-	rows, err := r.pool.Query(ctx, `SELECT `+targetColumns+`
+	rows, err := exec.Query(ctx, `SELECT `+targetColumns+`
 		FROM media_request_targets t
 		LEFT JOIN request_integrations ri ON ri.id = t.integration_id
 		WHERE t.request_id = ANY($1) ORDER BY t.request_id, CASE WHEN t.operation_key IS NULL THEN t.quality END,t.id`, requestIDs)

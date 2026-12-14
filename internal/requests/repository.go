@@ -209,6 +209,7 @@ func (r *Repository) ListActiveByTMDB(ctx context.Context, mediaType MediaType, 
 		  AND tmdb_id = ANY($2)
 		  AND outcome = 'active'
 		  AND status <> 'completed'
+		ORDER BY created_at, id
 	`, mediaType, tmdbIDs)
 	if err != nil {
 		return nil, fmt.Errorf("list active requests by tmdb: %w", err)
@@ -221,7 +222,9 @@ func (r *Repository) ListActiveByTMDB(ctx context.Context, mediaType MediaType, 
 		if err != nil {
 			return nil, err
 		}
-		out[req.TMDBID] = req
+		if out[req.TMDBID] == nil {
+			out[req.TMDBID] = req
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate active requests by tmdb: %w", err)
@@ -296,6 +299,14 @@ func (r *Repository) CreateRequest(ctx context.Context, input CreateRequestRecor
 			return nil, fmt.Errorf("acquire request quota lock: %w", err)
 		}
 	}
+	candidate := &Request{ID: input.ID, MediaType: input.Input.MediaType, TMDBID: input.Input.TMDBID, Seasons: input.Input.Seasons, RequesterChoices: input.RequesterChoices}
+	if err := lockTitle(ctx, tx, candidate); err != nil {
+		return nil, err
+	}
+	failed, err := checkSelection(ctx, tx, candidate, input.RequesterChoices.Intent == nil)
+	if err != nil {
+		return nil, err
+	}
 	if input.Quota != nil {
 		var count int
 		if err := tx.QueryRow(ctx, `
@@ -337,22 +348,18 @@ func (r *Repository) CreateRequest(ctx context.Context, input CreateRequestRecor
 		}
 		return nil, err
 	}
-	if err := adoptTitleFollows(ctx, tx, req); err != nil {
+	if err := adoptTitleFollows(ctx, tx, req, failed); err != nil {
 		return nil, err
 	}
 	// Failed requests do not count against the quota, so the ones this
 	// replaces go after the insert, once their follows have moved to it.
-	if input.ReplaceFailed {
-		// Only the requester's own rows: other accounts' failed requests for
-		// the title are their history.
+	if input.ReplaceFailed && len(failed) != 0 {
+		// Other profiles and partially delivered selections keep their history.
 		if _, err := tx.Exec(ctx, `
 			DELETE FROM media_requests
-			WHERE requested_by_user_id = $1
-			  AND media_type = $2
-			  AND provider = 'tmdb'
-			  AND tmdb_id = $3
-			  AND outcome = 'failed'
-		`, input.Requester.UserID, input.Input.MediaType, input.Input.TMDBID); err != nil {
+			WHERE id = ANY($1) AND requested_by_user_id = $2
+			  AND requested_by_profile_id = $3 AND outcome = 'failed'
+			  AND `+deliveredNothing, failed, input.Requester.UserID, input.Requester.ProfileID); err != nil {
 			return nil, fmt.Errorf("replace failed requests: %w", err)
 		}
 	}
@@ -709,6 +716,11 @@ func guardMiss(ctx context.Context, exec requestExecutor, id string) error {
 }
 
 func (r *Repository) SavePending(ctx context.Context, prior Request, status Status, actor Viewer, choices RequesterChoices, review bool) (*Request, error) {
+	// Approval can change acquisition settings, never the reserved outcome.
+	choices.AutomaticVersion = prior.RequesterChoices.AutomaticVersion
+	if selectionVersion(&prior) != selectionVersion(&Request{RequesterChoices: choices}) {
+		return nil, ErrInvalidState
+	}
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("begin request status transaction: %w", err)
@@ -843,12 +855,28 @@ func (r *Repository) reopenFailed(ctx context.Context, id string, actor Viewer, 
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	// Read the immutable owner and title before taking any selection lock.
+	// Retrying consumes the original slot, so serialize it with quota checks.
+	original, err := getRequest(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1::int4, $2::int4)`, quotaLockNamespace, original.RequestedByUserID); err != nil {
+		return nil, fmt.Errorf("acquire retry quota lock: %w", err)
+	}
+	if err := lockTitle(ctx, tx, original); err != nil {
+		return nil, err
+	}
 	current, err := lockRequestOrders(ctx, tx, id)
 	if err != nil {
 		return nil, err
 	}
 	if current.Outcome != OutcomeFailed && !current.CanRetryRequired() {
 		return nil, ErrInvalidState
+	}
+	failed, err := checkSelection(ctx, tx, current, false)
+	if err != nil {
+		return nil, err
 	}
 	var ids []int64
 	for _, t := range current.Targets {
@@ -879,8 +907,7 @@ func (r *Repository) reopenFailed(ctx context.Context, id string, actor Viewer, 
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, guardMiss(ctx, tx, id)
 		}
-		// Another account requested the title after this one failed, and only
-		// one active request per title may exist.
+		// A matching selection became active after this one failed.
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			return nil, ErrAlreadyRequested
@@ -895,7 +922,7 @@ func (r *Repository) reopenFailed(ctx context.Context, id string, actor Viewer, 
 	}
 	// A request for the title created after this one failed may have taken
 	// its follows and failed too; they come back with the retry.
-	if err := adoptTitleFollows(ctx, tx, req); err != nil {
+	if err := adoptTitleFollows(ctx, tx, req, failed); err != nil {
 		return nil, err
 	}
 	// Reuse the frozen operation and its attempt counter. Reopening must

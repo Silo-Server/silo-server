@@ -2283,3 +2283,9 @@
 ./internal/requests TestUnsafeRetryPlansDatabase
 ./internal/requests TestAutomaticRetryRoutingDatabase
 ./internal/requests TestRequestChoicesDatabase
+./internal/requests TestIndependentSelectionsDatabase
+./internal/requests TestLegacySelectionWritersDatabase
+./internal/requests TestSelectionFollowersDatabase
+./internal/requests TestRetrySelectionDatabase
+./internal/requests TestSelectionReservationsDatabase
+./internal/requests TestConcurrentSelectionQuotaDatabase

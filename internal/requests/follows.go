@@ -16,8 +16,8 @@ import (
 // was made, since a series can have completed requests still waiting for the
 // library beside a newer open request for other seasons; each request's
 // notification goes to its own follows, and a profile can follow each of them.
-// A follow survives its request failing: the title's next request takes over
-// the follows of a failed or replaced one.
+// A follow survives failure. Only a request for the same version and season
+// scope can take over the follow.
 // It is cleared once the fulfilled notification has gone out, and when its
 // request is declined or withdrawn: the title is then no longer on its way,
 // and the follower can request it themselves. The requester is always
@@ -64,16 +64,32 @@ func (s *Service) Follow(ctx context.Context, viewer Viewer, mediaType MediaType
 	}
 	// An open request is what makes a title followable: a series partly in
 	// the library can have one for its missing seasons.
-	active, err := s.store.ListActiveByTMDB(ctx, mediaType, []int{tmdbID})
+	active, err := s.activeSelections(ctx, mediaType, tmdbID)
 	if err != nil {
 		return RequestState{}, err
 	}
-	req := active[tmdbID]
+	var req *Request
+	for _, selection := range active {
+		if selection.Status == StatusCompleted {
+			continue
+		}
+		if req != nil {
+			return RequestState{}, ErrInvalidState
+		}
+		req = selection
+	}
 	if req == nil {
 		return RequestState{}, ErrNotRequested
 	}
 	if !req.requestedBy(viewer) {
-		if err := s.store.FollowTitle(ctx, mediaType, tmdbID, viewer); err != nil {
+		// If another selection replaces this one after the read, never
+		// transfer the viewer's intent to whichever one is now open.
+		if store, ok := s.store.(selectionFollows); ok {
+			err = store.FollowSelection(ctx, req.ID, viewer)
+		} else {
+			err = s.store.FollowTitle(ctx, mediaType, tmdbID, viewer)
+		}
+		if err != nil {
 			return RequestState{}, err
 		}
 	}
@@ -143,24 +159,44 @@ func (s *Service) followedTitles(ctx context.Context, viewer Viewer, mediaType M
 // waited on a close re-checks the updated row, finds it closed, and inserts
 // nothing.
 func (r *Repository) FollowTitle(ctx context.Context, mediaType MediaType, tmdbID int, viewer Viewer) error {
-	var open bool
+	return r.follow(ctx, mediaType, tmdbID, "", viewer)
+}
+
+func (r *Repository) FollowSelection(ctx context.Context, id string, viewer Viewer) error {
+	if id == "" {
+		return ErrNotRequested
+	}
+	return r.follow(ctx, "", 0, id, viewer)
+}
+
+func (r *Repository) follow(ctx context.Context, mediaType MediaType, tmdbID int, id string, viewer Viewer) error {
+	if strings.TrimSpace(viewer.ProfileID) == "" {
+		return ErrForbidden
+	}
+	var open int
 	if err := r.pool.QueryRow(ctx, `
 		WITH open_request AS (
-			SELECT id FROM media_requests
-			WHERE media_type = $1 AND provider = 'tmdb' AND tmdb_id = $2
+			SELECT id, media_type, tmdb_id, requested_by_user_id, requested_by_profile_id FROM media_requests
+			WHERE (($5 = '' AND media_type = $1 AND provider = 'tmdb' AND tmdb_id = $2)
+				OR id = NULLIF($5, ''))
 			  AND outcome = 'active' AND status <> 'completed'
-			LIMIT 1
+			ORDER BY created_at, id LIMIT 2
 			FOR SHARE
 		), inserted AS (
 			INSERT INTO media_request_follows (media_type, tmdb_id, user_id, profile_id, request_id)
-			SELECT $1, $2, $3, $4, id FROM open_request
+			SELECT media_type, tmdb_id, $3, $4, id FROM open_request
+			WHERE (SELECT count(*) FROM open_request) = 1
+			  AND (requested_by_user_id, requested_by_profile_id) <> ($3, $4)
 			ON CONFLICT (user_id, profile_id, request_id) DO NOTHING
 		)
-		SELECT EXISTS (SELECT 1 FROM open_request)
-	`, mediaType, tmdbID, viewer.UserID, viewer.ProfileID).Scan(&open); err != nil {
+		SELECT count(*) FROM open_request
+	`, mediaType, tmdbID, viewer.UserID, viewer.ProfileID, id).Scan(&open); err != nil {
 		return fmt.Errorf("follow title: %w", err)
 	}
-	if !open {
+	if open > 1 {
+		return ErrInvalidState
+	}
+	if open == 0 {
 		return ErrNotRequested
 	}
 	return nil
@@ -183,34 +219,61 @@ func forgetTitleFollows(ctx context.Context, exec requestExecutor, closed *Reque
 // The follows move in place: an UnfollowTitle that waited on a moved row
 // re-checks the moved row, still on the title and the profile, and deletes it,
 // where a delete and re-insert would leave it a row it cannot see.
-func adoptTitleFollows(ctx context.Context, exec requestExecutor, req *Request) error {
-	const failed = `SELECT id FROM media_requests
-		WHERE media_type = $1 AND provider = 'tmdb' AND tmdb_id = $2 AND outcome = 'failed'`
+func adoptTitleFollows(ctx context.Context, exec requestExecutor, req *Request, failed []string) error {
+	if len(failed) == 0 {
+		return nil
+	}
+	ids := append(slices.Clone(failed), req.ID)
 	// A profile that followed two failed requests keeps its earliest follow.
 	if _, err := exec.Exec(ctx, `
 		DELETE FROM media_request_follows f
 		USING media_request_follows keep
-		WHERE f.request_id IN (`+failed+`) AND keep.request_id IN (`+failed+`)
+		WHERE f.request_id = ANY($1) AND keep.request_id = ANY($1)
 		  AND keep.user_id = f.user_id AND keep.profile_id = f.profile_id
 		  AND (keep.created_at, keep.request_id) < (f.created_at, f.request_id)
-	`, req.MediaType, req.TMDBID); err != nil {
+	`, ids); err != nil {
 		return fmt.Errorf("adopt title follows: %w", err)
 	}
 	if _, err := exec.Exec(ctx, `
-		UPDATE media_request_follows SET request_id = $3
-		WHERE request_id IN (`+failed+`)
-	`, req.MediaType, req.TMDBID, req.ID); err != nil {
+		UPDATE media_request_follows SET request_id = $2
+		WHERE request_id = ANY($1)
+	`, failed, req.ID); err != nil {
 		return fmt.Errorf("adopt title follows: %w", err)
 	}
 	return nil
 }
 
-// UnfollowTitle removes the profile's follows on every request of the title.
+// A title-only client cannot name one of multiple followed selections.
 func (r *Repository) UnfollowTitle(ctx context.Context, mediaType MediaType, tmdbID int, viewer Viewer) error {
+	var count int
+	if err := r.pool.QueryRow(ctx, `
+		WITH followed AS (
+			SELECT request_id FROM media_request_follows
+			WHERE media_type = $1 AND tmdb_id = $2 AND user_id = $3 AND profile_id = $4
+			LIMIT 2 FOR UPDATE
+		), removed AS (
+			DELETE FROM media_request_follows
+			WHERE user_id = $3 AND profile_id = $4 AND request_id IN (SELECT request_id FROM followed)
+			  AND (SELECT count(*) FROM followed) = 1
+		)
+		SELECT count(*) FROM followed
+	`, mediaType, tmdbID, viewer.UserID, viewer.ProfileID).Scan(&count); err != nil {
+		return fmt.Errorf("unfollow title: %w", err)
+	}
+	if count > 1 {
+		return ErrInvalidState
+	}
+	return nil
+}
+
+func (r *Repository) UnfollowSelection(ctx context.Context, id string, viewer Viewer) error {
+	if strings.TrimSpace(viewer.ProfileID) == "" {
+		return ErrForbidden
+	}
 	if _, err := r.pool.Exec(ctx, `
 		DELETE FROM media_request_follows
-		WHERE media_type = $1 AND tmdb_id = $2 AND user_id = $3 AND profile_id = $4
-	`, mediaType, tmdbID, viewer.UserID, viewer.ProfileID); err != nil {
+		WHERE request_id = $1 AND user_id = $2 AND profile_id = $3
+	`, id, viewer.UserID, viewer.ProfileID); err != nil {
 		return fmt.Errorf("unfollow title: %w", err)
 	}
 	return nil
