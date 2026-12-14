@@ -578,20 +578,23 @@ func TestRelayMoveKeepsTheKeyframePlaylist(t *testing.T) {
 // remaining node can serve that playlist on its original timeline.
 func TestRelayMoveRequiresTheKeyframePlan(t *testing.T) {
 	for _, tc := range []struct {
-		name       string
-		echo, gone bool
+		name                  string
+		echo, gone, temporary bool
 	}{
 		{name: "understood the request but did not plan", echo: true},
 		{name: "ignored the playlist request"},
 		{name: "could not rebuild the resume", gone: true},
+		{name: "one executor temporarily unavailable", temporary: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			unplanned := newFakeRehomeNode(t, false)
 			unplanned.keyframeEcho, unplanned.planGone = tc.echo, tc.gone
-			f := newRehomeFixture(t, []*nodepool.Node{
-				pooledNode(1, unreachableNodeURL(t)),
-				pooledNode(2, unplanned.server.URL),
-			}, "ffmpeg")
+			nodes := []*nodepool.Node{pooledNode(1, unreachableNodeURL(t))}
+			if tc.temporary {
+				nodes = append(nodes, pooledNode(2, unreachableNodeURL(t)))
+			}
+			nodes = append(nodes, pooledNode(3, unplanned.server.URL))
+			f := newRehomeFixture(t, nodes, "ffmpeg")
 			previous := f.handler.PlaybackConfig
 			f.handler.PlaybackConfig = func() config.PlaybackConfig {
 				cfg := previous()
@@ -609,7 +612,12 @@ func TestRelayMoveRequiresTheKeyframePlan(t *testing.T) {
 			}
 			f.token = f.handler.signSessionToken(*card, false)
 
-			if rr := f.segment("seg_00003.ts"); rr.Code != http.StatusGone || !strings.Contains(rr.Body.String(), playbackSessionEndedErrorCode) {
+			rr := f.segment("seg_00003.ts")
+			if tc.temporary {
+				if rr.Code != http.StatusBadGateway {
+					t.Fatalf("temporary failure and plan refusal: got %d, want 502", rr.Code)
+				}
+			} else if rr.Code != http.StatusGone || !strings.Contains(rr.Body.String(), playbackSessionEndedErrorCode) {
 				t.Fatalf("status = %d, body = %q; want the node that didn't plan refused and the session ended", rr.Code, rr.Body.String())
 			}
 			start := unplanned.lastStart()
