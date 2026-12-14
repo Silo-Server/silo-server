@@ -35,8 +35,7 @@ type AdminHistoryImportService interface {
 	CancelAdminRun(context.Context, string) error
 }
 
-// Canonical editors contain only configuration. Bookkeeping and enriched user
-// labels do not participate in their validators; credentials are never returned.
+// Source editors exclude bookkeeping and saved credentials.
 type AdminHistoryImportSource struct {
 	NeedsReconfiguration bool   `json:"needs_reconfiguration" doc:"Legacy source address contains unsupported credential or URL components; review and save a safe address."`
 	ID                   ID     `json:"id"`
@@ -55,6 +54,9 @@ type AdminHistoryImportMapping struct {
 	ExternalUserName string `json:"external_user_name"`
 	SiloUserID       ID     `json:"silo_user_id"`
 	SiloProfileID    ID     `json:"silo_profile_id"`
+	SiloUsername     string `json:"silo_username,omitempty"`
+	SiloProfileName  string `json:"silo_profile_name,omitempty"`
+	ETag             string `json:"etag,omitempty" doc:"Strong validator for this mapping. Send it unchanged in If-Match for updates and deletes."`
 }
 type AdminHistoryImportIDInput struct {
 	ID ID `path:"id" pattern:"^[1-9][0-9]*$"`
@@ -79,9 +81,28 @@ func adminHistorySourceOf(s *historyimport.Source) AdminHistoryImportSource {
 	safeURL, needsReview := adminHistorySafeSourceURL(s.BaseURL)
 	return AdminHistoryImportSource{NeedsReconfiguration: needsReview, ID: ID(strconv.Itoa(s.ID)), Name: s.Name, SourceType: s.SourceType, BaseURL: safeURL, SystemID: s.SystemID, Enabled: s.Enabled, SortOrder: s.SortOrder, HasAdminToken: s.HasAdminToken}
 }
-func adminHistoryMappingOf(m *historyimport.UserMapping) AdminHistoryImportMapping {
-	return AdminHistoryImportMapping{ID: ID(strconv.Itoa(m.ID)), SourceID: ID(strconv.Itoa(m.SourceID)), ExternalUserID: m.ExternalUserID, ExternalUserName: m.ExternalUserName, SiloUserID: ID(strconv.Itoa(m.SiloUserID)), SiloProfileID: ID(m.SiloProfileID)}
+
+// A rename changes the representation without advancing the mapping revision.
+// PostgreSQL text cannot contain NUL, so the two labels are unambiguous.
+func adminHistoryMappingTag(ctx context.Context, m *historyimport.UserMapping) EntityTag {
+	return adminHistoryTag(ctx, "mapping\x00"+m.SiloUsername+"\x00"+m.SiloProfileName, m.ID, m.Revision)
 }
+
+func adminHistoryMappingOf(ctx context.Context, m *historyimport.UserMapping) AdminHistoryImportMapping {
+	return AdminHistoryImportMapping{
+		ID: ID(strconv.Itoa(m.ID)), SourceID: ID(strconv.Itoa(m.SourceID)),
+		ExternalUserID: m.ExternalUserID, ExternalUserName: m.ExternalUserName,
+		SiloUserID: ID(strconv.Itoa(m.SiloUserID)), SiloProfileID: ID(m.SiloProfileID),
+		SiloUsername: m.SiloUsername, SiloProfileName: m.SiloProfileName,
+		ETag: adminHistoryMappingTag(ctx, m).String(),
+	}
+}
+
+func mappingOutput(ctx context.Context, m *historyimport.UserMapping) *AdminHistoryImportMappingOutput {
+	body := adminHistoryMappingOf(ctx, m)
+	return &AdminHistoryImportMappingOutput{ETag: body.ETag, Body: body}
+}
+
 func adminHistoryTag(ctx context.Context, kind string, id int, revision int64) EntityTag {
 	return RenderETag("admin-history-imports/"+strconv.Itoa(claimsFrom(ctx).UserID)+"/"+profileFrom(ctx)+"/"+kind, strconv.Itoa(id), revision)
 }
@@ -255,7 +276,7 @@ func (reg *Registry) getAdminHistoryMapping(ctx context.Context, in *AdminHistor
 	if err != nil {
 		return nil, adminHistoryProblem(err)
 	}
-	return &AdminHistoryImportMappingOutput{ETag: adminHistoryTag(ctx, "mapping", id, row.Revision).String(), Body: adminHistoryMappingOf(row)}, nil
+	return mappingOutput(ctx, row), nil
 }
 func (reg *Registry) adminHistorySourceVersion(ctx context.Context, id int, match, none string) (int64, *Problem) {
 	s, p := reg.adminHistoryImports()

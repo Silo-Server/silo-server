@@ -39,7 +39,7 @@ func (reg *Registry) adminHistoryMappingVersion(ctx context.Context, id int, mat
 	if err != nil {
 		return 0, adminHistoryProblem(err)
 	}
-	return adminHistoryGuard(match, none, adminHistoryTag(ctx, "mapping", id, row.Revision), row.Revision)
+	return adminHistoryGuard(match, none, adminHistoryMappingTag(ctx, row), row.Revision)
 }
 func (reg *Registry) adminHistoryMappingWriteResult(ctx context.Context, id int, row *historyimport.UserMapping, err error) (*AdminHistoryImportMappingOutput, error) {
 	if errors.Is(err, historyimport.ErrStaleRevision) {
@@ -52,7 +52,7 @@ func (reg *Registry) adminHistoryMappingWriteResult(ctx context.Context, id int,
 	if err != nil {
 		return nil, adminHistoryProblem(err)
 	}
-	return &AdminHistoryImportMappingOutput{ETag: adminHistoryTag(ctx, "mapping", id, row.Revision).String(), Body: adminHistoryMappingOf(row)}, nil
+	return mappingOutput(ctx, row), nil
 }
 func registerAdminHistoryImportMappings(reg *Registry, op func(string, string, string, bool) Operation) {
 	create := op(http.MethodPost, "/admin/history-imports/mappings", "createAdminHistoryImportMapping", false)

@@ -21572,6 +21572,8 @@ export interface components {
       state: "available" | "disabled" | "not_configured" | "unsupported";
     };
     AdminHistoryImportMapping: {
+      /** @description Strong validator for this mapping. Send it unchanged in If-Match for updates and deletes. */
+      etag?: string;
       external_user_id: string;
       external_user_name: string;
       /**
@@ -21584,11 +21586,13 @@ export interface components {
        * @example 1
        */
       silo_profile_id: string;
+      silo_profile_name?: string;
       /**
        * @description Opaque identifier
        * @example 1
        */
       silo_user_id: string;
+      silo_username?: string;
       /**
        * @description Opaque identifier
        * @example 1

@@ -37,7 +37,7 @@ type fakeAdminHistoryImports struct {
 }
 
 func fixtureAdminHistoryImports() *fakeAdminHistoryImports {
-	return &fakeAdminHistoryImports{source: historyimport.Source{ID: 1, Name: "Source", SourceType: "emby", BaseURL: "https://source.example.test", Enabled: true, HasAdminToken: true, Revision: 1}, mapping: historyimport.UserMapping{ID: 2, SourceID: 1, ExternalUserID: "external", ExternalUserName: "Example", SiloUserID: 3, SiloProfileID: "profile", Revision: 2}, run: historyimport.Run{ID: "run-1", UserID: 3, ProfileID: "profile", SourceType: "emby", ConnectionMode: "admin_token", Status: "queued", CreatedAt: fixedTime()}}
+	return &fakeAdminHistoryImports{source: historyimport.Source{ID: 1, Name: "Source", SourceType: "emby", BaseURL: "https://source.example.test", Enabled: true, HasAdminToken: true, Revision: 1}, mapping: historyimport.UserMapping{ID: 2, SourceID: 1, ExternalUserID: "external", ExternalUserName: "Example", SiloUserID: 3, SiloProfileID: "profile", SiloUsername: "household", SiloProfileName: "Sam", Revision: 2}, run: historyimport.Run{ID: "run-1", UserID: 3, ProfileID: "profile", SourceType: "emby", ConnectionMode: "admin_token", Status: "queued", CreatedAt: fixedTime()}}
 }
 func (f *fakeAdminHistoryImports) GetAdminSource(context.Context, int) (*historyimport.Source, error) {
 	r := f.source
@@ -286,4 +286,28 @@ func TestAdminHistorySourceCallFailuresKeepTheirStatus(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAdminHistoryMappingDestination(t *testing.T) {
+	f := fixtureAdminHistoryImports()
+	h := adminHistoryHandler(f)
+	path := Prefix + "/admin/history-imports/mappings"
+	list := do(t, h, http.MethodGet, path, "", actingRequestAdmin)
+	detail := do(t, h, http.MethodGet, path+"/2", "", actingRequestAdmin)
+	tag := detail.Header().Get("ETag")
+	var page struct {
+		Items []map[string]string `json:"items"`
+	}
+	if err := json.Unmarshal(list.Body.Bytes(), &page); err != nil || len(page.Items) != 1 {
+		t.Fatal(list.Body.String())
+	}
+	if tag == "" || page.Items[0]["etag"] != tag || page.Items[0]["silo_username"] != "household" || page.Items[0]["silo_profile_name"] != "Sam" {
+		t.Fatalf("list does not identify the editable destination: %s", list.Body)
+	}
+	f.mapping.SiloProfileName = "Lee"
+	renamed := do(t, h, http.MethodGet, path+"/2", "", actingRequestAdmin)
+	if !strings.Contains(renamed.Body.String(), `"silo_profile_name":"Lee"`) || renamed.Header().Get("ETag") == tag {
+		t.Fatal("profile rename did not change the representation and tag", renamed.Body.String())
+	}
+	requireProblem(t, do(t, h, http.MethodPut, path+"/2", `{"silo_profile_id":"new"}`, with(actingRequestAdmin, "If-Match", tag)), TypePreconditionFailed)
 }

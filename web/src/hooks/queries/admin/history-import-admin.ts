@@ -12,6 +12,7 @@ import {
 import {
   adminImportScope,
   importAuthority,
+  isAdminImportConflict,
   listAdminImportMappings,
   createAdminImportMapping,
   updateAdminImportMapping,
@@ -81,9 +82,13 @@ export function useUpdateAdminMapping() {
     }) => updateAdminImportMapping(id, body, etag),
     onSuccess: () => {
       toast.success(t("web.admin.historyImport.toast.mappingUpdated"));
-      queryClient.invalidateQueries({ queryKey: ["admin", "historyImportMappings"] });
+      return queryClient.invalidateQueries({ queryKey: ["admin", "historyImportMappings"] });
     },
     onError: (err) => {
+      if (isAdminImportConflict(err)) {
+        // Run import uses the mapping ID. Refresh its destination even if the admin cancels.
+        return queryClient.invalidateQueries({ queryKey: ["admin", "historyImportMappings"] });
+      }
       toast.error(
         err instanceof Error ? err.message : t("web.admin.historyImport.toast.mappingUpdateFailed"),
       );

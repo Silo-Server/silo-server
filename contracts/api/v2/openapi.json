@@ -12570,6 +12570,10 @@
       "AdminHistoryImportMapping": {
         "additionalProperties": false,
         "properties": {
+          "etag": {
+            "description": "Strong validator for this mapping. Send it unchanged in If-Match for updates and deletes.",
+            "type": "string"
+          },
           "external_user_id": {
             "type": "string"
           },
@@ -12592,12 +12596,18 @@
             "minLength": 1,
             "type": "string"
           },
+          "silo_profile_name": {
+            "type": "string"
+          },
           "silo_user_id": {
             "description": "Opaque identifier",
             "examples": [
               "1"
             ],
             "minLength": 1,
+            "type": "string"
+          },
+          "silo_username": {
             "type": "string"
           },
           "source_id": {

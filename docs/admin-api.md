@@ -2731,8 +2731,9 @@ demo restriction; reads do not.
 configuration, durable administrative runs, the 200-mapping bulk limit, and
 `played_lookback` with its `max_lookback_hours` bound.
 
-Read a source or mapping by ID before editing it. The response contains its canonical
-configuration and a strong `ETag`. Send that exact tag in `If-Match` on source,
+Read a source or mapping by ID to get its configuration and strong `ETag`. Mapping
+list items also include the same tag in `etag`, so clients can edit the displayed
+version directly. Send that exact tag in `If-Match` on source,
 mapping, or token updates and deletes. Missing preconditions return 428; stale
 versions return 412 with the current tag. Reload explicitly before retrying an edit.
 Token replacement advances the source version without exposing the saved token.
@@ -2740,7 +2741,12 @@ Legacy credential-bearing source URLs are redacted and marked `needs_reconfigura
 review and save a safe address before using the source again.
 Changing a credential-bearing source address or system ID also requires a replacement
 token or an explicit empty-string clear. Source and mapping deletes, including token
-clear, return 204. Mapping labels and import timestamps are not canonical editor fields.
+clear, return 204. Import timestamps do not affect the editor tag.
+
+Mapping lists, details and write responses include the destination account and
+profile names (`silo_username` and `silo_profile_name`) when available. Renaming
+either changes the tag without changing the IDs or redirecting a queued import.
+The web editor changes only the profile within the mapped account.
 
 Lists return `items` and `page`; follow the opaque `next_cursor`. Limits default to 50
 and cannot exceed 200. Mapping and run lists optionally filter by `source_id`; without

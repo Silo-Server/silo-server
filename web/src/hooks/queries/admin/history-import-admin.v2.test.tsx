@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { v2 } from "@/api/v2/request";
 import {
   useAdminBulkRun,
+  useAdminHistoryImportMappings,
   useCancelAdminRun,
   useAdminHistoryImportRuns,
   useCreateAdminRunForMapping,
@@ -43,6 +44,35 @@ afterEach(() => {
   vi.useRealTimers();
   vi.clearAllMocks();
 });
+it("keeps each destination paired with its own edit tag across mapping pages", async () => {
+  const row = {
+    source_id: "1",
+    silo_user_id: "2",
+    silo_profile_id: "sam",
+    silo_profile_name: "Sam",
+  };
+  vi.mocked(v2)
+    .mockResolvedValueOnce({
+      items: [{ ...row, id: "3", etag: '"first"' }],
+      page: { has_more: true, next_cursor: "next" },
+    } as never)
+    .mockResolvedValueOnce({
+      items: [
+        { ...row, id: "4", silo_profile_id: "lee", silo_profile_name: "Lee", etag: '"second"' },
+      ],
+      page: { has_more: false },
+    } as never);
+  const { result } = renderHook(() => useAdminHistoryImportMappings(1), { wrapper: wrapper() });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1);
+  });
+  expect(v2).toHaveBeenCalledTimes(2);
+  expect(result.current.data).toMatchObject([
+    { id: 3, silo_profile_name: "Sam", etag: '"first"' },
+    { id: 4, silo_profile_name: "Lee", etag: '"second"' },
+  ]);
+});
+
 describe("durable admin import runs", () => {
   it("keeps a realtime completion when the admin list poll resolves", async () => {
     const client = new QueryClient();

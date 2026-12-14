@@ -23,8 +23,7 @@ var (
 const sourceEditorColumns = `id,name,source_type,base_url,COALESCE(system_id,''),enabled,sort_order,
  (admin_token IS NOT NULL),created_at,updated_at,revision`
 
-// Canonical mapping editors exclude enrichment and import bookkeeping. These
-// fields remain in domain reads for the frozen bridge and internal consumers.
+// The mapping revision tracks the target IDs independently of display names.
 const mappingEditorColumns = `id,source_id,external_user_id,external_user_name,silo_user_id,silo_profile_id,
  last_imported_at,created_at,updated_at,revision`
 
@@ -177,6 +176,10 @@ func mappingWriteError(err error) error {
 	}
 	return err
 }
+
+// Return the destination of this write even if another admin immediately edits it.
+const writtenMappingQuery = mappingDisplayColumns + " FROM written m" + mappingDisplayJoins
+
 func (r *Repository) createMappingChecked(ctx context.Context, in CreateMappingInput) (*UserMapping, error) {
 	if strings.TrimSpace(in.ExternalUserID) == "" {
 		return nil, fmt.Errorf("%w: external_user_id is required", ErrInvalidInput)
@@ -192,14 +195,18 @@ func (r *Repository) createMappingChecked(ctx context.Context, in CreateMappingI
 	if err = lockMappingTarget(ctx, tx, in.SiloUserID, in.SiloProfileID); err != nil {
 		return nil, err
 	}
-	out, err := scanMapping(tx.QueryRow(ctx, `INSERT INTO history_import_user_mappings(source_id,external_user_id,external_user_name,silo_user_id,silo_profile_id) VALUES($1,$2,$3,$4,$5) RETURNING `+mappingEditorColumns, in.SourceID, in.ExternalUserID, in.ExternalUserName, in.SiloUserID, in.SiloProfileID))
+	out, err := scanDisplayMapping(tx.QueryRow(ctx, `
+		WITH written AS (
+			INSERT INTO history_import_user_mappings(source_id, external_user_id, external_user_name, silo_user_id, silo_profile_id)
+			VALUES ($1, $2, $3, $4, $5) RETURNING `+mappingEditorColumns+`
+		)`+writtenMappingQuery, in.SourceID, in.ExternalUserID, in.ExternalUserName, in.SiloUserID, in.SiloProfileID))
 	if err != nil {
 		return nil, mappingWriteError(err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return enrichMapping(ctx, r, out)
+	return out, nil
 }
 
 // Lock source before mapping, matching queued-run dispatch. Source ID is immutable
@@ -250,14 +257,18 @@ func (r *Repository) UpdateMappingConditional(ctx context.Context, id int, in Up
 	if err = lockMappingTarget(ctx, tx, current.SiloUserID, current.SiloProfileID); err != nil {
 		return nil, err
 	}
-	out, err := scanMapping(tx.QueryRow(ctx, `UPDATE history_import_user_mappings SET silo_user_id=$2,silo_profile_id=$3,updated_at=now() WHERE id=$1 RETURNING `+mappingEditorColumns, id, current.SiloUserID, current.SiloProfileID))
+	out, err := scanDisplayMapping(tx.QueryRow(ctx, `
+		WITH written AS (
+			UPDATE history_import_user_mappings SET silo_user_id=$2, silo_profile_id=$3, updated_at=now()
+			WHERE id=$1 RETURNING `+mappingEditorColumns+`
+		)`+writtenMappingQuery, id, current.SiloUserID, current.SiloProfileID))
 	if err != nil {
 		return nil, mappingWriteError(err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return enrichMapping(ctx, r, out)
+	return out, nil
 }
 func (r *Repository) DeleteMappingConditional(ctx context.Context, id int, expected int64) error {
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
