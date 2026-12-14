@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -116,7 +118,10 @@ type copyGroupRun struct {
 	anchorKey, lastKey int
 	nextFile           int
 	// groups maps a keyframe index to the group file that starts there.
-	groups         map[int]string
+	groups map[int]string
+	// segmentBytes tracks the groups still on disk for each segment.
+	// Reject an oversized segment before waiting for its last keyframe.
+	segmentBytes   map[int]int64
 	lastProducedAt time.Time
 	broken         bool
 	// pruned holds the segments the pruner removed during this run. The
@@ -214,6 +219,7 @@ func (a *copyGroupAssembler) startRun(startSegment int, audioKey string, generat
 		reader:       a.format.newReader(a.dir),
 		lastKey:      -1,
 		groups:       map[int]string{},
+		segmentBytes: map[int]int64{},
 		generation:   generation,
 	}
 	return a.run.prefix
@@ -530,9 +536,18 @@ func (a *copyGroupAssembler) placeLocked(run *copyGroupRun, path string, at floa
 		// another, so the plan lists keyframes the file doesn't have.
 		return fmt.Errorf("%w: FFmpeg cut no group at the keyframe at %.3fs", errGroupsMismatchPlan, keys[run.lastKey+1])
 	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	n := a.plan.segmentOfKeyframe(i)
+	run.segmentBytes[n] += info.Size()
+	if run.segmentBytes[n] > maxPlannedSegmentBytes {
+		return fmt.Errorf("%w: %d bytes", errPlannedSegmentTooLarge, run.segmentBytes[n])
+	}
 	run.groups[i] = path
 	run.lastKey = max(run.lastKey, i)
-	if info, err := os.Stat(path); err == nil && info.ModTime().After(run.lastProducedAt) {
+	if info.ModTime().After(run.lastProducedAt) {
 		run.lastProducedAt = info.ModTime()
 	}
 	return nil
@@ -543,16 +558,7 @@ func (a *copyGroupAssembler) placeLocked(run *copyGroupRun, path string, at floa
 // is rebuilt if its file has gone, unless the pruner removed it during this
 // run: then its groups are dropped, and a run restarted at it rebuilds it.
 func (a *copyGroupAssembler) assembleLocked(run *copyGroupRun) error {
-	touched := map[int]struct{}{}
-	for k := range run.groups {
-		touched[a.plan.segmentOfKeyframe(k)] = struct{}{}
-	}
-	segments := make([]int, 0, len(touched))
-	for n := range touched {
-		segments = append(segments, n)
-	}
-	sort.Ints(segments)
-	for _, n := range segments {
+	for _, n := range slices.Sorted(maps.Keys(run.segmentBytes)) {
 		if a.stopped.Load() {
 			return nil
 		}
@@ -600,6 +606,7 @@ func (a *copyGroupAssembler) assembleLocked(run *copyGroupRun) error {
 // dropGroupsBeforePlanLocked removes the run's groups for keyframes before
 // the plan's first segment.
 func (a *copyGroupAssembler) dropGroupsBeforePlanLocked(run *copyGroupRun) {
+	delete(run.segmentBytes, -1)
 	for k, p := range run.groups {
 		if k < a.plan.firstKey[0] {
 			_ = os.Remove(p)
@@ -610,6 +617,7 @@ func (a *copyGroupAssembler) dropGroupsBeforePlanLocked(run *copyGroupRun) {
 
 // dropGroupsLocked removes the run's groups for segment n once it exists.
 func (a *copyGroupAssembler) dropGroupsLocked(run *copyGroupRun, n int) {
+	delete(run.segmentBytes, n)
 	first, end := a.plan.keyframeRange(n)
 	for k := first; k < end; k++ {
 		if p, ok := run.groups[k]; ok {
