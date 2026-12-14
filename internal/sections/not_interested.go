@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/Silo-Server/silo-server/internal/ctxerr"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -35,7 +36,7 @@ func (f *Fetcher) withoutNotInterested(ctx context.Context, resolved ResolvedSec
 	store, err := f.StoreProvider.ForUser(ctx, userID)
 	if err != nil || store == nil {
 		if err != nil {
-			slog.ErrorContext(ctx, "opening the user store for Not interested marks", "component", "sections", "user_id", userID, "error", err)
+			slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelError), "opening the user store for Not interested marks", "component", "sections", "user_id", userID, "error", err)
 		}
 		return items, total
 	}
@@ -47,7 +48,7 @@ func (f *Fetcher) withoutNotInterested(ctx context.Context, resolved ResolvedSec
 	}
 	marked, err := store.ListNotInterestedByMediaItems(ctx, profileID, ids)
 	if err != nil {
-		slog.ErrorContext(ctx, "listing Not interested marks", "component", "sections", "profile_id", profileID, "section_id", resolved.ID, "error", err)
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelError), "listing Not interested marks", "component", "sections", "profile_id", profileID, "section_id", resolved.ID, "error", err)
 		return items, total
 	}
 	if len(marked) == 0 {

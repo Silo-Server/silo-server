@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/ctxerr"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -45,7 +46,7 @@ func (f *Fetcher) nameBecauseWatchedAnchor(ctx context.Context, result *SectionW
 		var lookupErr error
 		sources, lookupErr = f.fetchItemsByContentIDs(ctx, []string{sourceID}, libraryID, libraryIDs, filter)
 		if lookupErr != nil {
-			slog.WarnContext(ctx, "because-you-watched: source title lookup failed", "component", "sections", "section_id", result.ID, "error", lookupErr)
+			slog.Log(ctx, ctxerr.LogLevel(ctx, lookupErr, slog.LevelWarn), "because-you-watched: source title lookup failed", "component", "sections", "section_id", result.ID, "error", lookupErr)
 		}
 	}
 	configured := result.Title
