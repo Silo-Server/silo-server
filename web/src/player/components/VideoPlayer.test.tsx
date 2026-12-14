@@ -21,6 +21,7 @@ const realtimeOptions = vi.hoisted(() => ({
 const controls = vi.hoisted(() => ({
   current: null as null | {
     currentTime: number;
+    playing: boolean;
     duration: number;
     onSeek: (seconds: number) => void;
     activeSubtitleIndex: number | null;
@@ -224,6 +225,7 @@ vi.mock("./PlayerControls", () => ({
   PlayerControls: vi.fn(
     (props: {
       currentTime: number;
+      playing: boolean;
       duration: number;
       onSeek: (seconds: number) => void;
       activeSubtitleIndex: number | null;
@@ -474,6 +476,31 @@ describe("VideoPlayer room catch-up", () => {
       .filter((m) => m.type === "transport_request");
     expect(requests.map((m) => m.position_seconds)).toEqual([22]);
     expect(video.currentTime).toBe(20);
+  });
+
+  it("keeps the room controls in sync when the initial play event was missed", async () => {
+    const { video, correct } = setup(100);
+    await correct("start");
+    expect(controls.current?.playing).toBe(false);
+
+    // The scheduled start took effect before the player observed a play event.
+    Object.defineProperty(video, "paused", { configurable: true, value: false });
+    fireEvent.playing(video);
+    expect(controls.current?.playing).toBe(true);
+
+    // A late pause event must not leave Play on screen while frames advance.
+    fireEvent.pause(video);
+    video.currentTime = 101;
+    fireFrameTimeUpdate(video);
+    expect(controls.current?.playing).toBe(true);
+
+    // A new frame after a real paused seek must still offer Play.
+    Object.defineProperty(video, "paused", { configurable: true, value: true });
+    fireEvent.pause(video);
+    video.currentTime = 120;
+    fireEvent.seeked(video);
+    fireFrameTimeUpdate(video);
+    expect(controls.current?.playing).toBe(false);
   });
 
   it("activates a preparation once, only on advancing playback after the room command", async () => {
