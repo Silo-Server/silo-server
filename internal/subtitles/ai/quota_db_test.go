@@ -12,8 +12,8 @@ import (
 )
 
 // A translate job that fails or is canceled at progress 0 may already have
-// made billed model calls, so the hourly cap counts it. Only a job known to have
-// been canceled before it started is refunded.
+// made billed model calls, so the hourly cap counts it. Only a job known to
+// have stopped before it started is refunded.
 func TestTranslateQuotaCountsBilledFailuresPostgres(t *testing.T) {
 	dsn := os.Getenv("SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -60,10 +60,25 @@ INSERT INTO subtitle_ai_jobs (media_file_id, kind, status, progress, error_messa
 	// at 0. Not counted: canceled before start, outside the window, another
 	// user, plain transcribe, the running transcribe_translate.
 	translateOnly := &JobQuota{UserID: 7, Kind: JobKindTranslate, Limit: 4, Since: since, Period: QuotaPeriodHour}
-	if err := repo.InsertJob(t.Context(), newJob(), translateOnly); err != nil {
+	ctx := t.Context()
+	svc := NewService(ctx, Config{}, repo, nil, nil, nil, nil, nil, nil, "", nil, nil)
+	first := newJob()
+	if err := repo.InsertJob(ctx, first, translateOnly); err != nil {
 		t.Fatalf("translate-only InsertJob with 3 of 4 used: %v", err)
 	}
-	err = repo.InsertJob(t.Context(), newJob(), translateOnly)
+	// Reject only the worker's start write. Recording the failure still
+	// succeeds, and the next submission must be able to use that last slot.
+	if _, err := pool.Exec(ctx, `ALTER TABLE subtitle_ai_jobs ADD CONSTRAINT reject_start CHECK (status <> 'running') NOT VALID`); err != nil {
+		t.Fatal(err)
+	}
+	svc.run(ctx, first)
+	if _, err := pool.Exec(ctx, `ALTER TABLE subtitle_ai_jobs DROP CONSTRAINT reject_start`); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.InsertJob(ctx, newJob(), translateOnly); err != nil {
+		t.Fatalf("retry after admission failure: %v", err)
+	}
+	err = repo.InsertJob(ctx, newJob(), translateOnly)
 	var qe *QuotaExceededError
 	if !errors.As(err, &qe) || qe.Used != 4 || qe.Kind != JobKindTranslate {
 		t.Fatalf("translate-only InsertJob at the limit err = %v, want QuotaExceededError with Used=4 Kind=translate", err)
@@ -79,9 +94,7 @@ INSERT INTO subtitle_ai_jobs (media_file_id, kind, status, progress, error_messa
 	}
 	// A remote cancellation before admission frees the last slot. After
 	// admission, even zero progress can mean the first call has been billed.
-	ctx := t.Context()
-	admin := &Service{repo: repo, runner: jobrunner.New(ctx, nil, repo, "subtitle test", nil)}
-	if err := admin.Cancel(ctx, queued.ID); err != nil {
+	if err := svc.Cancel(ctx, queued.ID); err != nil {
 		t.Fatal(err)
 	}
 	retry := newJob()
@@ -91,7 +104,7 @@ INSERT INTO subtitle_ai_jobs (media_file_id, kind, status, progress, error_messa
 	if err := repo.UpdateProgress(ctx, retry.ID, JobStatusRunning, 0, "Loading subtitle"); err != nil {
 		t.Fatal(err)
 	}
-	if err := admin.Cancel(ctx, retry.ID); err != nil {
+	if err := svc.Cancel(ctx, retry.ID); err != nil {
 		t.Fatal(err)
 	}
 	err = repo.InsertJob(ctx, newJob(), shared)

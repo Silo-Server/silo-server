@@ -14,6 +14,7 @@ type cancelRepository struct {
 	JobRepository
 	job         *Job
 	failure     error
+	attempts    int
 	transitions int
 }
 
@@ -24,6 +25,10 @@ func (r *cancelRepository) GetJob(context.Context, int64) (*Job, error) {
 func (r *cancelRepository) FailJob(_ context.Context, id int64, status JobStatus, _ string) error {
 	if id != r.job.ID || status != JobStatusCancelled {
 		panic("unexpected cancellation transition")
+	}
+	r.attempts++
+	if r.job.Status.Terminal() {
+		return nil
 	}
 	r.transitions++
 	if r.failure == nil {
@@ -81,41 +86,49 @@ func TestCancelWithoutLocalWorkAndTerminalReplay(t *testing.T) {
 			if status.Terminal() {
 				want = 0
 			}
-			if repo.transitions != want {
-				t.Fatalf("terminal transitions = %d, want %d", repo.transitions, want)
+			if repo.attempts != want {
+				t.Fatalf("terminal writes = %d, want %d", repo.attempts, want)
 			}
 		})
 	}
 }
 
-// Another server can cancel the queued job before its owner gets a slot
-// and before the owner's first periodic heartbeat.
-func TestRemoteCancelBeforeSubtitleJobStarts(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		job := &Job{ID: 42, Kind: JobKindTranscribe, Status: JobStatusPending, SessionID: "session"}
-		repo := &cancelRepository{JobRepository: &recordingRepo{}, job: job}
-		sem := jobrunner.NewSemaphore(1)
-		sem <- struct{}{}
-		provider := &chunkedTranscriber{}
-		store := &recordingSubtitleStore{}
-		notifier := &recordingNotifier{}
-		files := singleFileResolver{&models.MediaFile{FilePath: "movie.mkv", AudioTracks: []models.AudioTrack{{}}}}
-		owner := NewService(t.Context(), Config{}, repo, nil, provider, store, nil, files, notifier, "", nil, sem)
-		other := &Service{repo: repo, runner: jobrunner.New(t.Context(), nil, repo, "subtitle test", nil)}
-		owner.dispatch(*job, nil)
-		synctest.Wait()
-		if err := other.Cancel(t.Context(), job.ID); err != nil {
-			t.Fatal(err)
-		}
-		<-sem
-		synctest.Wait()
-		if provider.lastReq.FilePath != "" || len(store.stored) != 0 || len(notifier.events) != 0 {
-			t.Fatalf("after cancel: provider file %q, %d writes, %d events", provider.lastReq.FilePath, len(store.stored), len(notifier.events))
-		}
-		if len(sem) != 0 || repo.transitions != 1 {
-			t.Fatalf("after cancel: %d slots held, %d terminal transitions", len(sem), repo.transitions)
-		}
-	})
+// A local cancel interrupts the semaphore wait. A remote cancellation
+// can be discovered when the owner gets a slot before its next heartbeat.
+func TestCancelBeforeSubtitleJobStarts(t *testing.T) {
+	for _, origin := range []string{"local", "remote"} {
+		t.Run(origin, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				job := &Job{ID: 42, Kind: JobKindTranscribe, Status: JobStatusPending, SessionID: "session"}
+				repo := &cancelRepository{JobRepository: &recordingRepo{}, job: job}
+				sem := jobrunner.NewSemaphore(1)
+				sem <- struct{}{}
+				provider := &chunkedTranscriber{}
+				store := &recordingSubtitleStore{}
+				notifier := &recordingNotifier{}
+				files := singleFileResolver{&models.MediaFile{FilePath: "movie.mkv", AudioTracks: []models.AudioTrack{{}}}}
+				owner := NewService(t.Context(), Config{}, repo, nil, provider, store, nil, files, notifier, "", nil, sem)
+				admin := owner
+				if origin == "remote" {
+					admin = &Service{repo: repo, runner: jobrunner.New(t.Context(), nil, repo, "subtitle test", nil)}
+				}
+				owner.dispatch(*job, nil)
+				synctest.Wait()
+				if err := admin.Cancel(t.Context(), job.ID); err != nil {
+					t.Fatal(err)
+				}
+				synctest.Wait()
+				<-sem
+				synctest.Wait()
+				if provider.lastReq.FilePath != "" || len(store.stored) != 0 || len(sem) != 0 || repo.transitions != 1 {
+					t.Fatalf("provider file %q, %d writes, %d slots held, %d terminal transitions", provider.lastReq.FilePath, len(store.stored), len(sem), repo.transitions)
+				}
+				if len(notifier.events) != 1 || notifier.events[0].kind != "failed" || notifier.events[0].message != failureCancelled {
+					t.Fatalf("expected one cancellation notice, got %+v", notifier.events)
+				}
+			})
+		})
+	}
 }
 
 type failedStartRepo struct{ *recordingRepo }

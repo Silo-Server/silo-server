@@ -325,8 +325,27 @@ func (s *Service) dispatch(job Job, textConfig *llm.Config) {
 		}
 		s.run(ctx, &job)
 	}, func(ctx context.Context) {
-		_ = s.repo.FailJob(ctx, job.ID, JobStatusCancelled, storedCancelledBeforeStart)
+		s.stopBeforeStart(ctx, &job, context.Canceled)
 	})
+}
+
+// The runner either aborted in the queue or failed to confirm admission.
+// No provider ran, even if the database applied the start and lost its reply.
+func (s *Service) stopBeforeStart(ctx context.Context, job *Job, err error) {
+	if !errors.Is(err, jobrunner.ErrJobTerminal) {
+		status, message := JobStatusFailed, storedAdmissionFailed
+		if errors.Is(err, context.Canceled) || errors.Is(ctx.Err(), context.Canceled) {
+			status, message = JobStatusCancelled, storedCancelledBeforeStart
+		} else {
+			s.logger.WarnContext(ctx, "failed to start subtitle ai job", "job", job.ID, "error", err)
+		}
+		finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if dbErr := s.repo.FailJob(finishCtx, job.ID, status, message); dbErr != nil {
+			s.logger.WarnContext(ctx, "failed to record subtitle ai job outcome", "job", job.ID, "error", dbErr)
+		}
+	}
+	s.notifyStoppedJob(ctx, job)
 }
 
 func (s *Service) run(ctx context.Context, job *Job) {
@@ -347,9 +366,7 @@ func (s *Service) run(ctx context.Context, job *Job) {
 		message = "Preparing audio"
 	}
 	if err := s.repo.UpdateProgress(ctx, job.ID, JobStatusRunning, 0, message); err != nil {
-		if !errors.Is(err, jobrunner.ErrJobTerminal) {
-			s.finishWithError(ctx, job, err)
-		}
+		s.stopBeforeStart(ctx, job, err)
 		return
 	}
 	if job.Kind.IsTranscribe() {
@@ -664,23 +681,40 @@ func transcribedReleaseName(lang string) string {
 	return fmt.Sprintf("%s (AI transcribed)", name)
 }
 
+// Only report the durable outcome. Another server may have won the race
+// to cancel a queued job or a job about to publish live subtitles.
+func (s *Service) notifyStoppedJob(ctx context.Context, job *Job) {
+	notifier := s.notifierFor(job)
+	if job.SessionID == "" || notifier == nil {
+		return
+	}
+	finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+	defer cancel()
+	finished, err := s.repo.GetJob(finishCtx, job.ID)
+	if err != nil || finished == nil {
+		return
+	}
+	var message string
+	switch {
+	case finished.Status == JobStatusCancelled:
+		message = failureCancelled
+	case finished.Status == JobStatusFailed && finished.ErrorMessage == storedAdmissionFailed:
+		message = failureGeneric
+	default:
+		return
+	}
+	notifier.TranslationFailed(finishCtx, job.SessionID, job.MediaFileID, job.ID, liveTrackKey(job.ID), message)
+}
+
 func (s *Service) finishWithError(ctx context.Context, job *Job, err error) {
 	s.finishWithErrorNotify(ctx, job, err, true)
 }
 
 func (s *Service) finishWithErrorNotify(ctx context.Context, job *Job, err error, notify bool) {
-	// Publication may have lost to cancellation on another server. Only
-	// relay a confirmed cancellation to the player that selected the live
-	// track. Never replace an existing or uncertain publication outcome.
+	// Never replace an existing or uncertain publication outcome.
 	if errors.Is(err, subtitles.ErrAIJobInactive) || errors.Is(err, subtitles.ErrAIPublicationUncertain) {
-		if notify && job.SessionID != "" && s.notifierFor(job) != nil {
-			finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
-			defer cancel()
-			finished, readErr := s.repo.GetJob(finishCtx, job.ID)
-			if readErr == nil && finished != nil && finished.Status == JobStatusCancelled {
-				s.notifierFor(job).TranslationFailed(finishCtx, job.SessionID, job.MediaFileID, job.ID,
-					liveTrackKey(job.ID), failureCancelled)
-			}
+		if notify {
+			s.notifyStoppedJob(ctx, job)
 		}
 		return
 	}

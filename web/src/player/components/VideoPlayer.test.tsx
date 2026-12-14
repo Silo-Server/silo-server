@@ -1433,6 +1433,29 @@ describe("VideoPlayer translation handoff", () => {
     vi.restoreAllMocks();
   });
 
+  it("reports a queued cancellation once even when the event precedes acceptance", async () => {
+    const message = "Subtitle processing was canceled.";
+    const event: PlaybackRealtimeEventEnvelope = {
+      type: "event",
+      session_id: "session-1",
+      name: "subtitle_translation_failed",
+      payload: { session_id: "session-1", file_id: 7, job_id: 13, track_key: "ai-13", message },
+    };
+    playerV2Mock.mockResolvedValue({
+      job: { id: "13", status: "cancelled", error_message: message },
+    });
+    renderPlayer();
+
+    act(() => realtimeOptions.current?.onEvent?.(event));
+    expect(toastError).not.toHaveBeenCalled();
+    await act(async () => {
+      controls.current?.onSubtitleJobAccepted?.("13");
+    });
+    expect(toastError).toHaveBeenCalledWith(expect.any(String), { description: message });
+    act(() => realtimeOptions.current?.onEvent?.(event));
+    expect(toastError).toHaveBeenCalledOnce();
+  });
+
   it("drops a reused track still waiting for the inventory when a newer job is accepted", async () => {
     const onRefreshSubtitles = vi.fn();
     playerV2Mock.mockResolvedValue({ job: { status: "running" } });

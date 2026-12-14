@@ -55,8 +55,9 @@ const transcribeQuotaCountSQL = `SELECT count(*) FROM subtitle_ai_jobs
 // calls on the first batch before it fails or the user cancels, so failed and
 // canceled jobs count at any progress. A job that failed before its first model
 // call (an unusable source track, speech-to-text unavailable) counts too, since
-// nothing persisted tells it apart. The exception is a cancellation known
-// to have won before the worker started. $3 is that persisted message.
+// nothing persisted tells it apart. Two markers prove no provider work began:
+// cancellation before start ($3) or failure of the worker's admission write
+// ($4). Only workers that enforce admission can record the latter.
 // transcribe_translate jobs count only when they were admitted under this cap
 // (no transcription quota is set); otherwise the transcription quota bounds
 // them and they don't use up plain translations.
@@ -64,11 +65,13 @@ const (
 	translateQuotaCountSQL = `SELECT count(*) FROM subtitle_ai_jobs
 	WHERE requested_by = $1 AND created_at >= $2
 	AND kind = 'translate'
-	AND NOT (status = 'cancelled' AND error_message = $3)`
+	AND NOT (status = 'cancelled' AND error_message = $3)
+	AND NOT (status = 'failed' AND start_guarded AND error_message = $4)`
 	translateAndChainedQuotaCountSQL = `SELECT count(*) FROM subtitle_ai_jobs
 	WHERE requested_by = $1 AND created_at >= $2
 	AND kind IN ('translate', 'transcribe_translate')
-	AND NOT (status = 'cancelled' AND error_message = $3)`
+	AND NOT (status = 'cancelled' AND error_message = $3)
+	AND NOT (status = 'failed' AND start_guarded AND error_message = $4)`
 )
 
 // transcribeQuotaLockNamespace and translateQuotaLockNamespace partition
@@ -106,7 +109,7 @@ func (r *PgJobRepository) InsertJob(ctx context.Context, job *Job, quota *JobQuo
 		if quota.CountsTranscribeTranslate {
 			countSQL = translateAndChainedQuotaCountSQL
 		}
-		countArgs = append(countArgs, storedCancelledBeforeStart)
+		countArgs = append(countArgs, storedCancelledBeforeStart, storedAdmissionFailed)
 	}
 
 	// Serialize check-and-insert per user so concurrent requests cannot race
