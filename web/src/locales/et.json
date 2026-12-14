@@ -76888,6 +76888,18 @@
       "value": "Salvesta meediakogusse"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Valige, kuidas subtiitrid välja näevad ja millal need kuvatakse. Olemasolevad profiilid säilitavad oma seaded."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Uute profiilide subtiitrid"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -89618,6 +89630,154 @@
       "value": "Kasutaja ID"
     }
   ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "Automaatne"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "Transkribeerimine ja tõlkimine"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "Tühista pealkirja "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " subtiitrite töö"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "Subtiitrite tööd ei õnnestunud tühistada."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "Lõpetatud"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "Viimased 24 tundi"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "Selles ajavahemikus pole lõpetatud ega ebaõnnestunud töid."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "Ebaõnnestunud"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "Fail "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "Subtiitrite tööde ajalugu ei õnnestunud laadida."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "Populaarseimad keeled lõpetatud tööde järgi"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "Subtiitrite töid ei õnnestunud laadida."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "Viimased 30 päeva"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "Näita rohkem töid"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "Ajavahemik"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "Hiljutised tööd"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "Taotleja: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "AI subtiitrite tööd"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "Transkribeerimine"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "Tõlkimine"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "Tundmatu taotleja"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "Viimased 7 päeva"
+    }
+  ],
   "web.admin.subtitles.page.loadFailed": [
     {
       "type": 0,
@@ -101792,6 +101952,20 @@
       "value": "Kinnita sisselogimine"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " serveris "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -101834,6 +102008,12 @@
       "value": "Vajutage nuppu „Ava Silo“, et jätkata selles seadmes Silo rakenduses. Kui rakendus pole installitud, installige see, naaske sellele vahelehele ja vajutage uuesti nuppu „Ava Silo“."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Sisesta kood käsitsi"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -101844,6 +102024,12 @@
     {
       "type": 0,
       "value": "Ava Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Skanni või sisesta hoopis kood"
     }
   ],
   "web.auth.appCode.renew": [
@@ -101868,6 +102054,18 @@
     {
       "type": 0,
       "value": "Skannige see Silo rakenduse skanneriga või sisestage või kopeerige allolev serveri aadress ja kood."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Konto loomiseks skannige Silo rakendusega. Selle koodiga saab igaüks teie asemel liituda. Hoidke see privaatsena."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Sisselogimiseks skannige Silo rakendusega. Selle koodiga saab igaüks sellesse kontosse sisse logida. Hoidke see privaatsena."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -155906,7 +156104,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Seadmete haldamiseks logige uuesti sisse"
+      "value": "Siin edasi vaatamiseks hallake oma seadmeid Silo rakenduses või logige privaatses brauseriaknas sellesse serverisse sisse."
     }
   ],
   "web.settings.signInAgain.useApp": [

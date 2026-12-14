@@ -83780,6 +83780,18 @@
       "value": "Salvați în bibliotecă"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Alegeți cum arată subtitrările și când apar. Profilurile existente își păstrează setările."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Subtitrări pentru profilurile noi"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -96778,6 +96790,150 @@
     {
       "type": 0,
       "value": "ID utilizator"
+    }
+  ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "Automată"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "Transcriere și traducere"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "Anulați jobul de subtitrare pentru titlul "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut anula jobul de subtitrare."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "Finalizate"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "Ultimele 24 de ore"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "Niciun job finalizat sau eșuat în această perioadă."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "Eșuate"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "Fișierul "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut încărca istoricul joburilor de subtitrare."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "Limbile cele mai frecvente după joburile finalizate"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca joburile de subtitrare."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "Ultimele 30 de zile"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "Afișați mai multe joburi"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "Perioadă de timp"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "Joburi recente"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "Solicitat de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "Joburi de subtitrare AI"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "Transcriere"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "Traducere"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "Solicitant necunoscut"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "Ultimele 7 zile"
     }
   ],
   "web.admin.subtitles.page.loadFailed": [
@@ -109926,6 +110082,20 @@
       "value": "Aprobați conectarea"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " pe serverul "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -109968,6 +110138,12 @@
       "value": "Apăsați „Deschideți Silo” pentru a continua în aplicația Silo pe acest dispozitiv. Dacă aplicația nu este instalată, instalați-o, reveniți la această filă și apăsați din nou „Deschideți Silo”."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Introduceți codul manual"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -109978,6 +110154,12 @@
     {
       "type": 0,
       "value": "Deschideți Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Scanați sau introduceți un cod în schimb"
     }
   ],
   "web.auth.appCode.renew": [
@@ -110002,6 +110184,18 @@
     {
       "type": 0,
       "value": "Scanați acest cod cu scanerul din aplicația Silo sau introduceți ori copiați adresa serverului și codul de mai jos."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Scanați cu aplicația Silo pentru a vă crea contul. Oricine are acest cod se poate alătura în locul dvs. Păstrați-l privat."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Scanați cu aplicația Silo pentru a vă conecta. Oricine are acest cod se poate conecta la acest cont. Păstrați-l privat."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -168089,7 +168283,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Conectați-vă din nou pentru a vă gestiona dispozitivele"
+      "value": "Pentru a continua vizionarea aici, gestionați dispozitivele în aplicația Silo sau conectați-vă la acest server într-o fereastră privată de browser."
     }
   ],
   "web.settings.signInAgain.useApp": [

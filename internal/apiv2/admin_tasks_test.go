@@ -584,3 +584,16 @@ func TestCatalogImportJobReportsSourceExportJob(t *testing.T) {
 		t.Fatalf("import from export job: %d %s", response.Code, response.Body)
 	}
 }
+
+func TestAdminSubtitleJobsRequireActingAdmin(t *testing.T) {
+	h := newTestHandler(t, pilotDeps(nil, nil))
+	const path = Prefix + "/admin/subtitle-jobs"
+	for _, request := range []struct{ method, suffix string }{
+		{"GET", ""}, {"GET", "/history"}, {"GET", "/capabilities"}, {"POST", "/12/cancel"},
+	} {
+		r := do(t, h, request.method, path+request.suffix, "", bearer(memberToken))
+		if r.Code != http.StatusForbidden {
+			t.Errorf("%s %s: member received %d", request.method, request.suffix, r.Code)
+		}
+	}
+}

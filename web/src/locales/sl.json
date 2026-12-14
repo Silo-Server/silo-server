@@ -91201,6 +91201,18 @@
       "value": "Shrani v knjižnico"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Izberite, kako so videti podnapisi in kdaj se prikažejo. Obstoječi profili ohranijo svoje nastavitve."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Podnapisi za nove profile"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -104552,6 +104564,150 @@
     {
       "type": 0,
       "value": "ID uporabnika"
+    }
+  ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "Samodejno"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "Prepis in prevod"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "Prekliči posel podnapisov za "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče preklicati posla podnapisov."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "Dokončano"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "Zadnjih 24 ur"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "V tem obdobju ni dokončanih ali neuspešnih poslov."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "Neuspešno"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "Datoteka "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče naložiti zgodovine poslov podnapisov."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "Najpogostejši jeziki po dokončanih poslih"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče naložiti poslov podnapisov."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "Zadnjih 30 dni"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "Prikaži več poslov"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "Časovno obdobje"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "Nedavni posli"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "Zahtevo je poslal uporabnik "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "Posli podnapisov z UI"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "Prepis"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "Prevod"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "Neznan uporabnik"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "Zadnjih 7 dni"
     }
   ],
   "web.admin.subtitles.page.loadFailed": [
@@ -118656,6 +118812,20 @@
       "value": "Odobri prijavo"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " na strežniku "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -118698,6 +118868,12 @@
       "value": "Pritisnite „Odpri Silo“, da nadaljujete v aplikaciji Silo v tej napravi. Če aplikacija ni nameščena, jo namestite, se vrnite na ta zavihek in znova pritisnite „Odpri Silo“."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Ročno vnesi kodo"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -118708,6 +118884,12 @@
     {
       "type": 0,
       "value": "Odpri Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Raje skeniraj ali vnesi kodo"
     }
   ],
   "web.auth.appCode.renew": [
@@ -118732,6 +118914,18 @@
     {
       "type": 0,
       "value": "To kodo skenirajte s skenerjem v aplikaciji Silo ali pa spodnji naslov strežnika in kodo vnesite ročno oziroma ju kopirajte."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Skenirajte z aplikacijo Silo, da ustvarite račun. Kdor koli ima to kodo, se lahko pridruži namesto vas. Ne delite je z nikomer."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Skenirajte z aplikacijo Silo, da se prijavite. Kdor koli ima to kodo, se lahko prijavi v ta račun. Ne delite je z nikomer."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -180808,7 +181002,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Za upravljanje svojih naprav se znova prijavite"
+      "value": "Če želite tukaj nadaljevati gledanje, upravljajte svoje naprave v aplikaciji Silo ali se v zasebnem oknu brskalnika prijavite v ta strežnik."
     }
   ],
   "web.settings.signInAgain.useApp": [

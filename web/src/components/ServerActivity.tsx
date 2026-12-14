@@ -10,6 +10,8 @@ import {
   Pause,
   ScanLine,
 } from "lucide-react";
+import { SubtitleJobRow } from "@/components/admin/SubtitleJobRow";
+import { useAdminSubtitleJobs } from "@/hooks/queries/admin/subtitleJobs";
 import { useAdminSessions } from "@/hooks/queries/admin/stats";
 import { useTasksIncludingHidden } from "@/hooks/queries/admin/tasks";
 import { useActiveScans } from "@/hooks/queries/admin/scans";
@@ -69,6 +71,7 @@ interface ServerActivityProps {
 // (AdminLayoutEventChannels / AdminEventChannels), not here.
 function useServerActivityData() {
   const t = useT();
+  const subtitleJobs = useAdminSubtitleJobs();
   const { data: sessions = [] } = useAdminSessions();
   const { data: tasks = [] } = useTasksIncludingHidden();
   const { data: scans } = useActiveScans();
@@ -103,7 +106,11 @@ function useServerActivityData() {
   const activePreparations = activePreparationCount(preparationCounts);
 
   const totalActive =
-    sessions.length + runningTasks.length + activeScans.length + activePreparations;
+    sessions.length +
+    runningTasks.length +
+    activeScans.length +
+    activePreparations +
+    subtitleJobs.total;
 
   const libraryName = (id: number) =>
     libraries.find((l) => l.id === id)?.name ??
@@ -121,6 +128,7 @@ function useServerActivityData() {
     preparationCounts,
     runningPreparations,
     activePreparations,
+    subtitleJobs,
   };
 }
 
@@ -194,6 +202,7 @@ function ServerActivityContent({
     preparationCounts,
     runningPreparations,
     activePreparations,
+    subtitleJobs,
   } = data;
   const showConnectionProblem = useDelayedConnectionProblem(connectionState);
   const visibleActiveScans = activeScans.slice(0, MAX_ACTIVITY_SCAN_ROWS);
@@ -273,6 +282,18 @@ function ServerActivityContent({
               </div>
             ) : (
               <>
+                {subtitleJobs.total > 0 && (
+                  <ActivitySection
+                    title={t("web.admin.subtitleJobs.title")}
+                    count={subtitleJobs.total}
+                    href="/admin/tasks"
+                    onNavigate={() => setOpen(false)}
+                  >
+                    {subtitleJobs.jobs.slice(0, 3).map((job) => (
+                      <SubtitleJobRow key={job.id} job={job} compact />
+                    ))}
+                  </ActivitySection>
+                )}
                 {/* Streams */}
                 <ActivitySection
                   title={t("web.admin.common.serverActivity.streams")}

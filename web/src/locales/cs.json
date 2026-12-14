@@ -91376,6 +91376,18 @@
       "value": "Ukládat do knihovny"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Vyberte, jak titulky vypadají a kdy se zobrazují. Stávající profily si ponechají svá nastavení."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Titulky pro nové profily"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -104720,6 +104732,150 @@
     {
       "type": 0,
       "value": "ID uživatele"
+    }
+  ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "Automaticky"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "Přepis a překlad"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "Zrušit úlohu titulků pro titul "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "Úlohu titulků se nepodařilo zrušit."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "Dokončeno"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "Posledních 24 hodin"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "V tomto období nejsou žádné dokončené ani neúspěšné úlohy."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "Selhalo"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "Soubor "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "Historii úloh titulků se nepodařilo načíst."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "Nejčastější jazyky podle dokončených úloh"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "Úlohy titulků se nepodařilo načíst."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "Posledních 30 dní"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "Zobrazit další úlohy"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "Období"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "Nedávné úlohy"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "Žadatel: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "Úlohy AI titulků"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "Přepis"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "Překlad"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "Neznámý žadatel"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "Posledních 7 dní"
     }
   ],
   "web.admin.subtitles.page.loadFailed": [
@@ -118824,6 +118980,20 @@
       "value": "Schválit přihlášení"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " na serveru "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -118866,6 +119036,12 @@
       "value": "Stiskněte Otevřít Silo a pokračujte v aplikaci Silo na tomto zařízení. Pokud aplikaci nemáte nainstalovanou, nainstalujte ji, vraťte se na tuto kartu a znovu stiskněte Otevřít Silo."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Zadat kód ručně"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -118876,6 +119052,12 @@
     {
       "type": 0,
       "value": "Otevřít Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Místo toho naskenovat nebo zadat kód"
     }
   ],
   "web.auth.appCode.renew": [
@@ -118900,6 +119082,18 @@
     {
       "type": 0,
       "value": "Naskenujte ho skenerem v aplikaci Silo, nebo níže zadejte či zkopírujte adresu serveru a kód."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Naskenujte kód v aplikaci Silo a vytvořte si účet. Kdokoli s tímto kódem se může připojit místo vás. Uchovejte ho v soukromí."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Naskenujte kód v aplikaci Silo a přihlaste se. Kdokoli s tímto kódem se může přihlásit k tomuto účtu. Uchovejte ho v soukromí."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -181166,7 +181360,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Chcete-li spravovat svá zařízení, přihlaste se znovu"
+      "value": "Chcete-li zde pokračovat ve sledování, spravujte svá zařízení v aplikaci Silo, nebo se k tomuto serveru přihlaste v anonymním okně prohlížeče."
     }
   ],
   "web.settings.signInAgain.useApp": [

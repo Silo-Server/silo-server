@@ -523,6 +523,10 @@ POST /api/v2/admin/storage-transitions	non-media
 GET /api/v2/admin/storage-transitions/capabilities	non-media
 GET /api/v2/admin/storage-transitions/source-health	non-media
 GET /api/v2/admin/stream-telemetry/parity	non-media
+GET /api/v2/admin/subtitle-jobs	non-media
+GET /api/v2/admin/subtitle-jobs/capabilities	non-media
+GET /api/v2/admin/subtitle-jobs/history	non-media
+POST /api/v2/admin/subtitle-jobs/{job_id}/cancel	non-media
 GET /api/v2/admin/subtitle-providers	non-media
 GET /api/v2/admin/subtitle-providers/{provider}	non-media
 PUT /api/v2/admin/subtitle-providers/{provider}	non-media
@@ -1765,6 +1769,10 @@ POST /api/v2/admin/storage-transitions	non-media
 GET /api/v2/admin/storage-transitions/capabilities	non-media
 GET /api/v2/admin/storage-transitions/source-health	non-media
 GET /api/v2/admin/stream-telemetry/parity	non-media
+GET /api/v2/admin/subtitle-jobs	non-media
+GET /api/v2/admin/subtitle-jobs/capabilities	non-media
+GET /api/v2/admin/subtitle-jobs/history	non-media
+POST /api/v2/admin/subtitle-jobs/{job_id}/cancel	non-media
 GET /api/v2/admin/subtitle-providers	non-media
 GET /api/v2/admin/subtitle-providers/{provider}	non-media
 PUT /api/v2/admin/subtitle-providers/{provider}	non-media

@@ -77,3 +77,53 @@ INSERT INTO subtitle_ai_jobs (media_file_id, kind, status, progress, error_messa
 		t.Fatalf("shared InsertJob at the limit err = %v, want QuotaExceededError with Used=6", err)
 	}
 }
+
+// A job can outlive its file and requester. Count terminal outcomes by finish
+// time, including jobs that started before the selected period.
+func TestAdminSubtitleJobMonitorPostgres(t *testing.T) {
+	dsn := os.Getenv("SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL must name a disposable PostgreSQL test database")
+	}
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.MaxConns = 1
+	ctx := t.Context()
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	_, err = pool.Exec(ctx, `
+CREATE TEMP TABLE subtitle_ai_jobs (LIKE public.subtitle_ai_jobs INCLUDING DEFAULTS);
+INSERT INTO subtitle_ai_jobs (id, media_file_id, idempotency_key, kind, source_language, target_language, status, created_at, updated_at) VALUES
+(1, -1, 'a', 'translate', 'en', 'de', 'pending', now(), now()),
+(2, -1, 'b', 'transcribe', '', '', 'running', now(), now()),
+(3, -1, 'c', 'transcribe_translate', 'en', 'de', 'completed', now()-interval '2 days', now()-interval '1 hour'),
+(4, -1, 'd', 'translate', 'en', 'de', 'failed', now(), now()),
+(5, -1, 'e', 'translate', 'en', 'fr', 'completed', now()-interval '3 days', now()-interval '2 days'),
+(6, -1, 'f', 'translate', 'en', 'de', 'cancelled', now(), now()),
+(7, -1, 'g', 'transcribe', 'de', '', 'completed', now(), now())`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := NewPgJobRepository(pool)
+	active, err := repo.ActiveJobs(ctx, 0, 1)
+	if err != nil || len(active) != 1 || active[0].ID != 1 || active[0].Total != 2 {
+		t.Fatalf("first page = %+v, %v", active, err)
+	}
+	active, err = repo.ActiveJobs(ctx, 1, 1)
+	if err != nil || len(active) != 1 || active[0].ID != 2 {
+		t.Fatalf("second page = %+v, %v", active, err)
+	}
+	history, err := repo.JobHistory(ctx, 24*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if history.Completed != 2 || history.Failed != 1 || len(history.Recent) != 3 || history.Recent[0].ID != 7 ||
+		len(history.Languages) != 1 || history.Languages[0].Language != "de" || history.Languages[0].Completed != 2 {
+		t.Fatalf("history = %+v", history)
+	}
+}

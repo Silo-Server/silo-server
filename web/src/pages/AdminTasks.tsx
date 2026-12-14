@@ -6,6 +6,7 @@ import { AlertTriangle, Loader2, Play, Square } from "lucide-react";
 import { PageHeader } from "@/components/page/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { SubtitleJobs } from "@/components/admin/SubtitleJobs";
 import { TaskStatusBadge } from "@/components/admin/TaskStatusBadge";
 import {
   useTasks,
@@ -370,6 +371,8 @@ export default function AdminTasks() {
         title={t("web.admin.tasks.page.title")}
         subtitle={t("web.admin.tasks.page.subtitle")}
       />
+
+      <SubtitleJobs />
 
       {isLoading && (
         <p className="text-muted-foreground text-sm">{t("web.admin.tasks.page.loading")}</p>

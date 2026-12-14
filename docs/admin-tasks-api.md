@@ -210,3 +210,34 @@ The canceled job reports the totals it reached in `library_result`:
 `deleted_prefixes` counts fully deleted prefixes and `deleted_s3_objects` counts
 every deleted object, including any from the prefix the cancel interrupted. A
 cleanup canceled before it deleted anything reports zeros.
+
+## AI subtitle jobs
+
+These operations require an acting administrator. They read the shared job
+store across accounts and nodes. The player continues to use the file access
+rules on `/api/v2/subtitles/ai/jobs`.
+
+- `GET /api/v2/admin/subtitle-jobs/capabilities` reports whether this server
+  supports monitoring and cancellation. History remains useful even when the
+  server no longer accepts new AI requests.
+- `GET /api/v2/admin/subtitle-jobs` lists pending and running work in ascending
+  job ID order. Use `limit` and `cursor` for the next page. The first page
+  reports the total active count for Server Activity. Each page reads current
+  state, so a job may finish between pages.
+- `GET /api/v2/admin/subtitle-jobs/history?period=day` counts completed and
+  failed jobs by finish time over the last 24 hours (`day`, the default),
+  7 days (`week`) or 30 days (`month`). It returns the five latest outcomes,
+  newest first with descending ID as the tiebreaker, and the five most common
+  languages among completed jobs. Canceled jobs do not count. A transcription
+  uses its language hint or an empty string for automatic detection. A job
+  that transcribes and translates counts once under its translation target.
+  Refresh this report separately from progress.
+- `POST /api/v2/admin/subtitle-jobs/{job_id}/cancel` asks the subtitle service
+  to cancel work. A missing job returns 404. A 204 acknowledges the request.
+  A terminal job stays terminal, and completion can win a race. Reread the
+  queue to see the result. An existing subtitle remains available and work
+  on another node may take time to stop.
+
+Job and file IDs are opaque strings. Progress is a fraction from 0 to 1.
+Titles and account names can be empty if the file or requester disappeared.
+The monitor omits paths, worker messages and provider diagnostics.

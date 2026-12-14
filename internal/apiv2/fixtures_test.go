@@ -1814,6 +1814,7 @@ func fixtureCases() []fixtureCase {
 	cases = append(cases, localPasswordOffFixtureCases()...)
 	cases = append(cases, adminSessionEgressFixtureCases()...)
 	cases = append(cases, adminMetadataItemsFixtureCases()...)
+	cases = append(cases, adminSubtitleJobFixtureCases()...)
 	return cases
 }
 
@@ -2292,6 +2293,8 @@ func fixtureDeps() Dependencies {
 	adminPolicy.applyFailed = true
 	deps.AdminPolicy = adminPolicy
 	adminTasks := newFakeAdminTasks()
+	deps.AdminSubtitleJobs = fixtureSubtitleMonitor{}
+	deps.AdminSubtitleJobControl = fixtureSubtitleMonitor{}
 	deps.AdminTasks = adminTasks
 	deps.AdminTaskHistory = adminTasks
 	deps.AdminTaskMetrics = adminTasks

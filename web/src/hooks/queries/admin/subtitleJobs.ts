@@ -1,0 +1,96 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { captureProfileRequestContext, StaleApiRequestContextError } from "@/api/client";
+import { adminAuthorityScope, requireAdminAuthority } from "@/api/v2/adminAuthority";
+import { v2, V2ProblemError, type V2Result, type V2Query } from "@/api/v2/request";
+import { usePageActivity } from "@/hooks/usePageActivity";
+import { t } from "@/i18n";
+
+export type SubtitleJob = V2Result<"GET /api/v2/admin/subtitle-jobs">["items"][number];
+export type SubtitlePeriod = NonNullable<
+  V2Query<"GET /api/v2/admin/subtitle-jobs/history">["period"]
+>;
+
+function monitorKey(context: ReturnType<typeof captureProfileRequestContext>) {
+  return ["admin", "subtitleJobs", adminAuthorityScope(context)] as const;
+}
+
+// Server Activity and Scheduled Tasks observe the same queue. Only the Tasks
+// page requests historical aggregates, on a separate, slower timer.
+export function useAdminSubtitleJobs(cursor?: string) {
+  const profileContext = captureProfileRequestContext();
+  const { canApplyRealtimeUpdates } = usePageActivity();
+  const key = monitorKey(profileContext);
+  const capability = useQuery({
+    queryKey: [...key, "capabilities"],
+    enabled: !!profileContext,
+    queryFn: () =>
+      v2("GET /api/v2/admin/subtitle-jobs/capabilities", {
+        profileContext: profileContext ?? undefined,
+      }),
+    staleTime: 5 * 60_000,
+    refetchInterval: ({ state }) => {
+      if (!canApplyRealtimeUpdates || !state.error) return false;
+      if (state.error instanceof V2ProblemError && [401, 403, 404].includes(state.error.status))
+        return false;
+      return 30_000;
+    },
+  });
+  const available = capability.data?.available === true && capability.data.allowed;
+  const unsupported = capability.error instanceof V2ProblemError && capability.error.status === 404;
+  const query = useQuery({
+    queryKey: [...key, "active", cursor],
+    enabled: available && !!profileContext,
+    queryFn: () =>
+      v2("GET /api/v2/admin/subtitle-jobs", {
+        profileContext: profileContext ?? undefined,
+        query: { cursor, limit: 10 },
+      }),
+    staleTime: 4_000,
+    refetchInterval: (query) =>
+      !canApplyRealtimeUpdates ? false : query.state.data?.items.length ? 5_000 : 30_000,
+  });
+  return {
+    ...query,
+    available,
+    capabilityError: capability.isError && !unsupported,
+    total: query.data?.total ?? 0,
+    jobs: query.data?.items ?? [],
+  };
+}
+
+export function useSubtitleHistory(period: SubtitlePeriod, enabled: boolean) {
+  const profileContext = captureProfileRequestContext();
+  const { canApplyRealtimeUpdates } = usePageActivity();
+  return useQuery({
+    queryKey: [...monitorKey(profileContext), "history", period],
+    enabled: enabled && !!profileContext,
+    queryFn: () =>
+      v2("GET /api/v2/admin/subtitle-jobs/history", {
+        profileContext: profileContext ?? undefined,
+        query: { period },
+      }),
+    staleTime: 55_000,
+    refetchInterval: canApplyRealtimeUpdates ? 60_000 : false,
+  });
+}
+
+export function useCancelSubtitleJob() {
+  const client = useQueryClient();
+  const profileContext = captureProfileRequestContext();
+  return useMutation({
+    retry: false,
+    mutationFn: async (id: string) => {
+      if (!profileContext) throw new StaleApiRequestContextError();
+      requireAdminAuthority(profileContext);
+      await v2("POST /api/v2/admin/subtitle-jobs/{job_id}/cancel", {
+        profileContext,
+        path: { job_id: id },
+        retryAuthentication: false,
+      });
+    },
+    onError: () => toast.error(t("web.admin.subtitleJobs.cancelError")),
+    onSettled: () =>
+      client.invalidateQueries({ queryKey: [...monitorKey(profileContext), "active"] }),
+  });
+}
