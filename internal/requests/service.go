@@ -1098,15 +1098,7 @@ func (s *Service) attachLibraryResults(ctx context.Context, verifyLegacyCopies b
 		return nil
 	}
 
-	// Home rows and notification candidates arrive without targets. Load
-	// older automatic orders in one batch before inferring their tiers.
-	var unloaded []*Request
-	for _, r := range reqs {
-		if r != nil && r.Status == StatusCompleted && r.Targets == nil && r.RequesterChoices.deliveryIntent() == nil {
-			unloaded = append(unloaded, r)
-		}
-	}
-	if err := s.attachTargets(ctx, unloaded...); err != nil {
+	if err := s.loadAutomaticOrders(ctx, reqs); err != nil {
 		return err
 	}
 
@@ -1172,6 +1164,22 @@ func (s *Service) attachLibraryResults(ctx context.Context, verifyLegacyCopies b
 			}
 		}
 	}
+	return s.attachSeasonProgress(ctx, seasonRequests)
+}
+
+func (s *Service) loadAutomaticOrders(ctx context.Context, reqs []*Request) error {
+	// Home rows and notification candidates arrive without targets. Load
+	// older automatic orders in one batch before inferring their tiers.
+	var unloaded []*Request
+	for _, r := range reqs {
+		if r != nil && r.Status == StatusCompleted && r.Targets == nil && r.RequesterChoices.deliveryIntent() == nil {
+			unloaded = append(unloaded, r)
+		}
+	}
+	return s.attachTargets(ctx, unloaded...)
+}
+
+func (s *Service) attachSeasonProgress(ctx context.Context, seasonRequests map[string][]*Request) error {
 	resolver, ok := s.presence.(SeasonPresenceResolver)
 	if !ok || len(seasonRequests) == 0 {
 		return nil
