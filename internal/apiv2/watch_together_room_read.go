@@ -29,12 +29,19 @@ type WatchTogetherRoomMember struct {
 	// LobbyReady is the member's lobby "I'm ready"; always false once playing.
 	LobbyReady bool `json:"lobby_ready"`
 }
+type UpNext struct {
+	TransitionID     string    `json:"transition_id"`
+	StartsAt         time.Time `json:"starts_at"`
+	ReadyCount       int       `json:"ready_count"`
+	ParticipantCount int       `json:"participant_count"`
+}
+
 type WatchTogetherRoomSnapshot struct {
-	SelfCanSeek           bool                  `json:"self_can_seek"`
-	GuestsCanSeek         bool                  `json:"guests_can_seek"`
-	AutoAdvance           bool                  `json:"auto_advance"`
-	ResumePositionSeconds float64               `json:"resume_position_seconds,omitempty"`
-	UpNext                *watchtogether.UpNext `json:"up_next,omitempty"`
+	SelfCanSeek           bool    `json:"self_can_seek"`
+	GuestsCanSeek         bool    `json:"guests_can_seek"`
+	AutoAdvance           bool    `json:"auto_advance"`
+	ResumePositionSeconds float64 `json:"resume_position_seconds,omitempty"`
+	UpNext                *UpNext `json:"up_next,omitempty"`
 
 	RoomID                  ID                               `json:"room_id"`
 	Phase                   watchtogether.RoomPhase          `json:"phase" enum:"lobby,playing,ended"`
@@ -85,7 +92,7 @@ func watchTogetherRoomSnapshotOf(row watchtogether.Snapshot) (WatchTogetherRoomS
 	}
 	out := WatchTogetherRoomSnapshot{RoomID: ID(row.RoomID), AnchorUpdatedAt: NewInstant(instant),
 		Phase: row.Phase, SelfCanSeek: row.SelfCanSeek, GuestsCanSeek: row.GuestsCanSeek, AutoAdvance: row.AutoAdvance,
-		ResumePositionSeconds: row.ResumePositionSeconds, UpNext: row.UpNext,
+		ResumePositionSeconds: row.ResumePositionSeconds, UpNext: (*UpNext)(row.UpNext),
 		PlaybackState:           row.PlaybackState,
 		SelectionMode:           row.SelectionMode,
 		SelectionRevision:       row.SelectionRevision,
