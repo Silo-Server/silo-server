@@ -273,3 +273,37 @@ func TestPausedProfileRestrictionsOnlyHoldAffectedDestinations(t *testing.T) {
 		t.Fatalf("restricted fallback sent or consumed retry: %v %v", router.fulfillLog, err)
 	}
 }
+
+func TestLegacyProfilePolicySource(t *testing.T) {
+	for _, variant := range []string{legacyStandardSlot, versionUHD} {
+		t.Run(variant, func(t *testing.T) {
+			s, st, p := optionFixture()
+			ctx := t.Context()
+			p.alternateSource = true
+			p.variants[0].Id = variant
+			p.variants[0].Is_4K = variant == versionUHD
+			west := st.integrations[0]
+			west.ProfilePolicies = map[string]ProfilePolicy{"movie:" + variant: {Allowed: []string{"7"}, Default: "7", Source: profileSource(west, p.version)}}
+			st.integrations[0] = west
+			r := &st.routes[0]
+			r.Actions = nil
+			r.HD.IntegrationID = st.integrations[1].ID
+			dest := &r.HD
+			if variant == versionUHD {
+				dest = &r.UHD
+			}
+			dest.IntegrationID = west.ID
+			dest.Overrides = map[string]any{"backend": "same"}
+			if err := s.validateRoute(ctx, r); err != nil {
+				t.Fatalf("same source: %v", err)
+			}
+			dest.Overrides["backend"] = "other"
+			if err := s.validateRoute(ctx, r); err == nil {
+				t.Fatal("route allowed a different source")
+			}
+			if _, err := s.UpdateIntegration(ctx, routeAdmin, west); err == nil {
+				t.Fatal("server allowed a different source")
+			}
+		})
+	}
+}

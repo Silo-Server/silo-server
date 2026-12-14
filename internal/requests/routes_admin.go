@@ -568,6 +568,11 @@ func (s *Service) validateRoute(ctx context.Context, route *Route) error {
 	for field, dest := range map[string]*RouteDestination{fieldHD: &route.HD, fieldUHD: &route.UHD} {
 		validateDestination(field, dest, route.MediaType, integrations, fields)
 	}
+	if len(route.Actions) == 0 && len(fields) == 0 {
+		if err := s.checkLegacyProfileSources(ctx, *route, integrations); err != nil {
+			return err
+		}
+	}
 	if route.IsFallback {
 		route.Enabled = true
 		route.SkipUHD = false

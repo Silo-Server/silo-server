@@ -1631,7 +1631,7 @@ func (s *Service) validateViaPlugin(ctx context.Context, in Integration, creatin
 	// Keep the checked source only for this save, never across requests.
 	checked := map[string]string{}
 	for _, r := range routes {
-		for _, a := range r.Actions {
+		for _, a := range r.profileActions() {
 			if a.IntegrationID != in.ID {
 				continue
 			}

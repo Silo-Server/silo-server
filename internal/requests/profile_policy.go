@@ -184,15 +184,36 @@ func (a RouteAction) profilesFit(in Integration, media MediaType) bool {
 	return true
 }
 
-func (r Route) profilesFit(in Integration) bool {
-	for _, a := range r.Actions {
-		if a.IntegrationID == in.ID && !a.profilesFit(in, r.MediaType) {
-			return false
+// Legacy destinations can override the same downstream server as actions.
+func (r Route) profileActions() []RouteAction {
+	if len(r.Actions) > 0 {
+		return r.Actions
+	}
+	return []RouteAction{
+		{VariantID: legacyStandardSlot, IntegrationID: r.HD.IntegrationID, Overrides: r.HD.Overrides},
+		{VariantID: versionUHD, IntegrationID: r.UHD.IntegrationID, Overrides: r.UHD.Overrides},
+	}
+}
+
+func (s *Service) checkLegacyProfileSources(ctx context.Context, r Route, integrations []Integration) error {
+	for _, a := range r.profileActions() {
+		if len(a.Overrides) == 0 {
+			continue
+		}
+		index := slices.IndexFunc(integrations, func(in Integration) bool { return in.ID == a.IntegrationID })
+		if index < 0 {
+			return ErrInvalidInput
+		}
+		if err := s.checkProfileSource(ctx, integrations[index], r.MediaType, a); err != nil {
+			return err
 		}
 	}
-	for variant, dest := range map[string]RouteDestination{legacyStandardSlot: r.HD, versionUHD: r.UHD} {
-		a := RouteAction{VariantID: variant, Overrides: dest.Overrides}
-		if dest.IntegrationID == in.ID && !a.profilesFit(in, r.MediaType) {
+	return nil
+}
+
+func (r Route) profilesFit(in Integration) bool {
+	for _, a := range r.profileActions() {
+		if a.IntegrationID == in.ID && !a.profilesFit(in, r.MediaType) {
 			return false
 		}
 	}
