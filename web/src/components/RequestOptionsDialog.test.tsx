@@ -174,6 +174,18 @@ it("requires a deliberate version choice and sends only the selected destination
   fireEvent.keyUp(current, { key: "ArrowDown" });
   await waitFor(() => expect(both).toHaveFocus());
   expect(both).toBeChecked();
+  const first = picker.getByRole("radio", { name: "Standard" });
+  for (const [start, key, destination] of [
+    [both, "Home", first],
+    [first, "End", both],
+    [both, "PageUp", first],
+    [first, "PageDown", both],
+  ] as const) {
+    fireEvent.keyDown(start, { key });
+    fireEvent.keyUp(start, { key });
+    await waitFor(() => expect(destination).toHaveFocus());
+    expect(destination).toBeChecked();
+  }
   expect(send).not.toHaveBeenCalled();
   expect(screen.queryByText("Ultra")).toBeNull();
   expect(screen.queryByText(/Also included/)).toBeNull();

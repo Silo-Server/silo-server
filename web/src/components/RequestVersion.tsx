@@ -47,16 +47,15 @@ export function RequestedVersion({
   );
 }
 
-// Radix defers arrow focus and selects only while the key is held. A quick
-// tap can otherwise focus one version while the request still orders another.
+// Radix defers focus and selects only while an arrow key is held. A quick tap
+// or a jump to either end could leave a different version selected.
 function moveVersion(event: KeyboardEvent<HTMLDivElement>) {
   const { key, currentTarget, target } = event;
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-  if (
-    !(target instanceof HTMLButtonElement) ||
-    !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(key)
-  )
-    return;
+  if (!(target instanceof HTMLButtonElement)) return;
+  const first = key === "Home" || key === "PageUp";
+  const last = key === "End" || key === "PageDown";
+  if (!first && !last && !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(key)) return;
   const cards = Array.from(
     currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]:enabled'),
   );
@@ -67,11 +66,13 @@ function moveVersion(event: KeyboardEvent<HTMLDivElement>) {
   event.stopPropagation();
   const rtl = getComputedStyle(currentTarget).direction === "rtl";
   const forward = key === "ArrowDown" || key === (rtl ? "ArrowLeft" : "ArrowRight");
-  const next = cards[(index + (forward ? 1 : -1) + cards.length) % cards.length];
-  if (next && next !== target) {
-    next.focus();
-    next.click();
-  }
+  const next = first
+    ? cards[0]
+    : last
+      ? cards.at(-1)
+      : cards[(index + (forward ? 1 : -1) + cards.length) % cards.length];
+  next?.focus();
+  next?.click();
 }
 
 export function RequestVersionPicker({
