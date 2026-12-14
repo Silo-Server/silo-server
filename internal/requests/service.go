@@ -1620,13 +1620,30 @@ func (s *Service) validateViaPlugin(ctx context.Context, in Integration) error {
 	if len(fe) > 0 || form != "" {
 		return &ValidationError{FieldErrors: fe, FormError: form}
 	}
-	return s.validateOptionPolicy(ctx, in)
+	if err := s.validateOptionPolicy(ctx, in); err != nil {
+		return err
+	}
+	routes, err := s.store.ListRoutes(ctx)
+	if err != nil {
+		return err
+	}
+	for _, r := range routes {
+		for _, a := range r.Actions {
+			if a.IntegrationID != in.ID || len(a.Overrides) == 0 && a.ProfilePolicy == nil {
+				continue
+			}
+			if err := s.checkProfileSource(ctx, in, r.MediaType, a); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // Validate the same settings the store will keep. Old editors omit the
 // option policy. Blank credentials retain the saved key at the same URL.
 func (s *Service) resolveRetainedSettings(ctx context.Context, in *Integration) error {
-	if strings.TrimSpace(in.ID) == "" || (strings.TrimSpace(in.APIKeyRef) != "" && in.RequestOptions != nil) {
+	if strings.TrimSpace(in.ID) == "" || (strings.TrimSpace(in.APIKeyRef) != "" && in.RequestOptions != nil && in.ProfilePolicies != nil) {
 		return nil
 	}
 	stored, err := s.store.GetIntegration(ctx, in.ID)
@@ -1635,6 +1652,9 @@ func (s *Service) resolveRetainedSettings(ctx context.Context, in *Integration) 
 	}
 	if stored == nil {
 		return nil
+	}
+	if in.ProfilePolicies == nil {
+		in.ProfilePolicies = stored.ProfilePolicies
 	}
 	if in.RequestOptions == nil {
 		in.RequestOptions = stored.RequestOptions
@@ -2355,7 +2375,7 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 	}
 	// The legacy protocol cannot carry saved choices. A pause is temporary,
 	// so leave the approval and submission budget intact until planning resumes.
-	if req.RequesterChoices.bound() && !fc.activation.plansActive(req.MediaType) {
+	if !fc.activation.plansActive(req.MediaType) && (req.RequesterChoices.bound() || fc.restrictedProfiles(req.MediaType)) {
 		return &req, nil
 	}
 	noRouter := (s.router == nil || !routerConfiguredFor(fc, req.MediaType)) && !req.RequesterChoices.bound()
@@ -2450,7 +2470,7 @@ func (s *Service) submitClaimed(ctx context.Context, req Request, actor Viewer, 
 	if req.RequesterChoices.bound() {
 		return nil, errStaleOptions
 	}
-	if hasActions(fc.routesFor(req.MediaType)) {
+	if hasActions(fc.routesFor(req.MediaType)) || fc.restrictedProfiles(req.MediaType) {
 		return nil, errPlanUnavailable
 	}
 	// Resolve before planSubmission drops failed targets for qualities no

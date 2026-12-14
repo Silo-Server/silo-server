@@ -1,0 +1,199 @@
+package requests
+
+import "testing"
+
+func TestProfileSelectionPolicy(t *testing.T) {
+	s, st, p := optionFixture()
+	ctx := t.Context()
+	viewer := Viewer{UserID: 1, ProfileID: "profile"}
+	old, err := s.RequesterOptions(ctx, viewer, MediaTypeMovie, 550)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.integrations[0].ProfilePolicies = map[string]ProfilePolicy{"movie:regular": {Allowed: []string{"9"}, Default: "9", Source: profileSource(st.integrations[0], p.version)}}
+	offer, err := s.RequesterOptions(ctx, viewer, MediaTypeMovie, 550)
+	if err != nil || len(offer.Options) != 4 {
+		t.Fatalf("offer %+v %v", offer, err)
+	}
+	first := offer.Options[0]
+	if !first.SingleProfile || len(first.Choices) != 1 || first.Choices[0].Label != "Small" || first.Default != first.Choices[0].Value || len(offer.Options[2].Choices) != 2 {
+		t.Fatalf("wrong selection scope: %+v", offer.Options)
+	}
+	input := fightClubInput
+	input.OptionsOffer = old.Token
+	input.Options = map[string]string{old.Options[0].Key: old.Options[0].Default}
+	if _, err := s.CreateRequest(ctx, viewer, input); err == nil {
+		t.Fatal("old unrestricted profile accepted")
+	}
+	req, err := s.CreateRequest(ctx, viewer, fightClubInput)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin := Viewer{UserID: 2, IsAdmin: true}
+	approval, err := s.ApproverOptions(ctx, admin, req.ID)
+	if err != nil || len(approval.Options) != 2 || !approval.Options[0].SingleProfile {
+		t.Fatalf("unrestricted approval %+v %v", approval, err)
+	}
+	if _, err := s.Approve(ctx, admin, req.ID); err != nil {
+		t.Fatal(err)
+	}
+	if p.jobs["private-west"] != "9" || p.jobs["private-east"] != "" {
+		t.Fatalf("default bypass: %v", p.jobs)
+	}
+}
+
+func TestProfilePolicySave(t *testing.T) {
+	s, st, p := optionFixture()
+	ctx := t.Context()
+	admin := Viewer{UserID: 1, IsAdmin: true}
+	in := st.integrations[0]
+	d, err := s.DescribeIntegration(ctx, admin, in, MediaTypeMovie)
+	if err != nil || len(d.ProfileCatalogs) != 1 {
+		t.Fatalf("catalog: %v %v", d, err)
+	}
+	c := d.ProfileCatalogs[0]
+	if c.MediaType != "movie" || c.VariantID != "regular" || len(c.Profiles) != 2 || c.Default != "7" || c.Source == "" {
+		t.Fatalf("invalid catalog: %+v", c)
+	}
+	in.ProfilePolicies = map[string]ProfilePolicy{}
+	for _, invalid := range []ProfilePolicy{
+		{Allowed: []string{"9"}, Default: "7", Source: c.Source},
+		{Allowed: []string{"9", "9"}, Default: "9", Source: c.Source},
+		{Allowed: []string{"7", "32"}, Default: "7", Source: c.Source},
+		{Allowed: []string{"7"}, Default: "7", Source: "stale"},
+	} {
+		in.ProfilePolicies["movie:regular"] = invalid
+		if _, err := s.UpdateIntegration(ctx, admin, in); err == nil {
+			t.Fatalf("accepted invalid list %+v", invalid)
+		}
+	}
+	in.ProfilePolicies["movie:regular"] = ProfilePolicy{Allowed: []string{"9"}, Default: "9", Source: c.Source}
+	if _, err := s.UpdateIntegration(ctx, admin, in); err != nil {
+		t.Fatal(err)
+	}
+	p.version = "different server with same profile IDs"
+	if _, err := s.RequesterOptions(ctx, Viewer{UserID: 1, ProfileID: "profile"}, MediaTypeMovie, 550); err == nil {
+		t.Fatal("reused profile on changed destination")
+	}
+}
+
+func TestRouteProfileRestrictions(t *testing.T) {
+	s, st, p := optionFixture()
+	ctx := t.Context()
+	admin := Viewer{UserID: 1, IsAdmin: true}
+	for i := range st.integrations {
+		st.integrations[i].RequestOptions = nil
+	}
+	west := st.integrations[0]
+	source := profileSource(west, p.version)
+	rule := &st.routes[0]
+	rule.Actions[0].ProfilePolicy = &ProfilePolicy{Allowed: []string{"9"}, Default: "9", Source: source}
+	if err := s.validateRoute(ctx, rule); err != nil {
+		t.Fatal(err)
+	}
+	req, err := s.CreateRequest(ctx, Viewer{UserID: 1, ProfileID: "profile"}, fightClubInput)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Approve(ctx, admin, req.ID); err != nil {
+		t.Fatal(err)
+	}
+	if p.jobs["private-west"] != "9" || p.jobs["private-east"] != "" {
+		t.Fatalf("locked rule bypassed: %v", p.jobs)
+	}
+	west.ProfilePolicies = map[string]ProfilePolicy{"movie:regular": {Allowed: []string{"7"}, Default: "7", Source: source}}
+	if _, err := s.UpdateIntegration(ctx, admin, west); err == nil {
+		t.Fatal("server disabled the route default")
+	}
+	st.integrations[0] = west
+	if err := s.validateRoute(ctx, rule); err == nil {
+		t.Fatal("route widened the server list")
+	}
+	rule.Actions[0].ProfilePolicy = nil
+	rule.Actions[0].Overrides = map[string]any{"profile_id": 9}
+	if _, err := s.UpdateIntegration(ctx, admin, west); err == nil {
+		t.Fatal("server retained a conflicting override")
+	}
+	fc, err := s.newFulfillContext(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = s.planOrders(ctx, *req, fc); err == nil {
+		t.Fatal("replanning bypassed the server restriction")
+	}
+}
+
+func TestProfilePolicyActionSource(t *testing.T) {
+	s, st, p := optionFixture()
+	ctx := t.Context()
+	rule := &st.routes[0]
+	west := st.integrations[0]
+	p.alternateSource = true
+	west.ProfilePolicies = map[string]ProfilePolicy{"movie:regular": {Allowed: []string{"7"}, Default: "7", Source: profileSource(west, p.version)}}
+	st.integrations[0] = west
+	rule.Actions[0].Overrides = map[string]any{"backend": "other"}
+	if err := s.validateRoute(ctx, rule); err == nil {
+		t.Fatal("applied profile list to a different source on rule save")
+	}
+	if _, err := s.UpdateIntegration(ctx, routeAdmin, west); err == nil {
+		t.Fatal("applied profile list to a different source on server save")
+	}
+}
+
+func TestRestrictedAutomaticSubmissionWaitsForPlanning(t *testing.T) {
+	s, st, p := optionFixture()
+	ctx := t.Context()
+	st.integrations = st.integrations[:1]
+	in := &st.integrations[0]
+	in.RequestOptions = nil
+	in.ProfilePolicies = map[string]ProfilePolicy{"movie:regular": {Allowed: []string{"9"}, Default: "9", Source: profileSource(*in, p.version)}}
+	st.routes = nil
+	req, err := s.CreateRequest(ctx, Viewer{UserID: 1, ProfileID: "profile"}, fightClubInput)
+	if err != nil {
+		t.Fatal(err)
+	}
+	approved, err := st.SavePending(ctx, *req, StatusApproved, routeAdmin, req.RequesterChoices, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	activation := s.store.(*previewActivationStore)
+	activation.settings.PlanMovies = false
+	if change, err := s.reconcileRequest(ctx, *approved, nil, false); err != nil || change != reconcileSkipped {
+		t.Fatalf("restriction bypassed via legacy routing: %v %v", change, err)
+	}
+	activation.settings.PlanMovies = true
+	if change, err := s.reconcileRequest(ctx, *approved, nil, false); err != nil || change != reconcileSubmitted || p.jobs[in.ID] != "9" {
+		t.Fatalf("resumed with wrong policy: %v %v %+v", change, err, p.jobs)
+	}
+}
+
+func TestPendingVersionCanRecoverAfterProfileRestriction(t *testing.T) {
+	s, st, p := versionsFixture()
+	ctx := t.Context()
+	v := Viewer{UserID: 1, ProfileID: "profile"}
+	got, err := s.RequesterOptions(ctx, v, MediaTypeMovie, 550)
+	if err != nil || len(got.Versions) != 3 {
+		t.Fatalf("offers: %v %v", got, err)
+	}
+	offer := got.Versions[1]
+	input := fightClubInput
+	input.Intent = &CreateVersionIntent{Version: 1, Selection: "uhd", Offer: offer.Token}
+	input.Options = map[string]string{offer.Options[0].Key: offer.Options[0].Default}
+	req, err := s.CreateRequest(ctx, v, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.routes[0].Actions[1].ProfilePolicy = &ProfilePolicy{Allowed: []string{"9"}, Default: "9", Source: profileSource(st.integrations[1], p.version)}
+	st.routes[0].Revision++
+	if _, err = s.Approve(ctx, routeAdmin, req.ID); err == nil {
+		t.Fatal("approved a removed profile")
+	}
+	approval, err := s.ApproverOptions(ctx, routeAdmin, req.ID)
+	if err != nil || len(approval.Options) != 1 || len(approval.Options[0].Choices) != 1 || !approval.ReviewRequired {
+		t.Fatalf("cannot review expired profile: %+v %v", approval, err)
+	}
+	f := approval.Options[0]
+	if _, err = s.ApproveWithOptions(ctx, routeAdmin, req.ID, approval.Token, map[string]string{f.Key: f.Choices[0].Value}); err != nil || p.jobs["private-east"] != "9" {
+		t.Fatalf("updated approval: %v %v", p.jobs, err)
+	}
+}

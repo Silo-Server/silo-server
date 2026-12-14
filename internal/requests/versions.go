@@ -135,6 +135,9 @@ func (fc *fulfillContext) versionActions(req Request) ([]chosenAction, VersionIn
 		}
 		a.Required = true
 		selected = append(selected, a)
+		// An edited profile list expires the offer, not the requested
+		// version. Keep its destination binding so the owner can pick again.
+		a.ProfilePolicy = nil
 		bindings = append(bindings, optionID(a.RouteAction, a.routeID, in.InstallationID, in.CapabilityID, in.PluginID, in.BaseURL))
 	}
 	if len(selected) == 0 || len(selected) != 2 && (selection == versionBoth || fc.settings.ForceDualQuality || selected[0].Slot != selection) {

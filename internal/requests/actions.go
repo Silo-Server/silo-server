@@ -16,6 +16,7 @@ import (
 const legacyStandardSlot = "standard"
 
 type RouteAction struct {
+	ProfilePolicy *ProfilePolicy `json:"profile_policy,omitempty"`
 	ExplicitOnly  bool           `json:"explicit_only,omitempty" doc:"Offer this optional action only on explicit version requests."`
 	Slot          string         `json:"slot"`
 	IntegrationID string         `json:"integration_id,omitempty"`
@@ -92,7 +93,7 @@ func (s *Service) validateActions(ctx context.Context, r Route, integrations []I
 		}
 		seen[a.Slot] = true
 		if a.Skip {
-			if a.IntegrationID != "" || a.VariantID != "" || len(a.Overrides) != 0 {
+			if a.IntegrationID != "" || a.VariantID != "" || len(a.Overrides) != 0 || a.ProfilePolicy != nil {
 				fields[field] = "A skipped slot cannot have a destination."
 			}
 			continue
@@ -119,6 +120,10 @@ func (s *Service) validateActions(ctx context.Context, r Route, integrations []I
 			fields[field] = "This version is unavailable."
 			continue
 		}
+		if !a.profilesFit(in, r.MediaType) || a.ProfilePolicy != nil && !desc.acceptsProfilePolicy(string(r.MediaType)+":"+a.VariantID, *a.ProfilePolicy) {
+			fields[field] = "Choose available quality profiles permitted by the server."
+			continue
+		}
 		for k := range a.Overrides {
 			if !slices.Contains(desc.RouteFields, k) {
 				fields[field] = "This setting cannot be overridden."
@@ -126,6 +131,11 @@ func (s *Service) validateActions(ctx context.Context, r Route, integrations []I
 		}
 		if fields[field] != "" {
 			continue
+		}
+		if len(a.Overrides) != 0 {
+			if err := s.checkProfileSource(ctx, in, r.MediaType, a); err != nil {
+				return err
+			}
 		}
 		check, err := s.checkAction(ctx, in, r.MediaType, a)
 		if err != nil {

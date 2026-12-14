@@ -296,6 +296,20 @@ map grants each setting to `requester`, `approver` or `both`. Unlisted fields
 are locked. Omitting the map on update preserves the policy. An empty map
 removes all grants. Existing integrations start with no grants.
 
+A profile restriction is independent of permission to edit a field. Each
+media type and variant can have its own list on the integration. A route
+action may narrow that list. A fixed route profile takes precedence over
+an action default and then the integration default, and must be permitted.
+The plugin's live choices limit both lists. A new upstream ID cannot enter
+a restricted list automatically. The source binds IDs to the connection,
+including the downstream server revision exposed by Seerr.
+
+Approval, automatic submission and replanning apply the same restrictions
+as the requester offer. Disabled selectors never grant permission to change
+a locked value. If planning is paused, approved requests subject to these
+restrictions wait for it to resume. Delegated routing with no resolved
+destination cannot apply a destination-specific profile policy.
+
 Resolve the effective destinations and route overrides before asking for
 choices. Each connection owns its own option values. Two fields with the same
 name and profile ID on different servers remain independent. A setting

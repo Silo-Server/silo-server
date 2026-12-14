@@ -2120,7 +2120,9 @@ as a comma-separated `seasons` query parameter. Read this operation for the
 selected title only. An empty requester `options` list needs no additional
 settings unless `automatic_unavailable` is true. The values identify one field
 on one destination. Requester folder choices use aliases and never include
-the server's filesystem paths.
+the server's filesystem paths. When `single_profile` is true the field's one
+choice is already the default. Clients can omit its selector and submit the
+default with the offer. An expired selection still requires confirmation.
 
 Before approval, read `GET /api/v2/admin/requests/{id}/options` when
 `request_options_supported` is true on `GET /api/v2/admin/requests/capabilities`
@@ -2483,6 +2485,18 @@ returns one canonical integration with its validator. All operations require the
 acting administrator gate and preserve demo restrictions. Native Apple and Android
 have no request-administration consumers; the bundled web migrates these workflows.
 Jellyfin compatibility has no corresponding administration contract.
+
+When `profile_policies_supported` is true, the integration description
+returns `profile_catalogs` for the reachable destinations. Each entry names
+a media type, plugin variant, opaque source, available profile IDs and
+labels, and the provider default when known. Only administrators receive
+the IDs. Set `profile_policies` by `media_type:variant_id` on an integration.
+Each policy includes the catalog's `source`, a nonempty `allowed` list and
+a `default` ID from that list. A route action can narrow the list with
+`profile_policy` in the same format. Omission retains a saved list on a
+server or unchanged action (same slot, integration and variant). An empty
+object clears it. Enable restrictions only once all serving and worker
+nodes support them.
 
 Moderation uses signed `(created_at, id)` cursors scoped to the administrator,
 profile and filters. The v2 queue adds filters v1 never had: a `view`

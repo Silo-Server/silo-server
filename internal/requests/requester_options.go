@@ -51,6 +51,7 @@ type RequesterOffer struct {
 }
 
 type RequesterOption struct {
+	SingleProfile                             bool
 	Key, Label, Destination, Default, Version string
 	Choices                                   []RouterOption
 }
@@ -287,7 +288,10 @@ func (s *Service) bindOptions(ctx context.Context, req Request, fc *fulfillConte
 	if err != nil || review {
 		return errStaleOptions
 	}
-	byAction := map[string]actionSettings{}
+	byAction := catalog.defaults
+	if byAction == nil {
+		byAction = map[string]actionSettings{}
+	}
 	for _, f := range catalog.Fields {
 		for _, pick := range resolved.Choices {
 			if pick.Binding != f.Binding || pick.Key != f.Field.Key {

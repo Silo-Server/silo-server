@@ -26363,6 +26363,8 @@ export interface components {
       integration_descriptions: boolean;
       /** @description An unscoped administrator can recheck one planned order or confirm its rejection. */
       order_recovery?: boolean;
+      /** @description Whether this server supports per-destination quality profile restrictions on request integrations and route actions. */
+      profile_policies_supported?: boolean;
       /** @description Whether this administrator can load per-request settings for approval. */
       request_options_supported?: boolean;
       /** @description Whether admin request reads return poster_url, a path on this server that serves the request's TMDB poster (getAdminRequestPoster) */
@@ -26533,6 +26535,10 @@ export interface components {
       plugin_config: {
         [key: string]: unknown;
       };
+      /** @description Allowed quality profiles by media_type:variant_id. Omit on update to retain, send an empty object to clear. */
+      profile_policies?: {
+        [key: string]: components["schemas"]["RequestProfilePolicy"];
+      };
       /** @description Setting keys mapped to requester, approver, or both. Unlisted keys are locked. */
       request_options?: {
         [key: string]: string;
@@ -26559,6 +26565,10 @@ export interface components {
       name: string;
       plugin_config: {
         [key: string]: unknown;
+      };
+      /** @description Allowed quality profiles by media_type:variant_id. Omit on update to retain, send an empty object to clear. */
+      profile_policies?: {
+        [key: string]: components["schemas"]["RequestProfilePolicy"];
       };
       /** @description Plugin setting keys editable by requester, approver, or both. Unlisted keys are locked. Omit on update to retain the policy or send an empty object to lock every field. */
       request_options?: {
@@ -34680,6 +34690,8 @@ export interface components {
       approver_fields?: components["schemas"]["IntegrationRouteControl"][];
       display_name: string;
       media_types: string[];
+      /** @description Quality profiles available on each downstream destination. */
+      profile_catalogs?: components["schemas"]["RequestProfileCatalog"][];
       /** @description Settings the administrator may let requesters change. */
       requester_fields?: components["schemas"]["IntegrationRouteControl"][];
       route_controls?: components["schemas"]["IntegrationRouteControl"][];
@@ -40789,6 +40801,8 @@ export interface components {
       /** @description Opaque field reference for one destination in this offer. */
       key: string;
       label: string;
+      /** @description The only permitted profile is the default. Submit it without asking for a selection. */
+      single_profile?: boolean;
       /**
        * @description Copy this field applies to when version profiles are grouped.
        * @enum {string}
@@ -40850,6 +40864,21 @@ export interface components {
       selected_by?: "requester" | "approver";
       /** @enum {string} */
       version: "standard" | "uhd";
+    };
+    RequestProfileCatalog: {
+      default?: string;
+      media_type: string;
+      profiles: components["schemas"]["AdminFormOption"][];
+      source: string;
+      variant_id: string;
+    };
+    RequestProfilePolicy: {
+      /** @description Nonempty subset of profile IDs in this destination catalog. */
+      allowed?: string[];
+      /** @description Default ID from the permitted list. */
+      default?: string;
+      /** @description Destination binding from the matching profile catalog. */
+      source?: string;
     };
     RequestSeasonProgress: {
       /**
@@ -41028,6 +41057,8 @@ export interface components {
       overrides?: {
         [key: string]: unknown;
       };
+      /** @description Optionally narrow the server list. Omit to keep the policy on the same action, send {} to clear. */
+      profile_policy?: components["schemas"]["RequestProfilePolicy"];
       required: boolean;
       skip: boolean;
       slot: string;

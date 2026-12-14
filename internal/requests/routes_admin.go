@@ -163,6 +163,7 @@ func (s *Service) CreateRoute(ctx context.Context, viewer Viewer, route Route) (
 	}
 	route.ID = id
 	route.IsFallback = false
+	route.resolveProfilePolicies(nil)
 	if err := s.validateRoute(ctx, &route); err != nil {
 		return nil, err
 	}
@@ -219,6 +220,7 @@ func (s *Service) UpdateRouteConditional(ctx context.Context, viewer Viewer, rou
 		route.MediaType = current.MediaType
 		route.Position = current.Position
 	}
+	route.resolveProfilePolicies(current)
 	if err := s.validateRoute(ctx, &route); err != nil {
 		return nil, err
 	}
@@ -477,8 +479,11 @@ func (s *Service) ensureRoutesKeepServerKind(ctx context.Context, in Integration
 // under the server's row lock (ensureRoutesStillFit), since a route save can
 // commit between this check and the server save.
 func routeKindConflicts(in Integration, routes []Route) map[string]string {
-	var wrongKind, unsupported []string
+	var wrongKind, unsupported, incompatible []string
 	for _, r := range routes {
+		if !r.profilesFit(in) {
+			incompatible = append(incompatible, r.Name)
+		}
 		if r.HD.IntegrationID != in.ID && r.UHD.IntegrationID != in.ID {
 			continue
 		}
@@ -490,6 +495,9 @@ func routeKindConflicts(in Integration, routes []Route) map[string]string {
 		}
 	}
 	fields := map[string]string{}
+	if len(incompatible) > 0 {
+		fields["profile_policies"] = "Update the quality profiles in these rules first: " + strings.Join(incompatible, ", ")
+	}
 	if len(wrongKind) > 0 {
 		fields["plugin_config."+configServiceKind] = "Routing sends requests of the other media type to this server (" +
 			strings.Join(wrongKind, ", ") + "); change those routes first."
@@ -902,7 +910,7 @@ func ensureDestinationsFit(ctx context.Context, tx pgx.Tx, route Route) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	rows, err := tx.Query(ctx, `SELECT id, name, supported_media_types, plugin_config FROM request_integrations WHERE id = ANY($1) ORDER BY id FOR SHARE`, ids)
+	rows, err := tx.Query(ctx, `SELECT id, name, supported_media_types, plugin_config, profile_policies FROM request_integrations WHERE id = ANY($1) ORDER BY id FOR SHARE`, ids)
 	if err != nil {
 		return fmt.Errorf("lock route servers: %w", err)
 	}
@@ -911,13 +919,16 @@ func ensureDestinationsFit(ctx context.Context, tx pgx.Tx, route Route) error {
 	for rows.Next() {
 		var in Integration
 		var raw []byte
-		if err := rows.Scan(&in.ID, &in.Name, &in.SupportedMediaTypes, &raw); err != nil {
+		if err := rows.Scan(&in.ID, &in.Name, &in.SupportedMediaTypes, &raw, &in.ProfilePolicies); err != nil {
 			return fmt.Errorf("scan route server: %w", err)
 		}
 		if len(raw) > 0 {
 			if err := json.Unmarshal(raw, &in.PluginConfig); err != nil {
 				return fmt.Errorf("decode route server %s config: %w", in.ID, err)
 			}
+		}
+		if !route.profilesFit(in) {
+			fields["actions"] = "Choose quality profiles permitted by the server."
 		}
 		if actionIDs[in.ID] && integrationSupportsMediaType(in, route.MediaType) {
 			delete(actionIDs, in.ID)

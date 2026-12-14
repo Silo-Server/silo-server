@@ -629,13 +629,14 @@ type AdminViewCounts struct {
 }
 
 type Integration struct {
-	RequestOptions map[string]string `json:"request_options,omitempty"`
-	PluginID       string            `json:"-"`
-	Revision       int64             `json:"-"`
-	ID             string            `json:"id"`
-	Name           string            `json:"name"`
-	Enabled        bool              `json:"enabled"`
-	BaseURL        string            `json:"base_url"`
+	ProfilePolicies map[string]ProfilePolicy `json:"profile_policies,omitempty"`
+	RequestOptions  map[string]string        `json:"request_options,omitempty"`
+	PluginID        string                   `json:"-"`
+	Revision        int64                    `json:"-"`
+	ID              string                   `json:"id"`
+	Name            string                   `json:"name"`
+	Enabled         bool                     `json:"enabled"`
+	BaseURL         string                   `json:"base_url"`
 	// BaseURLCleared marks a connection test of a saved server that sent a
 	// blank base_url on purpose, rather than leaving it out. Only then does
 	// LoadIntegrationOptions test a router that needs no URL without one;

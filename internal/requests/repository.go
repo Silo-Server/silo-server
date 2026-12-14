@@ -1126,7 +1126,7 @@ func (r *Repository) RecomputeStatus(ctx context.Context, id string, leaseUntil 
 
 const integrationColumns = `id, name, enabled, base_url, api_key_ref,
 	last_check_at, last_check_status, last_check_error, updated_at,
-	capability_id, installation_id, supported_media_types, plugin_config, revision, plugin_id, request_options`
+	capability_id, installation_id, supported_media_types, plugin_config, revision, plugin_id, request_options, profile_policies`
 
 func (r *Repository) ListIntegrations(ctx context.Context) ([]Integration, error) {
 	return r.listIntegrations(ctx, r.pool)
@@ -1201,11 +1201,11 @@ func (r *Repository) insertIntegration(ctx context.Context, exec requestExecutor
 		INSERT INTO request_integrations (
 			id, name, enabled, base_url, api_key_ref,
 			capability_id, installation_id, supported_media_types,
-			plugin_config, updated_at, request_options)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, now(), COALESCE($10, '{}'::jsonb))
+			plugin_config, updated_at, request_options, profile_policies)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, now(), COALESCE($10, '{}'::jsonb), COALESCE($11, '{}'::jsonb))
 		RETURNING `+integrationColumns,
 		i.ID, strings.TrimSpace(i.Name), i.Enabled, strings.TrimSpace(i.BaseURL),
-		apiKeyRef, capabilityID, i.InstallationID, supportedMediaTypes, pluginConfig, i.RequestOptions)
+		apiKeyRef, capabilityID, i.InstallationID, supportedMediaTypes, pluginConfig, i.RequestOptions, i.ProfilePolicies)
 	out, err := r.scanIntegration(row)
 	if err != nil {
 		return nil, fmt.Errorf("create request integration: %w", err)
@@ -1260,11 +1260,12 @@ func (r *Repository) updateIntegration(ctx context.Context, exec requestExecutor
 			name=$2, enabled=$3, base_url=$4,
 			api_key_ref = CASE WHEN $5 = '' THEN api_key_ref ELSE $5 END,
 			capability_id=$6, installation_id=$7,
-			supported_media_types=$8, plugin_config=$9, updated_at=now(), request_options=COALESCE($10,request_options)
+			supported_media_types=$8, plugin_config=$9, updated_at=now(), request_options=COALESCE($10,request_options),
+			profile_policies=COALESCE($11,profile_policies)
 		WHERE id=$1
 		RETURNING `+integrationColumns,
 		i.ID, strings.TrimSpace(i.Name), i.Enabled, strings.TrimSpace(i.BaseURL),
-		apiKeyRef, capabilityID, i.InstallationID, supportedMediaTypes, pluginConfig, i.RequestOptions)
+		apiKeyRef, capabilityID, i.InstallationID, supportedMediaTypes, pluginConfig, i.RequestOptions, i.ProfilePolicies)
 	out, err := r.scanIntegration(row)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -1833,7 +1834,7 @@ func (r *Repository) scanIntegration(row integrationScanner) (Integration, error
 	if err := row.Scan(
 		&i.ID, &i.Name, &i.Enabled, &i.BaseURL, &i.APIKeyRef,
 		&lastCheckAt, &i.LastCheckStatus, &i.LastCheckError, &i.UpdatedAt,
-		&i.CapabilityID, &installationID, &i.SupportedMediaTypes, &pluginConfigRaw, &i.Revision, &i.PluginID, &i.RequestOptions,
+		&i.CapabilityID, &installationID, &i.SupportedMediaTypes, &pluginConfigRaw, &i.Revision, &i.PluginID, &i.RequestOptions, &i.ProfilePolicies,
 	); err != nil {
 		return Integration{}, err
 	}

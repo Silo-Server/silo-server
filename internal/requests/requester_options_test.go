@@ -15,6 +15,7 @@ import (
 )
 
 type optionPlanner struct {
+	alternateSource   bool
 	offlineConnection string
 	noProfilesFor     string
 	offline           bool
@@ -47,6 +48,12 @@ func (p *optionPlanner) DescribeConnection(ctx context.Context, in *v1.DescribeC
 		d.ApproverFields = nil
 	}
 	d.Revision = p.version
+	if p.alternateSource {
+		d.RouteFields = []*v1.AdminFormField{{Key: "backend", Label: "Backend", Control: v1.AdminFormControl_ADMIN_FORM_CONTROL_TEXT}}
+		if in.GetAction().GetOverrides().AsMap()["backend"] == "other" {
+			d.Revision = "other"
+		}
+	}
 	return d, nil
 }
 

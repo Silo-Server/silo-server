@@ -106,13 +106,14 @@ type AdminRequestRouteDestination struct {
 }
 
 type RouteAction struct {
-	ExplicitOnly  bool           `json:"explicit_only,omitempty" doc:"Offer this optional action only on explicit version requests."`
-	Slot          string         `json:"slot"`
-	IntegrationID string         `json:"integration_id,omitempty"`
-	VariantID     string         `json:"variant_id,omitempty"`
-	Skip          bool           `json:"skip"`
-	Required      bool           `json:"required"`
-	Overrides     map[string]any `json:"overrides,omitempty"`
+	ProfilePolicy *RequestProfilePolicy `json:"profile_policy,omitempty" doc:"Optionally narrow the server list. Omit to keep the policy on the same action, send {} to clear."`
+	ExplicitOnly  bool                  `json:"explicit_only,omitempty" doc:"Offer this optional action only on explicit version requests."`
+	Slot          string                `json:"slot"`
+	IntegrationID string                `json:"integration_id,omitempty"`
+	VariantID     string                `json:"variant_id,omitempty"`
+	Skip          bool                  `json:"skip"`
+	Required      bool                  `json:"required"`
+	Overrides     map[string]any        `json:"overrides,omitempty"`
 }
 
 // AdminRequestRoute is one routing rule, or a media type's fallback.
@@ -364,7 +365,7 @@ func adminRequestRouteOf(r mediarequests.Route) AdminRequestRoute {
 	c := r.Conditions
 	actions := make([]RouteAction, len(r.Actions))
 	for i, a := range r.Actions {
-		actions[i] = RouteAction(a)
+		actions[i] = RouteAction{ProfilePolicy: (*RequestProfilePolicy)(a.ProfilePolicy), ExplicitOnly: a.ExplicitOnly, Slot: a.Slot, IntegrationID: a.IntegrationID, VariantID: a.VariantID, Skip: a.Skip, Required: a.Required, Overrides: a.Overrides}
 	}
 	return AdminRequestRoute{
 		Actions: actions,
@@ -383,7 +384,7 @@ func (b AdminRequestRouteBody) domain(id string) mediarequests.Route {
 	if b.Actions != nil {
 		actions = make([]mediarequests.RouteAction, len(b.Actions))
 		for i, a := range b.Actions {
-			actions[i] = mediarequests.RouteAction(a)
+			actions[i] = mediarequests.RouteAction{ProfilePolicy: (*mediarequests.ProfilePolicy)(a.ProfilePolicy), ExplicitOnly: a.ExplicitOnly, Slot: a.Slot, IntegrationID: a.IntegrationID, VariantID: a.VariantID, Skip: a.Skip, Required: a.Required, Overrides: a.Overrides}
 		}
 	}
 	return mediarequests.Route{

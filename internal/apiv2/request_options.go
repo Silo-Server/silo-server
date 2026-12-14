@@ -13,12 +13,13 @@ type requesterOptions interface {
 }
 
 type RequestOption struct {
-	Version     string               `json:"version,omitempty" enum:"standard,uhd" doc:"Copy this field applies to when version profiles are grouped."`
-	Key         string               `json:"key" doc:"Opaque field reference for one destination in this offer."`
-	Label       string               `json:"label"`
-	Destination string               `json:"destination,omitempty" doc:"Display label to distinguish destinations when a title has multiple orders."`
-	Default     string               `json:"default" doc:"The saved or configured choice. Empty when a selection is required."`
-	Choices     []RequestOptionValue `json:"choices"`
+	SingleProfile bool                 `json:"single_profile,omitempty" doc:"The only permitted profile is the default. Submit it without asking for a selection."`
+	Version       string               `json:"version,omitempty" enum:"standard,uhd" doc:"Copy this field applies to when version profiles are grouped."`
+	Key           string               `json:"key" doc:"Opaque field reference for one destination in this offer."`
+	Label         string               `json:"label"`
+	Destination   string               `json:"destination,omitempty" doc:"Display label to distinguish destinations when a title has multiple orders."`
+	Default       string               `json:"default" doc:"The saved or configured choice. Empty when a selection is required."`
+	Choices       []RequestOptionValue `json:"choices"`
 }
 
 type RequestOptionValue struct {
@@ -106,7 +107,7 @@ func requestOptionFields(options []mediarequests.RequesterOption) []RequestOptio
 		for _, choice := range option.Choices {
 			values = append(values, RequestOptionValue{Value: choice.Value, Label: choice.Label})
 		}
-		fields = append(fields, RequestOption{Version: option.Version, Key: option.Key, Label: option.Label, Destination: option.Destination, Default: option.Default, Choices: values})
+		fields = append(fields, RequestOption{SingleProfile: option.SingleProfile, Version: option.Version, Key: option.Key, Label: option.Label, Destination: option.Destination, Default: option.Default, Choices: values})
 	}
 	return fields
 }

@@ -1,0 +1,257 @@
+package requests
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+
+	v1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+	"google.golang.org/protobuf/types/known/structpb"
+)
+
+// Profile IDs are local to a provider's downstream server. Source binds
+// the list to that server independently of its changing list of profiles.
+type ProfilePolicy struct {
+	Allowed []string `json:"allowed"`
+	Default string   `json:"default"`
+	Source  string   `json:"source"`
+}
+
+func profileSource(in Integration, revision string) string {
+	return optionID(in.CapabilityID, in.InstallationID, strings.TrimRight(in.BaseURL, "/"), revision)
+}
+
+func (in Integration) hasOptions(media MediaType) bool {
+	return len(in.RequestOptions) > 0 || in.restrictedProfiles(media)
+}
+
+func (in Integration) restrictedProfiles(media MediaType) bool {
+	for key := range in.ProfilePolicies {
+		if strings.HasPrefix(key, string(media)+":") {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *optionCatalog) restrictProfiles(in Integration, media MediaType, a *v1.FulfillmentAction, rule *ProfilePolicy, d *v1.DescribeConnectionResponse) error {
+	server, restricted := in.ProfilePolicies[string(media)+":"+a.VariantId]
+	if !restricted && rule == nil {
+		return nil
+	}
+	source := profileSource(in, d.Revision)
+	if (restricted && server.Source != source) || (rule != nil && rule.Source != source) {
+		return errStaleOptions
+	}
+	fallback := server.Default
+	if rule != nil {
+		fallback = rule.Default
+	}
+	var key string
+	for _, fields := range [][]*v1.AdminFormField{d.RequesterFields, d.ApproverFields} {
+		for _, field := range fields {
+			if !qualityProfileKey(field.Key) {
+				continue
+			}
+			if key != "" && key != field.Key {
+				return errStaleOptions
+			}
+			key = field.Key
+			if value, ok := a.Overrides.AsMap()[key]; ok {
+				fallback = fmt.Sprint(value)
+			}
+			field.Options = slices.DeleteFunc(field.Options, func(v *v1.AdminFormOption) bool {
+				return restricted && !slices.Contains(server.Allowed, v.Value) || rule != nil && !slices.Contains(rule.Allowed, v.Value)
+			})
+			if !slices.ContainsFunc(field.Options, func(v *v1.AdminFormOption) bool { return v.Value == fallback }) {
+				return errNoCompatibleProfile
+			}
+			field.DefaultValue = structpb.NewStringValue(fallback)
+		}
+	}
+	if key == "" {
+		return errStaleOptions
+	}
+	if c.defaults == nil {
+		c.defaults = map[string]actionSettings{}
+	}
+	c.defaults[a.Id] = actionSettings{revision: d.Revision, values: map[string]any{key: fallback}}
+	return nil
+}
+
+type ProfileCatalog struct {
+	MediaType string         `json:"media_type"`
+	VariantID string         `json:"variant_id"`
+	Source    string         `json:"source"`
+	Default   string         `json:"default,omitempty"`
+	Profiles  []RouterOption `json:"profiles"`
+}
+
+// Only the admin receives raw IDs. Fetch the choices for each configured
+// destination, since the connection-level descriptor only declares fields.
+func (d *IntegrationDescription) loadProfileCatalogs(ctx context.Context, in Integration, media MediaType, client v1.RequestFulfillmentClient, conn *v1.RouterConnection) {
+	if !slices.ContainsFunc(d.RequesterFields, func(f IntegrationRouteControl) bool { return qualityProfileKey(f.Key) }) {
+		return
+	}
+	for _, kind := range d.MediaTypes {
+		if media != "" && string(media) != kind {
+			continue
+		}
+		for _, variant := range d.Variants {
+			plan := &v1.PlanRequest{CapabilityId: in.CapabilityID, Connections: []*v1.RouterConnection{conn}, Request: &v1.RequestDescriptor{MediaType: kind}}
+			a := &v1.FulfillmentAction{Id: variant.ID, VariantId: variant.ID, ConnectionId: in.ID}
+			desc, err := describeOptionFields(ctx, client, plan, a)
+			if err != nil {
+				continue
+			} // A missing destination may be what the admin is fixing.
+			for _, f := range desc.RequesterFields {
+				if !qualityProfileKey(f.Key) || f.Secret {
+					continue
+				}
+				catalog := ProfileCatalog{MediaType: kind, VariantID: variant.ID, Source: profileSource(in, desc.Revision), Default: f.DefaultValue.GetStringValue(), Profiles: []RouterOption{}}
+				for _, v := range f.Options {
+					catalog.Profiles = append(catalog.Profiles, RouterOption{Value: v.Value, Label: v.Label})
+				}
+				d.ProfileCatalogs = append(d.ProfileCatalogs, catalog)
+			}
+		}
+	}
+}
+
+func (d *IntegrationDescription) acceptsProfilePolicy(key string, policy ProfilePolicy) bool {
+	if len(policy.Allowed) == 0 || len(policy.Allowed) > 512 || !slices.Contains(policy.Allowed, policy.Default) {
+		return false
+	}
+	for _, catalog := range d.ProfileCatalogs {
+		if catalog.MediaType+":"+catalog.VariantID != key || catalog.Source != policy.Source {
+			continue
+		}
+		available := map[string]bool{}
+		for _, profile := range catalog.Profiles {
+			available[profile.Value] = true
+		}
+		for _, value := range policy.Allowed {
+			if !available[value] {
+				return false
+			}
+			delete(available, value)
+		}
+		return true
+	}
+	return false
+}
+
+// Both editors and the transaction that serializes their writes enforce the
+// subset. A server edit cannot strand an existing rule on a forbidden default.
+func (a RouteAction) profilesFit(in Integration, media MediaType) bool {
+	server, restricted := in.ProfilePolicies[string(media)+":"+a.VariantID]
+	policy := a.ProfilePolicy
+	if restricted {
+		if policy == nil {
+			policy = &server
+		} else {
+			if server.Source != policy.Source {
+				return false
+			}
+			for _, value := range policy.Allowed {
+				if !slices.Contains(server.Allowed, value) {
+					return false
+				}
+			}
+		}
+	}
+	if policy == nil {
+		return true
+	}
+	for key, value := range a.Overrides {
+		if qualityProfileKey(key) && !slices.Contains(policy.Allowed, fmt.Sprint(value)) {
+			return false
+		}
+	}
+	return true
+}
+
+func (r Route) profilesFit(in Integration) bool {
+	for _, a := range r.Actions {
+		if a.IntegrationID == in.ID && !a.profilesFit(in, r.MediaType) {
+			return false
+		}
+	}
+	for variant, dest := range map[string]RouteDestination{legacyStandardSlot: r.HD, versionUHD: r.UHD} {
+		a := RouteAction{VariantID: variant, Overrides: dest.Overrides}
+		if dest.IntegrationID == in.ID && !a.profilesFit(in, r.MediaType) {
+			return false
+		}
+	}
+	return true
+}
+
+func (r *Route) resolveProfilePolicies(previous *Route) {
+	for i := range r.Actions {
+		a := &r.Actions[i]
+		if a.ProfilePolicy != nil {
+			if a.ProfilePolicy.Source == "" && a.ProfilePolicy.Default == "" && a.ProfilePolicy.Allowed == nil {
+				a.ProfilePolicy = nil
+			}
+			continue
+		}
+		if previous == nil {
+			continue
+		}
+		for _, prior := range previous.Actions {
+			if prior.Slot == a.Slot && prior.IntegrationID == a.IntegrationID && prior.VariantID == a.VariantID {
+				a.ProfilePolicy = prior.ProfilePolicy
+				break
+			}
+		}
+	}
+}
+
+// A route can replace the downstream server. Membership on the connection's
+// default destination is not proof that the same IDs belong to the override.
+func (s *Service) checkProfileSource(ctx context.Context, in Integration, media MediaType, a RouteAction) error {
+	policy, restricted := in.ProfilePolicies[string(media)+":"+a.VariantID]
+	if a.ProfilePolicy != nil {
+		policy = *a.ProfilePolicy
+	} else if !restricted {
+		return nil
+	}
+	conn, err := resolvedConnection(in)
+	if err != nil {
+		return err
+	}
+	resolver, ok := s.router.(FulfillmentResolver)
+	if !ok || in.InstallationID == nil {
+		return ErrIntegrationUnreachable
+	}
+	client, err := resolver.FulfillmentClient(ctx, *in.InstallationID, in.CapabilityID)
+	if err != nil {
+		return ErrIntegrationUnreachable
+	}
+	overrides, err := structpb.NewStruct(a.Overrides)
+	if err != nil {
+		return ErrInvalidInput
+	}
+	plan := &v1.PlanRequest{CapabilityId: in.CapabilityID, Connections: []*v1.RouterConnection{conn}, Request: &v1.RequestDescriptor{MediaType: string(media)}}
+	action := &v1.FulfillmentAction{Id: a.VariantID, ConnectionId: in.ID, VariantId: a.VariantID, Overrides: overrides}
+	d, err := describeOptionFields(ctx, client, plan, action)
+	if err != nil {
+		return err
+	}
+	if policy.Source != profileSource(in, d.Revision) {
+		return optionError("profile_policies", "Select the downstream server in the server settings before restricting profiles.")
+	}
+	return nil
+}
+
+// The legacy adapter cannot express profile lists. Keep an approved
+// automatic request on hold rather than silently reverting to its defaults.
+func (fc *fulfillContext) restrictedProfiles(media MediaType) bool {
+	for _, r := range fc.routesFor(media) {
+		if r.Enabled && slices.ContainsFunc(r.Actions, func(a RouteAction) bool { return a.ProfilePolicy != nil }) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(fc.integrations, func(i Integration) bool { return i.restrictedProfiles(media) && eligibleRouterConnection(i, media) })
+}

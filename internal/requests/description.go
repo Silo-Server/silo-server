@@ -18,6 +18,7 @@ const newIntegrationID = "new"
 // not return the plugin response directly, including its diagnostics or
 // execution settings. Suggestions are for empty fields on a draft only.
 type IntegrationDescription struct {
+	ProfileCatalogs    []ProfileCatalog          `json:"profile_catalogs,omitempty"`
 	RequesterFields    []IntegrationRouteControl `json:"requester_fields,omitempty"`
 	ApproverFields     []IntegrationRouteControl `json:"approver_fields,omitempty"`
 	DisplayName        string                    `json:"display_name"`
@@ -116,6 +117,7 @@ func (s *Service) DescribeIntegration(ctx context.Context, viewer Viewer, in Int
 		}
 		out.RouteControls = append(out.RouteControls, item)
 	}
+	out.loadProfileCatalogs(ctx, in, media, client, conn)
 	if err := rejectCredentialEcho(in.APIKeyRef, out); err != nil {
 		return nil, err
 	}
@@ -175,7 +177,7 @@ func policyFields(fields []*v1.AdminFormField) []IntegrationRouteControl {
 }
 
 func (s *Service) validateOptionPolicy(ctx context.Context, in Integration) error {
-	if len(in.RequestOptions) == 0 {
+	if len(in.RequestOptions) == 0 && len(in.ProfilePolicies) == 0 {
 		return nil
 	}
 	bad := optionError("request_options", "Select a supported request setting and who may change it.")
@@ -188,6 +190,11 @@ func (s *Service) validateOptionPolicy(ctx context.Context, in Integration) erro
 	d, err := s.DescribeIntegration(ctx, Viewer{IsAdmin: true}, in, "")
 	if err != nil {
 		return err
+	}
+	for key, policy := range in.ProfilePolicies {
+		if !d.acceptsProfilePolicy(key, policy) {
+			return optionError("profile_policies", "Choose available profiles and a default on the selected server.")
+		}
 	}
 	for key, owner := range in.RequestOptions {
 		has := func(f IntegrationRouteControl) bool { return f.Key == key }

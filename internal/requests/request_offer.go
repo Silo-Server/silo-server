@@ -38,6 +38,7 @@ type optionField struct {
 	Field                                                                 *v1.AdminFormField
 }
 type optionCatalog struct {
+	defaults     map[string]actionSettings
 	destinations int
 	profiles     map[string]func(context.Context) string
 	Fields       []optionField
@@ -144,7 +145,10 @@ func optionRequest(viewer Viewer, in CreateRequestInput, facts RoutingFacts) Req
 }
 
 func (fc *fulfillContext) optionsEnabled(media MediaType) bool {
-	return fc.activation.plansActive(media) && slices.ContainsFunc(fc.integrations, func(i Integration) bool { return len(i.RequestOptions) > 0 && eligibleRouterConnection(i, media) })
+	if !fc.activation.plansActive(media) {
+		return false
+	}
+	return fc.restrictedProfiles(media) || slices.ContainsFunc(fc.integrations, func(i Integration) bool { return len(i.RequestOptions) > 0 && eligibleRouterConnection(i, media) })
 }
 
 func (s *Service) requestCatalog(ctx context.Context, req Request, fc *fulfillContext) (optionCatalog, error) {
@@ -284,12 +288,16 @@ func (catalog *optionCatalog) addDestination(ctx context.Context, resolver Fulfi
 	in := dest.in
 	catalog.Scope = append(catalog.Scope, optionID(in.ID, in.Revision, in.RequestOptions))
 	if dest.delegate {
+		if in.restrictedProfiles(req.MediaType) {
+			return errPlanUnavailable
+		}
 		return nil
 	}
 	// Automatic requests never needed the locked connection to authorize
 	// settings for another copy. Defer even its capability probe so that
 	// a display outage cannot change the active fields or their tokens.
-	if len(in.RequestOptions) == 0 && req.RequesterChoices.Intent == nil {
+	rules := slices.ContainsFunc(dest.chosen, func(a chosenAction) bool { return a.ProfilePolicy != nil })
+	if !in.hasOptions(req.MediaType) && !rules && req.RequesterChoices.Intent == nil {
 		if catalog.profiles != nil {
 			for _, slot := range dest.profileSlots() {
 				catalog.profiles[slot] = func(ctx context.Context) string {
@@ -311,7 +319,8 @@ func (catalog *optionCatalog) addDestination(ctx context.Context, resolver Fulfi
 		if catalog.profiles != nil && (slot == versionUHD) != isUHDVariant(dest.offers[action.VariantId]) {
 			catalog.profiles = nil
 		}
-		if len(in.RequestOptions) == 0 {
+		rule := dest.selected[action.VariantId].ProfilePolicy
+		if !in.hasOptions(req.MediaType) && rule == nil {
 			if catalog.profiles != nil {
 				catalog.profiles[slot] = func(ctx context.Context) string {
 					return lockedProfileLabel(ctx, client, plan, action, in)
@@ -321,6 +330,9 @@ func (catalog *optionCatalog) addDestination(ctx context.Context, resolver Fulfi
 		}
 		d, err := describeOptionFields(ctx, client, plan, action)
 		if err != nil {
+			return err
+		}
+		if err := catalog.restrictProfiles(in, req.MediaType, action, rule, d); err != nil {
 			return err
 		}
 		if catalog.profiles != nil {
@@ -494,6 +506,7 @@ func (c *optionCatalog) offer(req Request, viewer Viewer, admin bool) RequesterO
 			}
 		}
 		out.Token = token
+		option.SingleProfile = qualityProfileKey(field.Key) && len(option.Choices) == 1 && option.Default != ""
 		out.Options = append(out.Options, option)
 	}
 	if admin {

@@ -11,7 +11,16 @@ type adminRequestDescriber interface {
 	DescribeIntegration(context.Context, mediarequests.Viewer, mediarequests.Integration, mediarequests.MediaType) (*mediarequests.IntegrationDescription, error)
 }
 
+type RequestProfileCatalog struct {
+	MediaType string            `json:"media_type"`
+	VariantID string            `json:"variant_id"`
+	Source    string            `json:"source"`
+	Default   string            `json:"default,omitempty"`
+	Profiles  []AdminFormOption `json:"profiles"`
+}
+
 type IntegrationDescription struct {
+	ProfileCatalogs    []RequestProfileCatalog   `json:"profile_catalogs,omitempty" doc:"Quality profiles available on each downstream destination."`
 	RequesterFields    []IntegrationRouteControl `json:"requester_fields,omitempty" doc:"Settings the administrator may let requesters change."`
 	ApproverFields     []IntegrationRouteControl `json:"approver_fields,omitempty" doc:"Settings the administrator may let approvers change."`
 	DisplayName        string                    `json:"display_name"`
@@ -67,6 +76,13 @@ func (reg *Registry) describeAdminRequestIntegration(ctx context.Context, in *Ad
 	}
 	for _, v := range description.Variants {
 		out.Variants = append(out.Variants, IntegrationVariant(v))
+	}
+	for _, c := range description.ProfileCatalogs {
+		catalog := RequestProfileCatalog{MediaType: c.MediaType, VariantID: c.VariantID, Source: c.Source, Default: c.Default, Profiles: []AdminFormOption{}}
+		for _, p := range c.Profiles {
+			catalog.Profiles = append(catalog.Profiles, AdminFormOption{Value: p.Value, Label: p.Label})
+		}
+		out.ProfileCatalogs = append(out.ProfileCatalogs, catalog)
 	}
 	out.RouteControls = routeControlsOf(description.RouteControls)
 	out.RequesterFields = routeControlsOf(description.RequesterFields)

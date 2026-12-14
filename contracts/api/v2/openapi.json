@@ -26062,6 +26062,10 @@
             "description": "An unscoped administrator can recheck one planned order or confirm its rejection.",
             "type": "boolean"
           },
+          "profile_policies_supported": {
+            "description": "Whether this server supports per-destination quality profile restrictions on request integrations and route actions.",
+            "type": "boolean"
+          },
           "request_options_supported": {
             "description": "Whether this administrator can load per-request settings for approval.",
             "type": "boolean"
@@ -26428,6 +26432,14 @@
             "additionalProperties": {},
             "type": "object"
           },
+          "profile_policies": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RequestProfilePolicy"
+            },
+            "description": "Allowed quality profiles by media_type:variant_id. Omit on update to retain, send an empty object to clear.",
+            "maxProperties": 64,
+            "type": "object"
+          },
           "request_options": {
             "additionalProperties": {
               "type": "string"
@@ -26500,6 +26512,14 @@
           },
           "plugin_config": {
             "additionalProperties": {},
+            "type": "object"
+          },
+          "profile_policies": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RequestProfilePolicy"
+            },
+            "description": "Allowed quality profiles by media_type:variant_id. Omit on update to retain, send an empty object to clear.",
+            "maxProperties": 64,
             "type": "object"
           },
           "request_options": {
@@ -46579,6 +46599,13 @@
             },
             "type": "array"
           },
+          "profile_catalogs": {
+            "description": "Quality profiles available on each downstream destination.",
+            "items": {
+              "$ref": "#/components/schemas/RequestProfileCatalog"
+            },
+            "type": "array"
+          },
           "requester_fields": {
             "description": "Settings the administrator may let requesters change.",
             "items": {
@@ -60799,6 +60826,10 @@
           "label": {
             "type": "string"
           },
+          "single_profile": {
+            "description": "The only permitted profile is the default. Submit it without asking for a selection.",
+            "type": "boolean"
+          },
           "version": {
             "description": "Copy this field applies to when version profiles are grouped.",
             "enum": [
@@ -60969,6 +61000,58 @@
           "version",
           "editable"
         ],
+        "type": "object"
+      },
+      "RequestProfileCatalog": {
+        "additionalProperties": false,
+        "properties": {
+          "default": {
+            "type": "string"
+          },
+          "media_type": {
+            "type": "string"
+          },
+          "profiles": {
+            "items": {
+              "$ref": "#/components/schemas/AdminFormOption"
+            },
+            "type": "array"
+          },
+          "source": {
+            "type": "string"
+          },
+          "variant_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "media_type",
+          "variant_id",
+          "source",
+          "profiles"
+        ],
+        "type": "object"
+      },
+      "RequestProfilePolicy": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed": {
+            "description": "Nonempty subset of profile IDs in this destination catalog.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 512,
+            "type": "array"
+          },
+          "default": {
+            "description": "Default ID from the permitted list.",
+            "type": "string"
+          },
+          "source": {
+            "description": "Destination binding from the matching profile catalog.",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "RequestSeasonProgress": {
@@ -61369,6 +61452,10 @@
           "overrides": {
             "additionalProperties": {},
             "type": "object"
+          },
+          "profile_policy": {
+            "$ref": "#/components/schemas/RequestProfilePolicy",
+            "description": "Optionally narrow the server list. Omit to keep the policy on the same action, send {} to clear."
           },
           "required": {
             "type": "boolean"
