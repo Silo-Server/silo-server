@@ -2078,9 +2078,10 @@ does not shift continuation. Request lists belong to the account; profile gates 
 apply to every call. Provider discovery retains the provider's page numbers.
 
 `POST /api/v2/requests` is non-retryable after an uncertain response. The database
-prevents concurrent active requests for the same media, but terminal requests no
-longer hold that uniqueness key. Safe automatic retries require a durable client
-request identity across terminal states. The web mutation disables retries.
+serializes additions to a title and rejects overlapping active selections. A
+terminal selection no longer reserves its versions. Safe automatic retries
+require a durable client request identity across terminal states. The web
+mutation disables retries.
 
 When `request_versions_supported` is true on `GET /api/v2/requests/status`,
 read `versions` from `GET /api/v2/requests/options/{media_type}/{tmdb_id}` for
@@ -2089,8 +2090,28 @@ its own `offer`, `options`, `requires_approval` and any required extras in
 `includes`. Send `intent` on create with `version: 1`, the chosen `selection`
 (`standard`, `uhd` or `both`) and that entry's `offer`. Use the same token
 for `options_offer` when sending its settings. On a `body.intent` error, reload
-the offers and ask the requester to choose again. A request to change an
-existing title or add to an active request is outside this contract.
+the offers and ask the requester to choose again.
+
+When `request_selections_supported` is true on `GET /api/v2/requests/status`,
+the same options operation also covers titles already requested or in the
+library. An `upgrade` requires explicit intent. Only offer entries in
+`versions` for the current title and season scope. Keep playback available
+when the viewer can already watch the title. An empty version list can
+still carry active `selections` to follow or manage. For a series, use
+`available_seasons` on each version to present the missing seasons. Reload
+options with the exact selected seasons before submitting. A version
+label of `automatic` on existing work means the final version is unknown.
+
+Each selection ID identifies one request through approval and retry. A
+single choice of both versions has one ID. Two independent additions have
+different IDs even when they share a title. Use the selection's own
+`requested_by_viewer`, `following` and `can_cancel` flags for its controls.
+Use `PUT` or `DELETE /api/v2/requests/selections/{id}/follow` to change the
+current profile's follow and `POST /api/v2/requests/selections/{id}/cancel`
+to withdraw that selection. Follow and unfollow return 204. Cancellation
+accepts an optional reason and returns the updated request. Scoped keys
+cannot perform these operations. Never infer ownership of other selections
+from the title's summary. Refresh the options after a change or conflict.
 
 A Standard and 4K pair can include a `profiles` entry for each copy, including
 a mandatory companion. Group `options` by their `version` within the same
@@ -2166,6 +2187,9 @@ phase is an open set: clients render an unknown one like `downloading`. See
 A profile can follow a title another profile already requested, to be notified
 when it becomes available, with `PUT` and `DELETE
 /api/v2/requests/follows/{media_type}/{tmdb_id}`. Both are naturally idempotent.
+For titles with multiple active selections, use the selection operations
+above so a follow cannot attach to the wrong version. If a legacy action
+is ambiguous, reload the title options and target a specific selection.
 Request state gains `following` and `requested_by_viewer`, and
 `GET /api/v2/requests/status` advertises `follow_supported`.
 

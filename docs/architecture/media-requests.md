@@ -1,6 +1,6 @@
 # Media requests
 
-A user asks for a movie or series the server does not have, an admin approves it
+A user asks for a missing movie, series, season or version, an admin approves it
 (or the user's policy approves it automatically), a request-router plugin sends it
 to a downstream service such as Sonarr or Radarr, and the request completes when
 the media is in the library. The code lives in `internal/requests`; the reconcile
@@ -263,7 +263,7 @@ servers of a kind, or an Everything else with overrides, a 4K server, an HD
 server other than the media type's one Radarr or Sonarr, or no 4K server while
 one marked 4K exists) and everyone else on Standard.
 
-## Explicit versions on new titles
+## Explicit versions
 
 An exact selection uses the same quota reservation and approval as a single
 title request. Account, group and server grants apply in that order. Playback
@@ -287,6 +287,35 @@ planning resumes. An explicit Standard selection or the Standard half of
 a dual plan requires evidence below UHD when the provider gives no exact
 resolution. A 4K file alone cannot prove both copies. Each required season
 must independently meet the same file criteria.
+
+### Additional versions of a title
+
+The `media_request_titles` row groups selections by media type, provider and
+TMDB ID. Each `media_requests` row owns one selection, including its
+initiating account and profile, quota charge, approval, events, followers
+and targets. Existing request IDs remain valid selection IDs. An
+automatic pair or a single explicit choice of both versions uses one quota
+slot. An independently requested version uses its own slot and passes
+through approval separately.
+
+An existing Standard copy can satisfy playback while a 4K selection is
+pending. Only matching library evidence satisfies that selection. A viewer
+who wants the same outstanding version can follow it without placing
+another order. After a completed copy disappears, fresh library evidence
+and the current policy determine whether it can be requested again.
+
+Take the account quota lock before locking the title for an addition.
+Compare the requested versions and overlapping season scopes while holding
+that lock. An unspecified season scope covers the whole series. Treat
+unknown legacy work conservatively to avoid ordering a second copy.
+Neither a different destination nor a different folder creates a new
+desired version.
+
+The migration backfills title rows for existing requests. Its downgrade
+rebuilds the old title-wide uniqueness constraint first, so it cannot
+discard concurrent live selections. Deploy selection-aware workers before
+allowing additions. An older worker cannot interpret multiple selections
+when reconciling a title.
 
 ## Per-request settings
 
@@ -518,15 +547,14 @@ notification open for good. A season with no episode in the library never
 counts, since it may not have aired yet. A library whose metadata provider
 numbers seasons differently from TMDB (absolute or TVDB order), or an aired
 episode the download server never finds, therefore keeps a season request in
-progress, and no other request for the title can be made while it is open. A
+progress. Overlapping work for the same version stays reserved. A
 completed request can still wait on its seasons for its notification; the
 fulfilled-notification pass stamps each request it checks without notifying,
 so such requests rotate behind newer ones rather than starve them.
 
 The series detail lists each regular season with its availability (`missing`,
-`partial`, `available`) and whether the active request covers it. A title still
-has at most one open request: a second profile that wants the same series while
-a request is open follows it.
+`partial`, `available`) and whether an open request covers it. An explicit
+selection also considers the version requested for those seasons.
 
 ## Following a title
 
@@ -546,12 +574,12 @@ A follow belongs to a profile and the request that was open when it was made
 profile ids repeat across accounts). A series can have completed requests still
 waiting for the library beside a newer open request for other seasons; each
 request's notification goes to its own follows, and a profile can follow each
-of them. Unfollowing a title removes the profile's follows on all of them. A follow
-survives its request failing: the title's next request takes over the follows
-of a failed request, or one its requester replaced. Declining or cancelling a
-request clears its follows: the title is no longer on its way, and the follower
-can request it themselves. The requesting profile never needs a follow: the
-fulfilled notification always reaches it. When a request's fulfilled
+of them. A selection follow or unfollow uses its stable ID. A title-level
+operation must not guess when more than one selection could match. A follow
+survives a failure so a replacement for the same selection can take over
+its followers. Declining or cancelling a selection clears its follows and
+leaves sibling selections untouched. The requesting profile automatically
+receives its fulfillment notification if notifications are enabled. When a request's fulfilled
 notification goes out, it is also sent to the request's followers, marked
 `follower` so its wording does not say "your request", and those follows are
 then cleared. A dispatch failure leaves the follows for the retry; each
@@ -789,13 +817,12 @@ open.
 
 ## Re-requesting a failed title
 
-Creating a request deletes the requester's own failed requests for the same
-title inside the insert transaction, so the re-request replaces them. The quota
-is checked only there, under the requester's advisory lock, and no failed
-request counts against it (see [Who can request](#who-can-request)). Other
+Creating a replacement for the same scope removes the requester's matching
+failed requests in the insert transaction. Other versions keep their history.
+The insert checks quota under the requester's advisory lock. Failed requests
+do not count against it (see [Who can request](#who-can-request)). Other
 accounts' failed requests are left alone as those users' history. Retrying one
-of them after someone else has requested the title answers
-`ErrAlreadyRequested`, since only one active request per title may exist.
+of them while the same selection is active answers `ErrAlreadyRequested`.
 
 ## What a requester sees
 
