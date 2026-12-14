@@ -1416,7 +1416,7 @@ func (c *Client) GetSeriesCast(ctx context.Context, id int) ([]MediaCastMember, 
 	}
 	cast, ok := value.(*[]MediaCastMember)
 	if !ok {
-		return nil, fmt.Errorf("tmdb: invalid cached series cast response")
+		return nil, errors.New("tmdb: invalid cached series cast response")
 	}
 	return slices.Clone(*cast), nil
 }

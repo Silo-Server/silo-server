@@ -2440,7 +2440,7 @@ func TestGetDetailCast(t *testing.T) {
 			store := newFakeStore()
 			store.settings.RequestsEnabled = true
 			client := &fakeTMDBClient{
-				detail:     &tmdb.MediaDetail{MediaType: string(tt.mediaType), ID: 42, Title: "Harbour Street", Cast: latestSeason},
+				detail:     &tmdb.MediaDetail{MediaType: string(tt.mediaType), ID: 42, Title: "Long Runner", Cast: latestSeason},
 				seriesCast: tt.seriesCast, seriesCastErr: tt.seriesCastErr,
 			}
 			detail, err := newTestServiceWithTMDB(store, client).GetDetail(context.Background(), testViewer(1), tt.mediaType, 42)
