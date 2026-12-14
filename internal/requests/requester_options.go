@@ -59,6 +59,7 @@ func optionError(field, message string) error {
 	return &ValidationError{FieldErrors: map[string]string{field: message}}
 }
 
+var errNoCompatibleProfile = optionError("options", "No compatible quality profile is available for this request.")
 var errStaleOptions = optionError("options_offer", "Request options changed. Review the current choices and try again.")
 
 const reviewChoices = "A request setting is missing or has changed. Review the choices before approval."
@@ -126,6 +127,11 @@ func (s *Service) selectOptions(ctx context.Context, req Request, viewer Viewer,
 	}
 	catalog, err := s.requestCatalog(ctx, req, fc)
 	if err != nil {
+		// Watchlist and older clients have no picker. Keep their requests
+		// pending until an administrator fixes the missing profile.
+		if req.ID == "" && !supplied && errors.Is(err, errNoCompatibleProfile) {
+			return RequesterChoices{}, true, nil
+		}
 		// With no selections to authorize, a temporary outage can use the
 		// normal submission backoff. bindOptions checks all required defaults
 		// before any plan is recorded and returns missing choices to review.

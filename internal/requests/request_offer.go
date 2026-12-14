@@ -200,7 +200,7 @@ func (s *Service) requestCatalog(ctx context.Context, req Request, fc *fulfillCo
 		if req.RequesterChoices.Intent != nil {
 			return optionCatalog{}, errUnavailableVersion
 		}
-		return optionCatalog{}, optionError("options", "No compatible quality profile is available for this request.")
+		return optionCatalog{}, errNoCompatibleProfile
 	}
 	if req.RequesterChoices.Intent != nil && req.ID == "" {
 		// A descriptor alone cannot prove that two connections do not

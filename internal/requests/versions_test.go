@@ -392,3 +392,19 @@ func TestNoCompatibleProfile(t *testing.T) {
 		t.Fatalf("locked fallback: %+v %v", out, err)
 	}
 }
+
+func TestNoCompatibleProfileWithoutOffer(t *testing.T) {
+	for _, source := range []Source{SourceDirect, SourceWatchlist} {
+		t.Run(string(source), func(t *testing.T) {
+			s, st, provider := versionsFixture()
+			st.settings.GlobalAutoApprovalEnabled = true
+			provider.noProfilesFor = "regular"
+			input := fightClubInput
+			input.Source = source
+			req, err := s.CreateRequest(t.Context(), testViewer(1), input)
+			if err != nil || req.Status != StatusPending || req.LastError != reviewChoices || len(req.Targets) != 0 || len(provider.jobs) != 0 {
+				t.Fatalf("expected manual review without orders, got %+v, %v, jobs %v", req, err, provider.jobs)
+			}
+		})
+	}
+}

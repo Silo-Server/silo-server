@@ -2102,7 +2102,9 @@ rules. Saved choices can carry `version` and `quality_profile` to distinguish a
 profile from other settings. Older offers and records can lack these fields.
 If a required requester profile has no compatible choices, the affected
 version is omitted. When only explicit choices remain viable,
-`automatic_unavailable` is true.
+`automatic_unavailable` is true. When the automatic plan lacks a compatible
+required profile, watchlist requests and older clients that submit without
+an offer or selections go to manual review. No order is sent.
 
 Omit `intent` for the automatic plan and use only the top-level options.
 If `automatic_unavailable` is true, the default plan could not be loaded.
