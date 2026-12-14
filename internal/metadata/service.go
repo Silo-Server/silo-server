@@ -11905,8 +11905,9 @@ func (s *MetadataService) ImageProviderIDs(ctx context.Context, item *models.Med
 		}
 		slog.WarnContext(ctx, "metadata: load artwork provider IDs failed", "content_id", item.ContentID, "error", err)
 	}
-	// Keep the original column-only picker available on a lookup failure.
-	return imageProviderIDs(item, nil, nil)
+	// A title field can contain a rejected ID. Leave local art available
+	// without sending unverified IDs to providers.
+	return nil
 }
 
 func (s *MetadataService) readImageProviderIDs(ctx context.Context, contentID, itemType string) (map[string]string, error) {

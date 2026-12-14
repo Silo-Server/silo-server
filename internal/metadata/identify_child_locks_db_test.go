@@ -481,6 +481,16 @@ func TestArtworkLookupAfterIdentifyKeepsContentID(t *testing.T) {
 	if ids := f.service.ImageProviderIDs(t.Context(), parent); len(ids) != 0 {
 		t.Fatalf("rejected column ID returned without durable rows: %v", ids)
 	}
+	// Losing the snapshot must not bring back a rejected column value.
+	parent, err = f.items.GetByID(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if ids := f.service.ImageProviderIDs(ctx, parent); len(ids) != 0 {
+		t.Fatalf("failed lookup returned unverified IDs: %v", ids)
+	}
 }
 
 // A series with FieldImages locked keeps its seasons' and episodes' images
