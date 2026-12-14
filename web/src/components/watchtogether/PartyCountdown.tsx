@@ -59,15 +59,18 @@ export function PartyCountdown({
       </div>
       <div className="flex max-w-lg flex-col gap-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2 font-medium tabular-nums">
-          <span role="timer">
+          <span role="status" className="empty:sr-only">
             {!connected
               ? t("web.watchTogether.connection.connecting")
               : starting
                 ? t("watchParty.next.starting")
-                : seconds > 0
-                  ? t("watchParty.next.countdown", { seconds })
-                  : t("watchParty.next.preparing")}
+                : seconds <= 0
+                  ? t("watchParty.next.preparing")
+                  : null}
           </span>
+          {connected && !starting && seconds > 0 ? (
+            <span role="timer">{t("watchParty.next.countdown", { seconds })}</span>
+          ) : null}
           <span className="text-sm text-white/70">
             {t("watchParty.next.ready", {
               ready: transition.ready_count,

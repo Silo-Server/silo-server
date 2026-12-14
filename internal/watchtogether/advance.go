@@ -2,10 +2,14 @@ package watchtogether
 
 import (
 	"context"
+	"errors"
+	"log/slog"
 	"slices"
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 const (
@@ -161,9 +165,17 @@ func (s *Service) findSuccessor(ctx context.Context, id string) successor {
 		return result
 	}
 	next, suggestion, err := s.nextEpisode(lookup, room, members)
-	if err == nil {
-		result.choice, result.suggestion = next, suggestion
+	// The catalog reports an unavailable or restricted title as not found.
+	// A timeout or a failed read leaves the selection unchecked, so the next
+	// reconciliation retries without ending playback or consuming a vote.
+	if errors.Is(err, catalog.ErrItemNotFound) || errors.Is(err, catalog.ErrEpisodeNotFound) || errors.Is(err, catalog.ErrWatchTargetNotPlayable) {
+		return result
 	}
+	if err != nil {
+		slog.DebugContext(ctx, "watch together successor lookup deferred", "error", err)
+		return successor{}
+	}
+	result.choice, result.suggestion = next, suggestion
 	return result
 }
 

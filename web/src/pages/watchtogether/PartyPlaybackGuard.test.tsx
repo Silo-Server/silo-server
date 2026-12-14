@@ -103,3 +103,14 @@ it("keeps the leave decision during a long movie without reviving a room after l
     vi.useRealTimers();
   }
 });
+
+it("honors the open decision when the recent room ages out while the dialog is open", () => {
+  fireEvent.click(screen.getByText("Solo"));
+  const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 31 * 60 * 1000);
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    expect(start).toHaveBeenCalledWith(solo, "viewer");
+  } finally {
+    now.mockRestore();
+  }
+});

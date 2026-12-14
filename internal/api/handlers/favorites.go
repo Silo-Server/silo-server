@@ -716,14 +716,16 @@ func (h *PersonalDataHandler) RemoveHistory(ctx context.Context, userID int, pro
 	if err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to remove history")
 	}
-	addMediaItems(watchedFileless)
-
 	removedAt := time.Now().UTC()
-	if h.PartyHistory != nil && len(mediaItemIDs) > 0 {
-		if err := h.PartyHistory.RemoveHistoryItems(ctx, userID, profileID, mediaItemIDs, removedAt); err != nil {
+	if h.PartyHistory != nil && (len(mediaItemIDs) > 0 || len(filelessIDs) > 0) {
+		// A missing episode can have a shared bookmark even when the profile
+		// has no personal watch. The party store only deletes existing rows.
+		partyIDs := append(filelessIDs, mediaItemIDs...)
+		if err := h.PartyHistory.RemoveHistoryItems(ctx, userID, profileID, partyIDs, removedAt); err != nil {
 			return apiError(http.StatusInternalServerError, "internal_error", "Failed to remove history")
 		}
 	}
+	addMediaItems(watchedFileless)
 	if err := store.RemoveHistoryItems(ctx, profileID, mediaItemIDs, removedAt); err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to remove history")
 	}

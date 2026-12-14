@@ -262,6 +262,10 @@ export function TogetherRow({
           {onHide ? (
             <button
               type="button"
+              aria-label={[
+                t("watchParty.next.hide"),
+                entry.item.series_title ?? entry.item.title,
+              ].join(" · ")}
               onClick={() => onHide(entry)}
               className="text-muted-foreground hover:text-foreground flex min-h-9 items-center text-xs underline underline-offset-2"
             >

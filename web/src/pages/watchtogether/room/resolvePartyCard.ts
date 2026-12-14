@@ -5,7 +5,9 @@ import type { LiveRoomPresence } from "../hooks/useLiveRoomPresence";
 import type { PartyTitle } from "../hooks/useLiveTitleActions";
 
 /** Resolve only on selection. An explicit episode or season takes priority
- * over the shared series bookmark. Never send personal progress to the room. */
+ * over the shared series bookmark. With no shared bookmark the choosing
+ * profile's suggested episode is the fallback. Only the selected title
+ * is shared, never the profile's private resume position. */
 export async function resolvePartyCard(
   live: LiveRoomPresence,
   contentId: string,

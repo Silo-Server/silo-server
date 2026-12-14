@@ -107,7 +107,7 @@ export function markRecentRoomEnded(room: RecentRoomIdentity) {
 
 /** The most recent engagement alone can intercept Play. Leaving a room
  * keeps Rejoin available without reviving an older room in its place. */
-export function activeRecentRoom(userId: number, profileId: string) {
+export function activeRecentRoom(userId: number, profileId: string, pendingDecision?: RecentRoom) {
   const room = readAll().find(
     (entry) => entry.user_id === userId && entry.profile_id === profileId,
   );
@@ -115,7 +115,8 @@ export function activeRecentRoom(userId: number, profileId: string) {
     !room ||
     room.ended ||
     room.left ||
-    Date.now() - Date.parse(room.last_seen_at) > RECENT_WINDOW_MS
+    (Date.now() - Date.parse(room.last_seen_at) > RECENT_WINDOW_MS &&
+      (pendingDecision?.room_id !== room.room_id || pendingDecision.token !== room.token))
   )
     return null;
   return room;

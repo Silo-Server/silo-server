@@ -575,7 +575,7 @@ export default function WatchTogetherRoomPage() {
                       : t("web.watchTogether.room.changeUpNext")
                   }
                   open={shelfOpen}
-                  focusSearch={openPartyPicker && !isPlaying && shelfOpen}
+                  focusSearch={openPartyPicker && !isPlaying && (!shelfCollapsible || shelfOpen)}
                   onOpenChange={setShelfOpen}
                   onSelect={selectCandidate}
                 />

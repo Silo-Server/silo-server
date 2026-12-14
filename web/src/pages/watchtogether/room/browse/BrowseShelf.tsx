@@ -105,7 +105,12 @@ export function BrowseShelf({
     searchInput.current.focus({ preventScroll: true });
     searchInput.current.scrollIntoView?.({ block: "center" });
   }, [expanded, focusSearch]);
-  type Dismissal = { type: "hide_personal" | "hide_together"; content_id: string; key: string };
+  type Dismissal = {
+    type: "hide_personal" | "hide_together";
+    content_id: string;
+    key: string;
+    progressAt?: string;
+  };
   const [dismissals, setDismissals] = useState<Dismissal[]>([]);
   const latestDismissal = dismissals.at(-1);
   function dismiss(item: Dismissal, hidden: boolean) {
@@ -156,7 +161,15 @@ export function BrowseShelf({
     [];
   const personal = personalPicks(sendRoomMessage && !rows.data ? [] : home.personal, shared ?? [], [
     ...(rows.data?.hidden_personal ?? []),
-    ...dismissals.filter((d) => d.type === "hide_personal").map((d) => d.content_id),
+    ...dismissals
+      .filter((d) => {
+        if (d.type !== "hide_personal") return false;
+        const progress = home.personal.find(
+          (item) => item.content_id === d.content_id,
+        )?.progress_updated_at;
+        return !progress || !d.progressAt || Date.parse(progress) <= Date.parse(d.progressAt);
+      })
+      .map((d) => d.content_id),
   ]).filter((item) => chip === "all" || chip === (item.type === "movie" ? "movies" : "series"));
   const openCard = (card: PickerCard) => {
     const sharedEpisode =
@@ -344,6 +357,17 @@ export function BrowseShelf({
         </section>
       ) : (
         <>
+          {rows.isError && !rows.data ? (
+            <div
+              role="alert"
+              className="text-muted-foreground flex items-center gap-2 py-6 text-sm"
+            >
+              {t("web.watchTogether.actions.genericFailed")}
+              <Button variant="outline" size="sm" onClick={() => void rows.refetch()}>
+                {t("common.retry")}
+              </Button>
+            </div>
+          ) : null}
           {showRow("together") ? (
             <TogetherRow
               title={
@@ -395,10 +419,14 @@ export function BrowseShelf({
                     <button
                       type="button"
                       className="text-muted-foreground hover:text-foreground flex min-h-9 items-center text-xs underline underline-offset-2"
+                      aria-label={[t("watchParty.next.hide"), item.series_title ?? item.title].join(
+                        " · ",
+                      )}
                       onClick={() =>
                         dismiss(
                           {
                             type: "hide_personal",
+                            progressAt: item.progress_updated_at,
                             content_id: item.content_id,
                             key: item.content_id,
                           },

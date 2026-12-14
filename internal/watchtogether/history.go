@@ -14,6 +14,10 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
+// Scan the full retained set. Completed seasons without a successor are
+// filtered before ResolvePicker applies its limit to visible cards.
+const sharedHistoryLimit = 200
+
 // Room snapshots contain the current roster. Shared history keeps each
 // viewer's private copy of a bookmark and a stable digest for matching the
 // group, with no past participant IDs or display names in the picker.
@@ -116,9 +120,9 @@ func (s *Service) checkpointHistory(ctx context.Context, before Room, prior room
 			  CROSS JOIN LATERAL (
 			    SELECT ctid FROM watch_together_history h
 			    WHERE h.user_id=m.uid AND h.profile_id=m.profile
-			    ORDER BY h.updated_at DESC,h.unit_id,h.group_key OFFSET 200
+			    ORDER BY h.updated_at DESC,h.unit_id,h.group_key OFFSET $3
 			  ) stale
-			)`, users, profiles); err != nil {
+			)`, users, profiles, sharedHistoryLimit); err != nil {
 			return err
 		}
 	}
@@ -230,7 +234,7 @@ func (s *Service) SharedHistory(ctx context.Context, user int, profile string, m
 	if !ok || s.historyScopes == nil {
 		return nil, nil
 	}
-	filterSQL, args := catalog.MediaFileAccessSQL("f", filter, []any{user, profile, historyGroup(members), memberProgressScan})
+	filterSQL, args := catalog.MediaFileAccessSQL("f", filter, []any{user, profile, historyGroup(members), sharedHistoryLimit})
 	filterSQL = append(filterSQL, "f.missing_since IS NULL", "f.duration=h.duration_seconds", "h.position_seconds<h.duration_seconds",
 		"(f.content_id=h.content_id OR f.episode_id=h.content_id)")
 	rows, err := repo.pool.Query(ctx, `

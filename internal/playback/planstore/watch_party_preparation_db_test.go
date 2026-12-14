@@ -74,6 +74,15 @@ func TestWatchPartyPreparationDB(t *testing.T) {
 	if err := store.SaveAttempt(ctx, duplicate); err != nil {
 		t.Fatal(err)
 	}
+	// An expired stream from this member must not reserve the unique room
+	// slot until the general cleanup job runs.
+	if _, err := pool.Exec(ctx, `UPDATE playback_v3_attempts SET expires_at=NOW() WHERE session_id=$1`, duplicate.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	duplicate.PlaybackAttemptID, duplicate.SessionID = uuid.NewString(), uuid.NewString()
+	if err := store.SaveAttempt(ctx, duplicate); err != nil {
+		t.Fatalf("replace expired preparation: %v", err)
+	}
 	stopped, err := store.CancelWatchPartyPreparations(ctx, room, "next", time.Time{})
 	if err != nil || len(stopped) != 1 || stopped[0] != duplicate.SessionID {
 		t.Fatalf("cancel = %v %v", stopped, err)

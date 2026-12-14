@@ -166,7 +166,24 @@ func TestSharedHistoryTracksRealViewersAcrossRoomsPG(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertPick(7, "host", "", 0)
+	seedRecentFinales(t, pool, historyGroup(members), now.Add(time.Minute))
 	assertPick(8, "guest", "third", 0)
+}
+
+// A page of more recent finales without a successor must leave room for
+// the older, playable episode on the same group's shelf.
+func seedRecentFinales(t *testing.T, pool *pgxpool.Pool, group []byte, at time.Time) {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), `WITH shows AS (
+		INSERT INTO media_items(content_id) SELECT 'show-'||n FROM generate_series(1,50) n RETURNING content_id
+	), finales AS (
+		INSERT INTO episodes(content_id,series_id,season_number,episode_number)
+		SELECT content_id||'-finale',content_id,1,1 FROM shows RETURNING content_id,series_id
+	)
+	INSERT INTO watch_together_history(user_id,profile_id,unit_id,group_key,content_id,file_id,duration_seconds,position_seconds,completed,updated_at)
+	SELECT 8,'guest',series_id,$1,content_id,42,120,120,true,$2 FROM finales`, group, at); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestPartySuccessorsRespectGapsAndLibraryScopePG(t *testing.T) {
@@ -242,6 +259,12 @@ func TestPartyDismissalIsPrivateAndExpiresWithProgressPG(t *testing.T) {
 	hidden("host", false)
 }
 
+type timedOutScopes struct{}
+
+func (timedOutScopes) Resolve(context.Context, access.ResolveInput) (access.Scope, error) {
+	return access.Scope{}, context.DeadlineExceeded
+}
+
 func TestVotingRoomSuggestsSuccessorOncePG(t *testing.T) {
 	pool := historyPG(t)
 	ctx := t.Context()
@@ -272,6 +295,16 @@ func TestVotingRoomSuggestsSuccessorOncePG(t *testing.T) {
 	if _, _, err := s.Connect(ctx, room.ID, 7, "host", new(recordingConn)); err != nil {
 		t.Fatal(err)
 	}
+	// Losing a successor lookup must leave this selection available to
+	// reconcile again when the catalog or viewer policy recovers.
+	s.SetHistoryScopeResolver(timedOutScopes{})
+	if err := s.reconcileRoom(ctx, room.ID); err != nil {
+		t.Fatal(err)
+	}
+	if snap, err := s.Snapshot(ctx, room.ID, 7, "host"); err != nil || snap.Phase != RoomPhasePlaying || snap.SelectionRevision != room.SelectionRevision {
+		t.Fatalf("lookup timeout consumed the selection: %+v, %v", snap, err)
+	}
+	s.SetHistoryScopeResolver(historyScopes{})
 	for i := 0; i < 2; i++ {
 		if i > 0 {
 			if _, err := pool.Exec(ctx, `UPDATE watch_together_rooms SET phase='playing', playback_state='playing', anchor_position_seconds=121, is_paused=false WHERE id=$1`, room.ID); err != nil {

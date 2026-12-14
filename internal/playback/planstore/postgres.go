@@ -129,10 +129,20 @@ func (s *Postgres) SaveAttempt(ctx context.Context, record playback.AttemptRecor
 	// must not wedge a legitimate attempt-ID or session reuse into a
 	// conflict that the recovery lookup (which filters expired rows) can
 	// never resolve.
+	// A replacement preparation uses fresh IDs, but also needs the same
+	// unique slot for this room member. Never claim an unexpired slot.
+	var roomID string
+	if prep := record.NormalizedRequest.WatchPartyPreparation; prep != nil && record.PartyPreparationRevision != 0 {
+		roomID = prep.RoomID
+	}
 	if _, err := tx.Exec(ctx, `
 		DELETE FROM playback_v3_attempts
-		WHERE (playback_attempt_id = $1 OR session_id = NULLIF($2, '')::uuid) AND expires_at <= NOW()`,
-		record.PlaybackAttemptID, record.SessionID); err != nil {
+		WHERE expires_at <= NOW() AND (
+			playback_attempt_id = $1 OR session_id = NULLIF($2, '')::uuid
+			OR ($3::text <> '' AND party_preparation_revision IS NOT NULL AND stopped_at IS NULL
+				AND normalized_request #>> '{watch_party_preparation,room_id}' = $3
+				AND user_id = $4 AND profile_id = $5))`,
+		record.PlaybackAttemptID, record.SessionID, roomID, record.UserID, record.ProfileID); err != nil {
 		return err
 	}
 	result, err := tx.Exec(ctx, insertAttemptSQL,

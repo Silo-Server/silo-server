@@ -73,7 +73,7 @@ export function usePartyPlaybackGuard(starts: Starts) {
           if (pending.routed && !confirmed.current) navigate(-1);
         }}
         onConfirm={() => {
-          const active = activeRecentRoom(current.user_id, current.profile_id);
+          const active = activeRecentRoom(current.user_id, current.profile_id, current);
           if (!active || active.token !== current.token || active.room_id !== current.room_id)
             return;
           confirmed.current = true;
