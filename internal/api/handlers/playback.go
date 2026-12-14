@@ -529,9 +529,8 @@ func semanticPlayMethod(s *playback.Session) playback.PlayMethod {
 // recipe for the manifest and segment serve routes. A nil card yields a nil
 // result, which is the caller's not-found: to a client, a recipe it cannot
 // present and a recipe that no longer rebuilds are the same thing.
-// The returned error carries a tone-map execution failure so the serve handler
-// can render it as a 422 instead of a generic not-found; it is nil for every
-// other rebuild outcome, including a plain miss.
+// Return the rebuild error so the serve handler can distinguish a lost
+// plan, a temporary read failure and a tone-map refusal from a plain miss.
 func (h *PlaybackHandler) reconstructTransportForServe(ctx context.Context, sessionID string, requestedSegment int, card *playback.RecipeCard) (*playback.TranscodeSession, error) {
 	if card == nil {
 		return nil, nil
@@ -2412,7 +2411,7 @@ func (h *PlaybackHandler) HandleGetTranscodeManifest(w http.ResponseWriter, r *h
 		writeError(w, http.StatusUnauthorized, "unauthorized", "Authentication required")
 		return
 	case playback.SessionUnavailable:
-		if writePlaybackTransportSupersededError(w, reconstructErr) || writePlaybackSessionEndedError(w, r, h.PlanStoreV3, sessionID, reconstructErr) || writeNativeRouteBindingErrorV3(w, reconstructErr) {
+		if writePlaybackTransportSupersededError(w, reconstructErr) || writePlaybackReconstructionError(w, r, h.PlanStoreV3, sessionID, reconstructErr) || writeNativeRouteBindingErrorV3(w, reconstructErr) {
 			return
 		}
 		if writePlaybackToneMapExecutionError(w, reconstructErr) {
@@ -2457,7 +2456,7 @@ func (h *PlaybackHandler) HandleGetTranscodeManifest(w http.ResponseWriter, r *h
 		// the token's seek position).
 		var secondChanceErr error
 		transcodeSession, secondChanceErr = h.reconstructTransportForServe(r.Context(), sessionID, -1, card)
-		if secondChanceErr != nil && writePlaybackToneMapExecutionError(w, secondChanceErr) {
+		if writePlaybackReconstructionError(w, r, h.PlanStoreV3, sessionID, secondChanceErr) || writePlaybackToneMapExecutionError(w, secondChanceErr) {
 			return
 		}
 		if transcodeSession == nil {
@@ -2555,7 +2554,7 @@ func (h *PlaybackHandler) HandleGetTranscodeSegment(w http.ResponseWriter, r *ht
 		writeError(w, http.StatusUnauthorized, "unauthorized", "Authentication required")
 		return
 	case playback.SessionUnavailable:
-		if writePlaybackTransportSupersededError(w, reconstructErr) || writePlaybackSessionEndedError(w, r, h.PlanStoreV3, sessionID, reconstructErr) || writeNativeRouteBindingErrorV3(w, reconstructErr) {
+		if writePlaybackTransportSupersededError(w, reconstructErr) || writePlaybackReconstructionError(w, r, h.PlanStoreV3, sessionID, reconstructErr) || writeNativeRouteBindingErrorV3(w, reconstructErr) {
 			return
 		}
 		if writePlaybackToneMapExecutionError(w, reconstructErr) {
@@ -2599,7 +2598,7 @@ func (h *PlaybackHandler) HandleGetTranscodeSegment(w http.ResponseWriter, r *ht
 		// (e.g. init.mp4) parses as negative and falls back to the token position.
 		var secondChanceErr error
 		transcodeSession, secondChanceErr = h.reconstructTransportForServe(r.Context(), sessionID, requestedSegment, card)
-		if secondChanceErr != nil && writePlaybackToneMapExecutionError(w, secondChanceErr) {
+		if writePlaybackReconstructionError(w, r, h.PlanStoreV3, sessionID, secondChanceErr) || writePlaybackToneMapExecutionError(w, secondChanceErr) {
 			return
 		}
 		if transcodeSession == nil {
