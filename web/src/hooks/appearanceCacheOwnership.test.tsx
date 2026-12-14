@@ -1,6 +1,7 @@
 import { act, render, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { setAccessToken, setProfileId } from "@/api/client";
 import { v2Problem } from "@/api/v2/problems.test-support";
 import { appearanceCache, storage } from "@/utils/storage";
 import { SETTING_KEYS } from "@/lib/settingsContract";
@@ -84,6 +85,8 @@ function seedAccountOneAppearance(): void {
 }
 
 function signedInAs(id: number, profileId = "p1"): void {
+  setAccessToken(`account-${id}`);
+  setProfileId(profileId);
   mocks.useOptionalAuth.mockReturnValue({
     loading: false,
     user: { id },
@@ -123,7 +126,14 @@ describe("appearance cache ownership", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
+    setAccessToken(null);
+    setProfileId(null);
     mocks.useEffectiveSettings.mockReturnValue({ data: {} });
+  });
+
+  afterEach(() => {
+    setAccessToken(null);
+    setProfileId(null);
   });
 
   it("does not apply another account's cached appearance", () => {

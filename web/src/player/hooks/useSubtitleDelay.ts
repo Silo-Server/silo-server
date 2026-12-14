@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { captureProfileAuthorityGuard } from "@/hooks/queries/profileDefaults";
 import { clampSubtitleSyncMs, useSubtitleSyncSetting } from "@/hooks/queries/subtitleSync";
 import { reportOfflineSettingFailure } from "@/hooks/queries/settingWriteOffline";
 
@@ -37,6 +38,7 @@ export function useSubtitleDelay(): [number, (ms: number) => void] {
       // nudge from it would overwrite the profile's real offset.
       if (!isLoaded) return;
       const next = clampSubtitleSyncMs(ms);
+      const assertActive = captureProfileAuthorityGuard();
       setDraftMs(next);
       if (timerRef.current) clearTimeout(timerRef.current);
       else setUnsettled((count) => count + 1);
@@ -44,7 +46,7 @@ export function useSubtitleDelay(): [number, (ms: number) => void] {
         timerRef.current = null;
         flushRef.current = null;
         queueRef.current = queueRef.current
-          .then(() => save(next))
+          .then(() => save(next, assertActive))
           // Refused offline, it won't be saved later either: say so. The draft
           // still applies for this playback.
           .catch((error: unknown) => void reportOfflineSettingFailure(error))

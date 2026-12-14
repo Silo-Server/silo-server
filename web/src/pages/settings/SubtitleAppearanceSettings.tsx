@@ -27,7 +27,10 @@ import {
 import { useSubtitleAppearanceSetting } from "@/hooks/queries/subtitleAppearance";
 import { useSubtitleSyncSetting } from "@/hooks/queries/subtitleSync";
 import { useEffectiveSettings } from "@/hooks/queries/settingValues";
-import { useProfileDefaultWriter } from "@/hooks/queries/profileDefaults";
+import {
+  isCapturedProfileAuthorityCurrent,
+  useProfileDefaultWriter,
+} from "@/hooks/queries/profileDefaults";
 import { useOptionalAuth } from "@/hooks/useAuth";
 import { SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import { useT } from "@/i18n";
@@ -263,8 +266,10 @@ function ProfileSubtitleAppearanceSettings() {
       if (hasAppearanceChanges) await saveAppearance(settings);
       if (hasBrightnessChanges) {
         await brightnessSetting.save(brightnessPatch, authority);
+        if (!isCapturedProfileAuthorityCurrent(authority)) return;
         setBrightnessPatch({});
       }
+      if (!isCapturedProfileAuthorityCurrent(authority)) return;
       toast.success(t("web.settings.subtitleAppearance.saved"));
     } catch (error) {
       if (error instanceof StaleApiRequestContextError) return;
@@ -284,6 +289,7 @@ function ProfileSubtitleAppearanceSettings() {
       if (brightnessSetting.isSupported && brightnessSetting.isCustomized) {
         await brightnessSetting.reset(authority);
       }
+      if (!isCapturedProfileAuthorityCurrent(authority)) return;
       discardLocalChanges();
       toast.success(t("web.settings.subtitleAppearance.resetDone"));
     } catch (error) {
@@ -304,15 +310,19 @@ function ProfileSubtitleAppearanceSettings() {
    * are edited where the content is and stay deliberately untouched here.
    */
   function saveBehavior(key: SettingKey, value: unknown) {
-    saveProfileDefault(key, value).catch(() =>
-      toast.error(t("web.settings.subtitleAppearance.subtitleSettingSaveFailed")),
-    );
+    saveProfileDefault(key, value).catch((error: unknown) => {
+      if (!(error instanceof StaleApiRequestContextError)) {
+        toast.error(t("web.settings.subtitleAppearance.subtitleSettingSaveFailed"));
+      }
+    });
   }
 
   function saveLanguage(key: SettingKey, value: unknown) {
-    saveProfileDefault(key, value).catch(() =>
-      toast.error(t("web.settings.subtitleAppearance.languageSaveFailed")),
-    );
+    saveProfileDefault(key, value).catch((error: unknown) => {
+      if (!(error instanceof StaleApiRequestContextError)) {
+        toast.error(t("web.settings.subtitleAppearance.languageSaveFailed"));
+      }
+    });
   }
 
   function saveMetadataOverrides(overrides: MetadataLanguageOverrides) {
@@ -321,7 +331,9 @@ function ProfileSubtitleAppearanceSettings() {
         ? resetProfileDefault(SETTING_KEYS.CATALOG_METADATA_LANGUAGE_OVERRIDES)
         : saveProfileDefault(SETTING_KEYS.CATALOG_METADATA_LANGUAGE_OVERRIDES, overrides);
     return request.catch((error) => {
-      toast.error(t("web.settings.subtitleAppearance.metadataOverridesSaveFailed"));
+      if (!(error instanceof StaleApiRequestContextError)) {
+        toast.error(t("web.settings.subtitleAppearance.metadataOverridesSaveFailed"));
+      }
       throw error;
     });
   }
@@ -770,9 +782,11 @@ function ProfileSubtitleAppearanceSettings() {
               valueMs={subtitleSync.offsetMs}
               disabled={!subtitleSync.isLoaded || subtitleSync.isSaving}
               onChange={(ms) =>
-                subtitleSync
-                  .save(ms)
-                  .catch(() => toast.error(t("web.settings.subtitleAppearance.timing.saveFailed")))
+                subtitleSync.save(ms).catch((error: unknown) => {
+                  if (!(error instanceof StaleApiRequestContextError)) {
+                    toast.error(t("web.settings.subtitleAppearance.timing.saveFailed"));
+                  }
+                })
               }
             />
           )}

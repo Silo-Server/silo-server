@@ -1,5 +1,12 @@
 import { useCallback } from "react";
 import {
+  captureProfileRequestContext,
+  getProfileTokenGeneration,
+  isCapturedProfileAuthorityActive,
+  StaleApiRequestContextError,
+  type ProfileRequestContextSnapshot,
+} from "@/api/client";
+import {
   isSettingValueMissing,
   useClearSettingValue,
   useSetSettingValue,
@@ -33,6 +40,37 @@ export function isDeviceOverridable(key: SettingKey): boolean {
 }
 
 /**
+ * Whether a captured profile authority still matches the active account,
+ * profile, and PIN token generation.
+ */
+export function isCapturedProfileAuthorityCurrent(
+  profile: ProfileRequestContextSnapshot | null,
+): boolean {
+  return (
+    profile !== null &&
+    isCapturedProfileAuthorityActive(profile) &&
+    (profile.profileTokenGeneration === undefined ||
+      profile.profileTokenGeneration === getProfileTokenGeneration())
+  );
+}
+
+/**
+ * Captures the active profile authority so a multi-step write stops before its
+ * follow-up request if the viewer switches profiles, signs out, or loses PIN
+ * verification while the first request is in flight. Composes with an optional
+ * caller check captured earlier (for example, before entering a queue).
+ */
+export function captureProfileAuthorityGuard(assertActive?: () => void): () => void {
+  const profile = captureProfileRequestContext();
+  return () => {
+    assertActive?.();
+    if (!isCapturedProfileAuthorityCurrent(profile)) {
+      throw new StaleApiRequestContextError();
+    }
+  };
+}
+
+/**
  * Returns a writer that saves at profile scope and clears any override on this
  * device. Pass the effective map the screen already reads so the clear is
  * skipped when the resolved value did not come from a device row — the common
@@ -44,19 +82,26 @@ export function useProfileDefaultWriter(effective: EffectiveSettingsMap | undefi
 
   const save = useCallback(
     async (key: SettingKey, value: unknown, assertActive?: () => void) => {
+      const checkActive = captureProfileAuthorityGuard(assertActive);
       // The profile value is the durable expression, so it is written first: a
       // failed clear leaves the choice stored rather than losing it.
-      assertActive?.();
-      await setValue.mutateAsync({ key, value, identity: PROFILE_SCOPE });
+      checkActive();
+      try {
+        await setValue.mutateAsync({ key, value, identity: PROFILE_SCOPE });
+      } catch (error) {
+        checkActive();
+        throw error;
+      }
 
       if (!isDeviceOverridable(key)) return;
       if (effective?.[key]?.source !== "profile_device") return;
-      assertActive?.();
+      checkActive();
       try {
         await clearValue.mutateAsync({ key, identity: DEVICE_SCOPE });
       } catch (error) {
         // Nothing to clear is the state this asks for.
         if (isSettingValueMissing(error)) return;
+        checkActive();
         // The profile value is already stored, so callers must not read this
         // as a change that wasn't saved; the settings re-read decides.
         throw new Error("Couldn't clear this device's override", { cause: error });
@@ -68,12 +113,14 @@ export function useProfileDefaultWriter(effective: EffectiveSettingsMap | undefi
   /** Clear the profile row, and any device row shadowing it, so the key inherits again. */
   const reset = useCallback(
     async (key: SettingKey, assertActive?: () => void) => {
+      const checkActive = captureProfileAuthorityGuard(assertActive);
       const clearScope = async (identity: SettingIdentity) => {
-        assertActive?.();
+        checkActive();
         try {
           await clearValue.mutateAsync({ key, identity });
         } catch (error) {
           if (isSettingValueMissing(error)) return;
+          checkActive();
           throw error;
         }
       };

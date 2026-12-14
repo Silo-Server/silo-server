@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { Check, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 
+import { StaleApiRequestContextError } from "@/api/client";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { SettingRow } from "@/components/settings/SettingRow";
 import { SettingsGroup } from "@/components/settings/SettingsGroup";
@@ -331,9 +332,11 @@ function UnstartedEpisodeCountsRow() {
             checked={value}
             disabled={isSaving}
             onCheckedChange={(next) =>
-              save(UNSTARTED_COUNTS_KEY, next).catch((error: unknown) =>
-                toastSettingWriteError(error, t("web.settings.cardOverlay.saveFailed")),
-              )
+              save(UNSTARTED_COUNTS_KEY, next).catch((error: unknown) => {
+                if (!(error instanceof StaleApiRequestContextError)) {
+                  toastSettingWriteError(error, t("web.settings.cardOverlay.saveFailed"));
+                }
+              })
             }
           />
         ) : null

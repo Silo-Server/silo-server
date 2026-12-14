@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { toast } from "sonner";
 
+import { StaleApiRequestContextError } from "@/api/client";
 import { PageHeader } from "@/components/page/PageHeader";
 import { SettingRow } from "@/components/settings/SettingRow";
 import { SettingsGroup } from "@/components/settings/SettingsGroup";
@@ -76,7 +77,11 @@ export default function TitlePagesSettings() {
           checked={read(key)}
           disabled={disabled}
           onCheckedChange={(value) =>
-            save(key, value).catch(() => toast.error(t("web.settings.titlePages.saveFailed")))
+            save(key, value).catch((error: unknown) => {
+              if (!(error instanceof StaleApiRequestContextError)) {
+                toast.error(t("web.settings.titlePages.saveFailed"));
+              }
+            })
           }
         />
       )}

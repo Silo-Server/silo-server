@@ -2,16 +2,22 @@ import { createElement, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { onTestFinished, type vi } from "vitest";
 
+import { getAccessToken, setAccessToken, setProfileId } from "@/api/client";
 import { v2Problem } from "@/api/v2/problems.test-support";
 import { SETTINGS_API_VERSION } from "@/lib/settingsContract";
 import { resolveSettingValues, type StoredSettingRow } from "@/lib/settingsResolve";
-import { storage } from "@/utils/storage";
 
 export function createHarness() {
-  // Effective reads wait for an active profile; the fake server answers as
-  // profile-1, so the harness acts as it until the test ends.
-  storage.set(storage.KEYS.PROFILE_ID, "profile-1");
-  onTestFinished(() => storage.remove(storage.KEYS.PROFILE_ID));
+  // Effective reads wait for an active profile, and profile default writes
+  // require captured profile authority; the fake server answers as profile-1,
+  // so the harness acts as a signed-in profile-1 session until the test ends.
+  const hadAccessToken = getAccessToken() !== null;
+  if (!hadAccessToken) setAccessToken("test-access-token");
+  setProfileId("profile-1");
+  onTestFinished(() => {
+    setProfileId(null);
+    if (!hadAccessToken) setAccessToken(null);
+  });
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });

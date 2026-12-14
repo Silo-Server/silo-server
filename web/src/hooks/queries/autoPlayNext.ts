@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { captureProfileAuthorityGuard } from "@/hooks/queries/profileDefaults";
 import {
   isSettingValueMissing,
   useClearSettingValue,
@@ -52,15 +53,24 @@ export function useAutoPlayNextSetting() {
 
   const setEnabled = useCallback(
     async (next: boolean) => {
-      await setValue.mutateAsync({ key: KEY, value: next, identity: PROFILE_SCOPE });
+      const checkActive = captureProfileAuthorityGuard();
+      checkActive();
+      try {
+        await setValue.mutateAsync({ key: KEY, value: next, identity: PROFILE_SCOPE });
+      } catch (error) {
+        checkActive();
+        throw error;
+      }
       // The profile value is the durable expression, so it is written first: a
       // failed clear leaves the choice stored rather than losing it. Nothing to
       // clear is the state this asks for, so a 404 is success.
       if (!hasDeviceOverride) return;
+      checkActive();
       try {
         await clearValue.mutateAsync({ key: KEY, identity: DEVICE_SCOPE });
       } catch (error) {
         if (isSettingValueMissing(error)) return;
+        checkActive();
         throw error;
       }
     },
