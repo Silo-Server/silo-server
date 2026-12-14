@@ -213,6 +213,8 @@ type RequestTarget struct {
 
 // MediaRequest is one media request.
 type MediaRequest struct {
+	CanWithdrawPrepared  bool                    `json:"can_withdraw_prepared,omitempty" doc:"The requester or administrator can cancel this plan because no order has been sent yet."`
+	CanRetryRequired     bool                    `json:"can_retry_required,omitempty" doc:"An unscoped administrator can retry failed required orders while extra copies remain in progress."`
 	ID                   ID                      `json:"id" example:"1834729"`
 	Provider             string                  `json:"provider" example:"tmdb"`
 	MediaType            string                  `json:"media_type" doc:"movie or series" example:"movie"`
@@ -864,7 +866,9 @@ func mediaRequestOf(r *mediarequests.Request, viewer mediarequests.Viewer) Media
 		CompletedAt:      instantPtr(r.CompletedAt),
 		Download:         requestDownloadOf(r.Download()),
 	}
+	out.CanWithdrawPrepared = (viewer.IsAdmin || viewer.UserID != 0 && viewer.UserID == r.RequestedByUserID) && r.CanWithdrawPrepared()
 	if viewer.IsAdmin {
+		out.CanRetryRequired = r.CanRetryRequired()
 		out.IntegrationKind, out.ExternalID, out.ExternalStatus, out.LastError = r.IntegrationKind, r.ExternalID, r.ExternalStatus, r.LastError
 	}
 	if r.RequestedByUserID != 0 {
@@ -896,6 +900,8 @@ func mediaRequestOf(r *mediarequests.Request, viewer mediarequests.Viewer) Media
 // reads that configuration; integration_kind still says what kind of server
 // took the target.
 func withholdRequestDeployment(r *MediaRequest) {
+	r.CanWithdrawPrepared = false
+	r.CanRetryRequired = false
 	r.LastError = ""
 	for i := range r.Targets {
 		r.Targets[i].Dispatch = ""

@@ -252,8 +252,11 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
  */
 function useOwnCancellableRequest(item: RequestMediaDetail): MediaRequest | undefined {
   const { user } = useAuth();
-  const mayCancel = item.request.status === "pending" || item.request.status === "approved";
   const requestID = item.request.request_id;
+  const mayCancel =
+    item.request.status === "pending" ||
+    item.request.status === "approved" ||
+    (item.request.status === "queued" && Boolean(requestID));
   const named = useMediaRequest(requestID, { enabled: mayCancel });
   const mine = useMyMediaRequests(
     { outcome: "active" },

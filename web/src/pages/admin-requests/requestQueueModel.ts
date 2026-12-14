@@ -74,13 +74,17 @@ export type RequestQueueAction = "approve" | "decline" | "retry" | "cancel";
  * nothing has been sent for it; retry or close (cancel) what failed.
  */
 export function requestQueueActions(
-  request: Pick<MediaRequest, "status" | "outcome" | "targets">,
+  request: Pick<
+    MediaRequest,
+    "status" | "outcome" | "targets" | "can_withdraw_prepared" | "can_retry_required"
+  >,
 ): RequestQueueAction[] {
   const withdrawable = canWithdrawRequest(request);
   switch (requestQueueView(request)) {
     case "needs_approval":
       return withdrawable ? ["approve", "decline"] : [];
     case "in_progress":
+      if (request.can_retry_required) return ["retry"];
       return withdrawable ? ["cancel"] : [];
     case "failed":
       return ["retry", "cancel"];
@@ -108,6 +112,14 @@ const EVENT_LABELS: Record<string, MessageKey> = {
 
 /** A history entry's type in plain words; a type this client doesn't know shows as it is. */
 export function formatRequestEventType(type: string): string {
+  if (type === "order_unconfirmed")
+    return serverText(
+      "web.admin.requests.order.unconfirmed",
+      undefined,
+      "Provider confirmation pending",
+    );
+  if (type === "order_retired")
+    return serverText("web.admin.requests.order.retired", undefined, "Order retired");
   if (type === "order_rechecked")
     return serverText("web.admin.requests.order.checked", undefined, "Order checked");
   if (type === "order_rejection_confirmed")

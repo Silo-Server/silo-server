@@ -44,8 +44,10 @@ key nor the frozen execution settings are part of the v2 response.
 
 When `order_recovery` is available, an unscoped administrator can POST to
 `/api/v2/admin/requests/{id}/targets/{target_id}/recheck` for a status lookup.
-A sending order with no acknowledgement can become uncertain after two
-minutes. After checking the original provider, the administrator can POST
+Once a send has gone two minutes without an acknowledgement, a reconciliation
+pass or manual check can mark it uncertain and record `order_unconfirmed`.
+Recovery looks up the original order without sending it again.
+After checking the original provider, the administrator can POST
 to the sibling `confirm-rejection` endpoint with `confirm_not_accepted: true`
 and the current `attempt`. Only an uncertain order can be rejected this way.
 Both operations are audited. Sending another order requires a separate retry.
@@ -274,11 +276,16 @@ its targets, because after submission the targets are the source of truth.
 
 Decline and cancel apply to requests nothing has been sent for: `pending` ones,
 and `approved` ones with no live submission lease and no target other than a
-failed one (waiting for the library, or backing off after a failed send). Once a
-submission is in flight or any other target exists, the request stays in the
-pipeline until it completes or fails,
-because withdrawing it could leave the downstream service's state diverged from
-Silo's. Retry reopens a `failed` request to `approved` + `active` in one guarded
+failed one (waiting for the library, or backing off after a failed send).
+Cancel also accepts a queued plan when every order is still prepared with
+zero attempts and no external ID. Cancellation and dispatch lock the same
+request. If cancellation wins, it removes the unsent orders and keeps the
+request and its history. A prepared retry is already past this point.
+
+For planned requests, Retry resets only rejected required orders. An admin can
+do this even while an optional copy is in progress. Live and delivered orders
+keep their state. The request status is recomputed from all orders.
+For legacy requests, Retry reopens a `failed` request to `approved` + `active` in one guarded
 write. When the request had delivered one quality, it keeps that target and
 resends only the failed tiers. The library never completes such a retry: the
 title is present because of the delivered copy, which says nothing about the
@@ -343,7 +350,9 @@ Requests from before season requests, including every request made through
 the retired `/api/v1` routes, have no seasons:
 they mean the whole series and keep the old rule that any episode in the
 library fulfills them. A series with no aired season yet, and not in the
-library, is requested whole unless the requester names seasons.
+library, is requested whole unless the requester names seasons. For these
+automatic requests, specials and future episodes alone do not count as
+delivery. A regular episode with no known air dates still counts.
 
 The request sent to a router plugin names the same seasons
 (`RequestDescriptor.seasons`, empty for the whole series). A plugin whose
@@ -766,7 +775,9 @@ run the additional batched catalog checks.
 The original moderation views still use status and outcome alone. They cover needs approval
 (pending), in progress (approved, queued or downloading), failed, and done
 (completed, or closed by a decline or cancellation). An admin can retry a
-failed request or close it, which moves it to done. A closed request stays closed: a target that
+failed request or close it, which moves it to done. In progress also offers
+cancellation for untouched plans and retry for failed required copies while
+an optional copy is live. A closed request stays closed: a target that
 reports later updates only itself. A request's
 history is its `media_request_events` rows. Target updates record the
 request's status or outcome only when it changes, so neither a reconcile pass

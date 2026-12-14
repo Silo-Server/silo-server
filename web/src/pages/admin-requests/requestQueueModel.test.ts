@@ -1,10 +1,22 @@
 import { expect, it } from "vitest";
 import {
   parseRequestQueueView,
+  requestQueueActions,
   fulfillmentSummary,
   rejectionAttempt,
   targetFulfillment,
 } from "./requestQueueModel";
+
+it("only offers withdrawal for a queued plan when the server confirms no send has begun", () => {
+  const queued = { status: "queued", outcome: "active" } as const;
+  expect(requestQueueActions(queued)).toEqual([]);
+  expect(requestQueueActions({ ...queued, can_withdraw_prepared: true })).toEqual(["cancel"]);
+});
+
+it("offers only retry while an optional copy is downloading and a required copy failed", () => {
+  const request = { status: "downloading", outcome: "active", can_retry_required: true } as const;
+  expect(requestQueueActions(request)).toEqual(["retry"]);
+});
 
 it("keeps an unconfirmed submission out of the queued and available totals", () => {
   for (const dispatch of ["prepared", "uncertain", "sending", "rejected"]) {

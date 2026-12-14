@@ -50143,6 +50143,14 @@
             "description": "TMDB image path",
             "type": "string"
           },
+          "can_retry_required": {
+            "description": "An unscoped administrator can retry failed required orders while extra copies remain in progress.",
+            "type": "boolean"
+          },
+          "can_withdraw_prepared": {
+            "description": "The requester or administrator can cancel this plan because no order has been sent yet.",
+            "type": "boolean"
+          },
           "completed_at": {
             "description": "RFC 3339 instant in UTC with millisecond precision",
             "format": "date-time",

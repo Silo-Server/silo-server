@@ -113,7 +113,7 @@ func TestMonitorScopeWithholdsDeploymentDetails(t *testing.T) {
 	requireProblem(t, do(t, h, "GET", Prefix+"/admin/nodes", "", bearer("sa_monitor")), TypePermissionDenied)
 	// Request failures stay out, and the configuration that names servers
 	// and routing rules is refused outright.
-	if body := do(t, h, "GET", Prefix+"/admin/requests", "", bearer("sa_monitor")).Body.String(); strings.Contains(body, "library_verified") || strings.Contains(body, "optional") || strings.Contains(body, "dispatch") || strings.Contains(body, "last_error") || strings.Contains(body, "radarr.lan") || strings.Contains(body, "instance_name") || strings.Contains(body, "route_name") || !strings.Contains(body, `"id":"r-1"`) {
+	if body := do(t, h, "GET", Prefix+"/admin/requests", "", bearer("sa_monitor")).Body.String(); strings.Contains(body, "can_retry_required") || strings.Contains(body, "can_withdraw_prepared") || strings.Contains(body, "library_verified") || strings.Contains(body, "optional") || strings.Contains(body, "dispatch") || strings.Contains(body, "last_error") || strings.Contains(body, "radarr.lan") || strings.Contains(body, "instance_name") || strings.Contains(body, "route_name") || !strings.Contains(body, `"id":"r-1"`) {
 		t.Fatal("monitor request list", body)
 	}
 	for _, path := range []string{"/admin/requests?view=queued", "/admin/requests?view=available", "/admin/requests/counts?fulfillment=true"} {
@@ -132,7 +132,7 @@ func TestMonitorScopeWithholdsDeploymentDetails(t *testing.T) {
 	if body := do(t, h, "GET", Prefix+"/admin/requests/counts?fulfillment=true", "", bearer("sa_admin")).Body.String(); !strings.Contains(body, `"queued":0`) || !strings.Contains(body, `"available":0`) {
 		t.Fatal("missing explicit zero delivery totals", body)
 	}
-	if body := do(t, h, "GET", Prefix+"/admin/requests?view=all", "", bearer("sa_admin")).Body.String(); !strings.Contains(body, `"optional":true`) || !strings.Contains(body, `"library_verified":false`) {
+	if body := do(t, h, "GET", Prefix+"/admin/requests?view=all", "", bearer("sa_admin")).Body.String(); !strings.Contains(body, `"can_retry_required":true`) || !strings.Contains(body, `"can_withdraw_prepared":true`) || !strings.Contains(body, `"optional":true`) || !strings.Contains(body, `"library_verified":false`) {
 		t.Fatal("unscoped request list", body)
 	}
 	for _, path := range []string{"/admin/request-integrations", "/admin/request-settings", "/admin/request-routes"} {
@@ -202,6 +202,12 @@ func TestCatalogPathsScopeGatesListingFilePaths(t *testing.T) {
 // monitoredRequestQueue adds the admin queue reads to the request fixture.
 // Its one event carries the kind of text a failed submission leaves.
 type monitoredRequestQueue struct{ *fakeAdminRequests }
+
+func (q monitoredRequestQueue) ListAdmin(context.Context, mediarequests.Viewer, mediarequests.ListFilter) ([]*mediarequests.Request, error) {
+	rows := fixtureRequestPlanActions().requests
+	rows[2] = q.request("r-3", 3)
+	return rows, nil
+}
 
 func (monitoredRequestQueue) CountAdminViews(context.Context, mediarequests.Viewer, bool) (mediarequests.AdminViewCounts, error) {
 	return mediarequests.AdminViewCounts{Failed: 1}, nil

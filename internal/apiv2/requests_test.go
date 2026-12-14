@@ -318,3 +318,44 @@ func TestRequestPlanPublicFields(t *testing.T) {
 		}
 	}
 }
+
+func fixtureRequestPlanActions() *fakeRequests {
+	svc := fixtureRequests()
+	prepared := svc.requests[1]
+	prepared.Status = mediarequests.StatusQueued
+	prepared.Targets[0].ExternalID = ""
+	prepared.Targets[0].OperationKey = "unsent"
+	prepared.Targets[0].Dispatch = "prepared"
+	mixed := svc.requests[0]
+	mixed.Targets[0].Optional = true
+	mixed.Targets[0].Dispatch = "accepted"
+	mixed.Targets[0].OperationKey = "extra"
+	mixed.Targets = append(mixed.Targets, mediarequests.Target{
+		ID: 43, RequestID: mixed.ID, OperationKey: "required", Dispatch: "rejected",
+		Status: mediarequests.StatusFailed, CreatedAt: fixedTime(), UpdatedAt: fixedTime(),
+	})
+	return svc
+}
+
+func TestRequestPlanActions(t *testing.T) {
+	svc := fixtureRequestPlanActions()
+	mixed, prepared := svc.requests[0], svc.requests[1]
+	h := NewHandler(requestDeps(svc))
+	for _, tc := range []struct {
+		id              string
+		viewer          map[string]string
+		withdraw, retry bool
+	}{
+		{prepared.ID, requestOwner, true, false},
+		{prepared.ID, actingRequestAdmin, true, false},
+		{mixed.ID, requestOwner, false, false},
+		{mixed.ID, actingRequestAdmin, false, true},
+	} {
+		rec := do(t, h, "GET", Prefix+"/requests/"+tc.id, "", tc.viewer)
+		var body map[string]any
+		decodeBody(t, rec.Body, &body)
+		if rec.Code != 200 || (body["can_withdraw_prepared"] == true) != tc.withdraw || (body["can_retry_required"] == true) != tc.retry {
+			t.Errorf("want withdraw=%v retry=%v, got %d %v", tc.withdraw, tc.retry, rec.Code, body)
+		}
+	}
+}

@@ -36167,6 +36167,10 @@ export interface components {
       approved_at?: string;
       /** @description TMDB image path */
       backdrop_path?: string;
+      /** @description An unscoped administrator can retry failed required orders while extra copies remain in progress. */
+      can_retry_required?: boolean;
+      /** @description The requester or administrator can cancel this plan because no order has been sent yet. */
+      can_withdraw_prepared?: boolean;
       /**
        * Format: date-time
        * @description RFC 3339 instant in UTC with millisecond precision

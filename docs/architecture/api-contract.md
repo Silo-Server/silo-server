@@ -2082,6 +2082,11 @@ prevents concurrent active requests for the same media, but terminal requests no
 longer hold that uniqueness key. Safe automatic retries require a durable client
 request identity across terminal states. The web mutation disables retries.
 
+An owner or administrator can cancel a queued plan when the request carries
+`can_withdraw_prepared: true`. No order has started a send. A queued status
+alone gives no permission to cancel. The server checks again under lock and
+can return a conflict if dispatch won the race.
+
 A series request can name its seasons (`seasons` on `POST /api/v2/requests`);
 series detail lists the regular seasons with availability and request coverage;
 requests carry `seasons`, `season_progress` and the `partially_available` state;
@@ -2432,7 +2437,10 @@ Unscoped admin reads identify extra copies with `optional: true` and return
 `fulfillment_views` on `GET /admin/requests/capabilities` to detect the delivery
 filters and totals. On older servers, omitting `view` still lists all requests.
 Scoped monitoring keys cannot use the two delivery filters or opt into
-fulfillment totals.
+fulfillment totals. They also receive neither `can_withdraw_prepared` nor
+`can_retry_required`. The latter lets an administrator retry rejected required
+orders while optional orders are still active. Both flags are per-request
+hints for existing actions. When absent, keep the previous action rules.
 
 `GET /admin/requests/{id}/events` returns a request's history, newest first and
 bounded to 200 entries. An access group's request approval and limit

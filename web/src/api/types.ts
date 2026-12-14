@@ -2195,6 +2195,8 @@ export interface RequestTarget {
 
 /** integration_kind, external_id, external_status and last_error reach admins only. */
 export interface MediaRequest {
+  can_withdraw_prepared?: boolean;
+  can_retry_required?: boolean;
   id: string;
   provider: string;
   media_type: RequestMediaType;
