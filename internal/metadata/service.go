@@ -10395,7 +10395,8 @@ func (s *MetadataService) recoverProviderIDConflict(
 		)
 	}
 	var provisional []*models.MediaItem
-	for _, key := range providerIDLookupKeys(providerIDs) {
+	keys := providerIDLookupKeys(providerIDs)
+	for _, key := range keys {
 		owner := otherOwners[key]
 		if owner == nil || (existing != nil && owner.ContentID == existing.ContentID) {
 			continue
@@ -10412,26 +10413,36 @@ func (s *MetadataService) recoverProviderIDConflict(
 	if err != nil {
 		return "", nil, err
 	}
-	cleared := false
+	retry := len(dropped) > 0
 	for _, owner := range provisional {
 		if s.dbPool == nil {
 			break
 		}
-		switch err := clearProvisionalProviderIDsLocked(ctx, s.dbPool, owner.ContentID); {
-		case err == nil:
-			cleared = true
-		case errors.Is(err, errProviderIDOwnerConfirmed):
-			// Matched since the lookup: it keeps its IDs, as any matched owner does.
-			for key, held := range otherOwners {
-				if held.ContentID == owner.ContentID && providerIDs[key] != "" {
-					leave(key, owner)
-				}
+		// Match the durable lookup's normalization, including ISBN aliases.
+		entries := make([]providerIDEntry, 0, len(providerIDs))
+		for _, key := range keys {
+			value, requested := providerIDs[key]
+			if !requested {
+				continue
 			}
-		default:
+			entries = append(entries, providerIDEntry{
+				Provider:   strings.TrimSpace(key),
+				ProviderID: bookid.CanonicalProviderID(key, strings.TrimSpace(value)),
+			})
+		}
+		kept, err := clearProvisionalProviderIDsLocked(ctx, s.dbPool, owner.ContentID, strings.TrimSpace(itemType), entries)
+		if err != nil {
 			return reboundTo, nil, err
 		}
+		for key := range providerIDs {
+			if slices.Contains(kept, strings.TrimSpace(key)) {
+				leave(key, owner)
+			}
+		}
+		// An edit that freed the ID while we waited also allows a retry.
+		retry = true
 	}
-	if reboundTo == "" && (len(dropped) > 0 || cleared) {
+	if reboundTo == "" && retry {
 		reboundTo = sourceContentID
 	}
 	return reboundTo, dropped, nil

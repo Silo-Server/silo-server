@@ -303,6 +303,77 @@ func TestPersistRecoveryKeepsOwnerMatchedSinceLookupPostgres(t *testing.T) {
 	}
 }
 
+// While recovery waits to release the TVDB owner, an edit replaces that ID.
+// The retry needs the now-free ID even if the edit also matched the owner.
+func TestPersistRecoveryRechecksOwnerAfterEditPostgres(t *testing.T) {
+	db := newRecoveryTestDB(t)
+	for _, status := range []string{"pending", "matched"} {
+		t.Run(status, func(t *testing.T) {
+			ctx := t.Context()
+			suffix := uuid.NewString()
+			source, target, owner := "source-"+suffix, "target-"+suffix, "owner-"+suffix
+			tmdb, tvdb, edited := "tmdb-"+suffix, "tvdb-"+suffix, "edited-"+suffix
+			t.Cleanup(func() {
+				_, _ = db.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{source, target, owner})
+			})
+			db.exec(t, `
+				INSERT INTO media_items (content_id, type, title, status, tmdb_id, tvdb_id)
+				VALUES ($1, 'movie', 'Source', 'pending', '', ''),
+				       ($2, 'movie', 'Same Title', 'matched', $4, ''),
+				       ($3, 'movie', 'Owner', 'pending', '', $5)`, source, target, owner, tmdb, tvdb)
+			db.exec(t, `
+				INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id)
+				VALUES ($1, 'movie', 'tmdb', $3), ($2, 'movie', 'tvdb', $4)`, target, owner, tmdb, tvdb)
+			ids := map[string]string{"tmdb": tmdb, "tvdb": tvdb}
+			if status == "matched" {
+				// The same owner still holds one of the requested IDs.
+				ids["imdb"] = "imdb-" + suffix
+				db.exec(t, `INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id)
+					VALUES ($1, 'movie', 'imdb', $2)`, owner, ids["imdb"])
+			}
+			item := &models.MediaItem{ContentID: source, Type: "movie", Title: "Same Title", Status: "matched", TmdbID: tmdb, TvdbID: tvdb, ImdbID: ids["imdb"]}
+			edit, err := db.pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer edit.Rollback(ctx) //nolint:errcheck // a no-op once the edit commits
+			if _, err := edit.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, owner); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() {
+				_, err := db.service().persistItemAndProviderIDs(ctx, item, ids, false, nil, false, "movie", itemWriteSteps{})
+				done <- err
+			}()
+			waitForMediaItemLockWait(t, db.pool, done)
+			if _, err := db.items.GetByID(ctx, source); !errors.Is(err, catalog.ErrItemNotFound) {
+				t.Fatalf("expected the merge to retire %q before release, got %v", source, err)
+			}
+			if _, err := edit.Exec(ctx, `UPDATE media_items SET status = $2, tvdb_id = $3 WHERE content_id = $1`, owner, status, edited); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := edit.Exec(ctx, `UPDATE media_item_provider_ids SET provider_id = $2 WHERE content_id = $1 AND provider = 'tvdb'`, owner, edited); err != nil {
+				t.Fatal(err)
+			}
+			if err := edit.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			if got := db.ownerOf(t, "tvdb", edited); got != owner {
+				t.Fatalf("edited TVDB owner = %q, want %q", got, owner)
+			}
+			if got := db.ownerOf(t, "tvdb", tvdb); got != target {
+				t.Fatalf("released TVDB owner = %q, want %q", got, target)
+			}
+			if status == "matched" && db.ownerOf(t, "imdb", "imdb-"+suffix) != owner {
+				t.Fatal("newly matched owner lost its IMDb ID")
+			}
+		})
+	}
+}
+
 type recoveryTestDB struct {
 	pool      *pgxpool.Pool
 	items     *catalog.ItemRepository

@@ -1304,6 +1304,7 @@
 ./internal/metadata TestPersistRecoveryLeavesOtherTitlesAlonePostgres
 ./internal/metadata TestPersistRecoveryReportsMergeOnReleaseFailurePostgres
 ./internal/metadata TestPersistRecoveryKeepsOwnerMatchedSinceLookupPostgres
+./internal/metadata TestPersistRecoveryRechecksOwnerAfterEditPostgres
 
 # Watch-provider events carry catalog titles to plugins.
 ./internal/watchsync TestGetMediaTitlesDB
