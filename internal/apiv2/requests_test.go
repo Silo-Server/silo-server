@@ -365,7 +365,7 @@ func (f *fakeRequests) RequesterOptions(_ context.Context, v mediarequests.Viewe
 	if v.ProfileID != "p-owner" || media != mediarequests.MediaTypeSeries || id != 123 || !slices.Equal(seasons, []int{1, 3}) {
 		return mediarequests.RequesterOffer{}, mediarequests.ErrForbidden
 	}
-	return mediarequests.RequesterOffer{Token: "offer", Versions: []mediarequests.VersionOffer{{
+	return mediarequests.RequesterOffer{Upgrade: true, Selections: []mediarequests.RequestSelection{{ID: "r-4", Version: "uhd", Seasons: []int{1, 3}, Status: mediarequests.StatusPending, Following: true}}, Token: "offer", Versions: []mediarequests.VersionOffer{{
 		VersionIntent: mediarequests.VersionIntent{Selection: "both"},
 		Profiles:      []mediarequests.RequestProfile{{Version: "standard", Editable: true}, {Version: "uhd", Label: "Ultra-HD"}},
 		Options:       []mediarequests.RequesterOption{{Key: "opaque", Version: "standard", Label: "Quality profile"}},
@@ -382,6 +382,12 @@ func TestRequestOptionSeasons(t *testing.T) {
 		t.Fatal(r.Code, r.Body.String())
 	}
 	var body struct {
+		Upgrade    bool
+		Selections []struct {
+			ID, Version, Status string
+			Seasons             []int
+			Following           bool
+		}
 		Offer    string
 		Versions []RequestVersionOffer
 		Options  []struct {
@@ -390,6 +396,9 @@ func TestRequestOptionSeasons(t *testing.T) {
 		}
 	}
 	decodeBody(t, r.Body, &body)
+	if !body.Upgrade || len(body.Selections) != 1 || body.Selections[0].ID != "r-4" || body.Selections[0].Version != "uhd" || !body.Selections[0].Following || !slices.Equal(body.Selections[0].Seasons, []int{1, 3}) || body.Selections[0].Status != "pending" {
+		t.Fatalf("missing active edition: %+v", body)
+	}
 	if body.Offer != "offer" || len(body.Options) != 1 || body.Options[0].Destination != "Destination 1" || body.Options[0].Default != "" || len(body.Options[0].Choices) != 1 || body.Options[0].Choices[0].Value != "opaque" {
 		t.Fatal(r.Body.String())
 	}

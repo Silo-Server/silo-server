@@ -42,12 +42,26 @@ func requestProfiles(profiles []mediarequests.RequestProfile) []RequestProfile {
 	return out
 }
 
+// RequestSelection is the viewer-safe summary of a single active selection.
+// Its owner, destination and options stay private.
+type RequestSelection struct {
+	ID                ID     `json:"id" doc:"Stable request ID of this selection. Use this ID for selection actions."`
+	Version           string `json:"version" enum:"standard,uhd,both,automatic" doc:"Effective result, including required copies. Automatic means the exact outcome is not known."`
+	Status            string `json:"status" doc:"The status of this selection, independent of other versions."`
+	Seasons           []int  `json:"seasons,omitempty" doc:"Explicit seasons in this selection. Omitted for movies or automatic coverage."`
+	RequestedByViewer bool   `json:"requested_by_viewer" doc:"This profile initiated the selection."`
+	Following         bool   `json:"following" doc:"This profile requested or follows this result."`
+	CanCancel         bool   `json:"can_cancel" doc:"This profile can withdraw this selection. Rechecked when cancelling."`
+}
+
 type RequestOptionList struct {
+	Upgrade              bool                  `json:"upgrade,omitempty" doc:"The title is present or has active work. Only offered versions can be added explicitly."`
+	Selections           []RequestSelection    `json:"selections,omitempty" doc:"Active selections for this title, with profile-specific actions."`
 	Profiles             []RequestProfile      `json:"profiles,omitempty" doc:"Per-copy profile summaries for multi-version requests. Only options carry selectable references."`
 	AutomaticUnavailable bool                  `json:"automatic_unavailable,omitempty" doc:"Automatic settings could not be loaded. Only submit an explicit selection the requester has confirmed."`
 	RequestedVersion     string                `json:"requested_version,omitempty" enum:"standard,uhd,both" doc:"Explicit version requested. Absent for automatic routing."`
 	IncludedVersions     []string              `json:"included_versions,omitempty" doc:"Additional versions required by server policy."`
-	Versions             []RequestVersionOffer `json:"versions,omitempty" doc:"Supported, permitted explicit selections for a new title. The top-level options remain the automatic plan."`
+	Versions             []RequestVersionOffer `json:"versions,omitempty" doc:"Supported, permitted explicit selections for the selected title and scope. The top-level options belong to automatic routing."`
 
 	Saved                        []RequestOptionChoice `json:"saved,omitempty" doc:"Last saved selection labels for this approval, read with the offer. A saved choice may require reselection."`
 	ReviewRequired               bool                  `json:"review_required,omitempty" doc:"Saved settings have expired. Confirm the current offer and any required replacement choices before approving. Removed fields use the current locked settings."`
@@ -89,13 +103,16 @@ func requestOptionListOf(offer mediarequests.RequesterOffer, err error) (*Reques
 	if err != nil {
 		return nil, requestProblem(err)
 	}
-	out := RequestOptionList{Profiles: requestProfiles(offer.Profiles), AutomaticUnavailable: offer.AutomaticUnavailable, Offer: offer.Token, Options: requestOptionFields(offer.Options)}
+	out := RequestOptionList{Upgrade: offer.Upgrade, Profiles: requestProfiles(offer.Profiles), AutomaticUnavailable: offer.AutomaticUnavailable, Offer: offer.Token, Options: requestOptionFields(offer.Options)}
+	for _, selection := range offer.Selections {
+		out.Selections = append(out.Selections, RequestSelection{ID: ID(selection.ID), Version: selection.Version, Status: string(selection.Status), Seasons: selection.Seasons, RequestedByViewer: selection.RequestedByViewer, Following: selection.Following, CanCancel: selection.CanCancel})
+	}
 	if intent := offer.Saved.Intent; intent != nil {
 		out.RequestedVersion = intent.Selection
 		out.IncludedVersions = intent.Includes
 	}
 	for _, v := range offer.Versions {
-		out.Versions = append(out.Versions, RequestVersionOffer{Profiles: requestProfiles(v.Profiles), Version: v.Selection, Offer: v.Token, Options: requestOptionFields(v.Options), RequiresApproval: v.RequiresApproval, Includes: v.Includes})
+		out.Versions = append(out.Versions, RequestVersionOffer{AvailableSeasons: v.AvailableSeasons, Profiles: requestProfiles(v.Profiles), Version: v.Selection, Offer: v.Token, Options: requestOptionFields(v.Options), RequiresApproval: v.RequiresApproval, Includes: v.Includes})
 	}
 	return &RequestOptionListOutput{Body: out}, nil
 }

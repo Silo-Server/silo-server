@@ -230,3 +230,57 @@ func TestWatchProviderConnectionGuard(t *testing.T) {
 func (f *fakeLifecycle) RequestCapabilityAllowed(context.Context, mediarequests.Viewer) (bool, error) {
 	return true, f.err
 }
+
+type selectionLifecycle struct {
+	fakeLifecycle
+	following bool
+}
+
+func (f *selectionLifecycle) RequestVersionsSupported(context.Context, mediarequests.Viewer) bool {
+	return true
+}
+func (f *selectionLifecycle) FollowSelection(_ context.Context, v mediarequests.Viewer, id string) error {
+	if v.ProfileID != "p-owner" || id != "r-2" {
+		return mediarequests.ErrForbidden
+	}
+	f.following = true
+	return nil
+}
+func (f *selectionLifecycle) UnfollowSelection(_ context.Context, v mediarequests.Viewer, id string) error {
+	if v.ProfileID != "p-owner" || id != "r-2" {
+		return mediarequests.ErrForbidden
+	}
+	f.following = false
+	return nil
+}
+func (f *selectionLifecycle) CancelSelection(ctx context.Context, v mediarequests.Viewer, id, reason string) (*mediarequests.Request, error) {
+	if v.ProfileID != "p-owner" || id != "r-1" {
+		return nil, mediarequests.ErrForbidden
+	}
+	return f.Cancel(ctx, v, id, reason)
+}
+
+func TestRequestSelectionScope(t *testing.T) {
+	deps := requestDeps(fixtureRequests())
+	svc := new(selectionLifecycle)
+	deps.RequestLifecycle = svc
+	h := NewHandler(deps)
+	const base = Prefix + "/requests/selections/"
+	status := do(t, h, "GET", Prefix+"/requests/status", "", requestOwner)
+	if !strings.Contains(status.Body.String(), `"request_selections_supported":true`) {
+		t.Fatalf("status: %s", status.Body)
+	}
+	r := do(t, h, "PUT", base+"r-2/follow", "", requestOwner)
+	if r.Code != 204 || !svc.following {
+		t.Fatal(r.Code, r.Body.String())
+	}
+	requireProblem(t, do(t, h, "POST", base+"r-2/cancel", "{}", requestOwner), TypePermissionDenied)
+	r = do(t, h, "DELETE", base+"r-2/follow", "", requestOwner)
+	if r.Code != 204 || svc.following {
+		t.Fatal(r.Code, r.Body.String())
+	}
+	r = do(t, h, "POST", base+"r-1/cancel", "{}", requestOwner)
+	if r.Code != 200 || !strings.Contains(r.Body.String(), `"id":"r-1"`) {
+		t.Fatal(r.Code, r.Body.String())
+	}
+}

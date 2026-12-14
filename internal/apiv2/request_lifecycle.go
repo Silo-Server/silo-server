@@ -40,8 +40,9 @@ type RequestRemoveInput struct {
 	ID ID `path:"id"`
 }
 type FeatureStatus struct {
-	RequestVersionsSupported bool `json:"request_versions_supported,omitempty" doc:"List the versions available to this viewer for a new title through listRequestOptions."`
-	RequestOptionsSupported  bool `json:"request_options_supported,omitempty" doc:"Whether this viewer can load request settings. Look up choices only for the selected title."`
+	RequestSelectionsSupported bool `json:"request_selections_supported,omitempty" doc:"Use listRequestOptions to find additional versions and manage active selections independently on a title."`
+	RequestVersionsSupported   bool `json:"request_versions_supported,omitempty" doc:"List the versions available to this viewer for a title through listRequestOptions."`
+	RequestOptionsSupported    bool `json:"request_options_supported,omitempty" doc:"Whether this viewer can load request settings. Look up choices only for the selected title."`
 	Capability
 	RequestsEnabled            bool `json:"requests_enabled"`
 	RatingRestrictionsEnforced bool `json:"rating_restrictions_enforced"`
@@ -216,6 +217,8 @@ func registerRequestLifecycle(reg *Registry, requests RequestLifecycleService, p
 		}
 		return o
 	}
+	selections, _ := requests.(selectionService)
+	registerRequestSelections(reg, selections)
 	Register(reg, op(http.MethodGet, "/requests/status", "getRequestStatus", "Get request capabilities for the current viewer."), func(ctx context.Context, _ *CapabilityInput) (*RequestFeatureStatusOutput, error) {
 		if requests == nil {
 			return &RequestFeatureStatusOutput{Body: FeatureStatus{Capability: Capability{State: StateNotConfigured}}}, nil
@@ -235,7 +238,8 @@ func registerRequestLifecycle(reg *Registry, requests RequestLifecycleService, p
 				return nil, requestProblem(err)
 			}
 		}
-		return &RequestFeatureStatusOutput{Body: FeatureStatus{Capability: Capability{State: enabledCapabilityState(status.RequestsEnabled), Allowed: &allowed}, RequestsEnabled: status.RequestsEnabled, RatingRestrictionsEnforced: status.RatingRestrictionsEnforced, FollowSupported: true, SeasonRequestsSupported: true, MissingSeasonsRequestable: status.MissingSeasonsRequestable, DownloadProgressSupported: true, DiscoverRowsSupported: true, RemoveFailedSupported: true, RequestOptionsSupported: allowed && requestOptionsSupported(ctx, requests), RequestVersionsSupported: allowed && requestVersionsSupported(ctx, requests, viewer),
+		versions := allowed && requestVersionsSupported(ctx, requests, viewer)
+		return &RequestFeatureStatusOutput{Body: FeatureStatus{Capability: Capability{State: enabledCapabilityState(status.RequestsEnabled), Allowed: &allowed}, RequestsEnabled: status.RequestsEnabled, RatingRestrictionsEnforced: status.RatingRestrictionsEnforced, FollowSupported: true, SeasonRequestsSupported: true, MissingSeasonsRequestable: status.MissingSeasonsRequestable, DownloadProgressSupported: true, DiscoverRowsSupported: true, RemoveFailedSupported: true, RequestOptionsSupported: allowed && requestOptionsSupported(ctx, requests), RequestVersionsSupported: versions, RequestSelectionsSupported: versions && selections != nil,
 			WatchlistTitlesSupported: status.RequestsEnabled && !status.ProfileRequestsBlocked && reg.deps.WatchlistTitles != nil && reg.deps.WatchlistRequests != nil, WatchlistRequests: status.WatchlistRequests && allowed}}, nil
 	})
 	Register(reg, op(http.MethodPost, "/requests/{id}/cancel", "cancelRequest", "Cancel an accessible request."), func(ctx context.Context, in *RequestCancelInput) (*MediaRequestOutput, error) {

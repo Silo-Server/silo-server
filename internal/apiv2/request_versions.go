@@ -20,6 +20,7 @@ func (in *RequestVersionIntent) domain() *mediarequests.CreateVersionIntent {
 }
 
 type RequestVersionOffer struct {
+	AvailableSeasons []int            `json:"available_seasons,omitempty" doc:"Series upgrade seasons still available to request for this version. Reload the offer with the exact season selection before submitting."`
 	Profiles         []RequestProfile `json:"profiles,omitempty" doc:"Per-copy quality profile summaries including mandatory companions."`
 	Version          string           `json:"version" enum:"standard,uhd,both"`
 	Offer            string           `json:"offer" doc:"Send in intent.offer and as options_offer when selecting settings."`
