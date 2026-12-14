@@ -2322,6 +2322,9 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 		// it; an older node omits the field.
 		SoftwareVideoDecode: reqBody.SoftwareVideoDecode || nodeResponse.SoftwareVideoDecode,
 	}
+	if nodeResponse.KeyframePlanned {
+		opts.KeyframePlanTimeline = nodeResponse.KeyframePlanTimeline
+	}
 	toneMapRecipe.apply(&opts)
 	opts.HWAccel = strings.TrimSpace(nodeResponse.HWAccel)
 	opts.EncoderHWAccel = strings.TrimSpace(nodeResponse.EncoderHWAccel)
@@ -2699,8 +2702,10 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 		applyCompatSubtitleDelivery(&source, profile, req.AlwaysBurnInSubtitleWhenTranscoding)
 		applyCompatDownloadedSubtitleDelivery(&source, profile, downloaded)
 		// Only a copy stream is served from a keyframe playlist; subtitle
-		// delivery above can turn a copy into a transcode.
-		source.KeyframePlaylist = compatHLSCopiesVideo(source) && h.PlaybackConfig != nil && h.PlaybackConfig().KeyframePlaylist
+		// delivery above can turn a copy into a transcode. A copy packaged as
+		// MPEG-TS keeps FFmpeg's playlist here: a node plans every MPEG-TS copy
+		// that asks, and only native playback asks for it.
+		source.KeyframePlaylist = compatHLSCopiesVideo(source) && !source.HLSRemuxMPEGTS && h.PlaybackConfig != nil && h.PlaybackConfig().KeyframePlaylist
 		if source.SupportsTranscoding && !compatHLSCopiesVideo(source) && compatVersionRequiresToneMap(version) {
 			if !toneMapPolicyLoaded {
 				var policyErr error

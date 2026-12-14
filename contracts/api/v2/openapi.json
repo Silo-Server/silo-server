@@ -296573,6 +296573,16 @@
             },
             "description": "Conflict"
           },
+          "410": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The node cannot reproduce the session’s planned keyframe playlist."
+          },
           "422": {
             "content": {
               "text/plain": {
@@ -303129,6 +303139,10 @@
           "keyframe_plan_resume": {
             "type": "boolean"
           },
+          "keyframe_plan_timeline": {
+            "format": "double",
+            "type": "number"
+          },
           "keyframe_planned": {
             "type": "boolean"
           },
@@ -303833,6 +303847,10 @@
           "keyframe_plan_resume": {
             "type": "boolean"
           },
+          "keyframe_plan_timeline": {
+            "format": "double",
+            "type": "number"
+          },
           "keyframe_playlist": {
             "type": "boolean"
           },
@@ -304040,6 +304058,10 @@
           },
           "keyframe_plan_resume": {
             "type": "boolean"
+          },
+          "keyframe_plan_timeline": {
+            "format": "double",
+            "type": "number"
           },
           "keyframe_planned": {
             "type": "boolean"
