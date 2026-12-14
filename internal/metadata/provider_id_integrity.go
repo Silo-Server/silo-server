@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 const providerIDRepairDefaultBatchSize = 250
@@ -243,6 +244,11 @@ func (r *ProviderIDIntegrityRepairer) repairDriftRow(ctx context.Context, row pr
 	for _, candidate := range owners {
 		owner = candidate
 	}
+	ids := make(map[string]string, len(entries))
+	for _, entry := range entries {
+		ids[entry.Provider] = entry.ProviderID
+	}
+	merge := conflictMerge{owner: providerOwnerRequest{itemType: row.ItemType, ids: ids}}
 	switch {
 	case isProvisionalOwnershipStatus(owner.Status) && isConfirmedOwnershipStatus(row.Status):
 		moved, err := r.moveProvisionalProviderClaim(ctx, owner.ContentID, row, entries)
@@ -254,12 +260,12 @@ func (r *ProviderIDIntegrityRepairer) repairDriftRow(ctx context.Context, row pr
 		}
 		return "provisional_conflict", nil
 	case isConfirmedOwnershipStatus(owner.Status) && isProvisionalOwnershipStatus(row.Status):
-		if _, err := canonicalizeProviderIDDuplicateInto(ctx, r.pool, r.recsStaler, row.ContentID, owner.ContentID, false, conflictMerge{}); err != nil {
+		if _, err := canonicalizeProviderIDDuplicateInto(ctx, r.pool, r.recsStaler, row.ContentID, owner.ContentID, false, merge); err != nil {
 			return "", err
 		}
 		return "matched_canonicalization", nil
 	case isConfirmedOwnershipStatus(owner.Status) && isConfirmedOwnershipStatus(row.Status):
-		if _, err := canonicalizeProviderIDDuplicate(ctx, r.pool, r.recsStaler, row.ContentID, owner.ContentID, true, conflictMerge{}); err != nil {
+		if _, err := canonicalizeProviderIDDuplicate(ctx, r.pool, r.recsStaler, row.ContentID, owner.ContentID, true, merge); err != nil {
 			return "", err
 		}
 		return "matched_canonicalization", nil
@@ -492,9 +498,73 @@ func clearProvisionalProviderIDsLocked(ctx context.Context, pool *pgxpool.Pool, 
 	return nil, nil
 }
 
+// providerOwnerRequest records what qualified the selected owner. A durable
+// lookup must not fall back to a lagging column after losing its claim.
+type providerOwnerRequest struct {
+	itemType       string
+	ids            map[string]string
+	columnFallback bool
+}
+
+func (r providerOwnerRequest) eligible(item *models.MediaItem, stored map[string]string) bool {
+	if item.Type != r.itemType || !isConfirmedOwnershipStatus(item.Status) ||
+		identityProviderIDsContradict(r.itemType, r.ids, itemIdentityProviderIDs(item, stored)) {
+		return false
+	}
+	for _, entry := range catalog.NormalizeDurableProviderIDs(r.ids) {
+		if stored[entry.Provider] == entry.ProviderID {
+			return true
+		}
+	}
+	if r.columnFallback {
+		for key, value := range storedIdentityProviderIDs(item) {
+			if value != "" && value == r.ids[key] && stored[key] == "" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// checkLocked reads the durable rows in a separate statement after acquiring
+// the item lock, so it sees any edits committed while the lock was pending.
+func (r providerOwnerRequest) checkLocked(ctx context.Context, tx pgx.Tx, contentID string) error {
+	var item models.MediaItem
+	err := tx.QueryRow(ctx, `
+		SELECT type, status, COALESCE(tmdb_id, ''), COALESCE(imdb_id, ''), COALESCE(tvdb_id, '')
+		FROM media_items WHERE content_id = $1 FOR UPDATE`, contentID).
+		Scan(&item.Type, &item.Status, &item.TmdbID, &item.ImdbID, &item.TvdbID)
+	if err != nil {
+		return fmt.Errorf("locking provider ID owner %s: %w", contentID, err)
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT provider, provider_id FROM media_item_provider_ids
+		WHERE content_id = $1 AND item_type = $2 FOR UPDATE`, contentID, item.Type)
+	if err != nil {
+		return fmt.Errorf("locking provider IDs for %s: %w", contentID, err)
+	}
+	defer rows.Close()
+	stored := make(map[string]string)
+	for rows.Next() {
+		var provider, id string
+		if err := rows.Scan(&provider, &id); err != nil {
+			return err
+		}
+		stored[provider] = id
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if !r.eligible(&item, stored) {
+		return fmt.Errorf("provider ID owner %s no longer qualifies for the merge", contentID)
+	}
+	return nil
+}
+
 // conflictMerge is what an item write that hit a provider-ID conflict asks of
 // the merge that resolves it, about the item being written (the source).
 type conflictMerge struct {
+	owner providerOwnerRequest
 	// markIdentity records an Identify's choice on the item the merge keeps
 	// when that item holds the chosen IDs.
 	markIdentity bool
@@ -549,6 +619,10 @@ func canonicalizeProviderIDDuplicate(
 
 	canonical, source, err := chooseCanonicalProviderOwner(ctx, tx, leftContentID, rightContentID)
 	if err != nil {
+		return "", err
+	}
+	// The lookup selected the right item, even if the left one wins on content.
+	if err := merge.owner.checkLocked(ctx, tx, rightContentID); err != nil {
 		return "", err
 	}
 	if !allowMatchedSource && isConfirmedOwnershipStatus(source.Status) {
@@ -649,6 +723,9 @@ func canonicalizeProviderIDDuplicateInto(
 	canonical, canonicalOK := candidates[canonicalID]
 	if !sourceOK || !canonicalOK {
 		return "", fmt.Errorf("expected two duplicate provider owners, got %d", len(candidates))
+	}
+	if err := merge.owner.checkLocked(ctx, tx, canonicalID); err != nil {
+		return "", err
 	}
 	if !allowMatchedSource && isConfirmedOwnershipStatus(source.Status) {
 		return "", fmt.Errorf("refusing to canonicalize matched source %s without allowMatchedSource", sourceID)

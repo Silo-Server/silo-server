@@ -8,7 +8,7 @@ import (
 )
 
 func TestNormalizeDurableProviderIDsFiltersEphemeralKeys(t *testing.T) {
-	entries := normalizeDurableProviderIDs(map[string]string{
+	entries := NormalizeDurableProviderIDs(map[string]string{
 		"tmdb":      "27205",
 		"metadb":    "existing-content",
 		"_filepath": "/media/movie.mkv",
@@ -28,7 +28,7 @@ func TestNormalizeDurableProviderIDsFiltersEphemeralKeys(t *testing.T) {
 }
 
 func TestNormalizeDurableProviderIDsOrdersCanonicalKeysFirst(t *testing.T) {
-	entries := normalizeDurableProviderIDs(map[string]string{
+	entries := NormalizeDurableProviderIDs(map[string]string{
 		"custom": "c-1",
 		"imdb":   "tt0133093",
 		"tvdb":   "12345",

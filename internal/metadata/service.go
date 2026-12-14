@@ -9133,8 +9133,13 @@ func (s *MetadataService) findExistingByProviderIDs(
 	return s.findProviderIDOwner(ctx, ids, itemType, excludeContentID, nil)
 }
 
+type providerIDConflicts struct {
+	otherOwners    map[string]*models.MediaItem
+	columnFallback bool
+}
+
 // findProviderIDOwner is findExistingByProviderIDs with an optional recovery
-// mode: given otherOwners, it accepts only a matched owner from the
+// mode: given conflicts, it accepts only a matched owner from the
 // provider-ID repository and records every requested key held by another item
 // in otherOwners (findDurableProviderIDOwner). With no such owner it falls
 // back to the item whose TMDB, IMDb or TVDB column holds one of ids. Recovery
@@ -9145,10 +9150,15 @@ func (s *MetadataService) findProviderIDOwner(
 	ids map[string]string,
 	itemType string,
 	excludeContentID string,
-	otherOwners map[string]*models.MediaItem,
+	conflicts *providerIDConflicts,
 ) (*models.MediaItem, error) {
 	if s == nil || s.itemRepo == nil {
 		return nil, nil
+	}
+	var otherOwners map[string]*models.MediaItem
+	if conflicts != nil {
+		conflicts.otherOwners = make(map[string]*models.MediaItem)
+		otherOwners = conflicts.otherOwners
 	}
 	owner, err := s.findDurableProviderIDOwner(ctx, ids, itemType, excludeContentID, otherOwners)
 	if err != nil || owner != nil {
@@ -9164,7 +9174,8 @@ func (s *MetadataService) findProviderIDOwner(
 				return nil, nil
 			}
 			var stored map[string]string
-			if otherOwners != nil {
+			if conflicts != nil {
+				conflicts.columnFallback = true
 				// A column alone never blocks a write. Only release provisional
 				// owners found by their durable keys in otherOwners.
 				if !isConfirmedOwnershipStatus(item.Status) {
@@ -10374,8 +10385,8 @@ func (s *MetadataService) recoverProviderIDConflict(
 	allowMatchedSource bool,
 	merge conflictMerge,
 ) (string, map[string]string, error) {
-	otherOwners := make(map[string]*models.MediaItem)
-	existing, err := s.findProviderIDOwner(ctx, providerIDs, itemType, sourceContentID, otherOwners)
+	var conflicts providerIDConflicts
+	existing, err := s.findProviderIDOwner(ctx, providerIDs, itemType, sourceContentID, &conflicts)
 	if err != nil {
 		return "", nil, fmt.Errorf("finding existing item for provider conflict recovery: %w", err)
 	}
@@ -10394,41 +10405,28 @@ func (s *MetadataService) recoverProviderIDConflict(
 			"owner_content_id", owner.ContentID,
 		)
 	}
-	var provisional []*models.MediaItem
-	keys := providerIDLookupKeys(providerIDs)
-	for _, key := range keys {
-		owner := otherOwners[key]
-		if owner == nil || (existing != nil && owner.ContentID == existing.ContentID) {
-			continue
-		}
-		if isConfirmedOwnershipStatus(owner.Status) {
-			leave(key, owner)
-		} else if !slices.ContainsFunc(provisional, func(p *models.MediaItem) bool { return p.ContentID == owner.ContentID }) {
-			provisional = append(provisional, owner)
-		}
-	}
-	// Merge first, so a merge that is refused leaves the other owners' IDs
-	// where they are.
+	// Judge the merge against the complete request, before dropping any
+	// secondary keys. A refused merge must leave the other owners untouched.
+	merge.owner = providerOwnerRequest{itemType: strings.TrimSpace(itemType), ids: providerIDs, columnFallback: conflicts.columnFallback}
 	reboundTo, err := s.recoverProviderIDConflictWith(ctx, existing, sourceContentID, providerIDs, itemType, allowMatchedSource, merge)
 	if err != nil {
 		return "", nil, err
 	}
-	retry := len(dropped) > 0
-	for _, owner := range provisional {
-		if s.dbPool == nil {
-			break
+	// Recheck every secondary owner under lock, even one already matched
+	// at lookup. Only omit the requested keys it still owns.
+	checked := make(map[string]bool)
+	for _, key := range providerIDLookupKeys(providerIDs) {
+		owner := conflicts.otherOwners[key]
+		if owner == nil || checked[owner.ContentID] || (existing != nil && owner.ContentID == existing.ContentID) {
+			continue
 		}
-		// Match the durable lookup's normalization, including ISBN aliases.
+		if s.dbPool == nil {
+			return reboundTo, nil, errors.New("provider ID owner recheck requires database pool")
+		}
+		checked[owner.ContentID] = true
 		entries := make([]providerIDEntry, 0, len(providerIDs))
-		for _, key := range keys {
-			value, requested := providerIDs[key]
-			if !requested {
-				continue
-			}
-			entries = append(entries, providerIDEntry{
-				Provider:   strings.TrimSpace(key),
-				ProviderID: bookid.CanonicalProviderID(key, strings.TrimSpace(value)),
-			})
+		for _, entry := range catalog.NormalizeDurableProviderIDs(providerIDs) {
+			entries = append(entries, providerIDEntry{Provider: entry.Provider, ProviderID: entry.ProviderID})
 		}
 		kept, err := clearProvisionalProviderIDsLocked(ctx, s.dbPool, owner.ContentID, strings.TrimSpace(itemType), entries)
 		if err != nil {
@@ -10439,10 +10437,9 @@ func (s *MetadataService) recoverProviderIDConflict(
 				leave(key, owner)
 			}
 		}
-		// An edit that freed the ID while we waited also allows a retry.
-		retry = true
 	}
-	if reboundTo == "" && retry {
+	// An edit that freed the ID while we waited also allows a retry.
+	if reboundTo == "" && len(checked) > 0 {
 		reboundTo = sourceContentID
 	}
 	return reboundTo, dropped, nil
@@ -10464,6 +10461,16 @@ func (s *MetadataService) recoverProviderIDConflictWith(
 		var sourceStatus string
 		statusErr := s.dbPool.QueryRow(ctx, `SELECT status FROM media_items WHERE content_id = $1`, sourceContentID).Scan(&sourceStatus)
 		if errors.Is(statusErr, pgx.ErrNoRows) {
+			// A rolled-back insert has no source to merge. Still verify the
+			// destination before redirecting the retry to it.
+			tx, err := s.dbPool.BeginTx(ctx, catalog.MetadataCurationTxOptions(ctx))
+			if err != nil {
+				return "", err
+			}
+			defer func() { _ = tx.Rollback(ctx) }()
+			if err := merge.owner.checkLocked(ctx, tx, existing.ContentID); err != nil {
+				return "", err
+			}
 			return existing.ContentID, nil
 		}
 		if statusErr != nil {

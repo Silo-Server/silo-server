@@ -7,6 +7,37 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
+func TestProviderOwnerRequestEligibility(t *testing.T) {
+	request := providerOwnerRequest{itemType: "movie", ids: map[string]string{"tmdb": "603", "tvdb": "7"}}
+	column := request
+	column.columnFallback = true
+	movie := models.MediaItem{Type: "movie", Status: "matched", TmdbID: "603"}
+	for _, tc := range []struct {
+		name    string
+		request providerOwnerRequest
+		item    models.MediaItem
+		stored  map[string]string
+		want    bool
+	}{
+		{"matched durable owner", request, movie, map[string]string{"tvdb": "7"}, true},
+		{"no longer matched", request, models.MediaItem{Type: "movie", Status: "pending"}, map[string]string{"tmdb": "603"}, false},
+		{"wrong type", request, models.MediaItem{Type: "series", Status: "matched"}, map[string]string{"tmdb": "603"}, false},
+		{"durable claim lost despite matching column", request, movie, nil, false},
+		{"shared TVDB but different durable TMDB", request, movie, map[string]string{"tvdb": "7", "tmdb": "604"}, false},
+		{"column fallback", column, movie, nil, true},
+		{"column no longer holds requested ID", column, models.MediaItem{Type: "movie", Status: "matched"}, nil, false},
+		{"durable row overrides column", column, movie, map[string]string{"tmdb": "604"}, false},
+		{"canonical ISBN", providerOwnerRequest{itemType: "ebook", ids: map[string]string{"isbn": "0-306-40615-2"}},
+			models.MediaItem{Type: "ebook", Status: "matched"}, map[string]string{"isbn": "9780306406157"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.request.eligible(&tc.item, tc.stored); got != tc.want {
+				t.Fatalf("eligible = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestIdentityProviderIDsContradict(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
