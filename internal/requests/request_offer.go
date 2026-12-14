@@ -3,6 +3,7 @@ package requests
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -14,6 +15,12 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+const (
+	choiceRequester = "requester"
+	choiceApprover  = "approver"
+	choiceBoth      = "both"
+)
+
 // Public IDs only name one field or value within a freshly recomputed offer.
 // They never grant permission. The server resolves every pick again on write.
 func optionID(parts ...any) string {
@@ -22,7 +29,7 @@ func optionID(parts ...any) string {
 		return ""
 	}
 	digest := sha256.Sum256(raw)
-	return fmt.Sprintf("%x", digest[:16])
+	return hex.EncodeToString(digest[:16])
 }
 
 type optionField struct {
@@ -173,9 +180,9 @@ func (catalog *optionCatalog) addFields(dest destinationPlan, a *v1.FulfillmentA
 	fields := make([]*v1.AdminFormField, 0, len(in.RequestOptions))
 	for _, f := range d.RequesterFields {
 		switch in.RequestOptions[f.Key] {
-		case "requester":
+		case choiceRequester:
 			fields = append(fields, f)
-		case "both":
+		case choiceBoth:
 			if !proto.Equal(f, offered[f.Key]) {
 				return ErrIntegrationUnreachable
 			}
@@ -183,7 +190,7 @@ func (catalog *optionCatalog) addFields(dest destinationPlan, a *v1.FulfillmentA
 		}
 	}
 	for _, f := range d.ApproverFields {
-		if in.RequestOptions[f.Key] == "approver" {
+		if in.RequestOptions[f.Key] == choiceApprover {
 			fields = append(fields, f)
 		}
 	}
@@ -212,7 +219,7 @@ func (catalog *optionCatalog) addFields(dest destinationPlan, a *v1.FulfillmentA
 }
 
 func (o optionField) allows(admin bool) bool {
-	return o.Owner == "both" || admin && o.Owner == "approver" || !admin && o.Owner == "requester"
+	return o.Owner == choiceBoth || admin && o.Owner == choiceApprover || !admin && o.Owner == choiceRequester
 }
 
 func (o optionField) label(index int, admin bool) string {
@@ -233,7 +240,7 @@ func safeOptionLabel(label, fallback string) string {
 	return label
 }
 
-func (c optionCatalog) offer(req Request, viewer Viewer, admin bool) RequesterOffer {
+func (c *optionCatalog) offer(req Request, viewer Viewer, admin bool) RequesterOffer {
 	var out RequesterOffer
 	token := optionID(viewer, admin, req.ID, req.UpdatedAt, req.MediaType, req.TMDBID, nonNilSeasons(req.Seasons), req.AutomaticSeasons, req.RequestedByUserID, req.RequestedByProfileID, req.RequesterChoices, c)
 	for _, f := range c.Fields {

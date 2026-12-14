@@ -10,7 +10,7 @@ import { RequestDownloadProgress } from "@/components/RequestDownloadProgress";
 import { RequestOptionsDialog } from "@/components/RequestOptionsDialog";
 import { useRequestOptionPrompt } from "@/hooks/useRequestOptionPrompt";
 import { listPendingRequestOptionsV2 } from "@/api/v2/requests";
-import { canEditRequestOptions } from "@/lib/requestOptions";
+import { canEditRequestOptions, requestOptionSummary } from "@/lib/requestOptions";
 import { useAuth } from "@/hooks/useAuth";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import RequestPosterCard from "@/components/RequestPosterCard";
@@ -556,13 +556,7 @@ function RequestRow({
           <p className="text-muted-foreground text-xs">{details.join(" · ")}</p>
           {request.options?.length ? (
             <p className="text-muted-foreground text-xs wrap-anywhere">
-              {request.options
-                .map((choice) =>
-                  [choice.destination, choice.label, choice.value_label]
-                    .filter(Boolean)
-                    .join(" · "),
-                )
-                .join(" / ")}
+              {requestOptionSummary(request.options)}
             </p>
           ) : null}
           {request.download ? (

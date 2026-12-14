@@ -137,7 +137,7 @@ func (f optionField) saved(req Request) (RequesterChoice, bool) {
 	return RequesterChoice{}, false
 }
 
-func (c optionCatalog) selectValues(req Request, viewer Viewer, admin bool, token string, picks map[string]string) (RequesterChoices, bool, error) {
+func (c *optionCatalog) selectValues(req Request, viewer Viewer, admin bool, token string, picks map[string]string) (RequesterChoices, bool, error) {
 	offer := c.offer(req, viewer, admin)
 	if token != offer.Token && (token != "" || len(picks) > 0) {
 		return RequesterChoices{}, false, errStaleOptions

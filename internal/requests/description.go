@@ -12,6 +12,8 @@ import (
 	"github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/fulfillment"
 )
 
+const newIntegrationID = "new"
+
 // IntegrationDescription is the public part of a live connection probe. Do
 // not return the plugin response directly, including its diagnostics or
 // execution settings. Suggestions are for empty fields on a draft only.
@@ -123,7 +125,7 @@ func (s *Service) DescribeIntegration(ctx context.Context, viewer Viewer, in Int
 // Resolve saved fields only for the same installation and capability.
 // A change of address always requires a fresh credential.
 func (s *Service) resolveDescriptionDraft(ctx context.Context, in *Integration) error {
-	if in.ID == "" || in.ID == "new" {
+	if in.ID == "" || in.ID == newIntegrationID {
 		return nil
 	}
 	saved, err := s.store.GetIntegration(ctx, in.ID)
@@ -182,7 +184,7 @@ func (s *Service) validateOptionPolicy(ctx context.Context, in Integration) erro
 	}
 	// Credentials have already been resolved by validateViaPlugin. A newly
 	// assigned ID may not be present in the repository until the save commits.
-	in.ID = "new"
+	in.ID = newIntegrationID
 	d, err := s.DescribeIntegration(ctx, Viewer{IsAdmin: true}, in, "")
 	if err != nil {
 		return err
@@ -192,15 +194,15 @@ func (s *Service) validateOptionPolicy(ctx context.Context, in Integration) erro
 		requester := slices.ContainsFunc(d.RequesterFields, has)
 		approver := slices.ContainsFunc(d.ApproverFields, has)
 		switch owner {
-		case "requester":
+		case choiceRequester:
 			if !requester {
 				return bad
 			}
-		case "approver":
+		case choiceApprover:
 			if !approver {
 				return bad
 			}
-		case "both":
+		case choiceBoth:
 			if !requester || !approver {
 				return bad
 			}

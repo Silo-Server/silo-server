@@ -1,3 +1,4 @@
+import { requestOptionSummary } from "@/lib/requestOptions";
 import { useId, useMemo, useState } from "react";
 import type { MouseEvent } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -779,13 +780,7 @@ function QueueRow({
             </p>
             {request.options?.length && !targets.length ? (
               <p className="text-muted-foreground text-xs wrap-anywhere">
-                {request.options
-                  .map((choice) =>
-                    [choice.destination, choice.label, choice.value_label]
-                      .filter(Boolean)
-                      .join(" · "),
-                  )
-                  .join(" / ")}
+                {requestOptionSummary(request.options)}
               </p>
             ) : null}
             {!expanded && targets.length ? <VersionSummary targets={targets} /> : null}

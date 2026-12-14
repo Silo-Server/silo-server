@@ -40,3 +40,11 @@ export function canEditRequestOptions(
     request.requested_by_profile_id === profileId
   );
 }
+
+export function requestOptionSummary(choices: NonNullable<MediaRequest["options"]>): string {
+  return choices
+    .map((choice) =>
+      [choice.destination, choice.label, choice.value_label].filter(Boolean).join(" · "),
+    )
+    .join(" / ");
+}

@@ -216,24 +216,29 @@ func (dest *destinationPlan) authorize(ctx context.Context, client v1.RequestFul
 		return err
 	}
 	if !discovery {
-		for _, a := range plan.Actions[start:] {
-			if settings, ok := dest.settings[a.Id]; ok {
-				a.DescriptionRevision = settings.revision
-				a.Choices, err = structpb.NewStruct(settings.values)
-				if err != nil {
-					return errStaleOptions
-				}
-			}
-			check, err := client.ValidateDestination(ctx, &v1.ValidateDestinationRequest{CapabilityId: plan.CapabilityId, Connection: conn, Action: a, MediaType: plan.Request.MediaType})
-			if err != nil || check == nil || len(check.Diagnostics) > 0 || len(check.FieldErrors) > 0 {
-				if a.Choices != nil && err == nil && len(check.GetFieldErrors()) > 0 {
-					return errStaleOptions
-				}
-				return errors.New("destination rejected the request settings")
-			}
+		if err := dest.validateSettings(ctx, client, plan, conn, start); err != nil {
+			return err
 		}
 	}
-	for _, a := range chosen {
+	if err := dest.checkOmissions(desc, offers); err != nil {
+		return err
+	}
+	if len(plan.Actions) == start && len(chosen) > 0 {
+		return nil
+	}
+	if len(plan.Actions) == start || routes != nil && len(plan.Actions)-start != len(routes) {
+		return errors.New("requested versions unavailable or ambiguous")
+	}
+	if dest.delegate && (!desc.SupportsDelegation || len(offers) != 1) {
+		return errors.New("choose explicit request destinations")
+	}
+	dest.selected, dest.offers = selected, offers
+	plan.Connections = append(plan.Connections, conn)
+	return nil
+}
+
+func (dest *destinationPlan) checkOmissions(desc *v1.DescribeConnectionResponse, offers map[string]*v1.FulfillmentVariant) error {
+	for _, a := range dest.chosen {
 		if offers[a.VariantID] != nil {
 			continue
 		}
@@ -250,22 +255,32 @@ func (dest *destinationPlan) authorize(ctx context.Context, client v1.RequestFul
 		if label == "" {
 			label = a.Slot
 		}
-		if err := rejectCredentialEcho(in.APIKeyRef, label); err != nil {
+		if err := rejectCredentialEcho(dest.in.APIKeyRef, label); err != nil {
 			return err
 		}
-		dest.omitted = append(dest.omitted, PlanOmission{IntegrationID: in.ID, Variant: label, Reason: reason})
+		dest.omitted = append(dest.omitted, PlanOmission{IntegrationID: dest.in.ID, Variant: label, Reason: reason})
 	}
-	if len(plan.Actions) == start && len(chosen) > 0 {
-		return nil
+	return nil
+}
+
+func (dest *destinationPlan) validateSettings(ctx context.Context, client v1.RequestFulfillmentClient, plan *v1.PlanRequest, conn *v1.RouterConnection, start int) error {
+	for _, a := range plan.Actions[start:] {
+		if settings, ok := dest.settings[a.Id]; ok {
+			a.DescriptionRevision = settings.revision
+			choices, err := structpb.NewStruct(settings.values)
+			if err != nil {
+				return errStaleOptions
+			}
+			a.Choices = choices
+		}
+		check, err := client.ValidateDestination(ctx, &v1.ValidateDestinationRequest{CapabilityId: plan.CapabilityId, Connection: conn, Action: a, MediaType: plan.Request.MediaType})
+		if err != nil || check == nil || len(check.Diagnostics) > 0 || len(check.FieldErrors) > 0 {
+			if a.Choices != nil && err == nil && len(check.GetFieldErrors()) > 0 {
+				return errStaleOptions
+			}
+			return errors.New("destination rejected the request settings")
+		}
 	}
-	if len(plan.Actions) == start || routes != nil && len(plan.Actions)-start != len(routes) {
-		return errors.New("requested versions unavailable or ambiguous")
-	}
-	if dest.delegate && (!desc.SupportsDelegation || len(offers) != 1) {
-		return errors.New("choose explicit request destinations")
-	}
-	dest.selected, dest.offers = selected, offers
-	plan.Connections = append(plan.Connections, conn)
 	return nil
 }
 
