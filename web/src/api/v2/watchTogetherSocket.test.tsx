@@ -1,6 +1,14 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, renderHook, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import {
   captureProfileRequestContext,
   fetchWithSession,
@@ -831,7 +839,58 @@ it("negotiates preparation on each socket and ignores duplicate activity after r
     expect(socket.send).toHaveBeenCalledWith(
       JSON.stringify({ type: "party_features", preparation: true }),
     );
+    const snapshot = (phase: string, generation: number, preparation_pending = false) =>
+      act(() =>
+        socket.message({
+          type: "snapshot",
+          room: { room_id: "room", phase, generation, preparation_pending },
+        }),
+      );
+    snapshot("lobby", 2, true);
+    expect(view.result.current.room?.phase).toBe(index ? "playing" : undefined);
+    snapshot("playing", 2);
+    expect(view.result.current.room?.phase).toBe("playing");
+    if (index) {
+      snapshot("lobby", 3);
+      expect(view.result.current.room?.phase).toBe("lobby");
+    }
     act(() => socket.message(event));
     expect(view.result.current.activities?.map((a) => a.event_id)).toEqual(["a"]);
   }
+});
+
+it("negotiates preparation before an already mounted player reattaches", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ticket()),
+  );
+  function PreparedPlayer({
+    connection,
+  }: {
+    connection: ReturnType<typeof useWatchTogetherRoomConnection>;
+  }) {
+    const { connectionState, sendRoomMessage } = connection;
+    useEffect(() => {
+      if (connectionState === "connected")
+        sendRoomMessage({ type: "attach_session", session_id: "prepared" });
+    }, [connectionState, sendRoomMessage]);
+    return null;
+  }
+  function RejoiningRoom() {
+    const connection = useWatchTogetherRoomConnection({
+      roomId: "room",
+      roomToken: "proof",
+      partyUpgrades: true,
+    });
+    return <PreparedPlayer connection={connection} />;
+  }
+  render(<RejoiningRoom />);
+  await waitFor(() => expect(RoomSocket.all).toHaveLength(1));
+  const socket = RoomSocket.all[0]!;
+  act(() => socket.open());
+  expect(
+    socket.send.mock.calls
+      .map(([frame]) => JSON.parse(frame).type)
+      .filter((type) => type !== "ping"),
+  ).toEqual(["party_features", "attach_session"]);
 });

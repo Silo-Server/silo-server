@@ -2808,7 +2808,11 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 	if intent.partyRevision != 0 || playback.IsSurroundBitstreamConversionV3(result.Plan) {
 		// Neither a failed preparation nor a refused surround conversion has
 		// actually played. Abort without history or a provider notice.
-		abort = func() { h.discardRefusedStartSessionV3(context.WithoutCancel(r.Context()), session.ID) }
+		abort = func() {
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), partyCleanupTimeout)
+			defer cancel()
+			h.discardRefusedStartSessionV3(cleanup, session.ID)
+		}
 	}
 	if req.ProgressPersistence == playback.ProgressPersistenceClientV3 || !sessionOwnsResumeTimelineV3(effectiveFile) {
 		if err := h.sessionMgr.SetProgressPersistenceDisabled(session.ID, true); err != nil {
@@ -2907,7 +2911,7 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 		// The attempt owns a durable slot now. Seal a refused preparation
 		// immediately so the viewer can retry without waiting for expiry.
 		if intent.partyRevision != 0 {
-			_ = h.abortPlaybackSessionByID(context.WithoutCancel(r.Context()), session.ID)
+			h.abortPartyPreparation(r.Context(), session.ID)
 		} else {
 			abort()
 		}
@@ -3986,7 +3990,7 @@ func (h *PlaybackHandler) deleteProxyGrantV3(ctx context.Context, sessionID stri
 	if h == nil || h.ProxyGrantStore == nil || sessionID == "" {
 		return
 	}
-	if err := h.ProxyGrantStore.Delete(context.WithoutCancel(ctx), sessionID); err != nil {
+	if err := deleteRecipeCardV3(ctx, h.ProxyGrantStore, sessionID); err != nil {
 		slog.WarnContext(ctx, "failed to revoke proxy egress grant",
 			"component", "api", "playback_session_id", sessionID, "error", err)
 	}
@@ -4039,7 +4043,7 @@ func (h *PlaybackHandler) deleteNodeRecipeV3(ctx context.Context, transportID st
 	if h == nil || h.NodeRecipeStore == nil || transportID == "" {
 		return
 	}
-	if err := h.NodeRecipeStore.Delete(context.WithoutCancel(ctx), transportID); err != nil {
+	if err := deleteRecipeCardV3(ctx, h.NodeRecipeStore, transportID); err != nil {
 		slog.WarnContext(ctx, "failed to drop the node transcode recipe",
 			"component", "api", "transport", transportID, "error", err)
 	}
@@ -4057,9 +4061,7 @@ func (h *PlaybackHandler) deleteRequiredProgressiveRemuxAuthorityV3(ctx context.
 	if h == nil || h.NodeRecipeStore == nil || !h.NodeRecipeStore.Enabled() {
 		return errors.New("node recipe store unavailable")
 	}
-	deleteCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), nodeRecipeWriteTimeoutV3)
-	defer cancel()
-	return h.NodeRecipeStore.Delete(deleteCtx, session.TranscodeTransportID)
+	return deleteRecipeCardV3(ctx, h.NodeRecipeStore, session.TranscodeTransportID)
 }
 
 func requiresProgressiveRemuxAuthorityV3(session *playback.Session) bool {

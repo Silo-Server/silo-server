@@ -2,10 +2,12 @@ package planstore
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
@@ -16,6 +18,12 @@ func TestWatchPartyPreparationDB(t *testing.T) {
 	pool, user, file := seedAttemptFile(t)
 	ctx := t.Context()
 	store := NewPostgres(pool)
+	t.Run("bounded changes", func(t *testing.T) {
+		testPartyChangeBatches(t, pool)
+	})
+	t.Run("viewer still loading", func(t *testing.T) {
+		testPartyExpiry(t, pool, user, file)
+	})
 	room := uuid.NewString()
 	record := playback.AttemptRecordV3{
 		PlaybackAttemptID: uuid.NewString(), SessionID: uuid.NewString(), UserID: user, ProfileID: "watcher", CurrentPlanID: "base",
@@ -85,4 +93,60 @@ func TestWatchPartyPreparationDB(t *testing.T) {
 			t.Fatalf("stop = %+v, first=%v err=%v", receipt, first, err)
 		}
 	}
+}
+
+// Missing IDs report stopped once each even when the sweep spans batches.
+func testPartyChangeBatches(t *testing.T, pool *pgxpool.Pool) {
+	ids := make([]string, 1025)
+	for i := range ids {
+		ids[i] = uuid.NewString()
+	}
+	request := slices.Concat(ids, []string{ids[0], ids[len(ids)-1]})
+	start := pool.Stat().AcquireCount()
+	changes, err := NewPostgres(pool).PartyPreparationChanges(t.Context(), request)
+	queries := pool.Stat().AcquireCount() - start
+	if err != nil || len(changes) != len(ids) || queries < 2 || queries > 10 {
+		t.Fatalf("got %d changes in %d queries, want %d unique results in bounded batches: %v", len(changes), queries, len(ids), err)
+	}
+}
+
+func testPartyExpiry(t *testing.T, pool *pgxpool.Pool, user, file int) {
+	ctx := t.Context()
+	store := NewPostgres(pool)
+	room, id := uuid.NewString(), uuid.NewString()
+	record := playback.AttemptRecordV3{
+		PlaybackAttemptID: uuid.NewString(), SessionID: id, UserID: user, ProfileID: "viewer", CurrentPlanID: "base",
+		RequestedMediaFileID: file, EffectiveMediaFileID: file, ExpiresAt: time.Now().Add(time.Hour), PartyPreparationRevision: 8,
+		NormalizedRequest: playback.StartRequestV3{WatchPartyPreparation: &playback.WatchPartyPreparationV3{RoomID: room, TransitionID: "next"}},
+	}
+	if err := store.SaveAttempt(ctx, record); err != nil {
+		t.Fatal(err)
+	}
+	// A historical cutoff isolates this sweep from other live test attempts.
+	cutoff := time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)
+	if _, err := pool.Exec(ctx, `UPDATE playback_v3_attempts SET created_at=$2 WHERE session_id=$1`, id, cutoff.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO watch_together_rooms(id,code,join_token,host_user_id,host_profile_id,phase,playback_state,selection_revision,selected_file_id,anchor_updated_at,runtime)
+ VALUES ($1,$1,$1,$2,'viewer','playing','playing',8,$3, NOW()-INTERVAL '1 minute',
+ jsonb_build_object('released_transition','next','members',jsonb_build_object($2::int::text || ':viewer',
+ jsonb_build_object('user_id',$2::int,'profile_id','viewer','session_id',$4::text,'connected',true,'lease_until',NOW()+INTERVAL '30 seconds'))))`, room, user, file, id); err != nil {
+		t.Fatal(err)
+	}
+	sweep := func(wantStop bool) {
+		t.Helper()
+		stopped, err := store.CancelWatchPartyPreparations(ctx, "", "", cutoff)
+		if err != nil || slices.Contains(stopped, id) != wantStop {
+			t.Fatalf("sweep returned %v, %v, want stopped=%v", stopped, err, wantStop)
+		}
+	}
+	sweep(false)
+	if _, err := pool.Exec(ctx, `UPDATE watch_together_rooms SET runtime=jsonb_set(runtime, ARRAY['members',$2::int::text||':viewer','session_id'],'""') WHERE id=$1`, room, user); err != nil {
+		t.Fatal(err)
+	}
+	sweep(false)
+	if _, err := pool.Exec(ctx, `UPDATE watch_together_rooms SET runtime=jsonb_set(runtime, ARRAY['members',$2::int::text||':viewer','lease_until'],to_jsonb(NOW()-INTERVAL '1 minute')) WHERE id=$1`, room, user); err != nil {
+		t.Fatal(err)
+	}
+	sweep(true)
 }

@@ -1,8 +1,13 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 import { createWatchRouteRequest } from "@/pages/watchRouteHelpers";
-import { leaveRecentRoom, rememberRecentRoom, RECENT_ROOMS_KEY } from "./hooks/useRecentRooms";
+import {
+  usePlayingRoomActivity,
+  leaveRecentRoom,
+  rememberRecentRoom,
+  RECENT_ROOMS_KEY,
+} from "./hooks/useRecentRooms";
 import { usePartyPlaybackGuard } from "./hooks/usePartyPlaybackGuard";
 const auth = { user: { id: 1 }, profile: { id: "web" } };
 vi.mock("@/hooks/useAuth", () => ({ useOptionalAuth: () => auth }));
@@ -11,6 +16,7 @@ const start = vi.fn(),
 const solo = createWatchRouteRequest({ contentId: "feature" });
 const party = createWatchRouteRequest({ contentId: "episode", roomId: "room", roomToken: "proof" });
 function Controls() {
+  usePlayingRoomActivity("room", "proof");
   const guard = usePartyPlaybackGuard({ startPlayback: start, syncRouteRequest: sync });
   return (
     <>
@@ -75,4 +81,25 @@ it("does not switch rooms after the viewer has already made a different choice",
   leaveRecentRoom({ room_id: "new", user_id: 1, profile_id: "web" });
   fireEvent.click(screen.getByText("Solo"));
   expect(start).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the leave decision during a long movie without reviving a room after leaving", () => {
+  vi.useFakeTimers();
+  try {
+    cleanup();
+    render(
+      <MemoryRouter>
+        <Controls />
+      </MemoryRouter>,
+    );
+    act(() => vi.advanceTimersByTime(45 * 60 * 1000));
+    fireEvent.click(screen.getByText("Solo"));
+    expect(start).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    act(() => vi.advanceTimersByTime(15 * 60 * 1000));
+    fireEvent.click(screen.getByText("Solo"));
+    expect(start).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
 });

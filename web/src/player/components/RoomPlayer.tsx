@@ -4,6 +4,7 @@ import { useWatchDetail } from "@/hooks/queries/items";
 import { useT } from "@/i18n";
 import { formatEpisodeLabel } from "@/lib/episodeCardLabels";
 import type { PartyTransition } from "@/lib/watchTogether";
+import { usePlayingRoomActivity } from "@/pages/watchtogether/hooks/useRecentRooms";
 import { useWatchPlaybackController } from "@/playback/watchPlaybackContext";
 import type { WatchTogetherRoomConnectionResult } from "../hooks/useWatchTogetherRoomConnection";
 import type { WatchPageProps } from "../types";
@@ -32,6 +33,14 @@ export function RoomPlayer({
   const t = useT();
   const { startPlayback } = useWatchPlaybackController();
   const room = connection.room?.room_id === roomId ? connection.room : null;
+  usePlayingRoomActivity(
+    connection.connectionState === "connected" &&
+      !connection.replacementReason &&
+      room?.phase === "playing"
+      ? roomId
+      : null,
+    roomToken,
+  );
   const matches =
     room &&
     room.selected_content_id === contentId &&

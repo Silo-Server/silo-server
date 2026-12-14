@@ -75,9 +75,12 @@ export function PartyCountdown({
             })}
           </span>
         </div>
-        <div aria-hidden className="h-1 overflow-hidden rounded-full bg-white/20">
+        <div
+          aria-hidden
+          className="h-1 overflow-hidden rounded-full bg-white/20 forced-colors:bg-[Canvas] forced-colors:outline forced-colors:outline-[CanvasText]"
+        >
           <div
-            className="h-full rounded-full bg-emerald-300 motion-safe:transition-all"
+            className="h-full rounded-full bg-emerald-300 motion-safe:transition-all forced-colors:bg-[Highlight]"
             style={{
               width:
                 Math.min(

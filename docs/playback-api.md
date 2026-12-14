@@ -317,8 +317,11 @@ first frame advances. An advancing, unpaused progress report can also activate
 the session. A report received while the session is still preparing returns
 `stale_sample` without saving a resume point. A stop before activation
 discards the final position and returns no history ID. The room cancels pending
-preparations when the host cancels the transition, and the server periodically
-expires preparations older than 45 seconds.
+preparations when the host cancels the transition. After 45 seconds the server
+periodically checks for abandoned preparations. A connected viewer can keep
+loading the current selection after the room starts. The preparation expires
+when the viewer leaves, their connection lease lapses, another session takes
+its place, or the room changes selection.
 
 ## Progress and stop
 

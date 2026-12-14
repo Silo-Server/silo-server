@@ -1027,6 +1027,9 @@ func (s *Service) handleStateReportForConnection(
 		executeAt := s.nextExecuteAtLocked(live, now)
 		position := math.Max(0, report.PositionSeconds)
 		if !report.IsPaused {
+			// A native resume supersedes an earlier transport pause. A paused
+			// report alone may be the player's last frame at natural end.
+			live.ExplicitHold = false
 			position += executeAt.Sub(now).Seconds()
 		}
 		live.notePendingChangeLocked(now)
@@ -1745,7 +1748,8 @@ func (s *Service) stageResolvedItem(ctx context.Context, roomID string, userID i
 		return Snapshot{}, ErrRoomStateConflict
 	}
 	contentChanged := live.room.SelectedContentID == nil || *live.room.SelectedContentID != resolved.ContentID
-	if !contentChanged && equalSelectionID(live.room.SelectedFileID, resolved.FileID) && equalSelectionID(live.room.SelectedLibraryID, resolved.LibraryID) {
+	if !contentChanged && live.ResumePositionSeconds == resume &&
+		equalSelectionID(live.room.SelectedFileID, resolved.FileID) && equalSelectionID(live.room.SelectedLibraryID, resolved.LibraryID) {
 		snapshot := s.buildSnapshotLocked(live, userID, profileID)
 		s.mu.Unlock()
 		return snapshot, nil
@@ -2461,6 +2465,9 @@ func (snapshot *Snapshot) holdUnnegotiatedViewer(m *memberState) {
 	if snapshot.UpNext == nil || m != nil && m.preparation {
 		return
 	}
+	// A reconnecting player needs to distinguish this compatibility
+	// snapshot from a host cancellation, even on its initial HTTP read.
+	snapshot.PreparationPending = m == nil || !m.partyFeatures
 	snapshot.Phase = RoomPhaseLobby
 	snapshot.PlaybackState = RoomPlaybackStateIdle
 	snapshot.UpNext = nil

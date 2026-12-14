@@ -249,13 +249,19 @@ export function StartPartySheet({
       // The older profile enum cannot distinguish a pause grant from full controls.
       const policy = guestsCanPause ? "guest_play_pause" : "host_only";
       const seek = guestChoice === "everyone";
-      if (guestChoice === null) {
-        if (created.room.guest_control_policy !== policy)
+      const inherit =
+        guestChoice === null &&
+        (upgrades || !savedPolicy.isSuccess || created.room.guest_control_policy === policy);
+      if (inherit) {
+        if (upgrades || created.room.guest_control_policy !== policy) {
           toast.info(
-            created.room.guest_control_policy === "guest_play_pause"
-              ? t("web.watchTogether.startSheet.policyGuestsCanPause")
-              : t("web.watchTogether.startSheet.policyHostOnly"),
+            created.room.guest_control_policy !== "guest_play_pause"
+              ? t("web.watchTogether.startSheet.policyHostOnly")
+              : created.room.guests_can_seek
+                ? t("watchParty.next.sharedControls")
+                : t("watchParty.next.legacy"),
           );
+        }
       } else {
         const notApplied = () =>
           toast.error(
@@ -330,6 +336,8 @@ export function StartPartySheet({
     auth?.user,
     guestsCanPause,
     guestChoice,
+    upgrades,
+    savedPolicy.isSuccess,
     mode,
     navigate,
     onOpenChange,
@@ -467,20 +475,19 @@ export function StartPartySheet({
         {upgrades ? (
           <fieldset className="flex flex-col gap-2 text-sm">
             <legend className="mb-2 font-medium">{t("watchParty.next.controls")}</legend>
-            {guestsCanPause && guestChoice !== "everyone" ? (
-              <p className="text-muted-foreground text-xs">{t("watchParty.next.legacy")}</p>
-            ) : null}
-            {(["host", "everyone"] as const).map((choice) => (
+            {(["profile", "host", "everyone"] as const).map((choice) => (
               <label key={choice} className="flex items-center gap-2">
                 <input
                   type="radio"
                   name="party-controls"
-                  checked={choice === "host" ? !guestsCanPause : guestChoice === "everyone"}
-                  onChange={() => setGuestChoice(choice)}
+                  checked={(guestChoice ?? "profile") === choice}
+                  onChange={() => setGuestChoice(choice === "profile" ? null : choice)}
                 />
-                {choice === "host"
-                  ? t("watchParty.next.hostOnly")
-                  : t("watchParty.next.sharedControls")}
+                {choice === "profile"
+                  ? t("web.settings.library.profileDefault")
+                  : choice === "host"
+                    ? t("watchParty.next.hostOnly")
+                    : t("watchParty.next.sharedControls")}
               </label>
             ))}
           </fieldset>

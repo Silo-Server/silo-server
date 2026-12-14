@@ -81,6 +81,7 @@ export interface WatchTogetherRoomSnapshot {
   auto_advance?: boolean;
   resume_position_seconds?: number;
   up_next?: PartyTransition;
+  preparation_pending?: boolean;
   self_ignore_wait: boolean;
   attached_session_id?: string;
   invite_path?: string;

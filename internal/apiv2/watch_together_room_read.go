@@ -42,6 +42,7 @@ type WatchTogetherRoomSnapshot struct {
 	AutoAdvance           bool    `json:"auto_advance"`
 	ResumePositionSeconds float64 `json:"resume_position_seconds,omitempty"`
 	UpNext                *UpNext `json:"up_next,omitempty"`
+	PreparationPending    bool    `json:"preparation_pending,omitempty"`
 
 	RoomID                  ID                               `json:"room_id"`
 	Phase                   watchtogether.RoomPhase          `json:"phase" enum:"lobby,playing,ended"`
@@ -93,6 +94,7 @@ func watchTogetherRoomSnapshotOf(row watchtogether.Snapshot) (WatchTogetherRoomS
 	out := WatchTogetherRoomSnapshot{RoomID: ID(row.RoomID), AnchorUpdatedAt: NewInstant(instant),
 		Phase: row.Phase, SelfCanSeek: row.SelfCanSeek, GuestsCanSeek: row.GuestsCanSeek, AutoAdvance: row.AutoAdvance,
 		ResumePositionSeconds: row.ResumePositionSeconds, UpNext: (*UpNext)(row.UpNext),
+		PreparationPending:      row.PreparationPending,
 		PlaybackState:           row.PlaybackState,
 		SelectionMode:           row.SelectionMode,
 		SelectionRevision:       row.SelectionRevision,

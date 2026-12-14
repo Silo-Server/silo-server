@@ -105,6 +105,7 @@ type Snapshot struct {
 	AutoAdvance           bool    `json:"auto_advance"`
 	ResumePositionSeconds float64 `json:"resume_position_seconds,omitempty"`
 	UpNext                *UpNext `json:"up_next,omitempty"`
+	PreparationPending    bool    `json:"preparation_pending,omitempty"`
 
 	RoomID                  string             `json:"room_id"`
 	Phase                   RoomPhase          `json:"phase"`

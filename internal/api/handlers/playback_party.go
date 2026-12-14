@@ -11,6 +11,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/watchtogether"
 )
 
+const partyCleanupTimeout = 5 * time.Second
+
 // partyPreparationStore is separate from PlanStoreV3 so playback
 // stores without a room coordinator cannot accidentally start preparations.
 type partyPreparationStore interface {
@@ -85,15 +87,19 @@ func (h *PlaybackHandler) registerPartyPreparation(ctx context.Context, record p
 	}
 	// A single viewer disconnecting or replacing a device during setup must
 	// not cancel the entire room's preparations. Abort just this attempt.
-	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-	defer cancel()
-	if abortErr := h.abortPlaybackSessionByID(cleanup, record.SessionID); abortErr != nil && !errors.Is(abortErr, playback.ErrSessionNotFound) {
-		slog.WarnContext(cleanup, "failed to retire an interrupted preparation", "component", "api", "error", abortErr)
-	}
+	h.abortPartyPreparation(ctx, record.SessionID)
 	if err != nil {
 		return playbackStoreOperationError()
 	}
 	return preparationConflict()
+}
+
+func (h *PlaybackHandler) abortPartyPreparation(ctx context.Context, sessionID string) {
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), partyCleanupTimeout)
+	defer cancel()
+	if err := h.abortPlaybackSessionByID(cleanup, sessionID); err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
+		slog.WarnContext(cleanup, "failed to retire an interrupted preparation", "component", "api", "error", err)
+	}
 }
 
 // ActivateWatchParty handles party_started from the room connection. A
@@ -213,7 +219,9 @@ func (h *PlaybackHandler) CancelWatchPartyPreparations(ctx context.Context, room
 	if roomID == "" || transitionID == "" {
 		return
 	}
-	h.cancelPreparations(ctx, roomID, transitionID, time.Time{})
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), partyCleanupTimeout)
+	defer cancel()
+	h.cancelPreparations(cleanup, roomID, transitionID, time.Time{})
 }
 
 func (h *PlaybackHandler) cancelPreparations(ctx context.Context, roomID, transitionID string, before time.Time) {
@@ -237,23 +245,33 @@ func (h *PlaybackHandler) cancelPreparations(ctx context.Context, roomID, transi
 	}
 }
 
+// The stop already won the attempt row. Give its teardown a fresh deadline
+// even if the request or sweep that found it has already ended.
 func (h *PlaybackHandler) discardPartyPreparation(ctx context.Context, sessionID string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), partyCleanupTimeout)
+	defer cancel()
 	h.StreamDeny.Deny(ctx, sessionID)
-	if err := h.dropLiveSessionByID(ctx, sessionID); err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
+	err := h.dropLiveSessionByID(ctx, sessionID)
+	if errors.Is(err, playback.ErrSessionNotFound) {
+		// No local stream to tear down. Revoke the shared recovery data here.
+		h.deleteSessionRecipeV3(ctx, sessionID)
+		h.deleteProxyGrantV3(ctx, sessionID)
+	} else if err != nil {
 		return err
 	}
-	h.partyPreparations.Delete(sessionID)
-	h.deleteSessionRecipeV3(ctx, sessionID)
-	h.deleteProxyGrantV3(ctx, sessionID)
 	if h.AdminStore != nil {
-		return h.AdminStore.DeleteSession(ctx, sessionID)
+		if err := h.AdminStore.DeleteSession(ctx, sessionID); err != nil {
+			return err
+		}
 	}
+	h.partyPreparations.Delete(sessionID)
 	return nil
 }
 
-// StartPartyPreparationSweep expires abandoned attempts even if the client
-// never connected its player to the room. Also release local streams promptly
-// when another server accepted the first frame or canceled the transition.
+// StartPartyPreparationSweep checks for abandoned preparations. The durable
+// store preserves slow viewers with a current room membership and selection.
+// Also release local streams promptly when another server accepted the first
+// frame or canceled the transition.
 func (h *PlaybackHandler) StartPartyPreparationSweep(ctx context.Context) {
 	store, ok := h.PlanStoreV3.(partyPreparationStore)
 	if ctx == nil || !ok {

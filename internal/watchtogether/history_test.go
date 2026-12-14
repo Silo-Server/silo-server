@@ -385,6 +385,14 @@ func TestStagingKeepsTheGroupsOriginalFilePG(t *testing.T) {
 		}
 	}
 	stage(nil, 10, 50)
+	if _, err := pool.Exec(ctx, `UPDATE watch_together_history SET position_seconds=75 WHERE user_id=7`); err != nil {
+		t.Fatal(err)
+	}
+	stage(nil, 10, 75)
+	if _, err := pool.Exec(ctx, `DELETE FROM watch_together_history WHERE user_id=7`); err != nil {
+		t.Fatal(err)
+	}
+	stage(new(10), 10, 0)
 	stage(new(15), 15, 0)
 	versions[8] = []catalog.FileVersion{ultra}
 	stage(nil, 15, 0)

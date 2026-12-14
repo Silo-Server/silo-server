@@ -45751,6 +45751,7 @@ export interface components {
       phase: "lobby" | "playing" | "ended";
       /** @enum {string} */
       playback_state: "idle" | "waiting" | "paused" | "playing";
+      preparation_pending?: boolean;
       /** Format: double */
       resume_position_seconds?: number;
       /**

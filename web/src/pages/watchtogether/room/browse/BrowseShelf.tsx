@@ -163,12 +163,13 @@ export function BrowseShelf({
       card.type === "series"
         ? togetherEntries.find((entry) => entry.item.series_id === card.content_id)
         : undefined;
-    const episode = card.type === "episode" ? card : sharedEpisode?.item;
+    const episode: PickerCard | undefined = card.type === "episode" ? card : sharedEpisode?.item;
     if (episode?.series_id && episode.season_number != null) {
       onSelect({
         card: {
           content_id: episode.series_id,
           title: episode.series_title ?? card.title,
+          library_id: episode.library_id ?? card.library_id,
           type: "series",
           episode_labels: episode.episode_labels,
           poster_url: episode.poster_is_episode_still === false ? episode.poster_url : undefined,
@@ -365,7 +366,15 @@ export function BrowseShelf({
               entries={togetherEntries}
               members={members}
               selectedId={selectedId}
-              onSelect={(entry) => openCard(entry.item)}
+              onSelect={({ item, next_up }) =>
+                next_up && item.type === "series"
+                  ? onSelect({
+                      card: item,
+                      season: next_up.season_number,
+                      episodeId: next_up.content_id,
+                    })
+                  : openCard(item)
+              }
             />
           ) : null}
           {personal.length > 0 ? (

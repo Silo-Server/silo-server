@@ -213,9 +213,20 @@ func TestLimitedGuestCannotRepositionByPausing(t *testing.T) {
 }
 func TestJoiningBeforeNegotiationHoldsThePlayer(t *testing.T) {
 	s, live, _, _, _ := countdownFixture(t, false)
-	_, got, err := s.Connect(t.Context(), live.room.ID, 52, "legacy", new(recordingConn))
-	if err == nil && got.Phase == RoomPhasePlaying {
-		t.Fatalf("unnegotiated viewer received playing phase, file %d", *got.SelectedFileID)
+	conn := new(recordingConn)
+	reg, got, err := s.Connect(t.Context(), live.room.ID, 8, "guest", conn)
+	if err != nil || got.Phase != RoomPhaseLobby || !got.PreparationPending || got.UpNext != nil {
+		t.Fatalf("expected a provisional lobby on reconnect: %+v, %v", got, err)
+	}
+	if _, err := s.HandlePartyControl(t.Context(), reg, 8, "guest", PartyControl{Type: "party_features", Preparation: true}); err != nil {
+		t.Fatal(err)
+	}
+	if len(conn.payloads) == 0 {
+		t.Fatal("missing snapshot after negotiation")
+	}
+	negotiated, ok := conn.payloads[len(conn.payloads)-1]["room"].(Snapshot)
+	if !ok || negotiated.Phase != RoomPhasePlaying || negotiated.PreparationPending || negotiated.UpNext == nil {
+		t.Fatalf("countdown lost after negotiation: %+v", negotiated)
 	}
 }
 func TestLaterPauseDoesNotExtendCancelWindow(t *testing.T) {
@@ -252,9 +263,19 @@ func TestSeekIntoLastSecondsWaitsForActualPlayback(t *testing.T) {
 }
 
 func TestHostAtEndCanFinishWithPausedReport(t *testing.T) {
-	f := newItemEndRoom(t, 100, 99.8, false)
+	f := newItemEndRoom(t, 100, 90, false)
 	s := f.s
 	reg := registrationFor(f.repo.room.ID, 7, "host", f.host)
+	// Pause with a room command, then resume through native media controls.
+	if _, err := s.HandleTransportRequestForConnection(t.Context(), reg, 7, "host", TransportRequest{Action: TransportActionPause}); err != nil {
+		t.Fatal(err)
+	}
+	f.now = f.now.Add(5 * time.Second)
+	resumed, err := s.HandleStateReportForConnection(t.Context(), reg, 7, "host", StateReport{SessionID: "host-session", PositionSeconds: 90})
+	if err != nil || resumed.IsPaused {
+		t.Fatalf("native resume was not accepted: %+v, %v", resumed, err)
+	}
+	f.now = f.now.Add(10 * time.Second)
 	if _, err := s.HandleStateReportForConnection(t.Context(), reg, 7, "host", StateReport{SessionID: "host-session", PositionSeconds: 100, IsPaused: true}); err != nil {
 		t.Fatal(err)
 	}

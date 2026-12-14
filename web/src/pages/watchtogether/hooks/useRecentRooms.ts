@@ -161,3 +161,28 @@ export function useRecentRooms(): RecentRoom[] {
     return [];
   return rooms;
 }
+
+/** Playing a long movie outlives the recent-room window. Refresh only this
+ * connection's existing entry, never a room left or replaced in another tab. */
+export function usePlayingRoomActivity(roomId?: string | null, token?: string | null) {
+  const auth = useOptionalAuth();
+  const userId = auth?.user?.id;
+  const profileId = auth?.profile?.id;
+  useEffect(() => {
+    if (!roomId || !token || userId == null || !profileId) return;
+    const refresh = () => {
+      const entries = readAll();
+      const room = entries.find(
+        (entry) => entry.user_id === userId && entry.profile_id === profileId,
+      );
+      if (!room || room.room_id !== roomId || room.token !== token || room.ended || room.left)
+        return;
+      room.last_seen_at = new Date().toISOString();
+      room.phase = "playing";
+      writeAll(entries);
+    };
+    refresh();
+    const timer = window.setInterval(refresh, RECENT_WINDOW_MS / 2);
+    return () => window.clearInterval(timer);
+  }, [roomId, token, userId, profileId]);
+}

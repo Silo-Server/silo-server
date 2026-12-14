@@ -70596,6 +70596,9 @@
             ],
             "type": "string"
           },
+          "preparation_pending": {
+            "type": "boolean"
+          },
           "resume_position_seconds": {
             "format": "double",
             "type": "number"

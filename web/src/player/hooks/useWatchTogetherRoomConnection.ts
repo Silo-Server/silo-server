@@ -184,7 +184,7 @@ export function useWatchTogetherRoomConnection({
   const socketSnapshotVersion = useRef(0);
   const applyHTTPRoomSnapshot = useCallback(
     (incoming: WatchTogetherRoomSnapshot, socketVersionAtRequest: number) => {
-      if (closedReasonRef.current) return;
+      if (closedReasonRef.current || incoming.preparation_pending) return;
       const receivedSocketSnapshot = socketSnapshotVersion.current !== socketVersionAtRequest;
       // Runtime-only changes do not advance generation. Preserve the socket's
       // attachment/readiness when an overlapping HTTP request returns that generation.
@@ -225,8 +225,9 @@ export function useWatchTogetherRoomConnection({
   }, []);
 
   // Capabilities and the socket may arrive in either order. Negotiate on
-  // each new connection without replacing an already attached player.
-  useEffect(() => {
+  // each new connection before the mounted player's passive effect sends
+  // attach_session. The server rejects that attachment until negotiation.
+  useLayoutEffect(() => {
     if (partyUpgrades && connectionState === "connected") {
       sendRoomMessage({ type: "party_features", preparation: true });
     }
@@ -428,7 +429,9 @@ export function useWatchTogetherRoomConnection({
         switch (message.type) {
           case "snapshot": {
             const payload = message.room as WatchTogetherRoomSnapshot | undefined;
-            if (payload) {
+            // Until party_features arrives the server projects a countdown
+            // as a lobby for older viewers. Keep the prepared player mounted.
+            if (payload && !payload.preparation_pending) {
               socketSnapshotVersion.current++;
               setRoom((current) =>
                 current?.room_id === payload.room_id && current.generation > payload.generation

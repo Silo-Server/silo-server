@@ -837,6 +837,9 @@ understand these messages send `{"type":"party_features","preparation":true}`
 after every room socket connection, including a reconnect. Use false if the
 player cannot prepare paused. Keep the existing socket protocol. A client
 without preparation support sees a staged lobby during a pending transition.
+While the server awaits the feature message, that provisional lobby carries
+`preparation_pending: true`. Keep the prepared player on this snapshot, even
+if it arrives over HTTP. A real cancellation returns a lobby without the flag.
 
 - `party_options` is a host message. Send `auto_advance` to change the
   default for future episodes or send `guest_control_policy` with

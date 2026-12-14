@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
       code: "ABCD",
       invite_path: "/join/ABCD",
       guest_control_policy: "host_only",
+      guests_can_seek: false,
     },
     room_access_token: "proof",
   })),
@@ -21,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   replace: vi.fn(async () => ({})),
   phase: null as "lobby" | "playing" | null,
   policyFetching: false,
+  policy: "host_only",
   setPolicy: vi.fn(),
   resolveEpisodes: null as ((value: { episodes: EpisodeListItem[] }) => void) | null,
 }));
@@ -31,7 +33,7 @@ vi.mock("@/hooks/useViewTransition", () => ({ useViewTransitionNavigate: () => v
 vi.mock("@/hooks/useAuth", () => ({ useOptionalAuth: () => null }));
 vi.mock("@/hooks/queries/settingValues", () => ({
   useSettingValue: () => ({
-    value: "host_only",
+    value: mocks.policy,
     isSuccess: !mocks.policyFetching,
     isFetching: mocks.policyFetching,
     refetch: vi.fn(),
@@ -77,6 +79,8 @@ vi.mock("@/lib/watchTogetherActions", () => ({ copyWatchTogetherInvite: vi.fn(as
 
 beforeEach(() => {
   mocks.phase = null;
+  mocks.policy = "host_only";
+  mocks.setPolicy.mockClear();
   mocks.replace.mockClear();
   mocks.stage.mockClear();
   mocks.policyFetching = false;
@@ -268,4 +272,30 @@ it("grants seeking only when the host explicitly chooses everyone before creatin
     expect.anything(),
     true,
   );
+});
+
+it("keeps the profile default selected when the saved pause policy could include seeking", async () => {
+  mocks.policy = "guest_play_pause";
+  mocks.createRoom.mockResolvedValueOnce({
+    room: {
+      room_id: "room-1",
+      code: "ABCD",
+      invite_path: "/join/ABCD",
+      guest_control_policy: "guest_play_pause",
+      guests_can_seek: true,
+    },
+    room_access_token: "proof",
+  });
+  render(
+    <StartPartySheet
+      open
+      onOpenChange={vi.fn()}
+      item={makeItemDetail("movie", { title: "Signal" })}
+      defaultTarget={{ content_id: "movie", title: "Signal" }}
+    />,
+  );
+  expect(screen.getByRole("radio", { name: "Profile default", checked: true })).toBeTruthy();
+  fireEvent.click(createButton());
+  await expectStaged("movie");
+  expect(mocks.setPolicy).not.toHaveBeenCalled();
 });
