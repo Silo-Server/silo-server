@@ -94,7 +94,7 @@ func newKeyRoutesDB(t *testing.T, with ...func(*Dependencies)) *keyRoutesDB {
 	sessions := auth.NewSessionRepository(pool)
 	devices := auth.NewDeviceLoginService(pool, auth.NewUserRepository(pool), jwt, sessions, nil, nil)
 	handler := handlers.NewAuthHandler(nil, jwt, devices)
-	handler.SetAppKeySignIn(auth.NewAppKeySignIn(pool, nil))
+	handler.SetAppKeySignIn(auth.NewAppKeySignIn(pool, nil, auth.ExistingAppKeysOnly))
 	deps := appKeyDeps(&fakeAppKeys{})
 	deps.AppKeys = handler
 	deps.Devices = handler

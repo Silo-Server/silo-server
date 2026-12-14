@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -51,12 +52,12 @@ type profileSettingSync struct {
 }
 
 // planCreateProfileSettingsSync plans the canonical writes for POST
-// /profiles. Create requests carry plain strings, so an absent field arrives
-// as "" and plans a no-op delete against the freshly created profile.
+// /profiles. An omitted subtitle choice leaves room for the administrator's
+// default. An explicit empty string keeps the contract default.
 func planCreateProfileSettingsSync(req ProfileCreateRequest) ([]profileSettingSync, error) {
 	return planProfileSettingsSync(
-		&req.Language, &req.SubtitleLanguage, &req.PreferredMetadataLanguage,
-		&req.SubtitleMode, req.ShowForcedSubtitles,
+		&req.Language, req.SubtitleLanguage, &req.PreferredMetadataLanguage,
+		req.SubtitleMode, req.ShowForcedSubtitles,
 		profileSkipFields{
 			autoSkipIntro:       &req.AutoSkipIntro,
 			autoSkipCredits:     &req.AutoSkipCredits,
@@ -249,17 +250,11 @@ func (h *ProfileHandler) createProfileWithSettingsSync(
 		if profileNameTaken(names, profile.Name, "") {
 			return errProfileNameConflict
 		}
-		if err := tx.CreateProfile(ctx, profile); err != nil {
+		seeded, err := userstore.CreateProfileWithSubtitles(ctx, tx, profile, func(key string) bool {
+			return slices.ContainsFunc(writes, func(w profileSettingSync) bool { return w.key == key })
+		})
+		if err != nil {
 			return err
-		}
-		// Both stores' CreateProfile store show_forced_subtitles false as
-		// true, the default other callers rely on. Turn it off in this
-		// transaction, so a failure can't leave the profile behind (#2743).
-		if !profile.ShowForcedSubtitles {
-			off := false
-			if err := tx.UpdateProfile(ctx, profile.ID, userstore.UpdateProfileInput{ShowForcedSubtitles: &off}); err != nil {
-				return err
-			}
 		}
 		inherited, err := planInheritedLegacyUserSettings(ctx, tx)
 		if err != nil {
@@ -271,6 +266,7 @@ func (h *ProfileHandler) createProfileWithSettingsSync(
 		if err != nil {
 			return err
 		}
+		changedKeys = append(changedKeys, seeded...)
 		if !recording {
 			return nil
 		}

@@ -24,7 +24,7 @@ func composeEmail(brand mail.Brand, username, serverName, linkURL string, expire
 		product = "Silo"
 	}
 	intro := fmt.Sprintf("An admin sent you a link to get back into your %s account.", product)
-	how := "Open it on the device you want to use. It gives you a code for the Silo app, or lets you choose a password."
+	how := "Open the link to choose a password, then sign in to Silo."
 	expiry := mail.ExpiryPhrase(expiresAt, now)
 	fine := fmt.Sprintf(
 		"This link works once and expires %s. If you didn't ask an admin for it, ignore this email.", expiry)

@@ -79,5 +79,7 @@ func (p *PostgresProvider) BindSession(pool *pgxpool.Pool, conn *pgx.Conn, userI
 // CreateProfileInTransaction joins account provisioning's transaction so the
 // profile can reference the new user before the account and invite commit.
 func (p *PostgresProvider) CreateProfileInTransaction(ctx context.Context, tx pgx.Tx, userID int, profile userstore.Profile) error {
-	return createProfile(ctx, tx, userID, profile)
+	writer := &preferenceSettingsTx{exec: tx, userID: userID, defaults: p.adminDefaults}
+	_, err := userstore.CreateProfileWithSubtitles(ctx, writer, profile, nil)
+	return err
 }

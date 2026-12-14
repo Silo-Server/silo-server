@@ -107,9 +107,20 @@ type KeySignInResult struct {
 	Challenge []byte
 }
 
+// AppKeyEnrollment controls new enrollment independently of sign-in. Existing
+// devices and people recovering with their existing person key still need
+// app key sign-in when setup is unavailable.
+type AppKeyEnrollment uint8
+
+const (
+	ExistingAppKeysOnly AppKeyEnrollment = iota
+	AllowAppKeyEnrollment
+)
+
 // AppKeySignIn signs devices in with app keys: it verifies signed requests,
 // spends their challenges, enrolls keys and opens key sessions.
 type AppKeySignIn struct {
+	enrollment AppKeyEnrollment
 	pool       *pgxpool.Pool
 	keys       *AppKeyRepository
 	challenges *KeyChallenges
@@ -128,11 +139,16 @@ func (a *AppKeySignIn) SetSessionWithdrawer(w SessionWithdrawer) { a.withdrawer 
 
 // NewAppKeySignIn returns the app key sign-in service. service opens the
 // sessions.
-func NewAppKeySignIn(pool *pgxpool.Pool, service *Service) *AppKeySignIn {
+func NewAppKeySignIn(pool *pgxpool.Pool, service *Service, enrollment AppKeyEnrollment) *AppKeySignIn {
 	return &AppKeySignIn{
-		pool: pool, keys: NewAppKeyRepository(pool), challenges: NewKeyChallenges(pool), service: service, now: time.Now,
+		enrollment: enrollment,
+		pool:       pool, keys: NewAppKeyRepository(pool), challenges: NewKeyChallenges(pool), service: service, now: time.Now,
 	}
 }
+
+// AppKeyEnrollmentEnabled reports whether this build accepts new accounts
+// into Sync. The administrator's sign-in setting still applies separately.
+func (a *AppKeySignIn) AppKeyEnrollmentEnabled() bool { return a.enrollment == AllowAppKeyEnrollment }
 
 // AppKeySignInEnabled reads the auth.app_key_sign_in switch.
 func (a *AppKeySignIn) AppKeySignInEnabled(ctx context.Context) (bool, error) {
@@ -501,6 +517,9 @@ func keyStatusAllows(ctx context.Context, db rowQuerier, key *models.AppDeviceKe
 // enrolling session's provider identity, decided and locked before the
 // session row is.
 func (a *AppKeySignIn) Enroll(ctx context.Context, req KeyEnrollRequest) (*KeySignInResult, error) {
+	if !a.AppKeyEnrollmentEnabled() {
+		return nil, ErrAppKeySignInDisabled
+	}
 	if err := SessionAllows(ctx, a.pool, req.Claims, ActionManageKeys); err != nil {
 		return nil, err
 	}

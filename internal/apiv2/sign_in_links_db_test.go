@@ -89,7 +89,7 @@ func TestCreateSignInLinkAuthorityDB(t *testing.T) {
 	jwt := auth.NewJWTService("synthetic-sign-in-link-jwt-secret", time.Minute, time.Hour)
 	login := auth.NewService(auth.NewLocalProvider(users, sessions), jwt, sessions, users, nil, nil, nil)
 	keys := auth.NewAPIKeyRepository(pool)
-	links := signinlinks.NewService(auth.NewAppKeySignIn(pool, login), users, nil, publicURLSettings{}, nil)
+	links := signinlinks.NewService(auth.NewAppKeySignIn(pool, login, auth.ExistingAppKeysOnly), users, nil, publicURLSettings{}, nil)
 	deps := parityDeps(false)
 	deps.Auth = apimw.NewAuthMiddleware(jwt, sessions, keys, users)
 	deps.SignInLinks = handlers.NewSignInLinkHandler(links)
@@ -186,7 +186,7 @@ func TestCreateSignInLinkNeedsPublicURLDB(t *testing.T) {
 	login := auth.NewService(auth.NewLocalProvider(users, sessions), jwt, sessions, users, nil, nil, nil)
 	deps := parityDeps(false)
 	deps.Auth = apimw.NewAuthMiddleware(jwt, sessions, auth.NewAPIKeyRepository(pool), users)
-	deps.SignInLinks = handlers.NewSignInLinkHandler(signinlinks.NewService(auth.NewAppKeySignIn(pool, login), users, nil, noPublicURL{}, nil))
+	deps.SignInLinks = handlers.NewSignInLinkHandler(signinlinks.NewService(auth.NewAppKeySignIn(pool, login, auth.ExistingAppKeysOnly), users, nil, noPublicURL{}, nil))
 	router := NewHandler(deps)
 	const password = "a sign-in link test password"
 	admin, err := users.Create(ctx, models.CreateUserInput{Username: "admin", Email: "admin@example.test", Password: password, Role: models.RoleAdmin})
@@ -228,7 +228,7 @@ func TestAdminUserLocalPasswordAllowedDB(t *testing.T) {
 	deps := parityDeps(false)
 	deps.Auth = apimw.NewAuthMiddleware(jwt, sessions, auth.NewAPIKeyRepository(pool), users)
 	deps.AdminAccounts = handlers.NewAdminHandler(users, pool, nil)
-	deps.SignInLinks = handlers.NewSignInLinkHandler(signinlinks.NewService(auth.NewAppKeySignIn(pool, login), users, nil, publicURLSettings{}, nil))
+	deps.SignInLinks = handlers.NewSignInLinkHandler(signinlinks.NewService(auth.NewAppKeySignIn(pool, login, auth.ExistingAppKeysOnly), users, nil, publicURLSettings{}, nil))
 	router := NewHandler(deps)
 	const password = "a sign-in link test password"
 	create := func(name, role string) *models.User {

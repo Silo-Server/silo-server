@@ -33,6 +33,7 @@ type PreferenceSettingsWriter interface {
 	// CheckProfilePINRevision compares the acting profile's revision and
 	// serializes PIN writes until this transaction ends. Missing rows fail.
 	CheckProfilePINRevision(ctx context.Context, id string, revision int64) (bool, error)
+	NewProfileSubtitles(ctx context.Context) (string, error)
 	CreateProfile(ctx context.Context, profile Profile) error
 	ListSettings(ctx context.Context) ([]SettingEntry, error)
 	// ListProfileIDs reads the current household membership inside the same

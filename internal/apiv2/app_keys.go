@@ -15,6 +15,7 @@ import (
 // AppKeyService signs devices in with app keys and manages a person's own
 // keys (docs/architecture/app-keys.md). *handlers.AuthHandler implements it.
 type AppKeyService interface {
+	AppKeyEnrollmentEnabled() bool
 	// AppKeySignInEnabled reads the auth.app_key_sign_in server setting.
 	AppKeySignInEnabled(context.Context) (bool, error)
 	// IssueKeyChallenge stores a challenge and answers it with the
@@ -187,6 +188,7 @@ func (reg *Registry) getAppKeyCapability(ctx context.Context, _ *CapabilityInput
 		}
 		signInLinks = caps.Links
 	}
+	enroll := reg.deps.AppKeys != nil && reg.deps.AppKeys.AppKeyEnrollmentEnabled()
 	profiles := reg.deps.ProfileSet != nil && reg.deps.ProfileSet.ProfileSetSupported()
 	return &AppKeyCapabilityOutput{
 		Body: AppKeyCapability{
@@ -195,9 +197,9 @@ func (reg *Registry) getAppKeyCapability(ctx context.Context, _ *CapabilityInput
 			ServerID:          serverID,
 			Introduce:         true,
 			SignIn:            true,
-			Enroll:            true,
-			AppCodes:          true,
-			Grants:            true,
+			Enroll:            enroll,
+			AppCodes:          enroll,
+			Grants:            enroll,
 			SignInLinks:       signInLinks,
 			ProfileSet:        profiles,
 			ProfileSetV2:      profiles,
@@ -235,6 +237,20 @@ func (reg *Registry) appKeysOn(ctx context.Context) (AppKeyService, error) {
 	}
 	if !enabled {
 		return nil, CapabilityProblem(StateDisabled, appKeyDomain)
+	}
+	return svc, nil
+}
+
+// appKeyEnrollment checks setup before issuing or consuming a code, enrolling
+// an account or granting a new app access. Keep the sign-in and management
+// routes available to existing devices.
+func (reg *Registry) appKeyEnrollment(ctx context.Context) (AppKeyService, error) {
+	svc, err := reg.appKeysOn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !svc.AppKeyEnrollmentEnabled() {
+		return nil, CapabilityProblem(StateDisabled, "app key enrollment")
 	}
 	return svc, nil
 }

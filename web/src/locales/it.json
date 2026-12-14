@@ -83516,6 +83516,18 @@
       "value": "Salva nella libreria"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Scegli l’aspetto dei sottotitoli e quando vengono mostrati. I profili esistenti mantengono le loro impostazioni."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Sottotitoli per i nuovi profili"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -96494,6 +96506,150 @@
     {
       "type": 0,
       "value": "ID utente"
+    }
+  ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "Automatica"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "Trascrizione e traduzione"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "Annulla il processo di sottotitoli per "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "Impossibile annullare il processo di sottotitoli."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "Completati"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "Ultime 24 ore"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "Nessun processo completato o non riuscito in questo periodo."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "Non riusciti"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "File "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "Impossibile caricare la cronologia dei processi di sottotitoli."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "Lingue principali per processi completati"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "Impossibile caricare i processi di sottotitoli."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "Ultimi 30 giorni"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "Mostra altri processi"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "Periodo"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "Processi recenti"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "Richiesto da "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "Processi di sottotitoli IA"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "Trascrizione"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "Traduzione"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "Account richiedente sconosciuto"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "Ultimi 7 giorni"
     }
   ],
   "web.admin.subtitles.page.loadFailed": [
@@ -109622,6 +109778,20 @@
       "value": "Approva l’accesso"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " su "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -109664,6 +109834,12 @@
       "value": "Premi Apri Silo per continuare nell’app Silo su questo dispositivo. Se l’app non è installata, installala, torna a questa scheda e premi di nuovo Apri Silo."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Inserisci il codice manualmente"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -109674,6 +109850,12 @@
     {
       "type": 0,
       "value": "Apri Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Scansiona o inserisci invece un codice"
     }
   ],
   "web.auth.appCode.renew": [
@@ -109698,6 +109880,18 @@
     {
       "type": 0,
       "value": "Scansiona questo codice con lo scanner dell’app Silo, oppure digita o copia l’indirizzo del server e il codice qui sotto."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Scansiona con l’app Silo per creare il tuo account. Chiunque abbia questo codice può unirsi al posto tuo. Tienilo riservato."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Scansiona con l’app Silo per accedere. Chiunque abbia questo codice può accedere a questo account. Tienilo riservato."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -167375,7 +167569,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Accedi di nuovo per gestire i tuoi dispositivi"
+      "value": "Per continuare a guardare qui, gestisci i tuoi dispositivi nell’app Silo o accedi a questo server in una finestra di navigazione privata."
     }
   ],
   "web.settings.signInAgain.useApp": [

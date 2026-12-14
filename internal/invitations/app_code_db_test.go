@@ -36,6 +36,7 @@ type joinEnv struct {
 	pool    *pgxpool.Pool
 	svc     *Service
 	signIn  *auth.AppKeySignIn
+	login   *auth.Service
 	inviter int
 	suffix  string
 	seq     atomic.Int64
@@ -66,7 +67,8 @@ func newJoinEnv(t *testing.T) *joinEnv {
 	sessions := auth.NewSessionRepository(pool)
 	authService := auth.NewService(auth.NewLocalProvider(users, sessions), auth.NewJWTService("join-test-jwt-secret-0123456789", time.Hour, 24*time.Hour), sessions, users, nil, nil, nil)
 	env.svc = NewService(NewRepository(pool), users, auth.NewAccountProvisioner(users, pgstore.NewPostgresProvider(pool)), authService, nil, nil, nil, "https://server.example.invalid")
-	env.signIn = auth.NewAppKeySignIn(pool, authService)
+	env.login = authService
+	env.signIn = auth.NewAppKeySignIn(pool, authService, auth.AllowAppKeyEnrollment)
 	env.signIn.SetJoinClaimer(env.svc)
 	return env
 }
@@ -122,6 +124,34 @@ func (e *joinEnv) accountExists(t *testing.T, username string) bool {
 		t.Fatal(err)
 	}
 	return exists
+}
+
+// A pending invitation must still work in the browser after the server
+// stops accepting the app code it already issued for the same address.
+func TestPendingInvitationAfterEnrollmentStopsDB(t *testing.T) {
+	env := newJoinEnv(t)
+	ctx := t.Context()
+	token, inv := env.invite(t, models.RoleUser)
+	address := env.name("invited") + "@example.test"
+	code, err := env.svc.IssueAppCode(ctx, AppCodeRequest{Token: token, Username: address, Email: address})
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.signIn = auth.NewAppKeySignIn(env.pool, env.login, auth.ExistingAppKeysOnly)
+	env.signIn.SetJoinClaimer(env.svc)
+	if _, err = env.redeem(t, code.Code); !errors.Is(err, auth.ErrAppKeySignInDisabled) || env.invitationAccepted(t, inv.ID) {
+		t.Fatalf("earlier app code did not leave the invitation pending: %v", err)
+	}
+	accept := func() error {
+		_, _, err := env.svc.Accept(ctx, token, address, "accept-pass-1", "browser", "")
+		return err
+	}
+	if err := accept(); err != nil {
+		t.Fatalf("password claim: %v", err)
+	}
+	if err := accept(); err == nil {
+		t.Fatal("the invitation worked twice")
+	}
 }
 
 // Joining through the Silo app: redeeming the code creates the account with

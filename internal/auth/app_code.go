@@ -239,6 +239,9 @@ func reservedByAnotherCode(ctx context.Context, tx pgx.Tx, name string) (bool, e
 // enrolls take that binding, and a code whose session has ended by the time
 // it is redeemed no longer works.
 func (a *AppKeySignIn) IssueSessionAppCode(ctx context.Context, claims *Claims, acting ActingProfile) (IssuedAppCode, error) {
+	if !a.AppKeyEnrollmentEnabled() {
+		return IssuedAppCode{}, ErrAppKeySignInDisabled
+	}
 	if err := SessionAllows(ctx, a.pool, claims, ActionManageKeys); err != nil {
 		return IssuedAppCode{}, err
 	}
@@ -390,6 +393,9 @@ func spendAppCode(ctx context.Context, tx pgx.Tx, hash []byte) error {
 // from a code start active, also on an administrator's account: the code
 // came from the account's own session or its invitation.
 func (a *AppKeySignIn) RedeemAppCode(ctx context.Context, req KeyRedeemRequest) (*KeySignInResult, error) {
+	if !a.AppKeyEnrollmentEnabled() {
+		return nil, ErrAppKeySignInDisabled
+	}
 	if err := req.Envelope.CheckShape(appkeys.PurposeRedeem); err != nil {
 		return nil, err
 	}

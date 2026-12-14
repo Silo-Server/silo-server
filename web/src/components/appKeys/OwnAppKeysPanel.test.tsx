@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { englishText } from "@/i18n";
 import { OwnAppKeysPanel } from "./OwnAppKeysPanel";
 
 const state = vi.hoisted(() => ({
@@ -100,8 +101,8 @@ afterEach(() => {
 // record of how sessions open) gets the notice, never an error, and the page
 // doesn't ask for a list the server would refuse.
 it.each([
-  [true, "Sign in again to manage your devices"],
-  [false, "Manage your devices in the Silo app."],
+  [true, englishText("web.settings.signInAgain.manageDevices")],
+  [false, englishText("web.settings.signInAgain.useApp")],
 ])("shows the notice when the session can't list devices (sign in again: %s)", (again, text) => {
   state.access = { list: false, manage: false, approve: false, sign_in_again: again };
   mount();
