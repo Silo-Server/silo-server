@@ -27,8 +27,9 @@ func profileAvatarOf(avatar, url, source string) ProfileAvatar {
 
 // Profile is one household member.
 type Profile struct {
-	ID   ID     `json:"id" example:"1"`
-	Name string `json:"name" example:"Alice"`
+	ID     ID      `json:"id" example:"1"`
+	SyncID *string `json:"sync_id" nullable:"true" format:"uuid" doc:"The profile's shared ID: a lower-case UUID that is the same for this profile on every server its person uses, so apps can line up one person's profiles across servers. null when the profile has none" example:"0f8fad5b-d9cb-469f-a165-70867728950e"`
+	Name   string  `json:"name" example:"Alice"`
 	ProfileAvatar
 	HasPIN                     bool    `json:"has_pin" example:"false"`
 	IsChild                    bool    `json:"is_child" example:"false"`
@@ -203,6 +204,7 @@ func registerProfiles(reg *Registry) {
 		Class:           ClassProfileScoped,
 		ProfileOptional: true,
 		ServiceBacked:   true,
+		Origins:         grantedWhoItIs,
 	}, reg.listProfiles)
 
 	create := humaOp(http.MethodPost, Prefix+"/profiles", "createProfile", "profiles",
@@ -224,6 +226,7 @@ func registerProfiles(reg *Registry) {
 		RetrySafety:    RetrySafetyNonRetryable,
 		ServiceBacked:  true,
 		Audited:        true,
+		Origins:        grantedRefusedHousehold,
 	}, reg.createProfile)
 
 	update := humaOp(http.MethodPatch, Prefix+"/profiles/{id}", "updateProfile", "profiles",
@@ -252,6 +255,7 @@ func registerProfiles(reg *Registry) {
 		RetrySafety:    RetrySafetyNonRetryable,
 		ServiceBacked:  true,
 		Audited:        true,
+		Origins:        grantedRefusedHousehold,
 	}, reg.updateProfile)
 
 	del := humaOp(http.MethodDelete, Prefix+"/profiles/{id}", "deleteProfile", "profiles",
@@ -274,21 +278,27 @@ func registerProfiles(reg *Registry) {
 		RetrySafety:    RetrySafetyNonRetryable,
 		ServiceBacked:  true,
 		Audited:        true,
+		Origins:        grantedRefusedHousehold,
 	}, reg.deleteProfile)
 
+	household := humaOp(http.MethodGet, Prefix+"/profiles/household/sessions", "listHouseholdSessions", "profiles",
+		"List the live playback sessions on the signed-in account, for a household manager.")
+	household.Description = "A login session opened by another app the person allowed (its app key was enrolled through a grant) gets only the playback sessions " +
+		"that login session started; every other entry is left out, including a stream with no recorded login session, such as one started through " +
+		"the Jellyfin-compatible or Audiobookshelf-compatible surface. A session the person's own app key opened, and one opened by device sign-in, get every entry."
 	Register(reg, Operation{
-		Operation: humaOp(http.MethodGet, Prefix+"/profiles/household/sessions", "listHouseholdSessions", "profiles",
-			"List the live playback sessions on the signed-in account, for a household manager."),
+		Operation: household,
 		// As v1 GET /profiles/household/sessions: the verified primary
 		// profile, on an admin account too; a bounded, unpaginated collection.
 		Class:           ClassProfileScoped,
 		ProfileOptional: true,
 		ServiceBacked:   true,
+		Origins:         grantedOwnStreamsList,
 	}, reg.listHouseholdSessions)
 
 	verify := humaOp(http.MethodPost, Prefix+"/profiles/{id}/verify-pin", "verifyProfilePIN", "profiles",
 		"Check a profile's PIN; a match issues the X-Profile-Token that unlocks the profile for this login session.")
-	verify.Description = "Wrong PINs are counted per profile, Jellyfin password#PIN sign-ins included. Redis shares the count across server nodes; without Redis, each process counts its own attempts. Up to five attempts are allowed; the fifth wrong one locks the profile for five minutes, during which every check, even with the right PIN, is refused with 429 rate_limited and a Retry-After header giving the seconds left. A correct PIN while not locked clears the count, and an unlocked count expires five minutes after its first attempt. Each check affects the count and must not be automatically retried."
+	verify.Description = "Wrong PINs are counted per profile, Jellyfin password#PIN sign-ins included. Redis shares the count across server nodes; without Redis, each process counts its own attempts. Up to five attempts are allowed; the fifth wrong one locks the profile for five minutes, during which every check, even with the right PIN, is refused with 429 rate_limited and a Retry-After header giving the seconds left. A correct PIN while not locked clears the count, and an unlocked count expires five minutes after its first attempt. Each check affects the count and must not be automatically retried. A login session opened by another app the person allowed (its app key was enrolled through a grant) counts its attempts apart, per profile and app key, so signing in again with the same key does not reset them: three attempts, then one hour locked, answered with the same 429 rate_limited and Retry-After. Its attempts never count toward the profile's own count, so they cannot lock the profile for anyone else, but it is refused while that count is locked."
 	Register(reg, Operation{
 		Operation: verify,
 		// As v1 POST /profiles/{id}/verify-pin: any signed-in caller on the
@@ -300,6 +310,7 @@ func registerProfiles(reg *Registry) {
 		ProfileOptional: true,
 		RetrySafety:     RetrySafetyNonRetryable,
 		ServiceBacked:   true,
+		Origins:         grantedVerifyPIN,
 	}, reg.verifyProfilePIN)
 
 	upload := humaOp(http.MethodPut, Prefix+"/profiles/{id}/avatar", "uploadProfileAvatar", "profiles",
@@ -319,6 +330,7 @@ func registerProfiles(reg *Registry) {
 		RetrySafety:    RetrySafetyNonRetryable,
 		ServiceBacked:  true,
 		MaxBodyBytes:   maxAvatarFormBytes,
+		Origins:        grantedRefusedHousehold,
 	}, reg.uploadProfileAvatar)
 
 	clearAvatar := humaOp(http.MethodDelete, Prefix+"/profiles/{id}/avatar", "deleteProfileAvatar", "profiles",
@@ -338,6 +350,7 @@ func registerProfiles(reg *Registry) {
 		DemoRestricted: true,
 		RetrySafety:    RetrySafetyNonRetryable,
 		ServiceBacked:  true,
+		Origins:        grantedRefusedHousehold,
 	}, reg.deleteProfileAvatar)
 }
 
@@ -472,11 +485,21 @@ func (reg *Registry) listHouseholdSessions(ctx context.Context, _ *struct{}) (*P
 	if claims == nil {
 		return nil, NewProblem(TypeAuthenticationRequired, "Authentication is required.")
 	}
-	rows, err := reg.deps.Profiles.ListHouseholdSessions(ctx, handlers.HouseholdSessionsQuery{
+	q := handlers.HouseholdSessionsQuery{
 		UserID:          claims.UserID,
 		ActiveProfileID: profileFrom(ctx),
 		VerifyProfile:   verifyHouseholdProfile(ctx),
-	})
+	}
+	// Another app the person allowed sees only the streams its own login
+	// session started: the others belong to the person's devices.
+	reaches, p := reg.sessionReachesOtherDevices(ctx)
+	if p != nil {
+		return nil, p
+	}
+	if !reaches {
+		q.OnlyLoginSessionID = claims.SessionID
+	}
+	rows, err := reg.deps.Profiles.ListHouseholdSessions(ctx, q)
 	if err != nil {
 		return nil, profileProblem(err)
 	}
@@ -574,6 +597,7 @@ func (reg *Registry) verifyProfilePIN(ctx context.Context, in *ProfilePINCheckIn
 	}
 	result, err := reg.deps.Profiles.VerifyPIN(ctx, handlers.ProfileVerifyPINCommand{
 		UserID: claims.UserID, SessionID: claims.SessionID, ProfileID: string(in.ID), PIN: in.Body.PIN,
+		GrantedApp: claims.IsGrantedApp(), GrantedAppKeyID: claims.GrantedAppKeyID,
 	})
 	if err != nil {
 		return nil, profileProblem(err)
@@ -587,7 +611,8 @@ func (reg *Registry) verifyProfilePIN(ctx context.Context, in *ProfilePINCheckIn
 
 // ProfileAvatarForm is the uploadProfileAvatar multipart form.
 type ProfileAvatarForm struct {
-	Avatar huma.FormFile `form:"avatar" contentType:"image/jpeg,image/png,image/webp" required:"true" doc:"The image; resized server-side to the avatar variants"`
+	Avatar       huma.FormFile `form:"avatar" contentType:"image/jpeg,image/png,image/webp" required:"true" doc:"The image; resized server-side to the avatar variants"`
+	SourceSHA256 string        `form:"source_sha256" required:"false" pattern:"^[0-9a-f]{64}$" doc:"SHA-256 of the picture's file as it was first uploaded, on this server or another, as 64 lower-case hexadecimal characters. A device copying a profile's picture from another server sends it so both servers name the picture by the same hash. Without it the server stores the hash of the bytes it received"`
 }
 
 // ProfileAvatarUploadInput is the uploadProfileAvatar request.
@@ -625,6 +650,7 @@ func (reg *Registry) putProfileAvatar(ctx context.Context, up handlers.ProfileAv
 			WithErrors(ProblemError{Location: locationAvatarPart, Code: codeRequired, Detail: "The avatar part is required."})
 	}
 	defer func() { _ = form.Avatar.Close() }()
+	up.SourceSHA256 = form.SourceSHA256
 	up.ContentType, up.File = form.Avatar.ContentType, form.Avatar.File
 	view, err := reg.deps.Profiles.UploadAvatar(ctx, up)
 	if err != nil {
@@ -717,6 +743,7 @@ func (reg *Registry) listProfiles(ctx context.Context, _ *struct{}) (*ProfileCol
 		if p != nil {
 			return nil, p
 		}
+		profile.RequestsAllowed = profile.RequestsAllowed && reg.memberPermitted(ctx, "listProfiles items[].requests_allowed")
 		items = append(items, profile)
 	}
 	var maxProfiles *int
@@ -1056,6 +1083,14 @@ func libraryIDsOf(raw []ID) ([]int, *Problem) {
 	return ids, nil
 }
 
+// syncIDOf is a profile's sync_id on the wire: null for a profile in no set.
+func syncIDOf(id string) *string {
+	if id == "" {
+		return nil
+	}
+	return &id
+}
+
 func profileOf(v handlers.ProfileView) (Profile, *Problem) {
 	created, p := storeInstant(v.CreatedAt)
 	if p != nil {
@@ -1067,6 +1102,7 @@ func profileOf(v handlers.ProfileView) (Profile, *Problem) {
 	}
 	return Profile{
 		ID:                         ID(v.ID),
+		SyncID:                     syncIDOf(v.SyncID),
 		Name:                       v.Name,
 		ProfileAvatar:              profileAvatarOf(v.Avatar, v.AvatarURL, v.AvatarSource),
 		HasPIN:                     v.HasPIN,

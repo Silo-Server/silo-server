@@ -677,6 +677,12 @@
       "value": "Слишком много запросов. Подождите немного и повторите попытку."
     }
   ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Войдите снова и сразу повторите попытку."
+    }
+  ],
   "error.request_timeout": [
     {
       "type": 0,
@@ -4235,6 +4241,108 @@
       "value": "Выключить перемешивание"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 0,
+      "value": "Участник "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " присоединился к Watch Party"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 0,
+      "value": "Участник "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " вышел из Watch Party"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 0,
+      "value": "Участник "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " поставил на паузу"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 0,
+      "value": "Участник "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " возобновил воспроизведение"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 0,
+      "value": "Участник "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " перешёл к позиции "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 0,
+      "value": "Участник "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " пропустил заставку"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 0,
+      "value": "Участник "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " пропустил краткое содержание"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4257,6 +4365,168 @@
     {
       "type": 0,
       "value": "Завершить"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "После серии"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Автоматически воспроизводить следующую серию"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Отменить"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Управление воспроизведением"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "Воспроизведение через "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " с"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Все"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Скрыто из ваших подборок Watch Party"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Скрыть для меня"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Только организатор"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Гости могут запускать и ставить на паузу"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Перематывать может только организатор"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Продолжить просмотр"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Включить сейчас"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "Подготовка следующей серии…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 0,
+      "value": "Готовы: "
+    },
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": " из "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Начать сначала"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Продолжить с "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Все могут запускать, ставить на паузу, перематывать и пропускать заставки"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "Запуск…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "Далее для всех"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Продолжить вместе"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Отменить"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Ждать организатора"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -100095,6 +100365,18 @@
       "value": "Запросы постеров"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Вход через приложение Silo: проверочный запрос"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Вход через приложение Silo: вход и добавление устройств"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -100111,6 +100393,12 @@
     {
       "type": 0,
       "value": "Смена пароля"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Приложение Silo: изменения профилей"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -100303,6 +100591,444 @@
     {
       "type": 0,
       "value": "Безопасность"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "Создать ссылку для входа: "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "Пользователи входят через приложение Silo на добавленных ими устройствах без пароля. Изменение здесь применяется сразу после подтверждения."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Приложение Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Вход через приложение Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Задайте публичный URL сервера, прежде чем создавать ссылку для входа."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Ссылка для входа действует до "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "Вы не можете создать ссылку для входа для этого аккаунта. Проверьте его настройки входа."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "Вход по паролю выключен, поэтому этот аккаунт не может использовать ссылку для входа. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Привяжите к нему аккаунт провайдера входа"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " или снова включите вход по паролю и задайте для него пароль."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось проверить, кому ещё нужен способ входа."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "Проверка, кому ещё нужен способ входа…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Создать новую ссылку"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "Создать новую ссылку для входа: "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Нет действующей ссылки для входа"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Нет пароля или аккаунта провайдера входа"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "Ссылка срабатывает один раз и действует 24 часа. Тем, кто не задаст пароль до истечения её срока, понадобится новая ссылка от вас."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "Тем временем способ входа у кого-то изменился: ссылка была использована или истекла, либо кто-то новый теперь входит только через приложение Silo. Список снова актуален: создайте ссылки там, где их нет."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Выключить"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Если выключить этот параметр, на всех устройствах, где выполнен вход через приложение Silo, будет выполнен выход."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "Кнопка «Выключить» станет доступна, когда у каждого аккаунта выше будет ссылка для входа."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Кнопка «Выключить» станет доступна, когда у каждого аккаунта выше будет ссылка для входа или аккаунт провайдера входа."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось проверить, какие аккаунты входят только через приложение Silo, поэтому выключить вход пока нельзя."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Проверка, какие аккаунты входят только через приложение Silo…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "У каждого аккаунта есть другой способ входа."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Устройства, которые эти пользователи подтвердили с устройства с приложением Silo, сохраняют собственные сеансы: телевизор, приложение Jellyfin, привязанное через Quick Connect, или передача удалённого воспроизведения. Чтобы выйти на них, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "завершите сеансы этого аккаунта"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " в разделе «Пользователи»."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "Вы вошли здесь через приложение Silo, поэтому после выключения вы также выйдете с этой страницы. Чтобы войти снова, понадобится пароль или провайдер входа."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "У владельца сервера сейчас открыт сеанс через приложение Silo. Выключение завершит этот сеанс, поэтому, пока он открыт, выключить вход может только владелец."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " аккаунт входит только через приложение Silo."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " аккаунта входят только через приложение Silo."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " аккаунтов входят только через приложение Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " аккаунта входят только через приложение Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Создайте ссылку для входа для каждого из них, чтобы можно было задать пароль."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " аккаунт входит только через приложение Silo."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " аккаунта входят только через приложение Silo."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " аккаунтов входят только через приложение Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " аккаунта входят только через приложение Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Вход по паролю выключен, поэтому ссылку для входа может использовать только аварийный администратор. Всем остальным нужен аккаунт провайдера входа."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Выключить вход через приложение Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "Выключение…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Включить"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Устройства с ключом приложения Silo войдут снова автоматически. Никому ничего делать не нужно."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Включить вход через приложение Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "Включение…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось изменить эту настройку. Повторите попытку."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "С момента загрузки страницы настройки были изменены в другом месте. Теперь на странице актуальные настройки. Если на этой странице есть несохранённые изменения, сначала отмените их, а затем повторите попытку."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "Эти аккаунты входили только через приложение Silo. Каждому нужен пароль, который можно задать по ссылке для входа, или аккаунт провайдера входа."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Эти аккаунты входили только через приложение Silo. Вход по паролю выключен, поэтому каждому нужен аккаунт провайдера входа; задать пароль по ссылке для входа может только аварийный администратор."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " пользователь пока не вошёл снова"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " пользователя пока не вошли снова"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " пользователей пока не вошли снова"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " пользователя пока не вошли снова"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Вход через приложение Silo выключен. На устройствах, которые его использовали, выполнен выход."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Вход через приложение Silo включён."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -101625,6 +102351,74 @@
       "value": "Разрешить пользователям создавать API-ключи"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "Вход по паролю нельзя выключить, пока в списке есть эти аккаунты. Привяжите каждый из них к аккаунту "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " на его странице в разделе «Пользователи» или задайте пароль аварийному администратору."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " аккаунт останется только с ключами приложения Silo или без способа входа"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " аккаунта останутся только с ключами приложения Silo или без способа входа"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " аккаунтов останутся только с ключами приложения Silo или без способа входа"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " аккаунта останутся только с ключами приложения Silo или без способа входа"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -101643,6 +102437,20 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Пока вход по паролю выключен, войти с паролем могут только аварийные администраторы. Другим аккаунтам по-прежнему можно задать пароль, но использовать его они смогут только после того, как вы снова включите вход по паролю. Прежде чем продолжить, привяжите каждый аккаунт к аккаунту "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ". Если отозвать его ключи приложений, у него не останется способа войти."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -101725,6 +102533,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Привязать аккаунт провайдера"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "Привязать аккаунт провайдера: "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -101873,6 +102697,48 @@
       "value": "После этого все аккаунты по-прежнему смогут входить."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Пока вход по паролю выключен, войти с паролем не получится, если этот пользователь не аварийный администратор."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Пока вход по паролю выключен, войти с паролем смогут только аварийные администраторы."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Пока вход по паролю выключен, войти с паролем смогут только аварийные администраторы."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Пока вход по паролю выключен, войти с паролем смогут только аварийные администраторы."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -101885,10 +102751,22 @@
       "value": "Сопоставление по почте выключено"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Войти можно будет только с ключами приложений"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "Нет адреса почты"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "Войти будет невозможно"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -115023,7 +115901,7 @@
     },
     {
       "type": 0,
-      "value": "» может вернуться при следующей синхронизации приложения, если он всё ещё есть в приложении. На телефон пользователя "
+      "value": "» может вернуться при следующей синхронизации приложения, если он всё ещё есть среди профилей в приложении. На устройство пользователя "
     },
     {
       "type": 1,
@@ -115051,7 +115929,7 @@
   "web.admin.users.detail.profiles.setEdits.noticeWoken": [
     {
       "type": 0,
-      "value": "Сброшено. На телефон пользователя "
+      "value": "Сброшено. На устройство пользователя "
     },
     {
       "type": 1,
@@ -166422,6 +167300,12 @@
       "value": "Сохранение…"
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Задайте аватар, имя и правила доступа. Изменить синхронизированный PIN может только владелец аккаунта."
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -170582,6 +171466,30 @@
       "value": "Специальные возможности"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Задать пароль"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "У этого аккаунта ещё нет пароля. Задайте его, чтобы входить на сайте этого сервера и в приложениях, которые запрашивают пароль."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Пароль задан. Теперь вы можете входить с ним."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "Сохранение…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -170622,6 +171530,18 @@
     {
       "type": 0,
       "value": "Изменить общий пароль аккаунта может только основной профиль. Требуется текущий пароль."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось задать пароль."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "У этого аккаунта уже есть пароль. Его можно изменить на этой странице."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -171854,6 +172774,20 @@
       "value": "Удалить устройство"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "Удаление приложения "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " завершает его сеанс и останавливает дальнейшие скачивания. Уже сохранённые файлы могут остаться на устройстве. Чтобы снова использовать это приложение, разрешите его в Silo Sync."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -172109,7 +173043,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "Другое приложение"
+      "value": "Стороннее приложение"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -177842,6 +178776,12 @@
     {
       "type": 0,
       "value": "Введите PIN основного профиля, чтобы получить код для приложения Silo."
+    }
+  ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Войдите через провайдера на этом сайте, затем снова попробуйте «Открыть в Silo»."
     }
   ],
   "web.settings.openInSilo.title": [

@@ -67,6 +67,7 @@ export interface ProfileList {
 export function profileFromV2(profile: components["schemas"]["Profile"]): Profile {
   return {
     id: profile.id,
+    sync_id: profile.sync_id,
     name: profile.name,
     avatar: profile.avatar,
     avatar_url: profile.avatar_url,

@@ -157,6 +157,10 @@ type PlaybackSessionsQuery struct {
 	Lifecycle bool
 	// SessionID, when set, limits results to one session.
 	SessionID string
+	// LoginSessionID, when set, limits results to the sessions whose attempt
+	// that login session started; one with no recorded login session (a
+	// compatibility-surface play, an older attempt) is left out.
+	LoginSessionID string
 	// Detached reads one session from this playback_sessions_sync row,
 	// rendered by worker.SessionSyncRowJSON, instead of the table.
 	Detached json.RawMessage
@@ -383,6 +387,11 @@ func (l *PlaybackSessionsLoader) load(ctx context.Context, query PlaybackSession
 	if query.SessionID != "" {
 		args = append(args, query.SessionID)
 		predicates = append(predicates, fmt.Sprintf("s.session_id = $%d", len(args)))
+	}
+	if query.LoginSessionID != "" {
+		args = append(args, query.LoginSessionID)
+		predicates = append(predicates, fmt.Sprintf(`EXISTS (SELECT 1 FROM playback_v3_attempts a
+			WHERE a.user_id = s.user_id AND a.session_id::text = s.session_id AND a.login_session_id = $%d)`, len(args)))
 	}
 	if query.Lifecycle {
 		predicates = append(predicates, "lc.state IS DISTINCT FROM 'stopped'")
@@ -653,24 +662,6 @@ var jellyfinClientTokens = []string{
 	"finamp",
 	"kodi",
 	"mpv",
-}
-
-// isJellyfinEcosystemClient reports whether the session's client metadata
-// matches a known Jellyfin-ecosystem client. This heuristic remains a fallback
-// for rows created before compat-origin identity was persisted.
-func isJellyfinEcosystemClient(clientName, userAgent string) bool {
-	for _, value := range []string{clientName, userAgent} {
-		value = strings.ToLower(strings.TrimSpace(value))
-		if value == "" {
-			continue
-		}
-		for _, token := range jellyfinClientTokens {
-			if strings.Contains(value, token) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func firstNonEmptyValue(values ...string) string {

@@ -133,6 +133,11 @@ func (h *StreamHandler) HandleStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setPlaybackSessionLogContext(r, sessionID)
+	// Before the deny answer, which tells the attempt's owner how it ended,
+	// and before the session is looked up or reconstructed from its recipe.
+	if !requireGrantedAppOwnStream(w, r, h.PlanStoreV3, sessionID) {
+		return
+	}
 
 	// Fast path for live sessions in memory: check GetSession once and overlap
 	// the Redis deny check with the Postgres media file lookup instead of
@@ -260,6 +265,10 @@ func (h *StreamHandler) HandleStream(w http.ResponseWriter, r *http.Request) {
 // replica that never served the media, and checks account and selected-profile
 // ownership before exposing a sidecar.
 func (h *StreamHandler) loadSidecarSession(ctx context.Context, reference, sessionID string, userID int) (*playback.Session, *streamtoken.Claims, error) {
+	// Before the session is looked up or reconstructed from its recipe.
+	if err := grantedAppStreamError(ctx, h.PlanStoreV3, sessionID); err != nil {
+		return nil, nil, err
+	}
 	card, claims := verifiedStreamCardFromToken(reference, sessionID, h.JWTSecret)
 	loadCard := card
 	if _, err := h.sessionMgr.GetSession(sessionID); err == nil {
@@ -309,6 +318,10 @@ func (h *StreamHandler) handleSubtitle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setPlaybackSessionLogContext(r, sessionID)
+	// Before the deny answer, which tells the attempt's owner how it ended.
+	if !requireGrantedAppOwnStream(w, r, h.PlanStoreV3, sessionID) {
+		return
+	}
 	if h.StreamDeny.Denied(r.Context(), sessionID) {
 		writeDeniedPlaybackSession(w, r, h.PlanStoreV3, sessionID)
 		return
@@ -675,6 +688,10 @@ func (h *StreamHandler) SubtitleFonts(ctx context.Context, in SubtitleFontReques
 	}
 	if lc := activitylog.GetPlaybackLogContext(ctx); lc != nil {
 		lc.PlaybackSessionID = in.SessionID
+	}
+	// Before the deny answer, which tells the attempt's owner how it ended.
+	if err := grantedAppStreamError(ctx, h.PlanStoreV3, in.SessionID); err != nil {
+		return nil, err
 	}
 	if h.StreamDeny.Denied(ctx, in.SessionID) {
 		return nil, deniedPlaybackSessionError(ctx, h.PlanStoreV3, in.SessionID)

@@ -318,6 +318,19 @@ func (s *SQLiteUserStore) AddToWatchlistAt(_ context.Context, profileID, mediaIt
 	return AddToWatchlistAt(s.db, profileID, mediaItemID, addedAt)
 }
 
+func (s *SQLiteUserStore) AddPromotedWatchlistEntry(_ context.Context, profileID, mediaItemID string, addedAt time.Time, source string) (bool, error) {
+	return addWatchlistEntry(s.db, profileID, mediaItemID, addedAt, source)
+}
+
+func (s *SQLiteUserStore) RemoveObservedWatchlistEntry(ctx context.Context, profileID, mediaItemID, version string) (bool, error) {
+	result, err := s.db.ExecContext(ctx, `DELETE FROM watchlist WHERE profile_id=? AND media_item_id=? AND COALESCE(entry_version,'legacy')=?`, profileID, mediaItemID, version)
+	if err != nil {
+		return false, err
+	}
+	rows, err := result.RowsAffected()
+	return rows > 0, err
+}
+
 func (s *SQLiteUserStore) RemoveFromWatchlist(_ context.Context, profileID, mediaItemID string) (bool, error) {
 	return RemoveFromWatchlist(s.db, profileID, mediaItemID)
 }

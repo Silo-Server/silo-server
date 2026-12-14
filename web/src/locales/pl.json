@@ -677,6 +677,12 @@
       "value": "Zbyt wiele żądań. Zaczekaj chwilę i spróbuj ponownie."
     }
   ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Zaloguj się ponownie, a potem od razu spróbuj jeszcze raz."
+    }
+  ],
   "error.request_timeout": [
     {
       "type": 0,
@@ -4187,6 +4193,80 @@
       "value": "Wyłącz odtwarzanie losowe"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " dołącza do Watch Party"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " opuszcza Watch Party"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " wstrzymuje odtwarzanie"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " wznawia odtwarzanie"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " przewija do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " pomija czołówkę"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " pomija streszczenie"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4209,6 +4289,168 @@
     {
       "type": 0,
       "value": "Zakończ Watch Party"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "Po odcinku"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Automatycznie odtwarzaj następny odcinek"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Anuluj"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Sterowanie odtwarzaniem"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "Odtwarzanie za "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " s"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Wszyscy"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Ukryto w twoich propozycjach Watch Party"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Ukryj dla mnie"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Tylko osoba prowadząca"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Goście mogą odtwarzać i wstrzymywać"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Tylko osoba prowadząca może przewijać"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Kontynuuj oglądanie"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Odtwórz teraz"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "Przygotowywanie następnego odcinka…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 0,
+      "value": "Gotowość: "
+    },
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": " z "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Odtwórz od początku"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Wznów od "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Każdy może odtwarzać, wstrzymywać, przewijać i pomijać czołówki"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "Uruchamianie…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "Następnie dla wszystkich"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Kontynuuj razem"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Cofnij"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Zaczekaj na osobę prowadzącą"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -99786,6 +100028,18 @@
       "value": "Żądania plakatów"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Logowanie w aplikacji Silo: wyzwanie"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Logowanie w aplikacji Silo: logowanie i dodawanie urządzeń"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -99802,6 +100056,12 @@
     {
       "type": 0,
       "value": "Zmiana hasła"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Aplikacja Silo: zmiany profili"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -99994,6 +100254,444 @@
     {
       "type": 0,
       "value": "Bezpieczeństwo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "Utwórz link logowania dla konta "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "Na dodanych urządzeniach można logować się przez aplikację Silo bez hasła, a zmiana w tym miejscu obowiązuje od razu po jej potwierdzeniu."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Aplikacja Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Logowanie przez aplikację Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Ustaw publiczny adres URL serwera, zanim utworzysz link logowania."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Link logowania ważny do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "Nie możesz utworzyć linku logowania dla tego konta. Sprawdź jego ustawienia logowania."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "Logowanie hasłem jest wyłączone, więc to konto nie może użyć linku logowania. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Połącz z nim konto dostawcy logowania"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " albo ponownie włącz logowanie hasłem i nadaj mu hasło."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się sprawdzić, kto nadal potrzebuje sposobu logowania."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "Sprawdzanie, kto nadal potrzebuje sposobu logowania…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Utwórz kolejny link"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "Utwórz kolejny link logowania dla konta "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Brak aktywnego linku logowania"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Brak hasła i konta dostawcy logowania"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "Link działa jeden raz przez 24 godziny. Kto nie ustawi hasła przed jego wygaśnięciem, potrzebuje od ciebie kolejnego linku."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "W międzyczasie zmieniło się logowanie któregoś konta: link został użyty lub wygasł albo kolejna osoba loguje się teraz tylko przez aplikację Silo. Lista jest znowu aktualna: utwórz link tam, gdzie go brakuje."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Wyłącz"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Wyłączenie tej opcji spowoduje wylogowanie wszystkich urządzeń zalogowanych przez aplikację Silo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "Przycisk „Wyłącz” stanie się dostępny, gdy każde konto powyżej będzie miało link logowania."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Przycisk „Wyłącz” stanie się dostępny, gdy każde konto powyżej będzie miało link logowania lub konto dostawcy logowania."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się sprawdzić, które konta logują się tylko przez aplikację Silo, więc nie można jeszcze wyłączyć tej opcji."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Sprawdzanie, które konta logują się tylko przez aplikację Silo…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "Każde konto ma inny sposób logowania."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Urządzenia zatwierdzone przez te osoby z urządzenia z aplikacją Silo zachowują własne sesje: telewizor, aplikacja Jellyfin sparowana przez Quick Connect lub przekazanie zdalnego odtwarzania. Aby je wylogować, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "zakończ sesje tego konta"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " w sekcji Użytkownicy."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "Zalogowano cię tutaj przez aplikację Silo, więc wyłączenie tej opcji wyloguje cię również z tej strony. Do ponownego zalogowania potrzebne będzie hasło lub dostawca logowania."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "Osoba będąca właścicielem serwera ma teraz sesję otwartą przez aplikację Silo. Wyłączenie tej opcji zakończyłoby tę sesję, więc dopóki ona trwa, może to zrobić tylko ta osoba."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konto loguje się tylko przez aplikację Silo."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konta logują się tylko przez aplikację Silo."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kont loguje się tylko przez aplikację Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konta loguje się tylko przez aplikację Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Utwórz link logowania dla każdego z nich, aby można było ustawić hasło."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konto loguje się tylko przez aplikację Silo."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konta logują się tylko przez aplikację Silo."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kont loguje się tylko przez aplikację Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konta loguje się tylko przez aplikację Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Logowanie hasłem jest wyłączone, więc z linku logowania może skorzystać tylko awaryjne konto administratora. Każde inne konto wymaga konta dostawcy logowania."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Wyłączyć logowanie przez aplikację Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "Wyłączanie…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Włącz"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Urządzenia z kluczem aplikacji Silo zalogują się ponownie automatycznie. Nikt nie musi nic robić."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Włączyć logowanie przez aplikację Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "Włączanie…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się zmienić tego ustawienia. Spróbuj ponownie."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "Od wczytania tej strony ustawienia zostały zmienione w innym miejscu. Strona zawiera teraz najnowsze ustawienia. Jeśli masz na tej stronie niezapisane zmiany, najpierw je odrzuć, a potem spróbuj ponownie."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "Te konta logowały się tylko przez aplikację Silo. Każde potrzebuje hasła, które osoba może ustawić za pomocą linku logowania, lub konta dostawcy logowania."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Te konta logowały się tylko przez aplikację Silo. Logowanie hasłem jest wyłączone, więc każde potrzebuje konta dostawcy logowania; tylko awaryjne konto administratora może użyć linku logowania, aby ustawić hasło."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " osoba nadal nie ma dostępu"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " osoby nadal nie mają dostępu"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " osób nadal nie ma dostępu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " osoby nadal nie ma dostępu"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Logowanie przez aplikację Silo jest wyłączone. Urządzenia, które z niego korzystały, zostały wylogowane."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Logowanie przez aplikację Silo jest włączone."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -101300,6 +101998,74 @@
       "value": "Zezwalaj użytkownikom na tworzenie kluczy API"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "Nie można wyłączyć logowania hasłem, dopóki te konta są na liście. Połącz każde z nich z kontem "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " na jego stronie w sekcji Użytkownicy albo nadaj hasło awaryjnemu kontu administratora."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konto miałoby tylko klucze aplikacji Silo albo żadnego sposobu logowania"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konta miałyby tylko klucze aplikacji Silo albo żadnego sposobu logowania"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kont miałoby tylko klucze aplikacji Silo albo żadnego sposobu logowania"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konta miałoby tylko klucze aplikacji Silo albo żadnego sposobu logowania"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -101318,6 +102084,20 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Gdy logowanie hasłem jest wyłączone, hasłem mogą logować się tylko awaryjne konta administratorów. Nadal możesz ustawić hasło dla innych kont, ale będą mogły go użyć dopiero po ponownym włączeniu logowania hasłem. Przed kontynuowaniem połącz każde konto z kontem "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ". Unieważnienie jego kluczy aplikacji pozostawiłoby je bez sposobu logowania."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -101400,6 +102180,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Połącz konto dostawcy"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "Połącz konto dostawcy z kontem "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -101548,6 +102344,48 @@
       "value": "Po tej zmianie każde konto nadal będzie mogło się zalogować."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jeśli to nie jest awaryjne konto administratora, ta osoba nie zaloguje się hasłem, gdy logowanie hasłem jest wyłączone."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Gdy logowanie hasłem jest wyłączone, hasłem mogą logować się tylko awaryjne konta administratorów."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Gdy logowanie hasłem jest wyłączone, hasłem mogą logować się tylko awaryjne konta administratorów."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Gdy logowanie hasłem jest wyłączone, hasłem mogą logować się tylko awaryjne konta administratorów."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -101560,10 +102398,22 @@
       "value": "Dopasowywanie adresów e-mail wyłączone"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Logowanie możliwe tylko kluczami aplikacji"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "Brak adresu e-mail"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "Brak możliwości logowania"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -114654,7 +115504,7 @@
     },
     {
       "type": 0,
-      "value": " może wrócić przy następnej synchronizacji aplikacji, jeśli profile w aplikacji nadal go obejmują. Wysłano do telefonu konta "
+      "value": " może wrócić przy następnej synchronizacji aplikacji, jeśli profile w aplikacji nadal go obejmują. Wysłano do urządzenia konta "
     },
     {
       "type": 1,
@@ -114682,7 +115532,7 @@
   "web.admin.users.detail.profiles.setEdits.noticeWoken": [
     {
       "type": 0,
-      "value": "Wyczyszczono. Wysłano do telefonu konta "
+      "value": "Wyczyszczono. Wysłano do urządzenia konta "
     },
     {
       "type": 1,
@@ -165767,6 +166617,12 @@
       "value": "Zapisywanie…"
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Ustaw awatar, nazwę i reguły dostępu. Zsynchronizowany PIN może zmienić tylko osoba, do której należy konto."
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -169931,6 +170787,30 @@
       "value": "Ułatwienia dostępu"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Ustaw hasło"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "To konto nie ma jeszcze hasła. Ustaw je, aby logować się na stronie tego serwera i w aplikacjach, które wymagają hasła."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Ustawiono hasło. Możesz teraz logować się za jego pomocą."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "Ustawianie…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -169971,6 +170851,18 @@
     {
       "type": 0,
       "value": "Tylko profil główny może zmienić wspólne hasło konta. Wymagane jest obecne hasło."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się ustawić hasła."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "To konto ma już hasło. Możesz je zmienić na tej stronie."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -171199,6 +172091,20 @@
       "value": "Usuń urządzenie"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "Usunięcie aplikacji "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " wyloguje ją i zatrzyma przyszłe pobieranie. Zapisane już pliki mogą pozostać na urządzeniu. Aby ponownie używać tej aplikacji, zezwól jej na dostęp w Silo Sync."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -171446,7 +172352,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "Inna aplikacja"
+      "value": "Aplikacja zewnętrzna"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -177151,6 +178057,12 @@
     {
       "type": 0,
       "value": "Wpisz PIN głównego profilu, aby uzyskać kod do aplikacji Silo."
+    }
+  ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Zaloguj się przez dostawcę na tej stronie, a następnie ponownie użyj opcji „Otwórz w aplikacji Silo”."
     }
   ],
   "web.settings.openInSilo.title": [

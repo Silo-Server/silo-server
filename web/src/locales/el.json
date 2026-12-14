@@ -677,6 +677,12 @@
       "value": "Πάρα πολλά αιτήματα. Περιμένετε λίγο και δοκιμάστε ξανά."
     }
   ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Συνδεθείτε ξανά και, στη συνέχεια, επαναλάβετε αμέσως την ενέργεια."
+    }
+  ],
   "error.request_timeout": [
     {
       "type": 0,
@@ -4121,6 +4127,80 @@
       "value": "Διακοπή τυχαίας αναπαραγωγής"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " μπήκε στο Watch Party"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " αποχώρησε από το Watch Party"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " έκανε παύση"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " συνέχισε την αναπαραγωγή"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " μετέβη στο σημείο "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " παρέλειψε την εισαγωγή"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " παρέλειψε την ανακεφαλαίωση"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4143,6 +4223,168 @@
     {
       "type": 0,
       "value": "Τερματισμός Watch Party"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "Μετά από ένα επεισόδιο"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Αυτόματη αναπαραγωγή επόμενου επεισοδίου"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Ακύρωση"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Στοιχεία ελέγχου αναπαραγωγής"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "Αναπαραγωγή σε "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " δευτ."
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Όλοι"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Αποκρύφτηκε από τις επιλογές σας για το Watch Party"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Απόκρυψη για εμένα"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Μόνο ο οικοδεσπότης"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Οι καλεσμένοι μπορούν να κάνουν αναπαραγωγή και παύση"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Μόνο ο οικοδεσπότης μπορεί να κάνει μετάβαση σε άλλο σημείο"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Συνέχεια παρακολούθησης"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Αναπαραγωγή τώρα"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "Προετοιμασία του επόμενου επεισοδίου…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 0,
+      "value": "Έτοιμοι: "
+    },
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": " από "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Έναρξη από την αρχή"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Συνέχιση από το σημείο "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Όλοι μπορούν να κάνουν αναπαραγωγή, παύση, μετάβαση και παράλειψη εισαγωγών"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "Έναρξη…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "Ακολουθεί για όλους"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Συνέχεια μαζί"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Αναίρεση"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Αναμονή για τον οικοδεσπότη"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -84170,6 +84412,18 @@
       "value": "Αιτήματα αφίσας"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Σύνδεση εφαρμογής Silo: πρόκληση"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Σύνδεση εφαρμογής Silo: σύνδεση και προσθήκη συσκευών"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -84186,6 +84440,12 @@
     {
       "type": 0,
       "value": "Αλλαγή κωδικού πρόσβασης"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Εφαρμογή Silo: αλλαγές προφίλ"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -84378,6 +84638,378 @@
     {
       "type": 0,
       "value": "Ασφάλεια"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "Δημιουργία συνδέσμου σύνδεσης για τον χρήστη "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "Οι χρήστες συνδέονται με την εφαρμογή Silo σε συσκευές που έχουν προσθέσει, χωρίς κωδικό πρόσβασης, και μια αλλαγή εδώ ισχύει μόλις την επιβεβαιώσετε."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Εφαρμογή Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Σύνδεση με την εφαρμογή Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Ορίστε ένα δημόσιο URL διακομιστή πριν δημιουργήσετε σύνδεσμο σύνδεσης."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Ο σύνδεσμος σύνδεσης ισχύει έως "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "Δεν μπορείτε να δημιουργήσετε σύνδεσμο σύνδεσης για αυτόν τον λογαριασμό. Ελέγξτε τις ρυθμίσεις σύνδεσής του."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "Η σύνδεση με κωδικό πρόσβασης είναι απενεργοποιημένη, οπότε αυτός ο λογαριασμός δεν μπορεί να χρησιμοποιήσει σύνδεσμο σύνδεσης. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Συνδέστε έναν λογαριασμό παρόχου σύνδεσης"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " σε αυτόν ή ενεργοποιήστε ξανά τη σύνδεση με κωδικό πρόσβασης και ορίστε του κωδικό πρόσβασης."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατός ο έλεγχος των χρηστών που χρειάζονται ακόμα τρόπο σύνδεσης."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "Έλεγχος των χρηστών που χρειάζονται ακόμα τρόπο σύνδεσης…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Δημιουργία νέου συνδέσμου"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "Δημιουργία νέου συνδέσμου σύνδεσης για τον χρήστη "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχει ενεργός σύνδεσμος σύνδεσης"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Χωρίς κωδικό πρόσβασης ή λογαριασμό παρόχου σύνδεσης"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "Ένας σύνδεσμος λειτουργεί μία φορά, για 24 ώρες. Όποιος δεν ορίσει κωδικό πρόσβασης πριν λήξει θα χρειαστεί νέο σύνδεσμο από εσάς."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "Η σύνδεση κάποιου χρήστη άλλαξε στο μεταξύ: ένας σύνδεσμος χρησιμοποιήθηκε ή έληξε ή κάποιος νέος χρήστης συνδέεται πλέον μόνο με την εφαρμογή Silo. Η λίστα είναι ξανά ενημερωμένη: δημιουργήστε σύνδεσμο όπου λείπει."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Απενεργοποίηση"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Αν το απενεργοποιήσετε, θα αποσυνδεθεί κάθε συσκευή που έχει συνδεθεί με την εφαρμογή Silo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "Το κουμπί «Απενεργοποίηση» γίνεται διαθέσιμο μόλις όλοι οι παραπάνω λογαριασμοί έχουν σύνδεσμο σύνδεσης."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Το κουμπί «Απενεργοποίηση» γίνεται διαθέσιμο μόλις όλοι οι παραπάνω λογαριασμοί έχουν σύνδεσμο σύνδεσης ή λογαριασμό παρόχου σύνδεσης."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατός ο έλεγχος των λογαριασμών που συνδέονται μόνο με την εφαρμογή Silo, οπότε δεν είναι ακόμα δυνατή η απενεργοποίηση."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Έλεγχος των λογαριασμών που συνδέονται μόνο με την εφαρμογή Silo…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "Όλοι οι λογαριασμοί έχουν άλλον τρόπο σύνδεσης."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Οι συσκευές που εγκρίθηκαν από αυτούς τους χρήστες μέσω συσκευής με την εφαρμογή Silo διατηρούν τις δικές τους περιόδους σύνδεσης: μια τηλεόραση, μια εφαρμογή Jellyfin σε σύζευξη μέσω Quick Connect ή μια μεταβίβαση απομακρυσμένης αναπαραγωγής. Για να τις αποσυνδέσετε, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "τερματίστε τις περιόδους σύνδεσης του λογαριασμού"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " στη σελίδα «Χρήστες»."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "Έχετε συνδεθεί εδώ με την εφαρμογή Silo, οπότε η απενεργοποίηση θα σας αποσυνδέσει και από αυτήν τη σελίδα. Για να συνδεθείτε ξανά, θα χρειαστείτε κωδικό πρόσβασης ή τον πάροχο σύνδεσης."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "Ο κάτοχος του διακομιστή έχει αυτήν τη στιγμή ενεργή περίοδο σύνδεσης μέσω της εφαρμογής Silo. Η απενεργοποίηση θα αποσύνδεε τον κάτοχο, οπότε, όσο ισχύει αυτό, μόνο ο κάτοχος μπορεί να απενεργοποιήσει τη σύνδεση με την εφαρμογή Silo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " λογαριασμός συνδέεται μόνο με την εφαρμογή Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " λογαριασμοί συνδέονται μόνο με την εφαρμογή Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Δημιουργήστε έναν σύνδεσμο σύνδεσης για κάθε λογαριασμό, ώστε οι χρήστες να μπορέσουν να ορίσουν κωδικό πρόσβασης."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " λογαριασμός συνδέεται μόνο με την εφαρμογή Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " λογαριασμοί συνδέονται μόνο με την εφαρμογή Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Η σύνδεση με κωδικό πρόσβασης είναι απενεργοποιημένη, οπότε μόνο ένας διαχειριστής έκτακτης ανάγκης μπορεί να χρησιμοποιήσει σύνδεσμο σύνδεσης. Οι υπόλοιποι λογαριασμοί χρειάζονται λογαριασμό παρόχου σύνδεσης."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Απενεργοποίηση της σύνδεσης με την εφαρμογή Silo;"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "Απενεργοποίηση…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Ενεργοποίηση"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Οι συσκευές με κλειδί εφαρμογής Silo συνδέονται ξανά αυτόματα. Δεν χρειάζεται καμία ενέργεια από κανέναν."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Ενεργοποίηση της σύνδεσης με την εφαρμογή Silo;"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "Ενεργοποίηση…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αλλαγή αυτής της ρύθμισης. Δοκιμάστε ξανά."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "Οι ρυθμίσεις άλλαξαν από αλλού μετά τη φόρτωση αυτής της σελίδας. Η σελίδα εμφανίζει πλέον τις πιο πρόσφατες ρυθμίσεις. Αν έχετε μη αποθηκευμένες αλλαγές σε αυτήν τη σελίδα, απορρίψτε τες πρώτα και, στη συνέχεια, δοκιμάστε ξανά."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "Αυτοί οι λογαριασμοί συνδέονταν μόνο με την εφαρμογή Silo. Κάθε λογαριασμός χρειάζεται κωδικό πρόσβασης, τον οποίο ο χρήστης μπορεί να ορίσει μέσω συνδέσμου σύνδεσης, ή λογαριασμό παρόχου σύνδεσης."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Αυτοί οι λογαριασμοί συνδέονταν μόνο με την εφαρμογή Silo. Η σύνδεση με κωδικό πρόσβασης είναι απενεργοποιημένη, οπότε κάθε λογαριασμός χρειάζεται λογαριασμό παρόχου σύνδεσης. Μόνο ένας διαχειριστής έκτακτης ανάγκης μπορεί να χρησιμοποιήσει σύνδεσμο σύνδεσης για να ορίσει κωδικό πρόσβασης."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " χρήστης δεν έχει συνδεθεί ακόμα ξανά"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " χρήστες δεν έχουν συνδεθεί ακόμα ξανά"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Η σύνδεση με την εφαρμογή Silo απενεργοποιήθηκε. Οι συσκευές που τη χρησιμοποιούσαν αποσυνδέθηκαν."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Η σύνδεση με την εφαρμογή Silo ενεργοποιήθηκε."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -85526,6 +86158,52 @@
       "value": "Δημιουργία κλειδιών API από χρήστες"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "Δεν είναι δυνατή η απενεργοποίηση της σύνδεσης με κωδικό πρόσβασης όσο εμφανίζονται αυτοί οι λογαριασμοί. Συνδέστε καθέναν με λογαριασμό του παρόχου "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " από τη σελίδα του στην ενότητα «Χρήστες» ή ορίστε κωδικό πρόσβασης σε έναν διαχειριστή έκτακτης ανάγκης."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " λογαριασμός θα έμενε μόνο με κλειδιά εφαρμογής Silo ή χωρίς κανέναν τρόπο σύνδεσης"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " λογαριασμοί θα έμεναν μόνο με κλειδιά εφαρμογής Silo ή χωρίς κανέναν τρόπο σύνδεσης"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -85544,6 +86222,20 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Όσο η σύνδεση με κωδικό πρόσβασης είναι απενεργοποιημένη, μόνο οι διαχειριστές έκτακτης ανάγκης μπορούν να συνδεθούν με κωδικό πρόσβασης. Μπορείτε ακόμη να ορίσετε κωδικό πρόσβασης για άλλους λογαριασμούς, αλλά θα μπορούν να τον χρησιμοποιήσουν μόνο αφού ενεργοποιήσετε ξανά τη σύνδεση με κωδικό πρόσβασης. Συνδέστε κάθε λογαριασμό με λογαριασμό του παρόχου "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " πριν συνεχίσετε. Η ανάκληση των κλειδιών εφαρμογής του θα τον άφηνε χωρίς τρόπο σύνδεσης."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -85604,6 +86296,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Σύνδεση λογαριασμού παρόχου"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "Σύνδεση λογαριασμού παρόχου για τον χρήστη "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -85716,6 +86424,32 @@
       "value": "Όλοι οι λογαριασμοί θα μπορούν να συνδέονται και μετά από αυτό."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Εκτός αν πρόκειται για διαχειριστή έκτακτης ανάγκης, αυτός ο χρήστης δεν θα μπορεί να συνδεθεί με κωδικό πρόσβασης όσο η σύνδεση με κωδικό πρόσβασης είναι απενεργοποιημένη."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Μόνο οι διαχειριστές έκτακτης ανάγκης θα μπορούν να συνδεθούν με κωδικό πρόσβασης όσο η σύνδεση με κωδικό πρόσβασης είναι απενεργοποιημένη."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -85728,10 +86462,22 @@
       "value": "Η αντιστοίχιση email είναι απενεργοποιημένη"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Θα συνδεόταν μόνο με κλειδιά εφαρμογής"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "Χωρίς email"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "Δεν θα μπορούσε να συνδεθεί καθόλου"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -97318,7 +98064,7 @@
     },
     {
       "type": 0,
-      "value": " μπορεί να επιστρέψει στον επόμενο συγχρονισμό της εφαρμογής του χρήστη, αν τα προφίλ της εξακολουθούν να το περιλαμβάνουν. Ζητήθηκε από το τηλέφωνο του χρήστη "
+      "value": " μπορεί να επιστρέψει στον επόμενο συγχρονισμό της εφαρμογής του χρήστη, αν τα προφίλ της εξακολουθούν να το περιλαμβάνουν. Ζητήθηκε από τη συσκευή του χρήστη "
     },
     {
       "type": 1,
@@ -97346,7 +98092,7 @@
   "web.admin.users.detail.profiles.setEdits.noticeWoken": [
     {
       "type": 0,
-      "value": "Η εκκαθάριση ολοκληρώθηκε. Ζητήθηκε από το τηλέφωνο του χρήστη "
+      "value": "Η εκκαθάριση ολοκληρώθηκε. Ζητήθηκε από τη συσκευή του χρήστη "
     },
     {
       "type": 1,
@@ -141373,6 +142119,12 @@
       "value": "Αποθήκευση…"
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Ορίστε την εικόνα προφίλ, το όνομα και τους κανόνες πρόσβασης. Μόνο ο κάτοχος του λογαριασμού μπορεί να αλλάξει ένα συγχρονισμένο PIN."
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -145023,6 +145775,30 @@
       "value": "Προσβασιμότητα"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Ορισμός κωδικού πρόσβασης"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "Αυτός ο λογαριασμός δεν έχει ακόμα κωδικό πρόσβασης. Ορίστε έναν για να συνδέεστε στον ιστότοπο αυτού του διακομιστή και σε εφαρμογές που ζητούν κωδικό πρόσβασης."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Ο κωδικός πρόσβασης ορίστηκε. Μπορείτε πλέον να συνδέεστε με αυτόν."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "Ορισμός…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -145063,6 +145839,18 @@
     {
       "type": 0,
       "value": "Μόνο το κύριο προφίλ μπορεί να αλλάξει τον κοινόχρηστο κωδικό πρόσβασης του λογαριασμού. Απαιτείται ο τρέχων κωδικός πρόσβασής σας."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατός ο ορισμός του κωδικού πρόσβασης."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "Αυτός ο λογαριασμός έχει ήδη κωδικό πρόσβασης. Μπορείτε να τον αλλάξετε σε αυτήν τη σελίδα."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -146195,6 +146983,20 @@
       "value": "Αφαίρεση συσκευής"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "Η αφαίρεση της εφαρμογής "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " την αποσυνδέει και διακόπτει τις μελλοντικές λήψεις. Τα αρχεία που έχουν ήδη αποθηκευτεί ενδέχεται να παραμείνουν στη συσκευή. Για να χρησιμοποιήσετε ξανά αυτήν την εφαρμογή, επιτρέψτε την στο Silo Sync."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -146450,7 +147252,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "Άλλη εφαρμογή"
+      "value": "Τρίτου κατασκευαστή"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -151735,6 +152537,12 @@
     {
       "type": 0,
       "value": "Εισαγάγετε το PIN του κύριου προφίλ για να λάβετε κωδικό για την εφαρμογή Silo."
+    }
+  ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Συνδεθείτε με τον πάροχό σας σε αυτόν τον ιστότοπο και, στη συνέχεια, επιλέξτε ξανά «Άνοιγμα στο Silo»."
     }
   ],
   "web.settings.openInSilo.title": [

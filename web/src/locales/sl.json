@@ -677,6 +677,12 @@
       "value": "Preveč zahtev. Počakajte trenutek in poskusite znova."
     }
   ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Znova se prijavite in nato takoj poskusite znova."
+    }
+  ],
   "error.request_timeout": [
     {
       "type": 0,
@@ -4187,6 +4193,80 @@
       "value": "Ustavi naključno predvajanje"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " se pridruži Watch Party"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " zapusti Watch Party"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " začasno ustavi predvajanje"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " nadaljuje predvajanje"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " preskoči na "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " preskoči uvod"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " preskoči povzetek"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4209,6 +4289,168 @@
     {
       "type": 0,
       "value": "Končaj Watch Party"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "Po epizodi"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Samodejno predvajaj naslednjo epizodo"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Prekliči"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Upravljanje predvajanja"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "Predvajanje čez "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " s"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Vsi"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Skrito v vaših izbirah za Watch Party"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Skrij zame"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Samo gostitelj"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Gostje lahko predvajajo in začasno ustavijo"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Previjati lahko samo gostitelj"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Nadaljuj z ogledom"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Predvajaj zdaj"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "Pripravljanje naslednje epizode …"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 0,
+      "value": "Pripravljeni: "
+    },
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": " od "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Začni od začetka"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Nadaljuj pri "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Vsi lahko predvajajo, začasno ustavijo, previjajo in preskočijo uvode"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "Začenjanje …"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "Sledi za vse"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Nadaljuj skupaj"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Razveljavi"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Počakaj na gostitelja"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -99013,6 +99255,18 @@
       "value": "Zahteve za plakate"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Prijava z aplikacijo Silo: izziv"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Prijava z aplikacijo Silo: prijava in dodajanje naprav"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -99029,6 +99283,12 @@
     {
       "type": 0,
       "value": "Sprememba gesla"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Aplikacija Silo: spremembe profilov"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -99221,6 +99481,444 @@
     {
       "type": 0,
       "value": "Varnost"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "Ustvari povezavo za prijavo za uporabnika "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "Uporabniki se z aplikacijo Silo prijavljajo brez gesla v napravah, ki so jih dodali, sprememba tukaj pa začne veljati takoj, ko jo potrdite."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Aplikacija Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Prijava z aplikacijo Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Preden ustvarite povezavo za prijavo, nastavite javni URL strežnika."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Povezava za prijavo je pripravljena do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "Za ta račun ne morete ustvariti povezave za prijavo. Preglejte njegove nastavitve prijave."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "Prijava z geslom je izklopljena, zato ta račun ne more uporabiti povezave za prijavo. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Povežite račun ponudnika prijave"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " zanj ali znova vklopite prijavo z geslom in mu nastavite geslo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče preveriti, kdo še potrebuje način za prijavo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "Preverjanje, kdo še potrebuje način za prijavo …"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Ustvari novo povezavo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "Ustvari novo povezavo za prijavo za uporabnika "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Ni veljavne povezave za prijavo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Ni gesla ali računa ponudnika prijave"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "Povezava deluje enkrat, 24 ur. Kdor ne nastavi gesla, preden poteče, potrebuje od vas novo povezavo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "Prijava enega od uporabnikov se je medtem spremenila: povezava je bila uporabljena ali je potekla ali pa se nekdo nov zdaj prijavlja samo z aplikacijo Silo. Seznam je znova posodobljen: ustvarite povezavo, kjer manjka."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Izklopi"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Če to izklopite, bodo odjavljene vse naprave, prijavljene z aplikacijo Silo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "Gumb Izklopi bo na voljo, ko bo imel vsak zgornji račun povezavo za prijavo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Gumb Izklopi bo na voljo, ko bo imel vsak zgornji račun povezavo za prijavo ali račun ponudnika prijave."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče preveriti, kateri računi se prijavljajo samo z aplikacijo Silo, zato te prijave še ni mogoče izklopiti."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Preverjanje, kateri računi se prijavljajo samo z aplikacijo Silo …"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "Vsak račun ima drug način prijave."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Naprave, ki so jih ti uporabniki odobrili iz naprave z aplikacijo Silo, ohranijo svoje seje: televizor, aplikacija Jellyfin, seznanjena prek Quick Connect, ali predaja oddaljenega predvajanja. Če jih želite odjaviti, v razdelku Uporabniki "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "končajte seje tega računa"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "Tukaj ste prijavljeni z aplikacijo Silo, zato vas izklop odjavi tudi s te strani. Za ponovno prijavo boste potrebovali geslo ali ponudnika prijave."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "Lastnik strežnika je trenutno prijavljen z aplikacijo Silo. Izklop bi ga odjavil, zato lahko to prijavo, dokler je prijavljen, izklopi samo lastnik."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " račun se prijavlja samo z aplikacijo Silo."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " računa se prijavljata samo z aplikacijo Silo."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " računi se prijavljajo samo z aplikacijo Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " računov se prijavlja samo z aplikacijo Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Za vsakega ustvarite povezavo za prijavo, s katero bo mogoče nastaviti geslo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " račun se prijavlja samo z aplikacijo Silo."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " računa se prijavljata samo z aplikacijo Silo."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " računi se prijavljajo samo z aplikacijo Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " računov se prijavlja samo z aplikacijo Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Prijava z geslom je izklopljena, zato lahko povezavo za prijavo uporabi samo skrbnik za nujni dostop. Vsi drugi potrebujejo račun ponudnika prijave."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Želite izklopiti prijavo z aplikacijo Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "Izklapljanje …"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Vklopi"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Naprave s ključem aplikacije Silo se samodejno znova prijavijo. Nikomur ni treba storiti ničesar."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Želite vklopiti prijavo z aplikacijo Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "Vklapljanje …"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "Te nastavitve ni bilo mogoče spremeniti. Poskusite znova."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "Nastavitve so se od nalaganja te strani spremenile drugje. Stran zdaj prikazuje najnovejše nastavitve. Če imate na tej strani neshranjene spremembe, jih najprej zavrzite, nato poskusite znova."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "Ti računi so se prijavljali samo z aplikacijo Silo. Vsak potrebuje geslo, ki ga lahko uporabnik nastavi s povezavo za prijavo, ali račun ponudnika prijave."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Ti računi so se prijavljali samo z aplikacijo Silo. Prijava z geslom je izklopljena, zato vsak potrebuje račun ponudnika prijave; povezavo za prijavo za nastavitev gesla lahko uporabi samo skrbnik za nujni dostop."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " oseba se še ni znova prijavila"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " osebi se še nista znova prijavili"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " osebe se še niso znova prijavile"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " oseb se še ni znova prijavilo"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Prijava z aplikacijo Silo je izklopljena. Naprave, ki so jo uporabljale, so odjavljene."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Prijava z aplikacijo Silo je vklopljena."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -100527,6 +101225,74 @@
       "value": "Dovoli uporabnikom ustvarjanje ključev API"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "Prijave z geslom ni mogoče izklopiti, dokler so na seznamu ti računi. Vsakega na njegovi strani v razdelku Uporabniki povežite z računom ponudnika "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " ali skrbniku za nujni dostop nastavite geslo."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " račun bi ostal samo s ključi aplikacije Silo ali brez možnosti prijave"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " računa bi ostala samo s ključi aplikacije Silo ali brez možnosti prijave"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " računi bi ostali samo s ključi aplikacije Silo ali brez možnosti prijave"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " računov bi ostalo samo s ključi aplikacije Silo ali brez možnosti prijave"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -100545,6 +101311,20 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Dokler je prijava z geslom izklopljena, se lahko z geslom prijavijo samo skrbniki za nujni dostop. Za druge račune lahko še vedno nastavite geslo, vendar ga bodo lahko uporabili šele, ko znova vklopite prijavo z geslom. Preden nadaljujete, vsak račun povežite z računom ponudnika "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ". Če bi preklicali njegove ključe aplikacij, bi ostal brez možnosti prijave."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -100627,6 +101407,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Poveži račun ponudnika"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "Poveži račun ponudnika za uporabnika "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -100775,6 +101571,55 @@
       "value": "Vsi računi se bodo lahko še naprej prijavljali."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Če "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " oseba ni skrbnik za nujni dostop, se ne bo mogla prijaviti z geslom, dokler je prijava z geslom izklopljena."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dokler je prijava z geslom izklopljena, se bodo z geslom lahko prijavili samo skrbniki za nujni dostop."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dokler je prijava z geslom izklopljena, se bodo z geslom lahko prijavili samo skrbniki za nujni dostop."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dokler je prijava z geslom izklopljena, se bodo z geslom lahko prijavili samo skrbniki za nujni dostop."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -100787,10 +101632,22 @@
       "value": "Ujemanje e-pošte je izklopljeno"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Prijavili bi ga lahko samo ključi aplikacij"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "Brez e-pošte"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "Prijava sploh ne bi bila mogoča"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -113885,7 +114742,7 @@
     },
     {
       "type": 0,
-      "value": " se lahko vrne ob naslednji sinhronizaciji aplikacije uporabnika, če ga njeni profili še vključujejo. Telefonu uporabnika "
+      "value": " se lahko vrne ob naslednji sinhronizaciji aplikacije uporabnika, če ga njeni profili še vključujejo. Napravi uporabnika "
     },
     {
       "type": 1,
@@ -113913,7 +114770,7 @@
   "web.admin.users.detail.profiles.setEdits.noticeWoken": [
     {
       "type": 0,
-      "value": "Počiščeno. Telefonu uporabnika "
+      "value": "Počiščeno. Napravi uporabnika "
     },
     {
       "type": 1,
@@ -165000,6 +165857,12 @@
       "value": "Shranjevanje …"
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Nastavite avatar, ime in pravila dostopa. Sinhronizirano PIN-kodo lahko spremeni samo imetnik računa."
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -169152,6 +170015,30 @@
       "value": "Dostopnost"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Nastavi geslo"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "Ta račun še nima gesla. Nastavite ga, da se boste lahko prijavili na spletnem mestu tega strežnika in v aplikacijah, ki zahtevajo geslo."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Geslo je nastavljeno. Zdaj se lahko prijavite z njim."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "Nastavljanje …"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -169192,6 +170079,18 @@
     {
       "type": 0,
       "value": "Skupno geslo računa lahko spremeni samo glavni profil. Potrebno je vaše trenutno geslo."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Gesla ni bilo mogoče nastaviti."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "Ta račun že ima geslo. Spremenite ga lahko na tej strani."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -170428,6 +171327,20 @@
       "value": "Odstrani napravo"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "Odstranitev aplikacije "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " jo odjavi in ustavi prihodnje prenose. Že shranjene datoteke lahko ostanejo v napravi. Če želite to aplikacijo znova uporabljati, jo dovolite v Silo Sync."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -170683,7 +171596,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "Druga aplikacija"
+      "value": "Zunanja aplikacija"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -176476,6 +177389,12 @@
     {
       "type": 0,
       "value": "Za pridobitev kode za aplikacijo Silo vnesite PIN glavnega profila."
+    }
+  ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Na tem spletnem mestu se prijavite prek ponudnika, nato znova poskusite „Odpri v aplikaciji Silo“."
     }
   ],
   "web.settings.openInSilo.title": [

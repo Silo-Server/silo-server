@@ -2,6 +2,8 @@ package handlers
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -79,6 +81,10 @@ type ProfileAvatarUpload struct {
 	// accepted.
 	ContentType string
 	File        io.Reader
+	// SourceSHA256 is the lower-case hex SHA-256 of the picture's file as it
+	// was first uploaded, which a device copying a picture from another
+	// server sends; "" stores the hash of the bytes received.
+	SourceSHA256 string
 }
 
 // ProfileAvatarDeleteCommand is an avatar removal with its caller already
@@ -179,6 +185,12 @@ func (h *ProfileHandler) UploadAvatar(ctx context.Context, up ProfileAvatarUploa
 	if err := h.Avatars.RecordIdentity(ctx); err != nil {
 		return none, apiError(http.StatusInternalServerError, "internal_error", "Failed to store avatar")
 	}
+
+	sourceHash := up.SourceSHA256
+	if sourceHash == "" {
+		sum := sha256.Sum256(data)
+		sourceHash = hex.EncodeToString(sum[:])
+	}
 	err = h.Avatars.WithUploadLock(ctx, userID, store, func(ctx context.Context, held *profileavatar.Held) error {
 		locked, err := held.Store().GetProfile(ctx, profileID)
 		if err != nil || locked == nil {
@@ -189,7 +201,7 @@ func (h *ProfileHandler) UploadAvatar(ctx context.Context, up ProfileAvatarUploa
 			return avatarError(err, apiError(http.StatusInternalServerError, "internal_error", "Failed to store avatar"))
 		}
 		ref := profileAvatarUploadPrefix + artworkkey.AvatarKey(userID, profileID, revision, "original")
-		if err := held.WriteRef(ctx, profileID, ref); err != nil {
+		if err := held.WriteRefWithSource(ctx, profileID, ref, &sourceHash); err != nil {
 			return avatarError(err, apiError(http.StatusInternalServerError, "internal_error", "Failed to save avatar"))
 		}
 		held.Settle(ctx, profileID, displaced)
@@ -249,4 +261,52 @@ func (h *ProfileHandler) DeleteAvatar(ctx context.Context, cmd ProfileAvatarDele
 		return none, apiError(http.StatusInternalServerError, "internal_error", "Failed to retrieve updated profile")
 	}
 	return h.toProfileResponse(ctx, store, *updatedProfile), nil
+}
+
+// profileAvatarSourceSHA256 returns the source hash of the profile's uploaded
+// avatar, "" when the avatar is not an upload. An upload stored before the
+// server kept hashes has none: the hash of its stored original stands in,
+// computed the first time it is asked for and kept, so every later answer
+// and every server the picture is copied to names it the same way. A store
+// that keeps no hashes gets the computed one each time.
+func (h *ProfileHandler) profileAvatarSourceSHA256(ctx context.Context, store userstore.UserStore, profile userstore.Profile) (string, error) {
+	if !userstore.IsUploadedAvatarRef(profile.Avatar) {
+		return "", nil
+	}
+	if profile.AvatarSourceSHA256 != "" {
+		return profile.AvatarSourceSHA256, nil
+	}
+	if !h.Avatars.Enabled() {
+		return "", errors.New("avatar upload storage is not configured")
+	}
+	sum, err := h.Avatars.StoredHash(ctx, profile.Avatar)
+	if err != nil {
+		return "", fmt.Errorf("reading avatar of profile %s: %w", profile.ID, err)
+	}
+	recorder, ok := store.(userstore.ProfileAvatarHashRecorder)
+	if !ok {
+		return sum, nil
+	}
+	recorded, err := recorder.RecordProfileAvatarSourceSHA256(ctx, profile.ID, profile.Avatar, sum)
+	if err != nil {
+		return "", err
+	}
+	if recorded {
+		return sum, nil
+	}
+	// Nothing was written: the picture changed, another request recorded a
+	// hash first, or the store behind a decorator keeps no hashes. Answer
+	// with what the profile holds now, and with the computed hash when it
+	// still shows this picture with none recorded.
+	current, err := store.GetProfile(ctx, profile.ID)
+	if err != nil {
+		return "", err
+	}
+	if current == nil {
+		return "", fmt.Errorf("profile %s not found", profile.ID)
+	}
+	if current.AvatarSourceSHA256 == "" && current.Avatar == profile.Avatar {
+		return sum, nil
+	}
+	return current.AvatarSourceSHA256, nil
 }
