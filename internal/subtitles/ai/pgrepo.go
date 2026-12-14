@@ -55,9 +55,8 @@ const transcribeQuotaCountSQL = `SELECT count(*) FROM subtitle_ai_jobs
 // calls on the first batch before it fails or the user cancels, so failed and
 // canceled jobs count at any progress. A job that failed before its first model
 // call (an unusable source track, speech-to-text unavailable) counts too, since
-// nothing persisted tells it apart. The one exception is a job the runner
-// canceled before it started (a shutdown or drain with the job still queued),
-// which reached no provider; $3 is that persisted message.
+// nothing persisted tells it apart. The exception is a cancellation known
+// to have won before the worker started. $3 is that persisted message.
 // transcribe_translate jobs count only when they were admitted under this cap
 // (no transcription quota is set); otherwise the transcription quota bounds
 // them and they don't use up plain translations.
@@ -138,11 +137,13 @@ type rowQuerier interface {
 }
 
 func (r *PgJobRepository) insertJob(ctx context.Context, q rowQuerier, job *Job) error {
+	// The inserting process also owns dispatch. Only workers that enforce
+	// the transition to running may opt in to pre-start quota refunds.
 	return q.QueryRow(ctx,
 		`INSERT INTO subtitle_ai_jobs
 			(media_file_id, kind, source_index, source_language, target_language,
-			 engine, model, status, progress, progress_message, idempotency_key, requested_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+			 engine, model, status, progress, progress_message, idempotency_key, requested_by, start_guarded)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, true)
 		RETURNING id, created_at, updated_at, heartbeat_at`,
 		job.MediaFileID, job.Kind, job.SourceIndex, job.SourceLanguage, job.TargetLanguage,
 		job.Engine, job.Model, job.Status, job.Progress, job.ProgressMessage, job.IdempotencyKey, job.RequestedBy,
@@ -251,10 +252,15 @@ func (r *PgJobRepository) CompleteJob(ctx context.Context, id int64, subtitleID 
 }
 
 func (r *PgJobRepository) FailJob(ctx context.Context, id int64, status JobStatus, message string) error {
+	// Decide against the row we lock, since the worker can start between
+	// Cancel's initial read and this update. Running at zero may be billable.
 	_, err := r.pool.Exec(ctx,
 		`UPDATE subtitle_ai_jobs
-		SET status = $2, error_message = $3, updated_at = now(), heartbeat_at = now()
-		WHERE id = $1 AND status IN ('pending', 'running')`, id, status, message)
+		SET status = $2, error_message = CASE
+			WHEN $2 = 'cancelled' AND status = 'pending' AND start_guarded THEN $4
+			ELSE $3 END,
+			updated_at = now(), heartbeat_at = now()
+		WHERE id = $1 AND status IN ('pending', 'running')`, id, status, message, storedCancelledBeforeStart)
 	if err != nil {
 		return fmt.Errorf("fail subtitle ai job: %w", err)
 	}

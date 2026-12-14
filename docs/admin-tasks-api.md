@@ -235,11 +235,20 @@ rules on `/api/v2/subtitles/ai/jobs`.
   Refresh this report separately from progress.
 - `POST /api/v2/admin/subtitle-jobs/{job_id}/cancel` asks the subtitle service
   to cancel work. A missing job returns 404. A 204 acknowledges the request.
-  When a worker gets a slot, it checks the shared job status before starting
-  work. A cancellation recorded while the job was queued prevents it from
-  starting. If the worker has already marked the job running, provider calls
-  may still occur and completion can win the race. Reread the queue to see
-  the result. An existing subtitle remains available.
+  The queue drops all finished jobs. History omits cancellations and lists
+  only five recent completions or failures. Absence from either view cannot
+  confirm cancellation. Reading an individual job through the player API
+  requires access to its media file.
+
+When a worker gets a slot, it checks the shared job status before starting
+work. If cancellation wins while the job is pending, the worker skips the
+provider. If the worker already marked the job running, provider calls may
+still occur and completion can win the race. Existing subtitles remain available.
+
+During an upgrade, drain or upgrade every worker that owns queued jobs before
+relying on this check. An older worker can still call the provider after an
+updated server returns 204. Canceling a queued translation on an updated
+server releases its quota slot only if the worker also enforces the check.
 
 Job and file IDs are opaque strings. Progress is a fraction from 0 to 1.
 Titles and account names can be empty if the file or requester disappeared.

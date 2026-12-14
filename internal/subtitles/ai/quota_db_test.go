@@ -12,8 +12,8 @@ import (
 )
 
 // A translate job that fails or is canceled at progress 0 may already have
-// made billed model calls, so the hourly cap counts it. Only a job the runner
-// canceled before it started is refunded.
+// made billed model calls, so the hourly cap counts it. Only a job known to have
+// been canceled before it started is refunded.
 func TestTranslateQuotaCountsBilledFailuresPostgres(t *testing.T) {
 	dsn := os.Getenv("SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -34,7 +34,8 @@ func TestTranslateQuotaCountsBilledFailuresPostgres(t *testing.T) {
 CREATE TEMP TABLE subtitle_ai_jobs (
 	id bigserial PRIMARY KEY, media_file_id int, kind text, source_index int, source_language text,
 	target_language text, engine text, model text, status text, progress float8, progress_message text,
-	result_subtitle_id int, error_message text, idempotency_key text, requested_by int,
+	result_subtitle_id int, error_message text DEFAULT '', idempotency_key text, requested_by int,
+	start_guarded boolean NOT NULL DEFAULT false,
 	created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now(), heartbeat_at timestamptz DEFAULT now());
 INSERT INTO subtitle_ai_jobs (media_file_id, kind, status, progress, error_message, requested_by, created_at) VALUES
 	(1, 'translate', 'completed', 1, '', 7, now()),
@@ -71,10 +72,29 @@ INSERT INTO subtitle_ai_jobs (media_file_id, kind, status, progress, error_messa
 	// Without a transcription quota the cap also admits and counts
 	// transcribe_translate: the 4 translate jobs above plus the running one.
 	shared := &JobQuota{UserID: 7, Kind: JobKindTranslate, CountsTranscribeTranslate: true, Limit: 6, Since: since, Period: QuotaPeriodHour}
-	if err := repo.InsertJob(t.Context(), newJob(), shared); err != nil {
+	queued := newJob()
+	queued.Kind = JobKindTranscribeTranslate
+	if err := repo.InsertJob(t.Context(), queued, shared); err != nil {
 		t.Fatalf("shared InsertJob with 5 of 6 used: %v", err)
 	}
-	err = repo.InsertJob(t.Context(), newJob(), shared)
+	// A remote cancellation before admission frees the last slot. After
+	// admission, even zero progress can mean the first call has been billed.
+	ctx := t.Context()
+	admin := &Service{repo: repo, runner: jobrunner.New(ctx, nil, repo, "subtitle test", nil)}
+	if err := admin.Cancel(ctx, queued.ID); err != nil {
+		t.Fatal(err)
+	}
+	retry := newJob()
+	if err := repo.InsertJob(ctx, retry, shared); err != nil {
+		t.Fatalf("retry after queued cancellation: %v", err)
+	}
+	if err := repo.UpdateProgress(ctx, retry.ID, JobStatusRunning, 0, "Loading subtitle"); err != nil {
+		t.Fatal(err)
+	}
+	if err := admin.Cancel(ctx, retry.ID); err != nil {
+		t.Fatal(err)
+	}
+	err = repo.InsertJob(ctx, newJob(), shared)
 	if !errors.As(err, &qe) || qe.Used != 6 {
 		t.Fatalf("shared InsertJob at the limit err = %v, want QuotaExceededError with Used=6", err)
 	}
@@ -133,6 +153,11 @@ INSERT INTO subtitle_ai_jobs (id, media_file_id, idempotency_key, kind, source_l
 	// getting a slot. The worker must learn that its start did not take effect.
 	if err := repo.FailJob(ctx, 1, JobStatusCancelled, storedCancelled); err != nil {
 		t.Fatal(err)
+	}
+	// An older worker inserted this row without declaring a start guard.
+	// It can still call a provider after cancellation, so retain the charge.
+	if job, err := repo.GetJob(ctx, 1); err != nil || job == nil || job.ErrorMessage != storedCancelled {
+		t.Fatalf("legacy worker cancellation = %+v, %v", job, err)
 	}
 	for _, id := range []int64{1, 999} {
 		if err := repo.UpdateProgress(ctx, id, JobStatusRunning, 0, "Loading subtitle"); !errors.Is(err, jobrunner.ErrJobTerminal) {
