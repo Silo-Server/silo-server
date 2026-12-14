@@ -25,10 +25,10 @@ const strandedSentence = "have no way to sign in on the restored server:"
 // (auth.AccountHasNoWayInSQL, the rule the sign-in switch checks use), with
 // $1 auth.local_password_login, $2 the installations whose identities can
 // sign people in (auth.SignInProviderInstallations) and $3 the app key
-// switch. Keys the restore revoked or left out are revoked or absent in the
-// restored rows, so they count as gone. A database without the key tables
+// switch. $4 is the refresh lifetime in seconds. Keys revoked or omitted
+// during restore count as gone. A database without the key tables
 // (a backup from before them) uses the same rule without keys, and takes no
-// $3. One older still, without the break-glass flag and the identities'
+// $3 or $4. One older still, without the break-glass flag and the identities'
 // refusal state (accountColumns false), is read with the rule as it stood
 // then: no account break-glass and no provider refusal. The key tables came
 // after those columns, and every build that creates them applies the
@@ -36,7 +36,7 @@ const strandedSentence = "have no way to sign in on the restored server:"
 func strandedAccounts(keyTables, accountColumns bool) string {
 	noWayIn := auth.AccountHasNoWayInWithoutKeysSQL("$1", "$2", accountColumns)
 	if keyTables {
-		noWayIn = auth.AccountHasNoWayInSQL("$3", "$1", "$2")
+		noWayIn = auth.AccountHasNoWayInSQL("$3", "$1", "$2", "$4")
 	}
 	breakGlass := "u.break_glass"
 	if !accountColumns {
@@ -56,7 +56,7 @@ func (l PGLoader) StrandedAccounts(ctx context.Context, dbURL string) ([]string,
 		return nil, "", err
 	}
 	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
-	settings, err := settingRows(ctx, conn, []string{config.AuthAppKeySignInSettingKey, config.AuthLocalPasswordLoginSettingKey, demomode.SettingKey})
+	settings, err := settingRows(ctx, conn, []string{config.AuthAppKeySignInSettingKey, config.AuthLocalPasswordLoginSettingKey, config.AuthRefreshTokenExpirySettingKey, demomode.SettingKey})
 	if err != nil {
 		return nil, "", err
 	}
@@ -78,7 +78,9 @@ func (l PGLoader) StrandedAccounts(ctx context.Context, dbURL string) ([]string,
 		return nil, "", err
 	}
 	if person && device {
-		args = append(args, auth.AppKeySwitchOn(strings.TrimSpace(settings[config.AuthAppKeySignInSettingKey]), settings[demomode.SettingKey]))
+		appKeysOn := auth.AppKeySwitchOn(strings.TrimSpace(settings[config.AuthAppKeySignInSettingKey]), settings[demomode.SettingKey])
+		age := config.AuthRefreshTokenExpiry(settings[config.AuthRefreshTokenExpirySettingKey])
+		args = append(args, appKeysOn, age.Seconds())
 	}
 	accountColumns, err := hasAccountColumns(ctx, conn)
 	if err != nil {

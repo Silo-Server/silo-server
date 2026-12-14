@@ -450,6 +450,15 @@ func TestLocalLoginOffRefusesKeysOnlyDB(t *testing.T) {
 
 	// The reverse edge, with local passwords off.
 	env.setSetting(t, config.AuthLocalPasswordLoginSettingKey, "false")
+	member := env.riskAccount(t, "promotion", models.RoleUser, false, false)
+	env.riskKey(t, member, "", nil)
+	input := models.UpdateUserInput{Role: new(models.RoleAdmin), BreakGlass: new(true)}
+	if err := pgx.BeginFunc(ctx, env.pool, func(tx pgx.Tx) error {
+		return EnsureKeysNotOnlyWayInAfterAdminChange(ctx, tx, &models.User{ID: member, Role: models.RoleUser, Enabled: true}, &input)
+	}); err != nil {
+		t.Errorf("promotion with only a person key = %v, an admin needs device approval", err)
+	}
+
 	admin := env.riskAccount(t, "keysonly-admin", models.RoleAdmin, false, false)
 	env.riskKey(t, admin, models.DeviceKeyStatusActive, nil)
 	users := NewUserRepository(env.pool)
@@ -491,4 +500,49 @@ func TestUnlinkOnlyProviderWithKeysRefusedDB(t *testing.T) {
 	if err := NewIdentityService(env.pool).UnlinkOwn(ctx, env.user.ID, env.identityID); !errors.Is(err, ErrLastSignInMethod) {
 		t.Fatalf("unlinking the only provider account = %v, want ErrLastSignInMethod", err)
 	}
+}
+
+func TestRestoredKeyEligibilityDB(t *testing.T) {
+	env := newExternalSignInEnv(t)
+	network := env.riskProvider(t, "network", `["network"]`)
+	oidc := env.riskProvider(t, "oidc", `["oauth2"]`)
+	check := func(id int, wantStranded bool) {
+		t.Helper()
+		var stranded bool
+		if err := env.pool.QueryRow(t.Context(), `SELECT `+AccountHasNoWayInSQL("true", "true", "'{}'::int[]", "$2")+` FROM users u WHERE u.id = $1`, id, 24*60*60).Scan(&stranded); err != nil {
+			t.Fatal(err)
+		}
+		if stranded != wantStranded {
+			t.Errorf("stranded = %t, want %t", stranded, wantStranded)
+		}
+	}
+	local := env.riskAccount(t, "local", models.RoleUser, false, false)
+	env.riskKey(t, local, models.DeviceKeyStatusActive, nil)
+	env.refusedIdentity(t, local, network, "network-denied", CheckStatusNotPermitted, "")
+	check(local, true)
+
+	overlay := env.riskAccount(t, "overlay", models.RoleUser, false, false)
+	identity := env.riskIdentity(t, overlay, network, "overlay")
+	env.riskKey(t, overlay, models.DeviceKeyStatusActive, &identity)
+	env.refusedIdentity(t, overlay, oidc, "primary", CheckStatusActive, CheckStatusDisabled)
+	check(overlay, true)
+
+	bound := env.riskAccount(t, "bound", models.RoleUser, false, false)
+	keyIdentity := env.riskIdentity(t, bound, oidc, "bound")
+	env.riskKey(t, bound, "", &keyIdentity)
+	update := func(status string, age int) {
+		t.Helper()
+		if _, err := env.pool.Exec(t.Context(), `UPDATE plugin_auth_identities SET last_check_status=$2, last_checked_at=now(),
+			linked_at=now()-interval '60 days', last_authenticated_at=now()-make_interval(hours => $3) WHERE id=$1`, keyIdentity, status, age); err != nil {
+			t.Fatal(err)
+		}
+	}
+	update(CheckStatusNotPermitted, 1)
+	check(bound, true)
+	update(CheckStatusUnsupported, 25)
+	check(bound, true)
+	update(CheckStatusUnsupported, 23)
+	check(bound, false)
+	update(CheckStatusActive, 25)
+	check(bound, false)
 }

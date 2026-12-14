@@ -11,6 +11,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/plugins"
 )
 
 // The facts below are written as SQL over users u, so one query can judge
@@ -81,47 +82,61 @@ func passwordWorksInSQL(localOn string, accountColumns bool) string {
 	return `(` + passwordSignsInSQL("u") + ` AND (` + breakGlass + ` OR (` + localOn + ` AND NOT ` + refused + `)))`
 }
 
-// keyWorksSQL is a key that signs in while app key sign-in is on, with local
-// passwords as localOn says. A key that is not provider-bound follows
-// localPasswordPolicy (keySignInPolicy): an active device key opens a
-// session, and so does a person key introducing a device, except on an
-// administrator's account, where the new key waits for approval. A
-// provider-bound key needs its identity at an enabled installation
-// (lockKeyIdentity), whatever the local password setting. A waiting or
-// denied device key is no way in. It does not apply the network refusal
-// to a local key (localPasswordPolicy refuses one while a network provider
-// refuses the account), nor the rest of lockKeyIdentity and
-// keyProviderExpiry to a provider-bound key (a refusal on record for its
-// identity; a key bound to a network identity while the account's primary,
-// non-network provider has refused it; an expired provider-vouch limit). So
-// it can count a key sign-in would refuse: the settings checks then name
-// more accounts at risk, never fewer, and the restore's list of accounts
-// with no way in can name fewer.
+// Settings changes protect even keys temporarily blocked by a refusal or
+// an expired provider vouch. Restore reports what works with the recorded
+// provider state instead (restoredKeyIdentitySQL).
 func keyWorksSQL(localOn string) string {
-	return `((` + localOn + ` OR u.break_glass) AND (
+	return keyPathsSQL(localOn+" OR u.break_glass", "u.role <> 'admin'", "true")
+}
+
+// keyPathsSQL counts active devices and person keys that can introduce a
+// device without approval. The caller supplies conditions on the account u
+// for local and person keys, and on identity i for provider-bound keys.
+func keyPathsSQL(localAllowed, personAllowed, providerAllowed string) string {
+	return `((` + localAllowed + `) AND (
 		EXISTS (SELECT 1 FROM auth_device_keys k WHERE k.user_id = u.id AND k.revoked_at IS NULL
 			AND k.status = 'active' AND NOT k.provider_bound)
-		OR (u.role <> 'admin' AND EXISTS (SELECT 1 FROM auth_person_keys k WHERE k.user_id = u.id
+		OR (` + personAllowed + ` AND EXISTS (SELECT 1 FROM auth_person_keys k WHERE k.user_id = u.id
 			AND k.revoked_at IS NULL AND NOT k.provider_bound)))
 	OR EXISTS (SELECT 1 FROM plugin_auth_identities i
 		JOIN plugin_installations p ON p.id = i.plugin_installation_id AND p.enabled
-		WHERE i.user_id = u.id AND (
+		WHERE i.user_id = u.id AND (` + providerAllowed + `) AND (
 			EXISTS (SELECT 1 FROM auth_device_keys k WHERE k.user_id = u.id AND k.identity_id = i.id
 				AND k.revoked_at IS NULL AND k.status = 'active' AND k.provider_bound)
-			OR (u.role <> 'admin' AND EXISTS (SELECT 1 FROM auth_person_keys k WHERE k.user_id = u.id
+			OR (` + personAllowed + ` AND EXISTS (SELECT 1 FROM auth_person_keys k WHERE k.user_id = u.id
 				AND k.identity_id = i.id AND k.revoked_at IS NULL AND k.provider_bound)))))`
+}
+
+// restoredKeyIdentitySQL applies lockKeyIdentity's recorded refusals,
+// including primaryAuthorityOf for a network identity. Only providers that
+// cannot re-check have an absolute age limit (verdictFor, notLoadedStatus).
+// A restore cannot ask a live provider for a new answer.
+func restoredKeyIdentitySQL(ageSeconds string) string {
+	network := plugins.AuthBindingIsNetworkSQL("b.plugin_installation_id", "b.capability_id")
+	return `NOT ` + identityRefusedSQL("i") + `
+		AND NOT (EXISTS (SELECT 1 FROM plugin_auth_bindings b
+			WHERE b.plugin_installation_id = i.plugin_installation_id AND ` + network + `)
+			AND EXISTS (SELECT 1 FROM plugin_auth_identities other
+				JOIN plugin_installations pi ON pi.id = other.plugin_installation_id AND pi.enabled
+				JOIN plugin_auth_bindings b ON b.plugin_installation_id = pi.id
+				WHERE other.user_id = u.id AND pi.id <> i.plugin_installation_id
+					AND ` + primarySignInBindingSQL("b") + ` AND ` + identityRefusedSQL("other") + `))
+		AND (COALESCE(i.last_authenticated_at, i.linked_at) > NOW() - make_interval(secs => ` + ageSeconds + `)
+			OR (i.last_check_status <> 'unsupported' AND EXISTS (SELECT 1 FROM plugin_auth_bindings b
+				WHERE b.plugin_installation_id = i.plugin_installation_id AND b.enabled)))`
 }
 
 // AccountHasNoWayInSQL is the condition on an account u (the users row) that
 // it has no way to sign in under the two switches: appKeysOn and localOn
 // are boolean SQL expressions (placeholders or literals) for the app key
 // switch and auth.local_password_login, and providers an int[] expression
-// for SignInProviderInstallations. No provider identity it can sign in
-// with, no password that signs in, and no key that does. Whether the
-// account is enabled is the caller's condition.
-func AccountHasNoWayInSQL(appKeysOn, localOn, providers string) string {
+// for SignInProviderInstallations. ageSeconds is the refresh lifetime in
+// seconds. The caller checks whether the account is enabled.
+func AccountHasNoWayInSQL(appKeysOn, localOn, providers, ageSeconds string) string {
+	localAllowed := `u.break_glass OR (` + localOn + ` AND NOT ` + networkRefusedSQL("u.id") + `)`
+	keys := keyPathsSQL(localAllowed, "u.role <> 'admin'", restoredKeyIdentitySQL(ageSeconds))
 	return `(NOT ` + usableIdentitySQL(providers) + ` AND NOT ` + passwordWorksSQL(localOn) +
-		` AND NOT (` + appKeysOn + ` AND ` + keyWorksSQL(localOn) + `))`
+		` AND NOT (` + appKeysOn + ` AND ` + keys + `))`
 }
 
 // AccountHasNoWayInWithoutKeysSQL is AccountHasNoWayInSQL for a database
@@ -566,15 +581,15 @@ func EnsureKeysNotOnlyWayInAfterAdminChange(ctx context.Context, tx pgx.Tx, curr
 	if err != nil || allowed {
 		return err
 	}
-	// After the change the account is break-glass, so its local keys work
-	// as they would with local passwords on; the stored row still has the
-	// flag as it was.
+	// keysOnlyCandidate guarantees a break-glass admin after the edit.
+	// Local keys work, but person keys need approval to add a device.
+	keys := keyPathsSQL("true", "false", "true")
 	providers, err := SignInProviderInstallations(ctx, tx)
 	if err != nil {
 		return err
 	}
 	var keysOnly bool
-	if err := tx.QueryRow(ctx, `SELECT NOT `+usableIdentitySQL("$2")+` AND `+keyWorksSQL("true")+`
+	if err := tx.QueryRow(ctx, `SELECT NOT `+usableIdentitySQL("$2")+` AND `+keys+`
 		FROM users u WHERE u.id = $1`, current.ID, providers).Scan(&keysOnly); err != nil {
 		return fmt.Errorf("checking the account's other ways in: %w", err)
 	}
