@@ -1697,9 +1697,9 @@ func (s *Service) ChangePassword(ctx context.Context, userID int, sessionID, cur
 		return fmt.Errorf("updating password: %w", err)
 	}
 	if signOutOtherSessions && s.sessionsRevoked != nil {
-		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-		defer cancel()
-		s.sessionsRevoked(cleanupCtx, userID, sessionID)
+		RunSessionCleanup(ctx, userID, func(ctx context.Context, id int) {
+			s.sessionsRevoked(ctx, id, sessionID)
+		})
 	}
 	return nil
 }

@@ -3,14 +3,14 @@ package auth
 import (
 	"context"
 	"log/slog"
+	"time"
 )
 
 // SessionWithdrawer withdraws what a login session holds outside
 // auth_sessions once the session has ended: the direct-connection entries it
-// enrolled or renewed (directconn.Coordination.RevokeSession). It reports no
+// enrolled or renewed (directconn.Coordination.RevokeSessions). It reports no
 // error; an entry it cannot withdraw lapses at its lease end.
 type SessionWithdrawer interface {
-	RevokeSession(ctx context.Context, userID int, sessionID string)
 	// RevokeSessions withdraws several of the account's sessions from one
 	// read of the account's entries, and stops when ctx ends. Unlike a
 	// RevokeSession per session it carries on past an entry that keeps
@@ -18,15 +18,28 @@ type SessionWithdrawer interface {
 	RevokeSessions(ctx context.Context, userID int, sessionIDs []string)
 }
 
-// withdrawEndedSessions runs w for each login session of userID that a
-// committed change ended. A nil w withdraws nothing.
-func withdrawEndedSessions(ctx context.Context, w SessionWithdrawer, userID int, sessionIDs []string) {
-	if w == nil {
+// RunSessionCleanup runs an optional hook after session revocation commits.
+// A disconnect must not prevent cleanup or notification of other replicas.
+// Hooks log their own failures since revocation can no longer roll back.
+func RunSessionCleanup(ctx context.Context, userID int, run func(context.Context, int)) {
+	if run == nil {
 		return
 	}
-	for _, id := range sessionIDs {
-		w.RevokeSession(ctx, userID, id)
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	run(cleanup, userID)
+	if err := cleanup.Err(); err != nil {
+		slog.WarnContext(ctx, "session cleanup exceeded its deadline", "component", "auth", "user_id", userID, "error", err)
 	}
+}
+
+func withdrawEndedSessions(ctx context.Context, w SessionWithdrawer, userID int, sessionIDs []string) {
+	if w == nil || len(sessionIDs) == 0 {
+		return
+	}
+	RunSessionCleanup(ctx, userID, func(ctx context.Context, id int) {
+		w.RevokeSessions(ctx, id, sessionIDs)
+	})
 }
 
 // EndedSession is a login session a committed change ended, named by its

@@ -194,8 +194,8 @@ func (r *AccountResolver) Resolve(ctx context.Context, in ResolveInput) (*models
 	for _, event := range result.audit {
 		auditAuthEvent(ctx, event.event, event.attrs...)
 	}
-	if result.sessionsRevoke && r.onSessionsRevoked != nil {
-		r.onSessionsRevoked(ctx, result.user.ID)
+	if result.sessionsRevoke {
+		RunSessionCleanup(ctx, result.user.ID, r.onSessionsRevoked)
 	}
 	if result.scopeChanged && r.onScopeChanged != nil {
 		r.onScopeChanged(ctx, []int{result.user.ID})

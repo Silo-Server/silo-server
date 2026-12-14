@@ -317,8 +317,8 @@ func (r *ProviderRecheck) recheck(ctx context.Context, identity *LinkedIdentity,
 	// The hook drops cached sessions (jellycompat) when login sessions end.
 	// API keys and Audiobookshelf sessions are checked against the database,
 	// so an unsupported answer's credential bound needs no hook.
-	if out.revoked && r.resolver.onSessionsRevoked != nil {
-		r.resolver.onSessionsRevoked(ctx, out.userID)
+	if out.revoked {
+		RunSessionCleanup(ctx, out.userID, r.resolver.onSessionsRevoked)
 	}
 	if out.scopeChanged && r.resolver.onScopeChanged != nil {
 		r.resolver.onScopeChanged(ctx, []int{out.userID})

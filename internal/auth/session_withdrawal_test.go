@@ -14,13 +14,14 @@ type recordedWithdrawal struct {
 
 // withdrawalRecorder records RevokeSessions calls and runs onCall after each.
 type withdrawalRecorder struct {
-	calls  []recordedWithdrawal
-	onCall func()
+	calls   []recordedWithdrawal
+	bounded bool
+	onCall  func()
 }
 
-func (r *withdrawalRecorder) RevokeSession(context.Context, int, string) {}
-
-func (r *withdrawalRecorder) RevokeSessions(_ context.Context, userID int, sessionIDs []string) {
+func (r *withdrawalRecorder) RevokeSessions(ctx context.Context, userID int, sessionIDs []string) {
+	_, deadline := ctx.Deadline()
+	r.bounded = deadline && ctx.Err() == nil
 	r.calls = append(r.calls, recordedWithdrawal{userID, sessionIDs})
 	if r.onCall != nil {
 		r.onCall()
@@ -58,5 +59,15 @@ func TestWithdrawSessionsGroupsByAccountAndStopsAtItsDeadline(t *testing.T) {
 				t.Fatalf("calls = %v, want %v", w.calls, row.want)
 			}
 		})
+	}
+}
+
+func TestWithdrawEndedSessionsBatchesAfterDisconnect(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	w := &withdrawalRecorder{}
+	withdrawEndedSessions(ctx, w, 7, []string{"a", "b"})
+	if !w.bounded || !reflect.DeepEqual(w.calls, []recordedWithdrawal{{7, []string{"a", "b"}}}) {
+		t.Fatalf("expected one live bounded withdrawal, got %+v", w)
 	}
 }

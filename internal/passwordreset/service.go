@@ -379,9 +379,7 @@ func (s *Service) Complete(ctx context.Context, token, password, deviceName, ip 
 	if err != nil {
 		return nil, nil, err
 	}
-	if s.sessionsRevoked != nil {
-		s.sessionsRevoked(ctx, user.ID)
-	}
+	auth.RunSessionCleanup(ctx, user.ID, s.sessionsRevoked)
 	// An account may have only an email; sign-in resolves either.
 	login := user.Username
 	if login == "" {

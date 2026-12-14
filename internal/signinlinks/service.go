@@ -175,8 +175,6 @@ func (s *Service) SetPassword(ctx context.Context, token, newPassword string) er
 	if err != nil {
 		return err
 	}
-	if s.sessionsRevoked != nil {
-		s.sessionsRevoked(ctx, userID)
-	}
+	auth.RunSessionCleanup(ctx, userID, s.sessionsRevoked)
 	return nil
 }

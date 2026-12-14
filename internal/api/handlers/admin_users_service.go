@@ -301,8 +301,8 @@ func (h *AdminHandler) UpdateAdminAccount(ctx context.Context, id int, revision,
 	if err != nil {
 		return 0, err
 	}
-	if revoked && h.OnUserSessionsRevoked != nil {
-		h.OnUserSessionsRevoked(ctx, id)
+	if revoked {
+		auth.RunSessionCleanup(ctx, id, h.OnUserSessionsRevoked)
 	}
 	if accountScopeChanged(input) {
 		notifyAccountsScopeChanged(ctx, h.RecWorker, id)
@@ -360,9 +360,7 @@ func (h *AdminHandler) DeleteAdminAccount(ctx context.Context, id int, revision,
 	if err != nil {
 		return err
 	}
-	if h.OnUserSessionsRevoked != nil {
-		h.OnUserSessionsRevoked(ctx, id)
-	}
+	auth.RunSessionCleanup(ctx, id, h.OnUserSessionsRevoked)
 	removeDeletedCollectionArtwork(ctx, h.ArtworkStore, userCollectionImagePrefix, collections...)
 	h.sweepWatchlistTitles(ctx, id)
 	h.invalidateStats(ctx, cache.ChannelAdmin, cache.EventAdminStatsInvalidated, strconv.Itoa(id))
