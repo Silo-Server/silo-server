@@ -43,6 +43,43 @@ func TestProviderOwnerRequestEligibility(t *testing.T) {
 	}
 }
 
+func TestProviderOwnerRecoveryRejectsSupersededColumn(t *testing.T) {
+	h := newTestHarness()
+	item := &models.MediaItem{ContentID: "movie-603", Type: "movie", Status: "matched", TvdbID: "7"}
+	seedProviderIdentity(t, h, item, []string{"tmdb", "603-the-matrix", "tvdb", "8"}, nil)
+	ids := map[string]string{"tmdb": "603", "tvdb": "7"}
+
+	// The TMDB slug agrees on the title, but the only exact column hit
+	// has been superseded by the movie's durable TVDB ID.
+	got, err := h.service.findProviderIDOwner(t.Context(), ids, "movie", "", &providerIDConflicts{})
+	if err != nil || got != nil {
+		t.Fatalf("recovery lookup = %v, %v, want no owner", got, err)
+	}
+	got, err = h.service.findExistingByProviderIDs(t.Context(), ids, "movie", "")
+	if err != nil || got == nil || got.ContentID != item.ContentID {
+		t.Fatalf("ordinary lookup = %v, %v, want %s", got, err, item.ContentID)
+	}
+}
+
+func TestProviderRetryRequiresUnchangedIdentity(t *testing.T) {
+	before := providerIdentitySnapshot{stored: map[string]string{"tmdb": "603", "tvdb": "7"}}
+	before.row.contentID, before.row.tmdb = "movie-603", "603"
+	current := before
+	current.stored = map[string]string{"tvdb": "7", "tmdb": "603"}
+	if !before.matches(current) {
+		t.Fatal("unchanged survivor rejected")
+	}
+	current.stored["tvdb"] = "8"
+	if before.matches(current) {
+		t.Fatal("retry accepted a different secondary ID despite a shared TMDB ID")
+	}
+	current = before
+	current.row.imdb = "tt0133093"
+	if before.matches(current) {
+		t.Fatal("retry accepted a changed column with unchanged durable IDs")
+	}
+}
+
 func TestIdentityProviderIDsContradict(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
