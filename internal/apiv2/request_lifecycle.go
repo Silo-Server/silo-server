@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+const opCancelRequest = "cancelRequest"
 const opGetWatchProviderConnection = "getWatchProviderConnection"
 const opGetWatchProviderSettings = "getWatchProviderSettings"
 const opUpdateWatchProviderConnection = "updateWatchProviderConnection"
@@ -256,7 +257,7 @@ func registerRequestLifecycle(reg *Registry, requests RequestLifecycleService, p
 			WatchlistRequests:          status.WatchlistRequests && allowed && viewer.GrantedAppKeyID == "",
 		}}, nil
 	})
-	Register(reg, withOrigins(op(http.MethodPost, "/requests/{id}/cancel", "cancelRequest", "Cancel an accessible request."), grantedOwnRequest), func(ctx context.Context, in *RequestCancelInput) (*MediaRequestOutput, error) {
+	Register(reg, withOrigins(op(http.MethodPost, "/requests/{id}/cancel", opCancelRequest, "Cancel an accessible request."), grantedOwnRequest), func(ctx context.Context, in *RequestCancelInput) (*MediaRequestOutput, error) {
 		if requests == nil {
 			return nil, unavailable("requests")
 		}

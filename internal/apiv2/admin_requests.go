@@ -23,6 +23,7 @@ const opAdminApproveRequest = "adminApproveRequest"
 const opAdminDeclineRequest = "adminDeclineRequest"
 const opAdminCancelRequest = "adminCancelRequest"
 const opAdminRetryRequest = "adminRetryRequest"
+const opCloseAdminQueuedRequest = "closeAdminQueuedRequest"
 const opGetAdminRequestSettings = "getAdminRequestSettings"
 const opUpdateAdminRequestSettings = "updateAdminRequestSettings"
 const opGetAdminRequestUserLimit = "getAdminRequestUserLimit"
@@ -296,7 +297,7 @@ func registerAdminRequests(reg *Registry) {
 	reject := op(http.MethodPost, "/admin/requests/{id}/targets/{target_id}/confirm-rejection", "confirmAdminOrderRejection", false)
 	reject.Summary = "Record that an administrator verified the provider never accepted this uncertain order. This does not retry it."
 	Register(reg, reject, reg.confirmAdminOrderRejection)
-	closeQueued := op(http.MethodPost, "/admin/requests/{id}/close", "closeAdminQueuedRequest", false)
+	closeQueued := op(http.MethodPost, "/admin/requests/{id}/close", opCloseAdminQueuedRequest, false)
 	closeQueued.Summary = "Stop tracking a queued request or copy in Silo without changing the provider or library."
 	Register(reg, closeQueued, reg.closeAdminQueuedRequest)
 	for _, action := range []string{adminActionApprove, adminActionDecline, adminActionCancel, adminActionRetry} {
