@@ -58723,6 +58723,14 @@
             "format": "uri",
             "type": "string"
           },
+          "reason": {
+            "description": "Who ended the session, on playback_session_ended from progress and replan when the server knows. admin: an administrator ended it. no_progress: the server ended it because it made no playback progress. Absent otherwise; more values may be added.",
+            "enum": [
+              "admin",
+              "no_progress"
+            ],
+            "type": "string"
+          },
           "status": {
             "description": "HTTP status code, equal to the response status",
             "examples": [
@@ -296630,6 +296638,16 @@
             },
             "description": "Conflict"
           },
+          "410": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The node cannot reproduce the session’s planned keyframe playlist."
+          },
           "422": {
             "content": {
               "text/plain": {
@@ -303186,6 +303204,10 @@
           "keyframe_plan_resume": {
             "type": "boolean"
           },
+          "keyframe_plan_timeline": {
+            "format": "double",
+            "type": "number"
+          },
           "keyframe_planned": {
             "type": "boolean"
           },
@@ -303890,6 +303912,10 @@
           "keyframe_plan_resume": {
             "type": "boolean"
           },
+          "keyframe_plan_timeline": {
+            "format": "double",
+            "type": "number"
+          },
           "keyframe_playlist": {
             "type": "boolean"
           },
@@ -304097,6 +304123,10 @@
           },
           "keyframe_plan_resume": {
             "type": "boolean"
+          },
+          "keyframe_plan_timeline": {
+            "format": "double",
+            "type": "number"
           },
           "keyframe_planned": {
             "type": "boolean"

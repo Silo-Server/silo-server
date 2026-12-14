@@ -27,7 +27,7 @@ func (h *PlaybackHandler) stopPlaybackSession(ctx context.Context, session *play
 
 // stopPlaybackSessionWithResult is stopPlaybackSession reporting the history
 // writer's result, which the v2 stop receipt carries.
-func (h *PlaybackHandler) stopPlaybackSessionWithResult(ctx context.Context, session *playback.Session, reason PlaybackEndReason, accepted *playback.ProgressSampleV3) (watchstate.PlaybackStopResult, error) {
+func (h *PlaybackHandler) stopPlaybackSessionWithResult(ctx context.Context, session *playback.Session, reason PlaybackEndReason, receipt *playback.StopReceiptV3) (watchstate.PlaybackStopResult, error) {
 	if h == nil || session == nil || session.ID == "" {
 		return watchstate.PlaybackStopResult{}, playback.ErrSessionNotFound
 	}
@@ -39,8 +39,12 @@ func (h *PlaybackHandler) stopPlaybackSessionWithResult(ctx context.Context, ses
 	}
 	// The stopped attempt owns the final position. A heartbeat may have
 	// updated this replica's live snapshot after the stop reached PostgreSQL.
-	if accepted != nil {
-		current.Position, current.IsPaused = accepted.Position, accepted.IsPaused
+	if receipt != nil && receipt.StopID == stalledStopID(current.ID) {
+		// A replay can win finalization before the reaper records the end.
+		h.restoreStalledFacts(ctx, current, nil)
+	}
+	if receipt != nil && receipt.Accepted != nil {
+		current.Position, current.IsPaused = receipt.Accepted.Position, receipt.Accepted.IsPaused
 		observeEndSample(current, time.Now())
 	}
 	return h.finalizeSessionStopWithResult(ctx, current, true, "stop", reason), nil
