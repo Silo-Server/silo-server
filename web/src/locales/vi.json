@@ -89250,6 +89250,154 @@
       "value": "ID người dùng"
     }
   ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "Tự động"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "Chép lời và dịch"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "Hủy công việc phụ đề cho "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "Không thể hủy công việc phụ đề."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "Hoàn tất"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "24 giờ qua"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "Không có công việc nào hoàn tất hoặc không thành công trong khoảng thời gian này."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "Không thành công"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "Tệp "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "Không thể tải lịch sử công việc phụ đề."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "Ngôn ngữ hàng đầu theo số công việc hoàn tất"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "Không thể tải công việc phụ đề."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "30 ngày qua"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "Hiển thị thêm công việc"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "Khoảng thời gian"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "Công việc gần đây"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "Do "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " yêu cầu"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "Công việc phụ đề AI"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "Chép lời"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "Dịch"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "Người yêu cầu không xác định"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "7 ngày qua"
+    }
+  ],
   "web.admin.subtitles.page.loadFailed": [
     {
       "type": 0,
@@ -101364,6 +101512,20 @@
       "value": "Phê duyệt đăng nhập"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " trên "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -101406,6 +101568,12 @@
       "value": "Nhấn Mở Silo để tiếp tục trong ứng dụng Silo trên thiết bị này. Nếu chưa cài ứng dụng, cài ứng dụng, quay lại thẻ này rồi nhấn Mở Silo lần nữa."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Nhập mã thủ công"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -101416,6 +101584,12 @@
     {
       "type": 0,
       "value": "Mở Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Thay vào đó, quét hoặc nhập mã"
     }
   ],
   "web.auth.appCode.renew": [
@@ -101440,6 +101614,18 @@
     {
       "type": 0,
       "value": "Quét mã này bằng trình quét trong ứng dụng Silo, hoặc nhập hay sao chép địa chỉ máy chủ và mã bên dưới."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Quét bằng ứng dụng Silo để tạo tài khoản của bạn. Bất kỳ ai có mã này đều có thể tham gia thay bạn. Giữ bí mật mã này."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Quét bằng ứng dụng Silo để đăng nhập. Bất kỳ ai có mã này đều có thể đăng nhập vào tài khoản này. Giữ bí mật mã này."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -155304,7 +155490,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Đăng nhập lại để quản lý thiết bị của bạn"
+      "value": "Để tiếp tục xem tại đây, quản lý thiết bị của bạn trong ứng dụng Silo hoặc đăng nhập vào máy chủ này trong cửa sổ trình duyệt riêng tư."
     }
   ],
   "web.settings.signInAgain.useApp": [

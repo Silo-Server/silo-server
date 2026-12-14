@@ -88586,6 +88586,154 @@
       "value": "Gebruikers-ID"
     }
   ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "Automatisch"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "Transcriptie en vertaling"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "Ondertiteljob voor "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " annuleren"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "Kan de ondertiteljob niet annuleren."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "Voltooid"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "Afgelopen 24 uur"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "Geen voltooide of mislukte jobs in deze periode."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "Mislukt"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "Bestand "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "Kan de geschiedenis van ondertiteljobs niet laden."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "Meest gevraagde talen bij voltooide jobs"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "Kan de ondertiteljobs niet laden."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "Afgelopen 30 dagen"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "Meer jobs tonen"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "Periode"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "Recente jobs"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "Aangevraagd door "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "AI-ondertiteljobs"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "Transcriptie"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "Vertaling"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "Onbekende aanvrager"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "Afgelopen 7 dagen"
+    }
+  ],
   "web.admin.subtitles.page.loadFailed": [
     {
       "type": 0,
@@ -100680,6 +100828,20 @@
       "value": "Inloggen goedkeuren"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " op "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -100722,6 +100884,12 @@
       "value": "Druk op Silo openen om verder te gaan in de Silo-app op dit apparaat. Is de app niet geïnstalleerd? Installeer de app, kom terug naar dit tabblad en druk opnieuw op Silo openen."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Code handmatig invoeren"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -100732,6 +100900,12 @@
     {
       "type": 0,
       "value": "Silo openen"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Code scannen of invoeren"
     }
   ],
   "web.auth.appCode.renew": [
@@ -100756,6 +100930,18 @@
     {
       "type": 0,
       "value": "Scan dit met de scanner in de Silo-app, of typ of kopieer hieronder het serveradres en de code."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Scan met de Silo-app om je account aan te maken. Iedereen met deze code kan in jouw plaats lid worden. Houd de code privé."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Scan met de Silo-app om in te loggen. Iedereen met deze code kan inloggen op dit account. Houd de code privé."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -154034,7 +154220,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Log opnieuw in om je apparaten te beheren"
+      "value": "Om hier te blijven kijken, beheer je je apparaten in de Silo-app of log je in op deze server in een privévenster van je browser."
     }
   ],
   "web.settings.signInAgain.useApp": [

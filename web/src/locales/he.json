@@ -95953,6 +95953,150 @@
       "value": "מזהה משתמש"
     }
   ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "אוטומטי"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "תמלול ותרגום"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "ביטול עבודת הכתוביות לפריט "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לבטל את עבודת הכתוביות."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "הושלמו"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "24 השעות האחרונות"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "אין עבודות שהושלמו או נכשלו בתקופה זו."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "נכשלו"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "קובץ "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לטעון את היסטוריית עבודות הכתוביות."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "השפות המובילות לפי עבודות שהושלמו"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לטעון את עבודות הכתוביות."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "30 הימים האחרונים"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "הצגת עבודות נוספות"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "תקופת זמן"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "עבודות אחרונות"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "בקשה מאת המשתמש "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "עבודות כתוביות AI"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "תמלול"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "תרגום"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "מבקש לא ידוע"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "7 הימים האחרונים"
+    }
+  ],
   "web.admin.subtitles.page.loadFailed": [
     {
       "type": 0,
@@ -108957,6 +109101,24 @@
       "value": "אישור ההתחברות"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 0,
+      "value": "החשבון "
+    },
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " בשרת "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -108999,6 +109161,12 @@
       "value": "יש ללחוץ על ”פתיחת Silo” כדי להמשיך באפליקציית Silo במכשיר הזה. אם האפליקציה לא מותקנת, יש להתקין אותה, לחזור לכרטיסייה הזו וללחוץ שוב על ”פתיחת Silo”."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "הזנת הקוד באופן ידני"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -109009,6 +109177,12 @@
     {
       "type": 0,
       "value": "פתיחת Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "סריקה או הזנה של קוד במקום זאת"
     }
   ],
   "web.auth.appCode.renew": [
@@ -109033,6 +109207,18 @@
     {
       "type": 0,
       "value": "אפשר לסרוק את הקוד הזה עם הסורק באפליקציית Silo, או להקליד או להעתיק את כתובת השרת ואת הקוד שלמטה."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "יש לסרוק עם אפליקציית Silo כדי ליצור את החשבון שלך. כל מי שיש לו את הקוד הזה יכול להצטרף במקומך. יש לשמור עליו בפרטיות."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "יש לסרוק עם אפליקציית Silo כדי להתחבר. כל מי שיש לו את הקוד הזה יכול להתחבר לחשבון הזה. יש לשמור עליו בפרטיות."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -166076,7 +166262,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "כדי לנהל את המכשירים שלך, יש להתחבר מחדש"
+      "value": "כדי להמשיך לצפות כאן, יש לנהל את המכשירים שלך באפליקציית Silo או להתחבר לשרת הזה בחלון גלישה פרטית בדפדפן."
     }
   ],
   "web.settings.signInAgain.useApp": [

@@ -81285,6 +81285,150 @@
       "value": "ID pengguna"
     }
   ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "Automatik"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "Transkripsi dan terjemahan"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "Batalkan kerja sari kata untuk "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "Tidak dapat membatalkan kerja sari kata."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "Selesai"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "24 jam terakhir"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "Tiada kerja yang selesai atau gagal dalam tempoh ini."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "Gagal"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "Fail "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuatkan sejarah kerja sari kata."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "Bahasa teratas mengikut kerja yang selesai"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuatkan kerja sari kata."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "30 hari terakhir"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "Tunjukkan lebih banyak kerja"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "Tempoh masa"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "Kerja terbaharu"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "Diminta oleh "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "Kerja sari kata AI"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "Transkripsi"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "Terjemahan"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "Peminta tidak diketahui"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "7 hari terakhir"
+    }
+  ],
   "web.admin.subtitles.page.loadFailed": [
     {
       "type": 0,
@@ -92427,6 +92571,20 @@
       "value": "Luluskan log masuk"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " pada pelayan "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -92469,6 +92627,12 @@
       "value": "Tekan Buka Silo untuk meneruskan dalam apl Silo pada peranti ini. Jika apl belum dipasang, pasangkannya, kembali ke tab ini dan tekan Buka Silo sekali lagi."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Masukkan kod secara manual"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -92479,6 +92643,12 @@
     {
       "type": 0,
       "value": "Buka Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Imbas atau masukkan kod sebagai ganti"
     }
   ],
   "web.auth.appCode.renew": [
@@ -92503,6 +92673,18 @@
     {
       "type": 0,
       "value": "Imbas kod ini dengan pengimbas dalam apl Silo, atau taip atau salin alamat pelayan dan kod di bawah."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Imbas dengan apl Silo untuk mencipta akaun anda. Sesiapa yang mempunyai kod ini boleh menyertai di tempat anda. Rahsiakan kod ini."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Imbas dengan apl Silo untuk log masuk. Sesiapa yang mempunyai kod ini boleh log masuk ke akaun ini. Rahsiakan kod ini."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -142094,7 +142276,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Log masuk semula untuk mengurus peranti anda"
+      "value": "Untuk terus menonton di sini, urus peranti anda dalam apl Silo atau log masuk ke pelayan ini dalam tetingkap pelayar peribadi."
     }
   ],
   "web.settings.signInAgain.useApp": [

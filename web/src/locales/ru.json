@@ -105705,6 +105705,154 @@
       "value": "ID пользователя"
     }
   ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "Автоматически"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "Транскрипция и перевод"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "Отменить задание субтитров для «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "Не удалось отменить задание субтитров."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "Выполнено"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "Последние 24 ч"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "За этот период нет выполненных или завершившихся ошибкой заданий."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "Ошибка"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "Файл "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить историю заданий субтитров."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "Популярные языки по выполненным заданиям"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить задания субтитров."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "Последние 30 дн."
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "Показать больше заданий"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "Период"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "Недавние задания"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "Запросил пользователь "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "Задания ИИ-субтитров"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "Транскрипция"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "Перевод"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "Неизвестный автор запроса"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "Последние 7 дн."
+    }
+  ],
   "web.admin.subtitles.page.loadFailed": [
     {
       "type": 0,
@@ -119827,6 +119975,20 @@
       "value": "Подтвердить вход"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " на сервере "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -119869,6 +120031,12 @@
       "value": "Нажмите «Открыть Silo», чтобы продолжить в приложении Silo на этом устройстве. Если приложение не установлено, установите его, вернитесь на эту вкладку и снова нажмите «Открыть Silo»."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Ввести код вручную"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -119879,6 +120047,12 @@
     {
       "type": 0,
       "value": "Открыть Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Отсканировать или ввести код"
     }
   ],
   "web.auth.appCode.renew": [
@@ -119903,6 +120077,18 @@
     {
       "type": 0,
       "value": "Отсканируйте этот код сканером в приложении Silo или введите либо скопируйте адрес сервера и код ниже."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Отсканируйте код в приложении Silo, чтобы создать аккаунт. Любой, у кого есть этот код, может присоединиться вместо вас. Не показывайте его другим."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Отсканируйте код в приложении Silo, чтобы войти. Любой, у кого есть этот код, может войти в этот аккаунт. Не показывайте его другим."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -182179,7 +182365,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Войдите снова, чтобы управлять устройствами"
+      "value": "Чтобы продолжить просмотр здесь, управляйте устройствами в приложении Silo или войдите на этот сервер в приватном окне браузера."
     }
   ],
   "web.settings.signInAgain.useApp": [
