@@ -233,10 +233,12 @@ func (s *Service) openKeySessionTx(ctx context.Context, tx pgx.Tx, user *models.
 		DeviceKeyID:    &keyID,
 		OpenedVia:      models.SessionOpenedAppKey,
 	}
+	var kind SessionKind
 	if key.EnrolledVia == models.AppKeyEnrolledGrant {
 		if user.Role == models.RoleAdmin {
 			return nil, ErrGrantInvalid
 		}
+		kind = SessionKindGrantedApp
 		// Never let a redeemer or a later sign-in relabel this session.
 		ctx = context.WithValue(ctx, clientDeviceKey{}, ClientDevice{})
 		session.DeviceName = clientmetadata.GrantedAppLabel(key.Name)
@@ -252,6 +254,7 @@ func (s *Service) openKeySessionTx(ctx context.Context, tx pgx.Tx, user *models.
 		UserID:                 user.ID,
 		Role:                   user.Role,
 		SessionID:              sessionID,
+		SessionKind:            kind,
 		PasswordChangeRequired: user.PasswordChangeRequired,
 	})
 	if err != nil {

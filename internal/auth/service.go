@@ -1446,6 +1446,9 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (*TokenPair,
 	if err != nil {
 		return nil, sessionCheckUnavailable("reading the session's key", err)
 	}
+	if grantedApp {
+		refreshed.SessionKind = SessionKindGrantedApp
+	}
 	pair, err := s.generateTokenPair(refreshed)
 	if err == nil {
 		pair.User, pair.GrantedApp = user, grantedApp

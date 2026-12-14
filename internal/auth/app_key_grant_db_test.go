@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 
 	"github.com/Silo-Server/silo-server/internal/appkeys"
@@ -98,6 +99,11 @@ func TestGrantRedeemDB(t *testing.T) {
 	if err != nil || again.DeviceID != result.DeviceID {
 		t.Fatalf("the app's own sign-in = %+v, %v", again, err)
 	}
+	refreshed, err := env.svc.Refresh(ctx, result.Pair.RefreshToken)
+	if err != nil {
+		t.Fatalf("refresh granted app: %v", err)
+	}
+	env.checkReplicaCompatibility(t, result.Pair, again.Pair, refreshed, env.signInWith(t, device).Pair)
 	for _, id := range []string{result.Pair.SessionID, again.Pair.SessionID} {
 		authority, active, err := env.svc.sessions.ActiveSession(ctx, id, env.user.ID)
 		if err != nil || !active || authority.GrantedAppName != "Example Player" || authority.GrantedAppKeyID != result.DeviceID {
@@ -120,6 +126,36 @@ func TestGrantRedeemDB(t *testing.T) {
 	for _, id := range []string{result.Pair.SessionID, again.Pair.SessionID} {
 		if env.sessionLive(t, id, env.user.ID) {
 			t.Fatal("a session of the revoked app key stayed live")
+		}
+	}
+}
+
+// A previous replica knows only the ordinary signing key. It must reject
+// both tokens of a grant session at each issuance, including after refresh.
+func (env *keyEnv) checkReplicaCompatibility(t *testing.T, redeemed, signedIn, refreshed, personal *TokenPair) {
+	t.Helper()
+	peer := NewJWTService(string(env.jwt.secret), time.Hour, time.Hour)
+	for _, tc := range []struct {
+		label    string
+		pair     *TokenPair
+		personal bool
+	}{
+		{"redemption", redeemed, false},
+		{"sign-in", signedIn, false},
+		{"renewal", refreshed, false},
+		{"personal", personal, true},
+	} {
+		for kind, raw := range map[string]string{TokenTypeAccess: tc.pair.AccessToken, TokenTypeRefresh: tc.pair.RefreshToken} {
+			claims, err := peer.ValidateToken(raw)
+			if err != nil || claims.SessionID != tc.pair.SessionID || claims.TokenType != kind {
+				t.Fatalf("%s %s: updated replica did not verify the expected session: %v", tc.label, kind, err)
+			}
+			_, err = jwt.Parse(raw, func(*jwt.Token) (any, error) { return env.jwt.secret, nil })
+			if tc.personal && err != nil {
+				t.Errorf("personal %s: previous replica rejected the token: %v", kind, err)
+			} else if !tc.personal && !errors.Is(err, jwt.ErrTokenSignatureInvalid) {
+				t.Errorf("%s %s: want signature rejection by previous replica, got %v", tc.label, kind, err)
+			}
 		}
 	}
 }

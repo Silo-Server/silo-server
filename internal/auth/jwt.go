@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"sync/atomic"
@@ -139,13 +141,21 @@ const PluginAccessCookieName = "silo_plugin_access"
 // service lifetime (changing it would invalidate every outstanding token).
 type JWTService struct {
 	secret        []byte
+	grantedAppKey []byte
 	accessExpiry  atomic.Int64 // nanoseconds
 	refreshExpiry atomic.Int64 // nanoseconds
 }
 
+// Older API replicas know only the ordinary signing key and cannot
+// enforce grant origins. They must reject both halves of an app's pair.
+const grantedAppKeyID = "silo/granted-app/jwt/v1"
+
 // NewJWTService creates a new JWTService with the given secret and expiry durations.
 func NewJWTService(secret string, accessExpiry, refreshExpiry time.Duration) *JWTService {
 	j := &JWTService{secret: []byte(secret)}
+	derive := hmac.New(sha256.New, j.secret)
+	derive.Write([]byte(grantedAppKeyID))
+	j.grantedAppKey = derive.Sum(nil)
 	j.SetExpiries(accessExpiry, refreshExpiry)
 	return j
 }
@@ -299,7 +309,12 @@ func (j *JWTService) generateToken(claims Claims, tokenType string, expiry time.
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, &claims)
-	signedToken, err := token.SignedString(j.secret)
+	key := j.secret
+	if claims.SessionKind == SessionKindGrantedApp {
+		token.Header["kid"] = grantedAppKeyID
+		key = j.grantedAppKey
+	}
+	signedToken, err := token.SignedString(key)
 	if err != nil {
 		return "", fmt.Errorf("signing token: %w", err)
 	}
@@ -320,6 +335,11 @@ func (j *JWTService) ValidateToken(tokenStr string) (*Claims, error) {
 		// Reject any signing method other than HMAC.
 		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
 			return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
+		}
+		// The header selects a verification key only. The session row
+		// still determines the caller's authority on every request.
+		if token.Header["kid"] == grantedAppKeyID {
+			return j.grantedAppKey, nil
 		}
 		return j.secret, nil
 	})

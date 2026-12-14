@@ -528,6 +528,14 @@ when the session names a key whose row is missing (failing closed, as
 The lookup also supplies the enrolled UUID and approved name. Neither is
 taken from a client's token or headers.
 
+**Rolling upgrades.** Replicas that predate grants cannot enforce the limits on
+another app's session. Grant redemption, later sign-ins with that app key and
+refresh sign both tokens with a separate key derived from the deployment's JWT
+secret. The signed `kid` header selects that key for verification. Grant
+authority still comes from the session and device key in the database. Older
+replicas reject both tokens, so a connected app needs an updated replica until
+the rollout finishes. Personal devices keep their existing signing key.
+
 **Device ownership.** The gate removes `X-Silo-Device-Id`,
 `X-Silo-Device-Name`, `X-Silo-Device-Platform` and `X-Device-ID` for a grant.
 Only download operations receive a replacement ID, `silo-app-<key UUID>`.
