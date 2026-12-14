@@ -3,6 +3,8 @@ package requests
 import (
 	"errors"
 	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 func TestCloseQueuedDatabase(t *testing.T) {
@@ -148,4 +150,59 @@ func TestCloseQueuedRequiredDatabase(t *testing.T) {
 	if err != nil || got.Status != StatusCompleted || got.Outcome != OutcomeActive {
 		t.Fatalf("remaining 4K not completed: %+v %v", got, err)
 	}
+}
+
+func TestCloseQueuedReconcileDatabase(t *testing.T) {
+	ctx := t.Context()
+	repo, pool := lifecycleTestRepository(t)
+	for _, table := range []string{"media_items", "media_item_libraries", "media_folders", "media_files", "media_item_provider_ids"} {
+		if _, err := pool.Exec(ctx, "CREATE TABLE "+table+" (LIKE public."+table+" INCLUDING ALL)"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	svc := NewService(repo, nil, NewCatalogPresence(catalog.NewItemRepository(pool)))
+	admin := Viewer{UserID: 2, IsAdmin: true}
+	insertLifecycleRequest(t, repo, "waiting", 1, 105, StatusQueued)
+	hd, err := repo.CreateTarget(ctx, Target{RequestID: "waiting", Quality: Quality1080p, ExternalID: "123", Status: StatusQueued})
+	if err != nil {
+		t.Fatal(err)
+	}
+	uhd, err := repo.CreateTarget(ctx, Target{RequestID: "waiting", Quality: Quality2160p, ExternalID: "234", Status: StatusQueued})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = svc.CloseQueued(ctx, admin, "waiting", hd.ID, 0); err != nil {
+		t.Fatal(err)
+	}
+	// The HD provider completes after Silo stops tracking it.
+	if _, err = pool.Exec(ctx, `INSERT INTO media_folders(id,type,name,enabled) VALUES (1,'movies','Main',true);
+ INSERT INTO media_items(content_id,type,title,tmdb_id) VALUES ('movie','movie','Film','105');
+ INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES ('movie',1);
+ INSERT INTO media_files(id,media_folder_id,file_path,content_id,resolution) VALUES (1,1,'main','movie','1080p');
+ UPDATE media_request_targets SET updated_at=now()-interval '2 days' WHERE quality='2160p'`); err != nil {
+		t.Fatal(err)
+	}
+	check := func(status Status, outcome Outcome) {
+		t.Helper()
+		report, err := svc.ReconcileRequests(ctx, 10)
+		if err != nil || report.Errors != 0 {
+			t.Fatalf("reconcile: %+v %v", report, err)
+		}
+		req, err := repo.GetRequest(ctx, "waiting")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if req.Status != status || req.Outcome != outcome {
+			t.Fatalf("want %s/%s, got %s/%s", status, outcome, req.Status, req.Outcome)
+		}
+	}
+	check(StatusQueued, OutcomeActive)
+	if _, err = repo.UpdateTargetStatus(ctx, uhd.ID, StatusFailed, "234", "", "missing", admin); err != nil {
+		t.Fatal(err)
+	}
+	check(StatusQueued, OutcomeFailed)
+	if _, err = pool.Exec(ctx, `UPDATE media_files SET resolution='2160p'`); err != nil {
+		t.Fatal(err)
+	}
+	check(StatusCompleted, OutcomeActive)
 }

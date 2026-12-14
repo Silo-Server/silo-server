@@ -33,12 +33,13 @@ func (s *Service) preparePlannedPresence(ctx context.Context, fc *fulfillContext
 	byMedia := map[MediaType][]deliveryCheck{}
 	for _, req := range candidates {
 		rows := targets[req.ID]
+		// A partially closed legacy pair now requires its remaining tier.
+		req.Targets = rows
 		if len(rows) == 0 || rows[0].OperationKey == "" {
 			ordinary = append(ordinary, req)
 			continue
 		}
 		fc.plannedTargets[req.ID] = rows
-		req.Targets = rows
 		for _, t := range rows {
 			if t.Dispatch != "accepted" || t.Status == StatusCompleted || t.Status == StatusFailed {
 				continue

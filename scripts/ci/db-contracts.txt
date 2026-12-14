@@ -887,6 +887,7 @@
 ./internal/requests TestCloseQueuedCopyDatabase
 ./internal/requests TestCloseQueuedLegacyDatabase
 ./internal/requests TestCloseQueuedRequiredDatabase
+./internal/requests TestCloseQueuedReconcileDatabase
 ./internal/requests TestUpdateTargetStatusLeavesFinishedTargetDatabase
 ./internal/downloads TestConcurrentArtifactCreatesCannotBypassQuotaDB
 ./internal/downloads TestParkedDownloadIsNotServedOrPreparedFromItsOldFileDB

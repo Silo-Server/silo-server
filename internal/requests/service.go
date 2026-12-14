@@ -1161,11 +1161,11 @@ func (s *Service) attachLibraryContent(ctx context.Context, reqs ...*Request) er
 }
 
 func (s *Service) loadAutomaticOrders(ctx context.Context, reqs []*Request) error {
-	// Home rows and notification candidates arrive without targets. Load
-	// older automatic orders in one batch before inferring their tiers.
+	// Home rows, notification candidates and recent failures can arrive
+	// without targets. Infer remaining tiers after a copy closure in one batch.
 	var unloaded []*Request
 	for _, r := range reqs {
-		if r != nil && r.Status == StatusCompleted && r.Targets == nil && r.RequesterChoices.deliveryIntent() == nil {
+		if r != nil && (r.Status == StatusCompleted || r.Outcome == OutcomeFailed) && r.Targets == nil && r.RequesterChoices.deliveryIntent() == nil {
 			unloaded = append(unloaded, r)
 		}
 	}
@@ -3117,6 +3117,9 @@ const (
 func (s *Service) completeWaitingFromLibrary(ctx context.Context, limit int, result *ReconcileResult) error {
 	waiting, err := s.store.ListLibraryWaitCandidates(ctx, limit)
 	if err != nil {
+		return err
+	}
+	if err := s.loadAutomaticOrders(ctx, waiting); err != nil {
 		return err
 	}
 	present, err := s.presentRequests(ctx, waiting)
