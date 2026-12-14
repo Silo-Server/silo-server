@@ -55,27 +55,36 @@ export function RequestOptionFields({
             </span>
           ) : null}
         </label>
-        <Select
-          value={picks[option.key] ?? ""}
-          onValueChange={(value) => onPick(option.key, value)}
-          disabled={disabled}
-        >
-          <SelectTrigger
-            id={id}
-            className={grouped ? "w-[56%] min-w-0 shrink-0" : "w-full min-w-0 sm:w-1/2 sm:shrink-0"}
+        {option.single_profile && option.choices.length === 1 ? (
+          <output id={id} className="flex min-w-0 items-center gap-1.5 text-sm wrap-anywhere">
+            <LockKeyhole className="text-muted-foreground size-3.5 shrink-0" aria-hidden />
+            {option.choices[0]?.label}
+          </output>
+        ) : (
+          <Select
+            value={picks[option.key] ?? ""}
+            onValueChange={(value) => onPick(option.key, value)}
+            disabled={disabled}
           >
-            <SelectValue
-              placeholder={text("web.requests.options.choose", undefined, "Choose an option")}
-            />
-          </SelectTrigger>
-          <SelectContent>
-            {option.choices.map((choice) => (
-              <SelectItem key={choice.value} value={choice.value}>
-                {choice.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+            <SelectTrigger
+              id={id}
+              className={
+                grouped ? "w-[56%] min-w-0 shrink-0" : "w-full min-w-0 sm:w-1/2 sm:shrink-0"
+              }
+            >
+              <SelectValue
+                placeholder={text("web.requests.options.choose", undefined, "Choose an option")}
+              />
+            </SelectTrigger>
+            <SelectContent>
+              {option.choices.map((choice) => (
+                <SelectItem key={choice.value} value={choice.value}>
+                  {choice.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
       </div>
     );
   }

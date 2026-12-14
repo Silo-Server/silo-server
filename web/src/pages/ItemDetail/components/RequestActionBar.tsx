@@ -115,7 +115,7 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
         (movie && featureStatus.data?.request_options_supported === true)),
   );
   const versions = canChooseRequestVersion(discovery.offer?.versions);
-  const settings = movie && !!discovery.offer?.options.length;
+  const settings = movie && discovery.offer?.options.some((option) => !option.single_profile);
   const canCustomize = !discovery.failed && (versions || settings);
   const { options } = createRequest;
   // Title discovery can refresh or fail while the viewer is editing a

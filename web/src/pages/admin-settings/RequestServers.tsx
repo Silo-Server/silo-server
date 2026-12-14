@@ -63,6 +63,7 @@ import {
 import { numberText, useT, type Translate } from "@/i18n";
 import { cn } from "@/lib/utils";
 
+import { ServerProfiles } from "./RequestProfilePolicy";
 import { RequestOptionPolicy } from "./RequestOptionPolicy";
 import { RequestServerBadge } from "./RequestServerBadge";
 import { FieldError } from "./RequestRouteFields";
@@ -549,6 +550,7 @@ export function RequestServerEditor({
   const [pluginConfig, setPluginConfig] = useState<Record<string, unknown>>(() => ({
     ...(source?.plugin_config ?? {}),
   }));
+  const [profiles, setProfiles] = useState(source?.profile_policies);
   const [policy, setPolicy] = useState(source?.request_options);
   const [etag, setETag] = useState(source?.etag);
   const [conflict, setConflict] = useState(false);
@@ -732,6 +734,7 @@ export function RequestServerEditor({
       has_api_key: false,
     });
     setPluginConfig({});
+    setProfiles(source?.profile_policies ? {} : undefined);
     setPolicy(source?.request_options ? {} : undefined);
   }
 
@@ -741,6 +744,7 @@ export function RequestServerEditor({
       setForm(serverForm(latest, sole));
       setPluginConfig({ ...(latest.plugin_config ?? {}) });
       setPolicy(latest.request_options);
+      setProfiles(latest.profile_policies);
       setETag(latest.etag);
       setConflict(false);
       clearSaveErrors();
@@ -792,6 +796,7 @@ export function RequestServerEditor({
     (hasKey || !needsAPIKey) &&
     hasInstallation &&
     (!planned || (description && optionsStatus === "idle")) &&
+    Object.values(profiles ?? {}).every((p) => !!p.default && p.allowed?.includes(p.default)) &&
     (!descriptor || schemaValid);
 
   function save() {
@@ -820,6 +825,7 @@ export function RequestServerEditor({
         description?.media_types ?? supportedMediaTypesForConfig(nextConfig, source),
       plugin_config: nextConfig,
       request_options: policy,
+      profile_policies: profiles,
     };
     setFieldErrors({});
     setFormError(null);
@@ -1068,6 +1074,16 @@ export function RequestServerEditor({
           onChange={(next) => {
             clearSaveErrors();
             setPolicy(next);
+          }}
+        />
+      ) : null}
+      {description ? (
+        <ServerProfiles
+          description={description}
+          policies={profiles}
+          onChange={(next) => {
+            clearSaveErrors();
+            setProfiles(next);
           }}
         />
       ) : null}

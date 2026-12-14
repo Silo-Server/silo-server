@@ -284,6 +284,7 @@ function integrationBody(
     supported_media_types: integration.supported_media_types ?? [],
     plugin_config: integration.plugin_config ?? {},
     request_options: integration.request_options,
+    profile_policies: integration.profile_policies,
   };
 }
 export async function getAdminRequestIntegrationV2(

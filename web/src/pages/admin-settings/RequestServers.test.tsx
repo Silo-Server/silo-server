@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -82,3 +82,59 @@ function renderEditor() {
     </QueryClientProvider>,
   );
 }
+
+it("saves selected movie profiles and their default independently for each destination", async () => {
+  const profiles = [
+    { value: "1", label: "Any" },
+    { value: "2", label: "HD" },
+    { value: "3", label: "SD" },
+  ];
+  describeConnection.mockResolvedValue({
+    display_name: "Desk",
+    media_types: ["movie"],
+    variants: [
+      { id: "original", label: "Standard" },
+      { id: "uhd", label: "4K" },
+    ],
+    suggested_config: {},
+    profile_catalogs: [
+      { media_type: "movie", variant_id: "original", source: "a", profiles, default: "1" },
+      {
+        media_type: "movie",
+        variant_id: "uhd",
+        source: "b",
+        profiles: [{ value: "2", label: "Ultra-HD" }],
+      },
+    ],
+  });
+  const saved = vi.fn();
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    saved(input instanceof Request ? await input.json() : JSON.parse(String(init?.body)));
+    return Response.json({ id: "saved" }, { headers: { ETag: "revision" } });
+  });
+  try {
+    renderEditor();
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Library" } });
+    const standard = await screen.findByRole("combobox", { name: /Movies · Standard/ });
+    fireEvent.change(standard, { target: { value: "selected" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Default · HD" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Any" }));
+    fireEvent.change(screen.getByRole("combobox", { name: /Movies · 4K/ }), {
+      target: { value: "selected" },
+    });
+    expect(screen.getByRole("checkbox", { name: "Ultra-HD" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Add server" }));
+    await waitFor(() =>
+      expect(saved).toHaveBeenCalledWith(
+        expect.objectContaining({
+          profile_policies: {
+            "movie:original": { allowed: ["2", "3"], default: "2", source: "a" },
+            "movie:uhd": { allowed: ["2"], default: "2", source: "b" },
+          },
+        }),
+      ),
+    );
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

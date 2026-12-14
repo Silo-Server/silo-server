@@ -6,11 +6,12 @@ import { adminKeys } from "@/hooks/queries/keys";
 import { useServerText, useT } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ProfileChoices } from "./RequestProfilePolicy";
 import { DestinationOverrides } from "./RequestRouteFields";
 import type { RoutingScope } from "./RequestRuleEditor";
 import { actionVersion, type RouteActions } from "./requestRoutingModel";
 import { RequestRouteDestinationSummary } from "./RequestRouteDestinationSummary";
-import { serverInstallation } from "./requestServerModel";
+import { profileKey, serverInstallation } from "./requestServerModel";
 
 type Action = RouteActions[number];
 
@@ -96,6 +97,43 @@ function ActionDestination({
   const selected = servers.find((server) => server.id === action.integration_id);
   const probe = useDescription(selected, scope.mediaType);
   const variants = probe.data?.variants ?? [];
+  const text = useServerText();
+  const catalog = probe.data?.profile_catalogs?.find(
+    (c) => c.media_type === scope.mediaType && c.variant_id === action.variant_id,
+  );
+  const serverPolicy = catalog && selected?.profile_policies?.[profileKey(catalog)];
+  const rule = action.profile_policy?.allowed ? action.profile_policy : undefined;
+  const alternate = Object.keys(action.overrides ?? {}).some((key) => key.endsWith("_server_id"));
+  const profileKeyName = probe.data?.route_fields?.find(
+    (key) => key === "profile_id" || key === "quality_profile_id",
+  );
+  const preset = profileKeyName && action.overrides?.[profileKeyName];
+  const profiles =
+    catalog && !alternate && (!serverPolicy || serverPolicy.source === catalog.source)
+      ? {
+          ...catalog,
+          profiles: (catalog.profiles ?? []).filter(
+            (p) => !serverPolicy || serverPolicy.allowed?.includes(p.value),
+          ),
+          default: preset != null ? String(preset) : (serverPolicy?.default ?? catalog.default),
+        }
+      : undefined;
+  const controls = probe.data?.route_controls?.flatMap((field) => {
+    // Profile IDs are meaningful only on the server that supplied them.
+    // Keep an old override visible until the admin can clear it.
+    if ((serverPolicy || rule) && !alternate && field.key.endsWith("_server_id")) return [];
+    if (field.key !== profileKeyName) return [field];
+    if (rule && !preset) return [];
+    if (!profiles) return [field];
+    return [
+      {
+        ...field,
+        control: "SELECT",
+        dynamic_options: profiles.profiles.length > 0,
+        options: profiles.profiles,
+      },
+    ];
+  });
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -109,6 +147,7 @@ function ActionDestination({
                 ...action,
                 integration_id: event.target.value,
                 variant_id: "",
+                profile_policy: undefined,
                 overrides: {},
               })
             }
@@ -134,7 +173,12 @@ function ActionDestination({
             value={action.variant_id ?? ""}
             disabled={!selected || !probe.data}
             onChange={(event) =>
-              onChange({ ...action, variant_id: event.target.value, overrides: {} })
+              onChange({
+                ...action,
+                variant_id: event.target.value,
+                overrides: {},
+                profile_policy: undefined,
+              })
             }
           >
             <option value="" disabled>
@@ -166,15 +210,63 @@ function ActionDestination({
       {selected && probe.data && action.variant_id ? (
         <DestinationOverrides
           sectionId={String(index)}
-          server={selected}
+          server={
+            profiles && profileKeyName
+              ? {
+                  ...selected,
+                  plugin_config: {
+                    ...selected.plugin_config,
+                    [profileKeyName]: serverPolicy?.default ?? catalog?.default,
+                  },
+                }
+              : selected
+          }
           installations={scope.installations}
           allowedFields={probe.data.route_fields}
-          routeControls={probe.data.route_controls}
+          routeControls={controls}
           overrides={action.overrides ?? {}}
           onChange={(overrides) => onChange({ ...action, overrides })}
           errors={{}}
           errorPrefix={"actions." + index}
         />
+      ) : null}
+      {profiles?.profiles.length ? (
+        <ProfileChoices
+          rule
+          label={text("web.admin.requests.profiles.title", undefined, "Available quality profiles")}
+          catalog={profiles}
+          policy={rule}
+          onChange={(value) => {
+            const overrides = { ...action.overrides };
+            if (value && profileKeyName) delete overrides[profileKeyName];
+            onChange({ ...action, overrides, profile_policy: value ?? {} });
+          }}
+        />
+      ) : rule || (alternate && catalog) ? (
+        <div className="text-muted-foreground space-y-2 text-sm">
+          <p>
+            {alternate
+              ? text(
+                  "web.admin.requests.profiles.alternate",
+                  undefined,
+                  "Use the server’s default destination to choose available profiles.",
+                )
+              : text(
+                  "web.admin.requests.profiles.unavailable",
+                  undefined,
+                  "The profiles for this rule are unavailable. Check the server settings.",
+                )}
+          </p>
+          {rule ? (
+            <button
+              type="button"
+              className="underline"
+              onClick={() => onChange({ ...action, profile_policy: {} })}
+            >
+              {text("web.admin.requests.profiles.clear", undefined, "Remove restriction")}
+            </button>
+          ) : null}
+        </div>
       ) : null}
     </>
   );

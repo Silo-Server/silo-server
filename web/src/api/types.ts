@@ -2185,6 +2185,7 @@ export interface RequestOptionOffer {
 }
 
 export interface RequestOption {
+  single_profile?: boolean;
   version?: "standard" | "uhd";
   /** Opaque and scoped to one destination within this offer. */
   key: string;
@@ -2342,7 +2343,10 @@ export interface RequestUserLimit {
   updated_at?: string;
 }
 
+export type RequestProfilePolicy = V2Components["schemas"]["RequestProfilePolicy"];
+
 export interface RequestIntegration {
+  profile_policies?: Record<string, RequestProfilePolicy>;
   /** Missing keys stay locked. An empty map explicitly clears all permissions. */
   request_options?: Record<string, string>;
   /** Validator captured when this editor representation was loaded. */

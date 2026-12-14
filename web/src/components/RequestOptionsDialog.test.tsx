@@ -375,3 +375,30 @@ it("hands only the version to the season picker without sending an unscoped requ
   expect(onSeasons).toHaveBeenCalledExactlyOnceWith("uhd");
   expect(submit).not.toHaveBeenCalled();
 });
+
+it("confirms a newly restricted single profile without asking the viewer to pick it again", () => {
+  const submit = vi.fn();
+  const offer = {
+    offer: "updated",
+    options: [
+      {
+        key: "profile",
+        label: "Quality profile",
+        single_profile: true,
+        default: "hd",
+        choices: [{ value: "hd", label: "HD-1080p" }],
+      },
+    ],
+  };
+  render(
+    <RequestVersionDropdown prompt={{ submit, offer, title: "Movie", stale: true }} busy={false} />,
+  );
+  expect(screen.queryByRole("combobox")).toBeNull();
+  expect(screen.getByText("HD-1080p")).toBeVisible();
+  expect(submit).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Request" }));
+  expect(submit).toHaveBeenCalledExactlyOnceWith({
+    options: { profile: "hd" },
+    options_offer: "updated",
+  });
+});

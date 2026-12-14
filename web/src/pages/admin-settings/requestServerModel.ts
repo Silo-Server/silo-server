@@ -312,3 +312,7 @@ export function serverDeleteBlockers(
     .map((route) => routeUsage(route, serverId))
     .join(" · ");
 }
+
+export function profileKey(catalog: { media_type: string; variant_id: string }) {
+  return `${catalog.media_type}:${catalog.variant_id}`;
+}

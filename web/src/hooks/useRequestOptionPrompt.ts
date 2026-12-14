@@ -108,7 +108,10 @@ export function useRequestOptionPrompt() {
         !chooseVersion &&
         !offer.requested_version &&
         !stale &&
-        (!offer.options.length || intent.action === "defaults") &&
+        (intent.action === "defaults" ||
+          (!intent.edit &&
+            !intent.action &&
+            offer.options.every((option) => option.single_profile))) &&
         !offer.saved?.length &&
         !offer.review_required &&
         !offer.requester_reselection_required
@@ -178,7 +181,8 @@ export function useRequestPicks(
   const values = picked?.offer === offer && picked ? picked.values : {};
   const picks: RequestOptionPicks = {};
   for (const option of offer?.options ?? []) {
-    picks[option.key] = values[option.key] ?? (stale ? "" : (option.default ?? ""));
+    picks[option.key] =
+      values[option.key] ?? (stale && !option.single_profile ? "" : (option.default ?? ""));
   }
   const settings = requestOptionsToSend(offer, picks);
   let chosen = settings;

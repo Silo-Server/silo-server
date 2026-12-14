@@ -204,3 +204,30 @@ it("carries only the version into a fresh season offer and stops if that version
   rerender({ ...initialProps, stale: true });
   expect(result.current.chosen).toBeNull();
 });
+
+it("sends a sole approved profile automatically even without a settings arrow", async () => {
+  const send = vi.fn();
+  const { result } = renderHook(() => useRequestOptionPrompt());
+  await act(() =>
+    result.current.start({
+      title: "Movie",
+      send,
+      load: async () => ({
+        offer: "single",
+        options: [
+          {
+            key: "profile",
+            label: "Quality profile",
+            single_profile: true,
+            default: "sd",
+            choices: [{ value: "sd", label: "SD" }],
+          },
+        ],
+      }),
+    }),
+  );
+  expect(send).toHaveBeenCalledExactlyOnceWith({
+    options_offer: "single",
+    options: { profile: "sd" },
+  });
+});
