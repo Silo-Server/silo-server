@@ -147,22 +147,20 @@ func (d *IntegrationDescription) acceptsProfilePolicy(key string, policy Profile
 func (a RouteAction) profilesFit(in Integration, media MediaType) bool {
 	server, restricted := in.ProfilePolicies[string(media)+":"+a.VariantID]
 	policy := a.ProfilePolicy
-	if restricted {
-		if policy == nil {
-			policy = &server
-		} else {
-			if server.Source != policy.Source {
+	if policy == nil {
+		if !restricted {
+			return true
+		}
+		policy = &server
+	} else if restricted {
+		if server.Source != policy.Source {
+			return false
+		}
+		for _, value := range policy.Allowed {
+			if !slices.Contains(server.Allowed, value) {
 				return false
 			}
-			for _, value := range policy.Allowed {
-				if !slices.Contains(server.Allowed, value) {
-					return false
-				}
-			}
 		}
-	}
-	if policy == nil {
-		return true
 	}
 	for key, value := range a.Overrides {
 		if qualityProfileKey(key) && !slices.Contains(policy.Allowed, fmt.Sprint(value)) {
