@@ -2,6 +2,7 @@ package apiv2
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -230,4 +231,50 @@ func adminRequestFixtureCases() []fixtureCase {
 		}
 	}
 	return cases
+}
+
+type previewRequestAdmin struct {
+	*fakeAdminRequests
+	adminRequestRoutes
+}
+
+func (previewRequestAdmin) PreviewRoute(context.Context, mediarequests.Viewer, mediarequests.MediaType, int, int) (*mediarequests.RoutePreview, error) {
+	return &mediarequests.RoutePreview{Jobs: []mediarequests.Target{
+		{Variant: "Original", Quality: mediarequests.Quality1080p, IntegrationID: "films", Job: []byte("private"), OperationKey: "secret"},
+		{Variant: "Dub", Quality: mediarequests.Quality1080p, IntegrationID: "films"},
+	}}, nil
+}
+
+func TestAdminPlanPreviewPreservesIndependentOrders(t *testing.T) {
+	deps := requestDeps(fixtureRequests())
+	deps.AdminRequests = previewRequestAdmin{fakeAdminRequests: fixtureAdminRequests()}
+	rec := do(t, NewHandler(deps), http.MethodPost, Prefix+"/admin/request-routes/preview", `{"media_type":"movie","tmdb_id":42}`, actingRequestAdmin)
+	var body struct {
+		Jobs []map[string]any `json:"jobs"`
+	}
+	decodeBody(t, rec.Body, &body)
+	if rec.Code != 200 || len(body.Jobs) != 2 || body.Jobs[0]["variant"] != "Original" || body.Jobs[1]["variant"] != "Dub" || body.Jobs[0]["operation_key"] != nil || body.Jobs[0]["job"] != nil {
+		t.Fatal(rec.Code, rec.Body.String())
+	}
+}
+
+func TestOrderedRouteActionRoundTrip(t *testing.T) {
+	var body AdminRequestRouteBody
+	if err := json.Unmarshal([]byte(`{"actions":[{"slot":"original","integration_id":"movies","variant_id":"first","required":true,"overrides":{"profile_id":2}},{"slot":"dub","skip":true}]}`), &body); err != nil {
+		t.Fatal(err)
+	}
+	converted := adminRequestRouteOf(body.domain("r"))
+	raw, err := json.Marshal(converted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var check struct {
+		Actions []map[string]any `json:"actions"`
+	}
+	if err := json.Unmarshal(raw, &check); err != nil {
+		t.Fatal(err)
+	}
+	if len(check.Actions) != 2 || check.Actions[0]["variant_id"] != "first" || check.Actions[0]["required"] != true || check.Actions[0]["overrides"] == nil || check.Actions[1]["slot"] != "dub" || check.Actions[1]["skip"] != true {
+		t.Fatal(string(raw))
+	}
 }

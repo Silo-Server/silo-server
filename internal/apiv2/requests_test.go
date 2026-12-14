@@ -262,6 +262,7 @@ func withSubmissionErrors(r *mediarequests.Request) {
 	r.LastError = `route "Movies" sends to "Radarr", which is disabled`
 	for i := range r.Targets {
 		r.Targets[i].LastError = `Post "http://radarr.lan:7878/api/v3/movie": connection refused`
+		r.Targets[i].Dispatch = "uncertain"
 	}
 }
 
@@ -282,5 +283,36 @@ func TestListMyRequestsOmitsZeroDownloadEstimate(t *testing.T) {
 	}
 	if len(body.Items[0].Targets) != 1 || body.Items[0].Targets[0].Download == nil || body.Items[0].Targets[0].Download.EstimatedCompletionAt != nil {
 		t.Fatalf("targets = %+v, want progress without estimated_completion_at", body.Items[0].Targets)
+	}
+}
+
+func TestRequestPlanPublicFields(t *testing.T) {
+	svc := fixtureRequests()
+	r := svc.requests[0]
+	r.Targets[0].Variant = "Ask a librarian"
+	r.Targets[0].Quality = ""
+	r.Targets[0].OperationKey = "private-key"
+	r.Targets[0].Job = []byte(`{"private":true}`)
+	r.Targets[0].Dispatch = "uncertain"
+	h := NewHandler(requestDeps(svc))
+	for _, tc := range []struct {
+		viewer map[string]string
+		admin  bool
+	}{{requestOwner, false}, {actingRequestAdmin, true}} {
+		rec := do(t, h, "GET", Prefix+"/requests/r-1", "", tc.viewer)
+		if rec.Code != 200 {
+			t.Fatal(rec.Code, rec.Body.String())
+		}
+		var body struct {
+			Targets []map[string]any `json:"targets"`
+		}
+		decodeBody(t, rec.Body, &body)
+		if len(body.Targets) != 1 {
+			t.Fatal(body)
+		}
+		target := body.Targets[0]
+		if target["variant"] != "Ask a librarian" || target["quality"] != "" || (target["dispatch"] == "uncertain") != tc.admin || target["operation_key"] != nil || target["job"] != nil {
+			t.Fatalf("admin=%v: %v", tc.admin, target)
+		}
 	}
 }

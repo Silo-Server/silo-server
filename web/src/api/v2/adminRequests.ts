@@ -533,11 +533,26 @@ export function searchAdminRequestRouteTitlesV2(
     query: { media_type: mediaType, q },
   }).then((result) => result.items);
 }
+export type RequestIntegrationDescription = Schemas["IntegrationDescription"];
+
+export function describeRequestIntegrationV2(
+  id: string,
+  body: Partial<LoadRequestIntegrationOptionsRequest> = {},
+) {
+  return v2("POST /api/v2/admin/request-integrations/{id}/describe", integrationProbe(id, body));
+}
 export function loadAdminRequestIntegrationOptionsV2(
   id: string,
   body: LoadRequestIntegrationOptionsRequest,
 ) {
-  return v2("POST /api/v2/admin/request-integrations/{id}/options", {
+  return v2(
+    "POST /api/v2/admin/request-integrations/{id}/options",
+    integrationProbe(id, body),
+  ).then((result) => result.options);
+}
+
+function integrationProbe(id: string, body: Partial<LoadRequestIntegrationOptionsRequest>) {
+  return {
     path: { id },
     body: {
       base_url: body.base_url,
@@ -546,5 +561,5 @@ export function loadAdminRequestIntegrationOptionsV2(
       installation_id: body.installation_id == null ? undefined : String(body.installation_id),
       plugin_config: body.plugin_config,
     },
-  }).then((result) => result.options);
+  };
 }

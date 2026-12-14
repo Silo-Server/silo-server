@@ -10,6 +10,8 @@ import type {
 } from "@/api/types";
 import {
   getAdminRequestIntegrationV2,
+  describeRequestIntegrationV2,
+  type RequestIntegrationDescription,
   isRequestEditorConflict,
   requestServerDeleteRefusal,
   requestValidationErrors,
@@ -52,7 +54,6 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { useDebounce } from "@/hooks/useDebounce";
 import {
   useCreateRequestIntegration,
   useDeleteRequestIntegration,
@@ -67,6 +68,7 @@ import { FieldGroup } from "./FieldGroup";
 import { FieldError } from "./RequestRouteFields";
 import { supportedMediaTypesForConfig } from "./requestIntegrationMediaTypes";
 import {
+  applyConnectionSuggestions,
   installationOptionLabel,
   installationOptionValue,
   ROUTING_OWNED_CONFIG_KEYS,
@@ -377,10 +379,9 @@ type OptionsStatus = "idle" | "loading" | "error";
 
 /**
  * Keeps the plugin form's dynamic choices (root folders, quality profiles,
- * tags) loaded for the connection being edited. The probe is keyed on the
- * connection itself (URL, key, plugin), not on the rest of the config, so
- * choosing a quality profile does not call the server again; the latest probe
- * wins. `probe` runs one now, for the Test button.
+ * tags) loaded for the connection being edited. Planned descriptions can
+ * change with any setting. Legacy option lists depend on the address,
+ * credentials and plugin alone. Test starts a probe immediately.
  */
 function useServerOptions(
   connectionID: string,
@@ -395,9 +396,13 @@ function useServerOptions(
     needs_base_url: boolean;
     /** The server type needs an API key (see serverNeedsAPIKey). */
     needs_api_key: boolean;
+    planned: boolean;
+    dynamicOptions: boolean;
   },
 ) {
   const load = useLoadRequestIntegrationOptions();
+  const [description, setDescription] = useState<RequestIntegrationDescription>();
+
   const [options, setOptions] = useState<RequestIntegrationOptions>({});
   const [status, setStatus] = useState<OptionsStatus>("idle");
   const [problem, setProblem] = useState<ProbeProblem | null>(null);
@@ -412,13 +417,13 @@ function useServerOptions(
     draft.capability_id.trim().length > 0 &&
     (Boolean(draft.api_key_ref.trim() || draft.has_api_key) || !draft.needs_api_key);
 
-  const sig = JSON.stringify({
+  const identity = JSON.stringify({
     u: draft.base_url,
     k: draft.api_key_ref,
     i: draft.installation_id,
     c: draft.capability_id,
   });
-  const debouncedSig = useDebounce(sig, 400);
+  const sig = draft.planned ? JSON.stringify([identity, draft.plugin_config]) : identity;
   const draftRef = useRef(draft);
   draftRef.current = draft;
 
@@ -439,48 +444,59 @@ function useServerOptions(
    * address or key no longer in the form.
    */
   async function probe(): Promise<RequestIntegrationOptions | null> {
-    const conn = connRef.current;
+    const conn = ++connRef.current;
     setStatus("loading");
     try {
-      const loaded = await load.mutateAsync({ id: connectionID || "new", body: body() });
+      const id = connectionID || "new";
+      const request = body();
+      const observed = draft.planned ? await describeRequestIntegrationV2(id, request) : undefined;
       if (conn !== connRef.current) return null;
+      const loaded =
+        !draft.planned || draft.dynamicOptions ? await load.mutateAsync({ id, body: request }) : {};
+      if (conn !== connRef.current) return null;
+      setDescription(observed);
       setOptions(loaded);
       setStatus("idle");
       setProblem(null);
       return loaded;
     } catch (error) {
       if (conn !== connRef.current) return null;
-      setOptions({});
+      // Preserve the last successful choices while the same provider is offline.
+      if (!draft.planned) setOptions({});
       setStatus("error");
       setProblem(probeProblem(error));
       throw error;
     }
   }
 
+  useEffect(() => {
+    setOptions({});
+  }, [identity]);
+
   // A changed connection makes the last probe stale: an answer still in
   // flight is dropped, and its complaint is cleared while the next probe
   // waits out the debounce.
   useEffect(() => {
-    connRef.current += 1;
+    const version = ++connRef.current;
+    setDescription(undefined);
     setProblem(null);
     setStatus("idle");
-  }, [sig]);
-
-  useEffect(() => {
-    if (!canLoad) {
+    if (!canLoad) return;
+    const timer = window.setTimeout(() => {
+      if (version === connRef.current) {
+        probe().catch(() => {
+          // Shown inline. A manual test reports its own error.
+        });
+      }
+    }, 400);
+    return () => {
+      window.clearTimeout(timer);
       connRef.current += 1;
-      setOptions({});
-      setStatus("idle");
-      setProblem(null);
-      return;
-    }
-    probe().catch(() => {
-      // Shown inline through `status`; the Test button reports the reason.
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the connection identity decides when to probe again
-  }, [debouncedSig, canLoad]);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sig covers the fields affecting the current probe
+  }, [sig, canLoad]);
 
-  return { options, status, problem, canLoad, probe };
+  return { options, description, status, problem, canLoad, probe };
 }
 
 interface TestResult {
@@ -560,6 +576,7 @@ export function RequestServerEditor({
     form.capability_id,
   );
   const { descriptor, jsonSchema } = serverConfigSchema(selected);
+  const planned = selected?.capability.request_router?.fulfillment_revision === 1;
   const needsBaseURL = serverNeedsBaseURL(selected);
   const needsAPIKey = serverNeedsAPIKey(selected);
   const connectionFields =
@@ -567,13 +584,15 @@ export function RequestServerEditor({
   const fieldTypes = useMemo(() => parseFieldTypes(jsonSchema), [jsonSchema]);
   // The Sonarr/Radarr plugin's "4K instance" switch. Routing owns the
   // plugin's other default switches, so the editor shows this one itself.
-  const offers4K = Boolean(descriptor?.fields?.some((field) => field.key === FOUR_K_KEY));
+  const offers4K =
+    !planned && Boolean(descriptor?.fields?.some((field) => field.key === FOUR_K_KEY));
   const is4K = [FOUR_K_KEY, "is_default_4k"].some(
     (key) => pluginConfig[key] === true || pluginConfig[key] === "true",
   );
 
   const {
     options,
+    description,
     status: optionsStatus,
     problem: probeError,
     canLoad,
@@ -587,15 +606,24 @@ export function RequestServerEditor({
     plugin_config: pluginConfig,
     needs_base_url: needsBaseURL,
     needs_api_key: needsAPIKey,
+    planned,
+    dynamicOptions: Boolean(descriptor?.fields.some((field) => field.dynamic_options)),
   });
 
-  // Once the server's choices arrive, fill each empty single choice with the
+  useEffect(() => {
+    if (!description || !isNew) return;
+    setPluginConfig((current) =>
+      applyConnectionSuggestions(descriptor, current, description.suggested_config),
+    );
+  }, [description, descriptor, isNew]);
+
+  // Legacy routers only. Once the server's choices arrive, fill each empty single choice with the
   // first one (the root folder and quality profile a new server needs). A
   // choice the admin already made is never replaced.
   // Both this and detection below update from the latest config, so the
   // first probe's defaults and detected type land together.
   useEffect(() => {
-    if (!descriptor) return;
+    if (!descriptor || planned) return;
     setPluginConfig((current) => {
       const patch: Record<string, unknown> = {};
       for (const field of descriptor.fields) {
@@ -609,12 +637,12 @@ export function RequestServerEditor({
       }
       return Object.keys(patch).length > 0 ? { ...current, ...patch } : current;
     });
-  }, [options, descriptor]);
+  }, [options, descriptor, planned]);
 
   // A plugin that tells Sonarr from Radarr sets the type from what answered,
   // and names an unnamed server after it. A server routing sends requests to
   // keeps its type; a different answer is only shown as a warning.
-  const detected = detectedService(options);
+  const detected = planned ? undefined : detectedService(options);
   const detectedKind = detected?.value ?? "";
   const kindField = descriptor?.fields.find((field) => field.key === SERVICE_KIND_KEY);
   const detectsKind = Boolean(
@@ -670,6 +698,7 @@ export function RequestServerEditor({
 
   function patchConfig(next: Record<string, unknown>) {
     clearSaveErrors();
+    if (planned) setTest(null);
     setPluginConfig(next);
   }
 
@@ -678,7 +707,12 @@ export function RequestServerEditor({
   function changeType(value: string) {
     const entry = installations.find((candidate) => installationOptionValue(candidate) === value);
     if (!entry || (selected && installationOptionValue(selected) === value)) return;
-    patch({ installation_id: String(entry.installationID), capability_id: entry.capability.id });
+    patch({
+      installation_id: String(entry.installationID),
+      capability_id: entry.capability.id,
+      api_key_ref: "",
+      has_api_key: false,
+    });
     setPluginConfig({});
   }
 
@@ -704,7 +738,13 @@ export function RequestServerEditor({
     try {
       const loaded = await probe();
       // A stale answer says nothing about the connection now in the form.
-      if (loaded) setTest({ ok: true, message: connectedMessage(t, loaded) });
+      if (loaded)
+        setTest({
+          ok: true,
+          message: planned
+            ? t("web.admin.settings.requests.serverEditor.testConnected")
+            : connectedMessage(t, loaded),
+        });
     } catch (error) {
       const problem = probeProblem(error);
       setTest({
@@ -731,6 +771,7 @@ export function RequestServerEditor({
     (form.base_url.trim().length > 0 || !needsBaseURL) &&
     (hasKey || !needsAPIKey) &&
     hasInstallation &&
+    (!planned || (description && optionsStatus === "idle")) &&
     (!descriptor || schemaValid);
 
   function save() {
@@ -741,7 +782,7 @@ export function RequestServerEditor({
     // server that changes kind would carry its hidden default switches into
     // the other kind, where they can clash with a server the admin cannot fix
     // from here. Routing decides defaults now, so they are dropped.
-    if (source && serverKind(source) !== serverKind({ plugin_config: nextConfig })) {
+    if (!planned && source && serverKind(source) !== serverKind({ plugin_config: nextConfig })) {
       for (const key of RETIRED_DEFAULT_KEYS) {
         if (nextConfig[key] === true || nextConfig[key] === "true") nextConfig[key] = false;
       }
@@ -755,7 +796,8 @@ export function RequestServerEditor({
       api_key_ref: form.api_key_ref.trim() || undefined,
       capability_id: selected?.capability.id ?? "",
       installation_id: hasInstallation ? installationID : undefined,
-      supported_media_types: supportedMediaTypesForConfig(nextConfig, source),
+      supported_media_types:
+        description?.media_types ?? supportedMediaTypesForConfig(nextConfig, source),
       plugin_config: nextConfig,
     };
     setFieldErrors({});
@@ -789,7 +831,7 @@ export function RequestServerEditor({
     ...(installations.length > 1 ? ["installation_id", "capability_id"] : []),
     ...(descriptor?.fields ?? [])
       .map((field) => field.key)
-      .filter((key) => !ROUTING_OWNED_CONFIG_KEYS.includes(key) || key === FOUR_K_KEY),
+      .filter((key) => planned || !ROUTING_OWNED_CONFIG_KEYS.includes(key) || key === FOUR_K_KEY),
   ]);
   const unshownErrors = Object.entries(fieldErrors).filter(([key]) => !shownKeys.has(key));
   // A refusal with one field error carries that error as its message too; skip
@@ -948,6 +990,23 @@ export function RequestServerEditor({
         ) : null}
       </div>
 
+      {description ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm" role="status">
+          <span className="text-muted-foreground">
+            {t("web.admin.settings.requests.serverEditor.detected", {
+              service: description.display_name || typeLabel,
+            })}
+          </span>
+          {description.variants.map((variant) => (
+            <span
+              className="bg-secondary text-secondary-foreground rounded-md px-2 py-1 text-xs"
+              key={variant.id}
+            >
+              {variant.label || variant.id}
+            </span>
+          ))}
+        </div>
+      ) : null}
       {descriptor ? (
         <div className="space-y-2">
           <SchemaForm
@@ -959,20 +1018,10 @@ export function RequestServerEditor({
             errors={schemaErrors}
             onValidityChange={setSchemaValid}
             idPrefix={`server-${form.id || "new"}`}
-            hiddenKeys={ROUTING_OWNED_CONFIG_KEYS}
-            lockedKeys={typeLock ? { [SERVICE_KIND_KEY]: typeLock } : undefined}
+            hiddenKeys={planned ? undefined : ROUTING_OWNED_CONFIG_KEYS}
+            lockedKeys={!planned && typeLock ? { [SERVICE_KIND_KEY]: typeLock } : undefined}
             expandSections
           />
-          {optionsStatus === "error" &&
-          !test &&
-          (probeError?.message || Object.keys(probeError?.fields ?? {}).length === 0) ? (
-            <p className="text-xs text-amber-600 dark:text-amber-400">
-              {probeError?.message ||
-                t("web.admin.settings.requests.serverEditor.optionsFailed", {
-                  fields: connectionFields,
-                })}
-            </p>
-          ) : null}
           {optionsStatus === "idle" && detected && !test && !kindMismatch ? (
             <p className="text-muted-foreground text-xs">
               {t("web.admin.settings.requests.serverEditor.detected", { service: detected.label })}
@@ -988,6 +1037,17 @@ export function RequestServerEditor({
           {t("web.admin.settings.requests.serverEditor.chooseType")}
         </p>
       )}
+
+      {optionsStatus === "error" &&
+      !test &&
+      (probeError?.message || Object.keys(probeError?.fields ?? {}).length === 0) ? (
+        <p className="text-xs text-amber-600 dark:text-amber-400">
+          {probeError?.message ||
+            t("web.admin.settings.requests.serverEditor.optionsFailed", {
+              fields: connectionFields,
+            })}
+        </p>
+      ) : null}
 
       {conflict ? <EditorConflict onReload={reload} /> : null}
 

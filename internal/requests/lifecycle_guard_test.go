@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -831,5 +833,161 @@ func TestDeleteServerWithLiveTargetsDatabase(t *testing.T) {
 	}
 	if len(targets) != 1 || targets[0].Status != StatusFailed || targets[0].LastError == "" {
 		t.Fatalf("downloading's target = %+v, want failed with a reason", targets)
+	}
+}
+
+func TestPlannedTargetsDatabase(t *testing.T) {
+	repo, _ := lifecycleTestRepository(t)
+	ctx := t.Context()
+	insertLifecycleRequest(t, repo, "r1", 1, 101, StatusApproved)
+	claim, ok, err := repo.ClaimSubmission(ctx, "r1", time.Minute)
+	if err != nil || !ok {
+		t.Fatalf("claim: %v", err)
+	}
+	var jobs []Target
+	for i, q := range []Quality{Quality1080p, Quality1080p, ""} {
+		jobs = append(jobs, Target{Quality: q, Status: StatusQueued, OperationKey: fmt.Sprintf("op-%d", i), Job: []byte(`{"key":"example"}`), Dispatch: "prepared", Variant: fmt.Sprintf("version %d", i)})
+	}
+	if _, err = repo.RecordSubmission(ctx, "r1", *claim.SubmitLeaseUntil, jobs, Viewer{}); err != nil {
+		t.Fatal(err)
+	}
+	targets, err := repo.ListTargets(ctx, "r1")
+	if err != nil || len(targets) != 3 {
+		t.Fatalf("jobs: %v %v", targets, err)
+	}
+	for i, v := range targets {
+		if v.OperationKey != jobs[i].OperationKey {
+			t.Fatal("plan dispatch order changed")
+		}
+		if v.OperationKey == "" || v.Dispatch != "prepared" || len(v.Job) == 0 || v.Variant == "" {
+			t.Fatalf("lost metadata: %+v", v)
+		}
+		if _, err = repo.CreateTarget(ctx, v); err == nil {
+			t.Fatal("duplicate operation accepted")
+		}
+	}
+}
+
+func TestPlanRecoveryDatabase(t *testing.T) {
+	repo, _ := lifecycleTestRepository(t)
+	ctx := t.Context()
+	insertLifecycleRequest(t, repo, "recovery", 1, 101, StatusQueued)
+	job, err := repo.CreateTarget(ctx, Target{RequestID: "recovery", Status: StatusQueued, OperationKey: "order", Job: []byte("{}"), Dispatch: "prepared"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wins atomic.Int32
+	var workers sync.WaitGroup
+	for range 2 {
+		workers.Go(func() {
+			ok, err := repo.beginDispatch(ctx, job)
+			if err != nil {
+				t.Error(err)
+			}
+			if ok {
+				wins.Add(1)
+			}
+		})
+	}
+	workers.Wait()
+	if wins.Load() != 1 {
+		t.Fatalf("dispatch owners %d", wins.Load())
+	}
+	jobs, err := repo.ListTargets(ctx, "recovery")
+	if err != nil || jobs[0].Dispatch != "sending" {
+		t.Fatalf("missing dispatch %v %v", jobs, err)
+	}
+	if ok, err := repo.beginDispatch(ctx, jobs[0]); err != nil || ok {
+		t.Fatal("replayed after lost reply")
+	}
+	if err := repo.observeOperation(ctx, jobs[0], "accepted", StatusQueued, "ref", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.observeOperation(ctx, jobs[0], "rejected", StatusFailed, "", "late"); err != nil {
+		t.Fatal(err)
+	}
+	jobs, err = repo.ListTargets(ctx, "recovery")
+	if err != nil || jobs[0].ExternalID != "ref" || jobs[0].Status != StatusQueued {
+		t.Fatalf("stale result overwrote acknowledgement %v %v", jobs, err)
+	}
+}
+
+func TestPlanActivationDatabase(t *testing.T) {
+	repo, pool := lifecycleTestRepository(t)
+	_, err := pool.Exec(t.Context(), `INSERT INTO request_routing(id,mode) VALUES(true,'standard')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 2 {
+		cfg, err := repo.GetRoutingSettings(t.Context())
+		if err != nil || cfg.PlanMovies != (i == 1) || cfg.PlanSeries {
+			t.Fatalf("activation: %+v %v", cfg, err)
+		}
+		if i == 0 {
+			if _, err = pool.Exec(t.Context(), `UPDATE request_routing SET plan_movies=true`); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+func TestRetryPlannedSiblingDatabase(t *testing.T) {
+	repo, _ := lifecycleTestRepository(t)
+	ctx := t.Context()
+	insertLifecycleRequest(t, repo, "retry", 1, 101, StatusApproved)
+	req, _, err := repo.ClaimSubmission(ctx, "retry", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = repo.RecordSubmission(ctx, "retry", *req.SubmitLeaseUntil, []Target{
+		{Status: StatusCompleted, Dispatch: "verified", Job: []byte("{}"), OperationKey: "success", Quality: Quality1080p},
+		{Status: StatusFailed, Dispatch: "rejected", Job: []byte("{}"), OperationKey: "failure", Quality: Quality1080p},
+	}, Viewer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err = repo.ReopenFailed(ctx, "retry", Viewer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs, err := repo.ListTargets(ctx, "retry")
+	if err != nil || len(jobs) != 2 || jobs[0].Dispatch != "verified" || jobs[1].Dispatch != "prepared" || req.Status != StatusQueued {
+		t.Fatalf("retry %v %v %v", req.Status, jobs, err)
+	}
+}
+
+func TestOptionalPlanDeliveryDatabase(t *testing.T) {
+	repo, _ := lifecycleTestRepository(t)
+	ctx := t.Context()
+	insertLifecycleRequest(t, repo, "extras", 1, 101, StatusApproved)
+	req, _, err := repo.ClaimSubmission(ctx, "extras", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err = repo.RecordSubmission(ctx, "extras", *req.SubmitLeaseUntil, []Target{
+		{Status: StatusCompleted, Dispatch: "verified", Job: []byte("{}"), OperationKey: "success"},
+		{Status: StatusQueued, Dispatch: "accepted", Job: []byte(`{"optional":true}`), OperationKey: "extra"},
+	}, Viewer{})
+	if err != nil || req.Status != StatusCompleted {
+		t.Fatalf("optional held back delivery: %+v %v", req, err)
+	}
+	rows, err := repo.ListReconciliationCandidates(ctx, 10)
+	if err != nil || len(rows) != 1 {
+		t.Fatal("optional work was lost", err)
+	}
+	targets, err := repo.ListTargets(ctx, "extras")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = repo.observeOperation(ctx, targets[1], "rejected", StatusFailed, "", "failed"); err != nil {
+		t.Fatal(err)
+	}
+	req, err = repo.GetRequest(ctx, "extras")
+	if err != nil || req.Status != StatusCompleted || req.Outcome != OutcomeActive {
+		t.Fatal("optional failure revoked delivery")
+	}
+	rows, err = repo.ListReconciliationCandidates(ctx, 10)
+	if err != nil || len(rows) != 0 {
+		t.Fatal("finished optional work still polling", err)
 	}
 }

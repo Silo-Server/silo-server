@@ -188,16 +188,38 @@ export function RoutePreviewResult({
       {title ? <p className="font-medium">{title}</p> : null}
       <p className="text-muted-foreground text-xs">{factsSentence(preview.facts, mediaType)}</p>
       <ul className="list-none space-y-1">
-        {preview.tiers.map((tier) => (
-          <TierLine
-            key={tier.quality}
-            label={tiers[tier.quality] ?? tier.quality}
-            tier={tier}
-            preview={preview}
-            servers={servers}
-            installations={installations}
-          />
-        ))}
+        {preview.jobs?.length
+          ? preview.jobs.map((job, index) => {
+              const where = job.integration_name || job.integration_id;
+              const decider = deciderLabel(t, preview, job.route_id) || job.route_name;
+              const label =
+                [job.variant, job.quality].filter(Boolean).join(" · ") ||
+                t("web.admin.requests.detail.section.request");
+              return (
+                <li key={index} className="break-words">
+                  {t("web.admin.settings.requests.preview.tierLine", {
+                    tier: label,
+                    outcome: decider
+                      ? t("web.admin.settings.requests.preview.outcomeDecidedBy", {
+                          destination: where,
+                          decider,
+                        })
+                      : where,
+                    label: (chunks) => <span className="font-medium">{chunks}</span>,
+                  })}
+                </li>
+              );
+            })
+          : preview.tiers.map((tier) => (
+              <TierLine
+                key={tier.quality}
+                label={tiers[tier.quality] ?? tier.quality}
+                tier={tier}
+                preview={preview}
+                servers={servers}
+                installations={installations}
+              />
+            ))}
       </ul>
       {/* Under Standard one route decides everything; there is nothing to explain. */}
       {preview.rules.some((rule) => !isStandardRoute(rule.route_id)) ? (

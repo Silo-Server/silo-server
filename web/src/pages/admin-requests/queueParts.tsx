@@ -96,12 +96,32 @@ export function RequestStateSummary({ request }: { request: MediaRequest }) {
   );
 }
 
-export function TargetStatusBadge({ target }: { target: Pick<RequestTarget, "status"> }) {
+export function TargetVersion({ target }: { target: Pick<RequestTarget, "quality" | "variant"> }) {
+  const t = useT();
+  return (
+    <span className="font-medium break-words">
+      {target.variant || target.quality || t("web.admin.requests.detail.section.request")}
+      {target.variant && target.quality && target.quality !== target.variant ? (
+        <span className="text-muted-foreground ms-1 font-normal">{target.quality}</span>
+      ) : null}
+    </span>
+  );
+}
+
+export function TargetStatusBadge({
+  target,
+}: {
+  target: Pick<RequestTarget, "status" | "dispatch">;
+}) {
   // formatTargetStatus is a plain helper; follow the app language.
   useAppLanguage();
   return (
-    <Badge variant={target.status === "failed" ? "destructive" : "secondary"}>
-      {formatTargetStatus(target.status)}
+    <Badge
+      variant={
+        target.status === "failed" || target.dispatch === "uncertain" ? "destructive" : "secondary"
+      }
+    >
+      {formatTargetStatus(target.status, target.dispatch)}
     </Badge>
   );
 }

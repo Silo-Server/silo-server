@@ -187,16 +187,16 @@ type DiscoverBrowsePage struct {
 	Results     []RequestMediaResult `json:"results" doc:"Empty, never null"`
 }
 
-// RequestTarget is one fulfillment of a request against one integration
-// instance at one quality. The download server details are for admins only:
-// see mediaRequestOf.
+// RequestTarget is one order. Two orders can share a quality or omit it.
 type RequestTarget struct {
 	ID              ID      `json:"id" example:"42"`
 	RequestID       ID      `json:"request_id" example:"1834729"`
 	IntegrationID   string  `json:"integration_id,omitempty" doc:"Admins only: the download server holding this target"`
 	IntegrationKind string  `json:"integration_kind,omitempty" doc:"Admins only: the download server's kind" example:"radarr"`
 	InstanceName    string  `json:"instance_name,omitempty" doc:"Admins only, and left out of the admin request list for API keys with scopes: the download server's name"`
-	Quality         string  `json:"quality" example:"1080p"`
+	Quality         string  `json:"quality" doc:"Empty when the order has no exact resolution" example:"1080p"`
+	Variant         string  `json:"variant,omitempty" doc:"Public version or order label supplied by the plugin" example:"Standard"`
+	Dispatch        string  `json:"dispatch,omitempty" doc:"Unscoped admins only. Submission state of a planned order" example:"accepted"`
 	IsAnime         bool    `json:"is_anime"`
 	ExternalID      string  `json:"external_id,omitempty" doc:"Admins only: the integration's own identifier"`
 	ExternalStatus  string  `json:"external_status,omitempty" doc:"Admins only: the status as the download server reports it"`
@@ -871,11 +871,12 @@ func mediaRequestOf(r *mediarequests.Request, viewer mediarequests.Viewer) Media
 	out.RequestedByProfileID = ID(r.RequestedByProfileID)
 	for _, t := range r.Targets {
 		target := RequestTarget{
-			ID: IDFromInt(t.ID), RequestID: ID(t.RequestID), Quality: string(t.Quality), IsAnime: t.IsAnime,
+			ID: IDFromInt(t.ID), RequestID: ID(t.RequestID), Quality: string(t.Quality), Variant: t.Variant, IsAnime: t.IsAnime,
 			Status: string(t.Status), CreatedAt: NewInstant(t.CreatedAt), UpdatedAt: NewInstant(t.UpdatedAt),
 			Download: requestDownloadOf(t.Download),
 		}
 		if viewer.IsAdmin {
+			target.Dispatch = t.Dispatch
 			target.IntegrationID, target.IntegrationKind, target.InstanceName = t.IntegrationID, t.IntegrationKind, t.InstanceName
 			target.ExternalID, target.ExternalStatus, target.LastError, target.RouteName = t.ExternalID, t.ExternalStatus, t.LastError, t.RouteName
 		}
@@ -893,6 +894,7 @@ func mediaRequestOf(r *mediarequests.Request, viewer mediarequests.Viewer) Media
 func withholdRequestDeployment(r *MediaRequest) {
 	r.LastError = ""
 	for i := range r.Targets {
+		r.Targets[i].Dispatch = ""
 		r.Targets[i].LastError, r.Targets[i].InstanceName, r.Targets[i].RouteName = "", "", ""
 	}
 }

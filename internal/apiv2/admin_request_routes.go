@@ -44,7 +44,9 @@ type adminRequestRoutes interface {
 
 // AdminRequestRouting is how requests find their server.
 type AdminRequestRouting struct {
-	Mode string `json:"mode" enum:"standard,advanced" doc:"standard sends each media type to its one server, and 4K copies to its one server marked 4K, with each server's own settings; the routing rules are kept but paused. advanced routes with the rules."`
+	PlanMovies bool   `json:"plan_movies,omitempty" doc:"Movie routes support ordered request actions."`
+	PlanSeries bool   `json:"plan_series,omitempty" doc:"Series routes support ordered request actions."`
+	Mode       string `json:"mode" enum:"standard,advanced" doc:"standard sends each media type to its one server, and 4K copies to its one server marked 4K, with each server's own settings; the routing rules are kept but paused. advanced routes with the rules."`
 	// Standard and StandardUnavailableReason describe Standard whichever
 	// mode is on, so a client can show what switching would do.
 	Standard                  []AdminRequestStandardDestination `json:"standard" doc:"Where Standard sends each media type that has a server; empty when Standard cannot be used"`
@@ -105,6 +107,7 @@ type AdminRequestRouteDestination struct {
 
 // AdminRequestRoute is one routing rule, or a media type's fallback.
 type AdminRequestRoute struct {
+	Actions    []mediarequests.RouteAction  `json:"actions,omitempty" doc:"Ordered actions superseding the legacy HD and UHD fields for this rule."`
 	ID         string                       `json:"id" doc:"Opaque route ID; the fallback's is fallback-movie or fallback-series" example:"fallback-movie"`
 	MediaType  string                       `json:"media_type" enum:"movie,series"`
 	Position   int                          `json:"position" doc:"Evaluation order within the media type; the fallback is always last"`
@@ -120,6 +123,7 @@ type AdminRequestRoute struct {
 // AdminRequestRouteBody is the editable part of a route. media_type is read
 // on create only.
 type AdminRequestRouteBody struct {
+	Actions    []mediarequests.RouteAction  `json:"actions,omitempty" maxItems:"64" doc:"Preserve all ordered actions on update. An explicit empty list restores legacy destinations. Omitting actions on a rule that has them is a conflict."`
 	MediaType  string                       `json:"media_type,omitempty" enum:"movie,series" doc:"Required on create; ignored on update"`
 	Name       string                       `json:"name,omitempty" maxLength:"100"`
 	Enabled    bool                         `json:"enabled"`
@@ -230,9 +234,21 @@ type AdminRequestRoutePreviewTier struct {
 	Note            string         `json:"note,omitempty" doc:"Why no route sends the tier, or why it would fail"`
 }
 
+// AdminRequestRoutePreviewJob exposes only the intended result and destination.
+// A preview has no target ID and never includes execution settings.
+type AdminRequestRoutePreviewJob struct {
+	Variant         string `json:"variant,omitempty"`
+	Quality         string `json:"quality" doc:"Empty when the order has no exact resolution"`
+	IntegrationID   string `json:"integration_id"`
+	IntegrationName string `json:"integration_name"`
+	RouteID         string `json:"route_id,omitempty"`
+	RouteName       string `json:"route_name,omitempty"`
+}
+
 type AdminRequestRoutePreviewOutput struct {
 	Body struct {
 		Facts AdminRequestRouteFacts         `json:"facts"`
+		Jobs  []AdminRequestRoutePreviewJob  `json:"jobs,omitempty" doc:"Orders planned by the destinations. When present, display these instead of the legacy tiers."`
 		Tiers []AdminRequestRoutePreviewTier `json:"tiers"`
 		Rules []AdminRequestRoutePreviewRule `json:"rules" doc:"Every route of the media type in evaluation order, with what it did"`
 	}
@@ -258,7 +274,7 @@ func registerAdminRequestRoutes(reg *Registry) {
 	del.DefaultStatus = http.StatusNoContent
 	Register(reg, del, reg.deleteAdminRequestRoute)
 	Register(reg, op(http.MethodPost, "/admin/request-routes/order", opReorderRequestRoutes, "Set the evaluation order of a media type's routing rules.", false), reg.reorderAdminRequestRoutes)
-	preview := op(http.MethodPost, "/admin/request-routes/preview", opPreviewRequestRoute, "Show which server each quality tier of a title would go to.", false)
+	preview := op(http.MethodPost, "/admin/request-routes/preview", opPreviewRequestRoute, "Preview the orders and destinations for a title without sending requests.", false)
 	preview.RetrySafety = RetrySafetyNaturalIdempotent
 	preview.DemoRestricted = false
 	Register(reg, preview, reg.previewAdminRequestRoute)
@@ -268,7 +284,7 @@ func registerAdminRequestRoutes(reg *Registry) {
 }
 
 func adminRequestRoutingOf(o mediarequests.RoutingOverview) AdminRequestRouting {
-	out := AdminRequestRouting{Mode: string(o.Mode), Standard: []AdminRequestStandardDestination{}, StandardUnavailableReason: o.StandardBlocker}
+	out := AdminRequestRouting{PlanMovies: o.PlanMovies, PlanSeries: o.PlanSeries, Mode: string(o.Mode), Standard: []AdminRequestStandardDestination{}, StandardUnavailableReason: o.StandardBlocker}
 	for _, d := range o.Standard {
 		out.Standard = append(out.Standard, AdminRequestStandardDestination{MediaType: string(d.MediaType), HDIntegrationID: d.HDIntegrationID, UHDIntegrationID: d.UHDIntegrationID})
 	}
@@ -330,7 +346,8 @@ func (reg *Registry) adminRequestRouteService() (adminRequestRoutes, *Problem) {
 func adminRequestRouteOf(r mediarequests.Route) AdminRequestRoute {
 	c := r.Conditions
 	return AdminRequestRoute{
-		ID: r.ID, MediaType: string(r.MediaType), Position: r.Position, Name: r.Name, Enabled: r.Enabled,
+		Actions: r.Actions,
+		ID:      r.ID, MediaType: string(r.MediaType), Position: r.Position, Name: r.Name, Enabled: r.Enabled,
 		IsFallback: r.IsFallback, SkipUHD: r.SkipUHD,
 		Conditions: AdminRequestRouteConditions(c),
 		HD:         AdminRequestRouteDestination{IntegrationID: r.HD.IntegrationID, Overrides: r.HD.Overrides},
@@ -341,7 +358,8 @@ func adminRequestRouteOf(r mediarequests.Route) AdminRequestRoute {
 func (b AdminRequestRouteBody) domain(id string) mediarequests.Route {
 	c := b.Conditions
 	return mediarequests.Route{
-		ID: id, MediaType: mediarequests.MediaType(b.MediaType), Name: b.Name, Enabled: b.Enabled, SkipUHD: b.SkipUHD,
+		Actions: b.Actions,
+		ID:      id, MediaType: mediarequests.MediaType(b.MediaType), Name: b.Name, Enabled: b.Enabled, SkipUHD: b.SkipUHD,
 		Conditions: mediarequests.RouteConditions(c),
 		HD:         mediarequests.RouteDestination{IntegrationID: b.HD.IntegrationID, Overrides: b.HD.Overrides},
 		UHD:        mediarequests.RouteDestination{IntegrationID: b.UHD.IntegrationID, Overrides: b.UHD.Overrides},
@@ -504,6 +522,11 @@ func (reg *Registry) previewAdminRequestRoute(ctx context.Context, in *AdminRequ
 		out.Body.Rules = append(out.Body.Rules, AdminRequestRoutePreviewRule{
 			RouteID: rule.Route.ID, RouteName: rule.Route.Name, IsFallback: rule.Route.IsFallback, Enabled: rule.Route.Enabled,
 			Unmet: NonNil(rule.Unmet), HD: string(rule.Steps[mediarequests.Quality1080p]), UHD: string(rule.Steps[mediarequests.Quality2160p]),
+		})
+	}
+	for _, job := range preview.Jobs {
+		out.Body.Jobs = append(out.Body.Jobs, AdminRequestRoutePreviewJob{
+			Variant: job.Variant, Quality: string(job.Quality), IntegrationID: job.IntegrationID, IntegrationName: job.InstanceName, RouteID: job.RouteID, RouteName: job.RouteName,
 		})
 	}
 	out.Body.Tiers = make([]AdminRequestRoutePreviewTier, 0, len(preview.Tiers))

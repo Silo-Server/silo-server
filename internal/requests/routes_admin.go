@@ -51,6 +51,7 @@ var (
 
 // RoutePreview is how the routes would send one title right now.
 type RoutePreview struct {
+	Jobs  []Target
 	Facts RoutingFacts
 	Tiers []RoutePreviewTier
 	// Rules explains the decision: every route of the media type in
@@ -176,7 +177,7 @@ func (s *Service) CreateRoute(ctx context.Context, viewer Viewer, route Route) (
 			continue
 		}
 		if existing.IsFallback {
-			fallbackReady = existing.HD.IntegrationID != ""
+			fallbackReady = existing.HD.IntegrationID != "" || len(existing.Actions) > 0
 			continue
 		}
 		rules++
@@ -314,6 +315,18 @@ func (s *Service) PreviewRoute(ctx context.Context, viewer Viewer, mediaType Med
 	qualities := []Quality{Quality1080p, Quality2160p}
 	decisions, traces := traceRoutes(routes, req, qualities)
 	preview := &RoutePreview{Facts: req.RoutingFacts, Rules: traces}
+	req.Title = detail.Title
+	req.ID = "preview"
+	if detail.TVDBID > 0 {
+		req.TVDBID = &detail.TVDBID
+	}
+	jobs, planned, err := s.planOrders(ctx, req, fc)
+	if err != nil {
+		return nil, err
+	}
+	if planned {
+		preview.Jobs = jobs
+	}
 	for _, q := range qualities {
 		tier := RoutePreviewTier{Quality: q}
 		decision, ok := decisions[q]
@@ -514,6 +527,11 @@ func (s *Service) validateRoute(ctx context.Context, route *Route) error {
 	if err != nil {
 		return err
 	}
+	if len(route.Actions) > 0 {
+		if err := s.validateActions(ctx, *route, integrations, fields); err != nil {
+			return err
+		}
+	}
 	for field, dest := range map[string]*RouteDestination{fieldHD: &route.HD, fieldUHD: &route.UHD} {
 		validateDestination(field, dest, route.MediaType, integrations, fields)
 	}
@@ -525,14 +543,14 @@ func (s *Service) validateRoute(ctx context.Context, route *Route) error {
 		}
 		// A saved fallback moves the media type to Silo's routing; without an
 		// HD server, every title no rule matches would fail.
-		if route.HD.IntegrationID == "" && fields["hd.integration_id"] == "" {
+		if len(route.Actions) == 0 && route.HD.IntegrationID == "" && fields["hd.integration_id"] == "" {
 			fields["hd.integration_id"] = "Choose the server that gets everything else."
 		}
 	} else {
 		if conditionsEmpty(route.Conditions) {
 			fields["conditions"] = "Add at least one condition. Requests no rule matches go to Everything else."
 		}
-		if route.HD.IntegrationID == "" && route.UHD.IntegrationID == "" && !route.SkipUHD {
+		if len(route.Actions) == 0 && route.HD.IntegrationID == "" && route.UHD.IntegrationID == "" && !route.SkipUHD {
 			fields[fieldHD] = "Choose where the HD and 4K versions go, or don't send a 4K version."
 		}
 		if route.SkipUHD && route.UHD.IntegrationID != "" {
@@ -796,17 +814,17 @@ func (r *Repository) SaveRouteConditional(ctx context.Context, route Route, expe
 	// both get here; the revision predicate lets only one of them win.
 	saved, err := scanRoute(tx.QueryRow(ctx, `
 		INSERT INTO request_routes (id, media_type, position, name, enabled, is_fallback, conditions,
-			hd_integration_id, hd_overrides, uhd_integration_id, uhd_overrides, skip_uhd)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, nullif($8, ''), $9, nullif($10, ''), $11, $12)
+			hd_integration_id, hd_overrides, uhd_integration_id, uhd_overrides, skip_uhd,actions)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, nullif($8, ''), $9, nullif($10, ''), $11, $12,coalesce($14::jsonb,'[]'))
 		ON CONFLICT (id) DO UPDATE SET
 			name = EXCLUDED.name, enabled = EXCLUDED.enabled, conditions = EXCLUDED.conditions,
 			hd_integration_id = EXCLUDED.hd_integration_id, hd_overrides = EXCLUDED.hd_overrides,
 			uhd_integration_id = EXCLUDED.uhd_integration_id, uhd_overrides = EXCLUDED.uhd_overrides,
-			skip_uhd = EXCLUDED.skip_uhd, updated_at = now()
-		WHERE $13::bigint = -1 OR request_routes.revision = $13::bigint
+			skip_uhd = EXCLUDED.skip_uhd, actions=EXCLUDED.actions,updated_at = now()
+		WHERE ($13::bigint = -1 OR request_routes.revision = $13::bigint) AND ($14 IS NOT NULL OR request_routes.actions='[]')
 		RETURNING `+routeColumns,
 		route.ID, route.MediaType, route.Position, route.Name, route.Enabled, route.IsFallback, conditions,
-		route.HD.IntegrationID, hdOverrides, route.UHD.IntegrationID, uhdOverrides, route.SkipUHD, expected))
+		route.HD.IntegrationID, hdOverrides, route.UHD.IntegrationID, uhdOverrides, route.SkipUHD, expected, route.Actions))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrStaleRevision
 	}
@@ -822,6 +840,13 @@ func (r *Repository) SaveRouteConditional(ctx context.Context, route Route, expe
 // waits for this save and then finds the route (ensureRoutesStillFit).
 func ensureDestinationsFit(ctx context.Context, tx pgx.Tx, route Route) error {
 	ids := make([]string, 0, 2)
+	actionIDs := map[string]bool{}
+	for _, a := range route.Actions {
+		if !a.Skip {
+			ids = append(ids, a.IntegrationID)
+			actionIDs[a.IntegrationID] = true
+		}
+	}
 	for _, id := range []string{route.HD.IntegrationID, route.UHD.IntegrationID} {
 		if id != "" {
 			ids = append(ids, id)
@@ -847,6 +872,9 @@ func ensureDestinationsFit(ctx context.Context, tx pgx.Tx, route Route) error {
 				return fmt.Errorf("decode route server %s config: %w", in.ID, err)
 			}
 		}
+		if actionIDs[in.ID] && integrationSupportsMediaType(in, route.MediaType) {
+			delete(actionIDs, in.ID)
+		}
 		for field, uhd := range map[string]bool{fieldHD: false, fieldUHD: true} {
 			dest := route.HD
 			if uhd {
@@ -861,6 +889,9 @@ func ensureDestinationsFit(ctx context.Context, tx pgx.Tx, route Route) error {
 	}
 	if err := rows.Err(); err != nil {
 		return err
+	}
+	if len(actionIDs) > 0 {
+		fields["actions"] = "The destination changed. Refresh and try again."
 	}
 	if len(fields) > 0 {
 		return &ValidationError{FieldErrors: fields}

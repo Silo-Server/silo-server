@@ -1,0 +1,111 @@
+package requests
+
+import (
+	"encoding/json"
+	"testing"
+
+	v1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+	"github.com/Silo-Server/silo-server/internal/catalog"
+)
+
+func TestPlannedPresenceDatabase(t *testing.T) {
+	_, pool := lifecycleTestRepository(t)
+	ctx := t.Context()
+	seed := func(sql string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, table := range []string{"media_items", "media_item_libraries", "media_folders", "media_files", "media_item_provider_ids", "episodes", "episode_libraries"} {
+		seed("CREATE TABLE " + table + " (LIKE public." + table + " INCLUDING ALL)")
+	}
+	seed(`INSERT INTO media_folders(id,type,name,enabled) VALUES (1,'movies','Main',true),(2,'movies','Other',false);
+ INSERT INTO media_items(content_id,type,title,tmdb_id) VALUES ('movie','movie','Film','123');
+ INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES ('movie',1),('movie',2)`)
+	svc := NewService(nil, nil, NewCatalogPresence(catalog.NewItemRepository(pool)))
+	req := Request{MediaType: MediaTypeMovie, TMDBID: 123}
+	check := func(attrs *v1.FulfillmentAttributes, want bool) {
+		t.Helper()
+		got, err := svc.plannedPresence(ctx, req, attrs)
+		if err != nil || got != want {
+			t.Fatalf("attributes %v: got %t, %v, want %t", attrs, got, err, want)
+		}
+	}
+	check(nil, false)
+	seed(`INSERT INTO media_files(id,media_folder_id,file_path,content_id,resolution,audio_tracks,missing_since) VALUES
+ (1,1,'main','movie','1080p','[{"language":"fra"}]',NULL),
+ (2,1,'lost','movie','2160p','[]',now()),
+ (3,2,'hidden','movie','2160p','[]',NULL)`)
+	check(nil, true)
+	check(&v1.FulfillmentAttributes{Height: 2160}, false)
+	check(&v1.FulfillmentAttributes{Height: 1080, AudioLanguage: "fr"}, true)
+	seed(`INSERT INTO media_files(id,media_folder_id,file_path,content_id,resolution,audio_tracks) VALUES
+ (4,1,'new','movie','2160p','[{"language":"eng"}]')`)
+	check(&v1.FulfillmentAttributes{Height: 2160}, true)
+	check(&v1.FulfillmentAttributes{Height: 2160, AudioLanguage: "fr"}, false)
+	check(&v1.FulfillmentAttributes{Edition: "Extended"}, false)
+
+	seed(`INSERT INTO media_items(content_id,type,title,tmdb_id) VALUES ('series','series','Show','234');
+ INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES ('series',1);
+ INSERT INTO episodes(content_id,series_id,season_number,episode_number,air_date) VALUES
+ ('s1e1','series',1,1,'2020-01-01'),('s1e2','series',1,2,'2020-01-02'),
+ ('s1e3','series',1,3,'2020-01-03'),('s1e4','series',1,4,'2999-01-04'),('special','series',0,1,'2020-01-01');
+ INSERT INTO episode_libraries(episode_id,media_folder_id) VALUES ('s1e1',1),('s1e3',1),('s1e4',1),('special',1);
+ INSERT INTO media_files(id,media_folder_id,file_path,episode_id,resolution,multi_episode_start,multi_episode_end) VALUES
+ (5,1,'spanning','s1e1','2160p',1,2),(6,1,'episode3','s1e3','1080p',NULL,NULL),
+ (7,1,'early','s1e4','2160p',NULL,NULL),(8,1,'special','special','1080p',NULL,NULL)`)
+	req = Request{MediaType: MediaTypeSeries, TMDBID: 234, Seasons: []int{1}}
+	check(nil, true)
+	uhd := &v1.FulfillmentAttributes{Height: 2160}
+	check(uhd, false)
+	seed(`UPDATE media_files SET resolution='2160p' WHERE id=6`)
+	check(uhd, true)
+	req.Seasons = []int{0, 1}
+	check(uhd, false)
+	check(nil, true)
+	req.Seasons = nil
+	check(uhd, true)
+
+	// One title lookup per media type, then one file query per distinct
+	// requirement. Two requests for the same series have different scopes.
+	store := newFakeStore()
+	svc.store = store
+	fc := &fulfillContext{}
+	candidates := []*Request{
+		{ID: "first", MediaType: MediaTypeSeries, TMDBID: 234, Seasons: []int{1}},
+		{ID: "special", MediaType: MediaTypeSeries, TMDBID: 234, Seasons: []int{0}},
+		{ID: "film", MediaType: MediaTypeMovie, TMDBID: 123},
+	}
+	add := func(id, key string, a *v1.FulfillmentAttributes) {
+		raw, err := json.Marshal(plannedJob{Job: &v1.FulfillmentJob{Attributes: a}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = store.CreateTarget(ctx, Target{RequestID: id, OperationKey: key, Dispatch: "accepted", Status: StatusQueued, Job: raw})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("first", "first-4k", uhd)
+	add("special", "special-4k", uhd)
+	add("film", "english", uhd)
+	add("film", "french", &v1.FulfillmentAttributes{Height: 2160, AudioLanguage: "fr"})
+	before := pool.Stat().AcquireCount()
+	ordinary, err := svc.preparePlannedPresence(ctx, fc, candidates)
+	if err != nil || len(ordinary) != 0 {
+		t.Fatalf("prepare planned presence: %v %v", ordinary, err)
+	}
+	for _, candidate := range candidates {
+		for _, op := range store.targets[candidate.ID] {
+			got, err := svc.cachedPlannedPresence(ctx, fc, *candidate, op, nil)
+			want := op.OperationKey == "first-4k" || op.OperationKey == "english"
+			if err != nil || got != want {
+				t.Fatalf("operation %s: %v, %v", op.OperationKey, got, err)
+			}
+		}
+	}
+	if queries := pool.Stat().AcquireCount() - before; queries != 5 {
+		t.Fatalf("catalog acquisitions %d, want 5", queries)
+	}
+}

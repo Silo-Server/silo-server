@@ -2175,7 +2175,10 @@ export interface RequestTarget {
   instance_name?: string;
   /** The routing rule that sent this target to its server, as named when it was sent. */
   route_name?: string;
-  quality: "1080p" | "2160p";
+  quality: "" | "1080p" | "2160p";
+  variant?: string;
+  /** Admin only. Absent for legacy targets and scoped monitoring. */
+  dispatch?: string;
   is_anime: boolean;
   external_id?: string;
   external_status?: string;
@@ -4103,7 +4106,11 @@ export interface PluginCapability {
   /** A scheduled_task.v1 capability: its manifest default schedule, when the server can run it. */
   default_schedule?: TriggerConfig;
   /** A request_router.v1 capability: the request server fields its plugin can do without. */
-  request_router?: { api_key_optional: boolean; base_url_optional: boolean };
+  request_router?: {
+    api_key_optional: boolean;
+    base_url_optional: boolean;
+    fulfillment_revision?: number;
+  };
 }
 
 export interface PluginRoute {

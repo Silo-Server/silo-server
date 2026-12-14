@@ -1,0 +1,141 @@
+package requests
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	v1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+	"github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/fulfillment"
+	"google.golang.org/protobuf/types/known/structpb"
+)
+
+type RouteAction struct {
+	Slot          string         `json:"slot"`
+	IntegrationID string         `json:"integration_id,omitempty"`
+	VariantID     string         `json:"variant_id,omitempty"`
+	Skip          bool           `json:"skip"`
+	Required      bool           `json:"required"`
+	Overrides     map[string]any `json:"overrides,omitempty"`
+}
+type chosenAction struct {
+	RouteAction
+	routeID, name string
+}
+
+func hasActions(routes []Route) bool {
+	return slices.ContainsFunc(routes, func(r Route) bool { return r.Enabled && len(r.Actions) > 0 })
+}
+
+// Slots settle once. An unmatched rule or absent slot lets a later rule decide.
+func selectActions(routes []Route, req Request) []chosenAction {
+	var out []chosenAction
+	seen := map[string]bool{}
+	for _, r := range orderRoutes(routes) {
+		if !r.Enabled || !r.Conditions.Matches(req) {
+			continue
+		}
+		actions := r.Actions
+		if len(actions) == 0 {
+			if r.HD.IntegrationID != "" {
+				actions = append(actions, RouteAction{Slot: "standard", IntegrationID: r.HD.IntegrationID, Required: true, Overrides: r.HD.Overrides})
+			}
+			if r.UHD.IntegrationID != "" || r.SkipUHD {
+				actions = append(actions, RouteAction{Slot: "uhd", IntegrationID: r.UHD.IntegrationID, Skip: r.SkipUHD, Overrides: r.UHD.Overrides})
+			}
+		}
+		for _, a := range actions {
+			if seen[a.Slot] {
+				continue
+			}
+			seen[a.Slot] = true
+			if !a.Skip {
+				out = append(out, chosenAction{a, r.ID, r.Name})
+			}
+		}
+	}
+	return out
+}
+func (s *Service) validateActions(ctx context.Context, r Route, integrations []Integration, fields map[string]string) error {
+	if len(r.Actions) > fulfillment.MaxJobs || r.HD.IntegrationID != "" || r.UHD.IntegrationID != "" || r.SkipUHD {
+		fields["actions"] = "Use either actions or legacy destinations."
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	seen := map[string]bool{}
+	descriptions := map[string]*IntegrationDescription{}
+	required := false
+	for i, a := range r.Actions {
+		field := fmt.Sprintf("actions.%d", i)
+		if strings.TrimSpace(a.Slot) == "" || len(a.Slot) > 100 || seen[a.Slot] {
+			fields[field] = "Choose a unique slot."
+			continue
+		}
+		seen[a.Slot] = true
+		if a.Skip {
+			if a.IntegrationID != "" || a.VariantID != "" || len(a.Overrides) != 0 {
+				fields[field] = "A skipped slot cannot have a destination."
+			}
+			continue
+		}
+		required = required || a.Required
+		ix := slices.IndexFunc(integrations, func(in Integration) bool {
+			return in.ID == a.IntegrationID && eligibleRouterConnection(in, r.MediaType)
+		})
+		if ix < 0 {
+			fields[field] = "Choose an enabled destination."
+			continue
+		}
+		in := integrations[ix]
+		desc := descriptions[in.ID]
+		if desc == nil {
+			var err error
+			desc, err = s.DescribeIntegration(ctx, Viewer{IsAdmin: true}, in)
+			if err != nil {
+				return err
+			}
+			descriptions[in.ID] = desc
+		}
+		if desc == nil || !slices.Contains(desc.MediaTypes, string(r.MediaType)) || !slices.ContainsFunc(desc.Variants, func(v IntegrationVariant) bool { return v.ID == a.VariantID }) {
+			fields[field] = "This version is unavailable."
+			continue
+		}
+		for k := range a.Overrides {
+			if !slices.Contains(desc.RouteFields, k) {
+				fields[field] = "This setting cannot be overridden."
+			}
+		}
+		if fields[field] != "" {
+			continue
+		}
+		conn, err := resolvedConnection(in)
+		if err != nil {
+			return err
+		}
+		client, err := s.router.(FulfillmentResolver).FulfillmentClient(ctx, *in.InstallationID, in.CapabilityID)
+		if err != nil {
+			return ErrIntegrationUnreachable
+		}
+		overrides, err := structpb.NewStruct(a.Overrides)
+		if err != nil {
+			return ErrInvalidInput
+		}
+		check, err := client.ValidateDestination(ctx, &v1.ValidateDestinationRequest{CapabilityId: in.CapabilityID, Connection: conn, MediaType: string(r.MediaType), Action: &v1.FulfillmentAction{Id: a.VariantID, ConnectionId: in.ID, VariantId: a.VariantID, Required: a.Required, Overrides: overrides}})
+		if err != nil || check == nil {
+			return ErrIntegrationUnreachable
+		}
+		if len(check.Diagnostics) > 0 || len(check.FieldErrors) > 0 {
+			fields[field] = "Check the destination settings for this version."
+		}
+	}
+	if r.IsFallback && !required {
+		fields["actions"] = "Choose a required default order."
+	}
+	return nil
+}
+
+var errPlanUnavailable = errors.New("the routing actions require a compatible active planner")

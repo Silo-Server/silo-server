@@ -13,7 +13,7 @@ const targetColumns = `t.id, t.request_id, t.integration_id, t.integration_kind,
 	COALESCE(ri.name, ''), t.quality, t.is_anime, t.external_id, t.external_status,
 	t.status, t.last_error, t.created_at, t.updated_at, COALESCE(t.route_id, ''), t.route_name,
 	t.download_phase, t.download_bytes_total, t.download_bytes_left, t.download_eta,
-	t.download_count, t.download_updated_at`
+	t.download_count, t.download_updated_at, COALESCE(t.operation_key,''), t.job, t.dispatch, t.variant, t.attempt`
 
 // clearTargetDownload empties a target's download progress columns.
 const clearTargetDownload = `download_phase = NULL, download_bytes_total = NULL,
@@ -68,7 +68,7 @@ func scanTarget(row requestScanner) (Target, error) {
 	if err := row.Scan(&t.ID, &t.RequestID, &integrationID, &t.IntegrationKind,
 		&t.InstanceName, &t.Quality, &t.IsAnime, &t.ExternalID, &t.ExternalStatus,
 		&t.Status, &t.LastError, &t.CreatedAt, &t.UpdatedAt, &t.RouteID, &t.RouteName,
-		&downloadPhase, &bytesTotal, &bytesLeft, &downloadETA, &downloadCount, &downloadUpdatedAt); err != nil {
+		&downloadPhase, &bytesTotal, &bytesLeft, &downloadETA, &downloadCount, &downloadUpdatedAt, &t.OperationKey, &t.Job, &t.Dispatch, &t.Variant, &t.Attempt); err != nil {
 		return Target{}, err
 	}
 	if integrationID != nil {
@@ -97,7 +97,7 @@ func (r *Repository) ListTargets(ctx context.Context, requestID string) ([]Targe
 	rows, err := r.pool.Query(ctx, `SELECT `+targetColumns+`
 		FROM media_request_targets t
 		LEFT JOIN request_integrations ri ON ri.id = t.integration_id
-		WHERE t.request_id = $1 ORDER BY t.quality`, requestID)
+		WHERE t.request_id = $1 ORDER BY CASE WHEN t.operation_key IS NULL THEN t.quality END,t.id`, requestID)
 	if err != nil {
 		return nil, fmt.Errorf("list targets: %w", err)
 	}
@@ -122,7 +122,7 @@ func (r *Repository) ListTargetsForRequests(ctx context.Context, requestIDs []st
 	rows, err := r.pool.Query(ctx, `SELECT `+targetColumns+`
 		FROM media_request_targets t
 		LEFT JOIN request_integrations ri ON ri.id = t.integration_id
-		WHERE t.request_id = ANY($1) ORDER BY t.request_id, t.quality`, requestIDs)
+		WHERE t.request_id = ANY($1) ORDER BY t.request_id, CASE WHEN t.operation_key IS NULL THEN t.quality END,t.id`, requestIDs)
 	if err != nil {
 		return nil, fmt.Errorf("list targets: %w", err)
 	}
@@ -152,11 +152,11 @@ func insertTarget(ctx context.Context, exec requestExecutor, t Target) (Target, 
 	row := exec.QueryRow(ctx, `
 		INSERT INTO media_request_targets
 			(request_id, integration_id, integration_kind, quality, is_anime,
-			 external_id, external_status, status, last_error, updated_at, route_id, route_name)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, now(), $10, $11)
+			 external_id, external_status, status, last_error, updated_at, route_id, route_name, operation_key, job, dispatch, variant)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, now(), $10, $11, NULLIF($12,''), $13, $14, $15)
 		RETURNING id`,
 		t.RequestID, integrationID, t.IntegrationKind, t.Quality, t.IsAnime,
-		t.ExternalID, t.ExternalStatus, t.Status, t.LastError, routeID, t.RouteName)
+		t.ExternalID, t.ExternalStatus, t.Status, t.LastError, routeID, t.RouteName, t.OperationKey, t.Job, t.Dispatch, t.Variant)
 	if err := row.Scan(&t.ID); err != nil {
 		return Target{}, fmt.Errorf("create target: %w", err)
 	}
@@ -194,7 +194,7 @@ func (r *Repository) RecordSubmission(ctx context.Context, id string, leaseUntil
 	}
 	if _, err := tx.Exec(ctx, `
 		DELETE FROM media_request_targets
-		WHERE request_id = $1 AND status = 'failed' AND quality = ANY($2)`, id, qualities); err != nil {
+		WHERE request_id = $1 AND operation_key IS NULL AND status = 'failed' AND quality = ANY($2)`, id, qualities); err != nil {
 		return nil, fmt.Errorf("replace failed targets: %w", err)
 	}
 	for _, t := range targets {
@@ -371,7 +371,8 @@ func (r *Repository) recomputeAggregate(ctx context.Context, exec requestExecuto
 		}
 		return req, nil
 	}
-	rows, err := exec.Query(ctx, `SELECT status FROM media_request_targets WHERE request_id = $1`, requestID)
+	rows, err := exec.Query(ctx, `SELECT status FROM media_request_targets WHERE request_id = $1
+ AND (job->>'optional') IS DISTINCT FROM 'true'`, requestID)
 	if err != nil {
 		return nil, fmt.Errorf("load target statuses: %w", err)
 	}

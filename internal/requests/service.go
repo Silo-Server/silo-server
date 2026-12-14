@@ -355,9 +355,11 @@ func (s *Service) allowedQualities(ctx context.Context, req Request, settings Se
 // instead of per request. API keys need no cache here: the repository decrypts
 // api_key_ref on read, so Integration.APIKeyRef already holds the literal key.
 type fulfillContext struct {
-	integrations []Integration
-	settings     Settings
-	routes       []Route
+	plannedDelivery map[string]bool
+	activation      RoutingSettings
+	integrations    []Integration
+	settings        Settings
+	routes          []Route
 	// standard holds where Standard routing sends each media type, when
 	// Standard is on and the servers allow it.
 	standard []StandardDestination
@@ -394,12 +396,14 @@ func (s *Service) newFulfillContext(ctx context.Context) (*fulfillContext, error
 	// no longer allow Standard), or Advanced with the rules it was committed
 	// with. Reading the rules first could pair the old rules with Advanced.
 	mode := RoutingAdvanced
+	var activation RoutingSettings
 	if store, ok := s.store.(RoutingModeStore); ok {
 		routing, err := store.GetRoutingSettings(ctx)
 		if err != nil {
 			return nil, err
 		}
 		mode = routing.Mode
+		activation = routing
 	}
 	integrations, err := s.store.ListIntegrations(ctx)
 	if err != nil {
@@ -413,7 +417,7 @@ func (s *Service) newFulfillContext(ctx context.Context) (*fulfillContext, error
 	if err != nil {
 		return nil, err
 	}
-	fc := &fulfillContext{integrations: integrations, settings: settings, routes: routes}
+	fc := &fulfillContext{activation: activation, integrations: integrations, settings: settings, routes: routes}
 	if mode == RoutingStandard {
 		// Standard with two servers of a kind (saved around a server
 		// change) routes with the rules until an admin sorts it out.
@@ -1253,6 +1257,20 @@ func (s *Service) Retry(ctx context.Context, viewer Viewer, id string) (*Request
 	if err != nil {
 		return nil, err
 	}
+	if reopened.Status == StatusQueued {
+		fc, err := s.newFulfillContext(ctx)
+		if err != nil {
+			return reopened, nil
+		}
+		jobs, err := s.store.ListTargets(ctx, reopened.ID)
+		if err != nil {
+			return reopened, nil
+		}
+		if updated, err := s.processOrders(ctx, *reopened, fc, jobs); err == nil {
+			return updated, nil
+		}
+		return reopened, nil
+	}
 	return s.withLibraryContent(ctx, s.submitAfterCommit(ctx, *reopened, viewer)), nil
 }
 
@@ -1271,7 +1289,11 @@ func (s *Service) ReconcileRequests(ctx context.Context, limit int) (ReconcileRe
 	if err != nil {
 		return ReconcileResult{}, err
 	}
-	present, err := s.presentRequests(ctx, candidates)
+	ordinary, err := s.preparePlannedPresence(ctx, fc, candidates)
+	if err != nil {
+		return ReconcileResult{}, err
+	}
+	present, err := s.presentRequests(ctx, ordinary)
 	if err != nil {
 		return ReconcileResult{}, err
 	}
@@ -2348,6 +2370,45 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 // holds. missingSeasons marks a request for seasons of a series already in the
 // library, which only a router that takes seasons may receive.
 func (s *Service) submitClaimed(ctx context.Context, req Request, actor Viewer, fc *fulfillContext, missingSeasons bool) (*Request, error) {
+	existing, err := s.store.ListTargets(ctx, req.ID)
+	if err != nil {
+		return nil, err
+	}
+	if len(existing) == 0 && (req.MediaType == MediaTypeMovie && fc.activation.PlanMovies || req.MediaType == MediaTypeSeries && fc.activation.PlanSeries) {
+		if routes := fc.routesFor(req.MediaType); len(routes) > 0 {
+			if err := s.ensureRoutingFacts(ctx, &req, routes); err != nil {
+				return nil, err
+			}
+		}
+		if req.MediaType == MediaTypeSeries && req.TVDBID == nil {
+			if err := s.ensureSeriesTVDBID(ctx, &req); err != nil {
+				return nil, err
+			}
+		}
+		jobs, planned, err := s.planOrders(ctx, req, fc)
+		if err != nil {
+			return nil, err
+		}
+		if planned {
+			recorded, err := s.store.RecordSubmission(ctx, req.ID, claimLease(req), jobs, actor)
+			if err != nil {
+				return nil, err
+			}
+			targets, err := s.store.ListTargets(ctx, req.ID)
+			if err != nil {
+				return recorded, nil
+			}
+			updated, err := s.processOrders(ctx, *recorded, fc, targets)
+			if err != nil {
+				slog.WarnContext(ctx, "request orders await reconciliation", "request_id", req.ID, "err", err)
+				return recorded, nil
+			}
+			return updated, nil
+		}
+	}
+	if hasActions(fc.routesFor(req.MediaType)) {
+		return nil, errPlanUnavailable
+	}
 	// Resolve before planSubmission drops failed targets for qualities no
 	// longer wanted, so a failed save leaves their error records in place.
 	if err := s.ensureSeriesTVDBID(ctx, &req); err != nil {
@@ -2986,6 +3047,23 @@ func (s *Service) presentRequests(ctx context.Context, reqs []*Request) (map[str
 // reconcileRequest moves one in-flight request forward. present reports
 // whether its title is already in the library.
 func (s *Service) reconcileRequest(ctx context.Context, req Request, fc *fulfillContext, present bool) (reconcileChange, error) {
+	existing, err := s.store.ListTargets(ctx, req.ID)
+	if err != nil {
+		return reconcileUnchanged, err
+	}
+	if len(existing) > 0 && existing[0].OperationKey != "" {
+		updated, err := s.processOrders(ctx, req, fc, existing)
+		if err != nil {
+			return reconcileUnchanged, err
+		}
+		if updated.Status == StatusCompleted {
+			return reconcileCompleted, nil
+		}
+		if updated.Outcome == OutcomeFailed {
+			return reconcileFailed, nil
+		}
+		return reconcileUnchanged, nil
+	}
 	if present {
 		// The presence check is quality-agnostic (TMDB id only), so it must not
 		// force-complete a request whose targets are still in flight — that would

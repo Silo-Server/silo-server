@@ -89,6 +89,9 @@ export function RequestRoutingGroup({
     const brands = mediaType === "series" ? networks : studios;
     return {
       mediaType,
+      planning: Boolean(
+        mediaType === "movie" ? routing.data?.plan_movies : routing.data?.plan_series,
+      ),
       rules: ofType.filter((route) => !route.is_fallback).sort((a, b) => a.position - b.position),
       fallback: ofType.find((route) => route.is_fallback),
       servers: allServers.filter((server) => serverServesMediaType(server, mediaType)),

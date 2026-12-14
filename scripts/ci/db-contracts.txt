@@ -2250,3 +2250,12 @@
 # The person refresh sweep claims never-looked-up people by credit prominence
 # first; a newer id only breaks ties.
 ./internal/catalog TestClaimRefreshCandidatesRanksProminenceBeforeIDDB
+./internal/requests TestPlannedTargetsDatabase
+./internal/requests TestPlanRecoveryDatabase
+./internal/requests TestPlannedPresenceDatabase
+./internal/requests TestPlanActivationDatabase
+./internal/requests TestLostReplyDatabase
+./internal/requests TestRetryPlannedSiblingDatabase
+./internal/requests TestRouteActionsDatabase
+./internal/requests TestChangePlanActivationDatabase
+./internal/requests TestOptionalPlanDeliveryDatabase

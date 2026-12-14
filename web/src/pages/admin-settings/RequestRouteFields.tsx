@@ -338,7 +338,8 @@ function OverrideField({
  * Tags on their own rows, and every other field the plugin offers under
  * More settings, which opens when one of them is set.
  */
-function DestinationOverrides({
+export function DestinationOverrides({
+  allowedFields,
   sectionId,
   server,
   installations,
@@ -348,6 +349,7 @@ function DestinationOverrides({
   errorPrefix,
 }: {
   sectionId: string;
+  allowedFields?: string[];
   server: RequestIntegration;
   installations: RequestRouterInstallation[];
   overrides: Record<string, unknown>;
@@ -358,7 +360,9 @@ function DestinationOverrides({
   const t = useT();
   const entry = serverInstallation(installations, server.installation_id, server.capability_id);
   const fieldTypes = parseFieldTypes(serverConfigSchema(entry).jsonSchema);
-  const fields = serverOverrideFields(server, installations);
+  const fields = serverOverrideFields(server, installations).filter(
+    (field) => !allowedFields || allowedFields.includes(field.key),
+  );
   const { inline, more } = splitOverrideFields(fields);
   const needsOptions = fields.some((field) => field.dynamic_options);
   const options = useRequestIntegrationOptions(needsOptions ? server.id : undefined);

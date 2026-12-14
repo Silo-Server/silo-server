@@ -43,7 +43,7 @@ import {
 import { RoutePreviewResult } from "@/pages/admin-settings/RequestRoutePreview";
 import { requestRouterInstallations } from "@/pages/admin-settings/requestServerModel";
 import { RequestActionButtons, type RequestQueueActionHandlers } from "./RequestActionButtons";
-import { RequestPoster, RequestStateSummary, TargetStatusBadge } from "./queueParts";
+import { RequestPoster, RequestStateSummary, TargetStatusBadge, TargetVersion } from "./queueParts";
 import { formatRequestEventType, requestQueueView, targetServerName } from "./requestQueueModel";
 
 const SEPARATOR = " · ";
@@ -280,7 +280,11 @@ function TargetsTable({ request }: { request: MediaRequest }) {
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>{t("web.admin.requests.detail.column.quality")}</TableHead>
+            <TableHead>
+              {request.targets?.some((target) => target.variant)
+                ? t("web.player.quality.version")
+                : t("web.admin.requests.detail.column.quality")}
+            </TableHead>
             <TableHead>{t("web.admin.requests.detail.column.server")}</TableHead>
             <TableHead>{t("web.admin.requests.detail.column.route")}</TableHead>
             <TableHead>{t("web.admin.requests.detail.column.status")}</TableHead>
@@ -300,7 +304,9 @@ function TargetRows({ target }: { target: NonNullable<MediaRequest["targets"]>[n
   return (
     <>
       <TableRow className={target.last_error ? "border-b-0" : undefined}>
-        <TableCell className="font-medium">{target.quality}</TableCell>
+        <TableCell className="max-w-48 min-w-24 whitespace-normal">
+          <TargetVersion target={target} />
+        </TableCell>
         <TableCell>{targetServerName(target)}</TableCell>
         <TableCell className="text-muted-foreground">{target.route_name || NO_ROUTE}</TableCell>
         <TableCell>

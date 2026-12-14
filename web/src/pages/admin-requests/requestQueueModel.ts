@@ -119,7 +119,21 @@ export function parseRequestQueueUser(value: string | null): number | undefined 
 export type RequestQueueMediaFilter = RequestMediaType | "all";
 
 /** A target's status in words; its server's own status is shown beside it. */
-export function formatTargetStatus(status: RequestTarget["status"]): string {
+export function formatTargetStatus(status: RequestTarget["status"], dispatch?: string): string {
+  switch (dispatch) {
+    case "prepared":
+      return t("web.requests.status.pending");
+    case "sending":
+      return t("web.requests.card.sending");
+    case "uncertain":
+      return t("web.requests.hub.needsAttention");
+    case "rejected":
+      return t("web.admin.requests.target.failed");
+    case "verified":
+      return t("web.admin.requests.event.inLibrary");
+    case "accepted":
+      if (status === "completed") return t("web.requests.status.processing");
+  }
   return status === "failed" ? t("web.admin.requests.target.failed") : formatRequestStatus(status);
 }
 

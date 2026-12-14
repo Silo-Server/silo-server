@@ -5231,6 +5231,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/request-integrations/{id}/describe": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Manage media requests and their configuration. */
+    post: operations["describeRequestIntegration"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/request-integrations/{id}/options": {
     parameters: {
       query?: never;
@@ -5311,7 +5328,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Show which server each quality tier of a title would go to. */
+    /** Preview the orders and destinations for a title without sending requests. */
     post: operations["previewRequestRoute"];
     delete?: never;
     options?: never;
@@ -25237,6 +25254,11 @@ export interface components {
       api_key_optional: boolean;
       /** @description The plugin works without a base URL: a request server for it can be saved and tested without one */
       base_url_optional: boolean;
+      /**
+       * Format: int32
+       * @description Optional planned request protocol revision declared by this router. Omitted on legacy routers.
+       */
+      fulfillment_revision?: number;
     };
     AdminPluginRuntime: {
       /** @description Why the process last stopped or failed to start */
@@ -26227,6 +26249,8 @@ export interface components {
       /** @description Whether an mdblist Discover row takes list.order. Send it only when true */
       discover_list_order: boolean;
       guarded_configuration: boolean;
+      /** @description Whether administrators can inspect request integrations using describeRequestIntegration. */
+      integration_descriptions: boolean;
       /** @description Whether admin request reads return poster_url, a path on this server that serves the request's TMDB poster (getAdminRequestPoster) */
       request_posters: boolean;
       /** @description Opaque revision of this document */
@@ -26432,6 +26456,8 @@ export interface components {
       };
     };
     AdminRequestRoute: {
+      /** @description Ordered actions superseding the legacy HD and UHD fields for this rule. */
+      actions?: components["schemas"]["RouteAction"][];
       conditions: components["schemas"]["AdminRequestRouteConditions"];
       enabled: boolean;
       /** @description Where the HD (1080p) copy goes */
@@ -26458,6 +26484,8 @@ export interface components {
       uhd: components["schemas"]["AdminRequestRouteDestination"];
     };
     AdminRequestRouteBody: {
+      /** @description Preserve all ordered actions on update. An explicit empty list restores legacy destinations. Omitting actions on a rule that has them is a conflict. */
+      actions?: components["schemas"]["RouteAction"][];
       conditions: components["schemas"]["AdminRequestRouteConditions"];
       enabled: boolean;
       hd: components["schemas"]["AdminRequestRouteDestination"];
@@ -26591,8 +26619,19 @@ export interface components {
        */
       tmdb_id: number;
     };
+    AdminRequestRoutePreviewJob: {
+      integration_id: string;
+      integration_name: string;
+      /** @description Empty when the order has no exact resolution */
+      quality: string;
+      route_id?: string;
+      route_name?: string;
+      variant?: string;
+    };
     AdminRequestRoutePreviewOutputBody: {
       facts: components["schemas"]["AdminRequestRouteFacts"];
+      /** @description Orders planned by the destinations. When present, display these instead of the legacy tiers. */
+      jobs?: components["schemas"]["AdminRequestRoutePreviewJob"][];
       /** @description Every route of the media type in evaluation order, with what it did */
       rules: components["schemas"]["AdminRequestRoutePreviewRule"][];
       tiers: components["schemas"]["AdminRequestRoutePreviewTier"][];
@@ -26665,6 +26704,10 @@ export interface components {
        * @enum {string}
        */
       mode: "standard" | "advanced";
+      /** @description Movie routes support ordered request actions. */
+      plan_movies?: boolean;
+      /** @description Series routes support ordered request actions. */
+      plan_series?: boolean;
       /** @description Where Standard sends each media type that has a server; empty when Standard cannot be used */
       standard: components["schemas"]["AdminRequestStandardDestination"][];
       /** @description Why Standard cannot be used (a media type has more than one server of a kind); absent when it can. Adding or enabling such a server turns Advanced on. */
@@ -34474,6 +34517,22 @@ export interface components {
       skipped: number;
       unmatched_roots?: string[];
     };
+    IntegrationDescription: {
+      display_name: string;
+      media_types: string[];
+      route_fields: string[];
+      suggested_config: {
+        [key: string]: unknown;
+      };
+      supports_delegation: boolean;
+      supports_seasons: boolean;
+      variants: components["schemas"]["IntegrationVariant"][];
+    };
+    IntegrationVariant: {
+      default: boolean;
+      id: string;
+      label: string;
+    };
     InvitationAcceptance: {
       /** @enum {string} */
       login_status: "signed_in" | "sign_in_required";
@@ -40548,6 +40607,11 @@ export interface components {
        * @example 2026-01-02T03:04:05.000Z
        */
       created_at: string;
+      /**
+       * @description Unscoped admins only. Submission state of a planned order
+       * @example accepted
+       */
+      dispatch?: string;
       /** @description How far this target's downloads are, while its download server reports them */
       download?: components["schemas"]["RequestDownload"];
       /** @description Admins only: the integration's own identifier */
@@ -40571,7 +40635,10 @@ export interface components {
       is_anime: boolean;
       /** @description Admins only, and left out of the admin request list for API keys with scopes: why the download server failed this target */
       last_error?: string;
-      /** @example 1080p */
+      /**
+       * @description Empty when the order has no exact resolution
+       * @example 1080p
+       */
       quality: string;
       /**
        * @description Opaque identifier
@@ -40588,6 +40655,11 @@ export interface components {
        * @example 2026-01-02T03:04:05.000Z
        */
       updated_at: string;
+      /**
+       * @description Public version or order label supplied by the plugin
+       * @example Standard
+       */
+      variant?: string;
     };
     RootOverride: {
       /** @example tt0113277 */
@@ -40636,6 +40708,16 @@ export interface components {
     RotateWebhookResult: {
       /** Format: uri-reference */
       webhook_url: string;
+    };
+    RouteAction: {
+      integration_id?: string;
+      overrides?: {
+        [key: string]: unknown;
+      };
+      required: boolean;
+      skip: boolean;
+      slot: string;
+      variant_id?: string;
     };
     RouterOption: {
       label: string;
@@ -92023,6 +92105,146 @@ export interface operations {
       };
       /** @description Precondition Required */
       428: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  describeRequestIntegration: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The request */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminRequestOptionsInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IntegrationDescription"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
         headers: {
           [name: string]: unknown;
         };

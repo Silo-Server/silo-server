@@ -440,8 +440,11 @@ func (r *Repository) ListReconciliationCandidates(ctx context.Context, limit int
 	}
 	rows, err := r.pool.Query(ctx, requestSelectSQL()+`
 		WHERE outcome = 'active'
-		  AND status IN ('approved', 'queued', 'downloading')
-		ORDER BY last_reconciled_at ASC NULLS FIRST, id
+		  AND (status IN ('approved', 'queued', 'downloading')
+ OR (status='completed' AND EXISTS (
+ SELECT 1 FROM media_request_targets t WHERE t.request_id=media_requests.id
+ AND t.status IN ('queued','downloading') AND t.job->>'optional'='true')))
+ ORDER BY last_reconciled_at ASC NULLS FIRST, id
 		LIMIT $1
 	`, limit)
 	if err != nil {
@@ -796,6 +799,19 @@ func (r *Repository) ReopenFailed(ctx context.Context, id string, actor Viewer) 
 	if err := adoptTitleFollows(ctx, tx, req); err != nil {
 		return nil, err
 	}
+	// Reuse the frozen operation and its attempt counter. Reopening must
+	// never route a planned failure via the legacy quality-based path.
+	tag, err := tx.Exec(ctx, `UPDATE media_request_targets SET dispatch='prepared', status='queued',last_error='',external_id='',updated_at=now()
+ WHERE request_id=$1 AND dispatch='rejected' AND status='failed'`, id)
+	if err != nil {
+		return nil, err
+	}
+	if tag.RowsAffected() > 0 {
+		req, err = r.recomputeAggregate(ctx, tx, id, actor)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if err := r.recordEvent(ctx, tx, id, "retried", actor, ""); err != nil {
 		return nil, err
 	}
@@ -933,7 +949,7 @@ func (r *Repository) MarkAvailable(ctx context.Context, id string, actor Viewer)
 		    last_error = '',
 		    completed_at = COALESCE(completed_at, now()),
 		    updated_at = now()
-		WHERE id = $1
+		WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM media_request_targets WHERE request_id=$1 AND operation_key IS NOT NULL)
 		  AND (
 		    (outcome = 'active'
 		      AND status IN ('pending', 'approved', 'queued', 'downloading')
@@ -1326,7 +1342,7 @@ func (r *Repository) deleteIntegration(ctx context.Context, tx pgx.Tx, id string
 	// Standard does not use Everything else, and hides it: a reference from
 	// there does not keep the server. Advanced fills it in again from
 	// Standard's servers.
-	routing, err := scanRoutingSettings(tx.QueryRow(ctx, `SELECT mode, revision, updated_at FROM request_routing WHERE id`))
+	routing, err := scanRoutingSettings(tx.QueryRow(ctx, `SELECT mode, revision, updated_at, plan_movies, plan_series FROM request_routing WHERE id`))
 	if err != nil {
 		return err
 	}
@@ -1344,7 +1360,7 @@ func (r *Repository) deleteIntegration(ctx context.Context, tx pgx.Tx, id string
 	// Deleting a server a route sends to would silently reroute its titles.
 	rows, err := tx.Query(ctx, `
 		SELECT name FROM request_routes
-		WHERE hd_integration_id = $1 OR uhd_integration_id = $1
+		WHERE hd_integration_id = $1 OR uhd_integration_id = $1 OR actions @> jsonb_build_array(jsonb_build_object('integration_id',$1::text))
 		ORDER BY media_type, is_fallback, position`, id)
 	if err != nil {
 		return fmt.Errorf("check integration routes: %w", err)

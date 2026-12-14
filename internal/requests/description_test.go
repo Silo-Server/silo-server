@@ -1,0 +1,61 @@
+package requests
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	v1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+	"google.golang.org/grpc"
+)
+
+type describingRouter struct {
+	*fakeRouterProvider
+	v1.RequestFulfillmentClient
+}
+
+func (p describingRouter) RouterFeatures(context.Context, int, string) (RouterFeatures, error) {
+	return RouterFeatures{FulfillmentRevision: 1}, nil
+}
+
+func (p describingRouter) FulfillmentClient(context.Context, int, string) (v1.RequestFulfillmentClient, error) {
+	return p, nil
+}
+
+func (p describingRouter) DescribeConnection(_ context.Context, r *v1.DescribeConnectionRequest, _ ...grpc.CallOption) (*v1.DescribeConnectionResponse, error) {
+	if r.GetConnection().GetApiKey() != "key-desk" {
+		return nil, errors.New("upstream private body")
+	}
+	label := "Manual"
+	if r.GetConnection().GetConfig().GetFields()["echo"].GetBoolValue() {
+		label = r.GetConnection().GetApiKey()
+	}
+	return &v1.DescribeConnectionResponse{DisplayName: "Desk", MediaTypes: []string{"movie"}, Variants: []*v1.FulfillmentVariant{{Id: "ticket", Label: label, IsDefault: true}}}, nil
+}
+
+func TestDescribeIntegrationCredentials(t *testing.T) {
+	store := newFakeStore()
+	store.integrations = []Integration{routerInst("desk")}
+	svc := newTestService(store)
+	svc.SetRouterProvider(describingRouter{fakeRouterProvider: &fakeRouterProvider{}})
+	admin := Viewer{IsAdmin: true}
+	ctx := t.Context()
+	if _, err := svc.DescribeIntegration(ctx, Viewer{}, Integration{ID: "desk"}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("non-admin: %v", err)
+	}
+	desc, err := svc.DescribeIntegration(ctx, admin, Integration{ID: "desk"})
+	if err != nil || len(desc.Variants) != 1 || desc.Variants[0].Label != "Manual" {
+		t.Fatalf("saved connection: %v, %v", desc, err)
+	}
+	for _, in := range []Integration{
+		{ID: "desk", BaseURL: "https://another.example.test"},
+		{ID: "desk", CapabilityID: "other"},
+		{ID: "desk", InstallationID: new(7)},
+		{ID: "desk", BaseURLCleared: true},
+		{ID: "desk", PluginConfig: map[string]any{"echo": true}},
+	} {
+		if _, err := svc.DescribeIntegration(ctx, admin, in); err == nil {
+			t.Fatalf("reused or exposed key for draft %+v", in)
+		}
+	}
+}

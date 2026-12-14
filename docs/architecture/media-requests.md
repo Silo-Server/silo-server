@@ -22,10 +22,35 @@ It also records its `source`: `direct` when someone requested the title, or
 `watchlist` when a watchlist add made the request (see
 [Watchlist requests](#watchlist-requests)). The source never changes.
 
-Once a request is submitted, it fans out into one `media_request_targets` row per
-quality. Each target change recomputes the request's status and outcome in the
+Each order has its own `media_request_targets` row. Legacy targets are unique
+by quality within a request. Planned orders have a stable operation key and
+may share the same quality or leave it unspecified. Each target change recomputes the request's status and outcome in the
 same transaction (`aggregateStatus`), so after submission the targets own the
 request's state.
+
+### Planned orders in v2
+
+The admin route preview can return `jobs`. Each entry names a destination,
+an optional route, a public variant and the exact quality when known. Clients
+that receive jobs display them in order in place of the older tier summary.
+Preview creates no targets. After submission, use target IDs for identity.
+`quality` is an empty string when an order makes no resolution guarantee.
+
+For a planned target, the optional `dispatch` field reports submission progress
+to unscoped administrators. A lost acknowledgement leaves the outcome
+uncertain. Reconcile that order before attempting another send. Provider
+completion and local verification are separate steps. Neither the operation
+key nor the frozen execution settings are part of the v2 response.
+
+The `plan_movies` and `plan_series` flags in `GET /api/v2/admin/request-routing`
+indicate which media types support ordered actions. For an enabled type, a
+rule can replace its HD and UHD destinations with `actions`. Each action
+names a slot and either skips it or chooses a connection, variant, required
+flag and optional settings. The first matching action decides each slot.
+A missing slot falls through to later rules. A fallback needs at least one
+required order. Send the entire list on edits, including enable and disable
+operations. Omitting it on a rule with actions is a conflict. An explicit
+empty list restores the legacy destinations supplied in the same edit.
 
 ## Routing facts
 
@@ -661,16 +686,16 @@ The v2 request operations a profile calls (`createRequest`, `listMyRequests`,
 without its download server details: the request's `integration_kind`,
 `external_id`, `external_status` and `last_error`, and each target's
 `integration_id`, `integration_kind`, `instance_name`, `external_id`,
-`external_status`, `route_name` and `last_error`. These name the admin's
+`external_status`, `route_name`, `dispatch` and `last_error`. These name the admin's
 download servers and routing rules and carry the servers' raw statuses and
 errors, none of which a requester can act on. The request's `last_error` is
 written for the admin who fixes the submission: it can name a server or a
 routing rule, or pass on a plugin's own error text. A requester still sees the
-request's state and `outcome_reason`, and each target's quality, status and
+request's state and `outcome_reason`, and each target's public variant label, quality, status and
 `download`. An admin sees every field, on those operations and on the
 `/api/v2/admin/requests` operations, except that an API key with scopes (the
 `admin:monitor:read` monitoring scope) reads the admin request list without
-any `last_error`, target `instance_name` or target `route_name`, and the
+any `last_error`, target `instance_name`, `dispatch` or `route_name`, and the
 request events without their `message`.
 
 On these profile routes, "admin" means the acting admin

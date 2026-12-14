@@ -170,7 +170,7 @@ export function ruleBody(
 
 /** A saved rule's body, e.g. to flip its switch without opening it. */
 export function routeBody(route: RequestRoute): RequestRouteBody {
-  return ruleBody(ruleDraft(route));
+  return withRouteActions(ruleBody(ruleDraft(route)), route.actions);
 }
 
 /* ------------------------------------------------------------------------ */
@@ -1217,4 +1217,27 @@ export function traceLine(
     ...head,
     misses: misses.join("; "),
   });
+}
+
+export type RouteActions = NonNullable<RequestRoute["actions"]>;
+
+/** Omitted preserves older clients. An explicit [] switches an existing
+ * action rule back to the legacy destinations on the same guarded save. */
+export function withRouteActions(body: RequestRouteBody, actions?: RouteActions): RequestRouteBody {
+  if (!actions) return body;
+  if (!actions.length) return { ...body, actions };
+  return { ...body, actions, hd: {}, uhd: {}, skip_uhd: false };
+}
+
+/** Only name one server when all sends resolve to it. */
+export function singleFallbackServer(
+  route: RequestRoute | undefined,
+  servers: readonly RequestIntegration[],
+) {
+  if (!route) return;
+  const ids = route.actions?.length
+    ? route.actions.filter((a) => !a.skip).map((a) => a.integration_id)
+    : [route.hd.integration_id, route.uhd.integration_id].filter(Boolean);
+  if (!ids.length || !ids[0] || !ids.every((id) => id === ids[0])) return;
+  return servers.find((server) => server.id === ids[0]);
 }

@@ -37,6 +37,7 @@ import {
   RequestStateSummary,
   RowsSkeleton,
   TargetStatusBadge,
+  TargetVersion,
 } from "./queueParts";
 import {
   defaultRequestQueueView,
@@ -740,7 +741,7 @@ function TargetList({ request }: { request: MediaRequest }) {
       {targets.map((target) => (
         <li key={target.id} className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-medium">{target.quality}</span>
+            <TargetVersion target={target} />
             {SPACE}
             <span>{targetServerName(target)}</span> <TargetStatusBadge target={target} />
           </div>

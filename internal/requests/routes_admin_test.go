@@ -58,3 +58,19 @@ func TestRoutesSendEitherVersionToSelfRoutedServers(t *testing.T) {
 		t.Fatalf("Seerr for both versions: %v", err)
 	}
 }
+
+func TestRouteActionsDatabase(t *testing.T) {
+	repo, pool := routerRebindRepository(t)
+	ctx := t.Context()
+	installRouterPlugin(t, pool, 1, "desk", "orders")
+	insertRouterServer(t, repo, "dest", "orders", 1)
+	r := Route{ID: "fallback-movie", Name: "Default", MediaType: MediaTypeMovie, Enabled: true, IsFallback: true, Actions: []RouteAction{{Slot: "original", IntegrationID: "dest", VariantID: "standard", Required: true}}}
+	got, err := repo.SaveRouteConditional(ctx, r, 0)
+	if err != nil || len(got.Actions) != 1 || got.Actions[0].VariantID != "standard" {
+		t.Fatalf("round trip: %+v %v", got, err)
+	}
+	got.Actions = nil
+	if _, err = repo.SaveRouteConditional(ctx, *got, got.Revision); !errors.Is(err, ErrStaleRevision) {
+		t.Fatalf("legacy edit: %v", err)
+	}
+}

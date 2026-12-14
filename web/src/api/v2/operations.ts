@@ -883,6 +883,7 @@ export const v2Operations = {
     "triggerAdminRecommendationTasteProfiles",
   "POST /api/v2/admin/request-discover/preview": "previewRequestDiscoverRow",
   "POST /api/v2/admin/request-integrations": "createRequestIntegration",
+  "POST /api/v2/admin/request-integrations/{id}/describe": "describeRequestIntegration",
   "POST /api/v2/admin/request-integrations/{id}/options": "loadRequestIntegrationOptions",
   "POST /api/v2/admin/request-routes": "createRequestRoute",
   "POST /api/v2/admin/request-routes/order": "reorderRequestRoutes",

@@ -1,3 +1,4 @@
+import { RequestRouteActions } from "./RequestRouteActions";
 import { useId, useState } from "react";
 import { Trash2 } from "lucide-react";
 
@@ -42,11 +43,14 @@ import {
   rowsToConditions,
   type ConditionRow,
   type RoutingNames,
+  type RouteActions,
+  withRouteActions,
 } from "./requestRoutingModel";
 import type { RequestRouterInstallation } from "./requestServerModel";
 
 /** Everything a media type's routing editors read. */
 export interface RoutingScope {
+  planning?: boolean;
   mediaType: RequestRouteMediaType;
   /** The media type's rules in order, Everything else excluded. */
   rules: RequestRoute[];
@@ -128,6 +132,7 @@ export function RequestRuleEditor({
   const { mediaType } = scope;
   const [name, setName] = useState(source?.name ?? "");
   const [rows, setRows] = useState<ConditionRow[]>(() => conditionRows(source?.conditions ?? {}));
+  const [actions, setActions] = useState<RouteActions | undefined>(source?.actions);
   const [choices, setChoices] = useState(() => initialChoices(source));
   const [etag, setETag] = useState(source?.etag);
   const [conflict, setConflict] = useState(false);
@@ -154,6 +159,7 @@ export function RequestRuleEditor({
     setName(route.name);
     setRows(conditionRows(route.conditions));
     setChoices(initialChoices(route));
+    setActions(route.actions);
     setETag(route.etag);
   }
 
@@ -183,18 +189,21 @@ export function RequestRuleEditor({
   }
 
   function save() {
-    const body = ruleBody(
-      {
-        // The server needs a name; a blank one saves as the description,
-        // in English like every name the client makes up.
-        name: name.trim() || autoRuleName(conditions, mediaType, scope.names, englishText),
-        enabled: source?.enabled ?? true,
-        conditions,
-        hd: choices.hd.dest,
-        uhd: choices.uhd.dest,
-        skipUhd: choices.uhd.skip,
-      },
-      isNew ? mediaType : undefined,
+    const body = withRouteActions(
+      ruleBody(
+        {
+          // The server needs a name; a blank one saves as the description,
+          // in English like every name the client makes up.
+          name: name.trim() || autoRuleName(conditions, mediaType, scope.names, englishText),
+          enabled: source?.enabled ?? true,
+          conditions,
+          hd: choices.hd.dest,
+          uhd: choices.uhd.dest,
+          skipUhd: choices.uhd.skip,
+        },
+        isNew ? mediaType : undefined,
+      ),
+      actions,
     );
     setFieldErrors({});
     setFormError(null);
@@ -263,38 +272,47 @@ export function RequestRuleEditor({
         <h3 id={whereId} className="text-sm font-semibold">
           {t("web.admin.settings.requests.ruleEditor.whereHeading")}
         </h3>
-        <div className="space-y-3">
-          <RouteDestinationEditor
-            tier="hd"
-            sectionId={`${source?.id ?? `new-${mediaType}`}.hd`}
-            servers={scope.servers}
-            allServers={scope.allServers}
-            installations={scope.installations}
-            value={choices.hd}
-            onChange={(hd) => {
-              touched();
-              setChoices((current) => ({ ...current, hd }));
-            }}
-            passLabel={passThroughLabel("hd", below, scope.fallback, scope.allServers)}
-            errors={fieldErrors}
-          />
-          <RouteDestinationEditor
-            tier="uhd"
-            sectionId={`${source?.id ?? `new-${mediaType}`}.uhd`}
-            servers={scope.servers}
-            allServers={scope.allServers}
-            installations={scope.installations}
-            value={choices.uhd}
-            onChange={(uhd) => {
-              touched();
-              setChoices((current) => ({ ...current, uhd }));
-            }}
-            allowSkip
-            passLabel={passThroughLabel("uhd", below, scope.fallback, scope.allServers)}
-            caption={fourKCaption(scope.forceDual)}
-            errors={fieldErrors}
-          />
-        </div>
+        <RequestRouteActions
+          scope={scope}
+          actions={actions}
+          onChange={(next) => {
+            touched();
+            setActions(next);
+          }}
+        >
+          <div className="space-y-3">
+            <RouteDestinationEditor
+              tier="hd"
+              sectionId={`${source?.id ?? `new-${mediaType}`}.hd`}
+              servers={scope.servers}
+              allServers={scope.allServers}
+              installations={scope.installations}
+              value={choices.hd}
+              onChange={(hd) => {
+                touched();
+                setChoices((current) => ({ ...current, hd }));
+              }}
+              passLabel={passThroughLabel("hd", below, scope.fallback, scope.allServers)}
+              errors={fieldErrors}
+            />
+            <RouteDestinationEditor
+              tier="uhd"
+              sectionId={`${source?.id ?? `new-${mediaType}`}.uhd`}
+              servers={scope.servers}
+              allServers={scope.allServers}
+              installations={scope.installations}
+              value={choices.uhd}
+              onChange={(uhd) => {
+                touched();
+                setChoices((current) => ({ ...current, uhd }));
+              }}
+              allowSkip
+              passLabel={passThroughLabel("uhd", below, scope.fallback, scope.allServers)}
+              caption={fourKCaption(scope.forceDual)}
+              errors={fieldErrors}
+            />
+          </div>
+        </RequestRouteActions>
       </section>
 
       {conflict ? <EditorConflict onReload={reload} /> : null}

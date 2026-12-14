@@ -38,3 +38,17 @@ func (s *Service) RequestRouterDescriptor(ctx context.Context, installationID in
 	}
 	return &pluginv1.RequestRouterDescriptor{}, nil
 }
+
+func (s *Service) FulfillmentClient(ctx context.Context, id int, capability string) (pluginv1.RequestFulfillmentClient, error) {
+	client, err := s.ensureClient(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	companion, ok := client.(interface {
+		RequestFulfillment(string) (pluginv1.RequestFulfillmentClient, error)
+	})
+	if !ok {
+		return nil, errors.New("plugin host does not support request fulfillment")
+	}
+	return companion.RequestFulfillment(capability)
+}

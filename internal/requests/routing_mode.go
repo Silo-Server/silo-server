@@ -29,9 +29,10 @@ const (
 
 // RoutingSettings is the stored routing mode.
 type RoutingSettings struct {
-	Mode      RoutingMode
-	Revision  int64
-	UpdatedAt time.Time
+	PlanMovies, PlanSeries bool
+	Mode                   RoutingMode
+	Revision               int64
+	UpdatedAt              time.Time
 }
 
 // StandardDestination is where Standard sends a media type: its one normal
@@ -292,12 +293,12 @@ func lockRoutingMode(ctx context.Context, tx pgx.Tx) error {
 }
 
 func (r *Repository) GetRoutingSettings(ctx context.Context) (RoutingSettings, error) {
-	return scanRoutingSettings(r.pool.QueryRow(ctx, `SELECT mode, revision, updated_at FROM request_routing WHERE id`))
+	return scanRoutingSettings(r.pool.QueryRow(ctx, `SELECT mode, revision, updated_at, plan_movies, plan_series FROM request_routing WHERE id`))
 }
 
 func scanRoutingSettings(row pgx.Row) (RoutingSettings, error) {
 	var out RoutingSettings
-	err := row.Scan(&out.Mode, &out.Revision, &out.UpdatedAt)
+	err := row.Scan(&out.Mode, &out.Revision, &out.UpdatedAt, &out.PlanMovies, &out.PlanSeries)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// The migration inserts the row; a database without it routes with
 		// the rules, as before Standard existed.
@@ -329,7 +330,7 @@ func (r *Repository) UpdateRoutingModeConditional(ctx context.Context, mode Rout
 	if mode == RoutingStandard && blocker != "" {
 		return RoutingSettings{}, &ValidationError{FieldErrors: map[string]string{"mode": blocker}}
 	}
-	current, err := scanRoutingSettings(tx.QueryRow(ctx, `SELECT mode, revision, updated_at FROM request_routing WHERE id`))
+	current, err := scanRoutingSettings(tx.QueryRow(ctx, `SELECT mode, revision, updated_at, plan_movies, plan_series FROM request_routing WHERE id`))
 	if err != nil {
 		return RoutingSettings{}, err
 	}
@@ -352,7 +353,7 @@ func setRoutingMode(ctx context.Context, tx pgx.Tx, mode RoutingMode) (RoutingSe
 	return scanRoutingSettings(tx.QueryRow(ctx, `
 		INSERT INTO request_routing (id, mode, updated_at) VALUES (true, $1, now())
 		ON CONFLICT (id) DO UPDATE SET mode = EXCLUDED.mode, updated_at = now()
-		RETURNING mode, revision, updated_at`, mode))
+		RETURNING mode, revision, updated_at, plan_movies, plan_series`, mode))
 }
 
 // seedAdvancedFromStandard gives Everything else the servers Standard was
@@ -430,7 +431,7 @@ func (r *Repository) standardBeforeSave(ctx context.Context, tx pgx.Tx) (layout 
 	if err := lockRoutingMode(ctx, tx); err != nil {
 		return nil, false, err
 	}
-	current, err := scanRoutingSettings(tx.QueryRow(ctx, `SELECT mode, revision, updated_at FROM request_routing WHERE id FOR UPDATE`))
+	current, err := scanRoutingSettings(tx.QueryRow(ctx, `SELECT mode, revision, updated_at, plan_movies, plan_series FROM request_routing WHERE id FOR UPDATE`))
 	if err != nil || current.Mode != RoutingStandard {
 		return nil, false, err
 	}

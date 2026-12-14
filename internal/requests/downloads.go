@@ -115,7 +115,7 @@ func (s *Service) refreshRequestDownloads(ctx, checkCtx context.Context, fc *ful
 	var polled []Target
 	var featureErr error
 	for _, t := range targets {
-		if t.Status != StatusDownloading || t.Download == nil {
+		if t.OperationKey != "" || t.Status != StatusDownloading || t.Download == nil {
 			continue
 		}
 		reports, err := s.targetReportsProgress(ctx, fc, req.MediaType, t)

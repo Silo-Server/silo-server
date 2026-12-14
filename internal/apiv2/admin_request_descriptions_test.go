@@ -1,0 +1,34 @@
+package apiv2
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"testing"
+
+	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
+)
+
+type describingRequests struct{ *fakeAdminRequests }
+
+func (d describingRequests) DescribeIntegration(_ context.Context, v mediarequests.Viewer, in mediarequests.Integration) (*mediarequests.IntegrationDescription, error) {
+	if !v.IsAdmin || in.BaseURL != "http://desk.test" || in.ID != "new" {
+		return nil, mediarequests.ErrInvalidInput
+	}
+	return &mediarequests.IntegrationDescription{DisplayName: "Ticket desk", MediaTypes: []string{"movie"}, Variants: []mediarequests.IntegrationVariant{{ID: "ticket", Label: "Manual order", Default: true}}, RouteFields: []string{}, SuggestedConfig: map[string]any{}}, nil
+}
+
+func TestDescribeAdminIntegration(t *testing.T) {
+	deps := requestDeps(fixtureRequests())
+	deps.AdminRequests = describingRequests{fixtureAdminRequests()}
+	h := NewHandler(deps)
+	path := Prefix + "/admin/request-integrations/new/describe"
+	body := `{"base_url":"desk.test","api_key_ref":"private-key","installation_id":"7","capability_id":"desk"}`
+	if r := do(t, h, http.MethodPost, path, body, nil); r.Code != http.StatusUnauthorized {
+		t.Fatal(r.Code, r.Body.String())
+	}
+	r := do(t, h, http.MethodPost, path, body, actingRequestAdmin)
+	if r.Code != 200 || strings.Contains(r.Body.String(), "private-key") || !strings.Contains(r.Body.String(), `"label":"Manual order"`) {
+		t.Fatal(r.Code, r.Body.String())
+	}
+}

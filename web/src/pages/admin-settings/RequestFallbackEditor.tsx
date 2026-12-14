@@ -1,3 +1,4 @@
+import { RequestRouteActions } from "./RequestRouteActions";
 import { useState } from "react";
 
 import {
@@ -19,6 +20,8 @@ import {
   fallbackBody,
   fourKCaption,
   type DestinationChoice,
+  type RouteActions,
+  withRouteActions,
 } from "./requestRoutingModel";
 
 function choicesOf(route: RequestRoute): { hd: DestinationChoice; uhd: DestinationChoice } {
@@ -44,6 +47,7 @@ export function RequestFallbackEditor({
   route: RequestRoute;
   onDone: () => void;
 }) {
+  const [actions, setActions] = useState<RouteActions | undefined>(route.actions);
   const [choices, setChoices] = useState(() => choicesOf(route));
   const [etag, setETag] = useState(route.etag);
   const [conflict, setConflict] = useState(false);
@@ -63,6 +67,7 @@ export function RequestFallbackEditor({
     try {
       const latest = await getAdminRequestRouteV2(route.id);
       setChoices(choicesOf(latest));
+      setActions(latest.actions);
       setETag(latest.etag);
       setConflict(false);
       setFieldErrors({});
@@ -82,10 +87,13 @@ export function RequestFallbackEditor({
     updateRoute.mutate(
       {
         route: { id: route.id, etag },
-        body: fallbackBody(route, {
-          hd: choices.hd.dest,
-          uhd: choices.uhd.skip ? { integration_id: "", overrides: {} } : choices.uhd.dest,
-        }),
+        body: withRouteActions(
+          fallbackBody(route, {
+            hd: choices.hd.dest,
+            uhd: choices.uhd.skip ? { integration_id: "", overrides: {} } : choices.uhd.dest,
+          }),
+          actions,
+        ),
       },
       {
         onSuccess: () => onDone(),
@@ -112,30 +120,40 @@ export function RequestFallbackEditor({
 
       <EditorErrors message={formError} fieldErrors={fieldErrors} />
 
-      <div className="space-y-3">
-        <RouteDestinationEditor
-          tier="hd"
-          sectionId={`${route.id}.hd`}
-          servers={scope.servers}
-          allServers={scope.allServers}
-          installations={scope.installations}
-          value={choices.hd}
-          onChange={(next) => edit("hd", next)}
-          errors={fieldErrors}
-        />
-        <RouteDestinationEditor
-          tier="uhd"
-          sectionId={`${route.id}.uhd`}
-          servers={scope.servers}
-          allServers={scope.allServers}
-          installations={scope.installations}
-          value={choices.uhd}
-          onChange={(next) => edit("uhd", next)}
-          allowSkip
-          caption={fourKCaption(scope.forceDual)}
-          errors={fieldErrors}
-        />
-      </div>
+      <RequestRouteActions
+        scope={scope}
+        actions={actions}
+        onChange={(next) => {
+          setFieldErrors({});
+          setFormError(null);
+          setActions(next);
+        }}
+      >
+        <div className="space-y-3">
+          <RouteDestinationEditor
+            tier="hd"
+            sectionId={`${route.id}.hd`}
+            servers={scope.servers}
+            allServers={scope.allServers}
+            installations={scope.installations}
+            value={choices.hd}
+            onChange={(next) => edit("hd", next)}
+            errors={fieldErrors}
+          />
+          <RouteDestinationEditor
+            tier="uhd"
+            sectionId={`${route.id}.uhd`}
+            servers={scope.servers}
+            allServers={scope.allServers}
+            installations={scope.installations}
+            value={choices.uhd}
+            onChange={(next) => edit("uhd", next)}
+            allowSkip
+            caption={fourKCaption(scope.forceDual)}
+            errors={fieldErrors}
+          />
+        </div>
+      </RequestRouteActions>
 
       {conflict ? <EditorConflict onReload={reload} /> : null}
 
@@ -146,7 +164,11 @@ export function RequestFallbackEditor({
         <Button
           type="button"
           onClick={save}
-          disabled={updateRoute.isPending || conflict || !choices.hd.dest.integration_id}
+          disabled={
+            updateRoute.isPending ||
+            conflict ||
+            (!actions?.length && !choices.hd.dest.integration_id)
+          }
         >
           {updateRoute.isPending
             ? t("web.admin.settings.requests.shared.saving")

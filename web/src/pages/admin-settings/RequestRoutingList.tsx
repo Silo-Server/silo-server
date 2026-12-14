@@ -1,3 +1,4 @@
+import { ActionSummary } from "./RequestRouteActions";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { DndContext, type Announcements, type UniqueIdentifier } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
@@ -41,6 +42,7 @@ import {
   fallbackBody,
   passThroughLabel,
   routeBody,
+  singleFallbackServer,
   ruleSentence,
   sameDestination,
   SERVER_NAMED_OVERRIDES,
@@ -223,16 +225,22 @@ function RuleRow({
               <span className="text-foreground/80 block">
                 {ruleSentence(rule.conditions, scope.mediaType, scope.names)}
               </span>
-              <span className="block">
-                {rule.hd.integration_id
-                  ? t("web.admin.settings.requests.list.sendsTo", {
-                      destination: <DestinationText dest={rule.hd} scope={scope} />,
-                    })
-                  : t("web.admin.settings.requests.list.hdTo", {
-                      destination: passThroughLabel("hd", below, fallback, scope.allServers),
-                    })}
-              </span>
-              {fourK ? <span className="block">{fourK}</span> : null}
+              {rule.actions?.length ? (
+                <ActionSummary actions={rule.actions} scope={scope} />
+              ) : (
+                <>
+                  <span className="block">
+                    {rule.hd.integration_id
+                      ? t("web.admin.settings.requests.list.sendsTo", {
+                          destination: <DestinationText dest={rule.hd} scope={scope} />,
+                        })
+                      : t("web.admin.settings.requests.list.hdTo", {
+                          destination: passThroughLabel("hd", below, fallback, scope.allServers),
+                        })}
+                  </span>
+                  {fourK ? <span className="block">{fourK}</span> : null}
+                </>
+              )}
             </span>
           </button>
         </div>
@@ -302,7 +310,7 @@ function FallbackRow({
   const save = useUpdateRequestRoute();
   const mediaType = { media_type: scope.mediaType };
   if (!fallback) return null;
-  const saved = Boolean(fallback.hd.integration_id);
+  const saved = Boolean(fallback.hd.integration_id || fallback.actions?.length);
 
   return (
     <div
@@ -322,19 +330,25 @@ function FallbackRow({
               {t("web.admin.settings.requests.shared.everythingElse")}
             </span>
             <span className="text-muted-foreground block text-xs leading-relaxed">
-              <span className="text-foreground/80 block">
-                {t("web.admin.settings.requests.list.fallbackHd", {
-                  ...mediaType,
-                  destination: <DestinationText dest={fallback.hd} scope={scope} />,
-                })}
-              </span>
-              <span className="block">
-                {fallback.uhd.integration_id
-                  ? t("web.admin.settings.requests.list.uhdTo", {
-                      destination: <DestinationText dest={fallback.uhd} scope={scope} />,
-                    })
-                  : t("web.admin.settings.requests.list.uhdNone")}
-              </span>
+              {fallback.actions?.length ? (
+                <ActionSummary actions={fallback.actions} scope={scope} />
+              ) : (
+                <>
+                  <span className="text-foreground/80 block">
+                    {t("web.admin.settings.requests.list.fallbackHd", {
+                      ...mediaType,
+                      destination: <DestinationText dest={fallback.hd} scope={scope} />,
+                    })}
+                  </span>
+                  <span className="block">
+                    {fallback.uhd.integration_id
+                      ? t("web.admin.settings.requests.list.uhdTo", {
+                          destination: <DestinationText dest={fallback.uhd} scope={scope} />,
+                        })
+                      : t("web.admin.settings.requests.list.uhdNone")}
+                  </span>
+                </>
+              )}
             </span>
           </button>
         ) : (
@@ -374,6 +388,11 @@ function FallbackRow({
                   ))}
               </SelectContent>
             </Select>
+            {scope.planning ? (
+              <Button type="button" variant="outline" size="sm" onClick={onEdit}>
+                {t("web.admin.requests.queue.column.actions")}
+              </Button>
+            ) : null}
           </div>
         )}
         <RowWarnings warnings={warnings} onFix={onFix} busy={busy} />
@@ -490,11 +509,9 @@ export function RequestRoutingList({
 
   const deleting = deletingId ? rules.find((rule) => rule.id === deletingId) : undefined;
   const editing = dialog?.kind === "edit" ? rules.find((rule) => rule.id === dialog.id) : undefined;
-  const fallbackReady = Boolean(fallback?.hd.integration_id);
+  const fallbackReady = Boolean(fallback?.hd.integration_id || fallback?.actions?.length);
   const kindName = KIND_NAMES[mediaType];
-  const fallbackServer = scope.allServers.find(
-    (server) => server.id === fallback?.hd.integration_id,
-  );
+  const fallbackServer = singleFallbackServer(fallback, scope.allServers);
 
   if (scope.servers.length === 0 && rules.length === 0) {
     return (
@@ -506,11 +523,11 @@ export function RequestRoutingList({
 
   return (
     <div className="py-2">
-      {rules.length === 0 && fallbackReady ? (
+      {rules.length === 0 && fallbackServer ? (
         <p className="text-muted-foreground py-2 text-sm">
           {t("web.admin.settings.requests.list.noRules", {
             media_type: mediaType,
-            server: fallbackServer?.name ?? kindName,
+            server: fallbackServer.name,
           })}
         </p>
       ) : null}
@@ -537,7 +554,7 @@ export function RequestRoutingList({
                   index={index}
                   count={rules.length}
                   scope={scope}
-                  warnings={warnings.get(rule.id) ?? []}
+                  warnings={rule.actions?.length ? [] : (warnings.get(rule.id) ?? [])}
                   highlighted={highlight === rule.id}
                   busy={busy}
                   onEdit={() => setDialog({ kind: "edit", id: rule.id })}
@@ -556,7 +573,7 @@ export function RequestRoutingList({
 
       <FallbackRow
         scope={scope}
-        warnings={fallback ? (warnings.get(fallback.id) ?? []) : []}
+        warnings={fallback && !fallback.actions?.length ? (warnings.get(fallback.id) ?? []) : []}
         busy={busy}
         onEdit={() => setDialog({ kind: "fallback" })}
         onFix={(action) => fix(undefined, action)}

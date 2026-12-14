@@ -146,8 +146,9 @@ type AdminPluginCapability struct {
 // for a plugin that declares neither, including every plugin built before
 // the flags existed.
 type AdminPluginRequestRouter struct {
-	APIKeyOptional  bool `json:"api_key_optional" doc:"The plugin works without an API key: a request server for it can be saved and tested without one, and gets requests without one"`
-	BaseURLOptional bool `json:"base_url_optional" doc:"The plugin works without a base URL: a request server for it can be saved and tested without one"`
+	FulfillmentRevision uint32 `json:"fulfillment_revision,omitempty" doc:"Optional planned request protocol revision declared by this router. Omitted on legacy routers."`
+	APIKeyOptional      bool   `json:"api_key_optional" doc:"The plugin works without an API key: a request server for it can be saved and tested without one, and gets requests without one"`
+	BaseURLOptional     bool   `json:"base_url_optional" doc:"The plugin works without a base URL: a request server for it can be saved and tested without one"`
 }
 type AdminPluginConfigValue struct {
 	Key               string          `json:"key"`
@@ -359,8 +360,9 @@ func adminPluginCapabilitiesOf(views []handlers.PluginCapabilityView) ([]AdminPl
 		}
 		if v.Type == sdkcapability.RequestRouter {
 			capability.RequestRouter = &AdminPluginRequestRouter{
-				APIKeyOptional:  v.RequestRouter.GetApiKeyOptional(),
-				BaseURLOptional: v.RequestRouter.GetBaseUrlOptional(),
+				APIKeyOptional:      v.RequestRouter.GetApiKeyOptional(),
+				FulfillmentRevision: v.RequestRouter.GetFulfillment().GetRevision(),
+				BaseURLOptional:     v.RequestRouter.GetBaseUrlOptional(),
 			}
 		}
 		out = append(out, capability)

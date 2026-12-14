@@ -174,6 +174,7 @@ type AdminRequestCapabilitiesOutput struct {
 }
 
 type AdminRequestCapabilitiesOutputBody struct {
+	IntegrationDescriptions bool `json:"integration_descriptions" doc:"Whether administrators can inspect request integrations using describeRequestIntegration."`
 	Capability
 	Available            bool `json:"available"`
 	GuardedConfiguration bool `json:"guarded_configuration"`
@@ -224,6 +225,7 @@ func registerAdminRequests(reg *Registry) {
 	Register(reg, op(http.MethodGet, "/admin/requests/capabilities", opGetAdminRequestCapabilities, false), func(_ context.Context, _ *CapabilityInput) (*AdminRequestCapabilitiesOutput, error) {
 		out := new(AdminRequestCapabilitiesOutput)
 		out.Body.Available = reg.deps.AdminRequests != nil
+		_, out.Body.IntegrationDescriptions = reg.deps.AdminRequests.(adminRequestDescriber)
 		_, out.Body.GuardedConfiguration = reg.deps.AdminRequests.(guardedAdminRequests)
 		_, out.Body.Routing = reg.deps.AdminRequests.(adminRequestRoutes)
 		out.Body.RoutingSeriesStatus = out.Body.Routing
@@ -280,6 +282,7 @@ func registerAdminRequests(reg *Registry) {
 	Register(reg, op(http.MethodPut, "/admin/request-integrations/{id}", opUpdateRequestIntegration, true), reg.updateAdminRequestIntegration)
 	Register(reg, op(http.MethodDelete, "/admin/request-integrations/{id}", opDeleteRequestIntegration, true), reg.deleteAdminRequestIntegration)
 	Register(reg, op(http.MethodPost, "/admin/request-integrations/{id}/options", opLoadRequestIntegrationOptions, false), reg.loadAdminRequestOptions)
+	Register(reg, op(http.MethodPost, "/admin/request-integrations/{id}/describe", "describeRequestIntegration", false), reg.describeAdminRequestIntegration)
 }
 
 func (reg *Registry) listAdminRequests(ctx context.Context, cursors *Cursors, in *AdminMediaRequestListInput) (*MediaRequestCollectionOutput, error) {
@@ -619,25 +622,11 @@ func (reg *Registry) loadAdminRequestOptions(ctx context.Context, in *AdminReque
 	if p != nil {
 		return nil, p
 	}
-	b := in.Body
-	var install *int
-	if b.InstallationID != nil {
-		id, e := strconv.Atoi(string(*b.InstallationID))
-		if e != nil || id <= 0 {
-			return nil, NewProblem(TypeValidationFailed, "Invalid installation ID.")
-		}
-		install = &id
+	draft, p := in.integrationDraft()
+	if p != nil {
+		return nil, p
 	}
-	// An omitted base_url tests the saved address; a blank one tests none,
-	// for a router that needs none.
-	var baseURL string
-	if b.BaseURL != nil {
-		if baseURL, p = adminRequestBaseURL(*b.BaseURL); p != nil {
-			return nil, p
-		}
-	}
-	cleared := b.BaseURL != nil && baseURL == ""
-	options, err := s.LoadIntegrationOptions(ctx, adminRequestViewer(ctx), mediarequests.Integration{ID: string(in.ID), Name: b.Name, CapabilityID: b.CapabilityID, InstallationID: install, BaseURL: baseURL, BaseURLCleared: cleared, TestConnection: true, APIKeyRef: b.APIKey, PluginConfig: b.PluginConfig})
+	options, err := s.LoadIntegrationOptions(ctx, adminRequestViewer(ctx), draft)
 	if err != nil {
 		return nil, requestProblem(err)
 	}

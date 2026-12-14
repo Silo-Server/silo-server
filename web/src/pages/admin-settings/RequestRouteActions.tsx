@@ -1,0 +1,295 @@
+import { useId, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { describeRequestIntegrationV2 } from "@/api/v2/adminRequests";
+import { adminKeys } from "@/hooks/queries/keys";
+import { useT } from "@/i18n";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { DestinationOverrides } from "./RequestRouteFields";
+import type { RoutingScope } from "./RequestRuleEditor";
+import type { RouteActions } from "./requestRoutingModel";
+import { serverInstallation } from "./requestServerModel";
+
+type Action = RouteActions[number];
+
+export function ActionSummary({ actions, scope }: { actions: RouteActions; scope: RoutingScope }) {
+  return actions.map((action) => <ActionLine key={action.slot} action={action} scope={scope} />);
+}
+
+// A route list can refer to the same connection in many rules. Share one
+// probe with the editor, and keep the saved variant ID if it is offline.
+function useDescription(server: RoutingScope["servers"][number] | undefined) {
+  return useQuery({
+    queryKey: [
+      ...adminKeys.requestIntegrationOptions(server?.id ?? ""),
+      "description",
+      server?.etag,
+    ],
+    queryFn: () => describeRequestIntegrationV2(server!.id),
+    enabled: !!server,
+    retry: false,
+    staleTime: 30000,
+  });
+}
+
+function ActionLine({ action, scope }: { action: Action; scope: RoutingScope }) {
+  const t = useT();
+  const server = scope.allServers.find((s) => s.id === action.integration_id);
+  const probe = useDescription(
+    scope.planning && server?.enabled && !action.skip ? server : undefined,
+  );
+  const variant =
+    probe.data?.variants.find((v) => v.id === action.variant_id)?.label || action.variant_id;
+  return (
+    <span className="block break-words">
+      {t("web.admin.settings.requests.preview.tierLine", {
+        tier: action.slot,
+        outcome: action.skip
+          ? t("web.admin.settings.requests.preview.outcomeNotSent")
+          : [server?.name || action.integration_id, variant].filter(Boolean).join(" · "),
+        label: (chunks) => <span className="font-medium">{chunks}</span>,
+      })}
+    </span>
+  );
+}
+
+function ActionDestination({
+  action,
+  onChange,
+  scope,
+  index,
+}: {
+  action: Action;
+  onChange: (action: Action) => void;
+  scope: RoutingScope;
+  index: number;
+}) {
+  const t = useT();
+  const servers = scope.servers.filter(
+    (s) =>
+      s.enabled &&
+      serverInstallation(scope.installations, s.installation_id, s.capability_id)?.capability
+        .request_router?.fulfillment_revision === 1,
+  );
+  const selected = servers.find((server) => server.id === action.integration_id);
+  const probe = useDescription(selected);
+  const variants = probe.data?.variants ?? [];
+  return (
+    <>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="grid gap-1 text-xs">
+          {t("web.admin.requests.detail.column.server")}
+          <select
+            className="bg-background border-input h-9 min-w-0 rounded-md border px-2 text-sm"
+            value={action.integration_id ?? ""}
+            onChange={(event) =>
+              onChange({
+                ...action,
+                integration_id: event.target.value,
+                variant_id: "",
+                overrides: {},
+              })
+            }
+          >
+            <option value="">{t("web.admin.settings.requests.shared.chooseServer")}</option>
+            {!selected && action.integration_id ? (
+              <option value={action.integration_id} disabled>
+                {scope.allServers.find((s) => s.id === action.integration_id)?.name ||
+                  action.integration_id}
+              </option>
+            ) : null}
+            {servers.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="grid gap-1 text-xs">
+          {t("web.player.quality.version")}
+          <select
+            className="bg-background border-input h-9 min-w-0 rounded-md border px-2 text-sm"
+            value={action.variant_id ?? ""}
+            disabled={!selected || !probe.data}
+            onChange={(event) =>
+              onChange({ ...action, variant_id: event.target.value, overrides: {} })
+            }
+          >
+            <option value="" disabled>
+              {selected && probe.isPending
+                ? t("web.admin.settings.requests.destination.optionsLoading")
+                : t("web.player.quality.version")}
+            </option>
+            {action.variant_id && !variants.some((v) => v.id === action.variant_id) ? (
+              <option disabled value={action.variant_id}>
+                {action.variant_id}
+              </option>
+            ) : null}
+            {variants.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.label || v.id}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {probe.isError ? (
+        <p role="alert" className="text-destructive text-xs">
+          {t("web.admin.settings.requests.destination.optionsFailed", {
+            server: selected?.name ?? "",
+            error: probe.error.message,
+          })}
+        </p>
+      ) : null}
+      {selected && probe.data && action.variant_id ? (
+        <DestinationOverrides
+          sectionId={String(index)}
+          server={selected}
+          installations={scope.installations}
+          allowedFields={probe.data.route_fields}
+          overrides={action.overrides ?? {}}
+          onChange={(overrides) => onChange({ ...action, overrides })}
+          errors={{}}
+          errorPrefix={"actions." + index}
+        />
+      ) : null}
+    </>
+  );
+}
+
+export function RequestRouteActions({
+  actions,
+  scope,
+  onChange,
+  children,
+}: {
+  actions: RouteActions | undefined;
+  scope: RoutingScope;
+  onChange: (actions: RouteActions) => void;
+  children: ReactNode;
+}) {
+  const t = useT();
+  const listId = useId();
+  const list = actions ?? [];
+  if (!scope.planning && !list.length) return children;
+  const slots = Array.from(
+    new Set([
+      "standard",
+      "uhd",
+      ...[...scope.rules, scope.fallback].flatMap(
+        (route) => route?.actions?.map((a) => a.slot) ?? [],
+      ),
+    ]),
+  );
+  function add() {
+    const slot = slots.find((name) => !list.some((a) => a.slot === name)) ?? "";
+    onChange([...list, { slot, required: true, skip: false }]);
+  }
+  function move(index: number, offset: number) {
+    const next = [...list];
+    const [a] = next.splice(index, 1);
+    next.splice(index + offset, 0, a!);
+    onChange(next);
+  }
+  return (
+    <div className="space-y-3">
+      {!list.length ? children : null}
+      <datalist id={listId}>
+        {slots.map((name) => (
+          <option key={name} value={name} />
+        ))}
+      </datalist>
+      {list.map((action, index) => {
+        const update = (a: Action) => onChange(list.map((item, i) => (index === i ? a : item)));
+        return (
+          <fieldset
+            key={index}
+            disabled={!scope.planning}
+            className="border-border bg-muted/20 min-w-0 space-y-3 rounded-lg border p-3"
+          >
+            <div className="flex items-end gap-1">
+              <label className="grid min-w-0 flex-1 gap-1 text-xs">
+                {t("web.admin.settings.requests.ruleEditor.name")}
+                <Input
+                  list={listId}
+                  maxLength={100}
+                  value={action.slot}
+                  onChange={(event) => update({ ...action, slot: event.target.value })}
+                />
+              </label>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={t("web.admin.settings.requests.list.moveUp")}
+                disabled={!index}
+                onClick={() => move(index, -1)}
+              >
+                <ArrowUp />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={t("web.admin.settings.requests.list.moveDown")}
+                disabled={index === list.length - 1}
+                onClick={() => move(index, 1)}
+              >
+                <ArrowDown />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={t("web.admin.settings.ai.providers.remove")}
+                onClick={() => onChange(list.filter((_, i) => index !== i))}
+              >
+                <Trash2 />
+              </Button>
+            </div>
+            <div className="flex gap-4 text-sm">
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={action.skip}
+                  onChange={(event) =>
+                    update({
+                      slot: action.slot,
+                      skip: event.target.checked,
+                      required: !event.target.checked,
+                    })
+                  }
+                />
+                {t("web.settings.webhooks.setup.events.skip")}
+              </label>
+              {!action.skip ? (
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={action.required}
+                    onChange={(event) => update({ ...action, required: event.target.checked })}
+                  />
+                  {t("web.admin.plugins.settings.required")}
+                </label>
+              ) : null}
+            </div>
+            {!action.skip ? (
+              <ActionDestination action={action} index={index} scope={scope} onChange={update} />
+            ) : null}
+          </fieldset>
+        );
+      })}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={add}
+        disabled={!scope.planning || list.length >= 64}
+      >
+        <Plus />
+        {t("web.admin.requests.queue.column.actions")}
+      </Button>
+    </div>
+  );
+}

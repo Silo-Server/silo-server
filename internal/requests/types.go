@@ -53,6 +53,11 @@ const (
 // Target is one fulfillment of a request against a single instance at a single
 // quality. A request fans out to one Target per resolved quality.
 type Target struct {
+	OperationKey    string    `json:"-"`
+	Job             []byte    `json:"-"`
+	Dispatch        string    `json:"-"`
+	Variant         string    `json:"-"`
+	Attempt         int       `json:"-"`
 	ID              int64     `json:"id"`
 	RequestID       string    `json:"request_id"`
 	IntegrationID   string    `json:"integration_id,omitempty"`
