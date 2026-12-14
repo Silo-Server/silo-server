@@ -464,6 +464,7 @@
 ./internal/auth TestSessionAllowsDB
 ./internal/auth TestKeyEnrollRulesDB
 ./internal/auth TestExistingAppKeysDB
+./internal/auth TestPersonKeyRecoveryAfterEnrollmentStopsDB
 ./internal/auth TestPendingKeyApproveDB
 ./internal/auth TestPendingKeyDenyDB
 ./internal/auth TestAdminAppKeyAuthorityDB

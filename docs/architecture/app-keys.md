@@ -18,8 +18,10 @@ private halves stay on the devices.
 
 The API server starts with `ExistingAppKeysOnly`. People who already use
 Sync can sign in, recover with an existing person key, approve a replacement
-device and revoke a lost one. A recovery link lets the recipient choose a
-password. New setup, codes and grant redemption are unavailable. Protocol
+device and revoke a lost one. After an administrator removes the person key,
+a session opened by a remaining personal device key can set a new one.
+A recovery link lets the recipient choose a password. New setup, codes and
+grant redemption are unavailable. Protocol
 examples for enrollment apply to builds that enable it.
 
 This policy belongs to the API build. Replace all API processes together to

@@ -1659,7 +1659,9 @@ to enroll, issue or redeem a code, redeem a grant or set a first person key
 return 409 `capability_disabled` for otherwise eligible callers. This includes
 codes issued before the update. The original invitation can still be claimed
 by password. Existing person keys can introduce a replacement device, and
-holders can rotate a current key or revoke a device. The operations below
+holders can rotate a current key or revoke a device. After removal, a
+session opened by one of the account's own enrolled device keys can set a
+replacement. The revoked key stays unusable. The operations below
 describe the protocol where the corresponding capability is available.
 
 | Operation | Credential | Notes |
