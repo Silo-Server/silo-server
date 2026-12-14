@@ -42,7 +42,7 @@ type IntegrationVariant struct {
 
 // DescribeIntegration probes either a new connection or edits to a saved
 // one. A saved credential belongs to one installation, capability and URL.
-func (s *Service) DescribeIntegration(ctx context.Context, viewer Viewer, in Integration) (*IntegrationDescription, error) {
+func (s *Service) DescribeIntegration(ctx context.Context, viewer Viewer, in Integration, media MediaType) (*IntegrationDescription, error) {
 	if !viewer.IsAdmin {
 		return nil, ErrForbidden
 	}
@@ -77,7 +77,7 @@ func (s *Service) DescribeIntegration(ctx context.Context, viewer Viewer, in Int
 	if err != nil {
 		return nil, ErrIntegrationUnreachable
 	}
-	d, err := client.DescribeConnection(ctx, &v1.DescribeConnectionRequest{CapabilityId: in.CapabilityID, Connection: conn, Probe: true})
+	d, err := client.DescribeConnection(ctx, &v1.DescribeConnectionRequest{CapabilityId: in.CapabilityID, Connection: conn, Probe: true, MediaType: string(media)})
 	if err != nil || len(d.GetDiagnostics()) != 0 || fulfillment.ValidateDescription(d) != nil {
 		return nil, ErrIntegrationUnreachable
 	}

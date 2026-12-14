@@ -97,7 +97,7 @@ func (s *Service) validateActions(ctx context.Context, r Route, integrations []I
 		desc := descriptions[in.ID]
 		if desc == nil {
 			var err error
-			desc, err = s.DescribeIntegration(ctx, Viewer{IsAdmin: true}, in)
+			desc, err = s.DescribeIntegration(ctx, Viewer{IsAdmin: true}, in, r.MediaType)
 			if err != nil {
 				return err
 			}

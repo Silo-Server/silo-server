@@ -140354,6 +140354,20 @@
               "minLength": 1,
               "type": "string"
             }
+          },
+          {
+            "description": "Limit route settings to the selected media type. Omit for connection setup.",
+            "explode": false,
+            "in": "query",
+            "name": "media_type",
+            "schema": {
+              "description": "Limit route settings to the selected media type. Omit for connection setup.",
+              "enum": [
+                "movie",
+                "series"
+              ],
+              "type": "string"
+            }
           }
         ],
         "requestBody": {

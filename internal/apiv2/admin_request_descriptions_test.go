@@ -11,12 +11,12 @@ import (
 
 type describingRequests struct{ *fakeAdminRequests }
 
-func (d describingRequests) DescribeIntegration(_ context.Context, v mediarequests.Viewer, in mediarequests.Integration) (*mediarequests.IntegrationDescription, error) {
+func (d describingRequests) DescribeIntegration(_ context.Context, v mediarequests.Viewer, in mediarequests.Integration, media mediarequests.MediaType) (*mediarequests.IntegrationDescription, error) {
 	if !v.IsAdmin || in.BaseURL != "http://desk.test" || in.ID != "new" {
 		return nil, mediarequests.ErrInvalidInput
 	}
 	return &mediarequests.IntegrationDescription{
-		DisplayName: "Ticket desk", MediaTypes: []string{"movie"},
+		DisplayName: "Ticket desk" + string(media), MediaTypes: []string{"movie"},
 		Variants:        []mediarequests.IntegrationVariant{{ID: "ticket", Label: "Manual order", Default: true}},
 		RouteFields:     []string{"profile_id"},
 		RouteControls:   []mediarequests.IntegrationRouteControl{{Key: "profile_id", Label: "Quality profile", Control: "NUMBER"}},
@@ -36,5 +36,11 @@ func TestDescribeAdminIntegration(t *testing.T) {
 	r := do(t, h, http.MethodPost, path, body, actingRequestAdmin)
 	if r.Code != 200 || !strings.Contains(r.Body.String(), `"control":"NUMBER"`) || strings.Contains(r.Body.String(), "private-key") || !strings.Contains(r.Body.String(), `"label":"Manual order"`) {
 		t.Fatal(r.Code, r.Body.String())
+	}
+	for _, kind := range []string{"movie", "series"} {
+		r = do(t, h, http.MethodPost, path+"?media_type="+kind, body, actingRequestAdmin)
+		if r.Code != 200 || !strings.Contains(r.Body.String(), "Ticket desk"+kind) {
+			t.Fatalf("missing %s scope: %d %s", kind, r.Code, r.Body.String())
+		}
 	}
 }

@@ -92210,7 +92210,10 @@ export interface operations {
   };
   describeRequestIntegration: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Limit route settings to the selected media type. Omit for connection setup. */
+        media_type?: "movie" | "series";
+      };
       header?: {
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;

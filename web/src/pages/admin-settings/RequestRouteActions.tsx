@@ -19,14 +19,18 @@ export function ActionSummary({ actions, scope }: { actions: RouteActions; scope
 
 // A route list can refer to the same connection in many rules. Share one
 // probe with the editor, and keep the saved variant ID if it is offline.
-function useDescription(server: RoutingScope["servers"][number] | undefined) {
+function useDescription(
+  server: RoutingScope["servers"][number] | undefined,
+  mediaType: RoutingScope["mediaType"],
+) {
   return useQuery({
     queryKey: [
       ...adminKeys.requestIntegrationOptions(server?.id ?? ""),
       "description",
+      mediaType,
       server?.etag,
     ],
-    queryFn: () => describeRequestIntegrationV2(server!.id),
+    queryFn: () => describeRequestIntegrationV2(server!.id, {}, mediaType),
     enabled: !!server,
     retry: false,
     staleTime: 30000,
@@ -38,6 +42,7 @@ function ActionLine({ action, scope }: { action: Action; scope: RoutingScope }) 
   const server = scope.allServers.find((s) => s.id === action.integration_id);
   const probe = useDescription(
     scope.planning && server?.enabled && !action.skip ? server : undefined,
+    scope.mediaType,
   );
   const variant =
     probe.data?.variants.find((v) => v.id === action.variant_id)?.label || action.variant_id;
@@ -73,7 +78,7 @@ function ActionDestination({
         .request_router?.fulfillment_revision === 1,
   );
   const selected = servers.find((server) => server.id === action.integration_id);
-  const probe = useDescription(selected);
+  const probe = useDescription(selected, scope.mediaType);
   const variants = probe.data?.variants ?? [];
   return (
     <>

@@ -538,8 +538,12 @@ export type RequestIntegrationDescription = Schemas["IntegrationDescription"];
 export function describeRequestIntegrationV2(
   id: string,
   body: Partial<LoadRequestIntegrationOptionsRequest> = {},
+  mediaType?: RequestRouteMediaType,
 ) {
-  return v2("POST /api/v2/admin/request-integrations/{id}/describe", integrationProbe(id, body));
+  return v2("POST /api/v2/admin/request-integrations/{id}/describe", {
+    ...integrationProbe(id, body),
+    query: { media_type: mediaType },
+  });
 }
 export function loadAdminRequestIntegrationOptionsV2(
   id: string,

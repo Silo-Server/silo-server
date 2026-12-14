@@ -27,6 +27,9 @@ func (p describingRouter) DescribeConnection(_ context.Context, r *v1.DescribeCo
 		return nil, errors.New("upstream private body")
 	}
 	label := "Manual"
+	if r.MediaType != "" {
+		label += " " + r.MediaType
+	}
 	if r.GetConnection().GetConfig().GetFields()["echo"].GetBoolValue() {
 		label = r.GetConnection().GetApiKey()
 	}
@@ -51,12 +54,18 @@ func TestDescribeIntegrationCredentials(t *testing.T) {
 	svc.SetRouterProvider(describingRouter{fakeRouterProvider: &fakeRouterProvider{}})
 	admin := Viewer{IsAdmin: true}
 	ctx := t.Context()
-	if _, err := svc.DescribeIntegration(ctx, Viewer{}, Integration{ID: "desk"}); !errors.Is(err, ErrForbidden) {
+	if _, err := svc.DescribeIntegration(ctx, Viewer{}, Integration{ID: "desk"}, ""); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("non-admin: %v", err)
 	}
-	desc, err := svc.DescribeIntegration(ctx, admin, Integration{ID: "desk"})
+	desc, err := svc.DescribeIntegration(ctx, admin, Integration{ID: "desk"}, "")
 	if err != nil || len(desc.Variants) != 1 || desc.Variants[0].Label != "Manual" {
 		t.Fatalf("saved connection: %v, %v", desc, err)
+	}
+	for _, media := range []MediaType{MediaTypeMovie, MediaTypeSeries} {
+		scoped, err := svc.DescribeIntegration(ctx, admin, Integration{ID: "desk"}, media)
+		if err != nil || scoped.Variants[0].Label != "Manual "+string(media) {
+			t.Fatalf("wrong scope for %s: %v, %v", media, scoped, err)
+		}
 	}
 	fields := desc.RouteControls
 	if len(fields) != 3 || fields[0].Control != "NUMBER" || fields[1].Control != "TEXT" || len(fields[2].Options) != 1 || fields[2].Options[0].Value != "0" {
@@ -71,7 +80,7 @@ func TestDescribeIntegrationCredentials(t *testing.T) {
 		{ID: "desk", BaseURLCleared: true},
 		{ID: "desk", PluginConfig: map[string]any{"echo": true}},
 	} {
-		if _, err := svc.DescribeIntegration(ctx, admin, in); err == nil {
+		if _, err := svc.DescribeIntegration(ctx, admin, in, ""); err == nil {
 			t.Fatalf("reused or exposed key for draft %+v", in)
 		}
 	}

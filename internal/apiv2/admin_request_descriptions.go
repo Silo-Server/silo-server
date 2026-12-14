@@ -8,7 +8,7 @@ import (
 )
 
 type adminRequestDescriber interface {
-	DescribeIntegration(context.Context, mediarequests.Viewer, mediarequests.Integration) (*mediarequests.IntegrationDescription, error)
+	DescribeIntegration(context.Context, mediarequests.Viewer, mediarequests.Integration, mediarequests.MediaType) (*mediarequests.IntegrationDescription, error)
 }
 
 type IntegrationDescription struct {
@@ -36,11 +36,16 @@ type IntegrationVariant struct {
 	Default bool   `json:"default"`
 }
 
+type AdminRequestDescriptionInput struct {
+	AdminRequestOptionsInput
+	MediaType string `query:"media_type" enum:"movie,series" doc:"Limit route settings to the selected media type. Omit for connection setup."`
+}
+
 type AdminRequestDescriptionOutput struct {
 	Body IntegrationDescription
 }
 
-func (reg *Registry) describeAdminRequestIntegration(ctx context.Context, in *AdminRequestOptionsInput) (*AdminRequestDescriptionOutput, error) {
+func (reg *Registry) describeAdminRequestIntegration(ctx context.Context, in *AdminRequestDescriptionInput) (*AdminRequestDescriptionOutput, error) {
 	svc, ok := reg.deps.AdminRequests.(adminRequestDescriber)
 	if !ok {
 		return nil, unavailable("request integration descriptions")
@@ -49,7 +54,7 @@ func (reg *Registry) describeAdminRequestIntegration(ctx context.Context, in *Ad
 	if p != nil {
 		return nil, p
 	}
-	description, err := svc.DescribeIntegration(ctx, adminRequestViewer(ctx), draft)
+	description, err := svc.DescribeIntegration(ctx, adminRequestViewer(ctx), draft, mediarequests.MediaType(in.MediaType))
 	if err != nil {
 		return nil, requestProblem(err)
 	}
