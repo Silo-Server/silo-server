@@ -847,11 +847,15 @@ On these profile routes, "admin" means the acting admin
 (`apimw.ActingAdmin`, see [api-contract.md](api-contract.md)): an admin account
 acting through its primary profile, an admin API key, or an admin login session
 with no profile while no profile on the account has a PIN or an access limit, the
-same decision the admin request queue's gate makes. Only the acting admin reads, cancels or removes another
-account's request, gets another account's `request_id` in request state, or
-cancels or removes while requests are turned off. Any other profile on an admin's account,
-such as a child profile, is a requester like any other: it reads, cancels and
-removes its own account's requests, including ones its household's other profiles made.
+same decision the admin request queue's gate makes. Only the acting admin
+can read or remove another account's request or manage requests while
+requests are turned off. Other profiles can read their account's requests
+and remove failed entries. A selection ID in a title offer permits a
+profile to follow that selection. It grants no access to the requester's
+private details. Only the initiating account and profile can withdraw a
+selection. The legacy cancellation route enforces this too when the
+request records its initiating profile. Admins use the separate admin
+queue action to cancel another profile's request.
 
 ## Home rows
 
