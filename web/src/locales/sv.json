@@ -677,6 +677,12 @@
       "value": "För många förfrågningar. Vänta en stund och försök igen."
     }
   ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Logga in igen och försök sedan igen direkt."
+    }
+  ],
   "error.request_timeout": [
     {
       "type": 0,
@@ -4121,6 +4127,80 @@
       "value": "Sluta blanda"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " gick med i Watch Partyn"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " lämnade Watch Partyn"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " pausade"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " återupptog uppspelningen"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " hoppade till "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " hoppade över introt"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " hoppade över sammanfattningen"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4143,6 +4223,168 @@
     {
       "type": 0,
       "value": "Avsluta Watch Party"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "Efter ett avsnitt"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Spela upp nästa avsnitt automatiskt"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Avbryt"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Uppspelningskontroller"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "Spelas upp om "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " s"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Alla"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Dold bland dina Watch Party-val"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Dölj för mig"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Bara värden"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Gäster kan spela upp och pausa"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Bara värden kan spola"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Fortsätt titta"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Spela upp nu"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "Förbereder nästa avsnitt…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": " av "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " redo"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Börja från början"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Fortsätt från "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Alla kan spela upp, pausa, spola och hoppa över intron"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "Startar…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "Härnäst för alla"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Fortsätt tillsammans"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Ångra"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Vänta på värden"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -83742,6 +83984,18 @@
       "value": "Affischförfrågningar"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Inloggning i Silo-appen: utmaning"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Inloggning i Silo-appen: logga in och lägg till enheter"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -83758,6 +84012,12 @@
     {
       "type": 0,
       "value": "Byt lösenord"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Silo-appen: profiländringar"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -83950,6 +84210,378 @@
     {
       "type": 0,
       "value": "Säkerhet"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "Skapa en inloggningslänk för "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "Personer loggar in med Silo-appen på enheter som de har lagt till, utan lösenord, och en ändring här börjar gälla så snart du bekräftar den."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Silo-appen"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Logga in med Silo-appen"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Ange en offentlig server-URL innan du skapar en inloggningslänk."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Inloggningslänken är giltig till "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "Du kan inte skapa en inloggningslänk för det här kontot. Granska kontots inloggningsinställningar."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "Inloggning med lösenord är avstängd, så det här kontot kan inte använda en inloggningslänk. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Länka ett konto hos en inloggningsleverantör"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " till det, eller slå på inloggning med lösenord igen och ge kontot ett lösenord."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att kontrollera vilka som fortfarande behöver ett sätt att logga in."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "Kontrollerar vilka som fortfarande behöver ett sätt att logga in…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Skapa en ny länk"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "Skapa en ny inloggningslänk för "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Ingen giltig inloggningslänk"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Inget lösenord eller konto hos en inloggningsleverantör"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "En länk fungerar en gång, i 24 timmar. Den som inte anger ett lösenord innan länken går ut behöver en ny länk från dig."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "Någons inloggning ändrades under tiden: en länk användes eller gick ut, eller så loggar någon ny nu bara in med Silo-appen. Listan är uppdaterad igen: skapa en länk där en saknas."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Stäng av"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Om du stänger av detta loggas alla enheter som är inloggade med Silo-appen ut."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "Stäng av blir tillgängligt när alla konton ovan har en inloggningslänk."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Stäng av blir tillgängligt när alla konton ovan har en inloggningslänk eller ett konto hos en inloggningsleverantör."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att kontrollera vilka konton som bara loggar in med Silo-appen, så funktionen kan inte stängas av än."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Kontrollerar vilka konton som bara loggar in med Silo-appen…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "Alla konton har ett annat sätt att logga in."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Enheter som de här personerna har godkänt från en enhet med Silo-appen behåller sina egna sessioner: en tv, en Jellyfin-app som parkopplats med Quick Connect eller en överlämning av fjärruppspelning. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Avsluta kontots sessioner"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " i Användare för att logga ut dem."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "Du är inloggad här med Silo-appen, så när du stänger av funktionen loggas du även ut från den här sidan. Du behöver ett lösenord eller inloggningsleverantören för att logga in igen."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "Serverns ägare är inloggad med Silo-appen just nu. Om funktionen stängs av loggas ägaren ut, så bara ägaren kan stänga av den så länge ägaren är inloggad."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konto loggar bara in med Silo-appen."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konton loggar bara in med Silo-appen."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Skapa en inloggningslänk för vart och ett, så att de kan ange ett lösenord."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konto loggar bara in med Silo-appen."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konton loggar bara in med Silo-appen."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Inloggning med lösenord är avstängd, så bara en administratör med nödåtkomst kan använda en inloggningslänk. Alla andra behöver ett konto hos en inloggningsleverantör."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Stäng av inloggning med Silo-appen?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "Stänger av…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Slå på"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Enheter med en Silo-appnyckel loggar in igen av sig själva. Ingen behöver göra något."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Slå på inloggning med Silo-appen?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "Slår på…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att ändra inställningen. Försök igen."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "Inställningarna har ändrats någon annanstans sedan sidan lästes in. Sidan visar nu de senaste inställningarna. Om du har osparade ändringar på sidan, ignorera dem först och försök sedan igen."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "De här kontona loggade bara in med Silo-appen. Vart och ett behöver ett lösenord, som personen kan ange via en inloggningslänk, eller ett konto hos en inloggningsleverantör."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "De här kontona loggade bara in med Silo-appen. Inloggning med lösenord är avstängd, så vart och ett behöver ett konto hos en inloggningsleverantör. Bara en administratör med nödåtkomst kan använda en inloggningslänk för att ange ett lösenord."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " person har inte kommit in igen än"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " personer har inte kommit in igen än"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Inloggning med Silo-appen är avstängd. Enheter som använde den har loggats ut."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Inloggning med Silo-appen är påslagen."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -85090,6 +85722,52 @@
       "value": "Låt användare skapa API-nycklar"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "Inloggning med lösenord kan inte stängas av medan de här kontona finns i listan. Länka vart och ett till ett konto hos "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " från dess sida i Användare, eller ge en administratör med nödåtkomst ett lösenord."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konto skulle bara ha kvar Silo-appnycklar, eller inget sätt att logga in"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konton skulle bara ha kvar Silo-appnycklar, eller inget sätt att logga in"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -85108,6 +85786,20 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Medan inloggning med lösenord är avstängd kan bara administratörer med nödåtkomst logga in med ett lösenord. Du kan fortfarande ange ett lösenord för andra konton, men de kan bara använda det när du slår på inloggning med lösenord igen. Länka varje konto till ett konto hos "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " innan du fortsätter. Om du återkallar kontots appnycklar har det inget sätt att logga in."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -85172,6 +85864,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Länka ett leverantörskonto"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "Länka ett leverantörskonto för "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -85284,6 +85992,32 @@
       "value": "Alla konton kan fortfarande logga in efter det här."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Om inte den här personen är administratör med nödåtkomst kan personen inte logga in med ett lösenord medan inloggning med lösenord är avstängd."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bara administratörer med nödåtkomst kan logga in med ett lösenord medan inloggning med lösenord är avstängd."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -85296,10 +86030,22 @@
       "value": "E-postmatchning är avstängd"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Kan bara loggas in med appnycklar"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "Ingen e-postadress"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "Skulle inte kunna logga in alls"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -96790,7 +97536,7 @@
     },
     {
       "type": 0,
-      "value": " kan komma tillbaka nästa gång användarens app synkroniserar, om appens profiler fortfarande innehåller den. Telefonen för "
+      "value": " kan komma tillbaka nästa gång användarens app synkroniserar, om appens profiler fortfarande innehåller den. Enheten för "
     },
     {
       "type": 1,
@@ -96818,7 +97564,7 @@
   "web.admin.users.detail.profiles.setEdits.noticeWoken": [
     {
       "type": 0,
-      "value": "Rensad. Telefonen för "
+      "value": "Rensad. Enheten för "
     },
     {
       "type": 1,
@@ -140617,6 +141363,12 @@
       "value": "Sparar…"
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Ange avatar, namn och åtkomstregler. Bara kontoinnehavaren kan ändra en synkroniserad PIN-kod."
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -144259,6 +145011,30 @@
       "value": "Tillgänglighet"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Ange lösenord"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "Det här kontot har inget lösenord än. Ange ett för att logga in på den här serverns webbplats och i appar som frågar efter lösenord."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Lösenordet har angetts. Nu kan du logga in med det."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "Anger…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -144299,6 +145075,18 @@
     {
       "type": 0,
       "value": "Endast den primära profilen kan byta kontots gemensamma lösenord. Ditt nuvarande lösenord krävs."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att ange lösenordet."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "Det här kontot har redan ett lösenord. Du kan byta det på den här sidan."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -145395,6 +146183,20 @@
       "value": "Ta bort enhet"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "Om du tar bort "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " loggas appen ut och framtida nedladdningar stoppas. Filer som redan har sparats kan finnas kvar på enheten. Tillåt appen i Silo Sync om du vill använda den igen."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -145638,7 +146440,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "Annan app"
+      "value": "Tredjepartsapp"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -150911,6 +151713,12 @@
     {
       "type": 0,
       "value": "Ange huvudprofilens PIN-kod för att hämta en kod för Silo-appen."
+    }
+  ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Logga in med din leverantör på den här webbplatsen och försök sedan med Öppna i Silo igen."
     }
   ],
   "web.settings.openInSilo.title": [

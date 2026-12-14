@@ -4127,6 +4127,80 @@
       "value": "Stop shuffling"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " joined the party"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " left the party"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " paused"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " resumed playback"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " jumped to "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " skipped the intro"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " skipped the recap"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4149,6 +4223,168 @@
     {
       "type": 0,
       "value": "End Party"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "After an episode"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Play next episode automatically"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Cancel"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Playback controls"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "Playing in "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": "s"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Everyone"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Hidden from your Watch Party picks"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Hide for me"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Host only"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Guests can play and pause"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Only the host can seek"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Continue Watching"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Play now"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "Preparing the next episode…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": " of "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " ready"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Start from beginning"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Resume at "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Everyone can play, pause, seek and skip intros"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "Starting…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "Up next for everyone"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Continue Together"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Undo"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Wait for host"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -84152,6 +84388,12 @@
       "value": "Sign in with the Silo app"
     }
   ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Set a public server URL before creating a sign-in link."
+    }
+  ],
   "web.admin.settings.signIn.appKeys.linkReady": [
     {
       "type": 0,
@@ -84160,6 +84402,12 @@
     {
       "type": 1,
       "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "You can’t create a sign-in link for this account. Review its sign-in settings."
     }
   ],
   "web.admin.settings.signIn.appKeys.linkUnavailable": [
@@ -84243,7 +84491,7 @@
   "web.admin.settings.signIn.appKeys.offDialog.effect": [
     {
       "type": 0,
-      "value": "Every device signed in with the Silo app is signed out now."
+      "value": "Turning this off will sign out every device signed in with the Silo app."
     }
   ],
   "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
@@ -85683,7 +85931,7 @@
   "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
     {
       "type": 0,
-      "value": "Apart from break-glass admins, an account that only app keys would sign in could no longer be given a password once password sign-in is off, so its keys would be its only way in. Link it to a "
+      "value": "While password sign-in is off, only break-glass administrators can sign in with a password. You can still set a password for other accounts, but they can use it only after you turn password sign-in back on. Link each account to a "
     },
     {
       "type": 1,
@@ -85691,7 +85939,7 @@
     },
     {
       "type": 0,
-      "value": " account to unblock it. Revoking its keys doesn't help: that leaves it with no way in at all."
+      "value": " account before continuing. Revoking its app keys would leave it without a way to sign in."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -85885,7 +86133,7 @@
           "value": [
             {
               "type": 0,
-              "value": "Unless this person is a break-glass administrator, a password alone won’t keep them signed in once password sign-in is off."
+              "value": "Unless this person is a break-glass administrator, they won’t be able to sign in with a password while password sign-in is off."
             }
           ]
         },
@@ -85893,7 +86141,7 @@
           "value": [
             {
               "type": 0,
-              "value": "Except for a break-glass administrator, a password alone won’t keep these people signed in once password sign-in is off."
+              "value": "Only break-glass administrators will be able to sign in with a password while password sign-in is off."
             }
           ]
         }
@@ -141235,6 +141483,12 @@
       "value": "Saving..."
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Set the avatar, name, and access rules. Only the account holder can change a synced PIN."
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -146057,6 +146311,20 @@
       "value": "Remove device"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "Removing "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " signs it out and stops future downloads. Files already saved may remain on the device. To use this app again, allow it in Silo Sync."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -146300,7 +146568,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "Other app"
+      "value": "Third-party"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -151565,6 +151833,12 @@
     {
       "type": 0,
       "value": "Enter the main profile’s PIN to get a code for the Silo app."
+    }
+  ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Sign in with your provider on this site, then try Open in Silo again."
     }
   ],
   "web.settings.openInSilo.title": [

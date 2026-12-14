@@ -677,6 +677,12 @@
       "value": "Твърде много заявки. Изчакайте малко и опитайте отново."
     }
   ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Влезте отново, след което веднага опитайте пак."
+    }
+  ],
   "error.request_timeout": [
     {
       "type": 0,
@@ -4121,6 +4127,80 @@
       "value": "Спиране на разбъркването"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " се присъедини към Watch Party"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " напусна Watch Party"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " постави на пауза"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " продължи възпроизвеждането"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " превъртя до "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " прескочи въведението"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " прескочи резюмето"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4143,6 +4223,168 @@
     {
       "type": 0,
       "value": "Край на Watch Party"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "След края на епизод"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Автоматично пускане на следващия епизод"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Отказ"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Управление на възпроизвеждането"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "Пуска се след "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " сек"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Всички"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Скрито от вашите предложения за Watch Party"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Скриване за мен"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Само домакинът"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Гостите могат да пускат и да поставят на пауза"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Само домакинът може да превърта"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Продължете да гледате"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Пускане сега"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "Подготвя се следващият епизод…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 0,
+      "value": "Готови: "
+    },
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": " от "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Пускане от началото"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Продължаване от "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Всички могат да пускат, да поставят на пауза, да превъртат и да прескачат въведенията"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "Стартира се…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "Следва за всички"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Продължаване заедно"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Отмяна"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Изчакване на домакина"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -84102,6 +84344,18 @@
       "value": "Заявки за постери"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Вход с приложението Silo: проверка"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Вход с приложението Silo: вход и добавяне на устройства"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -84118,6 +84372,12 @@
     {
       "type": 0,
       "value": "Смяна на паролата"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Приложение Silo: промени в профилите"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -84310,6 +84570,378 @@
     {
       "type": 0,
       "value": "Сигурност"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "Създаване на връзка за вход за потребителя "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "Хората влизат с приложението Silo от добавените от тях устройства, без парола, а промяната тук се прилага веднага след като я потвърдите."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Приложение Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Вход с приложението Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Задайте публичен URL адрес на сървъра, преди да създадете връзка за вход."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Има връзка за вход, валидна до "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "Не можете да създадете връзка за вход за този акаунт. Прегледайте настройките му за вход."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "Входът с парола е изключен, така че този акаунт не може да използва връзка за вход. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Свържете акаунт при доставчик за вход"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " за него или включете отново входа с парола и му задайте парола."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "Не можа да се провери кой все още няма начин за вход."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "Проверява се кой все още няма начин за вход…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Създаване на нова връзка"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "Създаване на нова връзка за вход за потребителя "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Няма активна връзка за вход"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Няма парола или акаунт при доставчик за вход"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "Връзката работи еднократно, в рамките на 24 ч. Всеки, който не зададе парола преди изтичането ѝ, ще има нужда от нова връзка от вас."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "Междувременно входът на някого се промени: връзка беше използвана или изтече, или нов акаунт вече влиза само с приложението Silo. Списъкът отново е актуален: създайте връзка, където липсва."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Изключване"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Ако изключите тази опция, всички устройства, влезли с приложението Silo, ще излязат от акаунта."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "Бутонът „Изключване“ става достъпен, след като всеки акаунт по-горе има връзка за вход."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Бутонът „Изключване“ става достъпен, след като всеки акаунт по-горе има връзка за вход или акаунт при доставчик за вход."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не можа да се провери кои акаунти влизат само с приложението Silo, затова опцията все още не може да се изключи."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Проверява се кои акаунти влизат само с приложението Silo…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "Всеки акаунт има друг начин за вход."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Устройствата, одобрени от тези хора от устройство с приложението Silo, запазват собствените си сесии: телевизор, приложение Jellyfin, сдвоено чрез Quick Connect, или прехвърляне на отдалечено възпроизвеждане. За да прекратите входа им, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "прекратете сесиите на съответния акаунт"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " в „Потребители“."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "Тук сте влезли с приложението Silo, така че изключването ще ви изведе и от тази страница. За да влезете отново, ще ви трябва парола или доставчикът за вход."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "Собственикът на сървъра в момента има сесия, отворена с приложението Silo. Изключването би прекратило тази сесия, затова докато тя е активна, само собственикът може да изключи опцията."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " акаунт влиза само с приложението Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " акаунта влизат само с приложението Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Създайте връзка за вход за всеки от тях, за да може да се зададе парола."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " акаунт влиза само с приложението Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " акаунта влизат само с приложението Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Входът с парола е изключен, затова само администратор за спешен достъп може да използва връзка за вход. Всички останали се нуждаят от акаунт при доставчик за вход."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Да се изключи ли входът с приложението Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "Изключва се…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Включване"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Устройствата с ключ за приложението Silo влизат отново автоматично. Никой не трябва да прави нищо."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Да се включи ли входът с приложението Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "Включва се…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "Не можа да се промени тази настройка. Опитайте отново."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "Настройките са променени другаде, откакто тази страница е заредена. Страницата вече показва най-новите настройки. Ако на тази страница имате незапазени промени, първо ги отхвърлете и след това опитайте отново."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "Тези акаунти влизаха само с приложението Silo. Всеки от тях се нуждае от парола, която човекът може да зададе чрез връзка за вход, или от акаунт при доставчик за вход."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Тези акаунти влизаха само с приложението Silo. Входът с парола е изключен, затова всеки от тях се нуждае от акаунт при доставчик за вход; само администратор за спешен достъп може да използва връзка за вход, за да зададе парола."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " човек все още няма начин да влезе отново"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " души все още нямат начин да влязат отново"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Входът с приложението Silo е изключен. Устройствата, които са го използвали, излязоха от акаунта."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Входът с приложението Silo е включен."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -85458,6 +86090,52 @@
       "value": "Разрешаване на потребителите да създават API ключове"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "Входът с парола не може да се изключи, докато тези акаунти са в списъка. Свържете всеки от тях с акаунт в "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " от страницата му в „Потребители“ или задайте парола на администратор за спешен достъп."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " акаунт би останал само с ключове за приложението Silo или без начин за вход"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " акаунта биха останали само с ключове за приложението Silo или без начин за вход"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -85476,6 +86154,20 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Докато входът с парола е изключен, само администраторите за спешен достъп могат да влизат с парола. Пак можете да задавате парола за другите акаунти, но те ще могат да я използват едва след като включите отново входа с парола. Преди да продължите, свържете всеки акаунт с акаунт в "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ". Ако отнемете ключовете му за приложения, акаунтът ще остане без начин за вход."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -85536,6 +86228,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Свързване на акаунт при доставчик"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "Свързване на акаунт при доставчик за потребителя "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -85640,6 +86348,32 @@
       "value": "Всеки акаунт ще може да влиза и след това."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ако този човек не е администратор за спешен достъп, няма да може да влиза с парола, докато входът с парола е изключен."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Само администраторите за спешен достъп ще могат да влизат с парола, докато входът с парола е изключен."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -85652,10 +86386,22 @@
       "value": "Съпоставянето по имейл е изключено"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Ще може да влиза само с ключове за приложения"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "Няма имейл"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "Няма да може да влиза изобщо"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -97238,7 +97984,7 @@
     },
     {
       "type": 0,
-      "value": " може да се върне при следващото синхронизиране на приложението на потребителя, ако профилите в него все още го включват. До телефона на "
+      "value": " може да се върне при следващото синхронизиране на приложението, ако профилите в него все още го включват. До устройството на потребителя "
     },
     {
       "type": 1,
@@ -97266,7 +98012,7 @@
   "web.admin.users.detail.profiles.setEdits.noticeWoken": [
     {
       "type": 0,
-      "value": "Изчистено. До телефона на "
+      "value": "Изчистено. До устройството на потребителя "
     },
     {
       "type": 1,
@@ -98767,7 +99513,7 @@
   "web.admin.users.signInLinkDialog.providerRequired": [
     {
       "type": 0,
-      "value": "Локалният вход с парола е изключен в този сървър, така че връзка за вход би заобиколила доставчика за вход. Помолете "
+      "value": "Локалният вход с парола е изключен в този сървър, така че връзка за вход би заобиколила доставчика за вход. Помолете потребителя "
     },
     {
       "type": 1,
@@ -141203,6 +141949,12 @@
       "value": "Запазва се…"
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Задайте аватара, името и правилата за достъп. Само притежателят на акаунта може да промени синхронизиран PIN."
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -144845,6 +145597,30 @@
       "value": "Достъпност"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Задаване на парола"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "Този акаунт все още няма парола. Задайте парола, за да влизате в сайта на този сървър и в приложенията, които изискват парола."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Паролата е зададена. Вече можете да влизате с нея."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "Задава се…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -144885,6 +145661,18 @@
     {
       "type": 0,
       "value": "Само основният профил може да сменя общата парола на акаунта. Изисква се текущата ви парола."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Неуспешно задаване на паролата."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "Този акаунт вече има парола. Можете да я промените на тази страница."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -146017,6 +146805,20 @@
       "value": "Премахване на устройството"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "Премахването на приложението "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " го извежда от акаунта и спира бъдещите изтегляния. Вече запазените файлове може да останат на устройството. За да използвате това приложение отново, разрешете го в Silo Sync."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -146272,7 +147074,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "Друго приложение"
+      "value": "От трета страна"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -151561,6 +152363,12 @@
     {
       "type": 0,
       "value": "Въведете PIN кода на основния профил, за да получите код за приложението Silo."
+    }
+  ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Влезте чрез доставчика си в този сайт, след което опитайте отново „Отваряне в Silo“."
     }
   ],
   "web.settings.openInSilo.title": [

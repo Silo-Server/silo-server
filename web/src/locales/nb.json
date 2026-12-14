@@ -677,6 +677,12 @@
       "value": "For mange forespørsler. Vent litt og prøv igjen."
     }
   ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Logg på igjen, og prøv deretter på nytt med en gang."
+    }
+  ],
   "error.request_timeout": [
     {
       "type": 0,
@@ -4125,6 +4131,80 @@
       "value": "Stopp tilfeldig avspilling"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ble med i Watch Party"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " forlot Watch Party"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " satte på pause"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " fortsatte avspillingen"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " hoppet til "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " hoppet over introen"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " hoppet over sammendraget"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4147,6 +4227,168 @@
     {
       "type": 0,
       "value": "Avslutt Watch Party"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "Etter en episode"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Spill av neste episode automatisk"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Avbryt"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Avspillingskontroller"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "Spilles av om "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " s"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Alle"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Skjult fra Watch Party-valgene dine"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Skjul for meg"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Bare verten"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Gjester kan spille av og sette på pause"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Bare verten kan spole"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Fortsett å se"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Spill av nå"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "Klargjør neste episode …"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": " av "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " er klare"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Start fra begynnelsen"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Fortsett fra "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Alle kan spille av, sette på pause, spole og hoppe over introer"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "Starter …"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "Neste for alle"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Fortsett sammen"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Angre"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Vent på verten"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -83858,6 +84100,18 @@
       "value": "Plakatforespørsler"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Pålogging med Silo-appen: utfordring"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Pålogging med Silo-appen: logg på og legg til enheter"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -83874,6 +84128,12 @@
     {
       "type": 0,
       "value": "Endre passord"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Silo-appen: profilendringer"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -84066,6 +84326,378 @@
     {
       "type": 0,
       "value": "Sikkerhet"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "Opprett en påloggingslenke for "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "Folk logger på med Silo-appen på enheter de har lagt til, uten passord, og en endring her trer i kraft så snart du bekrefter den."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Silo-appen"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Logg på med Silo-appen"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Angi en offentlig server-URL før du oppretter en påloggingslenke."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Påloggingslenken er klar til "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "Du kan ikke opprette en påloggingslenke for denne kontoen. Se gjennom påloggingsinnstillingene for den."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "Pålogging med passord er av, så denne kontoen kan ikke bruke en påloggingslenke. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Koble en konto hos en påloggingsleverandør"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " til den, eller slå på pålogging med passord igjen og gi den et passord."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke sjekke hvem som fortsatt trenger en måte å logge på."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "Sjekker hvem som fortsatt trenger en måte å logge på …"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Lag en ny lenke"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "Lag en ny påloggingslenke for "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Ingen gyldig påloggingslenke"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Ikke noe passord eller konto hos en påloggingsleverandør"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "En lenke fungerer én gang, i 24 timer. Alle som ikke angir et passord før den utløper, trenger en ny lenke fra deg."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "Påloggingen til noen er endret i mellomtiden: en lenke ble brukt eller utløp, eller noen nye logger nå bare på med Silo-appen. Listen er oppdatert igjen: lag en lenke der den mangler."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Slå av"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Hvis du slår av dette, logges alle enheter som er pålogget med Silo-appen, ut."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "Slå av blir tilgjengelig når hver konto ovenfor har en påloggingslenke."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Slå av blir tilgjengelig når hver konto ovenfor har en påloggingslenke eller en konto hos en påloggingsleverandør."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke sjekke hvilke kontoer som bare logger på med Silo-appen, så funksjonen kan ikke slås av ennå."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Sjekker hvilke kontoer som bare logger på med Silo-appen …"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "Alle kontoer har en annen måte å logge på."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Enheter som disse personene har godkjent fra en enhet med Silo-appen, beholder sine egne økter: en TV, en Jellyfin-app sammenkoblet med Quick Connect eller en overlevering av fjernavspilling. For å logge dem ut må du "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "avslutte øktene til den kontoen"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " under Brukere."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "Du er pålogget her med Silo-appen, så hvis du slår den av, blir du også logget ut av denne siden. Du trenger et passord eller påloggingsleverandøren for å logge på igjen."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "Servereieren er pålogget med Silo-appen akkurat nå. Hvis funksjonen slås av, blir eieren logget ut, så bare eieren kan slå den av så lenge vedkommende er pålogget."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konto logger bare på med Silo-appen."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kontoer logger bare på med Silo-appen."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Opprett en påloggingslenke for hver av dem, slik at de kan angi et passord."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konto logger bare på med Silo-appen."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kontoer logger bare på med Silo-appen."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Pålogging med passord er av, så bare en nødadministrator kan bruke en påloggingslenke. Alle andre trenger en konto hos en påloggingsleverandør."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Vil du slå av pålogging med Silo-appen?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "Slår av …"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Slå på"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Enheter med en Silo-appnøkkel logger på igjen av seg selv. Ingen trenger å gjøre noe."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Vil du slå på pålogging med Silo-appen?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "Slår på …"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke endre denne innstillingen. Prøv igjen."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "Innstillingene er endret et annet sted siden denne siden ble lastet inn. Siden viser nå de nyeste innstillingene. Hvis du har ulagrede endringer på denne siden, forkaster du dem først og prøver igjen."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "Disse kontoene logget bare på med Silo-appen. Hver av dem trenger et passord, som personen kan angi med en påloggingslenke, eller en konto hos en påloggingsleverandør."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Disse kontoene logget bare på med Silo-appen. Pålogging med passord er av, så hver av dem trenger en konto hos en påloggingsleverandør. Bare en nødadministrator kan bruke en påloggingslenke til å angi et passord."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " person har ikke kommet inn igjen ennå"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " personer har ikke kommet inn igjen ennå"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Pålogging med Silo-appen er av. Enheter som brukte den, er logget ut."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Pålogging med Silo-appen er på."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -85202,6 +85834,52 @@
       "value": "La brukere opprette API-nøkler"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "Pålogging med passord kan ikke slås av mens disse kontoene står i listen. Koble hver av dem til en "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "-konto fra siden for kontoen under Brukere, eller gi en nødadministrator et passord."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konto ville stå igjen med bare Silo-appnøkler, eller uten noen måte å komme inn på"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kontoer ville stå igjen med bare Silo-appnøkler, eller uten noen måte å komme inn på"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -85220,6 +85898,20 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Mens pålogging med passord er av, kan bare nødadministratorer logge på med passord. Du kan fortsatt angi et passord for andre kontoer, men de kan bare bruke det etter at du slår på pålogging med passord igjen. Koble hver konto til en "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "-konto før du fortsetter. Hvis du tilbakekaller appnøklene til en konto, står den uten noen måte å logge på."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -85276,6 +85968,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Koble til en leverandørkonto"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "Koble til en leverandørkonto for "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -85388,6 +86096,32 @@
       "value": "Alle kontoer kan fortsatt logge på etter dette."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Med mindre denne personen er en nødadministrator, kan vedkommende ikke logge på med passord mens pålogging med passord er av."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bare nødadministratorer kan logge på med passord mens pålogging med passord er av."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -85400,10 +86134,22 @@
       "value": "E-postsamsvar er av"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Bare appnøkler ville logget den på"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "Ingen e-post"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "Ville ikke kunne logge på i det hele tatt"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -96906,7 +97652,7 @@
     },
     {
       "type": 0,
-      "value": " kan komme tilbake når appen deres synkroniserer neste gang, hvis profilene der fortsatt inkluderer den. Telefonen til "
+      "value": " kan komme tilbake når appen deres synkroniserer neste gang, hvis profilene der fortsatt inkluderer den. Enheten til "
     },
     {
       "type": 1,
@@ -96934,7 +97680,7 @@
   "web.admin.users.detail.profiles.setEdits.noticeWoken": [
     {
       "type": 0,
-      "value": "Opphevet. Telefonen til "
+      "value": "Opphevet. Enheten til "
     },
     {
       "type": 1,
@@ -140697,6 +141443,12 @@
       "value": "Lagrer …"
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Angi avatar, navn og tilgangsregler. Bare kontoinnehaveren kan endre en synkronisert PIN-kode."
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -144339,6 +145091,30 @@
       "value": "Tilgjengelighet"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Angi passord"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "Denne kontoen har ikke noe passord ennå. Angi et for å logge på på nettstedet til denne serveren og i apper som ber om passord."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Passordet er angitt. Nå kan du logge på med det."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "Angir …"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -144379,6 +145155,18 @@
     {
       "type": 0,
       "value": "Bare hovedprofilen kan endre det delte kontopassordet. Du må oppgi det nåværende passordet ditt."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke angi passordet."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "Denne kontoen har allerede et passord. Du kan endre det på denne siden."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -145467,6 +146255,20 @@
       "value": "Fjern enhet"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "Hvis du fjerner "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": ", blir den logget ut, og fremtidige nedlastinger stoppes. Filer som allerede er lagret, kan bli værende på enheten. For å bruke denne appen igjen må du tillate den i Silo Sync."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -145710,7 +146512,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "Annen app"
+      "value": "Tredjepart"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -150991,6 +151793,12 @@
     {
       "type": 0,
       "value": "Skriv inn PIN-koden til hovedprofilen for å hente en kode for Silo-appen."
+    }
+  ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Logg på med leverandøren din på dette nettstedet, og prøv Åpne i Silo igjen."
     }
   ],
   "web.settings.openInSilo.title": [
