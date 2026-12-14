@@ -208,6 +208,7 @@ export const libraryCollectionTitleKeys = {
 export const profileKeys = {
   all: ["profiles"] as const,
   list: () => ["profiles", "list"] as const,
+  avatarCatalog: (locale: string) => ["profiles", "avatar-catalog", locale] as const,
   householdSessions: () => ["profiles", "household", "sessions"] as const,
 };
 
@@ -390,6 +391,9 @@ export const themeKeys = {
   all: ["theme"] as const,
   branding: () => ["theme", "branding"] as const,
 };
+
+export const appKeyCapabilityKey = (serverOrigin: string) =>
+  ["app-key-capability", serverOrigin] as const;
 
 export const adminKeys = {
   users: () => ["admin", "users"] as const,

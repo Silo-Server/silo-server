@@ -20,6 +20,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/bookid"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -1092,7 +1093,7 @@ func filterMangaProviderIDs(providerIDs map[string]string) map[string]string {
 			continue
 		}
 		provider = strings.ToLower(provider)
-		if isMangaASINProvider(provider) || isInternalMangaProvider(provider) {
+		if bookid.IsASINProvider(provider) || isInternalMangaProvider(provider) {
 			continue
 		}
 		filtered[provider] = providerID
@@ -1128,11 +1129,6 @@ func normalizeMangaStatus(raw string) string {
 	default:
 		return s
 	}
-}
-
-func isMangaASINProvider(provider string) bool {
-	normalized := strings.ReplaceAll(strings.ReplaceAll(provider, "_", ""), "-", "")
-	return normalized == "asin" || normalized == "audibleasin"
 }
 
 // isInternalMangaProvider filters Silo-internal identity providers out of the

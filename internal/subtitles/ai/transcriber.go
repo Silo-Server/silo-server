@@ -48,7 +48,7 @@ const (
 type TranscribeJobRequest struct {
 	FilePath        string
 	AudioTrackIndex int     // resolved 0-based audio stream index
-	LanguageHint    string  // ISO 639-1; "" lets the model detect
+	LanguageHint    string  // optional source language tag, including script or region
 	StartPosition   float64 // seconds; chunks are processed playhead-first
 	DurationSeconds float64 // optional media duration for incremental progress
 	ChunkSeconds    int     // optional per-job override; 0 uses configured default

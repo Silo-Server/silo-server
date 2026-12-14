@@ -17,6 +17,9 @@ vi.mock("@/components/sessions/LoginSessionsPanel", () => ({
     <p>manage others: {String(manageOthers)}</p>
   ),
 }));
+vi.mock("@/components/appKeys/OwnAppKeysPanel", () => ({
+  OwnAppKeysPanel: () => null,
+}));
 afterEach(cleanup);
 
 // Demo mode answers false; a server that doesn't send the member yet

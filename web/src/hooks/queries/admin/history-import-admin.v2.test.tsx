@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { v2 } from "@/api/v2/request";
 import {
   useAdminBulkRun,
+  useAdminHistoryImportMappings,
   useCancelAdminRun,
   useAdminHistoryImportRuns,
   useCreateAdminRunForMapping,
@@ -43,6 +44,35 @@ afterEach(() => {
   vi.useRealTimers();
   vi.clearAllMocks();
 });
+it("keeps each destination paired with its own edit tag across mapping pages", async () => {
+  const row = {
+    source_id: "1",
+    silo_user_id: "2",
+    silo_profile_id: "sam",
+    silo_profile_name: "Sam",
+  };
+  vi.mocked(v2)
+    .mockResolvedValueOnce({
+      items: [{ ...row, id: "3", etag: '"first"' }],
+      page: { has_more: true, next_cursor: "next" },
+    } as never)
+    .mockResolvedValueOnce({
+      items: [
+        { ...row, id: "4", silo_profile_id: "lee", silo_profile_name: "Lee", etag: '"second"' },
+      ],
+      page: { has_more: false },
+    } as never);
+  const { result } = renderHook(() => useAdminHistoryImportMappings(1), { wrapper: wrapper() });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1);
+  });
+  expect(v2).toHaveBeenCalledTimes(2);
+  expect(result.current.data).toMatchObject([
+    { id: 3, silo_profile_name: "Sam", etag: '"first"' },
+    { id: 4, silo_profile_name: "Lee", etag: '"second"' },
+  ]);
+});
+
 describe("durable admin import runs", () => {
   it("keeps a realtime completion when the admin list poll resolves", async () => {
     const client = new QueryClient();
@@ -126,9 +156,12 @@ describe("durable admin import runs", () => {
     });
     const { result } = renderHook(() => useAdminBulkRun(), { wrapper: wrapper(client) });
     await act(async () => {
-      await result.current.mutateAsync({ id: 2 });
+      await result.current.mutateAsync({ id: 2, mappingEtags: ['"first"', '"second"'] });
     });
     expect(client.getQueryData(key)).toMatchObject({ status: "completed" });
+    expect(vi.mocked(v2).mock.calls[0]?.[1]?.body).toEqual({
+      mapping_etags: ['"first"', '"second"'],
+    });
   });
 
   it("keeps a completion that arrives before the cancel response", async () => {
@@ -149,11 +182,17 @@ describe("durable admin import runs", () => {
     vi.mocked(v2).mockRejectedValue(new Error("connection closed"));
     const { result } = renderHook(() => useCreateAdminRunForMapping(), { wrapper: wrapper() });
     await act(async () => {
-      await expect(result.current.mutateAsync({ id: 2 })).rejects.toThrow("connection closed");
+      await expect(
+        result.current.mutateAsync({ id: 2, lookbackHours: 24, mappingEtags: ['"shown"'] }),
+      ).rejects.toThrow("connection closed");
     });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10000);
     });
     expect(v2).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(v2).mock.calls[0]?.[1]?.body).toEqual({
+      lookback_hours: 24,
+      mapping_etags: ['"shown"'],
+    });
   });
 });

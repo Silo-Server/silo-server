@@ -53,6 +53,11 @@ func (s *Service) CreateRoomWithIdentity(ctx context.Context, id string, input C
 		return Snapshot{}, err
 	}
 
+	if _, shared := s.repo.(*Repository); shared {
+		// Creation and retry both need the options and any countdown that
+		// the coordinator committed with the retained room.
+		return s.Snapshot(ctx, id, input.HostUserID, input.HostProfileID)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// Build a view without replacing the live room or its membership. A delayed

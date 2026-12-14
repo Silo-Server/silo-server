@@ -948,3 +948,159 @@ func TestOnlyCompleteComparisonCanReplaceRecapCorrection(t *testing.T) {
 		t.Fatalf("refresh restored the suspect chapter: %+v", repo.patches)
 	}
 }
+
+// The season no longer shares the audio saved by an earlier run. Its own
+// chapter is now the file's only evidence, even outside the opening sample.
+func TestUnmatchedAudioFallsBackToChapter(t *testing.T) {
+	season, fp := seasonWithSharedIntro(t)
+	f := &season[0]
+	f.IntroMarkersSource = new(models.MarkerSourceScanner)
+	f.IntroMarkersAlgorithm = new(ChromaprintAlgorithm)
+	f.IntroStart, f.IntroEnd = new(13.0), new(62.0)
+	fp[f.FileID].Points = randomPoints(900, 347, 0)
+	f.Chapters = []models.MediaChapter{chapter("Intro", 730, 779)}
+	got := runSeason(t, season, fp)
+	if len(got) != 1 || got[0].Start != 730 || got[0].End != 779 {
+		t.Errorf("missing chapter outside the window: %+v", got)
+	}
+
+	f.Chapters = []models.MediaChapter{chapter("Intro", 40, 89)}
+	repo := &fakeIntroRepository{enabledLibraries: 1, eligibleCandidates: season, fingerprints: fp, patchErr: func(MarkerPatch) error { return errors.New("cannot store chapter") }}
+	a := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: DefaultConfig("ffmpeg"), logger: slog.New(slog.DiscardHandler)}
+	summary, err := a.RunEpisodes(t.Context(), EpisodeMarkerKinds{Intro: true}, func(float64, string) {})
+	if err != nil || len(summary.Errors) == 0 || len(repo.upsertedStates) != 1 || repo.upsertedStates[0].Status != seasonStatusFailed || len(repo.withdrawals) > 0 {
+		t.Fatalf("failed restoration must keep the marker and retry: %v, %v, %+v, %+v", err, summary.Errors, repo.upsertedStates, repo.withdrawals)
+	}
+}
+
+// An unrelated chapter also matches the displaced timing on episode 1.
+// The direct theme must win on later comparisons, even after the file
+// holds the audio correction instead of its original chapter.
+func TestDisplacementRequiresCompleteGroup(t *testing.T) {
+	cfg := DefaultConfig("ffmpeg")
+	theme, cue := randomPoints(400, 5600, 1), randomPoints(400, 6500, 1)
+	var season []Candidate
+	fp := map[int]*Fingerprint{}
+	for i, pos := range []int{92, 236, 820, 192} {
+		id := i + 1
+		c := Candidate{FileID: id, EpisodeID: fmt.Sprintf("ep%d", id), EpisodeNumber: id, SeasonID: "s1", MediaFolderID: 1, FileHash: fmt.Sprintf("f%d", id), FileSize: 1000, DurationSeconds: 1500, CodecAudio: "aac"}
+		points := pointsSharing(1400, uint64(id), theme, pos)
+		if id == 1 {
+			copy(points[824:], cue)
+			c.Chapters = []models.MediaChapter{chapter("Intro", 102, 152)}
+		}
+		if id == 4 {
+			copy(points[pos:], cue)
+			c.Chapters = []models.MediaChapter{chapter("Intro", float64(pos)*exactChromaprintHopSeconds, float64(pos+400)*exactChromaprintHopSeconds)}
+		}
+		season = append(season, c)
+		fp[id] = cachedFingerprint(c, cfg, points)
+	}
+	held := season[1]
+	held.FileID, held.EpisodeID = 5, "ep5"
+	held.IntroStart, held.IntroEnd, held.IntroMarkersSource = new(10.0), new(60.0), new(models.MarkerSourcePlugin)
+	run := func(files []Candidate, want int) *fakeIntroRepository {
+		t.Helper()
+		repo := &fakeIntroRepository{enabledLibraries: 1, eligibleCandidates: files, fingerprints: fp}
+		a := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: cfg, logger: slog.New(slog.DiscardHandler)}
+		got, err := a.RunEpisodes(t.Context(), EpisodeMarkerKinds{Intro: true}, func(float64, string) {})
+		if err != nil || len(got.Errors) > 0 || got.DisplacedChapterIntrosWithdrawn != want {
+			t.Errorf("corrected %d chapters, want %d: %v %v", got.DisplacedChapterIntrosWithdrawn, want, got.Errors, err)
+		}
+		return repo
+	}
+	run(append(season, held), 0)
+
+	// A fifth episode has audio, but extraction returns no points.
+	// The remaining four cannot authorize a correction on their own.
+	missing := season[1]
+	missing.FileID, missing.EpisodeID = 5, "ep5"
+	partial := run(append(season, missing), 0)
+	if len(partial.upsertedStates) != 1 || partial.upsertedStates[0].Status != seasonStatusPartial {
+		t.Errorf("empty fingerprint settled the group: %+v", partial.upsertedStates)
+	}
+	missing.CodecAudio = ""
+	run(append(season, missing), 1)
+	f := &season[0]
+	for _, p := range run(season, 1).patches {
+		if p.FileID == f.FileID {
+			f.applyIntroPatch(p)
+		}
+	}
+	if f.IntroStart == nil || *f.IntroStart > 20 {
+		t.Fatal("direct theme did not replace displaced chapter")
+	}
+	for _, files := range [][]Candidate{season, append(season, held)} {
+		for _, p := range run(files, 0).patches {
+			if p.FileID == f.FileID && p.Start > 20 {
+				t.Errorf("comparison restored the displaced timing: %+v", p)
+			}
+		}
+	}
+
+	// A peer's Opening hides the 50-second Intro. A 45-second match
+	// fits the previous 48-second correction but not the original chapter.
+	season[1].Chapters = []models.MediaChapter{chapter("Opening", 55, 105)}
+	for i, pos := range []int{236, 820} {
+		fp[i+2].Points = pointsSharing(1400, uint64(i+2), theme[:370], pos)
+	}
+	for _, p := range run(season[:3], 0).patches {
+		if p.FileID == f.FileID && p.End-p.Start < 46 {
+			t.Errorf("unrelated block replaced the correction: %+v", p)
+		}
+	}
+
+	// After a complete scan loses the match, carry its writes forward
+	// to the next scan as a database reload would.
+	season[1].Chapters = nil
+	fp[2].Points = randomPoints(1400, 722, 0)
+	lost := run(season[:2], 0)
+	for _, p := range lost.patches {
+		if p.FileID == f.FileID {
+			f.applyIntroPatch(p)
+		}
+	}
+	if len(lost.withdrawals) > 0 || *f.IntroStart > 20 {
+		t.Errorf("lost verified correction after the theme partner disappeared: %+v", lost.patches)
+	}
+
+	// Another episode can temporarily make "Intro" mean a cold open.
+	// The rejected chapter is still on disk when that episode leaves.
+	season[1].Chapters = []models.MediaChapter{chapter("Opening", 55, 105)}
+	for _, chapters := range [][]models.MediaChapter{
+		f.Chapters,
+		{f.Chapters[0], chapter("Scene", 152, 180), chapter("Opening Credits", 180, 240)},
+	} {
+		f.Chapters = chapters
+		checkHiddenChapterCorrection(t, run(season[:2], 0), f.FileID)
+	}
+	season[1].Chapters = nil
+	// The reverse change hides a rejected Opening Credits behind an
+	// Intro that agrees with the correction. Keep the rejection, too.
+	reverse := *f
+	reverse.Chapters = []models.MediaChapter{chapter("Intro", 12, 60.7), chapter("Scene", 60.7, 102), chapter("Opening Credits", 102, 152)}
+	checkHiddenChapterCorrection(t, run([]Candidate{reverse, season[1]}, 0), f.FileID)
+
+	// With a theme partner held out, only a cue inside the rejected
+	// chapter matches. The old chapter must not teach episode 2 its bounds.
+	fp[2].Points = pointsSharing(1400, 2, cue[:245], 193)
+	for _, p := range run([]Candidate{*f, season[1], held}, 0).patches {
+		if p.FileID == 2 && p.Algorithm == ChromaprintAnchorAlgorithm {
+			t.Errorf("rejected chapter became an anchor: %+v", p)
+		}
+	}
+}
+
+func checkHiddenChapterCorrection(t *testing.T, hidden *fakeIntroRepository, fileID int) {
+	t.Helper()
+	for _, w := range hidden.withdrawals {
+		if w.FileID == fileID {
+			t.Error("another episode's Opening chapter erased the correction")
+		}
+	}
+	for _, p := range hidden.patches {
+		if p.FileID == fileID {
+			t.Errorf("another episode's Opening changed the correction to %.3f–%.3f", p.Start, p.End)
+		}
+	}
+}
