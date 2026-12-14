@@ -98,7 +98,7 @@ func registerAppCodes(reg *Registry) {
 
 	session := humaOp(http.MethodPost, Prefix+"/auth/app-codes", "createAppCode", "app-keys",
 		"Issue an app code that lets the Silo app enroll its keys on the signed-in account.")
-	session.Description = "Send an empty JSON object. The Open in Silo action on a server's site: the app redeems the code (redeemAppCode) to enroll a person key and its device key on this account, which take this session's provider identity. A code whose session has ended by then no longer works. Only the account's own login session issues one: an API key, an administrator acting as the account, a remote-playback session, and a session opened by device sign-in or by another app's key are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that (getAppKeySessionAccess says whether it would). Works with local password sign-in off from a session the server's sign-in provider opened; that is how a person gets the app on such a server. The redeem doesn't check the main profile's PIN again: the code was issued to the verified main profile and ends with the session that issued it. 409 capability_disabled while auth.app_key_sign_in is off." + appCodeLifeNote + serverAddressNote + mainProfileRule
+	session.Description = "Send an empty JSON object. The Open in Silo action on a server's site: the app redeems the code (redeemAppCode) to enroll a person key and its device key on this account, which take this session's provider identity. A code whose session has ended by then no longer works. With local passwords off, a session without a provider binding gets 403 local_login_disabled unless the account is a break-glass administrator. Sign in through the provider before requesting a code. Only the account's own login session issues one: an API key, an administrator acting as the account, a remote-playback session, and a session opened by device sign-in or by another app's key are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that (getAppKeySessionAccess says whether it would). Works with local password sign-in off from a session the server's sign-in provider opened; that is how a person gets the app on such a server. The redeem doesn't check the main profile's PIN again: the code was issued to the verified main profile and ends with the session that issued it. 409 capability_disabled while auth.app_key_sign_in is off." + appCodeLifeNote + serverAddressNote + mainProfileRule
 	session.Errors = []int{http.StatusForbidden, http.StatusConflict, http.StatusTooManyRequests}
 	sessionOp := mainProfileOnly(Operation{Operation: session, RetrySafety: RetrySafetyNonRetryable, ServiceBacked: true, Audited: true,
 		RateLimitBucket: bucketKeySignIn, MaxBodyBytes: 1 << 10})
@@ -254,6 +254,8 @@ func (reg *Registry) appCodeServerAddress(ctx context.Context) (string, bool) {
 // appCodeIssueProblem maps a refusal of createInvitationAppCode.
 func appCodeIssueProblem(err error) error {
 	switch {
+	case errors.Is(err, auth.ErrAppKeySignInDisabled):
+		return appKeyProblem(err)
 	case errors.Is(err, invitations.ErrUsernameRequired):
 		return validationProblem(locationBody+".username", codeRequired, "Choose a username.")
 	case errors.Is(err, invitations.ErrInvalidEmail):

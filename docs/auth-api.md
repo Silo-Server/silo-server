@@ -1342,6 +1342,7 @@ it, with or without a profile header; it needs no PIN.
   "items": [{
     "sync_id": "0f8fad5b-d9cb-469f-a165-70867728950e", "id": "12", "position": 0,
     "name": "Sam", "picture": "preset:avatar-3", "has_pin": true, "is_child": false,
+    "awaiting_libraries": false,
     "max_content_rating": "", "max_advisory_age": null, "require_advisory_age": false,
     "requests_blocked": false, "settings": { "playback.audio_language": "en" },
     "changed_here": [
@@ -1352,7 +1353,12 @@ it, with or without a profile header; it needs no PIN.
   "deleted_here": [{ "sync_id": "6c9a2f2e-4f3b-4c55-9d43-1f0e2b7a8c11", "at": "2026-11-25T03:51:00.000Z", "by": "owner" }],
   "overrides": [{ "sync_id": "0f8fad5b-d9cb-469f-a165-70867728950e", "field": "settings.playback.subtitle_language" }],
   "hidden_by_owner": ["6c9a2f2e-4f3b-4c55-9d43-1f0e2b7a8c11"],
-  "local_only": [{ "id": "15", "name": "Guest", "has_pin": false, "is_primary": false }],
+  "local_only": [{
+    "id": "15", "name": "Guest", "has_pin": false, "is_primary": false,
+    "picture": "", "is_child": false, "max_content_rating": "",
+    "max_advisory_age": null, "require_advisory_age": false,
+    "requests_blocked": false, "settings": {}
+  }],
   "jellyfin_bare_name_sign_in": true,
   "edits_token": "e1.mFzDq0dX7eTsc3m6SfN0Lw1o2s0kHqgV"
 }
@@ -1365,8 +1371,13 @@ profile by `is_primary`. The `items` array lists profiles holding a `sync_id`
 in set order. `settings` is the
 profile's own stored values for the keys a set carries; a key not set on the
 profile is absent. `local_only` lists the profiles outside the set, in
-creation order, with `has_pin`, so an app can work out
-`jellyfin_bare_name_sign_in` for a set before it sends it.
+creation order. Each includes its restrictions, portable settings, picture and
+`has_pin`. Use these values when importing the profile. For an upload, use
+the source hash in `picture` even if the displayed image has been resized.
+Older servers may omit these fields. Defer the import until you can read
+the profile's settings and limits. For a shared child, `awaiting_libraries`
+is true when the profile still needs a library selection on this server,
+using the same rule as the `PUT` response.
 `jellyfin_bare_name_sign_in` is as in the `PUT` answer, for the profiles as
 they stand now. `changed_here`, `deleted_here`, `overrides`,
 `hidden_by_owner` and `edits_token` are described below. An account that never
@@ -1594,7 +1605,7 @@ it where they are signed in. Rules for codes, links and lifetimes are in
 | `POST /auth/device/cancel` (`cancelDeviceLogin`) | device code | Withdraws a live pending, or approved but uncollected, request and answers `canceled`; any other request answers its unchanged state (`denied`, `consumed`, `canceled`) or `expired`. Repeating converges. A request approved in advance is left unchanged and answers 404. |
 | `GET /auth/device?code=` or `?token=` (`getDeviceLogin`) | none; a login session's bearer token when sent | Adds `requested_at`, `server_name`, `binding` for a bound request and, when known, `server_id`. A lookup of a pending request marks it opened and holds its code for at least five more minutes, never past 30 minutes after start. A six-digit Jellyfin Quick Connect code is looked up only with the account's own login session: without a valid token it answers 401 and from an impersonation session 403, for every six-digit code. |
 | `POST /auth/device/approve`, `/approve-handoff`, `/deny` | the account's own login session | A canceled request is refused with 409, and so is approving a request another account (for `approve-handoff`, another profile) already approved, or denying one another account approved (`conflict`). An API key, an impersonation session or a remote-playback handoff session is refused with 403 `permission_denied`, because an approval gives the device a login session. `approve-handoff` approves a remote-playback or Jellyfin Quick Connect request for the verified profile in `X-Profile-Id` (with `X-Profile-Token` for a PIN profile); `approve` refuses both with 409. |
-| `POST /auth/device/preapprove` (`preapproveDeviceLogin`) | the account's own login session acting as the household's main profile (see "The household's main profile" under app keys) | Body `device_name` (1 to 128 characters), optional `device_platform` (at most 64), required `binding` (43 characters of unpadded base64url). Answers 201 with `id`, `device_code` and `expires_at`, 30 days on: an approved, single-use sign-in that only a poll with that `device_code` and the secret behind `binding` redeems. An API key, an impersonation session or a remote-playback handoff session is 403 `permission_denied`; a session whose provider identity is gone is 403 `not_permitted`; an account already holding 20 waiting is 409 `conflict`. Spends the `device_start` bucket. Audited as `user.device_sign_in_preapproved` with the request's `device_login_request_id`, `device_name` and `expires_at`, never its device code or binding. |
+| `POST /auth/device/preapprove` (`preapproveDeviceLogin`) | the account's own login session acting as the household's main profile (see "The household's main profile" under app keys) | Body `device_name` (1 to 128 characters), optional `device_platform` (at most 64), required `binding` (43 characters of unpadded base64url). Answers 201 with `id`, `device_code` and `expires_at`. The approval expires after at most 30 days and ends sooner if the approving session ends. Only a poll with that `device_code` and the secret behind `binding` can redeem it, once. A device that already signed in keeps its own session. An API key, an impersonation session or a remote-playback handoff session is 403 `permission_denied`; a session whose provider identity is gone is 403 `not_permitted`; an account already holding 20 waiting is 409 `conflict`. Spends the `device_start` bucket. Audited as `user.device_sign_in_preapproved` with the request's `device_login_request_id`, `device_name` and `expires_at`, never its device code or binding. |
 | `GET /auth/device/preapprovals` (`listDevicePreapprovals`) | the account's own login session, opened by a password, a provider or the person's own device key | 403 `permission_denied` for a session opened by device sign-in or by another app's key, one older than the record of how sessions open, an API key, an administrator acting as the account and a remote-playback session. The account's waiting sign-ins approved in advance, newest first: `items` of `id`, `device_name`, `device_platform`, `created_at`, `expires_at`. Never the device code or the binding. Not paged; the cap bounds it. In [demo](#demo-mode) mode, a visitor's own login session gets an empty list however it was opened, including by device sign-in or before the record of how sessions open; an API key, an administrator acting as the account, another app's session and a remote-playback session stay refused. |
 | `DELETE /auth/device/preapprovals/{id}` (`revokeDevicePreapproval`) | the account's own login session, opened by a password, a provider or the person's own device key | Refused like the list. 204; the request moves to `denied` and the device's next poll answers `denied`. Revoking one already withdrawn is 204; a redeemed, expired, unknown or other account's id is 404. |
 | `GET /admin/users/{user_id}/device-preapprovals`, `DELETE .../{id}` (`listAdminUserDevicePreapprovals`, `revokeAdminUserDevicePreapproval`) | administrator | The same list and revoke for any account; revoking follows the owner protection of revoking login sessions (403 `permission_denied`). |
@@ -1923,7 +1934,10 @@ request arrived on.
   session, a session opened by device sign-in or by another app's key, and a
   session older than the record of how sessions open. The keys take this
   session's provider identity, so it works with local password sign-in off
-  from a provider sign-in. A code whose session ends before it is redeemed is
+  from a provider sign-in. With local passwords off, a session without a
+  provider binding gets 403 `local_login_disabled` when requesting a code,
+  except for a break-glass account. Sign in with the provider first.
+  A code whose session ends before it is redeemed is
   `app_code_invalid`.
 - `POST /auth/app-codes/redeem`, for a join code, creates the account with no
   password (`password_hash` NULL, local password sign-in off for the account),

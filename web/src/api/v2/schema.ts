@@ -8306,7 +8306,7 @@ export interface paths {
     put?: never;
     /**
      * Issue an app code that lets the Silo app enroll its keys on the signed-in account.
-     * @description Send an empty JSON object. The Open in Silo action on a server's site: the app redeems the code (redeemAppCode) to enroll a person key and its device key on this account, which take this session's provider identity. A code whose session has ended by then no longer works. Only the account's own login session issues one: an API key, an administrator acting as the account, a remote-playback session, and a session opened by device sign-in or by another app's key are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that (getAppKeySessionAccess says whether it would). Works with local password sign-in off from a session the server's sign-in provider opened; that is how a person gets the app on such a server. The redeem doesn't check the main profile's PIN again: the code was issued to the verified main profile and ends with the session that issued it. 409 capability_disabled while auth.app_key_sign_in is off. The code lives ten minutes and works once. The response is no-store. server_address is where the app should connect, not proof of which server answers there: the redeem's signed server_id and the origin rule are. It creates lasting access to the shared account, so only the household's main profile may call it: X-Profile-Id must name the account's primary profile, with X-Profile-Token when that profile is PIN-protected (without it the request is 403 profile_verification_required); naming any other profile of the account is 403 main_profile_required, and an X-Profile-Id that names no profile of the account is 404 not_found. A request without X-Profile-Id is accepted only from an administrator account that has at most one profile, neither PIN-protected nor access-restricted; an administrator account with several profiles, or a PIN, names its main profile like any other account. Otherwise it is 403 main_profile_required. On this operation 403 permission_denied means the session itself may not do this, whatever profile it names. The operation checks the profile again once it holds the account: if the profile's PIN changed, it stopped being the main profile, or it was being written at that moment, the answer is 403 profile_verification_required with nothing changed. What helps depends on which: a profile that was being written passes when the request is made again; after a PIN change the old X-Profile-Token no longer passes, so the caller verifies the PIN again (verifyProfilePIN) for a new token first; a profile that is no longer the main one can't succeed (403 main_profile_required). When the request is made again, an operation whose body carries a signed envelope (enrollAppKeys) needs a new challenge and a newly signed envelope, since the first challenge is spent; every other operation is sent as it was.
+     * @description Send an empty JSON object. The Open in Silo action on a server's site: the app redeems the code (redeemAppCode) to enroll a person key and its device key on this account, which take this session's provider identity. A code whose session has ended by then no longer works. With local passwords off, a session without a provider binding gets 403 local_login_disabled unless the account is a break-glass administrator. Sign in through the provider before requesting a code. Only the account's own login session issues one: an API key, an administrator acting as the account, a remote-playback session, and a session opened by device sign-in or by another app's key are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that (getAppKeySessionAccess says whether it would). Works with local password sign-in off from a session the server's sign-in provider opened; that is how a person gets the app on such a server. The redeem doesn't check the main profile's PIN again: the code was issued to the verified main profile and ends with the session that issued it. 409 capability_disabled while auth.app_key_sign_in is off. The code lives ten minutes and works once. The response is no-store. server_address is where the app should connect, not proof of which server answers there: the redeem's signed server_id and the origin rule are. It creates lasting access to the shared account, so only the household's main profile may call it: X-Profile-Id must name the account's primary profile, with X-Profile-Token when that profile is PIN-protected (without it the request is 403 profile_verification_required); naming any other profile of the account is 403 main_profile_required, and an X-Profile-Id that names no profile of the account is 404 not_found. A request without X-Profile-Id is accepted only from an administrator account that has at most one profile, neither PIN-protected nor access-restricted; an administrator account with several profiles, or a PIN, names its main profile like any other account. Otherwise it is 403 main_profile_required. On this operation 403 permission_denied means the session itself may not do this, whatever profile it names. The operation checks the profile again once it holds the account: if the profile's PIN changed, it stopped being the main profile, or it was being written at that moment, the answer is 403 profile_verification_required with nothing changed. What helps depends on which: a profile that was being written passes when the request is made again; after a PIN change the old X-Profile-Token no longer passes, so the caller verifies the PIN again (verifyProfilePIN) for a new token first; a profile that is no longer the main one can't succeed (403 main_profile_required). When the request is made again, an operation whose body carries a signed envelope (enrollAppKeys) needs a new challenge and a newly signed envelope, since the first challenge is spent; every other operation is sent as it was.
      */
     post: operations["createAppCode"];
     delete?: never;
@@ -8557,7 +8557,7 @@ export interface paths {
     put?: never;
     /**
      * Approve a device sign-in in advance for the device holding the secret behind a fingerprint.
-     * @description Only the account's own signed-in session: an API key, a session an administrator opened as the account, a remote-playback session, or a session opened by device sign-in or by another app's key is 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that. The sign-in is single use and lasts 30 days. An account has at most 20 waiting; another is 409 conflict. Refused in demo mode for a caller who is not an administrator, and the capability then reports preapprove false. It creates lasting access to the shared account, so only the household's main profile may call it: X-Profile-Id must name the account's primary profile, with X-Profile-Token when that profile is PIN-protected (without it the request is 403 profile_verification_required); naming any other profile of the account is 403 main_profile_required, and an X-Profile-Id that names no profile of the account is 404 not_found. A request without X-Profile-Id is accepted only from an administrator account that has at most one profile, neither PIN-protected nor access-restricted; an administrator account with several profiles, or a PIN, names its main profile like any other account. Otherwise it is 403 main_profile_required. On this operation 403 permission_denied means the session itself may not do this, whatever profile it names. The operation checks the profile again once it holds the account: if the profile's PIN changed, it stopped being the main profile, or it was being written at that moment, the answer is 403 profile_verification_required with nothing changed. What helps depends on which: a profile that was being written passes when the request is made again; after a PIN change the old X-Profile-Token no longer passes, so the caller verifies the PIN again (verifyProfilePIN) for a new token first; a profile that is no longer the main one can't succeed (403 main_profile_required). When the request is made again, an operation whose body carries a signed envelope (enrollAppKeys) needs a new challenge and a newly signed envelope, since the first challenge is spent; every other operation is sent as it was.
+     * @description Only the account's own signed-in session: an API key, a session an administrator opened as the account, a remote-playback session, or a session opened by device sign-in or by another app's key is 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that. The sign-in is single use and lasts at most 30 days. An unused approval ends when the approving session expires, signs out or is revoked. A device that already signed in keeps its own session. An account has at most 20 waiting; another is 409 conflict. Refused in demo mode for a caller who is not an administrator, and the capability then reports preapprove false. It creates lasting access to the shared account, so only the household's main profile may call it: X-Profile-Id must name the account's primary profile, with X-Profile-Token when that profile is PIN-protected (without it the request is 403 profile_verification_required); naming any other profile of the account is 403 main_profile_required, and an X-Profile-Id that names no profile of the account is 404 not_found. A request without X-Profile-Id is accepted only from an administrator account that has at most one profile, neither PIN-protected nor access-restricted; an administrator account with several profiles, or a PIN, names its main profile like any other account. Otherwise it is 403 main_profile_required. On this operation 403 permission_denied means the session itself may not do this, whatever profile it names. The operation checks the profile again once it holds the account: if the profile's PIN changed, it stopped being the main profile, or it was being written at that moment, the answer is 403 profile_verification_required with nothing changed. What helps depends on which: a profile that was being written passes when the request is made again; after a PIN change the old X-Profile-Token no longer passes, so the caller verifies the PIN again (verifyProfilePIN) for a new token first; a profile that is no longer the main one can't succeed (403 main_profile_required). When the request is made again, an operation whose body carries a signed envelope (enrollAppKeys) needs a new challenge and a newly signed envelope, since the first challenge is spent; every other operation is sent as it was.
      */
     post: operations["preapproveDeviceLogin"];
     delete?: never;
@@ -33368,7 +33368,7 @@ export interface components {
       device_code: string;
       /**
        * Format: date-time
-       * @description When the sign-in stops being redeemable, 30 days after it was approved
+       * @description Latest redemption time, 30 days after approval. An unused approval ends earlier if the approving session ends
        * @example 2026-02-01T03:04:05.678Z
        */
       expires_at: string;
@@ -41183,6 +41183,8 @@ export interface components {
       version: number;
     };
     ProfileSetHeldItem: {
+      /** @description A child profile with library limits and no libraries selected on this server */
+      awaiting_libraries: boolean;
       /** @description Fields edited on this server outside a set and not yet settled: by account until the next accepted newer set settles them, by owner until the owner's value is replaced */
       changed_here: components["schemas"]["ProfileSetFieldChange"][];
       /** @example true */
@@ -41229,20 +41231,42 @@ export interface components {
       sync_id: string;
     };
     ProfileSetLocal: {
-      /** @example false */
+      /** @example true */
       has_pin: boolean;
       /**
        * @description Opaque identifier
        * @example 15
        */
       id: string;
+      /** @example false */
+      is_child: boolean;
       /**
        * @description The main profile on this account
        * @example true
        */
       is_primary: boolean;
+      /**
+       * Format: int64
+       * @example 12
+       */
+      max_advisory_age: number | null;
+      /** @example  */
+      max_content_rating: string;
       /** @example Guest */
       name: string;
+      /**
+       * @description preset:<id>, sha256:<hex> naming an upload, or empty
+       * @example preset:avatar-3
+       */
+      picture: string;
+      /** @example false */
+      requests_blocked: boolean;
+      /** @example false */
+      require_advisory_age: boolean;
+      /** @description Settings-contract keys stored per profile, each to its value (getSettingsManifest). Keys the server does not know, and keys marked server_local, are ignored. */
+      settings: {
+        [key: string]: unknown;
+      };
     };
     ProfileSetMember: {
       /**

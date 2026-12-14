@@ -143,6 +143,9 @@ type JoinAppCode struct {
 // code reserves either as its name or its email. The reservation is advisory: redeeming creates the
 // account, and a name taken in between refuses the redeem.
 func IssueJoinAppCodeTx(ctx context.Context, tx pgx.Tx, in JoinAppCode) (IssuedAppCode, error) {
+	if err := lockAppKeySwitch(ctx, tx); err != nil {
+		return IssuedAppCode{}, err
+	}
 	username := NormalizeUsername(in.Username)
 	email := NormalizeEmail(in.Email)
 	if _, err := tx.Exec(ctx, `DELETE FROM auth_app_codes WHERE invitation_id = $1 AND redeemed_at IS NULL`, in.InvitationID); err != nil {
@@ -254,12 +257,10 @@ func (a *AppKeySignIn) IssueSessionAppCode(ctx context.Context, claims *Claims, 
 		if err := recheckActingProfile(ctx, tx, user.ID, acting); err != nil {
 			return err
 		}
-		if binding.ProviderBound {
-			// A provider session whose identity is gone would mint keys
-			// bound to nothing, as enroll refuses.
-			if _, _, err := lockKeyIdentity(ctx, tx, user, binding.IdentityID); err != nil {
-				return sessionIdentityGone(err)
-			}
+		// A password session can survive a policy change. Apply the same
+		// provider and local sign-in rules here as at redemption.
+		if _, err := lockChain(ctx, tx, user, binding); err != nil {
+			return sessionIdentityGone(err)
 		}
 		code, hash, err := newAppCode()
 		if err != nil {

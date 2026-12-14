@@ -489,6 +489,9 @@ func TestRedeemSignInLinkCodeReadsSwitchInTransactionDB(t *testing.T) {
 		t.Fatalf("link redeem = %+v, %v", got, err)
 	}
 
+	// Challenge issuance takes a shared settings lock too. Prepare the request before blocking redemption.
+	person, device := newTestKey(t), newTestKey(t)
+	request := env.request(t, message{purpose: appkeys.PurposeRedeem, signer: person, device: &device, fields: map[string]any{"code": got.AppCode.Code}})
 	holder, err := env.pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -501,8 +504,6 @@ func TestRedeemSignInLinkCodeReadsSwitchInTransactionDB(t *testing.T) {
 	if err := lockServerSettings(ctx, holder); err != nil {
 		t.Fatal(err)
 	}
-	person, device := newTestKey(t), newTestKey(t)
-	request := env.request(t, message{purpose: appkeys.PurposeRedeem, signer: person, device: &device, fields: map[string]any{"code": got.AppCode.Code}})
 	done := make(chan error, 1)
 	go func() {
 		_, err := env.signIn.RedeemAppCode(ctx, KeyRedeemRequest{KeyRequest: request, PersonKey: person.pub})

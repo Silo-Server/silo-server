@@ -105,6 +105,9 @@ func (a *AppKeySignIn) ApprovePendingKey(ctx context.Context, claims *Claims, id
 		if user.Role != models.RoleAdmin {
 			return ErrApproverNotAdmin
 		}
+		if err := lockAppKeySwitch(ctx, tx); err != nil {
+			return err
+		}
 		key, err := lockDeviceKey(ctx, tx, user.ID, id)
 		if err != nil {
 			return err

@@ -897,7 +897,9 @@ There are two kinds:
   It is a key-creating operation: only a session that may manage keys
   (`ActionManageKeys`), acting as the household's verified main profile,
   rechecked under the account lock. The code records the session and its
-  provider binding. The keys it enrolls take that binding, and a code whose
+  provider binding. Both issue and redemption check whether this binding
+  permits sign-in under the current server policy. The keys it enrolls
+  take that binding, and a code whose
   session ended before it is redeemed no longer works.
 - **Sign-in link** (`POST /auth/sign-in-links/redeem`, public): the code a
   redeemed sign-in link hands out; see [Sign-in links](#sign-in-links). It
@@ -2512,13 +2514,13 @@ already running is not cut off by this check. A download the server hands to a
 streaming node redirects to the node with a token the node checks by its
 signature alone, which lasts 15 minutes from the redirect.
 
-Every key path that opens a session, enrolls a key or verifies a signed
-profile set reads the switch again inside its transaction, under the settings
-lock (`lockAppKeySwitch`, which `lockChain` calls after the account row lock
-and, for a provider-bound key or session, after that key's installation row
-and identity; a path may lock its own rows in between, such as the acting
-profile when enrolling or the code when redeeming one), and refuses with
-`capability_disabled` when it is off. So a key
+Issuing a challenge or app code, replacing a person key, approving a pending
+device, opening a key session, enrolling keys and verifying a signed profile
+set all check the switch again inside their transaction under the settings
+lock (`lockAppKeySwitch`). For sign-in and enrollment,
+`lockChain` takes this lock after the account row lock
+and, for a provider-bound key or session, after the installation row and
+identity. Each path refuses with `capability_disabled` when the switch is off. So a key
 sign-in and a switch-off serialize: either the switch-off commits first and
 the sign-in is refused without a session, or the sign-in commits first and
 the switch-off, waiting on the lock, ends its session. The key paths take the

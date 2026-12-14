@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Silo-Server/silo-server/internal/settingskeys"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -28,7 +29,10 @@ func selectedSet(t *testing.T, intent string, base, version int, items []setItem
 func TestProfileSetConsentDB(t *testing.T) {
 	f := newEditsFixture(t)
 	ctx := t.Context()
-	main, other := newSetItem("Parent"), newSetItem("Other").with("pin", map[string]any{"set": "1234"})
+	main, other := newSetItem("Parent"), newSetItem("Other").with("pin", map[string]any{"set": "1234"}).
+		with("is_child", true).with("max_content_rating", "PG").with("max_advisory_age", 10).
+		with("require_advisory_age", true).with("requests_blocked", true).
+		with("settings", map[string]any{settingskeys.PlaybackAudioLanguage: "fr"})
 	legacy, _ := json.Marshal(map[string]any{"version": 8, "items": []setItem{main}})
 	if _, err := f.apply(t, legacy); err == nil {
 		t.Fatal("legacy writer joined without consent")
@@ -87,6 +91,11 @@ func TestProfileSetConsentDB(t *testing.T) {
 		t.Fatalf("detach left %d local profiles and %d shared at version %d, participating %t", len(got.LocalOnly), len(got.Items), got.Version, got.Participating)
 	}
 	for _, profile := range got.LocalOnly {
+		if profile.ID == local.ID {
+			if !profile.HasPIN || !profile.IsChild || profile.MaxContentRating != "PG" || profile.MaxAdvisoryAge != 10 || !profile.RequireAdvisoryAge || !profile.RequestsBlocked || string(profile.Settings[settingskeys.PlaybackAudioLanguage]) != `"fr"` {
+				t.Fatalf("local import lost restrictions or preferences: %+v", profile)
+			}
+		}
 		if profile.IsPrimary != (profile.ID == f.primary) || (profile.ID != f.primary && profile.ID != local.ID) {
 			t.Fatal("detachment changed the main profile or local identity")
 		}

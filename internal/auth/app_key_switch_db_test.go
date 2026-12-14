@@ -97,6 +97,11 @@ func TestAppKeySwitchOffEndsKeySessionsDB(t *testing.T) {
 	password := env.loginSession(t, user, models.SessionOpenedPassword, nil)
 	deviceSignIn := env.loginSession(t, user, models.SessionOpenedDeviceLogin, nil)
 
+	admin := env.localAccount(t, "keyswitch-admin", models.RoleAdmin)
+	adminPerson, _, _ := env.enroll(t, admin)
+	adminPassword := env.loginSession(t, admin, models.SessionOpenedPassword, nil)
+	pending, _ := env.introduceWaiting(t, adminPerson)
+	request := env.request(t, message{purpose: appkeys.PurposeSignIn, signer: device})
 	if err := switchOff(ctx, env.pool); err != nil {
 		t.Fatal(err)
 	}
@@ -111,8 +116,24 @@ func TestAppKeySwitchOffEndsKeySessionsDB(t *testing.T) {
 		}
 	}
 
+	// A password session can outlive a switch change between the API check and service call.
+	if _, _, err := env.signIn.IssueChallenge(ctx); !errors.Is(err, ErrAppKeySignInDisabled) {
+		t.Errorf("challenge while off: %v", err)
+	}
+	if _, err := env.signIn.IssueSessionAppCode(ctx, password, ActingProfile{}); !errors.Is(err, ErrAppKeySignInDisabled) {
+		t.Errorf("session code while off: %v", err)
+	}
+	if err := env.signIn.ApprovePendingKey(ctx, adminPassword, pending, ActingProfile{}); !errors.Is(err, ErrAppKeySignInDisabled) {
+		t.Errorf("approve while off: %v", err)
+	}
+	if err := env.signIn.ReplacePersonKey(ctx, adminPassword, newTestKey(t).pub, ActingProfile{}); !errors.Is(err, ErrAppKeySignInDisabled) {
+		t.Errorf("replace while off: %v", err)
+	}
+	if waiting := env.pendingIDs(t, adminPassword); len(waiting) != 1 || waiting[0] != pending {
+		t.Errorf("waiting devices changed while off: %v", waiting)
+	}
 	// Every key path reads the switch under the settings lock.
-	if _, err := env.signIn.SignIn(ctx, env.request(t, message{purpose: appkeys.PurposeSignIn, signer: device})); !errors.Is(err, ErrAppKeySignInDisabled) {
+	if _, err := env.signIn.SignIn(ctx, request); !errors.Is(err, ErrAppKeySignInDisabled) {
 		t.Fatalf("sign-in with the switch off = %v", err)
 	}
 
@@ -129,8 +150,9 @@ func TestAppKeySwitchOffEndsKeySessionsDB(t *testing.T) {
 	if _, err := env.svc.Refresh(ctx, again.Pair.RefreshToken); err != nil {
 		t.Fatalf("renewing a key session with the switch on = %v", err)
 	}
+	request = env.request(t, message{purpose: appkeys.PurposeSignIn, signer: device})
 	env.setSetting(t, demomode.SettingKey, demomode.OnValue)
-	if _, err := env.signIn.SignIn(ctx, env.request(t, message{purpose: appkeys.PurposeSignIn, signer: device})); !errors.Is(err, ErrAppKeySignInDisabled) {
+	if _, err := env.signIn.SignIn(ctx, request); !errors.Is(err, ErrAppKeySignInDisabled) {
 		t.Errorf("sign-in in demo mode = %v", err)
 	}
 	env.setSetting(t, demomode.SettingKey, "")

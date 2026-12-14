@@ -53,6 +53,11 @@ func TestProfileAvatarSourceHashDB(t *testing.T) {
 	if got := stored().AvatarSourceSHA256; got != given {
 		t.Fatalf("hash with source_sha256 = %q, want %q", got, given)
 	}
+	f.handler.ProfileSetAvailable = true
+	held, err := f.handler.HeldProfileSet(ctx, f.userID)
+	if err != nil || len(held.LocalOnly) != 1 || held.LocalOnly[0].Picture != "sha256:"+given {
+		t.Fatalf("local upload no longer identifies its source: %+v, err %v", held.LocalOnly, err)
+	}
 	upload("")
 	if got := stored().AvatarSourceSHA256; got != sha(picture) {
 		t.Fatalf("hash without source_sha256 = %q, want the received bytes' %q", got, sha(picture))

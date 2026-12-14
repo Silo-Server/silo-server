@@ -29,7 +29,7 @@ type PreapproveDeviceLoginInput struct {
 type DevicePreapprovalCreated struct {
 	ID         string  `json:"id" doc:"Identifier of the waiting sign-in, for the list and revoke" example:"6f1c2a1e-8d3b-4f0e-9a7c-2b5d8e1f3a4c"`
 	DeviceCode string  `json:"device_code" doc:"Secret the device polls with; returned only here" example:"d3v1c3c0d3"`
-	ExpiresAt  Instant `json:"expires_at" doc:"When the sign-in stops being redeemable, 30 days after it was approved" example:"2026-02-01T03:04:05.678Z"`
+	ExpiresAt  Instant `json:"expires_at" doc:"Latest redemption time, 30 days after approval. An unused approval ends earlier if the approving session ends" example:"2026-02-01T03:04:05.678Z"`
 }
 
 // DevicePreapprovalCreatedOutput is the preapproveDeviceLogin response.
@@ -70,7 +70,7 @@ const preapprovalSessionRule = "Only the account's own signed-in session: an API
 func registerDevicePreapprovals(reg *Registry) {
 	create := humaOp(http.MethodPost, Prefix+"/auth/device/preapprove", "preapproveDeviceLogin", "device-login",
 		"Approve a device sign-in in advance for the device holding the secret behind a fingerprint.")
-	create.Description = preapprovalSessionRule + " The sign-in is single use and lasts 30 days. An account has at most 20 waiting; another is 409 conflict. Refused in demo mode for a caller who is not an administrator, and the capability then reports preapprove false." + mainProfileRule
+	create.Description = preapprovalSessionRule + " The sign-in is single use and lasts at most 30 days. An unused approval ends when the approving session expires, signs out or is revoked. A device that already signed in keeps its own session. An account has at most 20 waiting; another is 409 conflict. Refused in demo mode for a caller who is not an administrator, and the capability then reports preapprove false." + mainProfileRule
 	create.DefaultStatus = http.StatusCreated
 	create.Errors = []int{http.StatusForbidden, http.StatusConflict}
 	Register(reg, withOrigins(mainProfileOnly(Operation{

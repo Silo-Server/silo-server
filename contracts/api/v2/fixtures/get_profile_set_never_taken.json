@@ -11,7 +11,14 @@
       "is_primary": true,
       "id": "p-admin",
       "name": "Ada",
-      "has_pin": false
+      "picture": "",
+      "has_pin": false,
+      "is_child": false,
+      "max_content_rating": "",
+      "max_advisory_age": null,
+      "require_advisory_age": false,
+      "requests_blocked": false,
+      "settings": {}
     }
   ],
   "edits_token": ""

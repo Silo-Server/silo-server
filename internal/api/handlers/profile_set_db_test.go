@@ -300,6 +300,11 @@ func TestProfileSetChildCreatedWithNoLibrariesDB(t *testing.T) {
 		t.Fatalf("awaiting_libraries = %v", res.AwaitingLibraries)
 	}
 
+	held, err := f.handler.HeldProfileSet(t.Context(), f.userID)
+	if err != nil || len(held.Items) != 2 || held.Items[0].AwaitingLibraries || !held.Items[1].AwaitingLibraries {
+		t.Fatalf("library selection after reload: %+v, err %v", held.Items, err)
+	}
+
 	// The first set on an account with no profiles: its first profile
 	// becomes the main one and has no library limit, and a child after it
 	// is limited like any other.

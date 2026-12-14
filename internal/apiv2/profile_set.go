@@ -215,6 +215,7 @@ type ProfileSetDeletion struct {
 
 // ProfileSetHeldItem is one profile of the set as this server holds it.
 type ProfileSetHeldItem struct {
+	AwaitingLibraries  bool                    `json:"awaiting_libraries" doc:"A child profile with library limits and no libraries selected on this server"`
 	SyncID             string                  `json:"sync_id" format:"uuid" example:"0f8fad5b-d9cb-469f-a165-70867728950e"`
 	ID                 ID                      `json:"id" example:"12"`
 	Position           int                     `json:"position" doc:"The profile's place in the set, from 0" example:"0"`
@@ -232,10 +233,17 @@ type ProfileSetHeldItem struct {
 
 // ProfileSetLocal is a profile on the account that is not part of the set.
 type ProfileSetLocal struct {
-	IsPrimary bool   `json:"is_primary" doc:"The main profile on this account" example:"true"`
-	ID        ID     `json:"id" example:"15"`
-	Name      string `json:"name" example:"Guest"`
-	HasPIN    bool   `json:"has_pin" example:"false"`
+	IsPrimary          bool               `json:"is_primary" doc:"The main profile on this account" example:"true"`
+	ID                 ID                 `json:"id" example:"15"`
+	Name               string             `json:"name" example:"Guest"`
+	Picture            string             `json:"picture" doc:"preset:<id>, sha256:<hex> naming an upload, or empty" example:"preset:avatar-3"`
+	HasPIN             bool               `json:"has_pin" example:"true"`
+	IsChild            bool               `json:"is_child" example:"false"`
+	MaxContentRating   string             `json:"max_content_rating" example:""`
+	MaxAdvisoryAge     *int               `json:"max_advisory_age" nullable:"true" example:"12"`
+	RequireAdvisoryAge bool               `json:"require_advisory_age" example:"false"`
+	RequestsBlocked    bool               `json:"requests_blocked" example:"false"`
+	Settings           ProfileSetSettings `json:"settings"`
 }
 
 // ProfileSetHeld is the getProfileSet answer.
@@ -578,6 +586,24 @@ func profileSetTag(body ProfileSetHeld) (EntityTag, error) {
 	return EntityTag{Opaque: "ps1-" + base64.RawURLEncoding.EncodeToString(sum[:])[:22]}, nil
 }
 
+func profileSetReadValues(item handlers.ProfileSetHeldItem) (*int, ProfileSetSettings) {
+	var age *int
+	if item.MaxAdvisoryAge != 0 {
+		age = new(int)
+		*age = item.MaxAdvisoryAge
+	}
+	settings := ProfileSetSettings{}
+	keys := make([]string, 0, len(item.Settings))
+	for key := range item.Settings {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	for _, key := range keys {
+		settings[key] = json.RawMessage(bytes.Clone(item.Settings[key]))
+	}
+	return age, settings
+}
+
 func profileSetHeldOf(h handlers.ProfileSetHeld) ProfileSetHeld {
 	out := ProfileSetHeld{
 		Participating: h.Participating, MaxProfiles: h.MaxProfiles, Version: h.Version, Items: make([]ProfileSetHeldItem, 0, len(h.Items)),
@@ -586,22 +612,9 @@ func profileSetHeldOf(h handlers.ProfileSetHeld) ProfileSetHeld {
 		JellyfinBareNameSignIn: h.JellyfinBareNameSignIn,
 	}
 	for _, item := range h.Items {
-		var age *int
-		if item.MaxAdvisoryAge != 0 {
-			age = new(int)
-			*age = item.MaxAdvisoryAge
-		}
-		settings := ProfileSetSettings{}
-		keys := make([]string, 0, len(item.Settings))
-		for key := range item.Settings {
-			keys = append(keys, key)
-		}
-		slices.Sort(keys)
-		for _, key := range keys {
-			settings[key] = json.RawMessage(bytes.Clone(item.Settings[key]))
-		}
+		age, settings := profileSetReadValues(item)
 		out.Items = append(out.Items, ProfileSetHeldItem{
-			SyncID: item.SyncID, ID: ID(item.ID), Position: item.Position, Name: item.Name, Picture: item.Picture,
+			SyncID: item.SyncID, ID: ID(item.ID), Position: item.Position, Name: item.Name, Picture: item.Picture, AwaitingLibraries: item.AwaitingLibraries,
 			HasPIN: item.HasPIN, IsChild: item.IsChild, MaxContentRating: item.MaxContentRating, MaxAdvisoryAge: age,
 			RequireAdvisoryAge: item.RequireAdvisoryAge, RequestsBlocked: item.RequestsBlocked, Settings: settings,
 			ChangedHere: profileSetChangesOf(item.ChangedHere),
@@ -611,7 +624,12 @@ func profileSetHeldOf(h handlers.ProfileSetHeld) ProfileSetHeld {
 		out.DeletedHere = append(out.DeletedHere, ProfileSetDeletion{SyncID: d.SyncID, At: NewInstant(d.At), By: d.By})
 	}
 	for _, local := range h.LocalOnly {
-		out.LocalOnly = append(out.LocalOnly, ProfileSetLocal{IsPrimary: local.IsPrimary, ID: ID(local.ID), Name: local.Name, HasPIN: local.HasPIN})
+		age, settings := profileSetReadValues(local)
+		out.LocalOnly = append(out.LocalOnly, ProfileSetLocal{
+			IsPrimary: local.IsPrimary, ID: ID(local.ID), Name: local.Name, Picture: local.Picture, HasPIN: local.HasPIN,
+			IsChild: local.IsChild, MaxContentRating: local.MaxContentRating, MaxAdvisoryAge: age,
+			RequireAdvisoryAge: local.RequireAdvisoryAge, RequestsBlocked: local.RequestsBlocked, Settings: settings,
+		})
 	}
 	return out
 }

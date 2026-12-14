@@ -122,6 +122,9 @@ func (a *AppKeySignIn) ReplacePersonKey(ctx context.Context, claims *Claims, key
 				return sessionIdentityGone(err)
 			}
 		}
+		if err := lockAppKeySwitch(ctx, tx); err != nil {
+			return err
+		}
 		current, err := livePersonKeyTx(ctx, tx, user.ID)
 		if err != nil {
 			return err

@@ -253,8 +253,13 @@ func redeemCodeReplacesDeadPersonKey(t *testing.T, env *keyEnv) {
 
 func redeemCodeTakesProviderBinding(t *testing.T, env *keyEnv) {
 	t.Cleanup(saveSettings(t, env.pool, config.AuthLocalPasswordLoginSettingKey))
-	code := env.issueAppCode(t, env.loginSession(t, env.user, models.SessionOpenedProvider, &env.identityID))
+	local := env.localAccount(t, "appcode-existing", models.RoleUser)
+	password := env.loginSession(t, local, models.SessionOpenedPassword, nil)
 	env.setSetting(t, config.AuthLocalPasswordLoginSettingKey, "false")
+	if _, err := env.signIn.IssueSessionAppCode(t.Context(), password, ActingProfile{}); !errors.Is(err, ErrLocalLoginDisabled) {
+		t.Errorf("issuing a code from an existing password session: %v", err)
+	}
+	code := env.issueAppCode(t, env.loginSession(t, env.user, models.SessionOpenedProvider, &env.identityID))
 	_, device, err := env.redeemCode(t, newTestKey(t), code)
 	if err != nil {
 		t.Fatal(err)

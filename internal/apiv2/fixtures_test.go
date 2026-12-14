@@ -2711,10 +2711,10 @@ func (fixtureProfileSets) ApplyProfileSet(_ context.Context, cmd handlers.Profil
 
 func (fixtureProfileSets) HeldProfileSet(_ context.Context, userID int) (handlers.ProfileSetHeld, error) {
 	if userID == 2 {
-		return handlers.ProfileSetHeld{MaxProfiles: 5, LocalOnly: []handlers.ProfileSetLocal{{ID: "p-admin", Name: "Ada", IsPrimary: true}}}, nil
+		return handlers.ProfileSetHeld{MaxProfiles: 5, LocalOnly: []handlers.ProfileSetHeldItem{{ID: "p-admin", Name: "Ada", IsPrimary: true}}}, nil
 	}
 	sam, at := "0f8fad5b-d9cb-469f-a165-70867728950e", time.Date(2026, 11, 25, 3, 50, 0, 0, time.UTC)
-	return handlers.ProfileSetHeld{Version: 7, Participating: true, MaxProfiles: 5, LocalOnly: []handlers.ProfileSetLocal{{ID: "p-guest", Name: "Guest"}}, JellyfinBareNameSignIn: new(false),
+	return handlers.ProfileSetHeld{Version: 7, Participating: true, MaxProfiles: 5, LocalOnly: []handlers.ProfileSetHeldItem{{ID: "p-guest", Name: "Guest"}}, JellyfinBareNameSignIn: new(false),
 		Items: []handlers.ProfileSetHeldItem{{SyncID: sam, ID: "p-owner", Name: "Sam",
 			Picture: "preset:avatar-3", HasPIN: true, MaxContentRating: "PG", MaxAdvisoryAge: 12,
 			Settings: map[string]json.RawMessage{"playback.audio_language": json.RawMessage(`"en"`)},

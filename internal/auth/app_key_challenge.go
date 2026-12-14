@@ -40,8 +40,15 @@ func (c *KeyChallenges) Issue(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("generating app key challenge: %w", err)
 	}
 	sum := sha256.Sum256(raw)
-	if _, err := c.pool.Exec(ctx, `INSERT INTO auth_key_challenges (challenge_hash, expires_at)
-		VALUES ($1, NOW() + make_interval(secs => $2))`, sum[:], appkeys.ChallengeLifetime.Seconds()); err != nil {
+	err := pgx.BeginFunc(ctx, c.pool, func(tx pgx.Tx) error {
+		if err := lockAppKeySwitch(ctx, tx); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO auth_key_challenges (challenge_hash, expires_at)
+ VALUES ($1, clock_timestamp() + make_interval(secs => $2))`, sum[:], appkeys.ChallengeLifetime.Seconds())
+		return err
+	})
+	if err != nil {
 		return "", fmt.Errorf("storing app key challenge: %w", err)
 	}
 	return base64.RawURLEncoding.EncodeToString(raw), nil

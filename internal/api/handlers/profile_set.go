@@ -112,6 +112,8 @@ type ProfileSetResult struct {
 
 // ProfileSetHeldItem is one profile of the set as this server holds it.
 type ProfileSetHeldItem struct {
+	IsPrimary          bool
+	AwaitingLibraries  bool
 	SyncID             string
 	ID                 string
 	Position           int
@@ -133,21 +135,13 @@ type ProfileSetHeldItem struct {
 	pictureUnknown bool
 }
 
-// ProfileSetLocal is a profile on the account outside the set.
-type ProfileSetLocal struct {
-	IsPrimary bool
-	ID        string
-	Name      string
-	HasPIN    bool
-}
-
 // ProfileSetHeld is the set as this server holds it.
 type ProfileSetHeld struct {
 	Participating bool
 	MaxProfiles   int
 	Version       int64
 	Items         []ProfileSetHeldItem
-	LocalOnly     []ProfileSetLocal
+	LocalOnly     []ProfileSetHeldItem
 	DeletedHere   []ProfileSetDeletion
 	Overrides     []ProfileSetOverride
 	HiddenByOwner []string
@@ -199,26 +193,21 @@ func (h *ProfileHandler) HeldProfileSet(ctx context.Context, userID int) (Profil
 	}
 	held := ProfileSetHeld{Participating: profileSetParticipating(snap), MaxProfiles: limit, Version: snap.State.Version, EditsToken: profileSetEditsToken(snap),
 		DeletedHere: edits.deletedHere(), HiddenByOwner: edits.hiddenByOwner()}
-	rows := slices.Clone(snap.Rows)
-	slices.SortStableFunc(rows, func(a, b userstore.ProfileSetRow) int { return a.SyncPosition - b.SyncPosition })
-	for i := range rows {
-		row := &rows[i]
-		if row.SyncID == "" {
-			continue
-		}
+	for i := range snap.Rows {
+		row := &snap.Rows[i]
 		item, err := h.heldItem(ctx, store, contract, row, snap.Settings[row.ID])
 		if err != nil {
 			return ProfileSetHeld{}, err
 		}
+		if row.SyncID == "" {
+			held.LocalOnly = append(held.LocalOnly, item)
+			continue
+		}
 		item.ChangedHere = edits.changedHere(row.SyncID)
 		held.Items = append(held.Items, item)
 	}
+	slices.SortStableFunc(held.Items, func(a, b ProfileSetHeldItem) int { return a.Position - b.Position })
 	held.Overrides = edits.overridesOf(held.Items)
-	for _, row := range snap.Rows {
-		if row.SyncID == "" {
-			held.LocalOnly = append(held.LocalOnly, ProfileSetLocal{IsPrimary: row.IsPrimary, ID: row.ID, Name: row.Name, HasPIN: row.PINHash != ""})
-		}
-	}
 	held.JellyfinBareNameSignIn = h.jellyfinBareNameSignIn(ctx, userID, snap.Rows)
 	return held, nil
 }
@@ -243,6 +232,10 @@ func (h *ProfileHandler) jellyfinBareNameSignIn(ctx context.Context, userID int,
 	return &selects
 }
 
+func awaitingLibraries(row *userstore.ProfileSetRow) bool {
+	return row.IsChild && !row.IsPrimary && row.LibraryRestrictionsEnabled && len(row.AllowedLibraryIDs) == 0
+}
+
 // heldItem is a profile of the set as GET /profiles/set reports it.
 func (h *ProfileHandler) heldItem(ctx context.Context, store userstore.UserStore, contract *settingscontract.Manifest,
 	row *userstore.ProfileSetRow, settings map[string]json.RawMessage,
@@ -252,6 +245,7 @@ func (h *ProfileHandler) heldItem(ctx context.Context, store userstore.UserStore
 		return ProfileSetHeldItem{}, err
 	}
 	return ProfileSetHeldItem{
+		IsPrimary: row.IsPrimary, AwaitingLibraries: awaitingLibraries(row),
 		SyncID: row.SyncID, ID: row.ID, Position: row.SyncPosition, Name: row.Name, Picture: picture,
 		HasPIN: row.PINHash != "", IsChild: row.IsChild, MaxContentRating: row.MaxContentRating,
 		MaxAdvisoryAge: row.MaxAdvisoryAge, RequireAdvisoryAge: row.RequireAdvisoryAge, RequestsBlocked: row.RequestsBlocked,
@@ -265,6 +259,7 @@ func (h *ProfileHandler) heldItem(ctx context.Context, store userstore.UserStore
 func heldItemStored(contract *settingscontract.Manifest, row *userstore.ProfileSetRow, settings map[string]json.RawMessage) ProfileSetHeldItem {
 	picture, known := storedPicture(&row.Profile)
 	return ProfileSetHeldItem{
+		IsPrimary: row.IsPrimary, AwaitingLibraries: awaitingLibraries(row),
 		SyncID: row.SyncID, ID: row.ID, Position: row.SyncPosition, Name: row.Name, Picture: picture, pictureUnknown: !known,
 		HasPIN: row.PINHash != "", IsChild: row.IsChild, MaxContentRating: row.MaxContentRating,
 		MaxAdvisoryAge: row.MaxAdvisoryAge, RequireAdvisoryAge: row.RequireAdvisoryAge, RequestsBlocked: row.RequestsBlocked,
@@ -445,7 +440,7 @@ func buildProfileSetResult(doc *profileSetDoc, snap userstore.ProfileSetSnapshot
 			continue
 		}
 		out.Profiles = append(out.Profiles, ProfileSetMember{SyncID: item.SyncID, ID: row.ID})
-		if row.IsChild && !row.IsPrimary && row.LibraryRestrictionsEnabled && len(row.AllowedLibraryIDs) == 0 {
+		if awaitingLibraries(row) {
 			out.AwaitingLibraries = append(out.AwaitingLibraries, item.SyncID)
 		}
 		if _, held, _ := heldPicture(&row.Profile, item.Picture); !held && !edits.overridden(item.SyncID, profileedits.FieldPicture) {

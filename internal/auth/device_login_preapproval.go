@@ -153,7 +153,7 @@ func (s *DeviceLoginService) Preapprove(ctx context.Context, input DevicePreappr
 		if err := recheckActingProfile(ctx, tx, approverUserID, input.Acting); err != nil {
 			return err
 		}
-		// A sign-in approved in advance outlives the session that made it,
+		// Once collected, the device session can outlive its approver,
 		// so it needs a session that may hand out lasting access: not one a
 		// device sign-in or another app's key opened.
 		if err := SessionAllows(ctx, tx, claims, ActionManageKeys); err != nil {
