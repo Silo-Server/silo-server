@@ -1576,6 +1576,10 @@ clients. Clients detect the membership reads through
 `getPersonalListCapability` (`GET /api/v2/capabilities/personal-lists`), whose
 `membership_supported` is true when they answer.
 
+The [profile avatar catalog](../images-api.md#profile-avatars) (`getAvatarCatalog`)
+is a signed-in discovery operation. Like `listProfiles`, it works before profile
+selection. The catalog order and labels may change without changing stored IDs.
+
 The `profiles` section (Phase 4) ports the rest of the household surface around the pilot's
 `updateProfile`: `listProfiles`, `createProfile`, `deleteProfile`, `listHouseholdSessions`,
 `verifyProfilePIN`, `uploadProfileAvatar`, `deleteProfileAvatar`, and the home-row overrides

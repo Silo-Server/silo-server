@@ -87,6 +87,7 @@ vi.mock("@/hooks/queries/admin/userActivity", () => ({
 vi.mock("@/hooks/queries/admin/libraries", () => ({ useAdminLibraries: () => ({ data: [] }) }));
 vi.mock("@/hooks/queries/profiles", () => ({
   useProfiles: () => ({ data: [] }),
+  useAvatarCategories: () => [],
   useCreateProfile: () => ({}),
   useUpdateProfile: () => ({}),
   useUploadProfileAvatar: () => ({}),

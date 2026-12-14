@@ -2236,6 +2236,12 @@
       "value": "Vaca"
     }
   ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "Avioneta fumigadora"
+    }
+  ],
   "profiles.farm.dev": [
     {
       "type": 0,
@@ -2248,10 +2254,28 @@
       "value": "Burro"
     }
   ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "Agricultor con dudas"
+    }
+  ],
   "profiles.farm.duck": [
     {
       "type": 0,
       "value": "Pato"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "Cachorro emocionado"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "Cuatrimoto agrícola"
     }
   ],
   "profiles.farm.farmers": [
@@ -2272,10 +2296,34 @@
       "value": "Cabra"
     }
   ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "Invernadero"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "Agricultor con una gran sonrisa"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "Llama gruñona"
+    }
+  ],
   "profiles.farm.hana": [
     {
       "type": 0,
       "value": "Hana con una visera amarilla"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "Rana feliz"
     }
   ],
   "profiles.farm.harvest": [
@@ -2296,6 +2344,18 @@
       "value": "Gallina"
     }
   ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "Ternero de raza Highland"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "Ganso graznando"
+    }
+  ],
   "profiles.farm.horse": [
     {
       "type": 0,
@@ -2312,6 +2372,24 @@
     {
       "type": 0,
       "value": "Kit con un gorro verde azulado"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "Vaca riendo"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "Agricultor riendo"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "Caballo riendo"
     }
   ],
   "profiles.farm.loader": [
@@ -2356,6 +2434,18 @@
       "value": "Mei con el pelo plateado"
     }
   ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "Camión cisterna de leche"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "Mapache nervioso"
+    }
+  ],
   "profiles.farm.otis": [
     {
       "type": 0,
@@ -2374,6 +2464,18 @@
       "value": "Cerdo"
     }
   ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "Puesto de frutas y verduras"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "Pavo orgulloso"
+    }
+  ],
   "profiles.farm.pumpkin": [
     {
       "type": 0,
@@ -2384,6 +2486,12 @@
     {
       "type": 0,
       "value": "Conejo"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "Tractor rojo"
     }
   ],
   "profiles.farm.rosa": [
@@ -2416,6 +2524,60 @@
       "value": "Silo de grano"
     }
   ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "Agricultor escéptico"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "Búho escéptico"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "Oveja dormida"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "Patito con sueño"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "Agricultor sonriente"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "Zorro con una sonrisa burlona"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "Gallina asustada"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "Conejo asustado"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "Agricultor sorprendido"
+    }
+  ],
   "profiles.farm.tala": [
     {
       "type": 0,
@@ -2428,10 +2590,40 @@
       "value": "Tractor"
     }
   ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "Torre de agua"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "Molino de agua"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "Agricultor silbando"
+    }
+  ],
   "profiles.farm.windmill": [
     {
       "type": 0,
       "value": "Molino de viento"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "Agricultor guiñando un ojo"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "Cerdo guiñando un ojo"
     }
   ],
   "requests.error.create": [

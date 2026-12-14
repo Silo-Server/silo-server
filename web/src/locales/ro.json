@@ -2236,6 +2236,12 @@
       "value": "Vacă"
     }
   ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "Avion agricol"
+    }
+  ],
   "profiles.farm.dev": [
     {
       "type": 0,
@@ -2248,10 +2254,28 @@
       "value": "Măgar"
     }
   ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier nehotărât"
+    }
+  ],
   "profiles.farm.duck": [
     {
       "type": 0,
       "value": "Rață"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "Cățeluș entuziasmat"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "ATV agricol"
     }
   ],
   "profiles.farm.farmers": [
@@ -2272,10 +2296,34 @@
       "value": "Capră"
     }
   ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "Seră"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier cu zâmbet larg"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "Lamă morocănoasă"
+    }
+  ],
   "profiles.farm.hana": [
     {
       "type": 0,
       "value": "Hana cu cozoroc galben"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "Broască veselă"
     }
   ],
   "profiles.farm.harvest": [
@@ -2296,6 +2344,18 @@
       "value": "Găină"
     }
   ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "Vițel din rasa Highland"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "Gâscă ce gâgâie"
+    }
+  ],
   "profiles.farm.horse": [
     {
       "type": 0,
@@ -2312,6 +2372,24 @@
     {
       "type": 0,
       "value": "Kit cu căciulă turcoaz"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "Vacă ce râde"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier care râde"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "Cal care râde"
     }
   ],
   "profiles.farm.loader": [
@@ -2356,6 +2434,18 @@
       "value": "Mei cu părul argintiu"
     }
   ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "Cisternă pentru lapte"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "Raton neliniștit"
+    }
+  ],
   "profiles.farm.otis": [
     {
       "type": 0,
@@ -2374,6 +2464,18 @@
       "value": "Porc"
     }
   ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "Tarabă cu fructe și legume"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "Curcan mândru"
+    }
+  ],
   "profiles.farm.pumpkin": [
     {
       "type": 0,
@@ -2384,6 +2486,12 @@
     {
       "type": 0,
       "value": "Iepure"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "Tractor roșu"
     }
   ],
   "profiles.farm.rosa": [
@@ -2416,6 +2524,60 @@
       "value": "Siloz de cereale"
     }
   ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier sceptic"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "Bufniță sceptică"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "Oaie care doarme"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "Boboc de rață somnoros"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier zâmbitor"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "Vulpe cu zâmbet șiret"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "Găină speriată"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "Iepure speriat"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier surprins"
+    }
+  ],
   "profiles.farm.tala": [
     {
       "type": 0,
@@ -2428,10 +2590,40 @@
       "value": "Tractor"
     }
   ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "Turn de apă"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "Moară de apă"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier care fluieră"
+    }
+  ],
   "profiles.farm.windmill": [
     {
       "type": 0,
       "value": "Moară de vânt"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier care face cu ochiul"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "Porc care face cu ochiul"
     }
   ],
   "requests.error.create": [

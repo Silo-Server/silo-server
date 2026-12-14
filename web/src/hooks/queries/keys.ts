@@ -208,6 +208,7 @@ export const libraryCollectionTitleKeys = {
 export const profileKeys = {
   all: ["profiles"] as const,
   list: () => ["profiles", "list"] as const,
+  avatarCatalog: (locale: string) => ["profiles", "avatar-catalog", locale] as const,
   householdSessions: () => ["profiles", "household", "sessions"] as const,
 };
 

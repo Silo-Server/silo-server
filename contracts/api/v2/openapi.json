@@ -34962,6 +34962,85 @@
         ],
         "type": "object"
       },
+      "AvatarCatalog": {
+        "additionalProperties": false,
+        "properties": {
+          "categories": {
+            "description": "Profile avatar categories in display order.",
+            "items": {
+              "$ref": "#/components/schemas/AvatarCategory"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "categories"
+        ],
+        "type": "object"
+      },
+      "AvatarCategory": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "examples": [
+              "animals"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "examples": [
+              "Animals"
+            ],
+            "type": "string"
+          },
+          "presets": {
+            "description": "Presets in display order.",
+            "items": {
+              "$ref": "#/components/schemas/AvatarPreset"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "presets"
+        ],
+        "type": "object"
+      },
+      "AvatarPreset": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Stable preset ID. Prefix with preset: when saving a profile.",
+            "examples": [
+              "farm-cow"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "description": "Localized accessible name.",
+            "examples": [
+              "Cow"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "description": "Server-relative PNG path.",
+            "examples": [
+              "/profile-avatars/farm-cow.png"
+            ],
+            "format": "uri-reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "url"
+        ],
+        "type": "object"
+      },
       "BrandingCapabilitiesOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -60089,7 +60168,7 @@
           "picture": {
             "description": "preset:\u003cid\u003e, sha256:\u003chex\u003e naming an upload, or empty",
             "examples": [
-              "preset:avatar-3"
+              "preset:farm-pig"
             ],
             "type": "string"
           },
@@ -60200,7 +60279,7 @@
           "picture": {
             "description": "preset:\u003cid\u003e, sha256:\u003chex\u003e naming an upload, or empty",
             "examples": [
-              "preset:avatar-3"
+              "preset:farm-pig"
             ],
             "type": "string"
           },
@@ -60430,9 +60509,9 @@
                       "type": "string"
                     },
                     "picture": {
-                      "description": "preset:\u003cid\u003e for a built-in picture (avatar-1 to avatar-8, or dicebear:\u003cstyle\u003e:\u003cseed\u003e), sha256:\u003c64 lower-case hex\u003e of an uploaded picture as it was first uploaded, or empty for none",
+                      "description": "preset:\u003cid\u003e from the profile avatar catalog, sha256:\u003c64 lower-case hex\u003e of an uploaded picture as it was first uploaded, or empty for none",
                       "examples": [
-                        "preset:avatar-3"
+                        "preset:farm-pig"
                       ],
                       "maxLength": 200,
                       "type": "string"
@@ -256844,6 +256923,167 @@
         },
         "x-silo-retry-safety": "non_retryable",
         "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/profiles/avatar-catalog": {
+      "get": {
+        "operationId": "getAvatarCatalog",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name a profile of the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Preferred BCP 47 language tag for labels. Defaults to English.",
+            "explode": false,
+            "in": "query",
+            "name": "locale",
+            "schema": {
+              "description": "Preferred BCP 47 language tag for labels. Defaults to English.",
+              "examples": [
+                "fr-CA"
+              ],
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AvatarCatalog"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List the available profile avatar presets and their localized labels.",
+        "tags": [
+          "profiles"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "allowed",
+            "reason": "who it is and which profile it acts as"
+          }
+        }
       }
     },
     "/api/v2/profiles/household/sessions": {

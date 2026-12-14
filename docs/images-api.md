@@ -200,18 +200,34 @@ and branding and overlay images the public 30-day value.
 can offer these presets. Hide the picker when the flag is absent. The upload
 capability, `avatar_upload_enabled`, is independent.
 
-Send `avatar` as `preset:farm-<id>` on profile creation or update. The
-profile and admin responses return the same reference, `avatar_source` set to
-`preset`, and a server-relative `avatar_url` such as
-`/profile-avatars/farm-cow.png`. Each PNG is 256 by 256 pixels. The IDs are
+Before or after profile selection, a signed-in client can discover the picker
+with `GET /api/v2/profiles/avatar-catalog?locale=fr-CA`. The optional BCP 47
+tag selects localized labels, with English as the default and fallback.
+For example, the first preset in a French response looks like this (abridged):
 
-| Category | IDs |
-|---|---|
-| Animals | cow, hen, pig, sheep, horse, sheepdog, cat, duck, goat, donkey, rabbit, alpaca |
-| Farmers | bea, otis, june, kit, dev, rosa, max, malik, hana, samir, lou, amina, tala, luis, mei, arun |
-| Harvest | corn, pumpkin, apple, carrot |
-| Buildings | barn, silo, windmill, farmhouse |
-| Machines | tractor, harvester, pickup, loader |
+```json
+{
+  "categories": [
+    {
+      "id": "animals",
+      "label": "Animaux",
+      "presets": [
+        { "id": "farm-cow", "label": "Vache", "url": "/profile-avatars/farm-cow.png" }
+      ]
+    }
+  ]
+}
+```
+
+Display categories and presets in response order. Treat IDs as stable across
+languages and releases. Resolve image paths against the configured server,
+including its base path. Each PNG is 256 by 256 pixels. A server that advertises
+farm avatars but returns 404 for the catalog supports the original 40 presets.
+Use that bundled list as a fallback. Preserve saved avatars outside that list.
+
+Send `avatar` as `preset:<id>` on profile creation or update. Profile and
+admin responses return the same reference (for example, `preset:farm-cow`),
+`avatar_source` set to `preset`, and the server-relative `avatar_url`.
 
 The server maps old numbered and DiceBear presets to an animal by profile ID
 on reads and writes. Renaming a profile keeps its animal. A user can replace
