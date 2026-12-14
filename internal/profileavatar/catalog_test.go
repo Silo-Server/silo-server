@@ -16,9 +16,16 @@ var updateLabels = flag.Bool("update-avatar-labels", false, "refresh the server'
 // Embedding all web messages would add the entire web translation bundle to
 // the server. Keep only the literal names the picker needs.
 func TestAvatarLabels(t *testing.T) {
-	paths, err := filepath.Glob("../../web/src/locales/*.json")
-	if err != nil || len(paths) == 0 {
-		t.Fatalf("reading translation sources: %v", err)
+	const sources = "../../web/src/locales"
+	if _, err := os.Stat(sources); os.IsNotExist(err) && !*updateLabels {
+		t.Skip("Go CI omits web/src/locales from its sparse checkout. Comparing with the translation sources requires a full checkout.")
+	}
+	paths, err := filepath.Glob(filepath.Join(sources, "*.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(paths) == 0 {
+		t.Fatalf("no translation sources in %s. Refresh avatar labels from a full checkout", sources)
 	}
 	// Preserve the catalog’s JSON escapes for bidirectional text in pseudo-locales.
 	all := make(map[string]map[string]json.RawMessage)
@@ -46,20 +53,7 @@ func TestAvatarLabels(t *testing.T) {
 			}
 			names[strings.ReplaceAll(name, "_", "-")] = parts[0].Value
 		}
-		for _, group := range groups {
-			if names[group.category] == nil {
-				t.Errorf("%s: missing category %s", path, group.category)
-			}
-			for _, icon := range group.icons {
-				if names[icon] == nil {
-					t.Errorf("%s: missing preset %s", path, icon)
-				}
-			}
-		}
 		all[strings.TrimSuffix(filepath.Base(path), ".json")] = names
-	}
-	if t.Failed() {
-		return
 	}
 	data, err := json.MarshalIndent(all, "", "  ")
 	if err != nil {
@@ -72,6 +66,26 @@ func TestAvatarLabels(t *testing.T) {
 		}
 	} else if !bytes.Equal(data, labelData) {
 		t.Fatal("run go test ./internal/profileavatar -run '^TestAvatarLabels$' -update-avatar-labels")
+	}
+}
+
+// Check every shipped language independently of the source catalogs. An
+// incomplete projection would leave accessible names blank on every client.
+func TestEmbeddedAvatarLabels(t *testing.T) {
+	if labels["en"] == nil {
+		t.Fatal("missing English fallback")
+	}
+	for locale, names := range labels {
+		for _, group := range groups {
+			if names[group.category] == "" {
+				t.Errorf("%s: missing category %s", locale, group.category)
+			}
+			for _, icon := range group.icons {
+				if names[icon] == "" {
+					t.Errorf("%s: missing preset %s", locale, icon)
+				}
+			}
+		}
 	}
 }
 
