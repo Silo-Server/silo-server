@@ -3109,15 +3109,15 @@ func (h *PlaybackHandler) buildPlaybackSource(
 		},
 	}
 	defaultIndex := defaultAudioStreamIndex(version)
-	source, hasFallback := planner.losslessAudioFallback(defaultIndex)
-	if hasFallback {
+	source, hasPlan := planner.planAudioFallback(defaultIndex)
+	if hasPlan {
 		defaultIndex = source.SelectedAudioStreamIndex
 	}
 	if index, ok := req.AudioStreamIndex.get(); ok && isValidCompatAudioStreamIndex(version, index) {
-		if !hasFallback || index != *defaultIndex {
+		if !hasPlan || index != *defaultIndex {
 			source = planner.plan(&index)
 		}
-	} else if !hasFallback {
+	} else if !hasPlan {
 		source = planner.plan(defaultIndex)
 	}
 	source.DefaultAudioStreamIndex = defaultIndex
@@ -3662,58 +3662,67 @@ func (s audioFallbackScore) better(other audioFallbackScore) bool {
 	return s.codecRank < other.codecRank
 }
 
-// losslessAudioFallback considers alternatives only when the client has not
-// declared support for the selected TrueHD or MLP track. Reuse the winning
-// plan so selection and playback agree about which streams can be copied.
-func (planner *audioRoutePlanner) losslessAudioFallback(defaultIdx *int) (PlaybackMediaSource, bool) {
+// needsPassthroughFallback avoids offering TrueHD or MLP to a device that
+// has not explicitly declared support, even if it accepts a wildcard.
+func (p DeviceProfile) needsPassthroughFallback(codec string) bool {
+	codec = normalizeCompatToken(codec)
+	if !losslessPassthroughCodecs[codec] {
+		return false
+	}
+	for _, profile := range p.DirectPlayProfiles {
+		if !matchesVideoType(profile.Type) {
+			continue
+		}
+		for part := range strings.SplitSeq(profile.AudioCodec, ",") {
+			if normalizeCompatToken(part) == codec {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// planAudioFallback returns the selected plan when it checks audio routes.
+// With conversion off, try a playable mix in the selected language before
+// refusing the start. A valid stream index in the request still wins.
+func (planner *audioRoutePlanner) planAudioFallback(defaultIdx *int) (PlaybackMediaSource, bool) {
 	version := planner.base.Version
-	if defaultIdx == nil || !isValidCompatAudioStreamIndex(version, *defaultIdx) {
+	if len(version.AudioTracks) < 2 || defaultIdx == nil || !isValidCompatAudioStreamIndex(version, *defaultIdx) {
 		return PlaybackMediaSource{}, false
 	}
 	defaultTrackIdx := *defaultIdx - len(version.VideoTracks)
 	defaultTrack := version.AudioTracks[defaultTrackIdx]
-	if !losslessPassthroughCodecs[normalizeCompatToken(defaultTrack.Codec)] {
-		return PlaybackMediaSource{}, false
-	}
-
-	// Check whether the profile explicitly lists this lossless codec as
-	// supported in any DirectPlayProfile. An empty AudioCodec field is a
-	// wildcard that many clients use to mean "try anything" — but for
-	// lossless passthrough codecs we cannot assume the device can actually
-	// decode them, so we do not treat wildcard as explicit support.
-	defaultCodec := normalizeCompatToken(defaultTrack.Codec)
-	for _, p := range planner.profile.DirectPlayProfiles {
-		if !matchesVideoType(p.Type) {
-			continue
+	if !planner.profile.needsPassthroughFallback(defaultTrack.Codec) {
+		if planner.allowHLS {
+			return PlaybackMediaSource{}, false
 		}
-		if strings.TrimSpace(p.AudioCodec) == "" {
-			continue // wildcard — not explicit support for lossless
-		}
-		for part := range strings.SplitSeq(p.AudioCodec, ",") {
-			if normalizeCompatToken(part) == defaultCodec {
-				return PlaybackMediaSource{}, false
-			}
+		source := planner.plan(defaultIdx)
+		if source.SupportsDirectPlay || source.SupportsDirectStream {
+			return source, true
 		}
 	}
 
-	// Profile does not explicitly support this lossless codec. Find the best
-	// compatible fallback with the same language as the default track.
-	mainMix := mediatrack.IsMainAudioTrack(defaultTrack)
 	var bestSource PlaybackMediaSource
 	var best audioFallbackScore
 	for i, track := range version.AudioTracks {
-		rank, ok := compatFallbackCodecRank[normalizeCompatToken(track.Codec)]
-		if !ok || mediatrack.IsMainAudioTrack(track) != mainMix {
+		if i == defaultTrackIdx || !sameAudioRole(defaultTrack, track) {
 			continue
 		}
 		sameLanguage := strings.EqualFold(strings.TrimSpace(track.Language), strings.TrimSpace(defaultTrack.Language)) ||
 			mediatrack.LangMatch(track.Language, defaultTrack.Language)
-		// Keep a saved commentary or description in its own language and role.
-		if !mainMix && (!sameLanguage || mediatrack.IsCommentaryTrack(track) != mediatrack.IsCommentaryTrack(defaultTrack)) {
+		// A saved commentary or description always keeps its language.
+		if !sameLanguage && (!planner.allowHLS || !mediatrack.IsMainAudioTrack(defaultTrack)) {
+			continue
+		}
+		rank, ok := compatFallbackCodecRank[normalizeCompatToken(track.Codec)]
+		if !ok {
 			continue
 		}
 		index := len(version.VideoTracks) + i
 		source := planner.plan(&index)
+		if !source.SupportsDirectPlay && !source.SupportsDirectStream && !source.SupportsTranscoding {
+			continue
+		}
 		score := audioFallbackScore{
 			sameLanguage: sameLanguage,
 			directPlay:   source.SupportsDirectPlay,
@@ -3725,6 +3734,11 @@ func (planner *audioRoutePlanner) losslessAudioFallback(defaultIdx *int) (Playba
 		}
 	}
 	return bestSource, bestSource.SelectedAudioStreamIndex != nil
+}
+
+func sameAudioRole(a, b models.AudioTrack) bool {
+	return mediatrack.IsMainAudioTrack(a) == mediatrack.IsMainAudioTrack(b) &&
+		mediatrack.IsCommentaryTrack(a) == mediatrack.IsCommentaryTrack(b)
 }
 
 // compatAudioStreamUndecodable reports whether streamIndex names an audio

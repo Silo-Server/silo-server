@@ -187,7 +187,13 @@ empty `SubtitleStreamIndex` when playback starts from a series page. An explicit
 `PlaybackInfo` defaults follow the viewer's settings. `DefaultAudioStreamIndex`
 is the audio track Silo selects for the viewer (audio language preference,
 original language, and the series' remembered track), falling back to the
-file's default track. `DefaultSubtitleStreamIndex` follows Jellyfin 12.1's
+file's default track when no language matches. If transcoding is disabled and
+the selected track cannot play, Silo checks for a compatible track in the same
+language. When only a dub can play, `PlaybackInfo` returns `NoCompatibleStream`
+for a single version. A client can request the dub explicitly with
+`AudioStreamIndex`.
+
+`DefaultSubtitleStreamIndex` follows Jellyfin 12.1's
 `MediaStreamSelector` for the effective subtitle mode and language, judged
 against the starting audio track, with one change: Jellyfin sorts external files
 first, while Silo ranks them by Jellyfin's remaining rules and uses the source
