@@ -40288,7 +40288,7 @@ export interface components {
       availability: string;
       /** @description TMDB image path */
       backdrop_path?: string;
-      /** @description Empty, never null. In display order. A series lists its cast across every season, the people in the most episodes first, each with the character they played longest */
+      /** @description Empty, never null. In display order, at most 24 people. A series lists its cast across every season, the people in the most episodes first, each with the character they played longest; when that cast is unavailable it lists the latest season's in billing order */
       cast: components["schemas"]["RequestMediaCastMember"][];
       /** @example R */
       content_rating?: string;
