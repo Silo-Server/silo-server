@@ -28582,7 +28582,7 @@ export interface components {
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
     };
-    AdminSubtitleJobHistoryOutputBody: {
+    AdminSubtitleJobHistory: {
       /** Format: int64 */
       completed: number;
       /** Format: int64 */
@@ -28591,7 +28591,7 @@ export interface components {
       languages: components["schemas"]["AdminSubtitleLanguageCount"][];
       recent: components["schemas"]["AdminSubtitleJob"][];
     };
-    AdminSubtitleJobsOutputBody: {
+    AdminSubtitleJobPage: {
       items: components["schemas"]["AdminSubtitleJob"][];
       page: components["schemas"]["PageInfo"];
       /**
@@ -103118,7 +103118,7 @@ export interface operations {
   listAdminSubtitleJobs: {
     parameters: {
       query?: {
-        /** @description Opaque cursor from page.next_cursor */
+        /** @description Copy page.next_cursor from the preceding response. Omit it for the first page. */
         cursor?: string;
         /** @description Page size; default 50, maximum 200 */
         limit?: number;
@@ -103140,7 +103140,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["AdminSubtitleJobsOutputBody"];
+          "application/json": components["schemas"]["AdminSubtitleJobPage"];
         };
       };
       /** @description Bad Request */
@@ -103488,7 +103488,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["AdminSubtitleJobHistoryOutputBody"];
+          "application/json": components["schemas"]["AdminSubtitleJobHistory"];
         };
       };
       /** @description Bad Request */

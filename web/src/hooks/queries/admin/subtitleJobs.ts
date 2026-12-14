@@ -36,11 +36,16 @@ export function useAdminSubtitleJobs(cursor?: string) {
       return 30_000;
     },
   });
-  const available = capability.data?.available === true && capability.data.allowed;
+  const available =
+    !!profileContext &&
+    capability.isSuccess &&
+    capability.data.state === "available" &&
+    capability.data.available === true &&
+    capability.data.allowed === true;
   const unsupported = capability.error instanceof V2ProblemError && capability.error.status === 404;
   const query = useQuery({
     queryKey: [...key, "active", cursor],
-    enabled: available && !!profileContext,
+    enabled: available,
     queryFn: () =>
       v2("GET /api/v2/admin/subtitle-jobs", {
         profileContext: profileContext ?? undefined,
@@ -50,12 +55,16 @@ export function useAdminSubtitleJobs(cursor?: string) {
     refetchInterval: (query) =>
       !canApplyRealtimeUpdates ? false : query.state.data?.items.length ? 5_000 : 30_000,
   });
+  // A disabled query still exposes its last result. Hide its rows and
+  // counts in both admin views when the capability changes.
+  const data = available ? query.data : undefined;
   return {
-    ...query,
+    data,
     available,
     capabilityError: capability.isError && !unsupported,
-    total: query.data?.total ?? 0,
-    jobs: query.data?.items ?? [],
+    isError: query.isError,
+    total: data?.total ?? 0,
+    jobs: data?.items ?? [],
   };
 }
 

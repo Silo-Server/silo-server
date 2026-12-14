@@ -32,12 +32,19 @@ type AdminSubtitleJob struct {
 	UpdatedAt   Instant `json:"updated_at"`
 }
 
+type AdminSubtitleJobsInput struct {
+	LimitParam
+	Cursor string `query:"cursor" doc:"Copy page.next_cursor from the preceding response. Omit it for the first page."`
+}
+
 type AdminSubtitleJobsOutput struct {
-	Body struct {
-		Items []AdminSubtitleJob `json:"items"`
-		Page  PageInfo           `json:"page"`
-		Total int                `json:"total" doc:"Active jobs across all pages, reported on the first page."`
-	}
+	Body AdminSubtitleJobPage
+}
+
+type AdminSubtitleJobPage struct {
+	Items []AdminSubtitleJob `json:"items"`
+	Page  PageInfo           `json:"page"`
+	Total int                `json:"total" doc:"Active jobs across all pages, reported on the first page."`
 }
 
 type AdminSubtitleJobHistoryInput struct {
@@ -50,12 +57,14 @@ type AdminSubtitleLanguageCount struct {
 }
 
 type AdminSubtitleJobHistoryOutput struct {
-	Body struct {
-		Recent    []AdminSubtitleJob           `json:"recent" maxItems:"5"`
-		Completed int                          `json:"completed"`
-		Failed    int                          `json:"failed"`
-		Languages []AdminSubtitleLanguageCount `json:"languages" maxItems:"5" doc:"Most requested languages among completed jobs."`
-	}
+	Body AdminSubtitleJobHistory
+}
+
+type AdminSubtitleJobHistory struct {
+	Recent    []AdminSubtitleJob           `json:"recent" maxItems:"5"`
+	Completed int                          `json:"completed"`
+	Failed    int                          `json:"failed"`
+	Languages []AdminSubtitleLanguageCount `json:"languages" maxItems:"5" doc:"Most requested languages among completed jobs."`
 }
 
 type AdminSubtitleJobCapabilities struct {
@@ -105,7 +114,7 @@ func adminSubtitleJobs(rows []ai.MonitoredJob) []AdminSubtitleJob {
 	return items
 }
 
-func (reg *Registry) listAdminSubtitleJobs(ctx context.Context, in *CursorListInput) (*AdminSubtitleJobsOutput, error) {
+func (reg *Registry) listAdminSubtitleJobs(ctx context.Context, in *AdminSubtitleJobsInput) (*AdminSubtitleJobsOutput, error) {
 	if reg.deps.AdminSubtitleJobs == nil {
 		return nil, unavailable("subtitle jobs")
 	}

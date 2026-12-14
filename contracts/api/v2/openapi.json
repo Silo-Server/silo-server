@@ -29983,7 +29983,7 @@
         ],
         "type": "object"
       },
-      "AdminSubtitleJobHistoryOutputBody": {
+      "AdminSubtitleJobHistory": {
         "additionalProperties": false,
         "properties": {
           "completed": {
@@ -30018,7 +30018,7 @@
         ],
         "type": "object"
       },
-      "AdminSubtitleJobsOutputBody": {
+      "AdminSubtitleJobPage": {
         "additionalProperties": false,
         "properties": {
           "items": {
@@ -155959,15 +155959,12 @@
             }
           },
           {
-            "description": "Opaque cursor from page.next_cursor",
+            "description": "Copy page.next_cursor from the preceding response. Omit it for the first page.",
             "explode": false,
             "in": "query",
             "name": "cursor",
             "schema": {
-              "description": "Opaque cursor from page.next_cursor",
-              "examples": [
-                "eyJpIjo1MH0"
-              ],
+              "description": "Copy page.next_cursor from the preceding response. Omit it for the first page.",
               "type": "string"
             }
           }
@@ -155977,7 +155974,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AdminSubtitleJobsOutputBody"
+                  "$ref": "#/components/schemas/AdminSubtitleJobPage"
                 }
               }
             },
@@ -156335,7 +156332,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AdminSubtitleJobHistoryOutputBody"
+                  "$ref": "#/components/schemas/AdminSubtitleJobHistory"
                 }
               }
             },

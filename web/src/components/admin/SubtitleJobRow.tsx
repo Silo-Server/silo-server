@@ -35,7 +35,7 @@ export function SubtitleJobRow({ job, compact = false }: { job: SubtitleJob; com
         <div className="text-muted-foreground flex flex-wrap gap-x-3 gap-y-0.5 text-xs wrap-anywhere">
           <span>
             {[
-              t(kindKeys[job.kind]),
+              Object.hasOwn(kindKeys, job.kind) ? t(kindKeys[job.kind]) : job.kind,
               formatLanguage(job.language) || t("web.admin.subtitleJobs.auto"),
             ].join(" · ")}
           </span>
@@ -68,11 +68,15 @@ export function SubtitleJobRow({ job, compact = false }: { job: SubtitleJob; com
           <Square className="size-3 fill-current" />
           {!compact && t("common.cancel")}
         </Button>
-      ) : (
+      ) : job.status === "failed" || job.status === "completed" ? (
         <Badge variant={job.status === "failed" ? "destructive" : "secondary"}>
           {job.status === "failed"
             ? t("web.admin.common.taskStatus.failed")
             : t("web.admin.common.taskStatus.completed")}
+        </Badge>
+      ) : (
+        <Badge variant="outline" className="max-w-[45%] wrap-anywhere whitespace-normal">
+          {job.status}
         </Badge>
       )}
     </div>

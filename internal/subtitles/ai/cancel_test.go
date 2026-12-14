@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 
 	"github.com/Silo-Server/silo-server/internal/ai/jobrunner"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 type cancelRepository struct {
@@ -24,7 +26,17 @@ func (r *cancelRepository) FailJob(_ context.Context, id int64, status JobStatus
 		panic("unexpected cancellation transition")
 	}
 	r.transitions++
+	if r.failure == nil {
+		r.job.Status = status
+	}
 	return r.failure
+}
+
+func (r *cancelRepository) UpdateProgress(context.Context, int64, JobStatus, float64, string) error {
+	if r.job.Status.Terminal() {
+		return jobrunner.ErrJobTerminal
+	}
+	return nil
 }
 
 func TestCancelPersistsBeforeStoppingLocalWork(t *testing.T) {
@@ -73,5 +85,52 @@ func TestCancelWithoutLocalWorkAndTerminalReplay(t *testing.T) {
 				t.Fatalf("terminal transitions = %d, want %d", repo.transitions, want)
 			}
 		})
+	}
+}
+
+// Another server can cancel the queued job before its owner gets a slot
+// and before the owner's first periodic heartbeat.
+func TestRemoteCancelBeforeSubtitleJobStarts(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		job := &Job{ID: 42, Kind: JobKindTranscribe, Status: JobStatusPending, SessionID: "session"}
+		repo := &cancelRepository{JobRepository: &recordingRepo{}, job: job}
+		sem := jobrunner.NewSemaphore(1)
+		sem <- struct{}{}
+		provider := &chunkedTranscriber{}
+		store := &recordingSubtitleStore{}
+		notifier := &recordingNotifier{}
+		files := singleFileResolver{&models.MediaFile{FilePath: "movie.mkv", AudioTracks: []models.AudioTrack{{}}}}
+		owner := NewService(t.Context(), Config{}, repo, nil, provider, store, nil, files, notifier, "", nil, sem)
+		other := &Service{repo: repo, runner: jobrunner.New(t.Context(), nil, repo, "subtitle test", nil)}
+		owner.dispatch(*job, nil)
+		synctest.Wait()
+		if err := other.Cancel(t.Context(), job.ID); err != nil {
+			t.Fatal(err)
+		}
+		<-sem
+		synctest.Wait()
+		if provider.lastReq.FilePath != "" || len(store.stored) != 0 || len(notifier.events) != 0 {
+			t.Fatalf("after cancel: provider file %q, %d writes, %d events", provider.lastReq.FilePath, len(store.stored), len(notifier.events))
+		}
+		if len(sem) != 0 || repo.transitions != 1 {
+			t.Fatalf("after cancel: %d slots held, %d terminal transitions", len(sem), repo.transitions)
+		}
+	})
+}
+
+type failedStartRepo struct{ *recordingRepo }
+
+func (*failedStartRepo) UpdateProgress(context.Context, int64, JobStatus, float64, string) error {
+	return errors.New("database unavailable")
+}
+
+func TestUnconfirmedSubtitleJobStart(t *testing.T) {
+	repo := &recordingRepo{}
+	provider := &chunkedTranscriber{}
+	svc := newRunTranscribeService(repo, nil, provider, &recordingSubtitleStore{}, nil, Config{})
+	svc.repo = &failedStartRepo{repo}
+	svc.run(t.Context(), &Job{ID: 42, Kind: JobKindTranscribe})
+	if provider.lastReq.FilePath != "" || len(repo.failures) != 1 || repo.failures[0].status != JobStatusFailed {
+		t.Fatalf("unconfirmed start: provider file %q, failures %v", provider.lastReq.FilePath, repo.failures)
 	}
 }

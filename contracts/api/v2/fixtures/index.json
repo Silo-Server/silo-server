@@ -4185,7 +4185,7 @@
         "Content-Type": "application/json"
       },
       "response_media_type": "application/json",
-      "schema": "#/components/schemas/AdminSubtitleJobHistoryOutputBody",
+      "schema": "#/components/schemas/AdminSubtitleJobHistory",
       "body_file": "admin_subtitle_job_history.json"
     },
     {
@@ -4204,7 +4204,7 @@
         "Content-Type": "application/json"
       },
       "response_media_type": "application/json",
-      "schema": "#/components/schemas/AdminSubtitleJobsOutputBody",
+      "schema": "#/components/schemas/AdminSubtitleJobPage",
       "body_file": "admin_subtitle_jobs.json"
     },
     {

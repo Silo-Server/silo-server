@@ -225,12 +225,15 @@ func (r *PgJobRepository) CountTranscribeJobsByUserSince(ctx context.Context, us
 // terminal row, so a job that was cancelled or reaped as stale can never be
 // resurrected by a late write from its own worker goroutine.
 func (r *PgJobRepository) UpdateProgress(ctx context.Context, id int64, status JobStatus, progress float64, message string) error {
-	_, err := r.pool.Exec(ctx,
+	tag, err := r.pool.Exec(ctx,
 		`UPDATE subtitle_ai_jobs
 		SET status = $2, progress = $3, progress_message = $4, updated_at = now(), heartbeat_at = now()
 		WHERE id = $1 AND status IN ('pending', 'running')`, id, status, progress, message)
 	if err != nil {
 		return fmt.Errorf("update subtitle ai job progress: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return jobrunner.ErrJobTerminal
 	}
 	return nil
 }

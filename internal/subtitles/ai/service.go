@@ -340,12 +340,21 @@ func (s *Service) run(ctx context.Context, job *Job) {
 		}
 	}()
 
+	// Another server may have canceled the job while it waited for a slot.
+	// Require the guarded transition to running before starting any work.
+	message := "Loading subtitle"
+	if job.Kind.IsTranscribe() {
+		message = "Preparing audio"
+	}
+	if err := s.repo.UpdateProgress(ctx, job.ID, JobStatusRunning, 0, message); err != nil {
+		if !errors.Is(err, jobrunner.ErrJobTerminal) {
+			s.finishWithError(ctx, job, err)
+		}
+		return
+	}
 	if job.Kind.IsTranscribe() {
 		s.runTranscribe(ctx, job)
 		return
-	}
-	if err := s.repo.UpdateProgress(ctx, job.ID, JobStatusRunning, 0, "Loading subtitle"); err != nil {
-		s.logger.WarnContext(ctx, "failed to mark subtitle ai job running", "job", job.ID, "error", err)
 	}
 
 	if s.sourceChanged(ctx, job) {
@@ -408,10 +417,6 @@ func (s *Service) run(ctx context.Context, job *Job) {
 // too. The transcript doubles as a cache: a later translation to another
 // language can use it as a plain text source without re-running ASR.
 func (s *Service) runTranscribe(ctx context.Context, job *Job) {
-	if err := s.repo.UpdateProgress(ctx, job.ID, JobStatusRunning, 0, "Preparing audio"); err != nil {
-		s.logger.WarnContext(ctx, "failed to mark subtitle ai job running", "job", job.ID, "error", err)
-	}
-
 	file, err := s.files.GetByID(ctx, job.MediaFileID)
 	if err != nil {
 		s.finishWithError(ctx, job, fmt.Errorf("load media file: %w", err))

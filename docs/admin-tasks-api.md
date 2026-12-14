@@ -221,7 +221,8 @@ rules on `/api/v2/subtitles/ai/jobs`.
   supports monitoring and cancellation. History remains useful even when the
   server no longer accepts new AI requests.
 - `GET /api/v2/admin/subtitle-jobs` lists pending and running work in ascending
-  job ID order. Use `limit` and `cursor` for the next page. The first page
+  job ID order. Set `limit` for the page size. Omit `cursor` on the first request
+  and copy `page.next_cursor` into `cursor` for the next page. The first page
   reports the total active count for Server Activity. Each page reads current
   state, so a job may finish between pages.
 - `GET /api/v2/admin/subtitle-jobs/history?period=day` counts completed and
@@ -234,9 +235,11 @@ rules on `/api/v2/subtitles/ai/jobs`.
   Refresh this report separately from progress.
 - `POST /api/v2/admin/subtitle-jobs/{job_id}/cancel` asks the subtitle service
   to cancel work. A missing job returns 404. A 204 acknowledges the request.
-  A terminal job stays terminal, and completion can win a race. Reread the
-  queue to see the result. An existing subtitle remains available and work
-  on another node may take time to stop.
+  When a worker gets a slot, it checks the shared job status before starting
+  work. A cancellation recorded while the job was queued prevents it from
+  starting. If the worker has already marked the job running, provider calls
+  may still occur and completion can win the race. Reread the queue to see
+  the result. An existing subtitle remains available.
 
 Job and file IDs are opaque strings. Progress is a fraction from 0 to 1.
 Titles and account names can be empty if the file or requester disappeared.

@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/ai/jobrunner"
 )
 
 // A translate job that fails or is canceled at progress 0 may already have
@@ -125,5 +127,16 @@ INSERT INTO subtitle_ai_jobs (id, media_file_id, idempotency_key, kind, source_l
 	if history.Completed != 2 || history.Failed != 1 || len(history.Recent) != 3 || history.Recent[0].ID != 7 ||
 		len(history.Languages) != 1 || history.Languages[0].Language != "de" || history.Languages[0].Completed != 2 {
 		t.Fatalf("history = %+v", history)
+	}
+
+	// A different server can cancel a job between listing it and the worker
+	// getting a slot. The worker must learn that its start did not take effect.
+	if err := repo.FailJob(ctx, 1, JobStatusCancelled, storedCancelled); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []int64{1, 999} {
+		if err := repo.UpdateProgress(ctx, id, JobStatusRunning, 0, "Loading subtitle"); !errors.Is(err, jobrunner.ErrJobTerminal) {
+			t.Errorf("starting canceled or missing job %d returned %v, want terminal", id, err)
+		}
 	}
 }
