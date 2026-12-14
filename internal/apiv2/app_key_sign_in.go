@@ -300,6 +300,9 @@ func (reg *Registry) signedKeyRequest(ctx context.Context, in *AppKeyEnvelopeInp
 	if err != nil {
 		return nil, err
 	}
+	if purpose == appkeys.PurposeGrantRedeem && !svc.AppKeyEnrollmentEnabled() {
+		return nil, CapabilityProblem(StateDisabled, "app key enrollment")
+	}
 	env, err := appkeys.ParseEnvelope(in.RawBody, purpose)
 	if err != nil {
 		return nil, appKeyProblem(err)
@@ -319,7 +322,7 @@ func (reg *Registry) enrollAppKeys(ctx context.Context, in *EnrollAppKeysInput) 
 	if p := rejectNonNullableNulls(in.RawBody, nil); p != nil {
 		return nil, p
 	}
-	svc, err := reg.appKeysOn(ctx)
+	svc, err := reg.appKeyEnrollment(ctx)
 	if err != nil {
 		return nil, err
 	}

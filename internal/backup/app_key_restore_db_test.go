@@ -122,7 +122,7 @@ func keyMessage(t *testing.T, pool *pgxpool.Pool,
 	t.Helper()
 	users, sessions := auth.NewUserRepository(pool), auth.NewSessionRepository(pool)
 	svc := auth.NewService(auth.NewLocalProvider(users, sessions), auth.NewJWTService("app-key-restore-test-jwt", time.Hour, 24*time.Hour), sessions, users, nil, nil, nil)
-	signIn := auth.NewAppKeySignIn(pool, svc)
+	signIn := auth.NewAppKeySignIn(pool, svc, auth.AllowAppKeyEnrollment)
 	challenge, now, err := signIn.IssueChallenge(t.Context())
 	if err != nil {
 		t.Fatal(err)

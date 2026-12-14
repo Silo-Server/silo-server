@@ -296,7 +296,7 @@ func TestGrantedAppDownloadLinksEndWithTheKeyDB(t *testing.T) {
 	h.SetDirectDownloadLinks(signer)
 	deps := d.deps
 	keys := handlers.NewAuthHandler(nil, signer, nil)
-	keys.SetAppKeySignIn(auth.NewAppKeySignIn(d.pool, nil))
+	keys.SetAppKeySignIn(auth.NewAppKeySignIn(d.pool, nil, auth.ExistingAppKeysOnly))
 	deps.AppKeys = keys
 	deps.Auth = apimw.NewAuthMiddleware(linkTokens{fake: fakeTokens{d.claims}, jwt: signer}, sessions, fakeAPIKeys{d.keys}, fakeUsers{d.users})
 	deps.DirectDownloads = &DirectDownloadHandlers{Original: http.HandlerFunc(h.HandleDirectDownload), Proxy: http.HandlerFunc(h.HandleDirectDownloadViaProxy)}

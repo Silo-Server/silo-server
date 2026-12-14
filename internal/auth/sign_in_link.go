@@ -155,8 +155,8 @@ type IssuedSignInLink struct {
 
 // Why a redeemed link handed out no app code (SignInLinkRedemption.NoCode).
 const (
-	// NoCodeAppKeysOff: app key sign-in is off (or the server is in demo
-	// mode).
+	// NoCodeAppKeysOff means this link cannot issue an app code. Existing
+	// enrolled devices may still be able to sign in.
 	NoCodeAppKeysOff = "app_keys_off"
 	// NoCodeAdministrator: the account is an administrator's when the link
 	// is redeemed. A link gives an administrator the password route only:
@@ -373,7 +373,7 @@ func (a *AppKeySignIn) RedeemSignInLink(ctx context.Context, token string, canDe
 		switch {
 		case user.Role == models.RoleAdmin:
 			out.NoCode = NoCodeAdministrator
-		case !keysOn:
+		case !keysOn || !a.AppKeyEnrollmentEnabled():
 			out.NoCode = NoCodeAppKeysOff
 		case !canDeliverCode:
 			return ErrSignInLinkNoAddress
