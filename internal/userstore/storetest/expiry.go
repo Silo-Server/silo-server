@@ -71,6 +71,8 @@ func RunExpiryOrder(t *testing.T, store userstore.UserStore) {
 		}
 	}
 
+	checkEpisodeSpanExpiry(t, store, now, older, newer)
+
 	// Marking an item watched may lift its visible date past a restored
 	// history cutoff. A later native rewatch still needs a resume point.
 	for _, path := range []string{"batch", "jellyfin", "single"} {
@@ -107,6 +109,35 @@ func RunExpiryOrder(t *testing.T, store userstore.UserStore) {
 		}
 		if got, err := store.GetProgress(ctx, "p1", path); err != nil || got == nil || got.PositionSeconds != 300 || !got.Completed {
 			t.Errorf("%s: lost rewatch after mark: %+v, %v", path, got, err)
+		}
+	}
+}
+
+func checkEpisodeSpanExpiry(t *testing.T, store userstore.UserStore, now, older, newer time.Time) {
+	t.Helper()
+	ctx := t.Context()
+	// A combined play completes episode two. Its newer standalone seek
+	// may already be saved or may itself need recovery.
+	for _, order := range [][2]time.Time{{older, newer}, {newer, older}} {
+		episode := uuid.NewString()
+		for _, acceptedAt := range order {
+			stop := userstore.PlaybackStopWrite{
+				Entry: userstore.WatchHistoryEntry{ID: uuid.NewString(), ProfileID: "p1", MediaItemID: episode,
+					WatchedAt: now.Format(time.RFC3339), DurationSeconds: 3600, Source: userstore.WatchHistorySourcePlayback},
+				ReplayUntil: now.Add(time.Hour), PositionSeconds: 300,
+				Expiry: &userstore.PlaybackSample{SessionID: uuid.NewString(), Sequence: 1, AcceptedAt: acceptedAt},
+			}
+			if acceptedAt.Equal(older) {
+				stop.Entry.MediaItemID = uuid.NewString()
+				stop.PositionSeconds, stop.Entry.Completed = 3500, true
+				stop.SpannedTargets = []userstore.MarkWatchedTarget{{MediaItemID: episode}}
+			}
+			if _, _, err := userstore.CommitPlaybackStop(ctx, store, stop); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got, err := store.GetProgress(ctx, "p1", episode); err != nil || got == nil || got.PositionSeconds != 300 || !got.Completed {
+			t.Errorf("later episode recovery %v = %+v, %v", order, got, err)
 		}
 	}
 }

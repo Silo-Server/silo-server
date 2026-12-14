@@ -143,6 +143,13 @@ func TestSyncProgressUsesAttemptClock(t *testing.T) {
 	// Simulate a database clock behind the API. The newer native seek
 	// should still replace an earlier sync on the same item.
 	at := time.Now().Add(-time.Minute)
+	store.playbackClock = func(context.Context) (time.Time, error) {
+		t.Fatal("below-minimum progress should not need a clock lookup")
+		return time.Time{}, nil
+	}
+	if err := store.UpdateProgress(ctx, "p", "movie", 1, 1800, userstore.ProgressThresholds{}); err != nil {
+		t.Fatal(err)
+	}
 	store.playbackClock = func(context.Context) (time.Time, error) { return at, nil }
 	if err := store.UpdateProgress(ctx, "p", "movie", 900, 1800, userstore.ProgressThresholds{}); err != nil {
 		t.Fatal(err)

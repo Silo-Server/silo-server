@@ -144,6 +144,11 @@ func TestLatePlaybackProgressCannotOverwriteFinalStopDB(t *testing.T) {
 	}
 	writeHeartbeat(true)
 	assertPosition(600)
+	// The same sample now falls in the credits. A replay clears its own resume.
+	thresholds.CreditsStartSeconds = 590
+	writeHeartbeat(true)
+	assertPosition(0)
+	thresholds.CreditsStartSeconds = 0
 
 	// The attempt is still live, but a second device finished the item.
 	// Retrying the same sample must not make it the latest write.

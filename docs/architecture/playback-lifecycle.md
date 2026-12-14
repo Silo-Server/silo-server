@@ -372,9 +372,14 @@ the lookup or the wait for the writer, SQLite releases the writer and
 samples again. After five conflicts the operation returns an error without
 changing progress.
 
-If credits or settings changed since the heartbeat, expiry clears the position
-only when the session and sample time identify its own heartbeat. A later
-rewatch keeps its position, timestamp and file hints.
+If credits or settings changed since the heartbeat, a replay or expiry clears
+the position only when the session and sample time match. A later rewatch
+keeps its position, timestamp and file hints. The same ordering applies when
+an expired play marks the remaining episodes of a combined file watched.
+
+If the server reads the attempt but cannot confirm that expiry committed,
+it leaves the write to a retry or the lifecycle sweep. Writing the local
+copy as a fresh stop could otherwise prevent recovery of a newer seek.
 
 **Guarantee.** Every session announced by `session.started` (native or Jellyfin) gets
 an admin history row with an `end_reason` and `lifecycle_seq` within its idle grace

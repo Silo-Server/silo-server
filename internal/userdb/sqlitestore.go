@@ -83,6 +83,9 @@ func (s *SQLiteUserStore) UpdateProgress(ctx context.Context, profileID, mediaIt
 }
 
 func (s *SQLiteUserStore) SetProgress(ctx context.Context, profileID, mediaItemID string, position, duration float64, thresholds userstore.ProgressThresholds) error {
+	if _, _, skip := userstore.ResolveProgressState(position, duration, thresholds); skip {
+		return nil
+	}
 	return s.withPlaybackWrite(ctx, func(tx preferenceSettingsExecutor, at time.Time) error {
 		_, err := setPlaybackProgress(tx, profileID, mediaItemID, position, duration, thresholds, nil, nil, at)
 		return err
@@ -159,15 +162,9 @@ func (s *SQLiteUserStore) WriteSequencedPlaybackProgress(ctx context.Context, sa
 		return false, false, err
 	}
 	if !written {
-		result, err := tx.ExecContext(ctx, `UPDATE watch_progress SET completed = 1
-			WHERE profile_id = ? AND media_item_id = ? AND completed = 0`, profileID, mediaItemID)
-		if err != nil {
+		if changed, err := completePlaybackSample(ctx, tx, profileID, mediaItemID, sample); err != nil || !changed {
 			return false, false, err
 		}
-		if n, err := result.RowsAffected(); err != nil || n == 0 {
-			return false, false, err
-		}
-		wasCompleted = false
 	}
 	if err := tx.Commit(); err != nil {
 		return false, false, err
@@ -184,10 +181,10 @@ func (s *SQLiteUserStore) CommitPlaybackStop(ctx context.Context, stop userstore
 		return err
 	}
 	var err error
-	if stop.Expiry != nil && len(stop.SpannedTargets) == 0 {
+	if stop.Expiry != nil && (len(stop.SpannedTargets) == 0 || !stop.Expiry.AcceptedAt.IsZero()) {
 		// An expiry already carries its sample time.
 		err = s.withImmediateSettingsTransaction(ctx, func(tx preferenceSettingsExecutor) error {
-			return write(tx, time.Time{})
+			return write(tx, stop.Expiry.AcceptedAt)
 		})
 	} else {
 		// A replay can succeed even if the attempt clock is unavailable.
@@ -229,7 +226,7 @@ func commitPlaybackStop(ctx context.Context, tx preferenceSettingsExecutor, stop
 	if err := commitStopProgress(ctx, tx, stop, writtenAt); err != nil {
 		return nil, false, err
 	}
-	spanned, err := markWatchedBatchTx(ctx, tx, entry.ProfileID, stop.SpannedTargets, stop.SpannedHistory, writtenAt)
+	spanned, err := markWatchedBatchTx(ctx, tx, entry.ProfileID, stop.SpannedTargets, stop.SpannedHistory, writtenAt, stop.Expiry)
 	if err != nil {
 		return nil, false, err
 	}
@@ -249,14 +246,23 @@ func commitStopProgress(ctx context.Context, tx preferenceSettingsExecutor, stop
 	if _, completed, _ := userstore.ResolveProgressState(stop.PositionSeconds, entry.DurationSeconds, stop.Thresholds); !completed {
 		return nil
 	}
-	// Reclassification clears this sample's position, never a later rewatch.
-	_, err = tx.ExecContext(ctx, `UPDATE watch_progress
+	_, err = completePlaybackSample(ctx, tx, entry.ProfileID, entry.MediaItemID, *sample)
+	return err
+}
+
+// Reclassification clears this sample's position, never a later rewatch.
+func completePlaybackSample(ctx context.Context, tx preferenceSettingsExecutor, profileID, mediaItemID string, sample userstore.PlaybackSample) (bool, error) {
+	result, err := tx.ExecContext(ctx, `UPDATE watch_progress
 		SET completed = 1, position_seconds = CASE
 			WHEN resume_session_id = ?3 AND resume_at_ns = ?4 THEN 0 ELSE position_seconds END
 		WHERE profile_id = ?1 AND media_item_id = ?2
 		  AND (completed = 0 OR (resume_session_id = ?3 AND resume_at_ns = ?4 AND position_seconds > 0))`,
-		entry.ProfileID, entry.MediaItemID, sample.SessionID, sample.AcceptedAt.UnixNano())
-	return err
+		profileID, mediaItemID, sample.SessionID, sample.AcceptedAt.UnixNano())
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n > 0, err
 }
 
 func (s *SQLiteUserStore) SetProgressAt(_ context.Context, profileID, mediaItemID string, position, duration float64, completed bool, updatedAt time.Time) error {

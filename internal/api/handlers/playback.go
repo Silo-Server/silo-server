@@ -1441,7 +1441,9 @@ func (h *PlaybackHandler) buildAdminHistoryEntry(
 			duration = session.TimelineDuration
 		}
 		durationPtr = &duration
-		completed = h.playbackThresholdsForFile(ctx, session, file, duration).Watched(session.Position, duration)
+		if expiry := nativeStopFromContext(ctx).expiry; expiry == nil || expiry.Sequence > 0 {
+			completed = h.playbackThresholdsForFile(ctx, session, file, duration).Watched(session.Position, duration)
+		}
 	}
 
 	playMethod := semanticPlayMethod(session)

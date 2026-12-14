@@ -77,7 +77,7 @@ func (s *PostgresUserStore) ApplyJellycompatProgress(ctx context.Context, profil
 		entry := *edit.History
 		entry.ProfileID, entry.MediaItemID = profileID, edit.MediaItemID
 		target := userstore.MarkWatchedTarget{MediaItemID: edit.MediaItemID, DurationSeconds: edit.DurationSeconds, EventAt: &edit.EventAt}
-		if _, err := s.markWatchedBatchTx(ctx, tx, profileID, []userstore.MarkWatchedTarget{target}, []userstore.WatchHistoryEntry{entry}); err != nil {
+		if _, err := s.markWatchedBatchTx(ctx, tx, profileID, []userstore.MarkWatchedTarget{target}, []userstore.WatchHistoryEntry{entry}, nil); err != nil {
 			return err
 		}
 	}

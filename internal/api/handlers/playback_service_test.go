@@ -713,22 +713,32 @@ func TestExpiryAfterHeartbeatReplay(t *testing.T) {
 }
 
 func TestExpiryCompletesItsOwnHeartbeat(t *testing.T) {
-	f := newPlaybackServiceFixture(t)
-	store := newPlaybackTestStore(t)
-	f.handler.StoreProvider = testUserStoreProvider{store: store}
-	f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie", Duration: 1000}}
-	if _, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: 1, Position: 860}); err != nil {
-		t.Fatal(err)
-	}
-	f.handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"playback.watched_threshold": "85"}}
-	live, err := f.manager.GetSession(f.session.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.handler.expireSessionCopy(f.ctx, live)
-	got, err := store.GetProgress(t.Context(), "profile-1", "movie")
-	if err != nil || got == nil || !got.Completed || got.PositionSeconds != 0 {
-		t.Fatalf("got %+v, %v; want completed with no resume", got, err)
+	for _, action := range []string{"expiry", "replay"} {
+		t.Run(action, func(t *testing.T) {
+			f := newPlaybackServiceFixture(t)
+			store := newPlaybackTestStore(t)
+			f.handler.StoreProvider = testUserStoreProvider{store: store}
+			f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie", Duration: 1000}}
+			if _, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: 1, Position: 860}); err != nil {
+				t.Fatal(err)
+			}
+			f.handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"playback.watched_threshold": "85"}}
+			if action == "replay" {
+				if _, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: 1, Position: 860}); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				live, err := f.manager.GetSession(f.session.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				f.handler.expireSessionCopy(f.ctx, live)
+			}
+			got, err := store.GetProgress(t.Context(), "profile-1", "movie")
+			if err != nil || got == nil || !got.Completed || got.PositionSeconds != 0 {
+				t.Fatalf("got %+v, %v; want completed with no resume", got, err)
+			}
+		})
 	}
 }
 
@@ -1714,9 +1724,14 @@ func TestExpiryWithoutSampleDoesNotReportCompletion(t *testing.T) {
 	f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie", Duration: 3600}}
 	observer := &recordingCompletionObserver{}
 	f.handler.CompletionObserver = observer
+	admin := &recordingPlaybackAdminStore{}
+	f.handler.AdminStore = admin
 	// The start position alone is past the threshold. Playback never reported.
 	f.session.Position = 3500
 	f.handler.expireSessionCopy(f.ctx, f.session)
+	if len(admin.history) != 1 || admin.history[0].Completed {
+		t.Errorf("admin history = %+v, want one incomplete play", admin.history)
+	}
 	history, err := store.ListHistory(f.ctx, "profile-1", 10, 0)
 	if err != nil || len(history) != 1 || history[0].Completed || len(observer.calls) != 0 {
 		t.Fatalf("history = %+v, %v, completion notifications = %v", history, err, observer.calls)
@@ -1998,5 +2013,38 @@ func TestMediaRoutesKeepAnotherAppToItsStreams(t *testing.T) {
 				t.Fatalf("%s as %s: never reached the load", name, own.who)
 			}
 		}
+	}
+}
+
+type lostExpiryReplyStore struct{ progressPlanStore }
+
+func (s lostExpiryReplyStore) StopAttempt(ctx context.Context, id, stopID string, final *playback.ProgressSampleV3) (playback.StopReceiptV3, bool, error) {
+	receipt, first, err := s.progressPlanStore.StopAttempt(ctx, id, stopID, final)
+	if first && err == nil {
+		return playback.StopReceiptV3{}, false, errors.New("expiry reply lost")
+	}
+	return receipt, first, err
+}
+
+func TestExpiryLostReplyKeepsAcceptedSeek(t *testing.T) {
+	f := newPlaybackServiceFixture(t)
+	store := newPlaybackTestStore(t)
+	f.handler.StoreProvider = testUserStoreProvider{store: store}
+	f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie", Duration: 3600}}
+	plans := f.handler.PlanStoreV3.(progressPlanStore)
+	if _, err := plans.ApplyProgress(f.ctx, f.session.ID, playback.ProgressSampleV3{Sequence: 1, Position: 300}); err != nil {
+		t.Fatal(err)
+	}
+	// The copy still serves requests but never saw the other server's seek.
+	f.session.Position = 900
+	f.session.LastActivityAt = time.Now()
+	f.handler.PlanStoreV3 = lostExpiryReplyStore{plans}
+	f.handler.expireSessionCopy(f.ctx, f.session)
+	if _, err := f.handler.StopPlaybackV2(f.ctx, f.caller, f.session.ID, PlaybackStopCommand{StopID: uuid.NewString()}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.GetProgress(f.ctx, "profile-1", "movie")
+	if err != nil || got == nil || got.PositionSeconds != 300 {
+		t.Fatalf("resume after stop retry = %+v, %v; want 300", got, err)
 	}
 }

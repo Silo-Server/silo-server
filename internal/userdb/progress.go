@@ -204,11 +204,13 @@ const markWatchedBatchProgressSQL = `
 			resume_session_id = NULL,
 			updated_at = excluded.updated_at,
 			event_at = excluded.updated_at
- WHERE NOT watch_progress.completed OR (watch_progress.position_seconds > 0 AND ?) OR EXISTS (
+ WHERE (NOT watch_progress.completed OR (watch_progress.position_seconds > 0 AND ?) OR EXISTS (
   SELECT 1 FROM hidden_history_items hhi
   WHERE hhi.profile_id = watch_progress.profile_id AND hhi.media_item_id = watch_progress.media_item_id
   AND watch_progress.updated_at <= hhi.hidden_before
- )
+ )) AND (NOT ? OR CASE WHEN watch_progress.resume_at_ns IS NOT NULL
+ THEN watch_progress.resume_at_ns < excluded.resume_at_ns
+ ELSE julianday(watch_progress.updated_at) < julianday(?) END)
  RETURNING media_item_id
 	`
 
@@ -255,7 +257,7 @@ func (s *SQLiteUserStore) MarkWatchedBatch(
 	var written []userstore.WatchHistoryEntry
 	err := s.withPlaybackWrite(ctx, func(tx preferenceSettingsExecutor, at time.Time) error {
 		var err error
-		written, err = markWatchedBatchTx(ctx, tx, profileID, targets, entries, at)
+		written, err = markWatchedBatchTx(ctx, tx, profileID, targets, entries, at, nil)
 		return err
 	})
 	if err != nil {
@@ -264,7 +266,8 @@ func (s *SQLiteUserStore) MarkWatchedBatch(
 	return written, nil
 }
 
-func markWatchedBatchTx(ctx context.Context, tx preferenceSettingsExecutor, profileID string, targets []userstore.MarkWatchedTarget, entries []userstore.WatchHistoryEntry, writtenAt time.Time) ([]userstore.WatchHistoryEntry, error) {
+func markWatchedBatchTx(ctx context.Context, tx preferenceSettingsExecutor, profileID string, targets []userstore.MarkWatchedTarget, entries []userstore.WatchHistoryEntry, writtenAt time.Time, expiry *userstore.PlaybackSample) ([]userstore.WatchHistoryEntry, error) {
+	ordered := expiry != nil && !expiry.AcceptedAt.IsZero()
 	now := writtenAt.UTC().Format(time.RFC3339)
 	seen := make(map[string]struct{}, len(targets))
 	marked := make(map[string]bool, len(targets))
@@ -283,8 +286,13 @@ func markWatchedBatchTx(ctx context.Context, tx preferenceSettingsExecutor, prof
 		}
 		var markedID string
 		err := tx.QueryRowContext(ctx, markWatchedBatchProgressSQL,
-			profileID, mediaItemID, duration, writtenAt.UnixNano(), now, now, profileID, mediaItemID, target.RecordRewatch,
+			profileID, mediaItemID, duration, writtenAt.UnixNano(), now, now, profileID, mediaItemID, target.RecordRewatch, ordered, now,
 		).Scan(&markedID)
+		if ordered && errors.Is(err, sql.ErrNoRows) {
+			// A newer seek can keep its position while this play completes.
+			err = tx.QueryRowContext(ctx, `UPDATE watch_progress SET completed = 1
+				WHERE profile_id = ? AND media_item_id = ? AND completed = 0 RETURNING media_item_id`, profileID, mediaItemID).Scan(&markedID)
+		}
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		}

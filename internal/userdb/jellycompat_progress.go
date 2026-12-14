@@ -77,7 +77,7 @@ func (s *SQLiteUserStore) ApplyJellycompatProgress(ctx context.Context, profileI
 			entry := *edit.History
 			entry.ProfileID, entry.MediaItemID = profileID, edit.MediaItemID
 			target := userstore.MarkWatchedTarget{MediaItemID: edit.MediaItemID, DurationSeconds: edit.DurationSeconds, EventAt: &edit.EventAt}
-			if _, err := markWatchedBatchTx(ctx, tx, profileID, []userstore.MarkWatchedTarget{target}, []userstore.WatchHistoryEntry{entry}, writtenAt); err != nil {
+			if _, err := markWatchedBatchTx(ctx, tx, profileID, []userstore.MarkWatchedTarget{target}, []userstore.WatchHistoryEntry{entry}, writtenAt, nil); err != nil {
 				return err
 			}
 		}

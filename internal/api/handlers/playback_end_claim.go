@@ -80,6 +80,11 @@ func claimNativeEnd(ctx context.Context, planStore playback.PlanStoreV3, deny *p
 	if err != nil {
 		if !errors.Is(err, playback.ErrSessionNotFound) {
 			slog.WarnContext(ctx, "failed to stop playback attempt server-side", "component", "api", "session", sessionID, "playback_session_id", sessionID, "error", err)
+			// A lost reply may hide a committed expiry. Leave its writers
+			// to the sweep or a retry, never a stale local copy.
+			if endReasonForStop(sessionID, stopID) == PlaybackEndExpired {
+				return nativeEndClaim{}
+			}
 		}
 		return claim
 	}
