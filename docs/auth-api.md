@@ -1480,9 +1480,10 @@ recorded after the read stays. A repeat of the held version settles nothing.
 An override stays until the person edits that field on this server, the
 owner clears it, or the profile is deleted here. Two settings the settings contract keeps as one
 preference under two keys are recorded together, so the person's edit of
-either ends the override on both. An override belongs to its profile: a set that drops
-the profile removes what the owner recorded for it, and an item under a new
-`sync_id` is a new profile with none of the old one's overrides. A profile an
+either ends the override on both. Deselecting a profile or leaving profile sync keeps
+its owner overrides attached to the local profile. On a later match, those
+fields stay in force, even when the shared ID changes. Matching another
+local profile to the old shared ID gives it no claim to those overrides. A profile an
 administrator deleted stays hidden on this server until an administrator
 clears that.
 
@@ -1490,7 +1491,7 @@ An administrator sees these records and clears them from the admin routes in
 [admin-users-api.md](admin-users-api.md#profiles-from-the-persons-app).
 Clearing an override (a guarded `PATCH` that must name, in `If-Match`, the
 `etag` the administrator was shown) puts the field back to the value of the
-last accepted set at once, with two exceptions. A picture this server doesn't hold waits for its upload. A setting the last set
+last accepted set at once when possible. A detached profile has no active set, so clearing leaves the local value in place. A picture this server doesn't hold waits for its upload. A setting the last set
 neither names nor resets has no value from the set: the clear writes nothing,
 and the profile keeps the owner's value until a set names or resets the key.
 The field leaves `overrides` and the next newer set applies to it. Clearing a

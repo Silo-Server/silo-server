@@ -103,10 +103,11 @@ type ProfileSetWriter interface {
 	Accept(ctx context.Context, version int64, sha256 []byte) error
 	// SettleEdits settles the marks an accepted set saw (exactly those rows,
 	// by revision) and drops the field rows of the profiles it removed,
-	// by sync ID (profileedits.Settle). It locks edit rows, so it runs last.
-	SettleEdits(ctx context.Context, seen []profileedits.Edit, removed []string) error
+	// by sync ID. detached maps former sync IDs to retained local IDs.
+	// It locks edit rows, so it runs last.
+	SettleEdits(ctx context.Context, seen []profileedits.Edit, removed []string, detached map[string]string) error
 	// ClearOwnerEdits deletes the owner's rows of fields on the profile with
-	// syncID and reports how many it deleted (profileedits.ClearOwner). It
+	// the sync ID or detached local key and reports how many it deleted (profileedits.ClearOwner). It
 	// locks edit rows, so it runs last.
 	ClearOwnerEdits(ctx context.Context, syncID string, fields []string) (int64, error)
 	// DismissSettledEdit deletes the settled record of field on the profile

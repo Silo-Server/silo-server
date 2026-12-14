@@ -2061,12 +2061,21 @@ by a set built elsewhere.
   `replaced_owner` set. An edit of either key of a pair the settings contract
   mirrors records both keys, so it ends the override on both. A profile
   delete clears its overrides, and a profile an administrator deleted stays
-  hidden until the owner clears it (below). An override decides which value wins for a field of a profile
-  both sides still hold; it does not lock the household. A set that drops the
-  profile removes what the owner recorded for it, and an item under a new
-  `sync_id` is a new profile with none of the old one's overrides, as the
-  main profile can already delete a profile and create another through the
-  profile routes.
+  hidden until the owner clears it (below).
+- *Detaching and matching.* Deselecting a profile or leaving profile sync
+  moves the owner's field records to `profile_set_detached_overrides`,
+  keyed by account, local profile ID and field. The previous shared ID
+  remains available for admin review. The retained profile keeps its local
+  values. Owner edits to retained fields refresh their revisions. A local
+  edit by the person or an explicit clear releases that field. Clearing
+  during detachment leaves the local value in place because there is no
+  active set. When a profile matches again, the planner honors its retained
+  fields before applying any shared values, including on the main profile.
+  Settlement moves these overrides under the newly matched shared ID.
+  A different local profile can take the former shared ID without inheriting
+  the overrides. Deleting the local profile removes the retained records.
+  To roll back the storage migration, first match the retained profiles
+  again or have the owner explicitly clear their overrides.
 - *Shared PINs.* The service refuses an administrator's change to a synced
   PIN, including through impersonation. The upgrade preserves existing PIN
   hashes and revisions. It converts older owner PIN overrides into pending

@@ -456,6 +456,13 @@ carries `etag`, the validator a clear of it must send. An override is not a
 lock: the person may change the field here too, and their edit then replaces the
 owner's as `unmerged`, and `settled` once their app merges it.
 
+A profile outside the set keeps its existing owner overrides. Its
+`profile_id` identifies the local profile and `sync_id` records the previous
+shared ID. Use the local ID to distinguish two profiles that held the same
+shared ID at different times. While detached, `clear_applies` is false.
+A clear releases the field for a future match and leaves its current local
+value in place. A later match preserves the remaining overrides.
+
 Clearing an override is a guarded `PATCH` whose body is the state the
 override is put in, `{ "state": "cleared" }`; that is the only state, so the
 operation ends an override and does nothing else, and any other value, an extra

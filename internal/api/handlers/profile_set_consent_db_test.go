@@ -141,3 +141,75 @@ func TestProfileSetSharedPINDB(t *testing.T) {
 		t.Fatalf("changed_here = %v", got)
 	}
 }
+
+// An owner change belongs to the local profile. Detaching it neither
+// releases that change nor transfers it to a different match for the same ID.
+func TestProfileSetDetachedOverridesDB(t *testing.T) {
+	f := newEditsFixture(t)
+	ctx := t.Context()
+	main, kid, other := newSetItem("Parent"), newSetItem("Kid").with("max_content_rating", "PG"), newSetItem("Other")
+	f.mustApply(t, setDoc(t, 1, main, kid, other))
+	kidID := f.profileBySyncID(t, kid.syncID()).ID
+	otherID := f.profileBySyncID(t, other.syncID()).ID
+	f.update(t, f.admin(), kidID, ProfileUpdateRequest{MaxContentRating: new("G"), RequestsBlocked: new(true)}, true)
+	f.update(t, f.admin(), f.primary, ProfileUpdateRequest{RequestsBlocked: new(true)}, true)
+	pair := func(version int, intent string, item setItem, localID string) {
+		t.Helper()
+		pairs, _ := json.Marshal([]map[string]string{{"sync_id": item.syncID(), "local_id": localID}})
+		_, err := f.handler.ApplyProfileSet(ctx, ProfileSetCommand{UserID: f.userID, Signed: true, Set: selectedSet(t, intent, version-1, version, []setItem{main, item}), Pairs: pairs})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.mustApply(t, setDoc(t, 2, main))
+	pair(3, "update", kid, kidID)
+	if p := f.profileBySyncID(t, kid.syncID()); p.ID != kidID || p.MaxContentRating != "G" || !p.RequestsBlocked {
+		t.Errorf("rematch lost owner's rating or request controls: %s, %t", p.MaxContentRating, p.RequestsBlocked)
+	}
+	f.mustApply(t, selectedSet(t, "detach", 3, 4, []setItem{}))
+	if len(f.held(t).Overrides) != 0 {
+		t.Fatal("detached overrides leaked into the shared set")
+	}
+	records, err := f.handler.ListProfileSetEdits(ctx, f.userID)
+	if err != nil || len(records) != 3 {
+		t.Fatalf("owner cannot review retained fields: %v, %v", records, err)
+	}
+	cleared, err := f.handler.ClearProfileSetOverride(f.admin(), ProfileSetClearCommand{UserID: f.userID, ProfileID: kidID, Field: "requests_blocked"})
+	if err != nil || cleared.Applied {
+		t.Fatalf("clear while detached: %+v, %v", cleared, err)
+	}
+	pair(5, "join", kid.with("name", "Other"), otherID)
+	if p := f.profileBySyncID(t, kid.syncID()); p.ID != otherID || p.MaxContentRating != "PG" || p.RequestsBlocked || len(overriddenFields(f.held(t), kid.syncID())) != 0 {
+		t.Fatal("another local profile inherited the original child's overrides")
+	}
+	if !f.profileBySyncID(t, main.syncID()).RequestsBlocked {
+		t.Fatal("opt-out lost the owner's change to the main profile")
+	}
+	f.update(t, f.admin(), otherID, ProfileUpdateRequest{RequestsBlocked: new(true)}, true)
+	f.mustApply(t, setDoc(t, 6, main))
+	if err := f.handler.DeleteProfile(f.admin(), ProfileDeleteCommand{UserID: f.userID, ProfileID: otherID, AccountAdmin: true}); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range f.edits(t) {
+		if e.DetachedID == otherID {
+			t.Fatal("deleting a retained local profile left its owner field")
+		}
+	}
+
+	rematch := kid.with("sync_id", uuid.NewString())
+	pair(7, "update", rematch, kidID)
+	if p := f.profileBySyncID(t, rematch.syncID()); p.MaxContentRating != "G" || p.RequestsBlocked {
+		t.Fatal("new shared ID did not retain exactly the uncleared owner field")
+	}
+	cleared, err = f.handler.ClearProfileSetOverride(f.admin(), ProfileSetClearCommand{UserID: f.userID, ProfileID: kidID, Field: "max_content_rating"})
+	if err != nil || !cleared.Applied || f.profileBySyncID(t, rematch.syncID()).MaxContentRating != "PG" {
+		t.Fatalf("clear after rematching: %+v, %v", cleared, err)
+	}
+	f.update(t, f.admin(), kidID, ProfileUpdateRequest{RequestsBlocked: new(true)}, true)
+	f.mustApply(t, selectedSet(t, "update", 7, 8, []setItem{main}, rematch.syncID()))
+	for _, e := range f.edits(t) {
+		if e.SyncID == rematch.syncID() {
+			t.Fatal("explicit deletion retained an owner field")
+		}
+	}
+}

@@ -38,7 +38,7 @@ type ProfileSetOverride struct {
 // profileSetEdits is the account's edit rows as a set reads them.
 type profileSetEdits struct {
 	rows []profileedits.Edit
-	// overrides holds each profile's owner-set fields, by sync ID.
+	// overrides holds each profile's owner-set fields, by sync ID or detached local key.
 	overrides map[string]map[string]bool
 	// hidden holds the sync IDs the owner removed on this server.
 	hidden map[string]bool
@@ -51,10 +51,10 @@ func newProfileSetEdits(rows []profileedits.Edit) profileSetEdits {
 		case row.Hidden():
 			e.hidden[row.SyncID] = true
 		case row.Override():
-			if e.overrides[row.SyncID] == nil {
-				e.overrides[row.SyncID] = map[string]bool{}
+			if e.overrides[row.Key()] == nil {
+				e.overrides[row.Key()] = map[string]bool{}
 			}
-			e.overrides[row.SyncID][row.Field] = true
+			e.overrides[row.Key()][row.Field] = true
 		}
 	}
 	return e
@@ -76,17 +76,20 @@ func (e profileSetEdits) settingOverridden(syncID, key string) bool {
 	return ok && e.overridden(syncID, profileedits.FieldSettingsPrefix+mirror)
 }
 
-// itemEdits indexes owner changes by each selected profile's sync ID.
+// itemEdits indexes owner changes by the selected profile’s current edit key.
 type itemEdits struct {
 	profileSetEdits
-	// ids holds, per item, the sync ID its profile's edits are under.
+	// ids holds, per item, the key its profile’s edits are under.
 	ids []string
 }
 
-func (e profileSetEdits) forItems(doc *profileSetDoc) itemEdits {
+func (e profileSetEdits) forItems(doc *profileSetDoc, plan *profileSetPlan) itemEdits {
 	out := itemEdits{profileSetEdits: e, ids: make([]string, len(doc.Items))}
 	for i, item := range doc.Items {
 		out.ids[i] = item.SyncID
+		if row := plan.rowOf[i]; row != nil && row.SyncID == "" {
+			out.ids[i] = profileedits.LocalKey(row.ID)
+		}
 	}
 	return out
 }
@@ -127,7 +130,7 @@ func (e profileSetEdits) withoutOverrides(syncID string, plan profileSetSettings
 func (e profileSetEdits) changedHere(syncID string) []ProfileSetFieldChange {
 	var out []ProfileSetFieldChange
 	for _, row := range e.rows {
-		if row.SyncID == syncID && row.Field != profileedits.FieldRemoval && row.Open() {
+		if row.Key() == syncID && row.Field != profileedits.FieldRemoval && row.Open() {
 			out = append(out, ProfileSetFieldChange{Field: row.Field, At: row.At, By: row.By})
 		}
 	}
@@ -161,7 +164,7 @@ func (e profileSetEdits) overridesOf(items []ProfileSetHeldItem) []ProfileSetOve
 	}
 	var out []ProfileSetOverride
 	for _, row := range e.rows {
-		item := bySyncID[row.SyncID]
+		item := bySyncID[row.Key()]
 		if !row.Override() || item == nil {
 			continue
 		}

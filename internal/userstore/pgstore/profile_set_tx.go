@@ -268,8 +268,8 @@ func (w *profileSetTx) DeleteProfile(ctx context.Context, profileID string) ([]s
 	return collections, err
 }
 
-func (w *profileSetTx) SettleEdits(ctx context.Context, seen []profileedits.Edit, removed []string) error {
-	return profileedits.Settle(ctx, w.tx, w.userID, seen, removed)
+func (w *profileSetTx) SettleEdits(ctx context.Context, seen []profileedits.Edit, removed []string, detached map[string]string) error {
+	return profileedits.Settle(ctx, w.tx, w.userID, seen, removed, detached)
 }
 
 func (w *profileSetTx) ClearOwnerEdits(ctx context.Context, syncID string, fields []string) (int64, error) {

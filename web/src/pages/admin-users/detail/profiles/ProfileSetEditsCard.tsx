@@ -197,7 +197,7 @@ export function ProfileSetEditsCard({ user, manage }: { user: AdminUser; manage:
         ) : null}
         {rows.map((edit) => (
           <EditRow
-            key={`${edit.kind}:${edit.sync_id}:${edit.field ?? ""}`}
+            key={`${edit.kind}:${edit.profile_id ?? edit.sync_id}:${edit.field ?? ""}`}
             edit={edit}
             manage={manage}
             who={who(edit)}

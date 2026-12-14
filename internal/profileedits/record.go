@@ -38,8 +38,11 @@ type Executor interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }
 
-// Edit is one row of profile_set_edits.
+// Edit is a shared profile edit or a retained owner override.
 type Edit struct {
+	// DetachedID is the local profile that owns this override while outside
+	// the set. Its previous SyncID is only for the administrator's history.
+	DetachedID  string
 	SyncID      string
 	Field       string
 	By          string
@@ -54,6 +57,20 @@ type Edit struct {
 	// ProfileName is the removed profile's name, on a removal row.
 	ProfileName string
 }
+
+// Key separates local overrides from shared edits. A shared UUID can be
+// assigned to a different profile while its old local profile is retained.
+func (e Edit) Key() string {
+	if e.DetachedID != "" {
+		return LocalKey(e.DetachedID)
+	}
+	return e.SyncID
+}
+
+const localPrefix = "local:"
+
+// LocalKey is an in-memory lookup key outside the UUID namespace.
+func LocalKey(id string) string { return localPrefix + id }
 
 // Open reports a row a set still has to see: not settled.
 func (e Edit) Open() bool { return e.SettledAt == nil }
@@ -82,7 +99,8 @@ func RecordedSetting(key string) bool {
 }
 
 // recordFieldsSQL writes one row per field of a profile with a sync ID; a
-// profile without one is not in a set and records nothing. A later edit
+// profile outside the set only updates or releases a retained owner
+// override. A local change never wakes a Sync client. A later edit
 // replaces the row whoever made it, with a new revision. The person's edit
 // over the owner's row, or over their own open edit that replaced one, keeps
 // replaced_owner.
@@ -96,6 +114,14 @@ func RecordedSetting(key string) bool {
 // row it inserted. A key-share lock does not conflict with the no-key-update
 // and update locks profile saves and the set take before recording.
 const recordFieldsSQL = `
+	WITH released AS (
+		DELETE FROM profile_set_detached_overrides
+		WHERE $4::text = 'account' AND user_id = $1 AND profile_id = $2 AND field = ANY($3::text[])
+	), revised AS (
+		UPDATE profile_set_detached_overrides
+		SET actor_user_id = $5, at = now(), revision = nextval('profile_set_edits_revision_seq')
+		WHERE $4::text = 'owner' AND user_id = $1 AND profile_id = $2 AND field = ANY($3::text[])
+	)
 	INSERT INTO profile_set_edits AS e (user_id, sync_id, field, by, actor_user_id)
 	SELECT $1, p.sync_id, f.field, $4, $5
 	FROM user_profiles p CROSS JOIN unnest($3::text[]) WITH ORDINALITY AS f(field, n)
@@ -186,16 +212,20 @@ func RecordRemoval(ctx context.Context, db Executor, account int, syncID, name s
 func List(ctx context.Context, db Executor, account int) ([]Edit, error) {
 	rows, err := db.Query(ctx, `
 		SELECT sync_id::text, field, by, COALESCE(actor_user_id, 0), at, revision, replaced_owner,
-		       settled_at, COALESCE(profile_name, '')
+		       settled_at, COALESCE(profile_name, ''), '' AS detached_id
 		FROM profile_set_edits WHERE user_id = $1
-		ORDER BY sync_id, field`, account)
+		UNION ALL
+		SELECT previous_sync_id::text, field, 'owner', COALESCE(actor_user_id, 0), at, revision, false,
+		       NULL, '', profile_id
+		FROM profile_set_detached_overrides WHERE user_id = $1
+		ORDER BY sync_id, field, detached_id`, account)
 	if err != nil {
 		return nil, fmt.Errorf("reading profile edits: %w", err)
 	}
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Edit, error) {
 		var e Edit
 		err := row.Scan(&e.SyncID, &e.Field, &e.By, &e.ActorUserID, &e.At, &e.Revision, &e.ReplacedOwner,
-			&e.SettledAt, &e.ProfileName)
+			&e.SettledAt, &e.ProfileName, &e.DetachedID)
 		return e, err
 	})
 	if err != nil {
@@ -208,8 +238,9 @@ func List(ctx context.Context, db Executor, account int) ([]Edit, error) {
 // exactly the marks the set's token covered (matched by revision, so a mark
 // written since is kept): it deletes them, except a mark that replaced an
 // owner's row, which it keeps stamped as history. It deletes every field
-// row of the profiles the set removed.
-func Settle(ctx context.Context, db Executor, account int, seen []Edit, removed []string) error {
+// row of deleted profiles. Detached profiles keep the owner's fields
+// until an explicit clear, a local edit or a later match.
+func Settle(ctx context.Context, db Executor, account int, seen []Edit, removed []string, detached map[string]string) error {
 	syncIDs, fields, revisions := make([]string, 0, len(seen)), make([]string, 0, len(seen)), make([]int64, 0, len(seen))
 	for _, e := range seen {
 		if e.Mark() {
@@ -233,10 +264,39 @@ func Settle(ctx context.Context, db Executor, account int, seen []Edit, removed 
 			return fmt.Errorf("settling profile edits: %w", err)
 		}
 	}
+	if len(detached) > 0 {
+		oldIDs, localIDs := make([]string, 0, len(detached)), make([]string, 0, len(detached))
+		for syncID, localID := range detached {
+			oldIDs = append(oldIDs, syncID)
+			localIDs = append(localIDs, localID)
+		}
+		if _, err := db.Exec(ctx, `
+			INSERT INTO profile_set_detached_overrides (user_id, profile_id, previous_sync_id, field, actor_user_id, at)
+			SELECT e.user_id, d.profile_id, e.sync_id, e.field, e.actor_user_id, e.at
+			FROM profile_set_edits e JOIN unnest($2::text[], $3::text[]) d(sync_id, profile_id)
+			  ON e.sync_id::text = d.sync_id
+			WHERE e.user_id = $1 AND e.by = 'owner' AND e.field <> ''`, account, oldIDs, localIDs); err != nil {
+			return fmt.Errorf("retaining local owner overrides: %w", err)
+		}
+	}
 	if len(removed) > 0 {
 		if _, err := db.Exec(ctx, `DELETE FROM profile_set_edits WHERE user_id = $1 AND sync_id::text = ANY($2::text[]) AND field <> ''`,
 			account, removed); err != nil {
 			return fmt.Errorf("clearing edits of removed profiles: %w", err)
+		}
+	}
+	// Only the confirmed local match can carry an override into a set.
+	// New edit revisions invalidate confirmations from before the rematch.
+	if slices.ContainsFunc(seen, func(e Edit) bool { return e.DetachedID != "" }) {
+		if _, err := db.Exec(ctx, `
+			WITH matched AS (
+				DELETE FROM profile_set_detached_overrides d USING user_profiles p
+				WHERE d.user_id = $1 AND p.user_id = d.user_id AND p.id = d.profile_id AND p.sync_id IS NOT NULL
+				RETURNING d.user_id, p.sync_id, d.field, d.actor_user_id, d.at
+			)
+			INSERT INTO profile_set_edits (user_id, sync_id, field, by, actor_user_id, at)
+			SELECT user_id, sync_id, field, 'owner', actor_user_id, at FROM matched`, account); err != nil {
+			return fmt.Errorf("restoring local owner overrides: %w", err)
 		}
 	}
 	return nil
@@ -247,6 +307,13 @@ func Settle(ctx context.Context, db Executor, account int, seen []Edit, removed 
 // person has since replaced is theirs, and stays. It locks edit rows, so it
 // runs last in its transaction.
 func ClearOwner(ctx context.Context, db Executor, account int, syncID string, fields []string) (int64, error) {
+	if id, local := strings.CutPrefix(syncID, localPrefix); local {
+		tag, err := db.Exec(ctx, `DELETE FROM profile_set_detached_overrides WHERE user_id = $1 AND profile_id = $2 AND field = ANY($3::text[])`, account, id, fields)
+		if err != nil {
+			return 0, fmt.Errorf("clearing detached owner overrides: %w", err)
+		}
+		return tag.RowsAffected(), nil
+	}
 	tag, err := db.Exec(ctx, `DELETE FROM profile_set_edits WHERE user_id = $1 AND sync_id = $2::uuid AND field = ANY($3::text[]) AND by = 'owner'`,
 		account, syncID, fields)
 	if err != nil {

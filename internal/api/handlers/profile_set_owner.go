@@ -108,6 +108,13 @@ func errProfileSetEditNotFound() error {
 	return apiError(http.StatusNotFound, "not_found", "No such edit on this profile")
 }
 
+func editKey(row *userstore.ProfileSetRow) string {
+	if row.SyncID == "" {
+		return profileedits.LocalKey(row.ID)
+	}
+	return row.SyncID
+}
+
 // ListProfileSetEdits lists the edit records of an account's profiles from a
 // set, for an administrator: the owner's overrides and hidden profiles, the
 // person's edits their app has not merged, and the settled records of the
@@ -129,17 +136,15 @@ func (h *ProfileHandler) ListProfileSetEdits(ctx context.Context, userID int) ([
 	if err != nil {
 		return nil, err
 	}
-	bySyncID := map[string]*userstore.ProfileSetRow{}
+	byKey := map[string]*userstore.ProfileSetRow{}
 	for i := range snap.Rows {
-		if snap.Rows[i].SyncID != "" {
-			bySyncID[snap.Rows[i].SyncID] = &snap.Rows[i]
-		}
+		byKey[editKey(&snap.Rows[i])] = &snap.Rows[i]
 	}
 	actors := map[int]string{}
 	var out []ProfileSetEditView
 	for _, e := range snap.Edits {
 		view := ProfileSetEditView{SyncID: e.SyncID, Field: e.Field, By: e.By, At: e.At, ReplacedOwner: e.ReplacedOwner && e.Open()}
-		row := bySyncID[e.SyncID]
+		row := byKey[e.Key()]
 		switch {
 		case e.Hidden():
 			view.Kind = ProfileSetEditHidden
@@ -385,7 +390,7 @@ func overrideToken(contract *settingscontract.Manifest, userID int, row *usersto
 			part.Applies = record.applies(&row.Profile, f)
 		}
 		for _, e := range rows {
-			if e.SyncID == row.SyncID && e.Field == f {
+			if e.Key() == editKey(row) && e.Field == f {
 				part.Revision = e.Revision
 			}
 		}
@@ -557,11 +562,12 @@ func (r *profileSetRun) inSetTransaction(ctx context.Context, fn func(userstore.
 // whether the set's value was written.
 func (r *profileSetRun) clearOverride(ctx context.Context, w userstore.ProfileSetWriter, snap userstore.ProfileSetSnapshot, cmd ProfileSetClearCommand) (bool, error) {
 	row := profileSetRowByID(snap.Rows, cmd.ProfileID)
-	if row == nil || row.SyncID == "" {
+	if row == nil {
 		return false, errProfileSetEditNotFound()
 	}
 	edits := newProfileSetEdits(snap.Edits)
-	if !edits.overridden(row.SyncID, cmd.Field) {
+	key := editKey(row)
+	if !edits.overridden(key, cmd.Field) {
 		return false, errProfileSetEditNotFound()
 	}
 	// The owner confirmed what the list showed: the token is compared on the
@@ -576,7 +582,7 @@ func (r *profileSetRun) clearOverride(ctx context.Context, w userstore.ProfileSe
 			return false, err
 		}
 	}
-	fields := clearedFields(edits, row.SyncID, cmd.Field)
+	fields := clearedFields(edits, key, cmd.Field)
 	applied := false
 	record, ok, err := restoreRecord(r.contract, row)
 	if err != nil {
@@ -591,7 +597,7 @@ func (r *profileSetRun) clearOverride(ctx context.Context, w userstore.ProfileSe
 			return false, err
 		}
 	}
-	n, err := w.ClearOwnerEdits(ctx, row.SyncID, fields)
+	n, err := w.ClearOwnerEdits(ctx, key, fields)
 	if err != nil {
 		return false, err
 	}

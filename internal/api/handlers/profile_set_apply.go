@@ -130,7 +130,7 @@ func (r *profileSetRun) attempt(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	r.edits = edits.forItems(r.doc)
+	r.edits = edits.forItems(r.doc, plan)
 	if r.pinMatches, err = r.comparePINs(ctx, plan, r.repeat); err != nil {
 		return err
 	}
@@ -358,7 +358,7 @@ func (r *profileSetRun) apply(ctx context.Context, w userstore.ProfileSetWriter,
 	if !samePlanBasis(pre, plan) {
 		return errProfileSetRetry
 	}
-	r.edits = edits.forItems(r.doc)
+	r.edits = edits.forItems(r.doc, plan)
 	if r.noop, err = r.checkVersion(snap.State, plan); err != nil || r.noop {
 		return err
 	}
@@ -406,10 +406,12 @@ func (r *profileSetRun) writePlan(ctx context.Context, w userstore.ProfileSetWri
 	for _, row := range plan.removed {
 		removed = append(removed, row.SyncID)
 	}
+	detached := make(map[string]string, len(plan.detached))
 	for _, row := range plan.detached {
 		removed = append(removed, row.SyncID)
+		detached[row.SyncID] = row.ID
 	}
-	if err := w.SettleEdits(ctx, snap.Edits, removed); err != nil {
+	if err := w.SettleEdits(ctx, snap.Edits, removed, detached); err != nil {
 		return err
 	}
 	// The answer's read, inside the transaction: once the set commits,

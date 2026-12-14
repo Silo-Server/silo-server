@@ -127,7 +127,7 @@ func planProfileSet(doc *profileSetDoc, rows []userstore.ProfileSetRow, limit in
 		}
 	}
 	if plan.refusal == nil {
-		plan.refusal = checkProfileSetNames(doc, plan, edits.forItems(doc).finalNames(doc, plan))
+		plan.refusal = checkProfileSetNames(doc, plan, edits.forItems(doc, plan).finalNames(doc, plan))
 	}
 	return plan, nil
 }
