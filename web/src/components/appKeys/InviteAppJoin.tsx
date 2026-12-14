@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { createInvitationAppCode, linkableJoinCode, type JoinAppCode } from "@/api/v2/appCodes";
+import { createInvitationAppCode, type JoinAppCode } from "@/api/v2/appCodes";
 import type { InvitationLookup } from "@/api/v2/publicInvitations";
 import { V2ProblemError } from "@/api/v2/request";
 import { AccountOnServer } from "./AccountOnServer";
-import { JoinCodeStep, JoinLinkStep } from "@/components/appKeys/AppCodeStep";
+import { JoinCodeStep } from "@/components/appKeys/AppCodeStep";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,7 +16,7 @@ type FieldError = { field: "username" | "email"; message: string };
 /**
  * "Join with the Silo app" on the invite page. An invitation with no address
  * asks for a username and an optional email; then the server reserves the
- * name and answers an app code, and the Open Silo step hands it to the app,
+ * name and returns a code to scan or enter in the app,
  * which creates the account with its keys and no password. Nothing exists
  * until the app redeems the code, so the person may come back to this tab
  * and get a new one.
@@ -183,9 +183,6 @@ export function InviteAppJoin({
     </p>
   );
 
-  // The server says whether this code may go in a link; the page never
-  // judges it from the invitation.
-  const linkable = appCode ? linkableJoinCode(appCode) : null;
   if (appCode) {
     return (
       <>
@@ -194,11 +191,7 @@ export function InviteAppJoin({
           account={username.trim() || invitation.email}
           server={invitation.server_name}
         />
-        {linkable ? (
-          <JoinLinkStep appCode={linkable} onRenew={() => void issue()} renewing={pending} />
-        ) : (
-          <JoinCodeStep appCode={appCode} onRenew={() => void issue()} renewing={pending} />
-        )}
+        <JoinCodeStep appCode={appCode} onRenew={() => void issue()} renewing={pending} />
       </>
     );
   }

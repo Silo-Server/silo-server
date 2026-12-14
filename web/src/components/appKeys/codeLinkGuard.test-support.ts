@@ -21,7 +21,7 @@ export function qrCodeMock() {
  * Fails if anything in container could hand `code` to a device: an attribute
  * holding it (href, src, data), a link, image or canvas, an svg that is
  * neither an icon (aria-hidden) nor a QR code of a scan code, or text with a
- * URL that carries it. A code whose answer said link_allowed: false is shown
+ * URL that carries it. Every app code is shown
  * as text to type or copy and as a scan code: a link can be received by an
  * app other than Silo, which would redeem the code first. A QR code's content
  * is only readable where the test mocks react-qr-code with qrCodeMock, so an

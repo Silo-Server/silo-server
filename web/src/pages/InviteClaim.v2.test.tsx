@@ -325,28 +325,16 @@ it("still treats a server error as an unconfirmed result", async () => {
 
 it("joins a link invitation through the Silo app without creating anything first", async () => {
   lookup = async () => json({ ...linkInvitation, app_join: true });
-  mount();
+  const { container } = mount();
   fireEvent.click(await screen.findByRole("button", { name: "Join with the Silo app" }));
   fireEvent.change(screen.getByLabelText("Username"), { target: { value: " sam " } });
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-  const open = await screen.findByRole("link", { name: "Open Silo" });
-  expect(open.getAttribute("href")).toBe(
-    "silo://join#v1.aHR0cHM6Ly9tZWRpYS5leGFtcGxlLmNvbQ.2t5oNw5THx0tyCc3SnhX0kz2PYJup7MIdr0Mmx9ps0o",
-  );
-  expect(screen.getByText("sam")).toBeVisible();
-  expect(screen.queryByRole("img", { name: "Scan code for the Silo app" })).toBeNull();
-  fireEvent.click(screen.getByText("Scan or enter a code instead"));
+  await screen.findByText("sam");
+  expectNoLinkCarrying(container, issuedCode.code);
   expect(screen.getByRole("img", { name: "Scan code for the Silo app" })).toBeVisible();
   fireEvent.click(screen.getByText("Enter the code manually"));
   expect(screen.getByText(issuedCode.code)).toBeVisible();
-  // A join code keeps both forms: the custom scheme and the https link.
-  expect(
-    screen
-      .getByRole("link", { name: "Open with the siloserver.org link instead" })
-      .getAttribute("href"),
-  ).toBe(
-    "https://siloserver.org/join#v1.aHR0cHM6Ly9tZWRpYS5leGFtcGxlLmNvbQ.2t5oNw5THx0tyCc3SnhX0kz2PYJup7MIdr0Mmx9ps0o",
-  );
+  expectNoLinkCarrying(container, issuedCode.code);
   expect(bodiesSentTo(fetchMock, "/api/v2/invitations/app-code")).toEqual([
     { token: "first-secret", username: "sam" },
   ]);
@@ -392,10 +380,10 @@ it("renews a code once it expires", async () => {
   mount();
   fireEvent.click(await screen.findByRole("button", { name: "Join with the Silo app" }));
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-  await screen.findByRole("link", { name: "Open Silo" });
+  await screen.findByRole("img", { name: "Scan code for the Silo app" });
   await act(async () => vi.advanceTimersByTime(1100));
   fireEvent.click(await screen.findByRole("button", { name: "Get a new code" }));
-  await screen.findByRole("link", { name: "Open Silo" });
+  await screen.findByRole("img", { name: "Scan code for the Silo app" });
   expect(bodiesSentTo(fetchMock, "/api/v2/invitations/app-code")).toHaveLength(2);
 });
 
@@ -428,12 +416,12 @@ it("puts a taken email on the email field and moves focus there", async () => {
   expect(email).toHaveAccessibleDescription(/An account already uses this email address\./);
 });
 
-it("moves focus to the Open Silo step when the code arrives", async () => {
+it("moves focus to the join code step when the code arrives", async () => {
   lookup = async () => json({ ...invitation, app_join: true });
   mount();
   fireEvent.click(await screen.findByRole("button", { name: "Join with the Silo app" }));
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-  const heading = await screen.findByRole("heading", { name: "Open Silo" });
+  const heading = await screen.findByRole("heading", { name: "Join with this code" });
   await waitFor(() => expect(document.activeElement).toBe(heading));
 });
 
@@ -446,13 +434,13 @@ it("moves focus to the renewal button when the code expires, and keeps a refused
   mount();
   fireEvent.click(await screen.findByRole("button", { name: "Join with the Silo app" }));
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-  await screen.findByRole("link", { name: "Open Silo" });
+  await screen.findByRole("img", { name: "Scan code for the Silo app" });
   await act(async () => vi.advanceTimersByTime(1100));
   const renew = await screen.findByRole("button", { name: "Get a new code" });
   await waitFor(() => expect(document.activeElement).toBe(renew));
   fireEvent.click(renew);
   expect(await screen.findByRole("alert")).toHaveTextContent("Too many requests");
-  expect(screen.getByRole("heading", { name: "Open Silo" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Join with this code" })).toBeTruthy();
   await waitFor(() =>
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Get a new code" })),
   );
@@ -514,7 +502,7 @@ it("announces an error on the field that has focus", async () => {
   expect(username).toHaveAccessibleDescription("Choose a username.");
 });
 
-// A renewal from the Open Silo step finds the name taken: the form comes
+// A renewal from the join code step finds the name taken: the form comes
 // back with focus on the username field, which reads its error once; the
 // status region stays empty.
 it("reads a name taken at renewal once, from the username field", async () => {
@@ -531,7 +519,7 @@ it("reads a name taken at renewal once, from the username field", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Join with the Silo app" }));
   fireEvent.change(screen.getByLabelText("Username"), { target: { value: "sam" } });
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-  await screen.findByRole("link", { name: "Open Silo" });
+  await screen.findByRole("img", { name: "Scan code for the Silo app" });
   await act(async () => vi.advanceTimersByTime(1100));
   const renew = await screen.findByRole("button", { name: "Get a new code" });
   renew.focus();

@@ -836,45 +836,27 @@ refuses the grant by its `exp`.
 
 ## App codes
 
-An app code is how a server's web page hands the Silo app what it needs to
-enroll its keys: base64url of 32 random bytes, good once for ten minutes. Only
-its SHA-256 is stored (`auth_app_codes`). The page opens the app with one link
-built by one function, `appkeys.JoinLink` on the server and `buildJoinLink`
-on the web:
+The server issues a code the Silo app redeems to enroll its keys. The code
+is 32 random bytes encoded as base64url, valid once for ten minutes. The
+server stores its SHA-256 digest in `auth_app_codes`.
 
-```
-silo://join#v1.<base64url of the server address>.<app code>
-https://siloserver.org/join#v1.<base64url of the server address>.<app code>
-```
+The web client shows the server address and a scan code. A person using
+one device can choose **Enter the code manually** and copy the code into
+Silo. The web client keeps every app code out of URLs. Even an ordinary
+invitation can grant access to libraries, and a custom URL scheme cannot
+guarantee which app receives the code.
 
-Both carry the code in the fragment, so the link page's host never receives
-it. The server address comes from the answer that issued the code
-(`server_address`): `server.public_url`, in its canonical server address form,
-when the request arrived on that address's canonical origin, so a path prefix a
-reverse proxy adds survives; otherwise the request's own canonical origin. The
-older `silo://invite?server=&token=` link, which hands released Android builds
-the raw invitation token, is unchanged.
+The API retains `link_allowed` for compatibility. A false or missing value
+prohibits a link. A true value describes the privileges of the account the
+invitation creates. It cannot verify the receiving app. The web client uses
+the same scan and manual options in either case.
 
-**A code travels in a link only when redeeming it creates a new account with
-no administrator power.** Every other code, a session code or a join code for
-an administrator's invitation, moves only by the person's own hands. A link
-can be received by an app other than Silo (any app may claim a custom scheme),
-and whatever receives it can redeem the code first with its own keys. For an
-ordinary invitation that gets it a new, empty account: the invitation is spent,
-so the invited person notices at once and the owner removes the account. That
-risk is accepted. A session code reaches an existing account, an
-administrator's included, and an administrator's join code would hand the
-intercepting app a working administrator session (keys from a join code start
-active, and the redeem opens a session at once). The code a sign-in link hands
-out is a session code too: it reaches an existing account, so its answer says
-`link_allowed: false` and its page shows it to type, copy or scan.
-
-The server decides, and says so in the answer that issues the code:
-`link_allowed`. A page builds the join link only when it is true; otherwise it
-shows the server address and the code as text to type, a Copy code button,
-and the scan code, never a link, a scannable link (a URL in a QR code) or
-anything a device could open. The server can't tell a typed code from one
-lifted out of a link, so the protection is that no page makes such a link.
+The response supplies `server_address`. When the request arrives on the
+canonical origin of `server.public_url`, the server uses that configured
+address so a reverse proxy's path prefix survives. Otherwise the server
+uses the request's own canonical origin. The older Android invitation
+shortcut on the password page uses an invitation token and is separate
+from the app code flow.
 
 **The scan code** is not a link. It is the text
 `SILOSCANA <app code> <server address>`, each byte written as two letters from

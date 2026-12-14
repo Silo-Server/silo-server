@@ -1904,27 +1904,20 @@ too, verify the profile's PIN again for a new `X-Profile-Token`; if it gets
 a PIN can get the first answer too, when a PIN was added or the profile was
 being written at that moment.
 
-**Codes and links.** Both issuing operations answer `link_allowed`. When it is
-true (only an ordinary invitation's code: redeeming it creates an account with
-no administrator power) a page may put the code in the join link. When it is
-false, a client shows the server address and the code as text for the person
-to type or copy, and the scan code (`docs/architecture/app-keys.md`, "The scan
-code"), and never builds a link, a scannable link or anything a device could
-open from them: a link can be received by an app other than Silo, which would
-redeem the code first. A scan code is not such a link: it is text with no
-scheme, written for the Silo app's scanner, that any QR reader can read, and a
-server address over 128 bytes has none. For an ordinary invitation that risk is accepted (the
-intercepting app gets a new, empty account the invited person notices at
-once); for an administrator's invitation or a session code it is not.
+**Codes and links.** Both issuing operations answer `link_allowed`.
+It can be true only for an ordinary invitation. A false or absent value
+prohibits putting the code in a link. A true value gives no assurance
+about the app that would receive a link. Even an ordinary invitation can
+grant library access. The web client keeps all app codes out of URLs.
+It shows the server address, a code to enter or copy and, for addresses
+up to 128 bytes, a scan code for the Silo app. See
+[App codes](architecture/app-keys.md#app-codes) for the scan format.
 
-**App codes.** A server's web page hands the Silo app a one-time code, and
-the app redeems it to enroll its keys (`docs/architecture/app-keys.md`, "App
-codes"). A code is base64url of 32 random bytes, good once for ten minutes, and
-never past its invitation's expiry. `server_address` is what the page puts in
-the link that opens the app, `silo://join#v1.<base64url of server_address>.<code>`
-or the same fragment after `https://siloserver.org/join`: `server.public_url`
-when the request arrived on that address's origin, otherwise the address the
-request arrived on.
+**App codes.** The Silo app redeems the code to enroll its keys. A code
+is base64url of 32 random bytes, good once for ten minutes and never past
+its invitation's expiry. The page displays `server_address`, which is
+`server.public_url` when the request arrived on that address's origin
+and the request origin otherwise.
 
 - `POST /invitations/app-code` is the invite page's "Join with the Silo app". It
   checks the invitation as `acceptInvitationLink` does (404 `not_found` for an

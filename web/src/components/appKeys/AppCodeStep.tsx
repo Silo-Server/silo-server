@@ -1,12 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Copy, Smartphone } from "lucide-react";
+import { Copy } from "lucide-react";
 import QRCode from "react-qr-code";
-import type { AppCode, JoinAppCode, LinkableJoinAppCode, SessionAppCode } from "@/api/v2/appCodes";
+import type { AppCode, JoinAppCode, SessionAppCode } from "@/api/v2/appCodes";
 import { PathText } from "@/components/PathText";
 import { Button } from "@/components/ui/button";
 import { copyTextToClipboard } from "@/lib/clipboard";
-import { buildJoinLink } from "@/lib/joinLink";
 import { scanCode as scanCodeFor, scanCodeLayout } from "@/lib/scanCode";
 import { useT } from "@/i18n";
 
@@ -25,65 +24,7 @@ type StepProps<Code extends AppCode> = {
   expiredNote?: string;
 };
 
-/**
- * The step that hands the Silo app an invitation's code whose answer allowed
- * a link (linkableJoinCode): a button that opens
- * the app (silo://join) and the same fragment after https://siloserver.org/join.
- * The person may have to install the app first, so the step stays until the
- * code expires, and then offers a new one. Nothing fires automatically: the
- * page can't tell whether the app is installed, and a custom-scheme link only
- * works reliably when tapped. Only a join code the server allows in a link
- * (link_allowed) goes in one, which an administrator's invitation is not: an
- * app that intercepts it gets a new, empty account with no administrative
- * power, which the invited person notices.
- */
-export function JoinLinkStep({ appCode, onRenew, renewing }: StepProps<LinkableJoinAppCode>) {
-  const t = useT();
-  const [showCode, setShowCode] = useState(false);
-  return (
-    <AppCodeStep
-      key={appCode.code}
-      appCode={appCode}
-      onRenew={onRenew}
-      renewing={renewing}
-      title={t("web.auth.appCode.title")}
-    >
-      <p className="text-muted-foreground text-sm leading-6">
-        {t("web.auth.appCode.instructions")}
-      </p>
-      <Button asChild size="lg" className="h-12 w-full text-base font-semibold">
-        <a href={buildJoinLink(appCode, "silo")}>
-          <Smartphone className="me-2 h-5 w-5" /> {t("web.auth.appCode.open")}
-        </a>
-      </Button>
-      <p className="text-center text-sm">
-        <a
-          className="text-foreground underline hover:no-underline"
-          href={buildJoinLink(appCode, "https")}
-        >
-          {t("web.auth.appCode.webLink")}
-        </a>
-      </p>
-      <Button
-        type="button"
-        className="h-auto min-h-10 w-full whitespace-normal"
-        variant="outline"
-        aria-expanded={showCode}
-        onClick={() => setShowCode(!showCode)}
-      >
-        {t("web.auth.appCode.otherDevice")}
-      </Button>
-      {showCode && <CodeToType appCode={appCode} join />}
-    </AppCodeStep>
-  );
-}
-
-/**
- * The step for an invitation's code whose answer refused a link (an
- * administrator's invitation): the scan code, the server address and the
- * code, to scan, type or paste in the Silo app to create the account. An app
- * that intercepted a link would hold the new administrator's session.
- */
+/** Even an ordinary invitation can grant library access. Keep its code out of URLs. */
 export function JoinCodeStep({ appCode, onRenew, renewing }: StepProps<JoinAppCode>) {
   const t = useT();
   return (
@@ -250,8 +191,7 @@ function ScanCodeImage({ text, label }: { text: string; label: string }) {
 /**
  * What both steps share: the heading, which takes focus when the step
  * appears; the instructions; and expiry, after which the content gives way
- * to a renewal button. It renders no link of its own: what the code is shown
- * as is the caller's, by kind.
+ * to a renewal button.
  */
 function AppCodeStep({
   appCode,
