@@ -1456,6 +1456,51 @@ describe("VideoPlayer translation handoff", () => {
     expect(toastError).toHaveBeenCalledOnce();
   });
 
+  it("restores only the matching live track when a status read finds cancellation", async () => {
+    renderPlayer({
+      subtitleMode: "always",
+      preferredSubtitleLanguage: "en",
+      subtitleUrls: [
+        {
+          index: 0,
+          language: "en",
+          label: "English",
+          source: "embedded",
+          codec: "srt",
+          url: "/en.vtt",
+        },
+      ],
+    });
+    expect(controls.current?.activeSubtitleIndex).toBe(0);
+    act(() => {
+      realtimeOptions.current?.onEvent?.({
+        type: "event",
+        session_id: "session-1",
+        name: "subtitle_translation_started",
+        payload: {
+          session_id: "session-1",
+          file_id: 7,
+          job_id: 13,
+          track_key: "ai-13",
+          language: "fr",
+          total_cues: 2,
+        },
+      });
+    });
+    const acceptCancelled = async (id: string) => {
+      playerV2Mock.mockResolvedValueOnce({ job: { id, status: "cancelled" } });
+      await act(async () => {
+        controls.current?.onSubtitleJobAccepted?.(id);
+      });
+    };
+
+    await acceptCancelled("12");
+    expect(subtitleTimeline.liveKey).toBe("ai-13");
+    await acceptCancelled("13");
+    expect(subtitleTimeline.liveKey).toBeNull();
+    expect(controls.current?.activeSubtitleIndex).toBe(0);
+  });
+
   it("drops a reused track still waiting for the inventory when a newer job is accepted", async () => {
     const onRefreshSubtitles = vi.fn();
     playerV2Mock.mockResolvedValue({ job: { status: "running" } });

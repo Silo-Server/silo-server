@@ -72,7 +72,12 @@ INSERT INTO subtitle_ai_jobs (media_file_id, kind, status, progress, error_messa
 		t.Fatal(err)
 	}
 	svc.run(ctx, first)
-	if _, err := pool.Exec(ctx, `ALTER TABLE subtitle_ai_jobs DROP CONSTRAINT reject_start`); err != nil {
+	// A rollback and re-upgrade recreate the guard column. The recorded
+	// admission failure must still release the slot after that cycle.
+	if _, err := pool.Exec(ctx, `
+ALTER TABLE subtitle_ai_jobs DROP CONSTRAINT reject_start;
+ALTER TABLE subtitle_ai_jobs DROP COLUMN start_guarded;
+ALTER TABLE subtitle_ai_jobs ADD COLUMN start_guarded boolean NOT NULL DEFAULT false`); err != nil {
 		t.Fatal(err)
 	}
 	if err := repo.InsertJob(ctx, newJob(), translateOnly); err != nil {

@@ -57,7 +57,8 @@ const transcribeQuotaCountSQL = `SELECT count(*) FROM subtitle_ai_jobs
 // call (an unusable source track, speech-to-text unavailable) counts too, since
 // nothing persisted tells it apart. Two markers prove no provider work began:
 // cancellation before start ($3) or failure of the worker's admission write
-// ($4). Only workers that enforce admission can record the latter.
+// ($4). Only workers that enforce admission can record the latter. The
+// markers survive a rollback that drops and recreates start_guarded.
 // transcribe_translate jobs count only when they were admitted under this cap
 // (no transcription quota is set); otherwise the transcription quota bounds
 // them and they don't use up plain translations.
@@ -66,12 +67,12 @@ const (
 	WHERE requested_by = $1 AND created_at >= $2
 	AND kind = 'translate'
 	AND NOT (status = 'cancelled' AND error_message = $3)
-	AND NOT (status = 'failed' AND start_guarded AND error_message = $4)`
+	AND NOT (status = 'failed' AND error_message = $4)`
 	translateAndChainedQuotaCountSQL = `SELECT count(*) FROM subtitle_ai_jobs
 	WHERE requested_by = $1 AND created_at >= $2
 	AND kind IN ('translate', 'transcribe_translate')
 	AND NOT (status = 'cancelled' AND error_message = $3)
-	AND NOT (status = 'failed' AND start_guarded AND error_message = $4)`
+	AND NOT (status = 'failed' AND error_message = $4)`
 )
 
 // transcribeQuotaLockNamespace and translateQuotaLockNamespace partition

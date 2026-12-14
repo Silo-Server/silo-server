@@ -395,6 +395,9 @@ even at zero progress. Silo releases the slot when it confirms a cancellation
 before work starts or records that the worker could not mark the job running
 and stopped before calling the provider. During an upgrade, older workers may
 still start queued jobs after cancellation, so those requests can still count.
+After a rollback, older servers count failed starts until the jobs leave the
+hourly window. Upgraded servers recognize the recorded failure again even
+if the rollback removed the start guard column.
 Once the account reaches the limit, new requests return `429`. Returning an
 active or completed job costs nothing.
 `GET /api/v2/subtitles/ai/quota` does not report this budget.

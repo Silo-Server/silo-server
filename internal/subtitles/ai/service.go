@@ -339,13 +339,34 @@ func (s *Service) stopBeforeStart(ctx context.Context, job *Job, err error) {
 		} else {
 			s.logger.WarnContext(ctx, "failed to start subtitle ai job", "job", job.ID, "error", err)
 		}
-		finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		if dbErr := s.repo.FailJob(finishCtx, job.ID, status, message); dbErr != nil {
+		if dbErr := s.recordStoppedJob(context.WithoutCancel(ctx), job.ID, status, message); dbErr != nil {
 			s.logger.WarnContext(ctx, "failed to record subtitle ai job outcome", "job", job.ID, "error", dbErr)
 		}
 	}
 	s.notifyStoppedJob(ctx, job)
+}
+
+// Retry a failed cleanup write within the original five-second budget.
+// FailJob updates only active rows, so a retry preserves a cancellation or
+// a committed write whose reply was lost.
+func (s *Service) recordStoppedJob(ctx context.Context, id int64, status JobStatus, message string) error {
+	finishCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	for range 2 {
+		attemptCtx, stop := context.WithTimeout(finishCtx, time.Second)
+		err := s.repo.FailJob(attemptCtx, id, status, message)
+		stop()
+		if err == nil {
+			return nil
+		}
+		select {
+		case <-finishCtx.Done():
+			return err
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+	// Leave the remaining time for a slow database.
+	return s.repo.FailJob(finishCtx, id, status, message)
 }
 
 func (s *Service) run(ctx context.Context, job *Job) {

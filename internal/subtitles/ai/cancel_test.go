@@ -131,19 +131,44 @@ func TestCancelBeforeSubtitleJobStarts(t *testing.T) {
 	}
 }
 
-type failedStartRepo struct{ *recordingRepo }
+type failedStartRepo struct {
+	*recordingRepo
+	job      Job
+	rejected bool
+}
 
-func (*failedStartRepo) UpdateProgress(context.Context, int64, JobStatus, float64, string) error {
-	return errors.New("database unavailable")
+func (r *failedStartRepo) UpdateProgress(context.Context, int64, JobStatus, float64, string) error {
+	r.job.Status = JobStatusRunning
+	return errors.New("start reply lost")
+}
+
+func (r *failedStartRepo) FailJob(ctx context.Context, id int64, status JobStatus, message string) error {
+	if !r.rejected {
+		r.rejected = true
+		return errors.New("database temporarily unavailable")
+	}
+	r.job.Status, r.job.ErrorMessage = status, message
+	return r.recordingRepo.FailJob(ctx, id, status, message)
+}
+
+func (r *failedStartRepo) GetJob(context.Context, int64) (*Job, error) {
+	return &r.job, nil
 }
 
 func TestUnconfirmedSubtitleJobStart(t *testing.T) {
-	repo := &recordingRepo{}
-	provider := &chunkedTranscriber{}
-	svc := newRunTranscribeService(repo, nil, provider, &recordingSubtitleStore{}, nil, Config{})
-	svc.repo = &failedStartRepo{repo}
-	svc.run(t.Context(), &Job{ID: 42, Kind: JobKindTranscribe})
-	if provider.lastReq.FilePath != "" || len(repo.failures) != 1 || repo.failures[0].status != JobStatusFailed {
-		t.Fatalf("unconfirmed start: provider file %q, failures %v", provider.lastReq.FilePath, repo.failures)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		job := Job{ID: 42, Kind: JobKindTranscribe, SessionID: "session"}
+		repo := &failedStartRepo{recordingRepo: &recordingRepo{}, job: job}
+		provider := &chunkedTranscriber{}
+		notifier := &recordingNotifier{}
+		svc := newRunTranscribeService(repo.recordingRepo, nil, provider, &recordingSubtitleStore{}, notifier, Config{})
+		svc.repo = repo
+		svc.run(t.Context(), &job)
+		if provider.lastReq.FilePath != "" || len(repo.failures) != 1 || repo.job.Status != JobStatusFailed || repo.job.ErrorMessage != storedAdmissionFailed {
+			t.Fatalf("unconfirmed start: provider file %q, failures %v, status %s", provider.lastReq.FilePath, repo.failures, repo.job.Status)
+		}
+		if len(notifier.events) != 1 || notifier.events[0].kind != "failed" || notifier.events[0].message != failureGeneric {
+			t.Fatalf("expected one failure notice, got %+v", notifier.events)
+		}
+	})
 }
