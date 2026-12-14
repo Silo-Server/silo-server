@@ -23,10 +23,7 @@ func (r *Repository) GetRoute(ctx context.Context, id string) (*Route, error) {
 // SaveRouteConditional inserts or replaces a route. expected is the revision
 // the editor read: zero creates, -1 overwrites whatever is there.
 func (r *Repository) SaveRouteConditional(ctx context.Context, route Route, expected int64) (*Route, error) {
-	conditions, err := json.Marshal(route.Conditions)
-	if err != nil {
-		return nil, err
-	}
+	conditions, _ := json.Marshal(route.Conditions)
 	hdOverrides, err := json.Marshal(nonNilOverrides(route.HD.Overrides))
 	if err != nil {
 		return nil, err
