@@ -159,40 +159,33 @@ export function AdminAppKeysPanel({
         <p className="text-muted-foreground py-2 text-sm">{t(`${P}.empty`)}</p>
       ) : (
         <>
-          <SettingsGroup title={t(`${S}.personKey.title`)} flush>
-            <div className="flex flex-wrap items-center gap-3 py-2">
-              <KeyRound className="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
-              <p className="min-w-0 flex-1 basis-60 text-sm">
-                {data?.person_key ? (
-                  <>
-                    {t(`${P}.personKey.description`, {
-                      username,
-                      date: formatDateTime(data.person_key.enrolled_at, { seconds: false }),
-                    })}
-                    {data.person_key.enrolled_ip_address && (
-                      <span className="text-muted-foreground block text-xs">
-                        {t("web.settings.appKeys.row.enrolledFrom", {
-                          address: <bdi dir="ltr">{data.person_key.enrolled_ip_address}</bdi>,
-                        })}
-                      </span>
-                    )}
-                  </>
-                ) : (
-                  t(`${P}.personKey.none`, { username })
+          {data?.person_key && (
+            <SettingsGroup title={t(`${S}.personKey.title`)} flush>
+              <div className="flex flex-wrap items-center gap-3 py-2">
+                <KeyRound className="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
+                <p className="min-w-0 flex-1 basis-60 text-sm">
+                  {formatDateTime(data.person_key.enrolled_at, { seconds: false })}
+                  {data.person_key.enrolled_ip_address && (
+                    <span className="text-muted-foreground block text-xs">
+                      {t("web.settings.appKeys.row.enrolledFrom", {
+                        address: <bdi dir="ltr">{data.person_key.enrolled_ip_address}</bdi>,
+                      })}
+                    </span>
+                  )}
+                  {data.person_key.provider_bound && (
+                    <Badge variant="outline" className="ms-2">
+                      {t("web.settings.appKeys.row.provider")}
+                    </Badge>
+                  )}
+                </p>
+                {manageable && (
+                  <Button size="sm" variant="outline" onClick={() => open({ kind: "person" })}>
+                    {t(`${P}.personKey.remove`)}
+                  </Button>
                 )}
-                {data?.person_key?.provider_bound && (
-                  <Badge variant="outline" className="ms-2">
-                    {t("web.settings.appKeys.row.provider")}
-                  </Badge>
-                )}
-              </p>
-              {manageable && data?.person_key && (
-                <Button size="sm" variant="outline" onClick={() => open({ kind: "person" })}>
-                  {t(`${P}.personKey.remove`)}
-                </Button>
-              )}
-            </div>
-          </SettingsGroup>
+              </div>
+            </SettingsGroup>
+          )}
           {waiting.length > 0 && (
             <SettingsGroup
               title={t(`${P}.waiting.title`)}
