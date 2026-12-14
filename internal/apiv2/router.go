@@ -279,6 +279,8 @@ type Dependencies struct {
 	AdminCatalogSources           AdminCatalogSourcesService
 	AdminFilesystem               AdminFilesystemService
 	AdminTaskMetrics              AdminTaskMetricsService
+	AdminSubtitleJobs             AdminSubtitleJobReader
+	AdminSubtitleJobControl       AdminSubtitleJobControl
 	AdminTasks                    AdminTaskService
 	AdminTaskHistory              AdminTaskHistoryService
 	Devices                       DeviceLoginService

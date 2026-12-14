@@ -4132,6 +4132,82 @@
       "body_file": "admin_stored_subtitle_list.json"
     },
     {
+      "name": "admin_subtitle_job_cancel",
+      "operation_id": "cancelAdminSubtitleJob",
+      "scenario": "The acting administrator requests cancellation by exact job ID.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/subtitle-jobs/9007199254740993/cancel",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 204,
+      "response_headers": {
+        "Cache-Control": "no-store"
+      },
+      "response_media_type": null,
+      "schema": null,
+      "body_file": null
+    },
+    {
+      "name": "admin_subtitle_job_capabilities",
+      "operation_id": "getAdminSubtitleJobCapabilities",
+      "scenario": "An acting administrator can discover subtitle job monitoring.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/subtitle-jobs/capabilities",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminSubtitleJobCapabilities",
+      "body_file": "admin_subtitle_job_capabilities.json"
+    },
+    {
+      "name": "admin_subtitle_job_history",
+      "operation_id": "getAdminSubtitleJobHistory",
+      "scenario": "A finished job remains visible without its account or file.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/subtitle-jobs/history?period=week",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminSubtitleJobHistory",
+      "body_file": "admin_subtitle_job_history.json"
+    },
+    {
+      "name": "admin_subtitle_jobs",
+      "operation_id": "listAdminSubtitleJobs",
+      "scenario": "Active subtitle jobs preserve opaque IDs and requester names.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/subtitle-jobs",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminSubtitleJobPage",
+      "body_file": "admin_subtitle_jobs.json"
+    },
+    {
       "name": "admin_subtitle_metadata",
       "operation_id": "getAdminSubtitleMetadata",
       "scenario": "Canonical administrator metadata omits storage keys and supplies a strong revision validator.",

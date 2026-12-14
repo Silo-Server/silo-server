@@ -988,6 +988,32 @@ export function VideoPlayer({
   const activeSubtitleCueRevision =
     activeSyncKey !== null ? (syncCueRevisions[activeSyncKey] ?? 0) : 0;
 
+  const resumeFromTranslationPause = useCallback(() => {
+    if (translationResumeTimerRef.current !== null) {
+      window.clearTimeout(translationResumeTimerRef.current);
+      translationResumeTimerRef.current = null;
+    }
+    if (translationPauseRef.current) {
+      translationPauseRef.current = false;
+      // Only resume if the viewer was playing when the translation began; if
+      // they had paused on purpose, leave them paused.
+      if (translationResumeOnFinishRef.current) {
+        void videoRef.current?.play().catch(() => {});
+      }
+    }
+    setTranslationBuffering(false);
+  }, []);
+
+  const restoreAfterTranslationFailure = useCallback(() => {
+    liveTranslationIdentityRef.current = null;
+    resumeFromTranslationPause();
+    setLiveTranslation(null);
+    setLiveCues([]);
+    // Keep any selection the viewer made while translation was in progress.
+    const restore = preTranslationSubtitleIndexRef.current;
+    setActiveSubtitleIndex((idx) => (idx === LIVE_SUBTITLE_INDEX ? restore : idx));
+  }, [resumeFromTranslationPause]);
+
   const reportSubtitleFailure = useCallback((jobId: string, message?: string) => {
     if (reportedSubtitleFailureRef.current === jobId) return;
     reportedSubtitleFailureRef.current = jobId;
@@ -1011,14 +1037,16 @@ export function VideoPlayer({
         return;
       }
       setPendingStoredSubtitle(null);
-      // Source loading can fail before Started, even before the POST response.
+      // A queued cancellation or source failure can precede the POST response.
       // Reconcile once after acceptance so that early terminal event is not lost.
       void playerV2(playerConfig, "GET /api/v2/subtitles/ai/jobs/{job_id}", {
         path: { job_id: jobId },
       })
         .then((result) => {
           if (acceptedSubtitleJobRef.current !== jobId || !result) return;
-          if (result.job.status === "failed") {
+          if (result.job.status === "failed" || result.job.status === "cancelled") {
+            const live = liveTranslationIdentityRef.current;
+            if (live && String(live.jobId) === jobId) restoreAfterTranslationFailure();
             reportSubtitleFailure(jobId, result.job.error_message);
           } else if (result.job.status === "completed" && result.job.result_subtitle_id) {
             // An earlier identical request already produced this track.
@@ -1033,7 +1061,7 @@ export function VideoPlayer({
           /* Realtime continues to report the accepted job. */
         });
     },
-    [playerConfig, reportSubtitleFailure],
+    [playerConfig, reportSubtitleFailure, restoreAfterTranslationFailure],
   );
 
   // Merge the live track into the track list the player + menu see.
@@ -2564,22 +2592,6 @@ export function VideoPlayer({
     );
   }, []);
 
-  const resumeFromTranslationPause = useCallback(() => {
-    if (translationResumeTimerRef.current !== null) {
-      window.clearTimeout(translationResumeTimerRef.current);
-      translationResumeTimerRef.current = null;
-    }
-    if (translationPauseRef.current) {
-      translationPauseRef.current = false;
-      // Only resume if the viewer was playing when the translation began; if
-      // they had paused on purpose, leave them paused.
-      if (translationResumeOnFinishRef.current) {
-        void videoRef.current?.play().catch(() => {});
-      }
-    }
-    setTranslationBuffering(false);
-  }, []);
-
   // Select a reused stored track once the inventory lists it, refreshing the
   // inventory once if it predates the track.
   useEffect(() => {
@@ -2747,14 +2759,7 @@ export function VideoPlayer({
               reportSubtitleFailure(jobId, event.payload.message);
             break;
           }
-          liveTranslationIdentityRef.current = null;
-          resumeFromTranslationPause();
-          setLiveTranslation(null);
-          setLiveCues([]);
-          // Restore the selection the translation displaced rather than leaving
-          // subtitles off.
-          const restore = preTranslationSubtitleIndexRef.current;
-          setActiveSubtitleIndex((idx) => (idx === LIVE_SUBTITLE_INDEX ? restore : idx));
+          restoreAfterTranslationFailure();
           reportSubtitleFailure(jobId, event.payload.message);
           break;
         }
@@ -2772,6 +2777,7 @@ export function VideoPlayer({
       plan,
       resumeFromTranslationPause,
       reportSubtitleFailure,
+      restoreAfterTranslationFailure,
       sessionId,
       subtitleSyncUpdated,
       subtitleTimingChanged,

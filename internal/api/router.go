@@ -2273,6 +2273,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 	}
 
 	var subtitleAIHandler *handlers.SubtitleAIHandler
+	var subtitleJobs *subtitleai.PgJobRepository
+	var aiService *subtitleai.Service
 	if subtitleManager != nil && subtitleRepo != nil && deps.FileRepo != nil && deps.DB != nil && deps.Config != nil {
 		aiCfg := effectiveSubtitleAIConfig(deps.Config)
 		aiCfg.TextConfigSource = aiClient.TextConfig
@@ -2282,10 +2284,11 @@ func newChiRouter(deps Dependencies) chi.Router {
 		}
 		aiTranslator := subtitleai.NewLLMTranslator(aiClient, aiCfg.BatchSize, aiCfg.ContextNeighbors)
 		aiTranscriber := subtitleai.NewWhisperTranscriber(aiClient, deps.Config.Playback.FFmpegPath, deps.Config.SubtitleAI.ASRChunkSeconds)
-		aiService := subtitleai.NewService(
+		subtitleJobs = subtitleai.NewPgJobRepository(deps.DB)
+		aiService = subtitleai.NewService(
 			deps.AppContext,
 			aiCfg,
-			subtitleai.NewPgJobRepository(deps.DB),
+			subtitleJobs,
 			aiTranslator,
 			aiTranscriber,
 			subtitleManager,
@@ -3673,6 +3676,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 		v2deps.SubtitleSync = subtitleSearchHandler
 	}
 	if subtitleAIHandler != nil {
+		v2deps.AdminSubtitleJobs = subtitleJobs
+		v2deps.AdminSubtitleJobControl = aiService
 		v2deps.SubtitleAIReads = subtitleAIHandler
 		v2deps.SubtitleAI = subtitleAIHandler
 

@@ -37,7 +37,23 @@ func (r *subtitleCreateRepo) InsertJob(_ context.Context, job *ai.Job, _ *ai.Job
 	r.inserted = &copy
 	return nil
 }
-func (r *subtitleCreateRepo) FailJob(context.Context, int64, ai.JobStatus, string) error { return nil }
+
+// Canceling the test context stops the queued job. The worker reads back
+// the recorded outcome before notifying the live session.
+func (r *subtitleCreateRepo) FailJob(_ context.Context, id int64, status ai.JobStatus, message string) error {
+	if r.inserted == nil || r.inserted.ID != id {
+		return ai.ErrJobNotFound
+	}
+	r.inserted.Status, r.inserted.ErrorMessage = status, message
+	return nil
+}
+
+func (r *subtitleCreateRepo) GetJob(_ context.Context, id int64) (*ai.Job, error) {
+	if r.inserted == nil || r.inserted.ID != id {
+		return nil, nil
+	}
+	return r.inserted, nil
+}
 
 func TestSubtitleAICreateAuthorizesAndBindsBeforeEnqueue(t *testing.T) {
 	for _, name := range []string{"new-live", "deduplicated", "background", "foreign-session", "foreign-profile", "hidden-file", "wrong-filter"} {
