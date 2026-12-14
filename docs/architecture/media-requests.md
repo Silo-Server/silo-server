@@ -656,17 +656,17 @@ aggregate entry's billing order comes from single seasons, so a guest billed
 first in one season would outrank a regular of many years. The cost is that a
 lead who misses episodes ranks below a regular who misses none. `order` is the
 position in the list, so a client that sorts by it keeps the sequence. A
-series whose aggregate credits are missing or empty falls back to the plain
-credits.
+series whose aggregate credits are empty falls back to the plain credits.
 
-Aggregate credits are a second TMDB request (`/tv/{id}/aggregate_credits`),
-made when a series' detail is fetched and kept with it in the two-minute
-detail cache. They are not appended to the detail request, because a series
+Aggregate credits are a TMDB request of their own
+(`/tv/{id}/aggregate_credits`), made only by the title detail and cached like
+other TMDB responses. They are not appended to the detail request: a series
 with thousands of credits would push that response past the client's 1 MB cap
-and fail the whole detail. The second request has its own 16 MB cap, and when
-it fails the cast falls back to the plain credits. Every reader of a series'
-TMDB detail pays for the second request; only the title detail uses its
-result.
+and fail the whole detail, and the other readers of a TMDB detail (request
+creation, routing facts, watchlist titles, the admin route preview) never show
+a cast. The request has its own 16 MB cap. The title detail waits five seconds
+for it; when it fails or takes longer, the cast falls back to the plain
+credits.
 
 ## Re-requesting a failed title
 

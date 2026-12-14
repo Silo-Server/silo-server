@@ -63,6 +63,7 @@ type Client struct {
 	discoverPageCache    *cache.TTLCache[*MediaPage]
 	externalIDCache      *cache.TTLCache[*ExternalIDs]
 	findCache            *cache.TTLCache[*[]MediaResult]
+	seriesCastCache      *cache.TTLCache[*[]MediaCastMember]
 	certificationCache   *cache.TTLCache[string]
 	mediaDetailCache     *cache.TTLCache[*MediaDetail]
 	cacheGroup           singleflight.Group
@@ -103,6 +104,7 @@ func NewClientWithLimiter(apiKey string, limiter Limiter) *Client {
 		discoverPageCache:    cache.NewTTLCache[*MediaPage](),
 		externalIDCache:      cache.NewTTLCache[*ExternalIDs](),
 		findCache:            cache.NewTTLCache[*[]MediaResult](),
+		seriesCastCache:      cache.NewTTLCache[*[]MediaCastMember](),
 		certificationCache:   cache.NewTTLCache[string](),
 		mediaDetailCache:     cache.NewTTLCache[*MediaDetail](),
 		responseCacheTTL:     defaultResponseCacheTTL,
@@ -130,6 +132,9 @@ func (c *Client) Close() {
 	}
 	if c.findCache != nil {
 		c.findCache.Close()
+	}
+	if c.seriesCastCache != nil {
+		c.seriesCastCache.Close()
 	}
 	if c.certificationCache != nil {
 		c.certificationCache.Close()
@@ -1070,11 +1075,9 @@ func (c *Client) WatchProviders(ctx context.Context, mediaType, region string) (
 // IDs, recommendations, and the appropriate certification feed, returning a
 // normalized MediaDetail. mediaType accepts Silo-facing "movie" or "series".
 //
-// A movie's cast is sorted by TMDB billing order. A series' cast comes from
-// its aggregate credits, which cover every season and are read in a second
-// request, and is sorted by episode count; TMDB's plain series credits list
-// only the latest season. Both are capped at 24 entries to keep the payload
-// bounded.
+// Cast is sorted by TMDB billing order and capped at 24 entries to keep the
+// payload bounded. A series' cast here is only its latest season's; see
+// GetSeriesCast for the whole run.
 //
 // A detail is cached for mediaDetailCacheTTL, and concurrent callers for one
 // title share a fetch. Each caller gets its own copy.
@@ -1099,17 +1102,6 @@ func (c *Client) GetMediaDetail(ctx context.Context, mediaType string, id int) (
 			path := fmt.Sprintf("/tv/%d?append_to_response=credits,external_ids,recommendations,content_ratings,keywords", id)
 			var resp tvDetailResponse
 			if err := c.doGet(fetchCtx, path, &resp); err != nil {
-				return nil, err
-			}
-			// The whole-run credits are read on their own. Appended to the
-			// request above they would count against its size cap, and a
-			// long-running series would fail the whole detail. Read apart,
-			// a failure only costs the cast, which falls back to credits.
-			var aggregate aggregateCreditsResponse
-			err := c.doGetLimited(fetchCtx, fmt.Sprintf("/tv/%d/aggregate_credits", id), &aggregate, maxAggregateCreditsBody)
-			if err == nil {
-				resp.AggregateCredits = &aggregate
-			} else if fetchCtx.Err() != nil {
 				return nil, err
 			}
 			return normalizeTVDetail(&resp), nil
@@ -1297,11 +1289,7 @@ func normalizeTVDetail(resp *tvDetailResponse) *MediaDetail {
 		detail.IMDbID = resp.ExternalIDs.IMDbID
 		detail.TVDBID = resp.ExternalIDs.TVDBID
 	}
-	if resp.AggregateCredits != nil {
-		detail.Cast = normalizeAggregateCast(resp.AggregateCredits.Cast)
-	}
-	// A response without aggregate credits still shows the latest season's.
-	if len(detail.Cast) == 0 && resp.Credits != nil {
+	if resp.Credits != nil {
 		detail.Cast = normalizeCast(resp.Credits.Cast)
 	}
 	for _, person := range resp.CreatedBy {
@@ -1386,7 +1374,54 @@ func normalizeCast(cast []castEntry) []MediaCastMember {
 
 const maxCast = 24
 
-// normalizeAggregateCast turns a series' whole-run cast into the detail's
+// GetSeriesCast returns a series' cast across its whole run, from TMDB's
+// aggregate credits. GetMediaDetail's cast comes from the plain credits,
+// which for a series list only the latest season and so leave a long-running
+// series with no cast.
+//
+// It is a request of its own, not an append_to_response entry on the detail:
+// a long run's credits are far larger than the cap on other responses, and
+// most readers of a detail never show its cast.
+//
+// The cast is cached like other TMDB responses, and concurrent callers for
+// one series share a fetch. Each caller gets its own copy.
+func (c *Client) GetSeriesCast(ctx context.Context, id int) ([]MediaCastMember, error) {
+	if id <= 0 {
+		return nil, fmt.Errorf("tmdb: media id must be > 0 (got %d)", id)
+	}
+	cacheKey := "series_cast:" + strconv.Itoa(id)
+	if c.seriesCastCache != nil {
+		if cached, ok := c.seriesCastCache.Get(cacheKey); ok {
+			return slices.Clone(*cached), nil
+		}
+	}
+	value, err := c.sharedFetch(ctx, cacheKey, func(ctx context.Context) (any, error) {
+		if c.seriesCastCache != nil {
+			if cached, ok := c.seriesCastCache.Get(cacheKey); ok {
+				return cached, nil
+			}
+		}
+		var resp aggregateCreditsResponse
+		if err := c.doGetLimited(ctx, fmt.Sprintf("/tv/%d/aggregate_credits", id), &resp, maxAggregateCreditsBody); err != nil {
+			return nil, err
+		}
+		cast := normalizeAggregateCast(resp.Cast)
+		if c.seriesCastCache != nil && c.responseCacheTTL > 0 {
+			c.seriesCastCache.Set(cacheKey, &cast, c.responseCacheTTL)
+		}
+		return &cast, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	cast, ok := value.(*[]MediaCastMember)
+	if !ok {
+		return nil, fmt.Errorf("tmdb: invalid cached series cast response")
+	}
+	return slices.Clone(*cast), nil
+}
+
+// normalizeAggregateCast turns a series' whole-run cast into a detail's
 // cast: the people in the most episodes first, each with the character they
 // played longest. Episode count rather than billing order, because an
 // aggregate entry's order comes from single seasons, so a one-season guest

@@ -2007,6 +2007,9 @@ type fakeTMDBClient struct {
 	detail            *tmdb.MediaDetail
 	detailErr         error
 	detailCalls       int
+	seriesCast        []tmdb.MediaCastMember
+	seriesCastErr     error
+	seriesCastCalls   int
 	discoverPage      *tmdb.MediaPage
 	discoverErr       error
 	searchMediaType   string
@@ -2053,6 +2056,13 @@ func (f *fakeTMDBClient) GetMediaDetail(context.Context, string, int) (*tmdb.Med
 	f.detailCalls++
 	f.mu.Unlock()
 	return f.detail, f.detailErr
+}
+
+func (f *fakeTMDBClient) GetSeriesCast(context.Context, int) ([]tmdb.MediaCastMember, error) {
+	f.mu.Lock()
+	f.seriesCastCalls++
+	f.mu.Unlock()
+	return f.seriesCast, f.seriesCastErr
 }
 
 // certTMDBClient layers GetCertification onto fakeTMDBClient so a service
@@ -2404,5 +2414,49 @@ func TestSubmitApprovedDedupesDuplicateQualityTargets(t *testing.T) {
 	targets, _ := store.ListTargets(context.Background(), "r1")
 	if len(targets) != 1 {
 		t.Fatalf("targets = %d, want 1 (duplicate quality deduped)", len(targets))
+	}
+}
+
+// TMDB's plain credits list only a series' latest season, so the title
+// detail shows the whole-run cast when TMDB supplies one and keeps the plain
+// credits when that read fails. A movie never asks for it.
+func TestGetDetailCast(t *testing.T) {
+	latestSeason := []tmdb.MediaCastMember{{Name: "This Season's Lead", Character: "Kim"}}
+	wholeRun := []tmdb.MediaCastMember{{Name: "Long Runner", Character: "Sam"}, {Name: "Guest Star", Character: "Visitor", Order: 1}}
+	tests := []struct {
+		name          string
+		mediaType     MediaType
+		seriesCast    []tmdb.MediaCastMember
+		seriesCastErr error
+		want          []string
+		wantCalls     int
+	}{
+		{name: "series shows the whole run", mediaType: MediaTypeSeries, seriesCast: wholeRun, want: []string{"Long Runner", "Guest Star"}, wantCalls: 1},
+		{name: "series keeps the plain credits when the read fails", mediaType: MediaTypeSeries, seriesCastErr: errors.New("tmdb: HTTP 503"), want: []string{"This Season's Lead"}, wantCalls: 1},
+		{name: "movie keeps its credits", mediaType: MediaTypeMovie, seriesCast: wholeRun, want: []string{"This Season's Lead"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := newFakeStore()
+			store.settings.RequestsEnabled = true
+			client := &fakeTMDBClient{
+				detail:     &tmdb.MediaDetail{MediaType: string(tt.mediaType), ID: 42, Title: "Harbour Street", Cast: latestSeason},
+				seriesCast: tt.seriesCast, seriesCastErr: tt.seriesCastErr,
+			}
+			detail, err := newTestServiceWithTMDB(store, client).GetDetail(context.Background(), testViewer(1), tt.mediaType, 42)
+			if err != nil {
+				t.Fatalf("GetDetail: %v", err)
+			}
+			var got []string
+			for _, member := range detail.Cast {
+				got = append(got, member.Name)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("cast = %v, want %v", got, tt.want)
+			}
+			if client.seriesCastCalls != tt.wantCalls {
+				t.Errorf("series cast reads = %d, want %d", client.seriesCastCalls, tt.wantCalls)
+			}
+		})
 	}
 }

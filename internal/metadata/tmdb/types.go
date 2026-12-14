@@ -337,13 +337,6 @@ type castEntry struct {
 	Order       int    `json:"order"`
 }
 
-type crewEntry struct {
-	ID         int    `json:"id"`
-	Name       string `json:"name"`
-	Job        string `json:"job"`
-	Department string `json:"department"`
-}
-
 // aggregateCreditsResponse is a series' cast across every season
 // (/tv/{id}/aggregate_credits). A person appears once, with each role they
 // were credited for and how many episodes it covered.
@@ -361,6 +354,13 @@ type aggregateCastEntry struct {
 		Character    string `json:"character"`
 		EpisodeCount int    `json:"episode_count"`
 	} `json:"roles"`
+}
+
+type crewEntry struct {
+	ID         int    `json:"id"`
+	Name       string `json:"name"`
+	Job        string `json:"job"`
+	Department string `json:"department"`
 }
 
 type personEntry struct {
@@ -453,20 +453,17 @@ type tvDetailResponse struct {
 		Keywords []idEntry `json:"keywords"` // movies
 		Results  []idEntry `json:"results"`  // tv
 	} `json:"keywords"`
-	Genres        []genreEntry     `json:"genres"`
-	OriginCountry []string         `json:"origin_country"`
-	VoteAverage   float64          `json:"vote_average"`
-	VoteCount     int              `json:"vote_count"`
-	Status        string           `json:"status"`
-	Homepage      string           `json:"homepage"`
-	Networks      []networkEntry   `json:"networks"`
-	Seasons       []seasonEntry    `json:"seasons"`
-	CreatedBy     []personEntry    `json:"created_by"`
-	Credits       *creditsResponse `json:"credits"`
-	// AggregateCredits is filled from /tv/{id}/aggregate_credits, not from
-	// this response.
-	AggregateCredits *aggregateCreditsResponse  `json:"-"`
-	ExternalIDs      *ExternalIDs               `json:"external_ids"`
-	Recommendations  *recommendationsTVResponse `json:"recommendations"`
-	ContentRatings   *contentRatingsResponse    `json:"content_ratings"`
+	Genres          []genreEntry               `json:"genres"`
+	OriginCountry   []string                   `json:"origin_country"`
+	VoteAverage     float64                    `json:"vote_average"`
+	VoteCount       int                        `json:"vote_count"`
+	Status          string                     `json:"status"`
+	Homepage        string                     `json:"homepage"`
+	Networks        []networkEntry             `json:"networks"`
+	Seasons         []seasonEntry              `json:"seasons"`
+	CreatedBy       []personEntry              `json:"created_by"`
+	Credits         *creditsResponse           `json:"credits"`
+	ExternalIDs     *ExternalIDs               `json:"external_ids"`
+	Recommendations *recommendationsTVResponse `json:"recommendations"`
+	ContentRatings  *contentRatingsResponse    `json:"content_ratings"`
 }

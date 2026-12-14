@@ -450,10 +450,9 @@ func TestGetCollectionLanguage(t *testing.T) {
 	}
 }
 
-// A series' plain credits list only its latest season, which leaves a
-// long-running series with no cast. The detail reads the whole-run aggregate
-// credits in a second request and falls back to the plain ones.
-func TestGetMediaDetailCast(t *testing.T) {
+// A series' whole-run cast comes from its aggregate credits: the people in
+// the most episodes first, each with the character they played longest.
+func TestGetSeriesCast(t *testing.T) {
 	// A long run's credits are far larger than the cap on other responses.
 	var longRun strings.Builder
 	longRun.WriteString(`{"cast": [`)
@@ -464,7 +463,7 @@ func TestGetMediaDetailCast(t *testing.T) {
 	if longRun.Len() <= maxResponseBody {
 		t.Fatalf("long-run fixture is %d bytes, want more than %d", longRun.Len(), maxResponseBody)
 	}
-	fromAggregate := []MediaCastMember{
+	want := []MediaCastMember{
 		{Name: "Long Runner", Character: "Sam", ProfilePath: "/long.jpg", Order: 0},
 		{Name: "Uncredited Role", Order: 1},
 		{Name: "Tie Billed First", Character: "Lee", Order: 2},
@@ -472,56 +471,33 @@ func TestGetMediaDetailCast(t *testing.T) {
 		{Name: "Guest Star", Character: "Visitor", ProfilePath: "/guest.jpg", Order: 4},
 	}
 
-	tests := []struct {
-		name      string
-		mediaType string
-		// aggregate is the /tv/{id}/aggregate_credits body; empty answers 404.
-		aggregate string
-		wantCast  []MediaCastMember
-	}{
-		{name: "series cast comes from aggregate credits", mediaType: "series", aggregate: castAggregateFixture, wantCast: fromAggregate},
-		{name: "series whose aggregate credits exceed the usual cap", mediaType: "series", aggregate: longRun.String(), wantCast: fromAggregate},
-		{name: "series falls back to credits when aggregate credits fail", mediaType: "series", wantCast: castBilledWant},
-		// The server fails the test if a movie asks for aggregate credits.
-		{name: "movie keeps billing order", mediaType: "movie", wantCast: castBilledWant},
-	}
-	for _, tt := range tests {
+	for _, tt := range []struct{ name, body string }{
+		{"ordered by episode count", `{"cast": [` + castAggregateEntries + `]}`},
+		{"larger than the usual response cap", longRun.String()},
+	} {
 		t.Run(tt.name, func(t *testing.T) {
 			client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-				switch r.URL.Path {
-				case "/tv/1/aggregate_credits":
-					if tt.aggregate == "" {
-						http.NotFound(w, r)
-						return
-					}
-					_, _ = w.Write([]byte(tt.aggregate))
-				case "/tv/1", "/movie/1":
-					// The latest season credits no one when the whole run is served.
-					credits := castBilledFixture
-					if tt.aggregate != "" {
-						credits = `{"cast": []}`
-					}
-					_, _ = w.Write([]byte(`{"id": 1, "credits": ` + credits + `}`))
-				default:
+				if r.URL.Path != "/tv/1/aggregate_credits" {
 					t.Errorf("unexpected request for %s", r.URL.Path)
 				}
+				_, _ = w.Write([]byte(tt.body))
 			})
-			detail, err := client.GetMediaDetail(context.Background(), tt.mediaType, 1)
+			cast, err := client.GetSeriesCast(context.Background(), 1)
 			if err != nil {
-				t.Fatalf("GetMediaDetail: %v", err)
+				t.Fatalf("GetSeriesCast: %v", err)
 			}
-			if tt.aggregate == longRun.String() {
-				// Only the extras' count differs from the short fixture.
-				detail.Cast = detail.Cast[:min(len(detail.Cast), len(tt.wantCast))]
+			// The long run adds only one-episode extras after these.
+			if got := cast[:min(len(cast), len(want))]; !slices.Equal(got, want) {
+				t.Errorf("cast = %+v, want %+v", got, want)
 			}
-			if !slices.Equal(detail.Cast, tt.wantCast) {
-				t.Errorf("cast = %+v, want %+v", detail.Cast, tt.wantCast)
+			if len(cast) > maxCast {
+				t.Errorf("cast holds %d people, want at most %d", len(cast), maxCast)
 			}
 		})
 	}
 }
 
-// Hand-written from TMDB's documented credits shapes.
+// Hand-written from TMDB's documented aggregate credits shape.
 const castAggregateEntries = `
 	{"id": 1, "name": "Guest Star", "profile_path": "/guest.jpg", "order": 0, "total_episode_count": 3,
 		"roles": [{"character": "Visitor", "episode_count": 3}]},
@@ -533,17 +509,3 @@ const castAggregateEntries = `
 		"roles": [{"character": "Pat", "episode_count": 100}]},
 	{"id": 5, "name": "Tie Billed First", "order": 2, "total_episode_count": 100,
 		"roles": [{"character": "Lee", "episode_count": 100}]}`
-
-const castAggregateFixture = `{"cast": [` + castAggregateEntries + `]}`
-
-const castBilledFixture = `{
-	"cast": [
-		{"id": 6, "name": "Second Billed", "character": "Ali", "profile_path": "/second.jpg", "order": 1},
-		{"id": 7, "name": "First Billed", "character": "Kim", "order": 0}
-	]
-}`
-
-var castBilledWant = []MediaCastMember{
-	{Name: "First Billed", Character: "Kim", Order: 0},
-	{Name: "Second Billed", Character: "Ali", ProfilePath: "/second.jpg", Order: 1},
-}
