@@ -44,7 +44,7 @@ export function RequestOrderRecovery({ target }: { target: RequestTarget }) {
               ? text(
                   "web.admin.requests.order.uncertain",
                   undefined,
-                  "Acceptance is still unconfirmed. Check the original provider before taking any action.",
+                  "Check the server directly before marking this order as rejected.",
                 )
               : action.data.dispatch === "sending"
                 ? text(

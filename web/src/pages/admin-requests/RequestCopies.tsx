@@ -1,6 +1,6 @@
 import type { RequestTarget } from "@/api/types";
 import { useT, useServerText } from "@/i18n";
-import { TargetStatusBadge, TargetVersion } from "./queueParts";
+import { TargetStatusBadge, TargetVersion, TargetWarning } from "./queueParts";
 import { targetServerName } from "./requestQueueModel";
 
 const SEPARATOR = " · ";
@@ -79,7 +79,9 @@ export function RequestCopies({
             <div className="col-start-2 row-span-2 row-start-1 text-end sm:col-auto sm:row-auto">
               <TargetStatusBadge target={target} singleAvailable={singleAvailable} />
             </div>
-            {target.last_error ? (
+            {target.dispatch === "uncertain" ? (
+              <TargetWarning target={target} />
+            ) : target.last_error ? (
               <p className="text-destructive col-span-full line-clamp-2">{target.last_error}</p>
             ) : null}
           </li>

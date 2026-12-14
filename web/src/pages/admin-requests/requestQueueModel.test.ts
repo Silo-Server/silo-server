@@ -5,6 +5,7 @@ import {
   fulfillmentSummary,
   rejectionAttempt,
   targetFulfillment,
+  targetErrorDetail,
 } from "./requestQueueModel";
 
 it("only offers withdrawal for a queued plan when the server confirms no send has begun", () => {
@@ -25,6 +26,19 @@ it("keeps an unconfirmed submission out of the queued and available totals", () 
   expect(targetFulfillment({ status: "downloading", dispatch: "accepted" })).toBe("queued");
   expect(targetFulfillment({ status: "completed", dispatch: "accepted" })).toBe("queued");
   expect(targetFulfillment({ status: "completed", dispatch: "verified" })).toBe("available");
+});
+
+it("keeps actionable server errors alongside an uncertain order's recovery guidance", () => {
+  const dispatch = "uncertain";
+  for (const last_error of [
+    "Awaiting provider confirmation",
+    "No acknowledgement. Check the original provider before confirming rejection.",
+  ]) {
+    expect(targetErrorDetail({ dispatch, last_error })).toBeUndefined();
+    expect(targetErrorDetail({ last_error })).toBe(last_error);
+  }
+  const last_error = "The original server is disabled.";
+  expect(targetErrorDetail({ dispatch, last_error })).toBe(last_error);
 });
 
 it("requires a fresh uncertain lookup before an administrator can confirm rejection", () => {

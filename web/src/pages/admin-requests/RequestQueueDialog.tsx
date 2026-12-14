@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { AlertTriangle, Library, X } from "lucide-react";
+import { Library, X } from "lucide-react";
 import type { MediaRequest } from "@/api/types";
 import LibraryItemLink from "@/components/LibraryItemLink";
 import { Button } from "@/components/ui/button";
@@ -44,7 +44,13 @@ import { RoutePreviewResult } from "@/pages/admin-settings/RequestRoutePreview";
 import { requestRouterInstallations } from "@/pages/admin-settings/requestServerModel";
 import { RequestOrderRecovery } from "./RequestOrderRecovery";
 import { RequestActionButtons, type RequestQueueActionHandlers } from "./RequestActionButtons";
-import { RequestPoster, RequestStateSummary, TargetStatusBadge, TargetVersion } from "./queueParts";
+import {
+  RequestPoster,
+  RequestStateSummary,
+  TargetStatusBadge,
+  TargetVersion,
+  TargetWarning,
+} from "./queueParts";
 import {
   formatRequestEventType,
   requestQueueView,
@@ -325,9 +331,10 @@ function TargetRows({
   singleAvailable: boolean;
   recoverable: boolean;
 }) {
+  const warning = target.dispatch === "uncertain" || target.last_error;
   return (
     <>
-      <TableRow className={target.last_error || recoverable ? "border-b-0" : undefined}>
+      <TableRow className={warning || recoverable ? "border-b-0" : undefined}>
         <TableCell className="max-w-48 min-w-24 whitespace-normal">
           <TargetVersion target={target} />
         </TableCell>
@@ -337,20 +344,17 @@ function TargetRows({
           <TargetStatusBadge target={target} singleAvailable={singleAvailable} />
         </TableCell>
       </TableRow>
+      {warning ? (
+        <TableRow className={recoverable ? "border-b-0" : undefined}>
+          <TableCell colSpan={4} className="pt-0 whitespace-normal">
+            <TargetWarning target={target} />
+          </TableCell>
+        </TableRow>
+      ) : null}
       {recoverable ? (
         <TableRow>
           <TableCell colSpan={4} className="pt-0 whitespace-normal">
             <RequestOrderRecovery key={target.updated_at} target={target} />
-          </TableCell>
-        </TableRow>
-      ) : null}
-      {target.last_error ? (
-        <TableRow>
-          <TableCell colSpan={4} className="pt-0 whitespace-normal">
-            <p className="text-destructive flex items-start gap-1.5 text-xs">
-              <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
-              <span className="break-words">{target.last_error}</span>
-            </p>
           </TableCell>
         </TableRow>
       ) : null}

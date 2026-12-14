@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
-import { Film } from "lucide-react";
+import { AlertTriangle, Film } from "lucide-react";
 import type { MediaRequest, RequestTarget } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,6 +20,8 @@ import {
   fulfillmentSummary,
   targetFulfillment,
   formatTargetStatus,
+  formatRequestEventType,
+  targetErrorDetail,
   requestProblemText,
 } from "./requestQueueModel";
 
@@ -153,6 +155,33 @@ export function TargetVersion({ target }: { target: Pick<RequestTarget, "quality
         </span>
       ) : null}
     </span>
+  );
+}
+
+export function TargetWarning({ target }: { target: RequestTarget }) {
+  const text = useServerText();
+  const uncertain = target.dispatch === "uncertain";
+  const detail = targetErrorDetail(target);
+  if (!uncertain && !detail) return null;
+  return (
+    <div className="text-destructive col-span-full flex max-w-[calc(100vw-6rem)] items-start gap-1.5 text-xs wrap-anywhere whitespace-normal">
+      <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+      <div className="space-y-1">
+        {uncertain ? (
+          <>
+            <p className="font-medium">{formatRequestEventType("order_unconfirmed")}</p>
+            <p className="text-muted-foreground">
+              {text(
+                "web.admin.requests.order.unconfirmedHint",
+                undefined,
+                "We couldn't confirm whether the server accepted this request. Check the order before retrying.",
+              )}
+            </p>
+          </>
+        ) : null}
+        {detail ? <p>{detail}</p> : null}
+      </div>
+    </div>
   );
 }
 

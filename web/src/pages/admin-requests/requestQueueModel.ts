@@ -116,7 +116,7 @@ export function formatRequestEventType(type: string): string {
     return serverText(
       "web.admin.requests.order.unconfirmed",
       undefined,
-      "Provider confirmation pending",
+      "Unable to confirm request",
     );
   if (type === "order_retired")
     return serverText("web.admin.requests.order.retired", undefined, "Order retired");
@@ -158,6 +158,20 @@ export function requestProblemText(
   if (request.last_error) return { text: request.last_error, error: true };
   if (request.outcome_reason) return { text: request.outcome_reason, error: false };
   return null;
+}
+
+// These stored messages repeat the uncertainty warning. Keep any more
+// specific diagnostic, including errors returned by the server on recheck.
+export function targetErrorDetail(target: Pick<RequestTarget, "dispatch" | "last_error">) {
+  if (
+    target.dispatch === "uncertain" &&
+    (target.last_error === "Awaiting provider confirmation" ||
+      target.last_error ===
+        "No acknowledgement. Check the original provider before confirming rejection.")
+  ) {
+    return undefined;
+  }
+  return target.last_error;
 }
 
 export function rejectionAttempt(
