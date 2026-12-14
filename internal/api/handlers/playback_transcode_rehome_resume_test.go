@@ -57,12 +57,13 @@ func TestRemoteRecipeCardRecordsTheKeyframePlan(t *testing.T) {
 func TestRehomeStartRequestKeepsTheResumePlanDecision(t *testing.T) {
 	for name, tc := range map[string]struct {
 		origin               float64
-		planned              bool
+		resume, planned      bool
 		wantKeyframePlaylist bool
 	}{
-		"resume that planned":       {origin: 13, planned: true, wantKeyframePlaylist: true},
-		"resume that kept FFmpeg's": {origin: 13, wantKeyframePlaylist: false},
-		"stream from the start":     {wantKeyframePlaylist: true},
+		"resume that planned":            {origin: 13, resume: true, wantKeyframePlaylist: true},
+		"resume with only the plan flag": {origin: 13, planned: true, wantKeyframePlaylist: true},
+		"resume that kept FFmpeg's":      {origin: 13, wantKeyframePlaylist: false},
+		"stream from the start":          {wantKeyframePlaylist: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			card := playback.RecipeCard{
@@ -70,12 +71,14 @@ func TestRehomeStartRequestKeepsTheResumePlanDecision(t *testing.T) {
 				KeyframePlaylist:       true,
 				StreamOriginSeconds:    tc.origin,
 				CopySeekAnchorResolved: true,
-				KeyframePlanResume:     tc.planned,
+				KeyframePlanResume:     tc.resume,
+				KeyframePlanned:        tc.planned,
 			}
 			req := rehomeStartRequestV3(card, "transport", "", -1)
-			if req.KeyframePlaylist != tc.wantKeyframePlaylist || req.KeyframePlanResume != tc.planned {
+			wantResume := tc.origin > 0 && tc.wantKeyframePlaylist
+			if req.KeyframePlaylist != tc.wantKeyframePlaylist || req.KeyframePlanResume != wantResume {
 				t.Fatalf("request asks keyframe_playlist=%v keyframe_plan_resume=%v, want %v and %v",
-					req.KeyframePlaylist, req.KeyframePlanResume, tc.wantKeyframePlaylist, tc.planned)
+					req.KeyframePlaylist, req.KeyframePlanResume, tc.wantKeyframePlaylist, wantResume)
 			}
 		})
 	}

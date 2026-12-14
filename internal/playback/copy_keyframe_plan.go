@@ -239,10 +239,9 @@ const copyPlanContainerMPEGTS = "mpegts"
 //
 // A resume's plan numbers and cuts segments from its origin, unlike FFmpeg's
 // playlist, so neither can stand in for the other. Without a record, a
-// resume follows its recipe's KeyframePlanResume, which survives a clean
-// shutdown: a rebuilt resume without it keeps FFmpeg's playlist (its first
-// start fell back, or ran on a build that never planned a resume), and one
-// with it plans again or fails with ErrKeyframePlanChanged.
+// rebuilt resume keeps FFmpeg's playlist only if neither the recipe nor
+// the carried timeline identifies a plan. Otherwise it must recover the
+// planned playlist or report that it could not be rebuilt.
 //
 // A record written before plans kept their keyframe groups holds only the
 // segment durations. The session plans again from the index and
@@ -295,7 +294,7 @@ func resolveCopyPlan(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan,
 		return nil, nil
 	}
 
-	if resume && opts.Reconstructed && !opts.KeyframePlanResume {
+	if resume && opts.Reconstructed && !mustPlan {
 		log.Printf("playback: rebuilt session %s resumes without a keyframe plan; using FFmpeg's playlist", opts.SessionID)
 		return nil, nil
 	}

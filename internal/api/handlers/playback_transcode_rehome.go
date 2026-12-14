@@ -787,6 +787,8 @@ func (h *PlaybackHandler) rehomeSourceFileV3(ctx context.Context, card playback.
 }
 
 func rehomeStartRequestV3(card playback.RecipeCard, transportID, hwAccel string, requestedSegment int) transcodenode.TranscodeStartRequest {
+	resume := card.CopySeekAnchorResolved && card.StreamOriginSeconds > 0
+	plannedResume := card.KeyframePlanResume || (resume && card.KeyframePlanned)
 	req := transcodenode.TranscodeStartRequest{
 		SessionID:                  transportID,
 		PlaybackSessionID:          card.SessionID,
@@ -818,8 +820,8 @@ func rehomeStartRequestV3(card playback.RecipeCard, transportID, hwAccel string,
 		VideoSampleEntry:           card.VideoSampleEntry,
 		VideoRange:                 card.VideoRange,
 		CopyVideoMPEGTS:            card.CopyVideoMPEGTS,
-		KeyframePlaylist:           card.KeyframePlaylist && (!(card.CopySeekAnchorResolved && card.StreamOriginSeconds > 0) || card.KeyframePlanResume),
-		KeyframePlanResume:         card.KeyframePlanResume,
+		KeyframePlaylist:           card.KeyframePlaylist && (!resume || plannedResume),
+		KeyframePlanResume:         plannedResume,
 		KeyframePlanTimeline:       card.KeyframePlanTimeline,
 		SeekSeconds:                card.SeekSeconds,
 		StreamOriginSeconds:        card.StreamOriginSeconds,

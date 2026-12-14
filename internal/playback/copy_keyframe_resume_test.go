@@ -198,11 +198,17 @@ func TestResolveCopyPlanReplansARebuiltResumeWithoutARecord(t *testing.T) {
 // after its file's index was rejected or lost, can't serve its playlist
 // again, and FFmpeg's can't stand in for it. The start fails.
 func TestResolveCopyPlanFailsAResumeThatMustPlanAndCannot(t *testing.T) {
-	for name, reconstructed := range map[string]bool{"rebuilt": true, "moved to another node": false} {
+	for name, tc := range map[string]struct {
+		rebuilt, resume, planned bool
+	}{
+		"rebuilt":                         {rebuilt: true, resume: true},
+		"moved to another node":           {resume: true},
+		"rebuilt with only the plan flag": {rebuilt: true, planned: true},
+	} {
 		t.Run(name, func(t *testing.T) {
 			opts := resumeOpts(t)
 			stubKeyframeIndex(t, keyframes.Index{}, keyframes.ErrNoIndex)
-			opts.Reconstructed, opts.KeyframePlanResume = reconstructed, true
+			opts.Reconstructed, opts.KeyframePlanResume, opts.KeyframePlanned = tc.rebuilt, tc.resume, tc.planned
 			if plan, err := resolveCopyPlan(t.Context(), opts); plan != nil || !errors.Is(err, ErrKeyframePlanChanged) {
 				t.Fatalf("plan = %v, err = %v; want ErrKeyframePlanChanged", plan != nil, err)
 			}
