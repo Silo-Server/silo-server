@@ -195,19 +195,33 @@ func (s *Service) setPartyOptionsLocked(ctx context.Context, live *liveRoom, msg
 	cancel := !auto && live.UpNext != nil
 	packets := s.prepareSnapshotDispatchesLocked(live)
 	s.mu.Unlock()
-	if op := operationFrom(ctx); op != nil {
-		if _, err := op.tx.Exec(ctx, `INSERT INTO watch_party_host_options(user_id,profile_id,auto_advance,guests_can_seek)
-   VALUES($1,$2,$3,$4) ON CONFLICT(user_id,profile_id) DO UPDATE SET
-   auto_advance=CASE WHEN $5 THEN EXCLUDED.auto_advance ELSE watch_party_host_options.auto_advance END,
-   guests_can_seek=CASE WHEN $6 THEN EXCLUDED.guests_can_seek ELSE watch_party_host_options.guests_can_seek END`,
-			user, profile, auto, seek, msg.AutoAdvance != nil, msg.GuestControlPolicy != ""); err != nil {
-			return errors.New("could not save Watch Party options")
-		}
+	var grant *bool
+	if msg.GuestControlPolicy != "" {
+		grant = &seek
+	}
+	if err := savePartyOptions(ctx, user, profile, msg.AutoAdvance, grant); err != nil {
+		return err
 	}
 	if cancel {
 		_, err = s.stopPlaybackOnce(ctx, id, user, profile)
 		return err
 	}
 	s.sendDispatches(ctx, packets)
+	return nil
+}
+
+// The host can operate more than one room. Keep changes made elsewhere to
+// whichever setting this request leaves out.
+func savePartyOptions(ctx context.Context, user int, profile string, auto, seek *bool) error {
+	if op := operationFrom(ctx); op != nil {
+		if _, err := op.tx.Exec(ctx, `INSERT INTO watch_party_host_options(user_id,profile_id,auto_advance,guests_can_seek)
+   VALUES($1,$2,COALESCE($3::boolean,true),COALESCE($4::boolean,false))
+   ON CONFLICT(user_id,profile_id) DO UPDATE SET
+   auto_advance=COALESCE($3,watch_party_host_options.auto_advance),
+   guests_can_seek=COALESCE($4,watch_party_host_options.guests_can_seek)`,
+			user, profile, auto, seek); err != nil {
+			return errors.New("could not save Watch Party options")
+		}
+	}
 	return nil
 }

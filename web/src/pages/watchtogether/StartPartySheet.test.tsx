@@ -21,9 +21,12 @@ const mocks = vi.hoisted(() => ({
   replace: vi.fn(async () => ({})),
   phase: null as "lobby" | "playing" | null,
   policyFetching: false,
+  setPolicy: vi.fn(),
   resolveEpisodes: null as ((value: { episodes: EpisodeListItem[] }) => void) | null,
 }));
 
+vi.mock("@/components/watchtogether/usePartyUpgrades", () => ({ usePartyUpgrades: () => true }));
+vi.mock("@/api/v2/watchTogetherPolicy", () => ({ updateRoomPolicy: mocks.setPolicy }));
 vi.mock("@/hooks/useViewTransition", () => ({ useViewTransitionNavigate: () => vi.fn() }));
 vi.mock("@/hooks/useAuth", () => ({ useOptionalAuth: () => null }));
 vi.mock("@/hooks/queries/settingValues", () => ({
@@ -242,4 +245,27 @@ it("requires confirmation before replacing active playback from details", async 
   expect(mocks.replace).not.toHaveBeenCalled();
   fireEvent.click(await screen.findByRole("button", { name: "Play Signal for everyone" }));
   expect(mocks.replace).toHaveBeenCalledTimes(1);
+});
+
+it("grants seeking only when the host explicitly chooses everyone before creating a room", async () => {
+  mocks.setPolicy.mockResolvedValueOnce({
+    room: { guest_control_policy: "guest_play_pause", guests_can_seek: true },
+  });
+  render(
+    <StartPartySheet
+      open
+      onOpenChange={vi.fn()}
+      item={makeItemDetail("movie", { title: "Signal" })}
+      defaultTarget={{ content_id: "movie", title: "Signal" }}
+    />,
+  );
+  fireEvent.click(screen.getByLabelText("Everyone can play, pause, seek and skip intros"));
+  fireEvent.click(createButton());
+  await expectStaged("movie");
+  expect(mocks.setPolicy).toHaveBeenCalledWith(
+    "room-1",
+    "guest_play_pause",
+    expect.anything(),
+    true,
+  );
 });

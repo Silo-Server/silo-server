@@ -355,6 +355,14 @@ func TestHostOptionsStayIndependentAcrossRoomsPG(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(true, false)
+	if _, err := f.host.UpdatePolicyAndRemember(ctx, f.roomID, 7, "host", GuestControlPolicyGuestPlayPause, true); err != nil {
+		t.Fatal(err)
+	}
+	check(true, true)
+	snap, err := f.guest.Snapshot(ctx, f.roomID, 8, "guest")
+	if err != nil || !snap.SelfCanSeek {
+		t.Fatalf("guest did not receive explicit grant: %v", err)
+	}
 }
 
 func TestPreparationRollbackStagesTheNextEpisode(t *testing.T) {

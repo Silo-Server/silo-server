@@ -1624,6 +1624,7 @@ func (s *Service) updatePolicy(
 	userID int,
 	profileID string,
 	policy GuestControlPolicy,
+	guestsCanSeek bool,
 ) (Snapshot, error) {
 	if policy != GuestControlPolicyHostOnly && policy != GuestControlPolicyGuestPlayPause {
 		return Snapshot{}, ErrTransportNotAllowed
@@ -1640,16 +1641,7 @@ func (s *Service) updatePolicy(
 		return Snapshot{}, ErrRoomForbidden
 	}
 
-	if op := operationFrom(ctx); op != nil {
-		s.mu.Unlock()
-		_, err := op.tx.Exec(ctx, `UPDATE watch_party_host_options SET guests_can_seek=false WHERE user_id=$1 AND profile_id=$2`, userID, profileID)
-		s.mu.Lock()
-		if err != nil {
-			s.mu.Unlock()
-			return Snapshot{}, err
-		}
-	}
-	live.GuestsCanSeek = false
+	live.GuestsCanSeek = policy == GuestControlPolicyGuestPlayPause && guestsCanSeek
 	live.room.GuestControlPolicy = policy
 	conflict, updateErr := s.persistRoomChangeLocked(ctx, live, func(room Room, expectedGeneration int64) (*Room, error) {
 		return s.repo.UpdatePolicy(ctx, roomID, room.GuestControlPolicy, room.Generation, expectedGeneration)
@@ -1666,6 +1658,9 @@ func (s *Service) updatePolicy(
 	dispatches := s.prepareSnapshotDispatchesLocked(live)
 	s.mu.Unlock()
 
+	if err := savePartyOptions(ctx, userID, profileID, nil, &snapshot.GuestsCanSeek); err != nil {
+		return Snapshot{}, err
+	}
 	s.sendDispatches(ctx, dispatches)
 	return snapshot, nil
 }

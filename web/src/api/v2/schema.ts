@@ -45702,6 +45702,8 @@ export interface components {
     WatchTogetherPolicyInputBody: {
       /** @enum {string} */
       guest_control_policy: "host_only" | "guest_play_pause";
+      /** @description Explicitly allow guests to seek and skip markers with guest_play_pause. Omission clears this permission. */
+      guests_can_seek?: boolean;
     };
     WatchTogetherRoomMember: {
       connected: boolean;

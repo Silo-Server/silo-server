@@ -70446,6 +70446,10 @@
               "guest_play_pause"
             ],
             "type": "string"
+          },
+          "guests_can_seek": {
+            "description": "Explicitly allow guests to seek and skip markers with guest_play_pause. Omission clears this permission.",
+            "type": "boolean"
           }
         },
         "required": [

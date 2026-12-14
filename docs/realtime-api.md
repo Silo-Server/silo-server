@@ -576,7 +576,7 @@ The existing web initial-room read sends proof only in the header, captures auth
 
 ### Set guest transport policy
 
-`PATCH /api/v2/watch-together/rooms/{room_id}/policy` (`updateWatchTogetherRoomPolicy`) requires authenticated profile authority, the demo guard and both the host account and profile. Its body contains `guest_control_policy`: `host_only` or `guest_play_pause`. This host action does not require guest room proof. Invalid policy returns `422`, non-host authority `403`, missing room `404`, closed room `409`, and unavailable service/token configuration `503`.
+`PATCH /api/v2/watch-together/rooms/{room_id}/policy` (`updateWatchTogetherRoomPolicy`) requires authenticated profile authority, the demo guard and both the host account and profile. Its body contains `guest_control_policy`: `host_only` or `guest_play_pause`. To allow seeking and manual skips, explicitly include `guests_can_seek:true` with `guest_play_pause` on servers advertising `party_upgrades`. Omission or `host_only` clears the extra grant. This host action does not require guest room proof. Invalid policy returns `422`, non-host authority `403`, missing room `404`, closed room `409`, and unavailable service/token configuration `503`.
 
 Success returns a no-store `200` room snapshot and renewed existing room proof. The owning service retains generation-based persistence and local snapshot broadcasts. If a competing writer wins the generation check, it can return the refreshed winning snapshot without retrying or broadcasting the failed write. Clients must use that returned policy rather than assuming the requested value was stored. When the room ends at the requested policy, the server also saves it as the host profile's `watch_party.guest_control_policy` setting (see [settings-api.md](settings-api.md)), so the next room that profile hosts starts with it on every client. A write that loses the generation check to a different policy saves nothing. Concurrent saves are last-writer-wins. A failed save is logged and does not fail the request. Natural-idempotent classification describes the policy value; it does not promise an unchanged generation or suppress successful-write broadcasts.
 
@@ -841,8 +841,8 @@ without preparation support sees a staged lobby during a pending transition.
 - `party_options` is a host message. Send `auto_advance` to change the
   default for future episodes or send `guest_control_policy` with
   `guests_can_seek` to change playback permissions. To grant full control,
-  send `guest_play_pause` and true together. A policy change via the old
-  HTTP route clears the seek grant. The host profile stores both choices.
+  send `guest_play_pause` and true together. Older HTTP requests omit the extra
+  field and clear the seek grant. The host profile stores both choices.
 - Read `self_can_control_transport` and `self_can_seek` independently. A
   guest uses the same `transport_request` as the host. For a manual intro or
   recap skip, send a seek with the destination and `intent` of `skip_intro`

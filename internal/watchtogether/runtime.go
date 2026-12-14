@@ -621,7 +621,9 @@ func (s *Service) closeIfHostStillDisconnected(roomID string, user int, profile 
 }
 
 func (s *Service) UpdatePolicy(ctx context.Context, roomID string, user int, profile string, policy GuestControlPolicy) (Snapshot, error) {
-	return withRoomOperation(ctx, s, roomID, func(ctx context.Context) (Snapshot, error) { return s.updatePolicy(ctx, roomID, user, profile, policy) })
+	return withRoomOperation(ctx, s, roomID, func(ctx context.Context) (Snapshot, error) {
+		return s.updatePolicy(ctx, roomID, user, profile, policy, false)
+	})
 }
 
 // UpdateSelectionMode switches a lobby between host picks and voting.
