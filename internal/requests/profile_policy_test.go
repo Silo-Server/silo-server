@@ -307,3 +307,42 @@ func TestLegacyProfilePolicySource(t *testing.T) {
 		})
 	}
 }
+
+func TestDelegatedProfilePolicyDatabase(t *testing.T) {
+	repo, pool := routerRebindRepository(t)
+	ctx := t.Context()
+	installRouterPlugin(t, pool, 1, "silo.requests.seerr", "seerr")
+	insertRouterServer(t, repo, "primary", "seerr", 1)
+	insertRouterServer(t, repo, "second", "seerr", 1)
+	if _, err := pool.Exec(ctx, `INSERT INTO request_routing(mode,plan_movies) VALUES ('advanced',true)`); err != nil {
+		t.Fatal(err)
+	}
+	in, err := repo.GetIntegration(ctx, "second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.PluginConfig = map[string]any{"is_4k": true}
+	if _, err = repo.UpdateIntegrationConditional(ctx, *in, -1); err != nil {
+		t.Fatal(err)
+	}
+	in.ProfilePolicies = map[string]ProfilePolicy{"movie:uhd": {Allowed: []string{"7"}, Default: "7", Source: "second"}}
+	for _, mode := range []RoutingMode{RoutingStandard, RoutingAdvanced} {
+		if _, err := repo.UpdateRoutingModeConditional(ctx, mode, -1); err != nil {
+			t.Fatal(err)
+		}
+		var validation *ValidationError
+		if _, err := repo.UpdateIntegrationConditional(ctx, *in, -1); !errors.As(err, &validation) {
+			t.Errorf("accepted a restricted destination under %s delegation: %v", mode, err)
+		}
+	}
+	route := Route{ID: "fallback-movie", Name: "Default", MediaType: MediaTypeMovie, Enabled: true, IsFallback: true, HD: RouteDestination{IntegrationID: "primary"}, UHD: RouteDestination{IntegrationID: "second"}}
+	if _, err := repo.SaveRouteConditional(ctx, route, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.UpdateIntegrationConditional(ctx, *in, -1); err != nil {
+		t.Fatalf("explicit routing: %v", err)
+	}
+	if _, err := repo.UpdateRoutingModeConditional(ctx, RoutingStandard, -1); err == nil {
+		t.Fatal("delegation resumed with profile restrictions")
+	}
+}

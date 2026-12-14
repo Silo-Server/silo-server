@@ -1303,8 +1303,8 @@ func (r *Repository) SaveIntegrationWithDefaults(ctx context.Context, in Integra
 	} else if err = ensureRoutesStillFit(ctx, tx, in, cfg); err == nil {
 		out, err = r.updateIntegration(ctx, tx, in)
 	}
-	if err == nil && cfg.Mode == RoutingStandard {
-		err = r.advanceIfStandardBroken(ctx, tx, before)
+	if err == nil {
+		err = r.finishServerRouting(ctx, tx, before, cfg.Mode)
 	}
 	if err != nil {
 		return nil, err

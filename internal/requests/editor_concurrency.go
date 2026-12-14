@@ -117,8 +117,8 @@ func (r *Repository) UpdateIntegrationConditional(ctx context.Context, in Integr
 		return nil, err
 	}
 	out, err := r.updateIntegration(ctx, tx, in)
-	if err == nil && cfg.Mode == RoutingStandard {
-		err = r.advanceIfStandardBroken(ctx, tx, before)
+	if err == nil {
+		err = r.finishServerRouting(ctx, tx, before, cfg.Mode)
 	}
 	if err != nil {
 		return nil, err

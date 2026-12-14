@@ -310,7 +310,10 @@ a locked value. If planning is paused, approved requests subject to these
 restrictions wait for it to resume. Legacy routes that select only
 unrestricted servers can continue. If the destination cannot be resolved
 safely, the request waits. Delegated routing with no resolved
-destination cannot apply a destination-specific profile policy.
+destination cannot apply a destination-specific profile policy. Server
+and routing mode saves reject a restricted list when the plugin would
+choose between multiple servers. An explicit rule or Standard's resolved
+Arr destinations avoid that ambiguity.
 
 Resolve the effective destinations and route overrides before asking for
 choices. Each connection owns its own option values. Two fields with the same

@@ -2267,6 +2267,7 @@
 ./internal/requests TestRetireOrderDatabase
 ./internal/requests TestRetryPlannedSiblingDatabase
 ./internal/requests TestRouteActionsDatabase
+./internal/requests TestDelegatedProfilePolicyDatabase
 ./internal/requests TestChangePlanActivationDatabase
 ./internal/requests TestOptionalPlanDeliveryDatabase
 ./internal/requests TestOptionalOrderAfterRequiredFailureDatabase

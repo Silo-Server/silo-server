@@ -343,6 +343,9 @@ func (r *Repository) UpdateRoutingModeConditional(ctx context.Context, mode Rout
 			return RoutingSettings{}, err
 		}
 	}
+	if err := checkProfileDelegation(ctx, tx, mode, integrations, layout); err != nil {
+		return RoutingSettings{}, err
+	}
 	out, err := setRoutingMode(ctx, tx, mode)
 	if err != nil {
 		return RoutingSettings{}, err
@@ -445,7 +448,7 @@ func seedAdvancedFromStandard(ctx context.Context, tx pgx.Tx, layout []StandardD
 
 // standardBeforeSave reads, in a transaction that is about to add or change a
 // server, whether Standard is on and where it sends requests. Pass the result
-// to advanceIfStandardBroken after the save.
+// to finishServerRouting after the save.
 func (r *Repository) standardBeforeSave(ctx context.Context, tx pgx.Tx) (layout []StandardDestination, settings RoutingSettings, err error) {
 	if err := lockRoutingMode(ctx, tx); err != nil {
 		return nil, RoutingSettings{}, err
@@ -504,26 +507,57 @@ func ensureRoutesStillFit(ctx context.Context, tx pgx.Tx, in Integration, cfg Ro
 	return nil
 }
 
-// advanceIfStandardBroken turns Advanced on when a saved server leaves a media
+// finishServerRouting turns Advanced on when a saved server leaves a media
 // type with two servers of a kind, and gives Everything else the servers
 // Standard was using before, so requests keep going where they went. It
 // refuses the save when that cannot be kept for a plugin that routes itself.
-func (r *Repository) advanceIfStandardBroken(ctx context.Context, tx pgx.Tx, before []StandardDestination) error {
+func (r *Repository) finishServerRouting(ctx context.Context, tx pgx.Tx, before []StandardDestination, mode RoutingMode) error {
 	integrations, err := r.listIntegrations(ctx, tx)
 	if err != nil {
 		return err
 	}
-	if _, blocker := standardLayout(integrations); blocker == "" {
-		return nil
+	layout, blocker := standardLayout(integrations)
+	if mode == RoutingStandard && blocker != "" {
+		if err := seedAdvancedFromStandard(ctx, tx, before, integrations); err != nil {
+			return err
+		}
+		if err := ensureSelfRoutedOwnerKept(ctx, tx, before, integrations); err != nil {
+			return err
+		}
+		if _, err := setRoutingMode(ctx, tx, RoutingAdvanced); err != nil {
+			return fmt.Errorf("turn advanced routing on: %w", err)
+		}
+		mode = RoutingAdvanced
 	}
-	if err := seedAdvancedFromStandard(ctx, tx, before, integrations); err != nil {
-		return err
-	}
-	if err := ensureSelfRoutedOwnerKept(ctx, tx, before, integrations); err != nil {
-		return err
-	}
-	if _, err := setRoutingMode(ctx, tx, RoutingAdvanced); err != nil {
-		return fmt.Errorf("turn advanced routing on: %w", err)
+	return checkProfileDelegation(ctx, tx, mode, integrations, layout)
+}
+
+// Delegation lets a plugin choose between connections. The host cannot
+// apply a profile ID until it knows the connection, so reject this combination
+// while the routing lock still covers both the mode and the server list.
+func checkProfileDelegation(ctx context.Context, tx pgx.Tx, mode RoutingMode, integrations []Integration, layout []StandardDestination) error {
+	for _, media := range standardMediaTypes {
+		count := 0
+		restricted := false
+		for _, in := range integrations {
+			if !eligibleRouterConnection(in, media) {
+				continue
+			}
+			count++
+			restricted = restricted || in.restrictedProfiles(media)
+		}
+		if count < 2 || !restricted {
+			continue
+		}
+		routed := len(standardRoutes(integrations, layout, media)) > 0
+		if mode == RoutingAdvanced {
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM request_routes WHERE media_type=$1 AND enabled)`, media).Scan(&routed); err != nil {
+				return err
+			}
+		}
+		if !routed {
+			return &ValidationError{FormError: "Choose an explicit destination for " + mediaTypePlural(media) + " in Advanced routing before restricting quality profiles across multiple servers."}
+		}
 	}
 	return nil
 }
