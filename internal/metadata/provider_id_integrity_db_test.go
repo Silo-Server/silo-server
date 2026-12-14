@@ -287,6 +287,9 @@ func TestPersistRecoveryChecksSourcePostgres(t *testing.T) {
 			if got != source || (err == nil) != (state == "absent") {
 				t.Fatalf("retry returned %q, %v, want source %q and success only if still absent", got, err, source)
 			}
+			if state == "edited" && !strings.Contains(err.Error(), "provider identity of "+source+" changed during conflict recovery") {
+				t.Fatalf("retry error = %v, want source identity change", err)
+			}
 			wantTitle := "Original"
 			if state == "absent" {
 				wantTitle = "Replacement"
