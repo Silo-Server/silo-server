@@ -29,6 +29,7 @@ import { PathText } from "@/components/PathText";
 import { useT } from "@/i18n";
 import { FieldGroup } from "./FieldGroup";
 import { MarkerSettingsGroup } from "./MarkerSettingsGroup";
+import { NewProfileSubtitles } from "./NewProfileSubtitles";
 import { PausedPlaybackGroup } from "./PausedPlaybackGroup";
 import { TrickplayNodeCapacityField } from "./TrickplayNodeCapacityField";
 import { DEFAULT_FFMPEG_PATH, DEFAULT_TRANSCODE_DIR } from "./settingsPathDefaults";
@@ -267,6 +268,8 @@ export default function PlaybackSettings() {
             restartRequired={restartKeys.has("playback.min_resume_threshold")}
           />
         </FieldGroup>
+
+        <NewProfileSubtitles form={form} />
 
         <PausedPlaybackGroup form={form} />
 

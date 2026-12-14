@@ -526,7 +526,8 @@ func TestJellycompatPredicatesPostgres(t *testing.T) {
 			if includeTotal {
 				wantTotal = 1
 			}
-			if total != wantTotal || tracer.counts.Load() != wantQueries || len(people) != 1 || people[0].ID != personID {
+			// A search never counts: its one match fills the page exactly.
+			if total != wantTotal || tracer.counts.Load() != 0 || len(people) != 1 || people[0].ID != personID {
 				t.Fatalf("persons includeTotal=%v total=%d counts=%d page=%v", includeTotal, total, tracer.counts.Load(), people)
 			}
 			tracer.counts.Store(0)

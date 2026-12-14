@@ -523,9 +523,11 @@ server span named `jellycompat <METHOD> <route>` with `http.request.method`,
 started during the request are its children instead of separate root traces.
 The span carries no path, query, header value or body. A `/socket` span stays
 open for the life of the connection, as the native v2 socket spans do. It holds
-the session check made before the upgrade; the checks the socket repeats while
-connected each start their own trace, so a socket left open all day does not
-grow one trace without bound.
+the session check made before the upgrade. The checks the socket repeats while
+connected run outside that trace: each of their dependency spans starts a trace
+of its own, sampled on its own, so a socket left open all day does not grow one
+trace without bound. The native v2 sockets (events, playback control, admin
+logs and Watch Together) re-check their authority the same way.
 
 ## Trace trust, privacy and cost
 
@@ -653,6 +655,14 @@ label set they can produce at 0 when an API process starts (proxy and transcode 
 observe them and do not export them), so once Prometheus has scraped the zero, `rate()` and
 `increase()` count the first observation after a restart. Neither native app consumes
 administrator resource DTOs, so the additive resource response needs no native model migration.
+
+`silo_playback_evidence_lost_total{reason}` counts playback evidence the server
+dropped or failed to store, with `reason` one of `queue_full` (the route-event
+queue was full), `event_write_failed` (the raw route-event insert failed),
+`fold_failed` (the plan's outcome row could not be updated) and
+`refusal_write_failed` (a refused start's row could not be written). All four
+series export at 0 when an API process starts. It counts losses, not
+completeness: events still queued when a process exits are not counted.
 
 The API v2 program must coordinate capability-gated first-frame
 reporting with both native apps, including v2 route-event migration and retry/

@@ -44,7 +44,10 @@ var loggedTables = []string{"activity_log", "operational_logs", "policy_decision
 	tablePluginProvisionStatus, "plugin_provision_placement",
 	// Plugin builds for other platforms: a server fetches its own again
 	// from the catalog.
-	"plugin_platform_archives"}
+	"plugin_platform_archives",
+	// When each account was last sent a profile set wake: a one-minute
+	// limit, meaningless by the time a backup is restored.
+	"push_profile_set_wakes"}
 
 const tableIntroFingerprints = "media_intro_fingerprints"
 
@@ -68,9 +71,10 @@ var restoredDataTables = strings.Fields(`
 	media_issue_activity media_issue_reports media_issue_tracker_inbound media_issue_tracker_outbox media_issues issue_settings
 	media_request_events media_request_follows media_request_targets media_requests
 	media_root_overrides movie_availability notification_preferences observed_media_locations
-	overlay_images page_sections people plugin_archives plugin_capabilities plugin_installations 
+	overlay_images page_sections people playback_plan_outcomes playback_start_refusals
+	plugin_archives plugin_capabilities plugin_installations
 	 plugin_task_bindings podcast_feeds 
-	 profile_series_interest profile_series_notification_mutes request_group_limits
+	 profile_series_interest profile_series_notification_mutes profile_set_detached_overrides profile_set_edits request_group_limits
 	request_routes request_routing request_settings request_user_limits scanned_media_groups
 	scanned_media_roots season_localizations seasons series_custom_episode_slots
 	series_custom_season_uploads series_custom_seasons series_episode_orders server_settings skipped_media_roots
@@ -104,7 +108,7 @@ var serverStateTables = strings.Fields(`
 	metadata_translation_jobs node_heartbeats notification_backfill_state
 	notification_content_seed_state notification_deliveries notification_inbox_clocks
 	notification_library_seed_state page_section_revisions page_section_scope_revisions
-	playback_connections playback_route_events playback_session_lifecycle playback_sessions_sync
+	playback_connections playback_plan_outcome_cleanup_cursor playback_route_events playback_session_lifecycle playback_sessions_sync
 	playback_shuffle_items playback_shuffles playback_stop_commits playback_v3_attempts playback_v3_replans
 	plugin_event_deliveries  policy_generation progress_bootstrap_items
 	progress_bootstrap_snapshots push_delivery_attempts recommendation_cache release_events

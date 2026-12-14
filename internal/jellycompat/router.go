@@ -21,6 +21,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/profileedits"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
 	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/subtitles"
@@ -53,6 +54,7 @@ func NewRouter(deps Dependencies) chi.Router {
 	if deps.ActivityLogWriter != nil {
 		r.Use(activitylog.NewFilteredMiddleware(deps.ActivityLogWriter, deps.NodeID, skipCompatActivityLog))
 	}
+	r.Use(profileedits.Middleware(deps.ProfileEditsWaker))
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins: []string{"*"},
 		AllowedMethods: []string{"GET", "POST", "PUT", "DELETE", "OPTIONS", "HEAD"},
@@ -99,6 +101,10 @@ func NewRouter(deps Dependencies) chi.Router {
 
 	systemHandler := NewSystemHandler(deps.CurrentConfig)
 	authHandler := NewAuthHandler(deps.CurrentConfig, deps.LoginResolver, deps.Authenticator).WithUserStore(deps.UserStoreProvider)
+	authHandler.adminDefaults = deps.AdminDefaults
+	if deps.AuthService != nil {
+		authHandler.passwordSignIn = deps.AuthService
+	}
 	if reader, ok := deps.SessionMgr.(playbackLimitsReader); ok {
 		authHandler.playbackLimits = reader
 	}
@@ -255,7 +261,7 @@ func NewRouter(deps Dependencies) chi.Router {
 	imagesHandler.artworkStore = deps.ArtworkStore
 	imagesHandler.streamStored = deps.StreamStoredArtwork
 	imagesHandler.artworkRepair = deps.ArtworkRepair
-	userAvatars := newCompatUserAvatars(deps.SessionStore, deps.UserStoreProvider, deps.AvatarStore)
+	userAvatars := newCompatUserAvatars(deps.SessionStore, deps.UserStoreProvider, deps.AvatarStore, deps.FrontendFS)
 	imagesHandler.userAvatars = userAvatars
 	authHandler.avatars = userAvatars
 	displayPrefsHandler := NewDisplayPreferencesHandler(deps.UserStoreProvider)
@@ -272,7 +278,7 @@ func NewRouter(deps Dependencies) chi.Router {
 	r.Get("/Branding/Css.css", systemHandler.HandleBrandingCSS)
 	r.Get("/Users/Public", authHandler.HandlePublicUsers)
 	r.With(compatAuthEndpointRateLimit(deps.RateLimit, compatLoginRateLimitBucket)).
-		Post("/Users/AuthenticateByName", authHandler.HandleAuthenticateByName)
+		Post(authenticateByNamePath, authHandler.HandleAuthenticateByName)
 	registerQuickConnectRoutes(r, deps, authHandler)
 	r.Get(compatItemImageRoute, imagesHandler.HandleItemImage)
 	r.Get(compatItemImageIndexRoute, imagesHandler.HandleItemImage)

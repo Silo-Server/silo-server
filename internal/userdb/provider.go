@@ -3,12 +3,19 @@ package userdb
 import (
 	"context"
 
+	"github.com/Silo-Server/silo-server/internal/settingsresolve"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // SQLiteProvider implements userstore.UserStoreProvider using the SQLite pool.
 type SQLiteProvider struct {
-	pool *UserDBPool
+	pool            *UserDBPool
+	profileDefaults settingsresolve.ServerSettings
+}
+
+func (p *SQLiteProvider) WithProfileDefaults(reader settingsresolve.ServerSettings) *SQLiteProvider {
+	p.profileDefaults = reader
+	return p
 }
 
 // NewSQLiteProvider wraps an existing UserDBPool as a UserStoreProvider.
@@ -25,7 +32,7 @@ func (p *SQLiteProvider) ForUser(ctx context.Context, userID int) (userstore.Use
 	if err != nil {
 		return nil, err
 	}
-	return NewSQLiteUserStore(udb.DB), nil
+	return NewSQLiteUserStore(udb.DB).WithProfileDefaults(p.profileDefaults), nil
 }
 
 // Close closes the underlying pool.

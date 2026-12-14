@@ -194,8 +194,8 @@ func (r *AccountResolver) Resolve(ctx context.Context, in ResolveInput) (*models
 	for _, event := range result.audit {
 		auditAuthEvent(ctx, event.event, event.attrs...)
 	}
-	if result.sessionsRevoke && r.onSessionsRevoked != nil {
-		r.onSessionsRevoked(ctx, result.user.ID)
+	if result.sessionsRevoke {
+		RunSessionCleanup(ctx, result.user.ID, r.onSessionsRevoked)
 	}
 	if result.scopeChanged && r.onScopeChanged != nil {
 		r.onScopeChanged(ctx, []int{result.user.ID})
@@ -327,6 +327,12 @@ func (r *AccountResolver) resolve(ctx context.Context, tx pgx.Tx, in ResolveInpu
 					}
 					linked, err := linkIdentityTx(ctx, tx, user, in.InstallationID, identity, true, false)
 					if err != nil {
+						return err
+					}
+					// Whoever held the account before the match may hold its
+					// app keys too. Keys before sessions, the order every
+					// sweep takes (revokeAccountKeysTx).
+					if _, err := revokeAccountKeysTx(ctx, tx, user.ID); err != nil {
 						return err
 					}
 					if err := RevokeSignInsInTransaction(ctx, tx, user.ID); err != nil {
@@ -476,15 +482,27 @@ func linkIdentityTx(ctx context.Context, tx pgx.Tx, user *models.User, installat
 		user.LocalPasswordLoginEnabled = false
 	}
 	if attachSessions && !keepsPassword {
-		// The provider now answers for the account, so its open sessions are
-		// re-checked with the provider like sessions opened through it.
-		if _, err := tx.Exec(ctx, `UPDATE auth_sessions SET identity_id = $1, provider_since = COALESCE(provider_since, created_at)
-			WHERE user_id = $2 AND identity_id IS NULL AND impersonator_user_id IS NULL
-				AND revoked_at IS NULL AND expires_at > NOW()`, linked.ID, user.ID); err != nil {
-			return nil, fmt.Errorf("attaching sessions to the identity: %w", err)
+		if err := attachLocalSessions(ctx, tx, user.ID, linked.ID); err != nil {
+			return nil, err
+		}
+		// Its app keys too: a key enrolled from a password session would
+		// otherwise keep opening sessions the provider never re-checks.
+		if err := bindAccountKeysToIdentity(ctx, tx, user.ID, linked.ID); err != nil {
+			return nil, err
 		}
 	}
 	return linked, nil
+}
+
+// When the provider takes over password sign-in, its rechecks also cover
+// open local sessions. Preserve the age of any prior provider chain.
+func attachLocalSessions(ctx context.Context, tx pgx.Tx, userID int, identityID int64) error {
+	if _, err := tx.Exec(ctx, `UPDATE auth_sessions SET identity_id = $1, provider_since = COALESCE(provider_since, created_at)
+		WHERE user_id = $2 AND identity_id IS NULL AND impersonator_user_id IS NULL
+			AND revoked_at IS NULL AND expires_at > NOW()`, identityID, userID); err != nil {
+		return fmt.Errorf("attaching sessions to the identity: %w", err)
+	}
+	return nil
 }
 
 // Audit record keys and demotion refusal reasons.

@@ -46,7 +46,8 @@ export function loginSessionDevice(session: { device_name: string; device_platfo
 } {
   const raw = session.device_name.trim();
   const reported = session.device_platform?.trim() ?? "";
-  if (reported) {
+  // A connected app's approved name can itself look like a User-Agent.
+  if (reported || raw.startsWith("Third-party · ")) {
     return {
       name: raw || t("web.settings.sessions.device.unknown"),
       kind: platformKind(platformLabel(reported) || platformLabel(raw)),

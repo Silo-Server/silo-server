@@ -18,6 +18,18 @@ the implementation lives in `internal/downloads`.
 
 ## 1. Concepts
 
+**Connected apps.** For a session opened by a grant, the server derives
+the installation from the enrolled app key. The client can omit device
+headers. The server ignores supplied device identities and keeps every
+managed operation scoped to the account, profile and installation. Other
+clients must avoid the reserved `silo-app-` device prefix. The same download
+permissions, quotas, file access and profile limits apply.
+
+The app gets `proxy_delivery: false`. Every direct link checks its login
+session on use, including requests to the proxy route. Revoking the key
+ends access, revokes queued and registered downloads, and pauses monitors
+for that installation. Files already saved can remain on the device.
+
 Downloads have three pillars:
 
 1. **Device-scoped download registry.** The server tracks what each device has

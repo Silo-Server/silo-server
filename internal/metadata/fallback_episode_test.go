@@ -30,6 +30,20 @@ type fakeEpisodeRepo struct {
 	listByNumbersCalls int
 	upserts            int
 	bulkUpserts        int
+	// beforeFirstWrite, when set, runs once before the next write is applied.
+	beforeFirstWrite func()
+}
+
+// runWriteHook runs and clears beforeFirstWrite, outside the lock so the hook
+// may read the repository.
+func (r *fakeEpisodeRepo) runWriteHook() {
+	r.mu.Lock()
+	hook := r.beforeFirstWrite
+	r.beforeFirstWrite = nil
+	r.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
 }
 
 func newFakeEpisodeRepo() *fakeEpisodeRepo {
@@ -158,6 +172,7 @@ func (r *fakeEpisodeRepo) ListBySeasonID(_ context.Context, seasonID string) ([]
 }
 
 func (r *fakeEpisodeRepo) Upsert(_ context.Context, ep *models.Episode) error {
+	r.runWriteHook()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.upserts++
@@ -183,6 +198,7 @@ func (r *fakeEpisodeRepo) applyUpsertLocked(ep *models.Episode) {
 }
 
 func (r *fakeEpisodeRepo) BulkUpsert(_ context.Context, seriesID string, episodes []*models.Episode) error {
+	r.runWriteHook()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.bulkUpserts++

@@ -45,6 +45,9 @@ var launchesOutsideFspath = map[string]string{
 	"internal/playback/transformations_v3.go:probeSurroundBitstreamRecipeV3":                 "FFmpeg on a lavfi anullsrc input",
 	"internal/pluginhost/host.go:Start":                                                      "a plugin binary",
 	"internal/plugins/installer.go:loadManifestFromBinary":                                   "a plugin binary's manifest command",
+	"internal/scanbench/live_metrics.go:runPSQL":                                             "docker exec psql for benchmark database queries",
+	"internal/scanbench/live_metrics.go:resolveContainer":                                    "docker inspect for the benchmark container ID and PID",
+	"internal/scanbench/report.go:detectGitState":                                            "git rev-parse and git status for report metadata",
 }
 
 // Every process launch outside internal/fspath and internal/procgroup is one

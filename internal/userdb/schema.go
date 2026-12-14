@@ -117,6 +117,7 @@ CREATE TABLE IF NOT EXISTS watchlist (
     media_item_id TEXT NOT NULL,
     added_at TEXT NOT NULL,
     sort_index INTEGER,
+    entry_version TEXT,
     PRIMARY KEY (profile_id, media_item_id)
 );
 

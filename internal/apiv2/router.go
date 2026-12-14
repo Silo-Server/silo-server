@@ -31,6 +31,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/metadata/translation"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/plugins"
+	"github.com/Silo-Server/silo-server/internal/ratelimit"
 	"github.com/Silo-Server/silo-server/internal/ratingsources"
 	"github.com/Silo-Server/silo-server/internal/recommendations"
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
@@ -283,9 +284,14 @@ type Dependencies struct {
 	Devices                       DeviceLoginService
 	Sessions                      SessionService
 	// PluginLaunch mints the plugin access cookie token (*handlers.AuthHandler).
-	PluginLaunch          PluginLaunchService
-	OAuth                 OAuthService
-	BucketRateLimit       func(string) func(http.Handler) http.Handler
+	PluginLaunch    PluginLaunchService
+	OAuth           OAuthService
+	BucketRateLimit func(string) func(http.Handler) http.Handler
+	// AccountRateLimit spends an account's share of a rate-limit budget
+	// that is keyed by account (ratelimit.Middleware.AllowEndpointAccount):
+	// the handler calls it once it knows whose request it is. Nil leaves
+	// such an operation limited by address only.
+	AccountRateLimit      func(ctx context.Context, bucket string, accountID int) ratelimit.AllowResult
 	Markers               MarkerService
 	AdminSections         AdminSectionService
 	AdminPolicy           AdminPolicyService
@@ -300,6 +306,7 @@ type Dependencies struct {
 	SubtitleUploads       SubtitleUploadService
 	SubtitleSync          SubtitleSyncAPI
 	AdminSettingsWrite    AdminSettingsWriteService
+	AdminSignInRisk       AdminSignInRiskService
 	PluginContent         PluginContentService
 	SubtitleAICancel      SubtitleAICancelService
 	SubtitleAICreate      SubtitleAICreateService
@@ -479,13 +486,26 @@ type Dependencies struct {
 	AdminSubtitleDelete     AdminSubtitleDeleteService
 	AdminAPIKeys            AdminAPIKeyService
 	PersonalAPIKeys         PersonalAPIKeyService
-	PolicyCapability        PolicyCapabilityService
-	Branding                BrandingService
-	OverlayImages           OverlayImageService
-	ArtworkStore            blobstore.Store
-	ArtworkBackend          string
-	ArtworkSigner           *artworkurl.Signer
-	ArtworkRepair           ArtworkRepairService
+	// AppKeys stores app keys; nil reports the capability not_configured.
+	AppKeys AppKeyService
+	// AdminAppKeys lists and revokes another account's app keys; nil leaves
+	// those operations not configured and the account capability app_keys
+	// false.
+	AdminAppKeys AdminAppKeyService
+	// ProfileSet applies and reads profile sets; nil reports the capability
+	// not_configured.
+	ProfileSet ProfileSetService
+	// ProfileSetEdits lists and clears the edits made on this server to an
+	// account's profiles from a set; nil leaves those admin operations not
+	// configured and the account capability profile_set_edits false.
+	ProfileSetEdits  ProfileSetEditsService
+	PolicyCapability PolicyCapabilityService
+	Branding         BrandingService
+	OverlayImages    OverlayImageService
+	ArtworkStore     blobstore.Store
+	ArtworkBackend   string
+	ArtworkSigner    *artworkurl.Signer
+	ArtworkRepair    ArtworkRepairService
 	// ItemPosters mints and checks the admin poster URLs (admin session rows,
 	// listAdminCatalogItems) that getItemPoster serves.
 	ItemPosters                        *artworkurl.ItemPosters
@@ -494,6 +514,7 @@ type Dependencies struct {
 	AdminInviteCodes                   AdminInviteCodeService
 	Invitations                        InvitationService
 	PasswordResets                     PasswordResetService
+	SignInLinks                        SignInLinkService
 	AdminSubtitleProviderConfiguration AdminSubtitleProviderConfigurationService
 	// PersonalCollections manages a profile's own collections and groups
 	// (*handlers.CollectionHandler).
@@ -928,6 +949,9 @@ type AccountService interface {
 	AccountPasswordCapability(context.Context, *auth.Claims, string) (handlers.AccountPasswordCapabilityView, error)
 	AuthorizePasswordChange(context.Context, *auth.Claims, string) error
 	ChangePassword(ctx context.Context, claims *auth.Claims, currentPassword, newPassword string, signOutOtherSessions bool) error
+	// AddPassword gives the caller's account, which has no password, its
+	// first one, for the profile the route checked (addAccountPassword).
+	AddPassword(ctx context.Context, claims *auth.Claims, acting auth.ActingProfile, newPassword string) error
 	NeedsSetup(ctx context.Context) (bool, error)
 	SetupWizardCompleted(ctx context.Context) (bool, error)
 	CurrentUser(ctx context.Context, claims *auth.Claims) (handlers.UserView, error)
@@ -1392,6 +1416,16 @@ type DeviceLoginService interface {
 	ApproveDeviceHandoff(ctx context.Context, input auth.DeviceLoginLookupInput, userID int, profileID string) (handlers.DeviceLoginDecision, error)
 	DenyDeviceLogin(ctx context.Context, input auth.DeviceLoginLookupInput, userID int) (handlers.DeviceLoginDecision, error)
 	CancelDeviceLogin(ctx context.Context, deviceCode string) (string, error)
+	PreapproveDeviceLogin(ctx context.Context, input auth.DevicePreapprovalInput, userID int) (*auth.DevicePreapprovalResult, error)
+	// SessionMayManageKeys and ActsAsVerifiedMainProfile are the session
+	// and main-profile rules approving in advance applies
+	// (requireVerifiedMainProfile).
+	SessionMayManageKeys(context.Context, *auth.Claims) error
+	ActsAsVerifiedMainProfile(ctx context.Context, userID int, activeProfileID string, verify func(*userstore.Profile) error) (bool, auth.ActingProfile, error)
+	ListDevicePreapprovals(ctx context.Context, userID int) ([]auth.DevicePreapproval, error)
+	RevokeDevicePreapproval(ctx context.Context, userID int, id string) error
+	AdminListDevicePreapprovals(ctx context.Context, userID int) ([]auth.DevicePreapproval, error)
+	AdminRevokeDevicePreapproval(ctx context.Context, userID int, id string) error
 }
 
 // Record only after the actual adapter has mounted the handler. The observer

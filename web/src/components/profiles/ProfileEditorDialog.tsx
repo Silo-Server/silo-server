@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
-import { RefreshCw } from "lucide-react";
+import { Check } from "lucide-react";
 
 import type { ProfileRequestContextSnapshot } from "@/api/client";
 import type { Profile, UserLibrary } from "@/api/types";
@@ -30,13 +30,7 @@ import {
   useUpdateProfile,
   useUploadProfileAvatar,
 } from "@/hooks/queries/profiles";
-import {
-  buildProfileAvatarPresetBatch,
-  parseDiceBearPresetId,
-  PROFILE_AVATAR_STYLES,
-  resolveProfileAvatarImage,
-  resolveProfileAvatarPreset,
-} from "@/lib/profile-avatars";
+import { avatarCategories } from "@/lib/profile-avatars";
 import { PLAYBACK_QUALITY_OPTIONS, type PlaybackQualityPreset } from "@/lib/playback-quality";
 import {
   ADVISORY_AGE_OPTIONS,
@@ -55,6 +49,7 @@ import {
   profileHasMaturityLimit,
   useCanManageTitleAllowances,
 } from "@/hooks/queries/titleAllowances";
+import { useOptionalAuth } from "@/hooks/useAuth";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useT } from "@/i18n";
 import {
@@ -83,6 +78,7 @@ export function ProfileEditorDialog({
   avatarUploadEnabled = false,
   advisoryAgeSupported = false,
   requireAdvisoryAgeSupported = false,
+  farmAvatarsSupported = false,
   requestsAllowedSupported = false,
   profileContext,
   save,
@@ -92,6 +88,8 @@ export function ProfileEditorDialog({
 }: ProfileEditorDialogProps) {
   const t = useT();
   const mode = profile ? "edit" : "create";
+  const impersonating = useOptionalAuth()?.isImpersonating;
+  const canEditPin = !profile?.sync_id || (!save && !impersonating);
   const sortedLibraries = useMemo(
     () => [...libraries].sort((left, right) => left.sort_order - right.sort_order),
     [libraries],
@@ -106,18 +104,24 @@ export function ProfileEditorDialog({
               ? t("web.profiles.editor.titleEdit")
               : t("web.profiles.editor.titleNew")}
           </DialogTitle>
-          <DialogDescription>{t("web.profiles.editor.description")}</DialogDescription>
+          <DialogDescription>
+            {canEditPin
+              ? t("web.profiles.editor.description")
+              : t("web.profiles.editor.sharedPinDescription")}
+          </DialogDescription>
         </DialogHeader>
         {open ? (
           <ProfileEditorForm
             key={profile?.id ?? "new-profile"}
             mode={mode}
+            canEditPin={canEditPin}
             profile={profile}
             isPrimary={profile ? profile.is_primary : createsPrimary}
             libraries={sortedLibraries}
             avatarUploadEnabled={avatarUploadEnabled}
             advisoryAgeSupported={advisoryAgeSupported}
             requireAdvisoryAgeSupported={requireAdvisoryAgeSupported}
+            farmAvatarsSupported={farmAvatarsSupported}
             requestsAllowedSupported={requestsAllowedSupported}
             profileContext={profileContext}
             save={save}
@@ -132,12 +136,14 @@ export function ProfileEditorDialog({
 
 function ProfileEditorForm({
   mode,
+  canEditPin,
   profile,
   isPrimary,
   libraries,
   avatarUploadEnabled,
   advisoryAgeSupported,
   requireAdvisoryAgeSupported,
+  farmAvatarsSupported,
   requestsAllowedSupported,
   profileContext,
   save,
@@ -145,12 +151,14 @@ function ProfileEditorForm({
   onSaveSuccess,
 }: {
   mode: "create" | "edit";
+  canEditPin: boolean;
   profile: Profile | null;
   isPrimary: boolean;
   libraries: UserLibrary[];
   avatarUploadEnabled: boolean;
   advisoryAgeSupported: boolean;
   requireAdvisoryAgeSupported: boolean;
+  farmAvatarsSupported: boolean;
   requestsAllowedSupported: boolean;
   profileContext?: ProfileRequestContextSnapshot;
   save?: ProfileEditorSave;
@@ -185,14 +193,11 @@ function ProfileEditorForm({
       : initial;
   });
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
-  const [removeUploadedAvatar, setRemoveUploadedAvatar] = useState(false);
-  const [activePresetStyle, setActivePresetStyle] = useState(
-    () =>
-      parseDiceBearPresetId(draft.avatarPreset)?.styleId ??
-      PROFILE_AVATAR_STYLES[0]?.id ??
-      "identicon",
+  const [avatarChanged, setAvatarChanged] = useState(false);
+  const selectedCategory = avatarCategories.find((category) =>
+    category.presets.some((preset) => preset.id === draft.avatarPreset),
   );
-  const [presetBatch, setPresetBatch] = useState(0);
+  const [category, setCategory] = useState(() => selectedCategory ?? avatarCategories[0]!);
   const [errors, setErrors] = useState<ValidationErrors>({});
   const [contentRatingTouched, setContentRatingTouched] = useState(false);
   const [libraryAccessTouched, setLibraryAccessTouched] = useState(false);
@@ -222,19 +227,15 @@ function ProfileEditorForm({
   const selectedContentRatingValue =
     draft.maxContentRating === "" ? ANY_CONTENT_RATING_VALUE : draft.maxContentRating;
 
-  const selectedPreset = resolveProfileAvatarPreset(draft.avatarPreset);
-  const visiblePresets = useMemo(
-    () => buildProfileAvatarPresetBatch(activePresetStyle, presetBatch),
-    [activePresetStyle, presetBatch],
+  const selectedPreset = selectedCategory?.presets.find(
+    (preset) => preset.id === draft.avatarPreset,
   );
   const filePreviewURL = useMemo(
     () => (avatarFile ? URL.createObjectURL(avatarFile) : ""),
     [avatarFile],
   );
-  const existingUploadedAvatarURL =
-    !removeUploadedAvatar && profile?.avatar_source === "upload"
-      ? resolveProfileAvatarImage(profile)
-      : "";
+  const keepUpload = !avatarChanged && profile?.avatar_source === "upload";
+  const existingUploadedAvatarURL = keepUpload ? (profile.avatar_url ?? "") : "";
   const previewImage = filePreviewURL || selectedPreset?.previewUrl || existingUploadedAvatarURL;
 
   useEffect(() => {
@@ -253,8 +254,9 @@ function ProfileEditorForm({
   }
 
   function selectPreset(presetID: string) {
-    setRemoveUploadedAvatar(true);
-    updateDraft("avatarPreset", draft.avatarPreset === presetID ? "" : presetID);
+    setAvatarFile(null);
+    setAvatarChanged(true);
+    updateDraft("avatarPreset", !avatarFile && draft.avatarPreset === presetID ? "" : presetID);
   }
 
   function toggleLibrary(libraryID: number, checked: boolean) {
@@ -314,20 +316,14 @@ function ProfileEditorForm({
       return;
     }
 
-    const pin = draft.pin.trim();
-    const preserveExistingUpload =
-      mode === "edit" &&
-      profile?.avatar_source === "upload" &&
-      !removeUploadedAvatar &&
-      !avatarFile &&
-      draft.avatarPreset === "";
+    const pin = canEditPin ? draft.pin.trim() : "";
     // With save, the update removes the upload itself (avatar: null); the
     // household's own editor deletes it through the avatar operation.
     const deleteExistingUpload =
       !save &&
       mode === "edit" &&
       profile?.avatar_source === "upload" &&
-      removeUploadedAvatar &&
+      avatarChanged &&
       !avatarFile &&
       draft.avatarPreset === "";
 
@@ -339,9 +335,10 @@ function ProfileEditorForm({
           requireAdvisoryAgeSupported,
           requestsAllowedSupported,
         });
+        if (!canEditPin) delete body.pin;
         // A chosen file replaces the avatar through the upload that follows;
         // clearing it here first would lose the old one if that upload fails.
-        if (preserveExistingUpload || deleteExistingUpload || avatarFile) {
+        if (deleteExistingUpload || avatarFile || !avatarChanged) {
           delete body.avatar;
         }
         savedProfile = save
@@ -441,164 +438,132 @@ function ProfileEditorForm({
               {errors.name ? <p className="text-destructive text-sm">{errors.name}</p> : null}
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor={pinId}>
-                {draft.clearPin
-                  ? t("web.profiles.editor.pinRemoved")
-                  : profile?.has_pin
-                    ? t("web.profiles.editor.newPin")
-                    : t("web.profiles.editor.pinOptional")}
-              </Label>
-              <Input
-                id={pinId}
-                type="password"
-                inputMode="numeric"
-                maxLength={4}
-                placeholder={
-                  draft.clearPin
-                    ? t("web.profiles.editor.pinRemovedOnSave")
-                    : t("web.profiles.editor.pinPlaceholder")
-                }
-                value={draft.clearPin ? "" : draft.pin}
-                disabled={draft.clearPin}
-                onChange={(event) => {
-                  updateDraft("pin", event.target.value.replace(/\D/g, "").slice(0, 4));
-                  setErrors((current) => ({ ...current, pin: undefined }));
-                }}
-              />
-              {mode === "edit" && profile?.has_pin ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="text-muted-foreground hover:text-foreground h-auto min-h-7 max-w-full px-2 py-1 text-start text-xs whitespace-normal"
-                  onClick={() => {
-                    const next = !draft.clearPin;
-                    setDraft((current) => ({
-                      ...current,
-                      clearPin: next,
-                      pin: next ? "" : current.pin,
-                    }));
+            {canEditPin ? (
+              <div className="space-y-2">
+                <Label htmlFor={pinId}>
+                  {draft.clearPin
+                    ? t("web.profiles.editor.pinRemoved")
+                    : profile?.has_pin
+                      ? t("web.profiles.editor.newPin")
+                      : t("web.profiles.editor.pinOptional")}
+                </Label>
+                <Input
+                  id={pinId}
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  placeholder={
+                    draft.clearPin
+                      ? t("web.profiles.editor.pinRemovedOnSave")
+                      : t("web.profiles.editor.pinPlaceholder")
+                  }
+                  value={draft.clearPin ? "" : draft.pin}
+                  disabled={draft.clearPin}
+                  onChange={(event) => {
+                    updateDraft("pin", event.target.value.replace(/\D/g, "").slice(0, 4));
                     setErrors((current) => ({ ...current, pin: undefined }));
                   }}
-                >
-                  {draft.clearPin
-                    ? t("web.profiles.editor.keepPin")
-                    : t("web.profiles.editor.removePin")}
-                </Button>
-              ) : null}
-              {errors.pin ? <p className="text-destructive text-sm">{errors.pin}</p> : null}
-            </div>
+                />
+                {mode === "edit" && profile?.has_pin ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="text-muted-foreground hover:text-foreground h-auto min-h-7 max-w-full px-2 py-1 text-start text-xs whitespace-normal"
+                    onClick={() => {
+                      const next = !draft.clearPin;
+                      setDraft((current) => ({
+                        ...current,
+                        clearPin: next,
+                        pin: next ? "" : current.pin,
+                      }));
+                      setErrors((current) => ({ ...current, pin: undefined }));
+                    }}
+                  >
+                    {draft.clearPin
+                      ? t("web.profiles.editor.keepPin")
+                      : t("web.profiles.editor.removePin")}
+                  </Button>
+                ) : null}
+                {errors.pin ? <p className="text-destructive text-sm">{errors.pin}</p> : null}
+              </div>
+            ) : null}
           </div>
         </div>
 
-        <div className="space-y-3">
-          <div className="space-y-1">
-            <Label>{t("web.profiles.editor.presets")}</Label>
-            <p className="text-muted-foreground text-xs">{t("web.profiles.editor.presetsHint")}</p>
-          </div>
-          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-            {PROFILE_AVATAR_STYLES.map((style) => {
-              const selected = style.id === activePresetStyle;
-
-              return (
-                <button
-                  key={style.id}
-                  type="button"
-                  onClick={() => {
-                    setActivePresetStyle(style.id);
-                    setPresetBatch(0);
-                  }}
-                  className={cn(
-                    "rounded-2xl border px-4 py-3 text-start transition-colors",
-                    selected
-                      ? "border-primary bg-primary/8 text-foreground"
-                      : "border-border hover:border-primary/40",
-                  )}
-                >
-                  <div className="text-sm font-medium">{style.label}</div>
-                  <div className="text-muted-foreground mt-1 text-xs">{style.summary}</div>
-                </button>
-              );
-            })}
-          </div>
-          {/* The hint shrinks first; flex-wrap puts the button under it only when
-              the hint would get narrower than 12rem, instead of past the edge. */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-muted-foreground min-w-0 flex-[1_1_12rem] text-xs">
-              {t("web.profiles.editor.presetsShowing", {
-                count: visiblePresets.length,
-                count_text: visiblePresets.length,
-                summary:
-                  PROFILE_AVATAR_STYLES.find((style) => style.id === activePresetStyle)?.summary ??
-                  "",
-              })}
-            </p>
-            {/* max-w-full and whitespace-normal let a long label wrap inside the
-                row once the button has its own line. */}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-auto min-h-8 max-w-full py-1 text-start whitespace-normal"
-              onClick={() => setPresetBatch((current) => current + 1)}
+        {farmAvatarsSupported && (
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <Label>{t("web.profiles.editor.presets")}</Label>
+              {!keepUpload && !avatarFile && (
+                <p className="text-muted-foreground text-xs">
+                  {t("web.profiles.editor.presetsHint")}
+                </p>
+              )}
+            </div>
+            <div
+              className="flex flex-wrap gap-2"
+              role="group"
+              aria-label={t("web.profiles.editor.presets")}
             >
-              <RefreshCw className="h-4 w-4" />
-              {t("web.profiles.editor.moreOptions")}
-            </Button>
-          </div>
-          <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-            {visiblePresets.map((preset) => {
-              const selected = preset.id === draft.avatarPreset;
-
-              return (
-                <button
-                  key={preset.id}
+              {avatarCategories.map((option) => (
+                <Button
                   type="button"
-                  onClick={() => selectPreset(preset.id)}
-                  className={cn(
-                    "flex aspect-square w-full max-w-20 items-center justify-center justify-self-center rounded-2xl border p-2 transition-colors",
-                    selected
-                      ? "border-primary bg-primary/5"
-                      : "border-border hover:border-primary/50",
-                  )}
-                  aria-pressed={selected}
-                  title={preset.label}
+                  key={option.id}
+                  variant={option === category ? "default" : "outline"}
+                  size="sm"
+                  aria-pressed={option === category}
+                  onClick={() => setCategory(option)}
                 >
-                  <div className="size-16 overflow-hidden rounded-xl">
+                  {option.label}
+                </Button>
+              ))}
+            </div>
+            <div
+              className="grid grid-cols-4 gap-3 sm:grid-cols-8"
+              role="group"
+              aria-label={category.label}
+            >
+              {category.presets.map((preset) => {
+                const selected = !avatarFile && preset.id === draft.avatarPreset;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => selectPreset(preset.id)}
+                    className={cn(
+                      "relative aspect-square w-full max-w-20 justify-self-center rounded-full transition-shadow focus-visible:outline-2 focus-visible:outline-offset-4",
+                      selected
+                        ? "ring-primary ring-offset-background ring-2 ring-offset-2"
+                        : "hover:ring-primary/50 hover:ring-2",
+                    )}
+                    aria-pressed={selected}
+                    title={preset.label}
+                  >
                     <img
                       src={preset.previewUrl}
                       alt={preset.label}
-                      className="block h-full w-full object-cover"
+                      className="size-full rounded-full"
                     />
-                  </div>
-                </button>
-              );
-            })}
+                    {selected && (
+                      <span className="bg-primary text-primary-foreground absolute end-0 bottom-0 grid size-5 place-items-center rounded-full">
+                        <Check className="size-3.5" aria-hidden="true" />
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
 
         {save ? null : avatarUploadEnabled ? (
           <ImageUploadField
             label={t("web.profiles.editor.customUpload")}
             currentUrl={existingUploadedAvatarURL}
             file={avatarFile}
-            onFileChange={(file) => {
-              setAvatarFile(file);
-              if (file) {
-                setRemoveUploadedAvatar(true);
-              } else if (profile?.avatar_source === "upload") {
-                setRemoveUploadedAvatar(false);
-              }
-            }}
-            onDelete={
-              existingUploadedAvatarURL
-                ? () => {
-                    setAvatarFile(null);
-                    setRemoveUploadedAvatar(true);
-                  }
-                : undefined
-            }
+            onFileChange={setAvatarFile}
+            onDelete={existingUploadedAvatarURL ? () => setAvatarChanged(true) : undefined}
           />
         ) : (
           <div className="rounded-md border border-dashed px-4 py-3 text-sm">

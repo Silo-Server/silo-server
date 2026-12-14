@@ -218,21 +218,25 @@ func runNFOCorrection(t *testing.T, h *testHarness, contentID string) *remoteStu
 	return remote
 }
 
-// A TMDB ID stored only in the durable rows still counts as the item's match
-// when a corrected NFO names a different one.
+// A corrected NFO can name an ID a legacy column already holds. It still
+// replaces the durable match and must drop that film's cross-references.
 func TestManualRefresh_CorrectedNFOReplacesDurableOnlyIDs(t *testing.T) {
-	const contentID = "movie:durable:100"
-	h := newTestHarness()
-	providerRepo := seedMovieIdentity(t, h, contentID, "100", "tt0000100")
-	h.itemRepo.items[contentID].TmdbID = ""
-	h.itemRepo.items[contentID].ImdbID = ""
+	for _, column := range []string{"", "200"} {
+		t.Run("TMDB column="+column, func(t *testing.T) {
+			const contentID = "movie:durable:100"
+			h := newTestHarness()
+			providerRepo := seedMovieIdentity(t, h, contentID, "100", "tt0000100")
+			h.itemRepo.items[contentID].TmdbID = column
+			h.itemRepo.items[contentID].ImdbID = ""
 
-	remote := runNFOCorrection(t, h, contentID)
-	if got := remote.lastMetadataIDs()["imdb"]; got != "" {
-		t.Errorf("manual refresh fetched with the wrong film's imdb id %q", got)
+			remote := runNFOCorrection(t, h, contentID)
+			if got := remote.lastMetadataIDs()["imdb"]; got != "" {
+				t.Errorf("manual refresh fetched with the wrong film's imdb id %q", got)
+			}
+			assertIdentityIDs(t, h, providerRepo, contentID, "200", "")
+			assertHomeReleaseDatesKept(t, h, contentID, false)
+		})
 	}
-	assertIdentityIDs(t, h, providerRepo, contentID, "200", "")
-	assertHomeReleaseDatesKept(t, h, contentID, false)
 }
 
 func TestProcess_IdentifyReplacesDivergentStoredIDs(t *testing.T) {

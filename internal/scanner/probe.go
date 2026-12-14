@@ -130,8 +130,8 @@ func probeTimedOut(ctx, runCtx context.Context) bool {
 	return ctx.Err() == nil && errors.Is(runCtx.Err(), context.DeadlineExceeded)
 }
 
-// ProbeFile runs ffprobe on the given file and returns parsed ProbeData.
-// ffprobePath is the path to the ffprobe binary. filePath is the media file to probe.
+// ProbeFile reads technical metadata and verifies the tail of indexed media.
+// ffprobePath selects the FFprobe binary for files the container reader cannot settle.
 // A PQ primary video also has its first frame read for HDR10+ metadata, and
 // an MP4 or Matroska file has its last second read to check that its data
 // reaches the end its header gives (checkMediaReachesEnd).
@@ -175,6 +175,17 @@ func probeFileWithin(ctx context.Context, ffprobePath string, filePath string, l
 }
 
 func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, limits probeLimits, readFrameSideData, forceAudioDetails bool) (*ProbeData, error) {
+	if ffprobePath == "" {
+		ffprobePath = "ffprobe"
+	}
+	var preverified preverifiedTail
+	if !forceAudioDetails && canReadContainer(ffprobePath, filePath, limits) {
+		probe, tail, err := tryContainerProbeWithTail(ctx, ffprobePath, filePath, limits, readFrameSideData)
+		if !errors.Is(err, errContainerProbe) {
+			return probe, err
+		}
+		preverified = tail
+	}
 	probeCtx, cancel := context.WithTimeout(ctx, limits.probe)
 	defer cancel()
 	// Errors go to stderr (kept on the *exec.ExitError) so IsProbeRejection
@@ -193,6 +204,9 @@ func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, li
 	cmd := fspath.CommandContext(probeCtx, ffprobePath, args...)
 	cmd.WaitDelay = limits.waitDelay
 
+	if preverified.whole && !preverified.sameFile(probeCtx, filePath) {
+		preverified = preverifiedTail{}
+	}
 	output, err := cmd.Output()
 	processmetrics.Record(processmetrics.Probe, cmd.ProcessState, err, probeCtx.Err())
 	if err != nil {
@@ -214,7 +228,7 @@ func probeMediaFile(ctx context.Context, ffprobePath string, filePath string, li
 			return nil, err
 		}
 	}
-	if err := checkMediaReachesEnd(ctx, ffprobePath, filePath, &raw, limits); err != nil {
+	if err := checkMediaReachesEnd(ctx, ffprobePath, filePath, &raw, limits, preverified); err != nil {
 		return nil, err
 	}
 	if readFrameSideData {
