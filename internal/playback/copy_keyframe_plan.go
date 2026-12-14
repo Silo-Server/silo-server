@@ -75,7 +75,7 @@ var probeInputStart = func(ctx context.Context, opts TranscodeOpts) (float64, er
 // container can't be planned (copyContainerPlannable), the stream starts past
 // the beginning at a position no resolved copy seek anchor places on a
 // keyframe, or the source has no complete keyframe index. An error reports a
-// failed probe of the source's start or cancellation during the keyframe read.
+// failed probe of the source's start or an interrupted keyframe read.
 // Neither says whether the file can be planned.
 //
 // A resume starts at its resolved anchor (StreamOriginSeconds), which the
@@ -138,8 +138,7 @@ func resumeKeyframe(keys []float64, origin, inputStart float64) (int, bool) {
 }
 
 // planFromKeyframeIndex plans a session's segments from its source's keyframe
-// index, or returns nil when the index can't give a plan. It fails when the
-// source's start can't be probed.
+// index. A failed read or probe leaves the decision open for the next try.
 func planFromKeyframeIndex(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan, error) {
 	idx, err := loadKeyframeIndex(ctx, opts.InputPath)
 	if err != nil {
@@ -149,7 +148,7 @@ func planFromKeyframeIndex(ctx context.Context, opts TranscodeOpts) (*copySegmen
 			return nil, ctxErr
 		}
 		if !errors.Is(err, keyframes.ErrNoIndex) {
-			log.Printf("playback: read keyframe index for %s: %v; using FFmpeg's playlist", opts.SessionID, err)
+			return nil, fmt.Errorf("%w: read keyframe index: %w", ErrKeyframePlanUnavailable, err)
 		}
 		return nil, nil
 	}
@@ -170,7 +169,7 @@ func planFromKeyframeIndex(ctx context.Context, opts TranscodeOpts) (*copySegmen
 	// Without the start FFmpeg subtracts, its groups can't be placed.
 	inputStart, err := probeInputStart(ctx, opts)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrKeyframePlanUnavailable, err)
 	}
 	if !copyVideoUsesFMP4(opts) && !mpegtsPlannable(idx.VideoEnd-inputStart) {
 		return nil, nil
@@ -259,10 +258,9 @@ func resolveCopyPlan(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan,
 		return plan, nil
 	}
 	resume := resumesAtAnchor(opts)
-	// A session that must serve its earlier plan: a rebuild, or a move to
-	// another node, of a resume that planned, or a rebuild of any session
-	// whose recipe records that it planned, whose player holds that playlist.
-	mustPlan := resume && opts.KeyframePlanResume || opts.Reconstructed && opts.KeyframePlanned
+	// A rebuilt recipe, a moved resume or a carried timeline can each
+	// establish that the player already holds the planned playlist.
+	mustPlan := resume && opts.KeyframePlanResume || opts.Reconstructed && opts.KeyframePlanned || validPlanTimeline(opts.KeyframePlanTimeline)
 	path := filepath.Join(opts.OutputDir, copyPlanRecordFile)
 	if data, err := os.ReadFile(path); err == nil {
 		var rec copyPlanRecord
@@ -360,6 +358,10 @@ func keepCarriedTimeline(path string, plan *copySegmentPlan, opts TranscodeOpts)
 		log.Printf("playback: session %s: record the carried keyframe plan timeline: %v", opts.SessionID, err)
 	}
 }
+
+// ErrKeyframePlanUnavailable leaves the plan undecided after a temporary
+// source failure. Retrying the same request can succeed.
+var ErrKeyframePlanUnavailable = errors.New("keyframe playlist temporarily unavailable")
 
 // ErrKeyframePlanChanged reports a rebuilt session whose recorded keyframe
 // playlist can't be planned again; its player needs a new playback session.

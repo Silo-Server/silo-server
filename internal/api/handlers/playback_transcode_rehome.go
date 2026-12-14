@@ -384,7 +384,14 @@ func (h *PlaybackHandler) moveTranscodeOffNodeV3(
 		}
 		return capable == nil || capable(node)
 	}
+	// A transient failure leaves a possible executor on retry, regardless
+	// of the order in which the other nodes refused the plan.
 	var lastErr error
+	recordFailure := func(err error) {
+		if lastErr == nil || !errors.Is(err, playback.ErrKeyframePlanChanged) {
+			lastErr = err
+		}
+	}
 	for range maxRehomeAttemptsV3 {
 		// An expired move must not count as one executor's refusal: return it
 		// without excluding or stopping anything.
@@ -421,7 +428,7 @@ func (h *PlaybackHandler) moveTranscodeOffNodeV3(
 			if ctx.Err() != nil || isTerminalMoveError(moveErr) {
 				return moveErr
 			}
-			lastErr = moveErr
+			recordFailure(moveErr)
 			excludedShapes[decision.Shape.ID] = struct{}{}
 			continue
 		}
@@ -444,7 +451,7 @@ func (h *PlaybackHandler) moveTranscodeOffNodeV3(
 			}
 		}
 		excludedNodes[nodepool.NormalizeNodeURL(node.URL)] = struct{}{}
-		lastErr = moveErr
+		recordFailure(moveErr)
 	}
 	return fmt.Errorf("every executor refused the transcode: %w", lastErr)
 }

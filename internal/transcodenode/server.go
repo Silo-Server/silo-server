@@ -2281,10 +2281,10 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	} else {
 		session, err = playback.StartTranscode(r.Context(), opts)
 	}
-	if errors.Is(err, playback.ErrKeyframePlanChanged) {
+	if errors.Is(err, playback.ErrKeyframePlanChanged) || errors.Is(err, playback.ErrKeyframePlanUnavailable) {
 		unlock()
 		// The API can still try another node that has the original plan.
-		writeStreamDenied(w)
+		writeReconstructFailure(w, err)
 		return
 	}
 	if errors.Is(err, playback.ErrRelayedSubtitleBurnIn) {

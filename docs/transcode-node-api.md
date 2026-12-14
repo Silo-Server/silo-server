@@ -78,7 +78,10 @@ player holds, or segments a B-frame delay off. Older nodes ignore the request
 field and omit the response field, so a session that recorded a timeline
 can't move to one. A node that cannot rebuild the recorded plan responds
 to `POST /transcode/start` with 410. The API tries other executors after
-that refusal or a missing playlist echo. If none can serve the plan, the segment request that
+that refusal or a missing playlist echo. A temporary failure reading the
+index returns 503 from the node and keeps the move retryable, even if a
+different candidate refused the plan. When all candidates refuse the plan,
+the segment request that
 found the node gone gets `410 playback_session_ended`, as a rebuild that can't
 plan does, instead of a 502 that would repeat the refused move on every retry.
 
