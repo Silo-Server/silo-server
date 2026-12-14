@@ -80,10 +80,10 @@ can't move to one. A node that cannot rebuild the recorded plan responds
 to `POST /transcode/start` with 410. The API tries other executors after
 that refusal or a missing playlist echo. A temporary failure reading the
 index returns 503 from the node and keeps the move retryable, even if a
-different candidate refused the plan. When all candidates refuse the plan,
-the segment request that
-found the node gone gets `410 playback_session_ended`, as a rebuild that can't
-plan does, instead of a 502 that would repeat the refused move on every retry.
+different candidate refused the plan. The API tries up to eight executors
+per move. If another candidate remains, the segment request gets a retryable
+502. If every candidate refused the plan, it gets `410 playback_session_ended`.
+
 The start response also reports the planned playlist's length in seconds as
 `keyframe_plan_seconds`. The API publishes a planned copy as seekable only
 when the node reports it ([protocol v3](architecture/playback-protocol-v3.md)).

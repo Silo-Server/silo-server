@@ -1,10 +1,14 @@
 package handlers
 
 import (
+	"net/http"
 	"testing"
 
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/streamtoken"
 	"github.com/Silo-Server/silo-server/internal/transcodenode"
 )
 
@@ -57,12 +61,13 @@ func TestRemoteRecipeCardRecordsTheKeyframePlan(t *testing.T) {
 func TestRehomeStartRequestKeepsTheResumePlanDecision(t *testing.T) {
 	for name, tc := range map[string]struct {
 		origin               float64
-		planned              bool
+		resume, planned      bool
 		wantKeyframePlaylist bool
 	}{
-		"resume that planned":       {origin: 13, planned: true, wantKeyframePlaylist: true},
-		"resume that kept FFmpeg's": {origin: 13, wantKeyframePlaylist: false},
-		"stream from the start":     {wantKeyframePlaylist: true},
+		"resume that planned":            {origin: 13, resume: true, wantKeyframePlaylist: true},
+		"resume with only the plan flag": {origin: 13, planned: true, wantKeyframePlaylist: true},
+		"resume that kept FFmpeg's":      {origin: 13, wantKeyframePlaylist: false},
+		"stream from the start":          {wantKeyframePlaylist: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			card := playback.RecipeCard{
@@ -70,12 +75,77 @@ func TestRehomeStartRequestKeepsTheResumePlanDecision(t *testing.T) {
 				KeyframePlaylist:       true,
 				StreamOriginSeconds:    tc.origin,
 				CopySeekAnchorResolved: true,
-				KeyframePlanResume:     tc.planned,
+				KeyframePlanResume:     tc.resume,
+				KeyframePlanned:        tc.planned,
 			}
 			req := rehomeStartRequestV3(card, "transport", "", -1)
-			if req.KeyframePlaylist != tc.wantKeyframePlaylist || req.KeyframePlanResume != tc.planned {
+			wantResume := tc.origin > 0 && tc.wantKeyframePlaylist
+			if req.KeyframePlaylist != tc.wantKeyframePlaylist || req.KeyframePlanResume != wantResume {
 				t.Fatalf("request asks keyframe_playlist=%v keyframe_plan_resume=%v, want %v and %v",
-					req.KeyframePlaylist, req.KeyframePlanResume, tc.wantKeyframePlaylist, tc.planned)
+					req.KeyframePlaylist, req.KeyframePlanResume, tc.wantKeyframePlaylist, wantResume)
+			}
+		})
+	}
+}
+
+const plannedMoveTimeline = 0.083
+
+func newPlannedMoveFixture(t *testing.T, nodes []*nodepool.Node, resume bool) *rehomeFixture {
+	t.Helper()
+	f := newRehomeFixture(t, nodes, "ffmpeg")
+	previous := f.handler.PlaybackConfig
+	f.handler.PlaybackConfig = func() config.PlaybackConfig {
+		cfg := previous()
+		cfg.Routing = config.DefaultPlaybackRoutingPolicy()
+		cfg.Routing.RemuxExecution = config.PlaybackExecutionWorkerOnly
+		return cfg
+	}
+	card, _ := verifiedStreamCardFromToken(f.token, f.session.ID, f.handler.JWTSecret)
+	card.PlayMethod, card.CopyFMP4RecipeVersion = streamtoken.PlayMethodCopyFMP4Transcode, playback.CopyFMP4RecipeVersion
+	card.SourceVideoCodec, card.TargetCodecVideo, card.TargetCodecAudio = "h264", "copy", "copy"
+	timeline := plannedMoveTimeline
+	card.KeyframePlaylist, card.KeyframePlanned, card.KeyframePlanTimeline = true, true, &timeline
+	if resume {
+		card.KeyframePlanResume, card.CopySeekAnchorResolved, card.StreamOriginSeconds = true, true, 10
+	}
+	f.token = f.handler.signSessionToken(*card, false)
+
+	return f
+}
+
+// Only the last eligible worker's refusal can end the session. At the
+// attempt limit another worker may still be able to serve the playlist.
+func TestPlannedMoveAtAttemptLimit(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		candidates, want int
+	}{
+		{"all refused", maxRehomeAttemptsV3, http.StatusGone},
+		{"one untried", maxRehomeAttemptsV3 + 1, http.StatusBadGateway},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			nodes := []*nodepool.Node{pooledNode(1, unreachableNodeURL(t))}
+			var workers []*fakeRehomeNode
+			for i := range tc.candidates {
+				worker := newFakeRehomeNode(t, false)
+				workers = append(workers, worker)
+				node := pooledNode(i+2, worker.server.URL)
+				node.MaxJobs = new(1)
+				nodes = append(nodes, node)
+			}
+			f := newPlannedMoveFixture(t, nodes, false)
+			if rr := f.segment("seg_00003.ts"); rr.Code != tc.want {
+				t.Fatalf("got %d for %d workers, want %d", rr.Code, tc.candidates, tc.want)
+			}
+			var starts int
+			for _, worker := range workers {
+				starts += int(worker.starts.Load())
+				if !f.planner.TranscodeWorkAvailableWith(func(n *nodepool.Node) bool { return n.URL == worker.server.URL }) {
+					t.Fatal("move left a worker slot reserved")
+				}
+			}
+			if starts != maxRehomeAttemptsV3 {
+				t.Fatalf("started %d workers, want %d", starts, maxRehomeAttemptsV3)
 			}
 		})
 	}

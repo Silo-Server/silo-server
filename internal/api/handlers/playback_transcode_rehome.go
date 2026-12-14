@@ -391,7 +391,13 @@ func (h *PlaybackHandler) moveTranscodeOffNodeV3(
 			lastErr = err
 		}
 	}
-	for range maxRehomeAttemptsV3 {
+	for attempt := 0; ; attempt++ {
+		// Only a plan refusal can turn exhaustion into a session end.
+		// For other failures no extra route lookup is needed.
+		atLimit := attempt == maxRehomeAttemptsV3
+		if atLimit && !errors.Is(lastErr, playback.ErrKeyframePlanChanged) {
+			return fmt.Errorf("transcode move attempt limit reached: %w", lastErr)
+		}
 		// An expired move must not count as one executor's refusal: return it
 		// without excluding or stopping anything.
 		if err := ctx.Err(); err != nil {
@@ -418,6 +424,14 @@ func (h *PlaybackHandler) moveTranscodeOffNodeV3(
 				return fmt.Errorf("%s: %w", decision.Outcome, lastErr)
 			}
 			return fmt.Errorf("no executor for the transcode: %s", decision.Outcome)
+		}
+		if atLimit {
+			// Resolve found another candidate. Give back its slot without
+			// starting it and let the player retry on the same playlist.
+			if decision.Plan.TranscodeNode != nil {
+				h.releaseMoveReservationV3(sessionID, decision.Plan.Reservation)
+			}
+			return errors.New("transcode move attempt limit reached with an untried executor")
 		}
 		if decision.Shape.Execution == noderouting.ExecutionAPI {
 			moveErr := h.moveTranscodeToLocalV3(ctx, mover, session, dead, *card, plan, fromStore, requestedSegment)
@@ -452,7 +466,6 @@ func (h *PlaybackHandler) moveTranscodeOffNodeV3(
 		excludedNodes[nodepool.NormalizeNodeURL(node.URL)] = struct{}{}
 		recordFailure(moveErr)
 	}
-	return fmt.Errorf("every executor refused the transcode: %w", lastErr)
 }
 
 // rehomePlanV3 is the planner result whose capability requirements the moved
@@ -787,6 +800,8 @@ func (h *PlaybackHandler) rehomeSourceFileV3(ctx context.Context, card playback.
 }
 
 func rehomeStartRequestV3(card playback.RecipeCard, transportID, hwAccel string, requestedSegment int) transcodenode.TranscodeStartRequest {
+	resume := card.CopySeekAnchorResolved && card.StreamOriginSeconds > 0
+	plannedResume := card.KeyframePlanResume || (resume && card.KeyframePlanned)
 	req := transcodenode.TranscodeStartRequest{
 		SessionID:                  transportID,
 		PlaybackSessionID:          card.SessionID,
@@ -818,8 +833,8 @@ func rehomeStartRequestV3(card playback.RecipeCard, transportID, hwAccel string,
 		VideoSampleEntry:           card.VideoSampleEntry,
 		VideoRange:                 card.VideoRange,
 		CopyVideoMPEGTS:            card.CopyVideoMPEGTS,
-		KeyframePlaylist:           card.KeyframePlaylist && (!(card.CopySeekAnchorResolved && card.StreamOriginSeconds > 0) || card.KeyframePlanResume),
-		KeyframePlanResume:         card.KeyframePlanResume,
+		KeyframePlaylist:           card.KeyframePlaylist && (!resume || plannedResume),
+		KeyframePlanResume:         plannedResume,
 		KeyframePlanTimeline:       card.KeyframePlanTimeline,
 		SeekSeconds:                card.SeekSeconds,
 		StreamOriginSeconds:        card.StreamOriginSeconds,

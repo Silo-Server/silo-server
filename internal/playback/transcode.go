@@ -110,10 +110,8 @@ type TranscodeOpts struct {
 	KeyframePlanned bool
 	// KeyframePlanResume records that a resume serves a keyframe plan. A
 	// resume's plan numbers and cuts segments differently from FFmpeg's
-	// playlist, so a rebuild follows this rather than deciding afresh: a
-	// rebuilt resume without it keeps FFmpeg's playlist, and one with it that
-	// can no longer plan fails. The session sets it when it starts a resume's
-	// plan, so its recipe and its node's start response carry it.
+	// playlist. This flag also identifies planned resumes in older recipes
+	// that predate KeyframePlanned. A rebuild honors either flag.
 	KeyframePlanResume bool
 	// KeyframePlanTimeline is a planned session's timeline offset
 	// (copyGroupAssembler.timeline), once its first run has set it. A start
