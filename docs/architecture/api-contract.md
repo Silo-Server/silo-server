@@ -2169,8 +2169,11 @@ an open approval offer. Request responses show saved selections as display
 labels. Scoped API keys may still create ordinary requests with the requests
 scope. They cannot read or set per-request choices.
 
-An owner or administrator can cancel a queued plan when the request carries
-`can_withdraw_prepared: true`. No order has started a send. A queued status
+The initiating profile or an acting administrator can cancel a queued plan
+when the request carries `can_withdraw_prepared: true`. Administrators use
+`POST /api/v2/admin/requests/{id}/cancel` for another profile's selection,
+including when they read the flag on the request detail endpoint.
+No order has started a send. A queued status
 alone gives no permission to cancel. The server checks again under lock and
 can return a conflict if dispatch won the race.
 

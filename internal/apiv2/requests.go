@@ -894,7 +894,8 @@ func mediaRequestOf(ctx context.Context, r *mediarequests.Request, viewer mediar
 		}
 		out.Options = requestOptionChoicesOf(r.RequesterChoices, viewer)
 	}
-	out.CanWithdrawPrepared = owner && (r.RequestedByProfileID == "" || viewer.ProfileID == r.RequestedByProfileID) && r.CanWithdrawPrepared()
+	ownsSelection := owner && (r.RequestedByProfileID == "" || viewer.ProfileID == r.RequestedByProfileID)
+	out.CanWithdrawPrepared = (viewer.IsAdmin || ownsSelection) && r.CanWithdrawPrepared()
 	if viewer.IsAdmin {
 		out.CanRetryRequired = r.CanRetryRequired()
 		out.IntegrationKind, out.ExternalID, out.ExternalStatus, out.LastError = r.IntegrationKind, r.ExternalID, r.ExternalStatus, r.LastError
