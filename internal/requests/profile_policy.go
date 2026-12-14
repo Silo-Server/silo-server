@@ -265,3 +265,76 @@ func (fc *fulfillContext) restrictedProfiles(media MediaType) bool {
 	}
 	return slices.ContainsFunc(fc.integrations, func(i Integration) bool { return i.restrictedProfiles(media) && eligibleRouterConnection(i, media) })
 }
+
+func (s *Service) checkProfileActivation(ctx context.Context, next map[string]ProfilePolicy, stored *Integration) error {
+	if len(next) == 0 {
+		return nil
+	}
+	store, err := s.routingModeStore()
+	if err != nil {
+		return err
+	}
+	cfg, err := store.GetRoutingSettings(ctx)
+	if err != nil {
+		return err
+	}
+	var previous map[string]ProfilePolicy
+	if stored != nil {
+		previous = stored.ProfilePolicies
+	}
+	return cfg.validateProfileActivation(next, previous)
+}
+
+// A paused installation may retain or clear a restriction. Adding one
+// would silently hold work that the legacy routing path can still handle.
+func (cfg RoutingSettings) validateProfileActivation(next, previous map[string]ProfilePolicy) error {
+	for key, policy := range next {
+		kind, _, _ := strings.Cut(key, ":")
+		if cfg.plansActive(MediaType(kind)) {
+			continue
+		}
+		prior, exists := previous[key]
+		if !exists || prior.Default != policy.Default || prior.Source != policy.Source || !slices.Equal(prior.Allowed, policy.Allowed) {
+			return optionError("profile_policies", "Enable request plans for this media type before changing available quality profiles.")
+		}
+	}
+	return nil
+}
+
+// Legacy rules name the servers they actually use. A restriction elsewhere
+// must not stop those requests. Without rules the plugin chooses a server,
+// and with action rules only the planner can validate the order.
+func (s *Service) waitForProfilePlanning(ctx context.Context, req Request, fc *fulfillContext) bool {
+	if !fc.restrictedProfiles(req.MediaType) {
+		return false
+	}
+	routes := fc.routesFor(req.MediaType)
+	if len(routes) == 0 || hasActions(routes) {
+		return true
+	}
+	if !req.RoutingFacts.Captured() && routesUseConditions(routes, req.MediaType) {
+		// Before facts have been captured any enabled destination could match.
+		for _, r := range routes {
+			if r.Enabled && (fc.restrictedDestination(req.MediaType, r.HD.IntegrationID) || fc.restrictedDestination(req.MediaType, r.UHD.IntegrationID)) {
+				return true
+			}
+		}
+		return false
+	}
+	qualities, _ := s.allowedQualities(ctx, req, fc.settings)
+	return fc.restrictedDecisions(req.MediaType, decideRoutes(routes, req, qualities))
+}
+
+func (fc *fulfillContext) restrictedDestination(media MediaType, id string) bool {
+	in := integrationByID(fc, id)
+	return in != nil && eligibleRouterConnection(*in, media) && in.restrictedProfiles(media)
+}
+
+func (fc *fulfillContext) restrictedDecisions(media MediaType, decisions map[Quality]RouteDecision) bool {
+	for _, d := range decisions {
+		if !d.Skip && fc.restrictedDestination(media, d.IntegrationID) {
+			return true
+		}
+	}
+	return false
+}

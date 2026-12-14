@@ -446,20 +446,20 @@ func seedAdvancedFromStandard(ctx context.Context, tx pgx.Tx, layout []StandardD
 // standardBeforeSave reads, in a transaction that is about to add or change a
 // server, whether Standard is on and where it sends requests. Pass the result
 // to advanceIfStandardBroken after the save.
-func (r *Repository) standardBeforeSave(ctx context.Context, tx pgx.Tx) (layout []StandardDestination, standard bool, err error) {
+func (r *Repository) standardBeforeSave(ctx context.Context, tx pgx.Tx) (layout []StandardDestination, settings RoutingSettings, err error) {
 	if err := lockRoutingMode(ctx, tx); err != nil {
-		return nil, false, err
+		return nil, RoutingSettings{}, err
 	}
 	current, err := scanRoutingSettings(tx.QueryRow(ctx, `SELECT mode, revision, updated_at, plan_movies, plan_series FROM request_routing WHERE id FOR UPDATE`))
 	if err != nil || current.Mode != RoutingStandard {
-		return nil, false, err
+		return nil, current, err
 	}
 	integrations, err := r.listIntegrations(ctx, tx)
 	if err != nil {
-		return nil, false, err
+		return nil, current, err
 	}
 	layout, _ = standardLayout(integrations)
-	return layout, true, nil
+	return layout, current, nil
 }
 
 // ensureRoutesStillFit refuses, under the routing-mode lock taken by
@@ -467,19 +467,22 @@ func (r *Repository) standardBeforeSave(ctx context.Context, tx pgx.Tx) (layout 
 // route sending it requests it would no longer take: the other media type, or
 // under Advanced the other version. The service checks the same before the
 // save; this catches a route saved, or Advanced turned on, in between.
-func ensureRoutesStillFit(ctx context.Context, tx pgx.Tx, in Integration, advanced bool) error {
+func ensureRoutesStillFit(ctx context.Context, tx pgx.Tx, in Integration, cfg RoutingSettings) error {
 	var raw []byte
+	var stored Integration
 	// FOR UPDATE before reading the routes: a route save holds its servers
 	// FOR SHARE (ensureDestinationsFit), so one in flight commits first and
 	// its route is read below.
-	err := tx.QueryRow(ctx, `SELECT plugin_config FROM request_integrations WHERE id = $1 FOR UPDATE`, in.ID).Scan(&raw)
+	err := tx.QueryRow(ctx, `SELECT plugin_config,profile_policies FROM request_integrations WHERE id = $1 FOR UPDATE`, in.ID).Scan(&raw, &stored.ProfilePolicies)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("read request integration %s: %w", in.ID, err)
 	}
-	stored := Integration{}
+	if err := cfg.validateProfileActivation(in.ProfilePolicies, stored.ProfilePolicies); err != nil {
+		return err
+	}
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &stored.PluginConfig); err != nil {
 			return fmt.Errorf("decode request integration %s config: %w", in.ID, err)
@@ -490,7 +493,7 @@ func ensureRoutesStillFit(ctx context.Context, tx pgx.Tx, in Integration, advanc
 		return err
 	}
 	fields := routeKindConflicts(in, routes)
-	if advanced && is4KServer(stored) != is4KServer(in) {
+	if cfg.Mode != RoutingStandard && is4KServer(stored) != is4KServer(in) {
 		if msg := tierConflict(in, routes); msg != "" {
 			fields["plugin_config."+configIs4K] = msg
 		}

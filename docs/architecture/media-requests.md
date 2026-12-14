@@ -307,7 +307,9 @@ including the downstream server revision exposed by Seerr.
 Approval, automatic submission and replanning apply the same restrictions
 as the requester offer. Disabled selectors never grant permission to change
 a locked value. If planning is paused, approved requests subject to these
-restrictions wait for it to resume. Delegated routing with no resolved
+restrictions wait for it to resume. Legacy routes that select only
+unrestricted servers can continue. If the destination cannot be resolved
+safely, the request waits. Delegated routing with no resolved
 destination cannot apply a destination-specific profile policy.
 
 Resolve the effective destinations and route overrides before asking for

@@ -99,9 +99,18 @@ func TestEditorIntegrationsDatabase(t *testing.T) {
 	repo := editorTestRepository(t)
 	ctx := t.Context()
 	in := Integration{ID: "editor", Name: "Editor", Enabled: true, BaseURL: "https://example.invalid", APIKeyRef: "secret-key", CapabilityID: "arr", InstallationID: new(1), PluginConfig: map[string]any{"is_default": true}}
+	// The planning flag can change between the plugin probe and the write.
+	restricted := in
+	restricted.ProfilePolicies = map[string]ProfilePolicy{"movie:standard": {Allowed: []string{"7"}, Default: "7", Source: "source"}}
+	if _, err := repo.SaveIntegrationWithDefaults(ctx, restricted, true); err == nil {
+		t.Fatal("created a restriction without planning")
+	}
 	row, err := repo.SaveIntegrationWithDefaults(ctx, in, true)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if _, err := repo.UpdateIntegrationConditional(ctx, restricted, row.Revision); err == nil {
+		t.Fatal("saved a restriction after planning paused")
 	}
 	sibling := in
 	sibling.ID = "sibling"

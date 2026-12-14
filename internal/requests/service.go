@@ -1653,11 +1653,14 @@ func (s *Service) validateViaPlugin(ctx context.Context, in Integration, creatin
 // Validate the same settings the store will keep. Old editors omit the
 // option policy. Blank credentials retain the saved key at the same URL.
 func (s *Service) resolveRetainedSettings(ctx context.Context, in *Integration) error {
-	if strings.TrimSpace(in.ID) == "" || (strings.TrimSpace(in.APIKeyRef) != "" && in.RequestOptions != nil && in.ProfilePolicies != nil) {
+	if strings.TrimSpace(in.ID) == "" {
 		return nil
 	}
 	stored, err := s.store.GetIntegration(ctx, in.ID)
 	if err != nil && !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	if err := s.checkProfileActivation(ctx, in.ProfilePolicies, stored); err != nil {
 		return err
 	}
 	if stored == nil {
@@ -2386,7 +2389,7 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 	// Legacy routing cannot carry saved choices or enforce restricted
 	// profiles, even on automatic requests. Preserve approval and the
 	// submission budget while planning is paused.
-	if !fc.activation.plansActive(req.MediaType) && (req.RequesterChoices.bound() || fc.restrictedProfiles(req.MediaType)) {
+	if !fc.activation.plansActive(req.MediaType) && (req.RequesterChoices.bound() || s.waitForProfilePlanning(ctx, req, fc)) {
 		return &req, nil
 	}
 	noRouter := (s.router == nil || !routerConfiguredFor(fc, req.MediaType)) && !req.RequesterChoices.bound()
@@ -2481,7 +2484,8 @@ func (s *Service) submitClaimed(ctx context.Context, req Request, actor Viewer, 
 	if req.RequesterChoices.bound() {
 		return nil, errStaleOptions
 	}
-	if hasActions(fc.routesFor(req.MediaType)) || fc.restrictedProfiles(req.MediaType) {
+	routes := fc.routesFor(req.MediaType)
+	if hasActions(routes) || len(routes) == 0 && fc.restrictedProfiles(req.MediaType) {
 		return nil, errPlanUnavailable
 	}
 	// Resolve before planSubmission drops failed targets for qualities no
@@ -2489,7 +2493,7 @@ func (s *Service) submitClaimed(ctx context.Context, req Request, actor Viewer, 
 	if err := s.ensureSeriesTVDBID(ctx, &req); err != nil {
 		return nil, err
 	}
-	if routes := fc.routesFor(req.MediaType); len(routes) > 0 {
+	if len(routes) > 0 {
 		return s.submitRouted(ctx, req, actor, fc, routes, missingSeasons)
 	}
 	conns, installationID, capabilityID, err := s.resolveRouterConnections(ctx, fc, req.MediaType)
@@ -2546,6 +2550,10 @@ func (s *Service) submitRouted(ctx context.Context, req Request, actor Viewer, f
 	}
 	allowed, resolved := s.allowedQualities(ctx, req, fc.settings)
 	decisions := decideRoutes(routes, req, allowed)
+	// Facts and entitlements can change while the submission is claimed.
+	if fc.restrictedDecisions(req.MediaType, decisions) {
+		return nil, errPlanUnavailable
+	}
 	allowed = slices.DeleteFunc(allowed, func(q Quality) bool {
 		decision, routed := decisions[q]
 		switch {

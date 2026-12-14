@@ -2495,7 +2495,9 @@ Each policy includes the catalog's `source`, a nonempty `allowed` list and
 a `default` ID from that list. A route action can narrow the list with
 `profile_policy` in the same format. Omission retains a saved list on a
 server or unchanged action (same slot, integration and variant). An empty
-object clears it. Enable restrictions only once all serving and worker
+object clears it. New or changed integration lists require `plan_movies`
+or `plan_series` for their media type. A paused installation can retain or
+clear its existing integration lists. Enable restrictions only once all serving and worker
 nodes support them.
 
 Moderation uses signed `(created_at, id)` cursors scoped to the administrator,

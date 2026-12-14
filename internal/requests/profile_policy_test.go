@@ -211,3 +211,65 @@ func TestPendingVersionCanRecoverAfterProfileRestriction(t *testing.T) {
 		t.Fatalf("updated approval: %v %v", p.jobs, err)
 	}
 }
+
+func TestProfilePolicyRequiresActivePlanning(t *testing.T) {
+	s, st, p := optionFixture()
+	ctx := t.Context()
+	activation := s.store.(*previewActivationStore)
+	activation.settings.PlanMovies = false
+	activation.settings.PlanSeries = true
+	in := st.integrations[0]
+	policy := ProfilePolicy{Allowed: []string{"7", "9"}, Default: "7", Source: profileSource(in, p.version)}
+	in.ProfilePolicies = map[string]ProfilePolicy{"movie:regular": policy}
+	reject := func(err error) {
+		t.Helper()
+		var v *ValidationError
+		if !errors.As(err, &v) || v.FieldErrors["profile_policies"] == "" {
+			t.Fatalf("expected profile validation while paused: %v", err)
+		}
+	}
+	_, err := s.UpdateIntegration(ctx, routeAdmin, in)
+	reject(err)
+	_, err = s.CreateIntegration(ctx, routeAdmin, in)
+	reject(err)
+	activation.settings.PlanMovies = true
+	if _, err := s.UpdateIntegration(ctx, routeAdmin, in); err != nil {
+		t.Fatal(err)
+	}
+	activation.settings.PlanMovies = false
+	in.Name = "Renamed"
+	if _, err := s.UpdateIntegration(ctx, routeAdmin, in); err != nil {
+		t.Fatalf("unchanged list: %v", err)
+	}
+	policy.Default = "9"
+	in.ProfilePolicies = map[string]ProfilePolicy{"movie:regular": policy}
+	_, err = s.UpdateIntegration(ctx, routeAdmin, in)
+	reject(err)
+	in.ProfilePolicies = nil
+	if _, err := s.UpdateIntegration(ctx, routeAdmin, in); err != nil {
+		t.Fatalf("old editor: %v", err)
+	}
+	in.ProfilePolicies = map[string]ProfilePolicy{}
+	if _, err := s.UpdateIntegration(ctx, routeAdmin, in); err != nil {
+		t.Fatalf("clear: %v", err)
+	}
+}
+
+func TestPausedProfileRestrictionsOnlyHoldAffectedDestinations(t *testing.T) {
+	st := routingStore(capturedFacts(RoutingFacts{Anime: true}))
+	st.integrations[0].ProfilePolicies = map[string]ProfilePolicy{"movie:standard": {Allowed: []string{"7"}, Default: "7", Source: "west"}}
+	s, router := newRoutedService(st)
+	s.SetEntitlementResolver(fixedCeiling{q: "1080p"})
+	ctx := t.Context()
+	req := *st.requests["r1"]
+	if _, err := s.submitApprovedRequest(ctx, req, Viewer{}, nil); err != nil || len(router.fulfillLog) != 1 || router.fulfillLog[0].conns[0].ID != "radarr-anime" {
+		t.Fatalf("unrelated restriction stopped anime: %v %v", router.fulfillLog, err)
+	}
+	req.ID = "regular"
+	req.RoutingFacts = capturedFacts(RoutingFacts{})
+	req.IsAnime = false
+	st.requests[req.ID] = &req
+	if _, err := s.submitApprovedRequest(ctx, req, Viewer{}, nil); err != nil || len(router.fulfillLog) != 1 || st.requests[req.ID].SubmitAttempts != 0 {
+		t.Fatalf("restricted fallback sent or consumed retry: %v %v", router.fulfillLog, err)
+	}
+}

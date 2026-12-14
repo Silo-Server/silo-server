@@ -1287,20 +1287,23 @@ func (r *Repository) SaveIntegrationWithDefaults(ctx context.Context, in Integra
 	}
 	defer tx.Rollback(ctx)
 
-	before, standard, err := r.standardBeforeSave(ctx, tx)
+	before, cfg, err := r.standardBeforeSave(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
 	var out *Integration
 	if isCreate {
+		if err = cfg.validateProfileActivation(in.ProfilePolicies, nil); err != nil {
+			return nil, err
+		}
 		out, err = r.insertIntegration(ctx, tx, in)
 		if err == nil {
 			err = defaultFirstServer(ctx, tx, out)
 		}
-	} else if err = ensureRoutesStillFit(ctx, tx, in, !standard); err == nil {
+	} else if err = ensureRoutesStillFit(ctx, tx, in, cfg); err == nil {
 		out, err = r.updateIntegration(ctx, tx, in)
 	}
-	if err == nil && standard {
+	if err == nil && cfg.Mode == RoutingStandard {
 		err = r.advanceIfStandardBroken(ctx, tx, before)
 	}
 	if err != nil {
