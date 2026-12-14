@@ -575,6 +575,7 @@
 ./internal/auth TestSignInLinkRedeemedWhileAppKeysOffDB
 ./internal/auth TestPublicURLChangeKeepingProvidersDB
 ./internal/auth TestLocalLoginOffRefusesKeysOnlyDB
+./internal/auth TestRestoredKeyEligibilityDB
 ./internal/auth TestUnlinkOnlyProviderWithKeysRefusedDB
 ./internal/backup TestStrandedAccountsCoverEveryAccountDB
 ./internal/backup TestStrandedAccountsReadAnOlderBackupDB
@@ -1675,6 +1676,7 @@
 ./internal/api/handlers TestAccountRenameLockOrderDB
 ./internal/api/handlers TestProfileAvatarSourceHashDB
 ./internal/api/handlers TestProfileSetConsentDB
+./internal/api/handlers TestProfileSetRejectsRevokedSignerDB
 ./internal/api/handlers TestProfileSetDetachedOverridesDB
 ./internal/api/handlers TestProfileSetSharedPINDB
 ./internal/api/handlers TestProfileSetIdenticalApplyWritesNothingDB
@@ -2015,6 +2017,7 @@
 ./internal/backup TestUploadCompletionDeadlineDB
 ./internal/backup TestUploadPartWriteDeadlineDB
 ./internal/watchlist TestPrepareCreatesAndLocksTitlesDB
+./internal/watchlist TestRemoveObservedTitleKeepsReplacementDB
 ./internal/watchlist TestExportLeavesOutTitlesAboveTheCeilingDB
 ./internal/watchstate TestHistoryHideMergeDB
 ./internal/watchstate TestProgressMergeKeepsHeartbeatDB
