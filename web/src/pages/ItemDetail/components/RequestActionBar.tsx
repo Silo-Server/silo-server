@@ -104,14 +104,19 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
     item.request.reason === "already_requested" &&
     !item.request.requested_by_viewer;
 
-  const versions = useTitleRequestOptions(
+  const movie = item.media_type === "movie";
+  const discovery = useTitleRequestOptions(
     item.media_type,
     item.tmdb_id,
     undefined,
     item.request.requestable &&
       !inLibrary &&
-      featureStatus.data?.request_versions_supported === true,
+      (featureStatus.data?.request_versions_supported === true ||
+        (movie && featureStatus.data?.request_options_supported === true)),
   );
+  const versions = canChooseRequestVersion(discovery.offer?.versions);
+  const settings = movie && !!discovery.offer?.options.length;
+  const canCustomize = !discovery.failed && (versions || settings);
   const { options } = createRequest;
   // Title discovery can refresh or fail while the viewer is editing a
   // separately loaded offer. Keep that offer anchored until dismissal.
@@ -119,7 +124,7 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
   function changeDropdown(open: boolean) {
     if (!open && options.prompt && options.busy) return;
     setDropdown(open);
-    if (open) void createRequest.submit(item, true);
+    if (open) void createRequest.submit(item, versions ? "version" : "settings");
     else options.close();
   }
   function chooseSeasons(version: RequestVersion) {
@@ -128,8 +133,10 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
   }
   function request() {
     if (dropdown) changeDropdown(false);
-    if (seasonPicker) setPickSeasons("default");
-    else void createRequest.submit(item);
+    if (seasonPicker) return setPickSeasons("default");
+    // If discovery failed or newly editable settings appeared, the viewer
+    // had no arrow. Let them review those settings before sending.
+    void createRequest.submit(item, movie && canCustomize ? "defaults" : undefined);
   }
   let primaryAction: ActionBarPrimaryAction;
   if (item.request.requestable) {
@@ -139,12 +146,14 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
           ? t("web.detail.request.requestSeries")
           : t("web.detail.request.requestMovie"),
       icon: Plus,
-      pending: createRequest.isSubmitting(item),
+      pending: createRequest.isSubmitting(item) || (movie && discovery.loading && !discovery.offer),
       onClick: request,
       alternative:
-        dropdownOpen || (!versions.failed && canChooseRequestVersion(versions.offer?.versions))
+        dropdownOpen || canCustomize
           ? {
-              label: text("web.requests.versions.choose", undefined, "Choose a version"),
+              label: versions
+                ? text("web.requests.versions.choose", undefined, "Choose a version")
+                : text("web.requests.options.edit", undefined, "Edit options"),
               open: dropdownOpen,
               // Allow for the expanded profile controls on movie requests.
               preferredHeight: seasonPicker ? 340 : 500,

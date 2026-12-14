@@ -6,9 +6,11 @@ import type { RequestOptionOffer, RequestOptionsToSend, RequestVersion } from "@
 import { V2ProblemError } from "@/api/v2/request";
 import { serverText } from "@/i18n";
 
+export type RequestAction = "defaults" | "version" | "settings";
+
 interface Intent {
+  action?: RequestAction;
   edit?: boolean;
-  chooseVersion?: boolean;
   title: string;
   load: (signal: AbortSignal) => Promise<RequestOptionOffer>;
   send: (chosen?: RequestOptionsToSend) => Promise<unknown>;
@@ -67,7 +69,7 @@ export function useRequestOptionPrompt() {
 
     // Once a viewer has been asked for an exact version, a later refresh
     // must not switch them back to an automatic order.
-    let chooseVersion = intent.chooseVersion;
+    let chooseVersion = intent.action === "version";
     async function read(stale: boolean) {
       setBusy(true);
       let offer: RequestOptionOffer;
@@ -87,7 +89,11 @@ export function useRequestOptionPrompt() {
         return;
       }
       if (!current()) return;
-      if (intent.edit && !offer.options.length) {
+      if (offer.automatic_unavailable) chooseVersion = true;
+      if (
+        (intent.edit || (intent.action === "settings" && !chooseVersion)) &&
+        !offer.options.length
+      ) {
         toast.info(
           serverText(
             "web.requests.options.none",
@@ -98,17 +104,17 @@ export function useRequestOptionPrompt() {
         close();
         return;
       }
-      if (offer.automatic_unavailable) chooseVersion = true;
       if (
         !chooseVersion &&
         !offer.requested_version &&
         !stale &&
-        !offer.options.length &&
+        (!offer.options.length || intent.action === "defaults") &&
         !offer.saved?.length &&
         !offer.review_required &&
         !offer.requester_reselection_required
       ) {
-        return submit(requestOptionsToSend(offer, {}) ?? undefined, true);
+        const defaults = requestOptionsToSend(offer, {});
+        if (defaults !== null) return submit(defaults, true);
       }
       setPrompt({
         edit: intent.edit,

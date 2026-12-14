@@ -143,7 +143,7 @@ it("requires a deliberate version choice and sends only the selected destination
     return (
       <>
         <button
-          onClick={() => void prompt.start({ title: "Movie", chooseVersion: true, load, send })}
+          onClick={() => void prompt.start({ title: "Movie", action: "version", load, send })}
         >
           Pick
         </button>
@@ -175,6 +175,37 @@ it("requires a deliberate version choice and sends only the selected destination
   );
 });
 
+it("lets viewers customize an automatic movie request without an explicit version grant", async () => {
+  const send = vi.fn();
+  const offer = {
+    offer: "automatic",
+    options: [
+      {
+        key: "profile",
+        label: "Quality profile",
+        default: "hd",
+        choices: [
+          { value: "hd", label: "HD" },
+          { value: "sd", label: "SD" },
+        ],
+      },
+    ],
+  };
+  render(
+    <RequestVersionDropdown
+      prompt={{ submit: send, offer, title: "Movie", stale: false, chooseVersion: false }}
+      busy={false}
+    />,
+  );
+  expect(screen.getByRole("combobox", { name: "Quality profile" })).toHaveTextContent("HD");
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Request" }));
+  expect(send).toHaveBeenCalledExactlyOnceWith({
+    options: { profile: "hd" },
+    options_offer: "automatic",
+  });
+});
+
 it("does not submit the automatic plan when a stale exact version disappears", async () => {
   const load = vi
     .fn()
@@ -199,7 +230,7 @@ it("does not submit the automatic plan when a stale exact version disappears", a
     return (
       <>
         <button
-          onClick={() => void prompt.start({ title: "Movie", chooseVersion: true, load, send })}
+          onClick={() => void prompt.start({ title: "Movie", action: "version", load, send })}
         >
           Pick
         </button>
@@ -317,6 +348,7 @@ it("hands only the version to the season picker without sending an unscoped requ
   const prompt = {
     submit,
     title: "Series",
+    chooseVersion: true,
     stale: false,
     offer: {
       offer: "auto",

@@ -16,7 +16,7 @@ export function RequestVersionDropdown({
 }) {
   const text = useServerText();
   const t = useT();
-  const { fields, chosen } = useRequestPicks(prompt?.offer, prompt?.stale, true);
+  const { fields, chosen } = useRequestPicks(prompt?.offer, prompt?.stale, prompt?.chooseVersion);
   if (!prompt)
     return (
       <Loader2 className="mx-auto my-6 size-5 animate-spin" aria-label={t("common.loading")} />
@@ -45,7 +45,7 @@ export function RequestVersionDropdown({
       <div className="bg-popover sticky bottom-0 border-t p-3">
         <Button
           className="w-full"
-          disabled={busy || !version || (!onSeasons && !chosen)}
+          disabled={busy || (onSeasons ? !version : !chosen)}
           onClick={() => {
             if (onSeasons && version) onSeasons(version);
             else if (chosen) void prompt.submit(chosen);

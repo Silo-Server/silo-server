@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import type { RequestMediaResult } from "@/api/types";
 import { listRequestOptionsV2 } from "@/api/v2/requests";
-import { useRequestOptionPrompt } from "@/hooks/useRequestOptionPrompt";
+import { useRequestOptionPrompt, type RequestAction } from "@/hooks/useRequestOptionPrompt";
 import { useCreateMediaRequest, useRequestFeatureStatus } from "@/hooks/queries/useRequests";
 import { requestInputFromMediaResult } from "@/lib/mediaRequests";
 
@@ -21,15 +21,16 @@ export function useSubmitMediaRequest() {
   const { mutateAsync } = useCreateMediaRequest();
   const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(() => new Set());
 
-  function submit(item: RequestMediaResult, chooseVersion = false) {
+  function submit(item: RequestMediaResult, action?: RequestAction) {
     const input = requestInputFromMediaResult(item);
     if (
-      chooseVersion ||
+      action === "version" ||
+      action === "settings" ||
       status.data?.request_options_supported ||
       status.data?.request_versions_supported
     ) {
       return options.start({
-        chooseVersion,
+        action,
         title: item.title,
         load: (signal) => listRequestOptionsV2(item.media_type, item.tmdb_id, signal),
         send: (chosen) => mutateAsync({ ...input, ...chosen }),
