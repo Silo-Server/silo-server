@@ -2820,7 +2820,7 @@ func main() {
 				DataDir:     "/var/lib/silo/userdb",
 			}
 			pool := userdb.NewUserDBPool(poolConfig)
-			userStoreProvider = userdb.NewSQLiteProvider(pool)
+			userStoreProvider = userdb.NewSQLiteProvider(pool).WithProfileDefaults(settingsRepo)
 			slog.Info("user store initialized", "backend", "sqlite", "max_open", poolConfig.MaxOpen)
 		default: // "postgres"
 			// The stores judge a setting edit on the effective value the

@@ -75944,6 +75944,18 @@
       "value": "लाइब्रेरी में सेव करें"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "चुनें कि सबटाइटल कैसे दिखें और कब दिखाई दें। मौजूदा प्रोफ़ाइलों की सेटिंग नहीं बदलेगी।"
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "नई प्रोफ़ाइलों के लिए सबटाइटल"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,

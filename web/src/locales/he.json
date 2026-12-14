@@ -82940,6 +82940,18 @@
       "value": "שמירה בספרייה"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "אפשר לבחור איך הכתוביות ייראו ומתי הן יופיעו. פרופילים קיימים שומרים על ההגדרות שלהם."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "כתוביות לפרופילים חדשים"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,

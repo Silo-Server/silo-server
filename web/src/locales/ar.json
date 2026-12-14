@@ -103891,6 +103891,18 @@
       "value": "الحفظ في المكتبة"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "اختر مظهر الترجمة ووقت ظهورها. تحتفظ الملفات الشخصية الحالية بإعداداتها."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "الترجمة للملفات الشخصية الجديدة"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,

@@ -76068,6 +76068,18 @@
       "value": "Mentés a könyvtárba"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Adja meg, hogyan nézzenek ki a feliratok, és mikor jelenjenek meg. A meglévő profilok megtartják a beállításaikat."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Feliratok az új profilokhoz"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,

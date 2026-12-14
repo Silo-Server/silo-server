@@ -76084,6 +76084,18 @@
       "value": "In Mediathek speichern"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Lege fest, wie Untertitel aussehen und wann sie erscheinen. Bestehende Profile behalten ihre Einstellungen."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Untertitel für neue Profile"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,

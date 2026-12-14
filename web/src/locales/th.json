@@ -70113,6 +70113,18 @@
       "value": "บันทึกลงในคลัง"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "เลือกลักษณะของคำบรรยายและเวลาที่คำบรรยายจะปรากฏ โปรไฟล์ที่มีอยู่จะยังคงใช้การตั้งค่าเดิม"
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "คำบรรยายสำหรับโปรไฟล์ใหม่"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,

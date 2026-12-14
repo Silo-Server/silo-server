@@ -80348,6 +80348,18 @@
       "value": "\u200F\u202ESave to library\u202C"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose how subtitles look and when they appear. Existing profiles keep their settings.\u202C"
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESubtitles for new profiles\u202C"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,

@@ -68997,6 +68997,18 @@
       "value": "Simpan ke pustaka"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Pilih rupa sari kata dan bila ia dipaparkan. Profil sedia ada mengekalkan tetapannya."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Sari kata untuk profil baharu"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,

@@ -76324,6 +76324,18 @@
       "value": "Tallennus kirjastoon"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Valitse tekstityksen ulkoasu ja se, milloin tekstitys näytetään. Nykyiset profiilit säilyttävät asetuksensa."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Uusien profiilien tekstitys"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,

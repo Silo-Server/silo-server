@@ -76536,6 +76536,18 @@
       "value": "Lưu vào thư viện"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Chọn cách phụ đề hiển thị và thời điểm phụ đề xuất hiện. Các hồ sơ hiện có giữ nguyên cài đặt của mình."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Phụ đề cho hồ sơ mới"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,

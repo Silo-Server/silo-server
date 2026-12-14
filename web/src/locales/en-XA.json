@@ -82952,6 +82952,18 @@
       "value": "⟦Šåṽé ţö ļîƀŕåŕý~~~~~~⟧"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "⟦Çĥööšé ĥöŵ šûƀţîţļéš ļööķ åñđ ŵĥéñ ţĥéý åþþéåŕ. Éẋîšţîñĝ þŕöƒîļéš ķééþ ţĥéîŕ šéţţîñĝš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "⟦Šûƀţîţļéš ƒöŕ ñéŵ þŕöƒîļéš~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,

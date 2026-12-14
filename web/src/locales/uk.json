@@ -91201,6 +91201,18 @@
       "value": "Зберігати в бібліотеці"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Виберіть, як виглядають субтитри та коли вони з’являються. Наявні профілі зберігають свої налаштування."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Субтитри для нових профілів"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,

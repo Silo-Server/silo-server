@@ -83396,6 +83396,18 @@
       "value": "Enregistrer dans la bibliothèque"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Choisissez l’apparence des sous-titres et le moment où ils s’affichent. Les profils existants conservent leurs paramètres."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Sous-titres des nouveaux profils"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,

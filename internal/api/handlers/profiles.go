@@ -153,20 +153,20 @@ type ProfileCreateRequest struct {
 	RequireAdvisoryAge bool `json:"-"`
 	// RequestsBlocked keeps the profile out of requests and request
 	// discovery. v2-only (json:"-"); v2 carries it as requests_allowed.
-	RequestsBlocked            bool   `json:"-"`
-	QualityPreference          string `json:"quality_preference,omitempty"`
-	Language                   string `json:"language,omitempty"`
-	PreferredMetadataLanguage  string `json:"preferred_metadata_language,omitempty"`
-	SubtitleLanguage           string `json:"subtitle_language,omitempty"`
-	SubtitleMode               string `json:"subtitle_mode,omitempty"`
-	AutoSkipIntro              bool   `json:"auto_skip_intro"`
-	AutoSkipCredits            bool   `json:"auto_skip_credits"`
-	AutoSkipRecap              bool   `json:"auto_skip_recap"`
-	AutoPlayNextPreview        bool   `json:"auto_play_next_preview"`
-	ShowForcedSubtitles        *bool  `json:"show_forced_subtitles,omitempty"`
-	LibraryRestrictionsEnabled bool   `json:"library_restrictions_enabled"`
-	AllowedLibraryIDs          []int  `json:"allowed_library_ids"`
-	MaxPlaybackQuality         string `json:"max_playback_quality"`
+	RequestsBlocked            bool    `json:"-"`
+	QualityPreference          string  `json:"quality_preference,omitempty"`
+	Language                   string  `json:"language,omitempty"`
+	PreferredMetadataLanguage  string  `json:"preferred_metadata_language,omitempty"`
+	SubtitleLanguage           *string `json:"subtitle_language,omitempty"`
+	SubtitleMode               *string `json:"subtitle_mode,omitempty"`
+	AutoSkipIntro              bool    `json:"auto_skip_intro"`
+	AutoSkipCredits            bool    `json:"auto_skip_credits"`
+	AutoSkipRecap              bool    `json:"auto_skip_recap"`
+	AutoPlayNextPreview        bool    `json:"auto_play_next_preview"`
+	ShowForcedSubtitles        *bool   `json:"show_forced_subtitles,omitempty"`
+	LibraryRestrictionsEnabled bool    `json:"library_restrictions_enabled"`
+	AllowedLibraryIDs          []int   `json:"allowed_library_ids"`
+	MaxPlaybackQuality         string  `json:"max_playback_quality"`
 }
 
 type ProfileUpdateRequest struct {
@@ -598,8 +598,8 @@ func (h *ProfileHandler) CreateProfile(ctx context.Context, cmd ProfileCreateCom
 		QualityPreference:          req.QualityPreference,
 		Language:                   req.Language,
 		PreferredMetadataLanguage:  req.PreferredMetadataLanguage,
-		SubtitleLanguage:           req.SubtitleLanguage,
-		SubtitleMode:               req.SubtitleMode,
+		SubtitleLanguage:           pointerStringValue(req.SubtitleLanguage),
+		SubtitleMode:               pointerStringValue(req.SubtitleMode),
 		AutoSkipIntro:              req.AutoSkipIntro,
 		AutoSkipCredits:            req.AutoSkipCredits,
 		AutoSkipRecap:              req.AutoSkipRecap,

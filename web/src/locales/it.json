@@ -83516,6 +83516,18 @@
       "value": "Salva nella libreria"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Scegli l’aspetto dei sottotitoli e quando vengono mostrati. I profili esistenti mantengono le loro impostazioni."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Sottotitoli per i nuovi profili"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,

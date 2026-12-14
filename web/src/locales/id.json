@@ -69009,6 +69009,18 @@
       "value": "Simpan ke perpustakaan"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Pilih tampilan subtitel dan kapan subtitel muncul. Profil yang sudah ada tetap menggunakan pengaturannya."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Subtitel untuk profil baru"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,

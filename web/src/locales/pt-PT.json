@@ -83956,6 +83956,18 @@
       "value": "Guardar na biblioteca"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Escolha o aspeto das legendas e quando aparecem. Os perfis existentes mantêm as suas definições."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Legendas para novos perfis"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,

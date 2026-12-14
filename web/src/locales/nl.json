@@ -75972,6 +75972,18 @@
       "value": "Opslaan in bibliotheek"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Kies hoe ondertitels eruitzien en wanneer ze verschijnen. Bestaande profielen behouden hun instellingen."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Ondertitels voor nieuwe profielen"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,

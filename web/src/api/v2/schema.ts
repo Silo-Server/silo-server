@@ -40856,17 +40856,17 @@ export interface components {
        */
       require_advisory_age?: boolean;
       /**
-       * @description Defaults to true when omitted
+       * @description Omit to use the new profile default, initially true.
        * @example true
        */
       show_forced_subtitles?: boolean;
       /**
-       * @description Preferred subtitle language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; omitted or empty inherits
+       * @description Preferred subtitle language (BCP 47 or ISO 639). Omit to use the new profile default. An empty string selects no language.
        * @example en
        */
       subtitle_language?: string;
       /**
-       * @description Free-form until the vocabulary is ratified (#135); v1 never validated it. Canonical values today: auto, always, off, default, forced_only
+       * @description Subtitle mode (auto, always, off). Omit to use the new profile default. An empty string selects auto.
        * @example auto
        */
       subtitle_mode?: string;

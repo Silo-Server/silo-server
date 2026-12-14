@@ -10,12 +10,19 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
+	"github.com/Silo-Server/silo-server/internal/settingsresolve"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // SQLiteUserStore implements userstore.UserStore using a per-user SQLite database.
 type SQLiteUserStore struct {
-	db *sql.DB
+	db              *sql.DB
+	profileDefaults settingsresolve.ServerSettings
+}
+
+func (s *SQLiteUserStore) WithProfileDefaults(reader settingsresolve.ServerSettings) *SQLiteUserStore {
+	s.profileDefaults = reader
+	return s
 }
 
 // NewSQLiteUserStore wraps an existing *sql.DB as a UserStore.
@@ -38,8 +45,11 @@ func (s *SQLiteUserStore) ListAllSectionOverrides(ctx context.Context) ([]userst
 
 // --- Profiles ---
 
-func (s *SQLiteUserStore) CreateProfile(_ context.Context, p userstore.Profile) error {
-	return CreateProfile(s.db, p)
+func (s *SQLiteUserStore) CreateProfile(ctx context.Context, p userstore.Profile) error {
+	return s.WithPreferenceSettingsTransaction(ctx, func(tx userstore.PreferenceSettingsWriter) error {
+		_, err := userstore.CreateProfileWithSubtitles(ctx, tx, p, nil)
+		return err
+	})
 }
 
 func (s *SQLiteUserStore) GetProfile(_ context.Context, id string) (*userstore.Profile, error) {

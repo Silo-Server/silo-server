@@ -92279,6 +92279,18 @@
       "value": "Сохранять в медиатеку"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Выберите, как выглядят субтитры и когда они появляются. Существующие профили сохранят свои настройки."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Субтитры для новых профилей"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,

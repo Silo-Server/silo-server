@@ -76568,6 +76568,18 @@
       "value": "Αποθήκευση στη βιβλιοθήκη"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε την εμφάνιση των υποτίτλων και πότε εμφανίζονται. Τα υπάρχοντα προφίλ διατηρούν τις ρυθμίσεις τους."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Υπότιτλοι για νέα προφίλ"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,

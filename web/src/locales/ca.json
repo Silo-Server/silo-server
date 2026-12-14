@@ -83760,6 +83760,18 @@
       "value": "Desa a la biblioteca"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Tria l’aspecte dels subtítols i quan apareixen. Els perfils existents mantenen la seva configuració."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Subtítols per als perfils nous"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,

@@ -69157,6 +69157,18 @@
       "value": "ライブラリに保存"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "字幕の見た目と表示するタイミングを選択してください。既存のプロフィールの設定は変更されません。"
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "新しいプロフィールの字幕"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,

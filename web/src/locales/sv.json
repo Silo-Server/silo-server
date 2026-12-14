@@ -76180,6 +76180,18 @@
       "value": "Spara i biblioteket"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Välj hur undertexter ser ut och när de visas. Befintliga profiler behåller sina inställningar."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Undertexter för nya profiler"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,

@@ -76888,6 +76888,18 @@
       "value": "Salvesta meediakogusse"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Valige, kuidas subtiitrid välja näevad ja millal need kuvatakse. Olemasolevad profiilid säilitavad oma seaded."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Uute profiilide subtiitrid"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,

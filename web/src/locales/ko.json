@@ -69613,6 +69613,18 @@
       "value": "라이브러리에 저장"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "자막의 모양과 표시 시점을 선택하세요. 기존 프로필은 현재 설정을 유지해요."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "새 프로필의 자막"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,

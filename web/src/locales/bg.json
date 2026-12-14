@@ -76504,6 +76504,18 @@
       "value": "Запазване в библиотеката"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Изберете как да изглеждат субтитрите и кога да се показват. Съществуващите профили запазват настройките си."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Субтитри за нови профили"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,

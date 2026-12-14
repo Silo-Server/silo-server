@@ -59283,14 +59283,14 @@
             "type": "boolean"
           },
           "show_forced_subtitles": {
-            "description": "Defaults to true when omitted",
+            "description": "Omit to use the new profile default, initially true.",
             "examples": [
               true
             ],
             "type": "boolean"
           },
           "subtitle_language": {
-            "description": "Preferred subtitle language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; omitted or empty inherits",
+            "description": "Preferred subtitle language (BCP 47 or ISO 639). Omit to use the new profile default. An empty string selects no language.",
             "examples": [
               "en"
             ],
@@ -59298,7 +59298,7 @@
             "type": "string"
           },
           "subtitle_mode": {
-            "description": "Free-form until the vocabulary is ratified (#135); v1 never validated it. Canonical values today: auto, always, off, default, forced_only",
+            "description": "Subtitle mode (auto, always, off). Omit to use the new profile default. An empty string selects auto.",
             "examples": [
               "auto"
             ],

@@ -83660,6 +83660,18 @@
       "value": "Guardar en la biblioteca"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Elige cómo se ven los subtítulos y cuándo aparecen. Los perfiles existentes conservan su configuración."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Subtítulos para perfiles nuevos"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
