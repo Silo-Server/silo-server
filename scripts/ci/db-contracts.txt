@@ -1302,6 +1302,8 @@
 # A later release failure still reports the ID the merge kept.
 ./internal/metadata TestPersistRecoversMultipleProviderIDOwnersPostgres
 ./internal/metadata TestPersistRecoveryLeavesOtherTitlesAlonePostgres
+./internal/metadata TestRecoveryPrefersSeriesAnchorColumnPostgres
+./internal/metadata TestPersistRecoveryPreservesEditedSurvivorPostgres
 ./internal/metadata TestPersistRecoveryReportsMergeOnReleaseFailurePostgres
 ./internal/metadata TestPersistRecoveryKeepsOwnerMatchedSinceLookupPostgres
 ./internal/metadata TestPersistRecoveryRechecksOwnerAfterEditPostgres

@@ -102,7 +102,7 @@ func (r *fakeItemRepo) GetByExternalID(_ context.Context, tmdbID, imdbID, tvdbID
 			return &cp, nil
 		}
 	}
-	return nil, fmt.Errorf("not found")
+	return nil, catalog.ErrItemNotFound
 }
 
 func (r *fakeItemRepo) GetByTitleYearType(_ context.Context, title string, year int, itemType string) (*models.MediaItem, error) {

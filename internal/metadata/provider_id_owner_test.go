@@ -43,6 +43,38 @@ func TestProviderOwnerRequestEligibility(t *testing.T) {
 	}
 }
 
+// Each matched item holds just one requested ID, so both qualify. Only
+// recovery ranks the merge targets by the content type's anchor precedence.
+func TestProviderOwnerRecoveryPrefersAnchor(t *testing.T) {
+	for _, tc := range []struct {
+		kind, preferred, other string
+	}{
+		{"series", "tvdb", "tmdb"},
+		{"movie", "imdb", "tvdb"},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			h := newTestHarness()
+			ids := map[string]string{tc.preferred: "123", tc.other: "456"}
+			for key, id := range ids {
+				item := &models.MediaItem{ContentID: key, Type: tc.kind, Status: "matched"}
+				seedProviderIdentity(t, h, item, []string{key, id}, nil)
+			}
+			var conflicts providerIDConflicts
+			got, err := h.service.findProviderIDOwner(t.Context(), ids, tc.kind, "", &conflicts)
+			if err != nil || got == nil || got.ContentID != tc.preferred {
+				t.Fatalf("recovery owner = %v, %v, want %s", got, err, tc.preferred)
+			}
+			if other := conflicts.otherOwners[tc.other]; other == nil || other.ContentID != tc.other {
+				t.Fatalf("missing secondary owner for %s", tc.other)
+			}
+			got, err = h.service.findExistingByProviderIDs(t.Context(), ids, tc.kind, "")
+			if err != nil || got == nil || got.ContentID != tc.other {
+				t.Fatalf("ordinary lookup = %v, %v, want %s", got, err, tc.other)
+			}
+		})
+	}
+}
+
 func TestProviderOwnerRecoveryRejectsSupersededColumn(t *testing.T) {
 	h := newTestHarness()
 	item := &models.MediaItem{ContentID: "movie-603", Type: "movie", Status: "matched", TvdbID: "7"}

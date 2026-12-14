@@ -237,9 +237,9 @@ matched, it keeps the ID, and the other item is persisted without it
 holds it`). A holder that is not yet matched gives up its provider IDs instead,
 as for any provisional owner. A persist conflict can involve several holders,
 so recovery settles every requested ID before its one retry: it merges onto
-the first matched holder of the same title, leaves each ID that another
-matched item holds with that item, and only after the merge goes through
-releases the IDs of the unconfirmed holders. Under each holder's row lock,
+the first matched holder of the same title in anchor order, leaves each ID
+that another matched item holds with that item, and releases unconfirmed
+holders' IDs only after the merge goes through. Under each holder's row lock,
 recovery checks which requested IDs it still holds. If it holds none, it
 keeps its new IDs. If it became matched, the retry omits only the requested
 IDs it still holds. If a release fails after the merge commits, the

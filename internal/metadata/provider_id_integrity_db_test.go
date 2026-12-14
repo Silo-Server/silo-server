@@ -198,6 +198,60 @@ func TestPersistRecoveryLeavesOtherTitlesAlonePostgres(t *testing.T) {
 	})
 }
 
+func TestRecoveryPrefersSeriesAnchorColumnPostgres(t *testing.T) {
+	db := newRecoveryTestDB(t)
+	suffix := uuid.NewString()
+	tmdb, tvdb := "tmdb-"+suffix, "tvdb-"+suffix
+	t.Cleanup(func() {
+		_, _ = db.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{tmdb, tvdb})
+	})
+	db.exec(t, `
+		INSERT INTO media_items (content_id, type, title, status, tmdb_id, tvdb_id)
+		VALUES ($1, 'series', 'First', 'matched', $1, ''),
+		       ($2, 'series', 'Second', 'matched', '', $2)`, tmdb, tvdb)
+	ids := map[string]string{"tmdb": tmdb, "tvdb": tvdb}
+	got, err := db.service().findProviderIDOwner(t.Context(), ids, "series", "", &providerIDConflicts{})
+	if err != nil || got == nil || got.ContentID != tvdb {
+		t.Fatalf("series column owner = %v, %v, want %q", got, err, tvdb)
+	}
+}
+
+func TestPersistRecoveryPreservesEditedSurvivorPostgres(t *testing.T) {
+	db := newRecoveryTestDB(t)
+	suffix := uuid.NewString()
+	source, target := "source-"+suffix, "target-"+suffix
+	tmdb, tvdb := "tmdb-"+suffix, "tvdb-"+suffix
+	t.Cleanup(func() {
+		_, _ = db.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{source, target})
+	})
+	db.exec(t, `
+		INSERT INTO media_items (content_id, type, title, status, tmdb_id)
+		VALUES ($1, 'movie', 'Source', 'pending', ''),
+		       ($2, 'movie', 'Original', 'matched', $3)`, source, target, tmdb)
+	db.exec(t, `INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id)
+		VALUES ($1, 'movie', 'tmdb', $2)`, target, tmdb)
+
+	// The rebound callback runs after the merge commits. Give the survivor
+	// a secondary ID before the retry starts, keeping the same TMDB anchor.
+	steps := itemWriteSteps{rebound: func(ctx context.Context, id string) error {
+		_, err := db.pool.Exec(ctx, `INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id)
+			VALUES ($1, 'movie', 'tvdb', $2)`, id, tvdb)
+		return err
+	}}
+	item := &models.MediaItem{ContentID: source, Type: "movie", Title: "Replacement", Status: "matched", TmdbID: tmdb}
+	got, err := db.service().persistItemAndProviderIDs(t.Context(), item, map[string]string{"tmdb": tmdb}, false, nil, false, "movie", steps)
+	if err == nil || got != target {
+		t.Fatalf("retry returned %q, %v, want survivor %q and an error", got, err, target)
+	}
+	if owner := db.ownerOf(t, "tvdb", tvdb); owner != target {
+		t.Fatalf("TVDB owner = %q, want %q", owner, target)
+	}
+	saved, err := db.items.GetByID(t.Context(), target)
+	if err != nil || saved == nil || saved.Title != "Original" {
+		t.Fatalf("survivor = %v, %v, want original title", saved, err)
+	}
+}
+
 // The merge commits before the provisional owner's library is checked.
 // Even on failure the caller needs the surviving ID for the next refresh.
 func TestPersistRecoveryReportsMergeOnReleaseFailurePostgres(t *testing.T) {

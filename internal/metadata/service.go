@@ -9187,46 +9187,65 @@ func (s *MetadataService) findProviderIDOwner(
 		return owner, err
 	}
 
-	tmdbID := ids["tmdb"]
-	imdbID := ids["imdb"]
-	tvdbID := ids["tvdb"]
-	if tmdbID != "" || imdbID != "" || tvdbID != "" {
-		if item, err := s.itemRepo.GetByExternalID(ctx, tmdbID, imdbID, tvdbID, itemType); err == nil {
-			if excludeContentID != "" && item.ContentID == excludeContentID {
-				return nil, nil
-			}
-			if conflicts != nil {
-				// A column alone never blocks a write. Only release provisional
-				// owners found by their durable keys in otherOwners.
-				if !isConfirmedOwnershipStatus(item.Status) {
-					return nil, nil
-				}
-				stored, err := s.loadDurableProviderIDs(ctx, item.ContentID)
-				if err != nil {
-					return nil, err
-				}
-				request := providerOwnerRequest{itemType: strings.TrimSpace(itemType), ids: ids, columnFallback: true}
-				if !request.eligible(item, stored) {
-					return nil, nil
-				}
-				conflicts.columnFallback = true
-				return item, nil
-			}
-			if identityProviderIDsContradict(itemType, ids, itemIdentityProviderIDs(item, nil)) {
-				return nil, nil
-			}
-			return item, nil
+	item := s.lookupProviderIDColumns(ctx, ids, itemType, conflicts != nil)
+	if item == nil || (excludeContentID != "" && item.ContentID == excludeContentID) {
+		return nil, nil
+	}
+	if conflicts == nil {
+		if identityProviderIDsContradict(itemType, ids, itemIdentityProviderIDs(item, nil)) {
+			return nil, nil
+		}
+		return item, nil
+	}
+	// A column alone never blocks a write. Only release provisional
+	// owners found by their durable keys in otherOwners.
+	if !isConfirmedOwnershipStatus(item.Status) {
+		return nil, nil
+	}
+	stored, err := s.loadDurableProviderIDs(ctx, item.ContentID)
+	if err != nil {
+		return nil, err
+	}
+	request := providerOwnerRequest{itemType: strings.TrimSpace(itemType), ids: ids, columnFallback: true}
+	if !request.eligible(item, stored) {
+		return nil, nil
+	}
+	conflicts.columnFallback = true
+	return item, nil
+}
+
+// Column lookup is best effort. GetByExternalID tries TMDB first even for
+// series, so recovery asks for one column at a time in anchor order.
+func (s *MetadataService) lookupProviderIDColumns(ctx context.Context, ids map[string]string, itemType string, recovery bool) *models.MediaItem {
+	if !recovery {
+		if ids["tmdb"] == "" && ids["imdb"] == "" && ids["tvdb"] == "" {
+			return nil
+		}
+		if item, err := s.itemRepo.GetByExternalID(ctx, ids["tmdb"], ids["imdb"], ids["tvdb"], itemType); err == nil {
+			return item
+		}
+		return nil
+	}
+	for _, key := range contentid.AnchorPrecedence(itemType) {
+		if ids[key] == "" {
+			continue
+		}
+		column := map[string]string{key: ids[key]}
+		item, err := s.itemRepo.GetByExternalID(ctx, column["tmdb"], column["imdb"], column["tvdb"], itemType)
+		if err == nil {
+			return item
+		}
+		if !errors.Is(err, catalog.ErrItemNotFound) {
+			break
 		}
 	}
-	return nil, nil
+	return nil
 }
 
 // findDurableProviderIDOwner returns the first owner of one of ids in the
-// provider-ID repository that is the same title, looking up one owner per ID
-// in the repository's priority order so a refused owner of one ID does not
-// hide the right owner of another. For recovery (otherOwners set) only a
-// matched owner can be chosen, and it continues past the chosen owner and
-// records keys held by other items in otherOwners.
+// provider-ID repository that is the same title. Ordinary lookup follows
+// repository order. Recovery (otherOwners set) chooses a matched owner in
+// content ID anchor order and keeps looking to record every other holder.
 func (s *MetadataService) findDurableProviderIDOwner(
 	ctx context.Context,
 	ids map[string]string,
@@ -9237,9 +9256,13 @@ func (s *MetadataService) findDurableProviderIDOwner(
 	if s.providerIDRepo == nil {
 		return nil, nil
 	}
+	order := trustedSearchIDKeys
+	if otherOwners != nil {
+		order = contentid.AnchorPrecedence(itemType)
+	}
 	var chosen *models.MediaItem
 	skipped := make(map[string]*models.MediaItem)
-	for _, key := range providerIDLookupKeys(ids) {
+	for _, key := range orderedProviderIDKeys(ids, order) {
 		contentID, err := s.providerIDRepo.FindContentIDByProviderIDs(ctx, map[string]string{key: ids[key]}, itemType, excludeContentID)
 		if err != nil {
 			return nil, err
@@ -9291,6 +9314,10 @@ func (s *MetadataService) sameTitleAs(ctx context.Context, item *models.MediaIte
 // providerIDLookupKeys returns the durable keys of ids with a value, TMDB,
 // TVDB and IMDb first, as the provider-ID repository ranks them.
 func providerIDLookupKeys(ids map[string]string) []string {
+	return orderedProviderIDKeys(ids, trustedSearchIDKeys)
+}
+
+func orderedProviderIDKeys(ids map[string]string, order []string) []string {
 	keys := make([]string, 0, len(ids))
 	for key, value := range ids {
 		if strings.TrimSpace(value) == "" || isEphemeralProviderIDKey(key) {
@@ -9299,7 +9326,7 @@ func providerIDLookupKeys(ids map[string]string) []string {
 		keys = append(keys, key)
 	}
 	slices.SortFunc(keys, func(a, b string) int {
-		rankA, rankB := slices.Index(trustedSearchIDKeys, a), slices.Index(trustedSearchIDKeys, b)
+		rankA, rankB := slices.Index(order, a), slices.Index(order, b)
 		switch {
 		case rankA >= 0 && rankB >= 0:
 			return rankA - rankB
