@@ -17,7 +17,9 @@ import {
   useUpdateRequestSettings,
 } from "@/hooks/queries/admin/requests";
 import { useReportUnsavedChanges } from "@/hooks/useUnsavedChanges";
-import { useT } from "@/i18n";
+import { RequestVersionPolicyFields } from "@/components/admin/RequestVersionPolicyFields";
+import { versionPolicyChanged } from "@/lib/requestAccess";
+import { useT, useServerText } from "@/i18n";
 import { SaveBar } from "@/components/SaveBar";
 
 import { FieldGroup } from "./FieldGroup";
@@ -28,6 +30,7 @@ import { SettingField, SettingFieldStatus } from "./SettingField";
 import { useStagedDraft } from "./useStagedDraft";
 
 interface GeneralDraft {
+  version_policy?: RequestSettings["version_policy"];
   requests_enabled: boolean;
   auto_approve: boolean;
   max_requests: string;
@@ -39,6 +42,7 @@ interface GeneralDraft {
 
 function generalDraft(settings: RequestSettings): GeneralDraft {
   return {
+    version_policy: settings.version_policy,
     requests_enabled: settings.requests_enabled,
     auto_approve: settings.global_auto_approval_enabled,
     max_requests: String(settings.global_max_requests),
@@ -49,8 +53,11 @@ function generalDraft(settings: RequestSettings): GeneralDraft {
 }
 
 function generalChanges(draft: GeneralDraft, base: GeneralDraft): number {
-  return (Object.keys(draft) as (keyof GeneralDraft)[]).filter((key) => draft[key] !== base[key])
-    .length;
+  return (Object.keys(draft) as (keyof GeneralDraft)[]).filter((key) =>
+    key === "version_policy"
+      ? versionPolicyChanged(draft[key], base[key])
+      : draft[key] !== base[key],
+  ).length;
 }
 
 function wholeNumber(value: string, min: number): number | null {
@@ -117,6 +124,7 @@ export default function RequestsSettings() {
  * leaves them out rather than calling the route endpoints. */
 function RequestsSettingsContent({ routing }: { routing: boolean }) {
   const t = useT();
+  const text = useServerText();
   const settingsQuery = useRequestSettings();
   const routesQuery = useRequestRoutes(routing);
   const serversQuery = useRequestIntegrations();
@@ -154,6 +162,7 @@ function RequestsSettingsContent({ routing }: { routing: boolean }) {
     if (maxInvalid || windowInvalid) return;
     try {
       const saved = await updateSettings.mutateAsync({
+        version_policy: draft.version_policy,
         requests_enabled: draft.requests_enabled,
         global_auto_approval_enabled: draft.auto_approve,
         // An untouched stored value is sent back as it is, even one the
@@ -326,6 +335,25 @@ function RequestsSettingsContent({ routing }: { routing: boolean }) {
           </FieldGroup>
         </fieldset>
 
+        {draft?.version_policy ? (
+          <FieldGroup
+            label={text("web.requests.versions.title", undefined, "Request versions")}
+            description={text(
+              "web.requests.versions.policyHelp",
+              undefined,
+              "Choose which versions people can request on a new title. Routing determines which versions are offered. The usual Request button and playback limits stay the same.",
+            )}
+            dirty={versionPolicyChanged(draft.version_policy, baseGeneral?.version_policy)}
+          >
+            <RequestVersionPolicyFields
+              server
+              policy={draft.version_policy}
+              disabled={saving}
+              onChange={(version_policy) => editGeneral({ version_policy })}
+            />
+          </FieldGroup>
+        ) : null}
+
         <RequestServersGroup
           servers={servers}
           serversLoading={serversQuery.isLoading}
@@ -346,6 +374,7 @@ function RequestsSettingsContent({ routing }: { routing: boolean }) {
             allServers={servers}
             installations={installations}
             requestsEnabled={general.base?.requests_enabled}
+            versionsSupported={!!general.base?.version_policy}
             forceDual={general.base?.force_dual_quality ?? false}
           />
         ) : null}

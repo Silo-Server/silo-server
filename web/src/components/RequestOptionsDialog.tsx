@@ -1,5 +1,6 @@
 import { Loader2 } from "lucide-react";
 import { RequestOptionFields, SavedRequestOptions } from "@/components/RequestOptionFields";
+import { RequestedVersion } from "./RequestVersion";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,7 +21,7 @@ export function RequestOptionsDialog({
 }: ReturnType<typeof useRequestOptionPrompt> & { approve?: string }) {
   const t = useT();
   const text = useServerText();
-  const { chosen, fields } = useRequestPicks(prompt?.offer, prompt?.stale);
+  const { chosen, fields } = useRequestPicks(prompt?.offer, prompt?.stale, prompt?.chooseVersion);
   if (!prompt) return null;
   const waiting = prompt.offer.requester_reselection_required;
   const review = approve && (waiting || prompt.offer.review_required || prompt.stale);
@@ -66,6 +67,7 @@ export function RequestOptionsDialog({
                 )}
           </DialogDescription>
         </DialogHeader>
+        <RequestedVersion request={prompt.offer} />
         <SavedRequestOptions choices={prompt.offer.saved} />
         {review ? (
           <p role="alert" className="text-sm text-amber-600 dark:text-amber-400">
@@ -104,7 +106,12 @@ export function RequestOptionsDialog({
             }}
           >
             {busy ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
-            {prompt.edit ? t("common.save") : (approve ?? t("web.requests.request"))}
+            {prompt.edit
+              ? t("common.save")
+              : (approve ??
+                (fields.version?.version === "both"
+                  ? text("web.requests.versions.requestBoth", undefined, "Request both versions")
+                  : t("web.requests.request")))}
           </Button>
         </DialogFooter>
       </DialogContent>

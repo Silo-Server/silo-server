@@ -1,4 +1,9 @@
-import type { RequestApprovalMode, RequestLimitMode, RequestSettings } from "@/api/types";
+import type {
+  RequestApprovalMode,
+  RequestLimitMode,
+  RequestSettings,
+  RequestVersionPolicy,
+} from "@/api/types";
 import { t } from "@/i18n";
 
 // Who may request, and on what terms, resolves in layers, as the server does
@@ -18,6 +23,7 @@ export type RequestLimitChoice = Exclude<RequestLimitMode, "blocked">;
 
 /** One layer's request approval and limit: an account's own, or its access group's. */
 export interface RequestLimitLayer {
+  version_policy?: RequestVersionPolicy;
   limit_mode: RequestLimitMode;
   max_requests?: number | null;
   window_days?: number | null;
@@ -317,6 +323,7 @@ export function requestGroupLimitSummary(layer: RequestLimitLayer): string {
 
 /** An editor's staged approval and limit; the numbers stay text while typed. */
 export interface RequestLimitDraft {
+  version_policy?: RequestVersionPolicy;
   approval: RequestApprovalChoice;
   limit: RequestLimitChoice;
   maxRequests: string;
@@ -325,6 +332,7 @@ export interface RequestLimitDraft {
 
 export function requestLimitDraft(layer: RequestLimitLayer): RequestLimitDraft {
   return {
+    version_policy: layer.version_policy,
     approval: layer.approval_mode === "blocked" ? "inherit" : layer.approval_mode,
     limit: layer.limit_mode === "blocked" ? "inherit" : layer.limit_mode,
     maxRequests: layer.max_requests == null ? "" : String(layer.max_requests),
@@ -332,10 +340,22 @@ export function requestLimitDraft(layer: RequestLimitLayer): RequestLimitDraft {
   };
 }
 
+export function versionPolicyChanged(
+  left?: RequestVersionPolicy,
+  right?: RequestVersionPolicy,
+): boolean {
+  return (["standard", "uhd"] as const).some(
+    (v) =>
+      left?.[v]?.allowed !== right?.[v]?.allowed ||
+      left?.[v]?.require_approval !== right?.[v]?.require_approval,
+  );
+}
+
 /** How many staged edits differ from `base`; the numbers count only for a custom limit. */
 export function requestLimitChanges(draft: RequestLimitDraft, base: RequestLimitDraft): number {
   let changes = 0;
   if (draft.approval !== base.approval) changes++;
+  if (versionPolicyChanged(draft.version_policy, base.version_policy)) changes++;
   if (draft.limit !== base.limit) changes++;
   if (draft.limit === "custom") {
     if (draft.maxRequests !== base.maxRequests) changes++;
@@ -384,6 +404,7 @@ export function hasRequestLimitErrors(errors: RequestLimitErrors): boolean {
 
 /** What an account or group limit save sends. */
 export interface RequestLimitBody {
+  version_policy?: RequestVersionPolicy;
   limit_mode: RequestLimitChoice;
   approval_mode: RequestApprovalChoice;
   max_requests: number | null;
@@ -394,6 +415,7 @@ export interface RequestLimitBody {
 export function requestLimitBody(draft: RequestLimitDraft): RequestLimitBody {
   const custom = draft.limit === "custom";
   return {
+    version_policy: draft.version_policy,
     limit_mode: draft.limit,
     approval_mode: draft.approval,
     max_requests: custom ? Number(draft.maxRequests.trim()) : null,

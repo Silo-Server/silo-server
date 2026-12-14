@@ -1,5 +1,9 @@
 import { expect, it } from "vitest";
-import { canEditRequestOptions, requestOptionsToSend } from "./requestOptions";
+import {
+  canEditRequestOptions,
+  requestOptionsToSend,
+  canChooseRequestVersion,
+} from "./requestOptions";
 
 const first = {
   key: "slot-A",
@@ -43,4 +47,13 @@ it("only lets the requesting profile edit a pending request before any orders ex
   expect(canEditRequestOptions(request, 2, "a")).toBe(false);
   expect(canEditRequestOptions({ ...request, status: "approved" }, 1, "a")).toBe(false);
   expect(canEditRequestOptions({ ...request, outcome: "cancelled" }, 1, "a")).toBe(false);
+});
+
+it("keeps a standalone 4K option reachable alongside the usual request", () => {
+  const standard = { version: "standard", offer: "first", options: [], requires_approval: false };
+  const uhd = { ...standard, version: "uhd", offer: "second" };
+  expect(canChooseRequestVersion(undefined)).toBe(false);
+  expect(canChooseRequestVersion([standard])).toBe(false);
+  expect(canChooseRequestVersion([uhd])).toBe(true);
+  expect(canChooseRequestVersion([standard, uhd])).toBe(true);
 });

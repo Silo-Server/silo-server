@@ -1,3 +1,4 @@
+import { RequestedVersion } from "@/components/RequestVersion";
 import { requestOptionSummary } from "@/lib/requestOptions";
 import { useId, useMemo, useState } from "react";
 import type { MouseEvent } from "react";
@@ -182,7 +183,11 @@ export function RequestQueue() {
     run: (action: RequestQueueAction, request: MediaRequest) => {
       switch (action) {
         case "approve":
-          if (!capabilities.data?.request_options_supported && !request.options?.length) {
+          if (
+            !capabilities.data?.request_options_supported &&
+            !request.options?.length &&
+            !request.requested_version
+          ) {
             return track(request, action, () => approve.mutateAsync({ id: request.id }));
           }
           return void approval.start({
@@ -777,6 +782,7 @@ function QueueRow({
                 </span>
               ) : null}
             </p>
+            {!targets.length ? <RequestedVersion request={request} compact /> : null}
             {request.options?.length && !targets.length ? (
               <p className="text-muted-foreground text-xs wrap-anywhere">
                 {requestOptionSummary(request.options)}

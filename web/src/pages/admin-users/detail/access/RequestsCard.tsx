@@ -27,6 +27,7 @@ import {
   requestGroupFor,
   requestLimitBody,
   requestLimitChanges,
+  versionPolicyChanged,
   requestLimitDraft,
   requestLimitErrors,
   resolveRequestTerms,
@@ -231,6 +232,9 @@ export function RequestsCard({
           return {
             ...d,
             limit: {
+              version_policy: versionPolicyChanged(mine.version_policy, oldLimit.version_policy)
+                ? mine.version_policy
+                : freshLimit.version_policy,
               approval: mine.approval === oldLimit.approval ? freshLimit.approval : mine.approval,
               limit: limitKept ? freshLimit.limit : mine.limit,
               maxRequests: limitKept ? freshLimit.maxRequests : mine.maxRequests,

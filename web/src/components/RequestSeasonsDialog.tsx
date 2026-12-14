@@ -17,7 +17,7 @@ import { Switch } from "@/components/ui/switch";
 import {
   useCreateMediaRequest,
   useRequestMediaDetail,
-  useSeasonRequestOptions,
+  useTitleRequestOptions,
 } from "@/hooks/queries/useRequests";
 import {
   defaultRequestSeasons,
@@ -35,6 +35,7 @@ import { useT, useServerText, type Translate } from "@/i18n";
 
 interface RequestSeasonsDialogProps {
   open: boolean;
+  chooseVersion?: boolean;
   onOpenChange: (open: boolean) => void;
   tmdbID: number;
   /** Names the series while its detail loads. */
@@ -56,6 +57,7 @@ export function RequestSeasonsDialog({
   tmdbID,
   title,
   detail: givenDetail,
+  chooseVersion,
 }: RequestSeasonsDialogProps) {
   const t = useT();
   const loaded = useRequestMediaDetail("series", tmdbID, { enabled: open && !givenDetail });
@@ -89,12 +91,13 @@ export function RequestSeasonsDialog({
   const text = useServerText();
   const [stale, setStale] = useState(false);
   const scope = serverChooses ? undefined : selected;
-  const settings = useSeasonRequestOptions(
+  const settings = useTitleRequestOptions(
+    "series",
     tmdbID,
     scope,
     open && requestable && !refreshing && (serverChooses || selected.length > 0),
   );
-  const { fields, chosen, reset } = useRequestPicks(settings.offer, stale);
+  const { fields, chosen, reset } = useRequestPicks(settings.offer, stale, chooseVersion);
 
   const close = (next: boolean) => {
     if (!next) {

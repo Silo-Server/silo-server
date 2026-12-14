@@ -1,3 +1,4 @@
+import { RequestVersionPicker } from "./RequestVersion";
 import { useId } from "react";
 import type { RequestOptionChoice } from "@/api/types";
 import { useServerText } from "@/i18n";
@@ -11,6 +12,9 @@ import {
 } from "@/components/ui/select";
 
 export function RequestOptionFields({
+  versions,
+  version,
+  onVersion,
   offer,
   picks,
   onPick,
@@ -19,10 +23,19 @@ export function RequestOptionFields({
 }: ReturnType<typeof useRequestPicks>["fields"] & { disabled?: boolean }) {
   const baseID = useId();
   const text = useServerText();
-  if (!offer?.options.length && !stale) return null;
+  if (!offer?.options.length && !stale && !versions) return null;
   return (
     <div className="min-w-0">
-      {stale ? (
+      {versions ? (
+        <RequestVersionPicker
+          versions={versions}
+          selected={version}
+          onVersion={onVersion}
+          disabled={disabled}
+          stale={stale}
+        />
+      ) : null}
+      {stale && !versions ? (
         <p role="alert" className="text-sm text-amber-600 dark:text-amber-400">
           {offer?.options.length
             ? text(

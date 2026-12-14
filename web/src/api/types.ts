@@ -2152,7 +2152,18 @@ export interface DiscoverBrowseResponse {
   results: RequestMediaResult[];
 }
 
+export interface RequestVersionOffer {
+  version: string;
+  offer: string;
+  requires_approval: boolean;
+  includes?: string[];
+  options: RequestOption[];
+}
+
 export interface RequestOptionOffer {
+  versions?: RequestVersionOffer[];
+  requested_version?: string;
+  included_versions?: string[];
   /** Snapshot the approver is confirming, including read-only selections. */
   saved?: RequestOptionChoice[];
   review_required?: boolean;
@@ -2171,6 +2182,7 @@ export interface RequestOption {
 }
 
 export interface RequestOptionsToSend {
+  intent?: { version: 1; selection: string; offer: string };
   options: Record<string, string>;
   options_offer: string;
 }
@@ -2225,6 +2237,8 @@ export interface RequestTarget {
 
 /** integration_kind, external_id, external_status and last_error reach admins only. */
 export interface MediaRequest {
+  requested_version?: string;
+  included_versions?: string[];
   options?: RequestOptionChoice[];
   can_withdraw_prepared?: boolean;
   can_retry_required?: boolean;
@@ -2279,7 +2293,12 @@ export interface RequestFeatureStatus {
   requests_enabled: boolean;
 }
 
+export type RequestVersionPolicy = Partial<
+  Record<"standard" | "uhd", { allowed?: boolean; require_approval?: boolean }>
+>;
+
 export interface RequestSettings {
+  version_policy?: RequestVersionPolicy;
   /** Validator captured when this editor representation was loaded. */
   etag?: string;
   requests_enabled: boolean;
@@ -2297,6 +2316,7 @@ export interface RequestSettings {
 }
 
 export interface RequestUserLimit {
+  version_policy?: RequestVersionPolicy;
   /** Validator captured when this editor representation was loaded. */
   etag?: string;
   user_id: number;

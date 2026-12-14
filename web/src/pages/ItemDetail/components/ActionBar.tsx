@@ -22,6 +22,7 @@ import {
   Plus,
   Check,
   ChevronRight,
+  ChevronDown,
   Download,
   ExternalLink,
   Flag,
@@ -158,13 +159,16 @@ function PrimaryActionButton({ action }: { action: ActionBarPrimaryAction }) {
     ? ""
     : `${variant === "default" ? responsivePlayActionClass : responsivePrimaryActionClass} cursor-pointer shadow-md`;
 
-  return (
+  const primary = (
     <Button
       variant={variant}
       onClick={action.onClick}
       disabled={inert}
       aria-busy={action.pending || undefined}
-      className={`${interactiveClass} relative h-11 gap-2.5 overflow-hidden rounded-full px-8 text-[0.9375rem] font-bold tracking-wide`}
+      className={cn(
+        "relative h-11 gap-2.5 overflow-hidden rounded-full px-8 text-[0.9375rem] font-bold tracking-wide",
+        action.alternative ? "rounded-e-none px-5" : interactiveClass,
+      )}
     >
       {Icon && (
         <Icon
@@ -174,6 +178,23 @@ function PrimaryActionButton({ action }: { action: ActionBarPrimaryAction }) {
       )}
       {action.label}
     </Button>
+  );
+  if (!action.alternative) return primary;
+  return (
+    <div className="inline-flex max-w-full rounded-full shadow-md">
+      {primary}
+      <Button
+        variant={variant}
+        className="border-primary-foreground/30 h-11 w-11 rounded-s-none rounded-e-full border-s"
+        disabled={inert}
+        aria-haspopup="dialog"
+        aria-label={action.alternative.label}
+        title={action.alternative.label}
+        onClick={action.alternative.onClick}
+      >
+        <ChevronDown aria-hidden="true" />
+      </Button>
+    </div>
   );
 }
 
@@ -190,6 +211,7 @@ export interface ActionBarWatchTogether {
  * "In the library") is a disabled primary action rather than a badge.
  */
 export interface ActionBarPrimaryAction {
+  alternative?: { label: string; onClick: () => void };
   label: string;
   icon?: LucideIcon;
   onClick?: () => void;

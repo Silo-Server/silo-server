@@ -1,3 +1,4 @@
+import { RequestedVersion } from "@/components/RequestVersion";
 import { useMemo, useState } from "react";
 import { Navigate, useSearchParams } from "react-router";
 import { Film, Info, Library, RefreshCw, Tv } from "lucide-react";
@@ -554,6 +555,7 @@ function RequestRow({
             {state ? <RequestStatusBadge state={state} /> : null}
           </div>
           <p className="text-muted-foreground text-xs">{details.join(" · ")}</p>
+          <RequestedVersion request={request} compact />
           {request.options?.length ? (
             <p className="text-muted-foreground text-xs wrap-anywhere">
               {requestOptionSummary(request.options)}

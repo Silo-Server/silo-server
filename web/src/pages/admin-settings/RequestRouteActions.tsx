@@ -62,7 +62,12 @@ function ActionLine({ action, scope }: { action: Action; scope: RoutingScope }) 
       version={
         action.required
           ? version
-          : [version, text("web.admin.requests.queue.optional", undefined, "Optional")].join(" · ")
+          : [
+              version,
+              action.explicit_only
+                ? text("web.requests.versions.onDemand", undefined, "Only when selected")
+                : text("web.admin.requests.queue.optional", undefined, "Optional"),
+            ].join(" · ")
       }
     />
   );
@@ -186,6 +191,7 @@ export function RequestRouteActions({
 }) {
   const t = useT();
   const listId = useId();
+  const text = useServerText();
   const list = actions ?? [];
   if (!scope.planning && !list.length) return children;
   const slots = Array.from(
@@ -263,7 +269,7 @@ export function RequestRouteActions({
                 <Trash2 />
               </Button>
             </div>
-            <div className="flex gap-4 text-sm">
+            <div className="flex flex-wrap gap-4 text-sm">
               <label className="flex items-center gap-2">
                 <input
                   type="checkbox"
@@ -283,9 +289,25 @@ export function RequestRouteActions({
                   <input
                     type="checkbox"
                     checked={action.required}
-                    onChange={(event) => update({ ...action, required: event.target.checked })}
+                    onChange={(event) =>
+                      update({
+                        ...action,
+                        required: event.target.checked,
+                        explicit_only: undefined,
+                      })
+                    }
                   />
                   {t("web.admin.plugins.settings.required")}
+                </label>
+              ) : null}
+              {scope.versionsSupported && !action.skip && !action.required ? (
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={action.explicit_only === true}
+                    onChange={(event) => update({ ...action, explicit_only: event.target.checked })}
+                  />
+                  {text("web.requests.versions.onDemand", undefined, "Only when selected")}
                 </label>
               ) : null}
             </div>

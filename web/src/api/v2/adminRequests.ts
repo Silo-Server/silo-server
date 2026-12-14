@@ -104,6 +104,7 @@ export async function putAdminRequestSettingsV2(
       global_window_days,
       global_auto_approval_enabled,
       force_dual_quality,
+      version_policy: settings.version_policy,
       // Sent only when read: a server without the setting keeps its own.
       ...(watchlist_requests !== undefined && { watchlist_requests }),
     },
@@ -213,6 +214,7 @@ export async function putAdminRequestUserLimitV2(
     body: {
       limit_mode: limit.limit_mode,
       approval_mode: limit.approval_mode,
+      version_policy: limit.version_policy,
       max_requests: limit.max_requests ?? null,
       window_days: limit.window_days ?? null,
     },

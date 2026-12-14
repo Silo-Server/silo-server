@@ -51,6 +51,7 @@ import type { RequestRouterInstallation } from "./requestServerModel";
 /** Everything a media type's routing editors read. */
 export interface RoutingScope {
   planning?: boolean;
+  versionsSupported?: boolean;
   mediaType: RequestRouteMediaType;
   /** The media type's rules in order, Everything else excluded. */
   rules: RequestRoute[];

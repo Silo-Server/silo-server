@@ -1,3 +1,4 @@
+import { RequestedVersion } from "@/components/RequestVersion";
 import { useMemo } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
@@ -240,6 +241,7 @@ function RequestDetail({
                 </Term>
               ) : null}
             </dl>
+            <RequestedVersion request={request} />
             <SavedRequestOptions choices={request.options} />
           </Section>
 

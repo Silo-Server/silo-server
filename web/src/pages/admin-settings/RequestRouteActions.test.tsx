@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { RequestRouteActions } from "./RequestRouteActions";
@@ -79,4 +79,44 @@ it("refreshes destination settings when switching media on the same connection",
   view.rerender(editor("series"));
   await screen.findByLabelText("series destination");
   expect(screen.queryByLabelText("movie destination")).toBeNull();
+});
+
+it("clears the selection-only flag when a copy becomes mandatory", () => {
+  const change = vi.fn();
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <RequestRouteActions
+        actions={[
+          {
+            slot: "uhd",
+            variant_id: "uhd",
+            integration_id: "test",
+            required: false,
+            skip: false,
+            explicit_only: true,
+          },
+        ]}
+        scope={{
+          planning: true,
+          versionsSupported: true,
+          mediaType: "movie",
+          rules: [],
+          fallback: undefined,
+          servers: [],
+          allServers: [],
+          installations: [],
+          names: {},
+          language: "en",
+          forceDual: false,
+          lookups: { users: [], brands: [] },
+        }}
+        onChange={change}
+      >
+        {null}
+      </RequestRouteActions>
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole("checkbox", { name: "Required" }));
+  expect(change.mock.calls[0]?.[0][0].required).toBe(true);
+  expect(change.mock.calls[0]?.[0][0].explicit_only).toBeFalsy();
 });

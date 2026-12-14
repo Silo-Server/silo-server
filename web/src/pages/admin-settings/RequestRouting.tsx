@@ -46,6 +46,7 @@ export function RequestRoutingGroup({
   installations,
   requestsEnabled,
   forceDual,
+  versionsSupported,
 }: {
   routes: RequestRoute[];
   routesLoading: boolean;
@@ -60,6 +61,7 @@ export function RequestRoutingGroup({
   requestsEnabled: boolean | undefined;
   /** "Also request a 4K version of every title", as saved. */
   forceDual: boolean;
+  versionsSupported?: boolean;
 }) {
   const t = useT();
   const text = useServerText();
@@ -91,6 +93,7 @@ export function RequestRoutingGroup({
     const brands = mediaType === "series" ? networks : studios;
     return {
       mediaType,
+      versionsSupported,
       planning: Boolean(
         mediaType === "movie" ? routing.data?.plan_movies : routing.data?.plan_series,
       ),

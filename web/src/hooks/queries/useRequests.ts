@@ -285,7 +285,8 @@ function sameSearchOtherPage(previous: readonly unknown[], next: readonly unknow
 
 /** An offer is scoped to the viewer and the exact set of selected seasons.
  * Drop it when the picker closes and abort a superseded lookup. */
-export function useSeasonRequestOptions(
+export function useTitleRequestOptions(
+  mediaType: RequestMediaType,
   tmdbID: number,
   seasons: number[] | undefined,
   open: boolean,
@@ -294,8 +295,8 @@ export function useSeasonRequestOptions(
   const supported = status.data?.request_options_supported === true;
   const { profile } = useCurrentProfile();
   const options = useQuery({
-    queryKey: [...requestKeys.options("series", tmdbID, seasons), profile?.id],
-    queryFn: ({ signal }) => listRequestOptionsV2("series", tmdbID, signal, seasons),
+    queryKey: [...requestKeys.options(mediaType, tmdbID, seasons), profile?.id],
+    queryFn: ({ signal }) => listRequestOptionsV2(mediaType, tmdbID, signal, seasons),
     enabled: open && supported,
     gcTime: 0,
     retry: false,

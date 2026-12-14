@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { useRequestOptionPrompt } from "./useRequestOptionPrompt";
+import { useRequestOptionPrompt, useRequestPicks } from "./useRequestOptionPrompt";
 
 it("discards a delayed empty offer when the viewer leaves a title instead of placing an order", async () => {
   let resolve!: () => void;
@@ -86,4 +86,15 @@ it("allows retry after a transient failure approving a default-only offer", asyn
   await act(() => result.current.start({ title: "Movie", load, send }));
   expect(send).toHaveBeenCalledTimes(2);
   expect(send).toHaveBeenLastCalledWith({ options_offer: "defaults", options: {} });
+});
+
+it("never reuses an exact selection when a season scope changes even with matching offers", () => {
+  const versions = [{ version: "uhd", offer: "token", requires_approval: true, options: [] }];
+  const { result, rerender } = renderHook((offer) => useRequestPicks(offer, false, true), {
+    initialProps: { offer: "auto", options: [], versions },
+  });
+  act(() => result.current.fields.onVersion("uhd"));
+  expect(result.current.chosen?.intent?.selection).toBe("uhd");
+  rerender({ offer: "other", options: [], versions });
+  expect(result.current.chosen).toBeNull();
 });

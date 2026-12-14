@@ -88,3 +88,112 @@ it("blocks approval while the requester needs to select a replacement", async ()
   expect(screen.getByRole("alert")).toBeVisible();
   expect(send).not.toHaveBeenCalled();
 });
+
+it("requires a deliberate version choice and sends only the selected destination’s settings", async () => {
+  const send = vi.fn().mockResolvedValue({});
+  const load = async () => ({
+    offer: "automatic",
+    options: [],
+    versions: [
+      { version: "standard", offer: "standard-only", requires_approval: false, options: [] },
+      {
+        version: "uhd",
+        offer: "uhd-only",
+        requires_approval: true,
+        options: [
+          {
+            key: "uhd-profile",
+            label: "Profile",
+            default: "4",
+            choices: [{ value: "4", label: "Ultra" }],
+          },
+        ],
+      },
+      { version: "both", offer: "two", requires_approval: true, options: [] },
+    ],
+  });
+  function Movie() {
+    const prompt = useRequestOptionPrompt();
+    return (
+      <>
+        <button
+          onClick={() => void prompt.start({ title: "Movie", chooseVersion: true, load, send })}
+        >
+          Pick
+        </button>
+        <RequestOptionsDialog {...prompt} />
+      </>
+    );
+  }
+  render(<Movie />);
+  fireEvent.click(screen.getByText("Pick"));
+  fireEvent.click(await screen.findByRole("radio", { name: "4K" }));
+  expect(screen.getByText("Ultra")).toBeVisible();
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("radio", { name: "Standard + 4K" }));
+  expect(screen.queryByText("Ultra")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Request both versions" }));
+  await waitFor(() =>
+    expect(send).toHaveBeenCalledExactlyOnceWith({
+      options: {},
+      options_offer: "two",
+      intent: { version: 1, selection: "both", offer: "two" },
+    }),
+  );
+});
+
+it("does not submit the automatic plan when a stale exact version disappears", async () => {
+  const load = vi
+    .fn()
+    .mockResolvedValueOnce({
+      offer: "automatic",
+      options: [],
+      versions: [{ version: "uhd", offer: "old", options: [], requires_approval: true }],
+    })
+    .mockResolvedValueOnce({ offer: "automatic", options: [] });
+  const send = vi.fn().mockRejectedValue(
+    new V2ProblemError("createRequest", {
+      type: "https://siloserver.org/problems/validation_failed",
+      title: "Invalid",
+      instance: "/api/v2/requests",
+      detail: "Expired",
+      status: 422,
+      errors: [{ location: "body.intent", code: "expired", detail: "Expired" }],
+    }),
+  );
+  function Movie() {
+    const prompt = useRequestOptionPrompt();
+    return (
+      <>
+        <button
+          onClick={() => void prompt.start({ title: "Movie", chooseVersion: true, load, send })}
+        >
+          Pick
+        </button>
+        <RequestOptionsDialog {...prompt} />
+      </>
+    );
+  }
+  render(<Movie />);
+  fireEvent.click(screen.getByText("Pick"));
+  fireEvent.click(await screen.findByRole("radio", { name: "4K" }));
+  fireEvent.click(screen.getByRole("button", { name: "Request" }));
+  expect(await screen.findByRole("alert")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Request" })).toBeDisabled();
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it("shows an exact choice for approval even when the provider has no editable fields", async () => {
+  const load = async () => ({
+    offer: "token",
+    options: [],
+    requested_version: "uhd",
+    included_versions: ["standard"],
+  });
+  const send = vi.fn();
+  render(<Approval load={load} send={send} />);
+  fireEvent.click(screen.getByText("Review"));
+  expect(await screen.findByText("4K")).toBeVisible();
+  expect(screen.getByText(/Also included/)).toHaveTextContent("Standard");
+  expect(send).not.toHaveBeenCalled();
+});

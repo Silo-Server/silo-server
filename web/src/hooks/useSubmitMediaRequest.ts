@@ -21,10 +21,11 @@ export function useSubmitMediaRequest() {
   const { mutateAsync } = useCreateMediaRequest();
   const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(() => new Set());
 
-  function submit(item: RequestMediaResult) {
+  function submit(item: RequestMediaResult, chooseVersion = false) {
     const input = requestInputFromMediaResult(item);
-    if (status.data?.request_options_supported) {
+    if (chooseVersion || status.data?.request_options_supported) {
       return options.start({
+        chooseVersion,
         title: item.title,
         load: (signal) => listRequestOptionsV2(item.media_type, item.tmdb_id, signal),
         send: (chosen) => mutateAsync({ ...input, ...chosen }),

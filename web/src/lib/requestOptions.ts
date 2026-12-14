@@ -51,3 +51,9 @@ export function requestOptionSummary(choices: NonNullable<MediaRequest["options"
     )
     .join(" / ");
 }
+
+/** Standard alone adds nothing to the title button. A sole 4K offer can
+ * still be different from the server's automatic plan. */
+export function canChooseRequestVersion(versions: RequestOptionOffer["versions"]): boolean {
+  return versions?.some(({ version }) => version === "uhd" || version === "both") ?? false;
+}

@@ -24,6 +24,7 @@ import {
   useMediaRequest,
   useMyMediaRequests,
   useRequestFeatureStatus,
+  useTitleRequestOptions,
   useToggleRequestFollow,
 } from "@/hooks/queries/useRequests";
 import { useToggleWatchlistTitle } from "@/hooks/queries/watchlistTitles";
@@ -38,7 +39,8 @@ import {
   type RequestDisplayState,
 } from "@/lib/mediaRequests";
 import { watchlistTitlesAvailable } from "@/lib/watchlistTitles";
-import { useT } from "@/i18n";
+import { canChooseRequestVersion } from "@/lib/requestOptions";
+import { useT, useServerText } from "@/i18n";
 import ActionBar, {
   type ActionBarLink,
   type ActionBarPrimaryAction,
@@ -75,6 +77,7 @@ interface RequestActionBarProps {
  */
 export default function RequestActionBar({ item, libraryHref }: RequestActionBarProps) {
   const t = useT();
+  const text = useServerText();
   const navigate = useViewTransitionNavigate();
   const createRequest = useSubmitMediaRequest();
   const cancelRequest = useCancelMediaRequest();
@@ -83,7 +86,7 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
   const featureStatus = useRequestFeatureStatus();
   const ownRequest = useOwnCancellableRequest(item);
   const [confirmCancel, setConfirmCancel] = useState(false);
-  const [pickSeasons, setPickSeasons] = useState(false);
+  const [pickSeasons, setPickSeasons] = useState<"default" | "version" | null>(null);
   // A series TMDB lists seasons for is requested season by season.
   const seasonPicker = item.media_type === "series" && (item.seasons?.length ?? 0) > 0;
 
@@ -99,6 +102,18 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
     item.request.reason === "already_requested" &&
     !item.request.requested_by_viewer;
 
+  const versions = useTitleRequestOptions(
+    item.media_type,
+    item.tmdb_id,
+    undefined,
+    item.request.requestable &&
+      !inLibrary &&
+      featureStatus.data?.request_versions_supported === true,
+  );
+  function request(chooseVersion: boolean) {
+    if (seasonPicker) setPickSeasons(chooseVersion ? "version" : "default");
+    else void createRequest.submit(item, chooseVersion);
+  }
   let primaryAction: ActionBarPrimaryAction;
   if (item.request.requestable) {
     primaryAction = {
@@ -108,7 +123,14 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
           : t("web.detail.request.requestMovie"),
       icon: Plus,
       pending: createRequest.isSubmitting(item),
-      onClick: seasonPicker ? () => setPickSeasons(true) : () => void createRequest.submit(item),
+      onClick: () => request(false),
+      alternative:
+        !versions.failed && canChooseRequestVersion(versions.offer?.versions)
+          ? {
+              label: text("web.requests.versions.choose", undefined, "Choose a version"),
+              onClick: () => request(true),
+            }
+          : undefined,
     };
   } else if (inLibrary) {
     primaryAction = libraryHref
@@ -229,8 +251,11 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
       <RequestOptionsDialog {...createRequest.options} />
       {seasonPicker ? (
         <RequestSeasonsDialog
-          open={pickSeasons}
-          onOpenChange={setPickSeasons}
+          open={pickSeasons !== null}
+          chooseVersion={pickSeasons === "version"}
+          onOpenChange={(open) => {
+            if (!open) setPickSeasons(null);
+          }}
           tmdbID={item.tmdb_id}
           title={item.title}
           detail={item}

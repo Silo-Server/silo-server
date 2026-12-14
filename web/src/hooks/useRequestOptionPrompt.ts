@@ -8,6 +8,7 @@ import { serverText } from "@/i18n";
 
 interface Intent {
   edit?: boolean;
+  chooseVersion?: boolean;
   title: string;
   load: (signal: AbortSignal) => Promise<RequestOptionOffer>;
   send: (chosen?: RequestOptionsToSend) => Promise<unknown>;
@@ -15,6 +16,7 @@ interface Intent {
 
 export interface RequestOptionPrompt {
   edit?: boolean;
+  chooseVersion?: boolean;
   title: string;
   offer: RequestOptionOffer;
   stale: boolean;
@@ -26,7 +28,10 @@ export function optionsChanged(error: unknown) {
     error instanceof V2ProblemError &&
     error.problemType === "validation_failed" &&
     error.problem.errors?.some(
-      ({ location }) => location === "body.options_offer" || location === "body.options",
+      ({ location }) =>
+        location === "body.intent" ||
+        location === "body.options_offer" ||
+        location === "body.options",
     )
   );
 }
@@ -91,6 +96,8 @@ export function useRequestOptionPrompt() {
         return;
       }
       if (
+        !intent.chooseVersion &&
+        !offer.requested_version &&
         !stale &&
         !offer.options.length &&
         !offer.saved?.length &&
@@ -101,6 +108,7 @@ export function useRequestOptionPrompt() {
       }
       setPrompt({
         edit: intent.edit,
+        chooseVersion: intent.chooseVersion,
         title: intent.title,
         offer,
         stale,
@@ -135,7 +143,13 @@ export function useRequestOptionPrompt() {
 }
 
 /** No labels or IDs from an old offer can choose a value in a new one. */
-export function useRequestPicks(offer?: RequestOptionOffer, stale = false) {
+export function useRequestPicks(source?: RequestOptionOffer, stale = false, chooseVersion = false) {
+  const [selected, setSelected] = useState<{ source: RequestOptionOffer; version: string }>();
+  const versions = chooseVersion ? (source?.versions ?? []) : undefined;
+  const version = versions?.find(
+    (v) => selected?.source === source && v.version === selected?.version,
+  );
+  const offer = chooseVersion ? version : source;
   const [picked, setPicked] = useState<{
     offer?: RequestOptionOffer;
     values: RequestOptionPicks;
@@ -145,15 +159,33 @@ export function useRequestPicks(offer?: RequestOptionOffer, stale = false) {
   for (const option of offer?.options ?? []) {
     picks[option.key] = values[option.key] ?? (stale ? "" : (option.default ?? ""));
   }
-  const chosen =
-    offer?.requester_reselection_required || (stale && !offer?.offer)
-      ? null
-      : requestOptionsToSend(offer, picks);
+  const settings = requestOptionsToSend(offer, picks);
+  let chosen = settings;
+  if (chooseVersion) {
+    chosen =
+      version?.offer && settings
+        ? {
+            ...settings,
+            intent: { version: 1, selection: version.version, offer: version.offer },
+          }
+        : null;
+  } else if (source?.requester_reselection_required || (stale && !offer?.offer)) {
+    chosen = null;
+  }
   return {
     chosen,
-    reset: () => setPicked(undefined),
+    reset: () => {
+      setPicked(undefined);
+      setSelected(undefined);
+    },
     fields: {
       offer,
+      versions,
+      version,
+      onVersion: (value: string) => {
+        if (source) setSelected({ source, version: value });
+        setPicked(undefined);
+      },
       stale,
       picks,
       onPick: (key: string, value: string) =>
