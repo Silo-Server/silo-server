@@ -36378,7 +36378,7 @@ export interface components {
        */
       integration_kind?: string;
       is_anime: boolean;
-      /** @description Admins only, and left out of the admin request list for API keys with scopes: why the last submission to a download server failed. It can name servers and routing rules */
+      /** @description Unscoped admins only. Why the last submission to a download server failed. It can name servers and routing rules */
       last_error?: string;
       /** @description The catalog item once the media is in the library */
       library_content_id?: string;
@@ -41034,7 +41034,7 @@ export interface components {
        * @example 42
        */
       id: string;
-      /** @description Admins only, and left out of the admin request list for API keys with scopes: the download server's name */
+      /** @description Unscoped admins only. The download server's name */
       instance_name?: string;
       /** @description Admins only: the download server holding this target */
       integration_id?: string;
@@ -41044,7 +41044,7 @@ export interface components {
        */
       integration_kind?: string;
       is_anime: boolean;
-      /** @description Admins only, and left out of the admin request list for API keys with scopes: why the download server failed this target */
+      /** @description Unscoped admins only. Why the download server failed this target */
       last_error?: string;
       /** @description Unscoped admin reads of multi-copy legacy requests. Silo found a matching file or complete season coverage at this resolution. */
       library_verified?: boolean;
@@ -41060,7 +41060,7 @@ export interface components {
        * @example 1834729
        */
       request_id: string;
-      /** @description Admins only, and left out of the admin request list for API keys with scopes: the routing rule that sent this target to its server, as named when it was sent */
+      /** @description Unscoped admins only. The routing rule that sent this target to its server, as named when it was sent */
       route_name?: string;
       /** @example queued */
       status: string;

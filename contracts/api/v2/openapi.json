@@ -50362,7 +50362,7 @@
             "type": "boolean"
           },
           "last_error": {
-            "description": "Admins only, and left out of the admin request list for API keys with scopes: why the last submission to a download server failed. It can name servers and routing rules",
+            "description": "Unscoped admins only. Why the last submission to a download server failed. It can name servers and routing rules",
             "type": "string"
           },
           "library_content_id": {
@@ -61258,7 +61258,7 @@
             "type": "string"
           },
           "instance_name": {
-            "description": "Admins only, and left out of the admin request list for API keys with scopes: the download server's name",
+            "description": "Unscoped admins only. The download server's name",
             "type": "string"
           },
           "integration_id": {
@@ -61276,7 +61276,7 @@
             "type": "boolean"
           },
           "last_error": {
-            "description": "Admins only, and left out of the admin request list for API keys with scopes: why the download server failed this target",
+            "description": "Unscoped admins only. Why the download server failed this target",
             "type": "string"
           },
           "library_verified": {
@@ -61303,7 +61303,7 @@
             "type": "string"
           },
           "route_name": {
-            "description": "Admins only, and left out of the admin request list for API keys with scopes: the routing rule that sent this target to its server, as named when it was sent",
+            "description": "Unscoped admins only. The routing rule that sent this target to its server, as named when it was sent",
             "type": "string"
           },
           "status": {

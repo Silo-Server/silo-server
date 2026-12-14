@@ -113,8 +113,14 @@ func TestMonitorScopeWithholdsDeploymentDetails(t *testing.T) {
 	requireProblem(t, do(t, h, "GET", Prefix+"/admin/nodes", "", bearer("sa_monitor")), TypePermissionDenied)
 	// Request failures stay out, and the configuration that names servers
 	// and routing rules is refused outright.
-	if body := do(t, h, "GET", Prefix+"/admin/requests", "", bearer("sa_monitor")).Body.String(); strings.Contains(body, "Folder 2") || strings.Contains(body, "can_close") || strings.Contains(body, "attempt") || strings.Contains(body, "can_retry_required") || strings.Contains(body, "can_withdraw_prepared") || strings.Contains(body, "library_verified") || strings.Contains(body, "optional") || strings.Contains(body, "dispatch") || strings.Contains(body, "last_error") || strings.Contains(body, "radarr.lan") || strings.Contains(body, "instance_name") || strings.Contains(body, "route_name") || !strings.Contains(body, `"id":"r-1"`) {
-		t.Fatal("monitor request list", body)
+	body := do(t, h, "GET", Prefix+"/admin/requests", "", bearer("sa_monitor")).Body.String()
+	if !strings.Contains(body, `"id":"r-1"`) || !strings.Contains(body, `"closed":true`) {
+		t.Fatal("monitor needs to distinguish closure from a provider failure", body)
+	}
+	for _, hidden := range []string{"Folder 2", "can_close", "attempt", "can_retry_required", "can_withdraw_prepared", "library_verified", "optional", "dispatch", "last_error", "radarr.lan", "instance_name", "route_name"} {
+		if strings.Contains(body, hidden) {
+			t.Fatal("monitor request list exposed", hidden, body)
+		}
 	}
 	requireProblem(t, do(t, h, "POST", Prefix+"/admin/requests/r-1/close", `{"scope":"request","confirm":true}`, bearer("sa_monitor")), TypePermissionDenied)
 	for _, path := range []string{"/admin/requests/r-3/options", "/admin/requests?view=queued", "/admin/requests?view=available", "/admin/requests/counts?fulfillment=true"} {
@@ -209,6 +215,7 @@ func (q monitoredRequestQueue) ListAdmin(context.Context, mediarequests.Viewer, 
 	rows := fixtureRequestPlanActions().requests
 	rows[0].Targets[0].Attempt = 2
 	rows[2] = q.request("r-3", 3)
+	rows[2].Targets[0].Closed = true
 	rows[2].RequesterChoices = mediarequests.RequesterChoices{Version: 1, Choices: []mediarequests.RequesterChoice{{Key: "root_folder", Label: "Folder", Value: "/secret/media", ValueLabel: "Folder 2", Binding: "secret"}}}
 	return rows, nil
 }

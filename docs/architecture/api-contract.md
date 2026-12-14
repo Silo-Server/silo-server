@@ -2558,10 +2558,12 @@ When a target has `can_close: true`, send
 endpoint to close only that copy. Use the target's ID and current attempt
 (zero for a legacy target). Neither field is accepted for a whole request.
 A stale copy attempt or an ineligible selection returns 409. Success returns
-the updated request. The requester and administrator can distinguish a
-local closure (`closed: true`) from a provider failure. Only an unscoped
-administrator sees `can_close` and `attempt`. Nothing is removed from the
-provider or library.
+the updated request. Everyone who can read a target, including monitoring
+keys, can distinguish a local closure (`closed: true`) from a provider failure.
+Only an unscoped administrator sees `can_close` and `attempt`. For scoped
+keys, lists, details and action responses omit `last_error` on both requests
+and targets, along with each target's `instance_name` and `route_name`.
+Nothing is removed from the provider or library.
 
 `GET /admin/requests/{id}/events` returns a request's history, newest first and
 bounded to 200 entries. An access group's request approval and limit

@@ -13,7 +13,7 @@ type RequestTarget struct {
 	RequestID       ID      `json:"request_id" example:"1834729"`
 	IntegrationID   string  `json:"integration_id,omitempty" doc:"Admins only: the download server holding this target"`
 	IntegrationKind string  `json:"integration_kind,omitempty" doc:"Admins only: the download server's kind" example:"radarr"`
-	InstanceName    string  `json:"instance_name,omitempty" doc:"Admins only, and left out of the admin request list for API keys with scopes: the download server's name"`
+	InstanceName    string  `json:"instance_name,omitempty" doc:"Unscoped admins only. The download server's name"`
 	Quality         string  `json:"quality" doc:"Empty when the order has no exact resolution" example:"1080p"`
 	Variant         string  `json:"variant,omitempty" doc:"Public version or order label supplied by the plugin" example:"Standard"`
 	Dispatch        string  `json:"dispatch,omitempty" doc:"Unscoped admins only. Submission state of a planned order" example:"accepted"`
@@ -21,8 +21,8 @@ type RequestTarget struct {
 	ExternalID      string  `json:"external_id,omitempty" doc:"Admins only: the integration's own identifier"`
 	ExternalStatus  string  `json:"external_status,omitempty" doc:"Admins only: the status as the download server reports it"`
 	Status          string  `json:"status" example:"queued"`
-	LastError       string  `json:"last_error,omitempty" doc:"Admins only, and left out of the admin request list for API keys with scopes: why the download server failed this target"`
-	RouteName       string  `json:"route_name,omitempty" doc:"Admins only, and left out of the admin request list for API keys with scopes: the routing rule that sent this target to its server, as named when it was sent"`
+	LastError       string  `json:"last_error,omitempty" doc:"Unscoped admins only. Why the download server failed this target"`
+	RouteName       string  `json:"route_name,omitempty" doc:"Unscoped admins only. The routing rule that sent this target to its server, as named when it was sent"`
 	CreatedAt       Instant `json:"created_at" example:"2026-01-02T03:04:05.000Z"`
 	UpdatedAt       Instant `json:"updated_at" example:"2026-01-02T03:04:05.000Z"`
 	// Download is set while the target's router plugin reports progress.
@@ -67,7 +67,6 @@ func withholdRequestDeployment(r *MediaRequest) {
 	for i := range r.Targets {
 		r.Targets[i].CanClose = false
 		r.Targets[i].Attempt = nil
-		r.Targets[i].Closed = false
 		r.Targets[i].Dispatch = ""
 		r.Targets[i].Optional = false
 		r.Targets[i].LibraryVerified = nil
