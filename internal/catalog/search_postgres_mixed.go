@@ -187,6 +187,9 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 	}
 
 	mediaTypes, includeEpisodes := splitSearchItemTypes(itemTypes)
+	if excludesSearchMediaType(filter.ExcludedMediaTypes, "episode") {
+		includeEpisodes = false
+	}
 	includeMediaItems := len(itemTypes) == 0 || len(mediaTypes) > 0
 	if !includeMediaItems && !includeEpisodes {
 		return "", "", nil

@@ -106,6 +106,53 @@ it("shows the catalog title while keeping mutation identifiers stable", async ()
   );
 });
 
+it("excludes episodes in title search and keeps top-level movies, series, and books", async () => {
+  mocks.capabilities.mockReturnValue({ data: { item_reorder: true } });
+  mocks.page.mockReturnValue({ data: { items: [], page: { has_more: false } }, isLoading: false });
+  mocks.search.mockResolvedValue({
+    items: [
+      { content_id: "movie-1", title: "Holiday Inn", type: "movie", year: 1942 },
+      { content_id: "series-1", title: "Friends", type: "series", year: 1994 },
+      { content_id: "book-1", title: "Holiday Stories", type: "audiobook", year: 2020 },
+      {
+        content_id: "episode-1",
+        title: "The One with the Holiday Armadillo",
+        type: "episode",
+        year: 2000,
+      },
+      { content_id: "season-1", title: "Season 7", type: "season", year: 2000 },
+    ],
+  });
+  show();
+  fireEvent.change(screen.getByRole("combobox", { name: "Add a title" }), {
+    target: { value: "Holiday" },
+  });
+  expect(await screen.findByRole("option", { name: /^Holiday Inn/ })).toBeTruthy();
+  expect(screen.getByRole("option", { name: /^Friends/ })).toBeTruthy();
+  expect(screen.getByRole("option", { name: /^Holiday Stories/ })).toBeTruthy();
+  expect(screen.queryByRole("option", { name: /Holiday Armadillo/ })).toBeNull();
+  expect(screen.queryByRole("option", { name: /Season 7/ })).toBeNull();
+  expect(mocks.search).toHaveBeenCalledWith(
+    expect.objectContaining({
+      source: "query",
+      q: "Holiday",
+      query_definition: expect.objectContaining({
+        groups: [
+          {
+            match: "all",
+            rules: [{ field: "type", op: "is_not", value: "episode" }],
+          },
+        ],
+        sort: { field: "relevance", order: "desc" },
+      }),
+    }),
+    12,
+    0,
+    expect.any(Object),
+    false,
+  );
+});
+
 it("reports a failed manual item search without presenting it as no matches", async () => {
   mocks.page.mockReturnValue({ data: { items: [], page: { has_more: false } }, isLoading: false });
   mocks.search.mockRejectedValue(new Error("Invalid structured filters"));

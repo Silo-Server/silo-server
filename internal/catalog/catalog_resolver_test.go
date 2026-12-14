@@ -181,3 +181,130 @@ func TestFilterCatalogNamePrefixHashMatchesLetterIndex(t *testing.T) {
 		t.Fatalf("name prefix # kept %q, want %q", got, want)
 	}
 }
+
+func resolveDirectSearchForTest(t *testing.T, def QueryDefinition, access AccessFilter) CatalogSearchRequest {
+	t.Helper()
+	fake := &fakeSearchProvider{result: &CatalogSearchResult{}}
+	resolver := &CatalogResolver{searchProvider: fake}
+	_, err := resolver.resolveDirectSearchSource(t.Context(), CatalogRequest{
+		Source:       CatalogSourceQuery,
+		SearchQuery:  "holiday",
+		Limit:        12,
+		CursorPaging: true,
+		Query:        def,
+	}, access)
+	if err != nil {
+		t.Fatalf("resolveDirectSearchSource: %v", err)
+	}
+	if len(fake.requests) != 1 {
+		t.Fatalf("search calls = %d, want 1", len(fake.requests))
+	}
+	return fake.requests[0]
+}
+
+func TestResolveDirectSearchExtractsExcludedMediaTypeRules(t *testing.T) {
+	t.Run("standalone type is_not episode clears groups and populates ExcludedMediaTypes", func(t *testing.T) {
+		got := resolveDirectSearchForTest(t, QueryDefinition{
+			Match: "all",
+			Groups: []QueryGroup{{
+				Match: "all",
+				Rules: []QueryRule{{Field: "type", Op: "is_not", Value: "episode"}},
+			}},
+		}, AccessFilter{})
+		if !slices.Equal(got.Access.ExcludedMediaTypes, []string{"episode"}) {
+			t.Fatalf("ExcludedMediaTypes = %v, want [episode]", got.Access.ExcludedMediaTypes)
+		}
+		if len(got.Definition.Groups) != 0 {
+			t.Fatalf("remaining groups = %#v, want empty", got.Definition.Groups)
+		}
+	})
+
+	t.Run("type is_not alongside another AND rule keeps the other rule", func(t *testing.T) {
+		got := resolveDirectSearchForTest(t, QueryDefinition{
+			Match: "all",
+			Groups: []QueryGroup{{
+				Match: "all",
+				Rules: []QueryRule{
+					{Field: "type", Op: "is_not", Value: "episode"},
+					{Field: "genre", Op: "is", Value: "Drama"},
+				},
+			}},
+		}, AccessFilter{})
+		if !slices.Equal(got.Access.ExcludedMediaTypes, []string{"episode"}) {
+			t.Fatalf("ExcludedMediaTypes = %v, want [episode]", got.Access.ExcludedMediaTypes)
+		}
+		if len(got.Definition.Groups) != 1 || len(got.Definition.Groups[0].Rules) != 1 || got.Definition.Groups[0].Rules[0].Field != "genre" {
+			t.Fatalf("remaining groups = %#v, want single genre rule", got.Definition.Groups)
+		}
+	})
+
+	t.Run("merges and deduplicates with incoming ExcludedMediaTypes", func(t *testing.T) {
+		got := resolveDirectSearchForTest(t, QueryDefinition{
+			Match: "all",
+			Groups: []QueryGroup{{
+				Match: "all",
+				Rules: []QueryRule{
+					{Field: "type", Op: "is_not", Value: "episode"},
+					{Field: "type", Op: "is_not", Value: "episode"},
+					{Field: "type", Op: "is_not", Value: "audiobook"},
+				},
+			}},
+		}, AccessFilter{ExcludedMediaTypes: []string{"audiobook"}})
+		if !slices.Equal(got.Access.ExcludedMediaTypes, []string{"audiobook", "episode"}) {
+			t.Fatalf("ExcludedMediaTypes = %v, want [audiobook episode]", got.Access.ExcludedMediaTypes)
+		}
+		if len(got.Definition.Groups) != 0 {
+			t.Fatalf("remaining groups = %#v, want empty", got.Definition.Groups)
+		}
+	})
+}
+
+func TestResolveDirectSearchKeepsNonExtractableTypeRules(t *testing.T) {
+	t.Run("OR rules and OR groups stay in Definition.Groups", func(t *testing.T) {
+		for _, def := range []QueryDefinition{
+			{
+				Match: "all",
+				Groups: []QueryGroup{{
+					Match: "any",
+					Rules: []QueryRule{
+						{Field: "type", Op: "is_not", Value: "episode"},
+						{Field: "genre", Op: "is", Value: "Drama"},
+					},
+				}},
+			},
+			{
+				Match: "any",
+				Groups: []QueryGroup{
+					{Match: "all", Rules: []QueryRule{{Field: "type", Op: "is_not", Value: "episode"}}},
+					{Match: "all", Rules: []QueryRule{{Field: "genre", Op: "is", Value: "Drama"}}},
+				},
+			},
+		} {
+			got := resolveDirectSearchForTest(t, def, AccessFilter{})
+			if len(got.Access.ExcludedMediaTypes) != 0 {
+				t.Fatalf("ExcludedMediaTypes = %v, want empty for OR definition %#v", got.Access.ExcludedMediaTypes, def)
+			}
+			if len(got.Definition.Groups) != len(def.Groups) {
+				t.Fatalf("remaining groups = %#v, want %d groups", got.Definition.Groups, len(def.Groups))
+			}
+		}
+	})
+
+	t.Run("non-canonical or unknown type is_not values stay in Definition.Groups", func(t *testing.T) {
+		for _, value := range []any{"Episode", " episode ", "video", "episode\\", "unknown", 123} {
+			got := resolveDirectSearchForTest(t, QueryDefinition{
+				Match: "all",
+				Groups: []QueryGroup{{
+					Match: "all",
+					Rules: []QueryRule{{Field: "type", Op: "is_not", Value: value}},
+				}},
+			}, AccessFilter{})
+			if len(got.Access.ExcludedMediaTypes) != 0 {
+				t.Fatalf("value %#v: ExcludedMediaTypes = %v, want empty", value, got.Access.ExcludedMediaTypes)
+			}
+			if len(got.Definition.Groups) != 1 {
+				t.Fatalf("value %#v: remaining groups = %#v, want 1", value, got.Definition.Groups)
+			}
+		}
+	})
+}

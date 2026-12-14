@@ -790,9 +790,14 @@ func (p *MeilisearchSearchProvider) buildHybridSearchQueries(
 	}
 
 	mediaTypes, _ := splitSearchItemTypes(req.ItemTypes)
+	episodesExcluded := excludesSearchMediaType(req.Access.ExcludedMediaTypes, "episode")
 	var mediaFilter string
 	if len(req.ItemTypes) == 0 {
-		mediaFilter = joinMeilisearchFilters(`type != "episode"`, meilisearchSearchFilter(nil, req.Access))
+		if episodesExcluded {
+			mediaFilter = meilisearchSearchFilter(nil, req.Access)
+		} else {
+			mediaFilter = joinMeilisearchFilters(`type != "episode"`, meilisearchSearchFilter(nil, req.Access))
+		}
 	} else {
 		mediaFilter = meilisearchSearchFilter(mediaTypes, req.Access)
 	}
@@ -807,7 +812,7 @@ func (p *MeilisearchSearchProvider) buildHybridSearchQueries(
 	}
 
 	queries := meilisearchHybridQueries{Ratio: ratio, Keyword: [][]meilisearchMultiSearchQuery{keywordQueries(mediaFilter)}}
-	if searchRequestMixesEpisodeAndMedia(req.ItemTypes) {
+	if searchRequestMixesEpisodeAndMedia(req.ItemTypes) && !episodesExcluded {
 		queries.Keyword = append(queries.Keyword, keywordQueries(meilisearchSearchFilter([]string{"episode"}, req.Access))) //nolint:goconst // The indexed document type, as in the filter above.
 	}
 	if ratio > 0 {
@@ -1649,8 +1654,7 @@ func meilisearchTypeFilter(itemTypes []string) string {
 	}
 	parts := make([]string, 0, len(cleaned))
 	for _, itemType := range cleaned {
-		itemType = strings.ReplaceAll(strings.ToLower(itemType), `"`, `\"`)
-		parts = append(parts, fmt.Sprintf(`type = "%s"`, itemType))
+		parts = append(parts, "type = "+strconv.Quote(strings.ToLower(itemType)))
 	}
 	if len(parts) == 1 {
 		return parts[0]
@@ -1658,10 +1662,25 @@ func meilisearchTypeFilter(itemTypes []string) string {
 	return "(" + strings.Join(parts, " OR ") + ")"
 }
 
+func meilisearchExcludedTypeFilter(excluded []string) string {
+	cleaned := normalizeCatalogSearchItemTypes(excluded)
+	if len(cleaned) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, len(cleaned))
+	for _, itemType := range cleaned {
+		parts = append(parts, "type != "+strconv.Quote(strings.ToLower(itemType)))
+	}
+	return strings.Join(parts, " AND ")
+}
+
 func meilisearchSearchFilter(itemTypes []string, access AccessFilter) string {
-	parts := make([]string, 0, 4)
+	parts := make([]string, 0, 5)
 	if typeFilter := meilisearchTypeFilter(itemTypes); typeFilter != "" {
 		parts = append(parts, typeFilter)
+	}
+	if excludedFilter := meilisearchExcludedTypeFilter(access.ExcludedMediaTypes); excludedFilter != "" {
+		parts = append(parts, excludedFilter)
 	}
 	if access.AllowedLibraryIDs != nil {
 		parts = append(parts, "library_ids IN ["+joinMeilisearchIntFilterValues(access.AllowedLibraryIDs)+"]")
