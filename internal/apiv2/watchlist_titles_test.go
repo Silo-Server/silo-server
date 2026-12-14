@@ -64,17 +64,35 @@ func (f *fakeWatchlistTitles) AddWatchlistTitle(_ context.Context, viewer handle
 		if f.onList == nil {
 			f.onList = map[watchlist.TitleKey]bool{}
 		}
-		f.onList[watchlist.TitleKey{MediaType: snap.MediaType, TMDBID: snap.TMDBID}] = true
+		key := watchlist.TitleKey{MediaType: snap.MediaType, TMDBID: snap.TMDBID}
+		f.onList[key] = true
+		if f.known == nil {
+			f.known = make(map[watchlist.TitleKey]*watchlist.Title)
+		}
+		if f.known[key] == nil {
+			f.known[key] = &watchlist.Title{ID: 1, MediaType: snap.MediaType, TMDBID: snap.TMDBID, Title: snap.Title}
+		}
 	}
 	return handlers.WatchlistTitleAdded{ItemID: f.itemID, AddedAt: fixedTime()}, nil
 }
 
-func (f *fakeWatchlistTitles) RemoveWatchlistTitle(_ context.Context, viewer handlers.PersonalListViewer, mediaType string, tmdbID int) (*watchlist.Title, error) {
+func (f *fakeWatchlistTitles) ObserveWatchlistTitle(_ context.Context, _ handlers.PersonalListViewer, mediaType string, tmdbID int) (*watchlist.Observation, error) {
+	known := f.known[watchlist.TitleKey{MediaType: mediaType, TMDBID: tmdbID}]
+	if known == nil {
+		return nil, nil
+	}
+	return &watchlist.Observation{Title: *known, EntryVersion: "1"}, nil
+}
+
+func (f *fakeWatchlistTitles) RemoveWatchlistTitle(_ context.Context, viewer handlers.PersonalListViewer, mediaType string, tmdbID int, observed *watchlist.Observation) error {
+	if observed == nil {
+		return nil
+	}
 	f.viewers = append(f.viewers, viewer)
 	key := watchlist.TitleKey{MediaType: mediaType, TMDBID: tmdbID}
 	f.removed = append(f.removed, key)
 	delete(f.onList, key)
-	return f.known[key], nil
+	return nil
 }
 
 func (f *fakeWatchlistTitles) WatchlistTitleOff(_ context.Context, _ handlers.PersonalListViewer, snap watchlist.Snapshot) (bool, error) {
@@ -251,5 +269,17 @@ func TestWatchlistTitleForAnotherAppMakesNoRequest(t *testing.T) {
 				t.Fatalf("removed %d entries, withdrew %v", len(titles.removed), reqs.withdrawn)
 			}
 		})
+	}
+}
+
+// The lookup misses, then an add commits before the delete reaches storage.
+func TestGrantedAppDeleteKeepsNewWatchlistTitle(t *testing.T) {
+	key := watchlist.TitleKey{MediaType: "movie", TMDBID: 949}
+	titles := &fakeWatchlistTitles{onList: map[watchlist.TitleKey]bool{key: true}}
+	h := newTestHandler(t, watchlistTitlesDeps(titles, &fakeWatchlistRequests{}))
+	headers := with(bearer(grantedAppToken), "X-Profile-Id", "p-owner")
+	rec := do(t, h, http.MethodDelete, "/api/v2/watchlist/titles/movie/949", "", headers)
+	if rec.Code != http.StatusNoContent || !titles.onList[key] {
+		t.Fatalf("delete status %d, entry retained %v", rec.Code, titles.onList[key])
 	}
 }

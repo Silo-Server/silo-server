@@ -323,7 +323,30 @@ func (s *Titles) AddSnapshot(ctx context.Context, v Viewer, snap Snapshot, added
 // viewer's watchlist. It returns the title (nil when no title holds the ID)
 // and whether an entry was removed.
 func (s *Titles) Remove(ctx context.Context, v Viewer, mediaType string, tmdbID int) (*Title, bool, error) {
-	return s.repo.removeByTMDB(ctx, v.UserID, v.ProfileID, mediaType, tmdbID)
+	return s.repo.removeByTMDB(ctx, v.UserID, v.ProfileID, mediaType, tmdbID, nil)
+}
+
+// Observation holds a shared title and the version of the viewer's entry.
+// EntryVersion is empty when only other profiles have the title. It is
+// valid only for the duration of the current removal request.
+type Observation struct {
+	Title        Title
+	EntryVersion string
+}
+
+// Observe returns nil when no watchlist tracks this title.
+func (s *Titles) Observe(ctx context.Context, v Viewer, mediaType string, tmdbID int) (*Observation, error) {
+	return s.repo.observe(ctx, v, mediaType, tmdbID)
+}
+
+// RemoveObserved removes only the entry the caller saw before any requests
+// were withdrawn. It leaves a subsequent add in place.
+func (s *Titles) RemoveObserved(ctx context.Context, v Viewer, observed *Observation) (bool, error) {
+	if observed == nil || observed.EntryVersion == "" {
+		return false, nil
+	}
+	_, removed, err := s.repo.removeByTMDB(ctx, v.UserID, v.ProfileID, observed.Title.MediaType, observed.Title.TMDBID, observed)
+	return removed, err
 }
 
 // Find returns the title holding the TMDB ID, current or former, or nil.

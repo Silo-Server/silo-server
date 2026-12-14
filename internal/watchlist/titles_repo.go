@@ -54,17 +54,35 @@ func scanTitle(row pgx.Row, extra ...any) (Title, error) {
 	return t, nil
 }
 
+const titleByTMDBFrom = `
+		FROM watchlist_title_aliases a
+		JOIN watchlist_titles t ON t.id = a.title_id
+		WHERE a.media_type = $1 AND a.provider = 'tmdb' AND a.provider_id = $2
+		  AND EXISTS (SELECT 1 FROM user_watchlist_titles e WHERE e.title_id = t.id)`
+
+// Read the viewer's entry and shared title in one snapshot. An import
+// may preserve added_at on a replacement, so use the row's inserting
+// transaction (xmin) to distinguish entries during this request.
+func (r *titlesRepo) observe(ctx context.Context, v Viewer, mediaType string, tmdbID int) (*Observation, error) {
+	var version string
+	title, err := scanTitle(r.pool.QueryRow(ctx, `SELECT `+titleColumns+`,
+		COALESCE((SELECT e.xmin::text FROM user_watchlist_titles e
+		          WHERE e.title_id = t.id AND e.user_id = $3 AND e.profile_id = $4), '')`+
+		titleByTMDBFrom, mediaType, strconv.Itoa(tmdbID), v.UserID, v.ProfileID), &version)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading watchlist title and entry: %w", err)
+	}
+	return &Observation{Title: title, EntryVersion: version}, nil
+}
+
 // titleByTMDB returns the title holding the TMDB ID as a current or former
 // alias, or nil. A title no entry references is left for the orphan sweep and
 // not returned: nothing keeps its snapshot current.
 func (r *titlesRepo) titleByTMDB(ctx context.Context, mediaType string, tmdbID int) (*Title, error) {
-	t, err := scanTitle(r.pool.QueryRow(ctx, `
-		SELECT `+titleColumns+`
-		FROM watchlist_title_aliases a
-		JOIN watchlist_titles t ON t.id = a.title_id
-		WHERE a.media_type = $1 AND a.provider = 'tmdb' AND a.provider_id = $2
-		  AND EXISTS (SELECT 1 FROM user_watchlist_titles e WHERE e.title_id = t.id)`,
-		mediaType, strconv.Itoa(tmdbID)))
+	t, err := scanTitle(r.pool.QueryRow(ctx, `SELECT `+titleColumns+titleByTMDBFrom, mediaType, strconv.Itoa(tmdbID)))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -327,7 +345,7 @@ func createTitle(ctx context.Context, tx pgx.Tx, snap Snapshot, now time.Time) (
 // removeByTMDB removes the profile's entry for the title holding the TMDB ID
 // (current or former), deleting the title when no entry remains. It returns
 // the title as it was, or nil when no title holds the ID.
-func (r *titlesRepo) removeByTMDB(ctx context.Context, userID int, profileID, mediaType string, tmdbID int) (*Title, bool, error) {
+func (r *titlesRepo) removeByTMDB(ctx context.Context, userID int, profileID, mediaType string, tmdbID int, observed *Observation) (*Title, bool, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, false, fmt.Errorf("beginning watchlist title remove: %w", err)
@@ -337,9 +355,29 @@ func (r *titlesRepo) removeByTMDB(ctx context.Context, userID int, profileID, me
 	if err != nil || !found {
 		return nil, false, err
 	}
-	title, err := scanTitle(tx.QueryRow(ctx, `SELECT `+titleColumns+` FROM watchlist_titles t WHERE t.id = $1`, titleID))
-	if err != nil {
-		return nil, false, fmt.Errorf("reading watchlist title: %w", err)
+	var title Title
+	if observed != nil {
+		if titleID != observed.Title.ID {
+			return nil, false, nil
+		}
+		// Every writer takes the title lock first. A shared title can
+		// outlive the viewer's entry, so check its version under that lock.
+		var same bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (
+			SELECT 1 FROM user_watchlist_titles
+			WHERE user_id = $1 AND profile_id = $2 AND title_id = $3 AND xmin::text = $4
+		)`, userID, profileID, titleID, observed.EntryVersion).Scan(&same); err != nil {
+			return nil, false, fmt.Errorf("checking watchlist entry: %w", err)
+		}
+		if !same {
+			return nil, false, nil
+		}
+		title = observed.Title
+	} else {
+		title, err = scanTitle(tx.QueryRow(ctx, `SELECT `+titleColumns+` FROM watchlist_titles t WHERE t.id = $1`, titleID))
+		if err != nil {
+			return nil, false, fmt.Errorf("reading watchlist title: %w", err)
+		}
 	}
 	if err := keepSyncTitleIDsLocked(ctx, tx, userID, profileID, titleID); err != nil {
 		return nil, false, err
