@@ -208,13 +208,40 @@ func (s *Service) requestCatalog(ctx context.Context, req Request, fc *fulfillCo
 	return catalog, nil
 }
 
+// Standard routing and older rules select quality tiers directly. Keep
+// their original action binding intact and use only the selected tiers
+// when labelling presentation fields.
+func (dest *destinationPlan) profileSlots() []string {
+	var slots []string
+	for _, action := range dest.chosen {
+		slots = append(slots, action.Slot)
+	}
+	if _, ok := dest.routes[Quality1080p]; ok {
+		slots = append(slots, legacyStandardSlot)
+	}
+	if _, ok := dest.routes[Quality2160p]; ok {
+		slots = append(slots, versionUHD)
+	}
+	return slots
+}
+
+func (dest *destinationPlan) profileSlot(variantID string) string {
+	if len(dest.routes) > 0 {
+		if isUHDVariant(dest.offers[variantID]) {
+			return versionUHD
+		}
+		return legacyStandardSlot
+	}
+	return dest.selected[variantID].Slot
+}
+
 // A custom slot can represent a language or an edition. Only identify
 // Standard and 4K when both are part of the same two-copy plan.
 func profilePair(destinations []destinationPlan) bool {
 	var standard, uhd bool
 	for _, dest := range destinations {
-		for _, action := range dest.chosen {
-			switch action.Slot {
+		for _, slot := range dest.profileSlots() {
+			switch slot {
 			case legacyStandardSlot:
 				standard = true
 			case versionUHD:
@@ -258,9 +285,9 @@ func (catalog *optionCatalog) addDestination(ctx context.Context, resolver Fulfi
 	// a display outage cannot change the active fields or their tokens.
 	if len(in.RequestOptions) == 0 && req.RequesterChoices.Intent == nil {
 		if catalog.profiles != nil {
-			for _, chosen := range dest.chosen {
-				catalog.profiles[chosen.Slot] = func(ctx context.Context) string {
-					return dest.lockedProfile(ctx, resolver, req, uhd, chosen.Slot)
+			for _, slot := range dest.profileSlots() {
+				catalog.profiles[slot] = func(ctx context.Context) string {
+					return dest.lockedProfile(ctx, resolver, req, uhd, slot)
 				}
 			}
 		}
@@ -274,7 +301,7 @@ func (catalog *optionCatalog) addDestination(ctx context.Context, resolver Fulfi
 		if req.RequesterChoices.Intent != nil {
 			catalog.Scope = append(catalog.Scope, optionID(action, dest.offers[action.VariantId]))
 		}
-		slot := dest.selected[action.VariantId].Slot
+		slot := dest.profileSlot(action.VariantId)
 		if catalog.profiles != nil && (slot == versionUHD) != isUHDVariant(dest.offers[action.VariantId]) {
 			catalog.profiles = nil
 		}
@@ -293,7 +320,7 @@ func (catalog *optionCatalog) addDestination(ctx context.Context, resolver Fulfi
 		if catalog.profiles != nil {
 			catalog.profiles[slot] = func(context.Context) string { return profileDefault(in, d) }
 		}
-		if err = catalog.addFields(dest, action, d); err != nil {
+		if err = catalog.addFields(dest, action, d, slot); err != nil {
 			return err
 		}
 	}
@@ -319,7 +346,7 @@ func (dest *destinationPlan) lockedProfile(ctx context.Context, resolver Fulfill
 		return ""
 	}
 	for _, a := range plan.Actions {
-		if dest.selected[a.VariantId].Slot == slot && (slot == versionUHD) == isUHDVariant(dest.offers[a.VariantId]) {
+		if dest.profileSlot(a.VariantId) == slot && (slot == versionUHD) == isUHDVariant(dest.offers[a.VariantId]) {
 			return lockedProfileLabel(ctx, client, plan, a, dest.in)
 		}
 	}
@@ -347,7 +374,7 @@ func privateOptionLabel(in Integration, label, value string) bool {
 	return strings.EqualFold(label, in.Name) || label == in.ID || label == value
 }
 
-func (catalog *optionCatalog) addFields(dest destinationPlan, a *v1.FulfillmentAction, d *v1.DescribeConnectionResponse) error {
+func (catalog *optionCatalog) addFields(dest destinationPlan, a *v1.FulfillmentAction, d *v1.DescribeConnectionResponse, slot string) error {
 	in := dest.in
 	selection := dest.selected[a.VariantId]
 	binding := optionID(in.ID, in.InstallationID, in.CapabilityID, in.PluginID, in.BaseURL, a.VariantId, selection.Slot, d.Revision)
@@ -392,7 +419,7 @@ func (catalog *optionCatalog) addFields(dest destinationPlan, a *v1.FulfillmentA
 				value.Label = fmt.Sprintf("Folder %d", i+1)
 			}
 		}
-		catalog.Fields = append(catalog.Fields, optionField{Version: selection.Slot, Binding: binding, Action: a.Id, IntegrationID: in.ID, Revision: d.Revision, Owner: in.RequestOptions[field.Key], Destination: name, Field: field})
+		catalog.Fields = append(catalog.Fields, optionField{Version: slot, Binding: binding, Action: a.Id, IntegrationID: in.ID, Revision: d.Revision, Owner: in.RequestOptions[field.Key], Destination: name, Field: field})
 	}
 	return nil
 }

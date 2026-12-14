@@ -303,9 +303,10 @@ changes how an existing action is executed and never adds another order.
 The plugin converts its own typed values and checks the chosen profile
 and folder against the effective server.
 
-When routing selects exactly two actions with the Standard and 4K slots,
-identify each copy even if only one destination has editable settings.
-Custom slots retain their destination labels. Read-only profile labels come from
+If routing selects both Standard and 4K, identify each copy even if only
+one destination has editable settings. This applies to paired HD and UHD
+route destinations as well as a pair of Standard and 4K actions. Custom
+slots retain their destination labels. Read-only profile labels come from
 the saved choice or the plugin's effective requester profile default for the
 action (`quality_profile_id` or `profile_id`). A missing or unsafe label falls
 back to the server default. These display lookups never grant permission to

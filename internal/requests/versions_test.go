@@ -333,3 +333,32 @@ func TestAutomaticLockedProfileOutage(t *testing.T) {
 		t.Fatalf("missing server default: %+v %v", review, err)
 	}
 }
+
+func TestStandardAutomaticProfiles(t *testing.T) {
+	s, st, provider := versionsFixture()
+	s.store.(*previewActivationStore).settings.Mode = RoutingStandard
+	st.routes = nil
+	st.settings.VersionPolicy = nil
+	for i := range st.integrations {
+		st.integrations[i].PluginConfig = map[string]any{configServiceKind: kindRadarr, configIs4K: i == 1}
+	}
+	st.integrations[1].RequestOptions = nil
+	v := Viewer{UserID: 1, ProfileID: "profile"}
+	out, err := s.RequesterOptions(t.Context(), v, MediaTypeMovie, 550)
+	if err != nil || len(out.Options) != 2 || len(out.Profiles) != 0 || out.Options[0].Version != "" {
+		t.Fatalf("HD-only route advertised another copy: %+v %v", out, err)
+	}
+	st.settings.ForceDualQuality = true
+	out, err = s.RequesterOptions(t.Context(), v, MediaTypeMovie, 550)
+	if err != nil || len(out.Options) != 2 || len(out.Profiles) != 2 || out.Options[0].Version != "standard" || !out.Profiles[0].Editable || out.Profiles[1] != (RequestProfile{Version: "uhd", Label: "Balanced"}) {
+		t.Fatalf("missing Standard routing profile pair: %+v %v", out, err)
+	}
+	provider.offlineConnection = st.integrations[1].ID
+	input := fightClubInput
+	input.OptionsOffer = out.Token
+	input.Options = map[string]string{out.Options[0].Key: out.Options[0].Default}
+	req, err := s.CreateRequest(t.Context(), v, input)
+	if err != nil || len(req.RequesterChoices.Choices) != 1 || req.RequesterChoices.Choices[0].Version != "standard" {
+		t.Fatalf("locked 4K should not affect the HD selection: %+v %v", req, err)
+	}
+}
