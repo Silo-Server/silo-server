@@ -2772,6 +2772,13 @@ before queuing it. A changed destination returns 409 for a single run. Bulk
 reports `failed` for changed or newly added mappings and continues with the
 others. Refresh the list and review the destinations before retrying.
 Clients that omit `mapping_etags` continue to start the latest mapping versions.
+On older servers without `guarded_runs`, the web app shows the account and
+keeps the original run controls. It does not show or edit a destination profile
+on the mapping row.
+
+Editing a mapping does not redirect an active run. The old run still
+occupies the mapping's single run slot until it finishes or cancellation
+completes. Review the corrected destination and start the new run then.
 
 Starting a mapping run returns 202 only after durable dispatch intent is stored. Poll
 its `Location`, respecting `Retry-After`, until `terminal` is true. Polling supports

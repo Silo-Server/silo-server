@@ -1255,6 +1255,7 @@ function SourceMappings({
 }) {
   const t = useT();
   const query = useAdminHistoryImportMappings(source.id, hasActiveRuns);
+  const { data: capabilities } = useAdminHistoryImportCapabilities();
   const [editTarget, setEditTarget] = useState<HistoryImportUserMapping | null>(null);
 
   // A failed refresh must hide stale run actions without discarding an open draft.
@@ -1274,9 +1275,14 @@ function SourceMappings({
       ) : query.isPending ? (
         <p role="status">{t("web.admin.historyImport.page.loadingMappings")}</p>
       ) : (
-        <MappingsSection source={source} mappings={query.data} onEdit={setEditTarget} />
+        <MappingsSection
+          source={source}
+          mappings={query.data}
+          capabilities={capabilities}
+          onEdit={setEditTarget}
+        />
       )}
-      {editTarget && (
+      {capabilities?.guarded_runs && editTarget && (
         <MappingProfileDialog mapping={editTarget} onClose={() => setEditTarget(null)} />
       )}
     </>
@@ -1286,10 +1292,12 @@ function SourceMappings({
 function MappingsSection({
   source,
   mappings,
+  capabilities,
   onEdit,
 }: {
   source: HistoryImportSource;
   mappings: HistoryImportUserMapping[];
+  capabilities: ReturnType<typeof useAdminHistoryImportCapabilities>["data"];
   onEdit: (mapping: HistoryImportUserMapping) => void;
 }) {
   const t = useT();
@@ -1301,7 +1309,6 @@ function MappingsSection({
   const bulkRun = useAdminBulkRun();
   const [deleteTarget, setDeleteTarget] = useState<HistoryImportUserMapping | null>(null);
   const [deleteConflict, setDeleteConflict] = useState(false);
-  const { data: capabilities } = useAdminHistoryImportCapabilities();
   const [lookback, setLookback] = useState("full");
   // Only Jellyfin sources accept a lookback; the server refuses it elsewhere.
   const lookbackChoices =
@@ -1449,9 +1456,12 @@ function MappingsSection({
                         userMap.get(m.silo_user_id) ||
                         t("web.admin.historyImport.userFallback", { id: m.silo_user_id })}
                     </p>
-                    <p className="text-muted-foreground text-xs">
-                      {m.silo_profile_name || m.silo_profile_id}
-                    </p>
+                    {/* Older servers cannot bind a run to the profile shown here. */}
+                    {capabilities?.guarded_runs && (
+                      <p className="text-muted-foreground text-xs">
+                        {m.silo_profile_name || m.silo_profile_id}
+                      </p>
+                    )}
                   </TableCell>
 
                   <TableCell>
@@ -1473,17 +1483,19 @@ function MappingsSection({
                       >
                         <Play className="h-3.5 w-3.5" />
                       </Button>
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        onClick={() => onEdit(m)}
-                        disabled={!m.etag}
-                        title={t("web.admin.historyImport.discover.selectProfile")}
-                        aria-label={t("web.admin.historyImport.discover.selectProfile")}
-                        aria-describedby={`${userIdBase}-${m.id}`}
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </Button>
+                      {capabilities?.guarded_runs && (
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          onClick={() => onEdit(m)}
+                          disabled={!m.etag}
+                          title={t("web.admin.historyImport.discover.selectProfile")}
+                          aria-label={t("web.admin.historyImport.discover.selectProfile")}
+                          aria-describedby={`${userIdBase}-${m.id}`}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
                       <Button
                         size="icon-sm"
                         variant="ghost"
