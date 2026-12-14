@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/plugins"
 )
 
 // ErrSessionNotAllowed refuses an account change from a caller that may not
@@ -224,7 +225,7 @@ type SessionKeyAccess struct {
 	// SignInAgain: the session is refused for how it was opened (a device
 	// sign-in, or no record of how), and a fresh sign-in in the same
 	// browser would pass: the account has a local password the server
-	// accepts, or a sign-in provider account. A person with neither only
+	// accepts, or a usable sign-in provider account. A person with neither only
 	// ever gets a browser session by device sign-in, so offering it would be
 	// a dead end.
 	SignInAgain bool
@@ -238,7 +239,7 @@ type SessionKeyAccess struct {
 // while demo mode is off and the account has a local password the server
 // accepts, a password sign-in in the same browser opens a session that may
 // manage keys, but only for someone who knows that password.
-func ReadSessionKeyAccess(ctx context.Context, db rowQuerier, claims *Claims) (SessionKeyAccess, error) {
+func ReadSessionKeyAccess(ctx context.Context, db plugins.SignInQuerier, claims *Claims) (SessionKeyAccess, error) {
 	if !claims.IsOwnLoginSession() {
 		return SessionKeyAccess{}, nil
 	}
@@ -259,20 +260,20 @@ func ReadSessionKeyAccess(ctx context.Context, db rowQuerier, claims *Claims) (S
 	return out, err
 }
 
-// accountHasOtherSignIn reports whether the account can sign in in a browser
-// without device sign-in: a local password the server accepts for it (the
-// server allows local passwords, or the account is break-glass), or any
-// sign-in provider account.
-func accountHasOtherSignIn(ctx context.Context, db rowQuerier, userID int) (bool, error) {
+// accountHasOtherSignIn checks the same password and provider rules as
+// sign-in settings. An app key alone cannot renew a browser session.
+func accountHasOtherSignIn(ctx context.Context, db plugins.SignInQuerier, userID int) (bool, error) {
 	allowed, err := localPasswordLoginAllowed(ctx, db)
 	if err != nil {
 		return false, err
 	}
+	providers, err := currentSignInProviders(ctx, db)
+	if err != nil {
+		return false, err
+	}
 	var yes bool
-	err = db.QueryRow(ctx, `SELECT
-		(u.local_password_login_enabled AND COALESCE(u.password_hash, '') <> '' AND ($2 OR u.break_glass))
-		OR EXISTS (SELECT 1 FROM plugin_auth_identities i WHERE i.user_id = u.id)
-		FROM users u WHERE u.id = $1`, userID, allowed).Scan(&yes)
+	err = db.QueryRow(ctx, `SELECT u.enabled AND (`+passwordWorksSQL("$2")+` OR `+usableIdentitySQL("$3")+`)
+		FROM users u WHERE u.id = $1`, userID, allowed, providers).Scan(&yes)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, ErrSessionRevoked
 	}

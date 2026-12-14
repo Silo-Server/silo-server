@@ -346,6 +346,7 @@ func TestIssueSessionAppCodeRefusalsDB(t *testing.T) {
 // ways the account can sign in: "sign in again" only where a fresh sign-in
 // would get a session that may manage keys.
 func TestSessionKeyAccessDB(t *testing.T) {
+	t.Run("renewal eligibility", testSessionKeyAccessRenewal)
 	env := newKeyEnv(t, "keyaccess")
 	ctx := t.Context()
 	withPassword := env.localAccount(t, "keyaccess-password", models.RoleUser)
@@ -364,7 +365,6 @@ func TestSessionKeyAccessDB(t *testing.T) {
 		{"password session", env.loginSession(t, withPassword, models.SessionOpenedPassword, nil), full},
 		{"device sign-in, account with a password", env.loginSession(t, withPassword, models.SessionOpenedDeviceLogin, nil), SessionKeyAccess{SignInAgain: true}},
 		{"no record, account with a password", env.loginSession(t, withPassword, "", nil), SessionKeyAccess{SignInAgain: true}},
-		{"device sign-in, provider account", env.loginSession(t, env.user, models.SessionOpenedDeviceLogin, nil), SessionKeyAccess{SignInAgain: true}},
 		{"device sign-in, account with keys only", env.loginSession(t, passwordless, models.SessionOpenedDeviceLogin, nil), SessionKeyAccess{}},
 		{"another app's grant", env.grantSession(t, withPassword), SessionKeyAccess{}},
 		{"demo sign-in, account with a password", env.loginSession(t, withPassword, models.SessionOpenedDemo, nil), SessionKeyAccess{}},
@@ -385,6 +385,48 @@ func TestSessionKeyAccessDB(t *testing.T) {
 			t.Fatalf("access = %+v, %v", got, err)
 		}
 	})
+}
+
+// A sign-in prompt ends the current session. A retained identity or a
+// password the server refuses must not send someone to a dead end.
+func testSessionKeyAccessRenewal(t *testing.T) {
+	env := newKeyEnv(t, "renewal")
+	ctx := t.Context()
+	t.Cleanup(saveSettings(t, env.pool, config.AuthLocalPasswordLoginSettingKey, config.ServerPublicURLSettingKey))
+	env.setSetting(t, config.AuthLocalPasswordLoginSettingKey, "true")
+	env.setSetting(t, config.ServerPublicURLSettingKey, "")
+	check := func(name string, user *models.User, want bool) {
+		t.Helper()
+		for _, via := range []string{"", models.SessionOpenedDeviceLogin} {
+			claims := env.loginSession(t, user, via, nil)
+			got, err := ReadSessionKeyAccess(ctx, env.pool, claims)
+			if err != nil || got != (SessionKeyAccess{SignInAgain: want}) {
+				t.Errorf("%s, opened via %q: access = %+v, %v; want sign_in_again=%t", name, via, got, err, want)
+			}
+		}
+	}
+
+	check("disabled binding", env.user, false)
+	directory := env.riskProvider(t, "directory", `["password"]`)
+	env.refusedIdentity(t, env.user.ID, directory, "refused", CheckStatusNotPermitted, "")
+	check("refused directory identity", env.user, false)
+	oidc := env.riskProvider(t, "oidc", `["oauth2"]`)
+	env.riskIdentity(t, env.user.ID, oidc, "alternate")
+	check("OAuth without a public URL", env.user, false)
+	env.setSetting(t, config.ServerPublicURLSettingKey, "https://media.example.test")
+	check("working alternate provider", env.user, true)
+
+	network := env.riskProvider(t, "network", `["network"]`)
+	local := env.localAccount(t, "local", models.RoleUser)
+	env.refusedIdentity(t, local.ID, network, "blocked", CheckStatusNotPermitted, "")
+	check("network refusal", local, false)
+	admin := env.localAccount(t, "emergency", models.RoleAdmin)
+	if _, err := env.pool.Exec(ctx, `UPDATE users SET break_glass = true WHERE id = $1`, admin.ID); err != nil {
+		t.Fatal(err)
+	}
+	env.refusedIdentity(t, admin.ID, network, "emergency", CheckStatusNotPermitted, "")
+	env.setSetting(t, config.AuthLocalPasswordLoginSettingKey, "false")
+	check("emergency administrator", admin, true)
 }
 
 // A redeem with a key this server holds already names that key, so the app

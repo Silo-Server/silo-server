@@ -54,6 +54,10 @@ type failedRead struct{}
 
 func (failedRead) QueryRow(context.Context, string, ...any) pgx.Row { return failedRead{} }
 
+func (failedRead) Query(context.Context, string, ...any) (pgx.Rows, error) {
+	return nil, errors.New("connection lost")
+}
+
 func (failedRead) Scan(...any) error { return errors.New("connection lost") }
 
 // TestFailedOriginReadRefuses: a read of how the session was opened that
