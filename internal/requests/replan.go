@@ -38,7 +38,7 @@ func (r Request) CanRetryRequired() bool {
 }
 
 func (t Target) rejectedRequired() bool {
-	return !t.Optional && t.OperationKey != "" && t.Dispatch == dispatchRejected && t.Status == StatusFailed
+	return !t.Closed && !t.Optional && t.OperationKey != "" && t.Dispatch == dispatchRejected && t.Status == StatusFailed
 }
 
 // Only an explicit administrator retry can refresh rejected work. Plan outside
@@ -75,6 +75,9 @@ func (s *Service) retryChangedPlan(ctx context.Context, repo *Repository, id str
 		return nil, errOrderPlanChanged
 	}
 	s.populateRequesterIdentity(ctx, req)
+	if original := req.RequesterChoices.OriginalIntent; original != nil {
+		req.RequesterChoices.Intent = original
+	}
 	jobs, planned, err := s.planOrders(ctx, *req, fc)
 	if err != nil || !planned {
 		return nil, errOrderPlanChanged
@@ -143,7 +146,7 @@ func matchRejectedOrders(targets, jobs []Target) ([]orderReplacement, error) {
 }
 
 func sameOrderSelection(old, next plannedJob) bool {
-	if next.Job == nil || old.Address != next.Address || old.PluginID != next.PluginID || old.Installation != next.Installation || old.Capability != next.Capability || old.Optional != next.Optional || old.UHD != next.UHD {
+	if next.Job == nil || old.Address != next.Address || old.PluginID != next.PluginID || old.Installation != next.Installation || old.Capability != next.Capability || (old.Optional || old.Promoted) != next.Optional || old.UHD != next.UHD {
 		return false
 	}
 	// Effective settings and display text can change, selection and scope cannot.
@@ -159,7 +162,7 @@ func refreshRejectedOrders(ctx context.Context, tx pgx.Tx, id string, changes []
 	for _, change := range changes {
 		old, next := change.previous, change.next
 		tag, err := tx.Exec(ctx, `UPDATE media_request_targets SET
-`+prepareOrderRetry+`, job=$6,operation_key=$7,variant=$8,route_name=$9,updated_at=now()
+`+prepareOrderRetry+`, job=CASE WHEN job->>'promoted'='true' THEN ($6::jsonb - 'optional') || '{"promoted":true}'::jsonb ELSE $6::jsonb END,operation_key=$7,variant=$8,route_name=$9,updated_at=now()
  WHERE request_id=$1 AND id=$2 AND operation_key=$3 AND attempt=$4 AND updated_at=$5 AND dispatch='rejected' AND status='failed'`,
 			id, old.ID, old.OperationKey, old.Attempt, old.UpdatedAt, next.Job, next.OperationKey, next.Variant, next.RouteName)
 		if err != nil {

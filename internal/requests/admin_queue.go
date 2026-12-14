@@ -106,6 +106,9 @@ func (s *Service) attachLegacyCopies(ctx context.Context, reqs ...*Request) erro
 		for i := range r.Targets {
 			t := &r.Targets[i]
 			t.LibraryVerified = new(bool)
+			if t.Closed {
+				continue
+			}
 			var height int32
 			switch t.Quality {
 			case Quality1080p:
@@ -138,7 +141,7 @@ func (r *Request) legacyDeliveryView() AdminView {
 	}
 	all := len(r.Targets) > 1
 	for _, t := range r.Targets {
-		if t.LibraryVerified != nil && *t.LibraryVerified {
+		if t.Closed || (t.LibraryVerified != nil && *t.LibraryVerified) {
 			continue
 		}
 		all = false

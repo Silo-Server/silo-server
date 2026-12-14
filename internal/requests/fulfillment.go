@@ -26,6 +26,7 @@ type PlanOmission struct {
 }
 
 type plannedJob struct {
+	Promoted            bool           `json:"promoted,omitempty"` // optional when planned, now the last remaining work
 	RoutingRevisions    []int64        `json:"routing_revisions,omitempty"`
 	Omissions           []PlanOmission `json:"omissions,omitempty"`
 	IntegrationRevision int64          `json:"integration_revision,omitempty"`

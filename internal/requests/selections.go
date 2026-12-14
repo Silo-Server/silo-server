@@ -51,33 +51,38 @@ func requestVersion(req *Request, includeOptional bool) string {
 	// Older routers described the acquisition quality, but promised one
 	// notification for the title. Do not treat those targets as exact
 	// versions or admit an overlapping selection while they are active.
-	if !req.hasPlannedOrders() && req.RequesterChoices.AutomaticVersion == "" {
+	// An explicit copy closure narrows that reservation to its siblings.
+	if !req.hasPlannedOrders() && req.RequesterChoices.AutomaticVersion == "" && !slices.ContainsFunc(req.Targets, func(t Target) bool { return t.Closed }) {
 		return versionAutomatic
 	}
 	if len(req.Targets) > 0 {
-		var hd, uhd bool
-		for _, t := range req.Targets {
-			if t.Optional && !includeOptional {
-				continue
-			}
-			switch t.Quality {
-			case Quality1080p:
-				hd = true
-			case Quality2160p:
-				uhd = true
-			default:
-				if t.OperationKey == "" {
-					return versionAutomatic
-				}
-				hd = true
-			}
-		}
-		return versionLabel(hd, uhd)
+		return targetVersion(req.Targets, includeOptional)
 	}
 	if v := req.RequesterChoices.AutomaticVersion; v != "" {
 		return v
 	}
 	return versionAutomatic
+}
+
+func targetVersion(targets []Target, includeOptional bool) string {
+	var hd, uhd bool
+	for _, t := range targets {
+		if t.Closed || t.Optional && !includeOptional {
+			continue
+		}
+		switch t.Quality {
+		case Quality1080p:
+			hd = true
+		case Quality2160p:
+			uhd = true
+		default:
+			if t.OperationKey == "" {
+				return versionAutomatic
+			}
+			hd = true
+		}
+	}
+	return versionLabel(hd, uhd)
 }
 
 func versionLabel(hd, uhd bool) string {

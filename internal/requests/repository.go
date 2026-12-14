@@ -879,7 +879,7 @@ func retryableOrderIDs(req *Request, replacements int) ([]int64, error) {
 		if t.rejectedRequired() {
 			ids = append(ids, t.ID)
 		}
-		if t.OperationKey != "" && req.Outcome == OutcomeFailed && !t.Optional && t.Status == StatusFailed && !t.rejectedRequired() {
+		if !t.Closed && t.OperationKey != "" && req.Outcome == OutcomeFailed && !t.Optional && t.Status == StatusFailed && !t.rejectedRequired() {
 			return nil, ErrInvalidState
 		}
 	}
@@ -1582,12 +1582,8 @@ func (r *Repository) deleteIntegration(ctx context.Context, tx pgx.Tx, id string
 // failServerTargets fails the queued and downloading targets of a disabled
 // server that is being deleted, and settles each of their requests from its
 // targets, so a request left with nothing in flight shows as failed and can be
-// retried. The requests are locked first, in id order, as DeleteTarget and an
-// account delete's cascade lock a request before its targets. UpdateTargetStatus
-// takes a target before its request, so a status write to one of these targets
-// at the same moment (a poll that began before the server was disabled, or the
-// stalled-target backstop) can deadlock with this delete; Postgres aborts one
-// of the two, and either can be retried.
+// retried. The requests are locked first, in id order, before their targets.
+// Close, retry and provider status updates take the same lock order.
 func (r *Repository) failServerTargets(ctx context.Context, tx pgx.Tx, id string) error {
 	rows, err := tx.Query(ctx, `
 		SELECT id FROM media_requests

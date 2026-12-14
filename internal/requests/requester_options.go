@@ -12,6 +12,7 @@ import (
 // RequesterChoices is private storage. A value can be an upstream ID or a
 // folder. Clients receive only labels and opaque, scoped offer references.
 type RequesterChoices struct {
+	OriginalIntent   *VersionIntent    `json:"original_intent,omitempty"`
 	AutomaticVersion string            `json:"automatic_version,omitempty"`
 	Intent           *VersionIntent    `json:"intent,omitempty"`
 	Version          int               `json:"version,omitempty"`

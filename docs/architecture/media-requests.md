@@ -418,6 +418,23 @@ zero attempts and no external ID. Cancellation and dispatch lock the same
 request. If cancellation wins, it removes the unsent orders and keeps the
 request and its history. A prepared retry is already past this point.
 
+An unscoped administrator can close accepted work locally. The close takes
+the title lock and then the request lock, checks the selected target and
+attempt, records the actor and time, and retains the external references.
+It never calls the provider or removes files. A whole close includes prepared
+siblings and waits for sending or uncertain orders to be reconciled first.
+Cancelling the outstanding request keeps its quota charge. Already verified
+targets remain verified.
+
+Closing one copy releases its version when no other order reserves it. This
+also narrows a legacy pair to the remaining quality. A closed target has
+terminal status `failed` for older readers and a final `closed` entry in its
+attempt history. It cannot be retried and no longer counts towards delivery.
+If the last required order is closed, surviving optional orders determine
+completion. That role changes only in the host metadata. The frozen provider
+job stays intact. A completed sibling can therefore satisfy the remaining
+request without a second order.
+
 For planned requests, Retry resets only rejected required orders. An admin can
 do this even while an optional copy is in progress. Live and delivered orders
 keep their state. The request status is recomputed from all orders.

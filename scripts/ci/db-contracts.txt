@@ -883,6 +883,10 @@
 ./internal/requests TestRecordSubmissionReplacesFailedTargetDatabase
 ./internal/requests TestWithdrawIgnoresFailedTargetsDatabase
 ./internal/requests TestWithdrawPreparedDatabase
+./internal/requests TestCloseQueuedDatabase
+./internal/requests TestCloseQueuedCopyDatabase
+./internal/requests TestCloseQueuedLegacyDatabase
+./internal/requests TestCloseQueuedRequiredDatabase
 ./internal/requests TestUpdateTargetStatusLeavesFinishedTargetDatabase
 ./internal/downloads TestConcurrentArtifactCreatesCannotBypassQuotaDB
 ./internal/downloads TestParkedDownloadIsNotServedOrPreparedFromItsOldFileDB

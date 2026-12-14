@@ -13,7 +13,7 @@ const targetColumns = `t.id, t.request_id, t.integration_id, t.integration_kind,
 	COALESCE(ri.name, ''), t.quality, t.is_anime, t.external_id, t.external_status,
 	t.status, t.last_error, t.created_at, t.updated_at, COALESCE(t.route_id, ''), t.route_name,
 	t.download_phase, t.download_bytes_total, t.download_bytes_left, t.download_eta,
-	t.download_count, t.download_updated_at, COALESCE(t.operation_key,''), t.job, t.dispatch, t.variant, t.attempt, (t.job->>'optional') IS NOT DISTINCT FROM 'true'`
+	t.download_count, t.download_updated_at, COALESCE(t.operation_key,''), t.job, t.dispatch, t.variant, t.attempt, (t.job->>'optional') IS NOT DISTINCT FROM 'true', ` + closedAttemptSQL
 
 // clearTargetDownload empties a target's download progress columns.
 const clearTargetDownload = `download_phase = NULL, download_bytes_total = NULL,
@@ -68,7 +68,7 @@ func scanTarget(row requestScanner) (Target, error) {
 	if err := row.Scan(&t.ID, &t.RequestID, &integrationID, &t.IntegrationKind,
 		&t.InstanceName, &t.Quality, &t.IsAnime, &t.ExternalID, &t.ExternalStatus,
 		&t.Status, &t.LastError, &t.CreatedAt, &t.UpdatedAt, &t.RouteID, &t.RouteName,
-		&downloadPhase, &bytesTotal, &bytesLeft, &downloadETA, &downloadCount, &downloadUpdatedAt, &t.OperationKey, &t.Job, &t.Dispatch, &t.Variant, &t.Attempt, &t.Optional); err != nil {
+		&downloadPhase, &bytesTotal, &bytesLeft, &downloadETA, &downloadCount, &downloadUpdatedAt, &t.OperationKey, &t.Job, &t.Dispatch, &t.Variant, &t.Attempt, &t.Optional, &t.Closed); err != nil {
 		return Target{}, err
 	}
 	if integrationID != nil {
@@ -202,7 +202,7 @@ func (r *Repository) RecordSubmission(ctx context.Context, id string, leaseUntil
 	}
 	if _, err := tx.Exec(ctx, `
 		DELETE FROM media_request_targets
-		WHERE request_id = $1 AND operation_key IS NULL AND status = 'failed' AND quality = ANY($2)`, id, qualities); err != nil {
+		WHERE request_id = $1 AND operation_key IS NULL AND status = 'failed' AND NOT (`+closedAttemptSQL+`) AND quality = ANY($2)`, id, qualities); err != nil {
 		return nil, fmt.Errorf("replace failed targets: %w", err)
 	}
 	for _, t := range targets {
@@ -271,9 +271,14 @@ func (r *Repository) UpdateTargetStatus(ctx context.Context, targetID int64, sta
 	}
 	defer tx.Rollback(ctx)
 
+	// Match the close and retry lock order. A late report can only
+	// touch a live order once the request is locked.
+	if _, err := tx.Exec(ctx, `SELECT id FROM media_requests WHERE id=(SELECT request_id FROM media_request_targets WHERE id=$1) FOR UPDATE`, targetID); err != nil {
+		return nil, err
+	}
 	var requestID string
 	if err := tx.QueryRow(ctx, `
-		UPDATE media_request_targets
+  UPDATE media_request_targets
 		SET status=$2,
 		    external_id = CASE WHEN $3 = '' THEN external_id ELSE $3 END,
 		    external_status = CASE WHEN $4 = '' THEN external_status ELSE $4 END,
@@ -384,7 +389,7 @@ func (r *Repository) recomputeAggregate(ctx context.Context, exec requestExecuto
 		return req, nil
 	}
 	rows, err := exec.Query(ctx, `SELECT status, (job->>'optional') IS NOT DISTINCT FROM 'true'
-		FROM media_request_targets WHERE request_id = $1`, requestID)
+		FROM media_request_targets WHERE request_id = $1 AND NOT (`+closedAttemptSQL+`)`, requestID)
 	if err != nil {
 		return nil, fmt.Errorf("load target statuses: %w", err)
 	}

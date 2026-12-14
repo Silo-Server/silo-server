@@ -2883,13 +2883,13 @@ func (s *Service) planSubmission(ctx context.Context, req Request, actor Viewer,
 	}
 	plan := submissionPlan{healthy: map[Quality]bool{}}
 	for _, t := range existing {
-		if t.Status != StatusFailed {
+		if t.Closed || t.Status != StatusFailed {
 			plan.healthy[t.Quality] = true
 		}
 	}
 	if certain {
 		for _, t := range existing {
-			if t.Status == StatusFailed && !slices.Contains(allowed, t.Quality) {
+			if !t.Closed && t.Status == StatusFailed && !slices.Contains(allowed, t.Quality) {
 				err := s.store.DeleteTarget(ctx, req.ID, t.ID, claimLease(req))
 				if errors.Is(err, ErrInvalidState) {
 					// This attempt outlived its claim: a newer claim plans the
@@ -3533,7 +3533,7 @@ func (s *Service) settleUnsendableRetry(ctx context.Context, claimed Request, ac
 		return nil, err
 	}
 	for _, q := range allowed {
-		if !slices.ContainsFunc(targets, func(t Target) bool { return t.Quality == q && t.Status != StatusFailed }) {
+		if !slices.ContainsFunc(targets, func(t Target) bool { return t.Quality == q && (t.Closed || t.Status != StatusFailed) }) {
 			return nil, nil
 		}
 	}
