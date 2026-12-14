@@ -113,6 +113,9 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
       featureStatus.data?.request_versions_supported === true,
   );
   const { options } = createRequest;
+  // Title discovery can refresh or fail while the viewer is editing a
+  // separately loaded offer. Keep that offer anchored until dismissal.
+  const dropdownOpen = dropdown && (options.busy || !!options.prompt);
   function changeDropdown(open: boolean) {
     if (!open && options.prompt && options.busy) return;
     setDropdown(open);
@@ -124,7 +127,7 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
     setPickSeasons(version);
   }
   function request() {
-    setDropdown(false);
+    if (dropdown) changeDropdown(false);
     if (seasonPicker) setPickSeasons("default");
     else void createRequest.submit(item);
   }
@@ -139,10 +142,10 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
       pending: createRequest.isSubmitting(item),
       onClick: request,
       alternative:
-        !versions.failed && canChooseRequestVersion(versions.offer?.versions)
+        dropdownOpen || (!versions.failed && canChooseRequestVersion(versions.offer?.versions))
           ? {
               label: text("web.requests.versions.choose", undefined, "Choose a version"),
-              open: dropdown && (options.busy || !!options.prompt),
+              open: dropdownOpen,
               onOpenChange: changeDropdown,
               content: (
                 <RequestVersionDropdown

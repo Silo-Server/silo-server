@@ -80,7 +80,7 @@ export default function ExternalTitleContent({ item, libraryHref }: ExternalTitl
           }
           actions={
             <RequestActionBar
-              key={`${item.media_type}-${item.tmdb_id}`}
+              key={`${item.media_type}-${item.tmdb_id}-${item.request.requestable}`}
               item={item}
               libraryHref={libraryHref}
             />
