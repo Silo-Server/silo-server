@@ -1,6 +1,7 @@
 package blobstore
 
 import (
+	"bytes"
 	"encoding/xml"
 	"io"
 	"net/http"
@@ -159,5 +160,116 @@ func TestS3IdentityCoversStorageLocationOnly(t *testing.T) {
 	}
 	if build("HTTPS://Gateway.Example/TenantA", "artwork", "", "") != build("https://gateway.example/TenantA", "artwork", "", "") {
 		t.Fatal("scheme and host case must not change the identity")
+	}
+}
+
+// recordedWrite is one request that creates an object: a PutObject, or the
+// CreateMultipartUpload that starts a multipart upload (the only request of a
+// multipart upload that can carry the object's Cache-Control).
+type recordedWrite struct {
+	operation    string
+	key          string
+	cacheControl string
+}
+
+// recordingArtworkS3 is an S3 endpoint that stores nothing and records each
+// object-creating request's Cache-Control header.
+func recordingArtworkS3(t *testing.T) (*S3, func() []recordedWrite) {
+	t.Helper()
+	var mu sync.Mutex
+	var writes []recordedWrite
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		query := r.URL.Query()
+		key := strings.TrimPrefix(r.URL.Path, "/artwork/")
+		record := func(operation string) {
+			mu.Lock()
+			defer mu.Unlock()
+			writes = append(writes, recordedWrite{operation: operation, key: key, cacheControl: r.Header.Get("Cache-Control")})
+		}
+		w.Header().Set("Content-Type", "application/xml")
+		switch {
+		case r.Method == http.MethodPost && query.Has("uploads"):
+			record("CreateMultipartUpload")
+			_, _ = io.WriteString(w, `<InitiateMultipartUploadResult><Bucket>artwork</Bucket><Key>`+key+`</Key><UploadId>upload-1</UploadId></InitiateMultipartUploadResult>`)
+		case r.Method == http.MethodPut && query.Has("partNumber"):
+			w.Header().Set("ETag", `"part"`)
+		case r.Method == http.MethodPost && query.Has("uploadId"):
+			_, _ = io.WriteString(w, `<CompleteMultipartUploadResult><Location>x</Location><Bucket>artwork</Bucket><Key>`+key+`</Key><ETag>"etag"</ETag></CompleteMultipartUploadResult>`)
+		case r.Method == http.MethodPut:
+			record("PutObject")
+			w.Header().Set("ETag", `"etag"`)
+		default:
+			t.Errorf("unexpected S3 request %s %s", r.Method, r.URL)
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		}
+	}))
+	t.Cleanup(server.Close)
+	store := NewS3(s3client.NewClient(s3client.BucketConfig{Endpoint: server.URL, Bucket: "artwork", PathStyle: true, AccessKey: "test", SecretKey: "test"}))
+	return store, func() []recordedWrite {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]recordedWrite(nil), writes...)
+	}
+}
+
+// Every write path sends the key's Cache-Control, and none sends one for a key
+// without a class or one the artwork route never serves.
+func TestS3WritesCacheControlByKey(t *testing.T) {
+	const hex64 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	const (
+		month = "public, max-age=2592000, immutable"
+		week  = "private, max-age=604800, immutable"
+	)
+	keys := []struct {
+		name string
+		key  string
+		want string
+	}{
+		{"Month key", "tmdb/movies/550/poster/w500." + hex64 + ".webp", month},
+		{"chapter thumbnail key", "chapter-images/7/3-" + hex64 + "/w320.webp", month},
+		{"Week key", "user-collection-images/c1/poster/original." + hex64 + ".webp", week},
+		{"collage key", "collection-images/c1/collage/original.0123456789abcdef.webp", ""},
+		// Month-shaped, but under a namespace the artwork route never serves.
+		{"unserved key", "backups/x/movies/1/poster/original." + hex64 + ".webp", ""},
+		{"malformed private key", "user-collection-images/c1/movies/1/poster/original." + hex64 + ".webp", ""},
+	}
+	// More than two default 8 MiB parts, so the SDK uploader goes multipart.
+	large := make([]byte, 2*8<<20+1)
+	writers := []struct {
+		name      string
+		operation string
+		write     func(s *S3, key string) error
+	}{
+		{"Put", "PutObject", func(s *S3, key string) error { return s.Put(t.Context(), key, []byte("image")) }},
+		{"PutStream single part", "PutObject", func(s *S3, key string) error {
+			return s.PutStream(t.Context(), key, strings.NewReader("image"), "")
+		}},
+		{"PutStream multipart", "CreateMultipartUpload", func(s *S3, key string) error {
+			return s.PutStream(t.Context(), key, bytes.NewReader(large), "")
+		}},
+		{"PutStreamParts multipart", "CreateMultipartUpload", func(s *S3, key string) error {
+			return s.PutStreamParts(t.Context(), key, bytes.NewReader(large), "", 0)
+		}},
+		{"CreateExclusive", "PutObject", func(s *S3, key string) error {
+			return s.CreateExclusive(t.Context(), key, strings.NewReader("image"), "")
+		}},
+	}
+	for _, writer := range writers {
+		for _, tc := range keys {
+			t.Run(writer.name+"/"+tc.name, func(t *testing.T) {
+				store, recorded := recordingArtworkS3(t)
+				if err := writer.write(store, tc.key); err != nil {
+					t.Fatal(err)
+				}
+				writes := recorded()
+				if len(writes) != 1 {
+					t.Fatalf("recorded writes = %+v, want one %s", writes, writer.operation)
+				}
+				if got := writes[0]; got.operation != writer.operation || got.key != tc.key || got.cacheControl != tc.want {
+					t.Fatalf("write = %+v, want %s of %s with Cache-Control %q", got, writer.operation, tc.key, tc.want)
+				}
+			})
+		}
 	}
 }

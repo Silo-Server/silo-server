@@ -69,7 +69,7 @@ func parseInferMovieStem(name string, folderTitle string, folderYear int) inferM
 	// name a format ("Mr. Holland's Opus (1995)", "The.UHD.Journey.2014").
 	// Resolution, source, and codec terms before the year still end the title.
 	searchFrom := 0
-	if year := inferYearBoundaryRe.FindStringIndex(surface); year != nil && year[0] > 0 &&
+	if year := findInferYearBoundary(surface); year != nil && year[0] > 0 &&
 		!strings.Contains(surface[:year[0]], "[") && onlyTitleWordFormats(surface[:year[0]]) {
 		searchFrom = year[1]
 	}
@@ -78,15 +78,15 @@ func parseInferMovieStem(name string, folderTitle string, folderYear int) inferM
 		titleSurface = strings.TrimSpace(strings.TrimRight(surface[:location], " -_[({"))
 		remainder = strings.TrimSpace(surface[location:] + " " + bracketMetadata)
 	}
-	if location := inferTerminalMultiRe.FindStringIndex(titleSurface); location != nil {
+	if location := findTerminalMulti(titleSurface); location != nil {
 		remainder = strings.TrimSpace(titleSurface[location[0]:] + " " + remainder)
 		titleSurface = strings.TrimSpace(titleSurface[:location[0]])
 	}
 	// "Show (2005) - S01E01" dates a show title; the explicit episode after the
 	// year is not a movie release suffix.
-	if match := inferBracketTitleYearRe.FindStringSubmatchIndex(titleSurface); match != nil && !hasExplicitEpisodeToken(surface[match[1]:]) {
-		year, _ := strconv.Atoi(surface[match[4]:match[5]])
-		title := strings.TrimRight(strings.TrimSpace(surface[match[2]:match[3]]), " -_")
+	if loc, ok := matchTitleYear(titleSurface, true); ok && !hasExplicitEpisodeToken(surface[loc.end:]) {
+		year := loc.year(surface)
+		title := strings.TrimRight(strings.TrimSpace(surface[:loc.titleEnd]), " -_")
 		// Some renamers retain an existing bare year before adding a bracketed
 		// one. Strip that duplicate only when the trusted folder corroborates
 		// both the resulting title and the year, preserving numeric titles.
@@ -97,13 +97,13 @@ func parseInferMovieStem(name string, folderTitle string, folderYear int) inferM
 		return inferMovieStem{
 			Title:      title,
 			Year:       year,
-			Remainder:  strings.TrimSpace(surface[match[1]:] + " " + bracketMetadata),
+			Remainder:  strings.TrimSpace(surface[loc.end:] + " " + bracketMetadata),
 			Confidence: mediumIdentityConfidence,
 		}
 	}
 
 	yearlessTitle := titleSurface
-	if inferDiscTrackRe.MatchString(yearlessTitle) {
+	if endsWithDigit(yearlessTitle) && inferDiscTrackRe.MatchString(yearlessTitle) {
 		return inferMovieStem{}
 	}
 	// Keep a complete title corroborated by its folder, including numeric
@@ -184,7 +184,10 @@ func parseInferMovieStem(name string, folderTitle string, folderYear int) inferM
 func cleanMovieIdentitySurface(name string, folderTitle string) (string, string) {
 	surface := stripInferProviderTags(name)
 	var removed []string
-	matches := inferMovieBracketRe.FindAllStringSubmatchIndex(surface, -1)
+	var matches [][]int
+	if strings.Contains(surface, "[") {
+		matches = inferMovieBracketRe.FindAllStringSubmatchIndex(surface, -1)
+	}
 	for i := len(matches) - 1; i >= 0; i-- {
 		match := matches[i]
 		content := surface[match[2]:match[3]]
@@ -192,7 +195,7 @@ func cleanMovieIdentitySurface(name string, folderTitle string) (string, string)
 		after := strings.TrimSpace(surface[match[1]:])
 		metadata := inferMetadataBracketRe.MatchString(content)
 		if before == "" && after != "" {
-			metadata = metadata || inferTechnicalSuffixRe.MatchString(content) || inferReleasePrefixRe.MatchString(content) ||
+			metadata = metadata || matchTechnicalSuffix(content) || inferReleasePrefixRe.MatchString(content) ||
 				(folderTitle != "" && normalizeInferComparable(after) == normalizeInferComparable(folderTitle))
 		}
 		if metadata && (before != "" || after != "") {
@@ -209,6 +212,9 @@ func cleanMovieIdentitySurface(name string, folderTitle string) (string, string)
 // onlyTitleWordFormats reports whether every format term in a title is also an
 // ordinary word ("Opus", "4K") rather than a release detail such as "1080p".
 func onlyTitleWordFormats(title string) bool {
+	if !mayHaveTechnicalSuffix(title) {
+		return true
+	}
 	for _, term := range inferTechnicalSuffixRe.FindAllString(title, -1) {
 		term = strings.TrimFunc(term, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 		if !inferTitleWordFormatRe.MatchString(term) {
@@ -220,11 +226,18 @@ func onlyTitleWordFormats(title string) bool {
 
 func movieTechnicalSuffixStart(surface string) int {
 	location := -1
+	if !mayHaveTechnicalSuffix(surface) {
+		// Bracket contents are substrings of surface, so none can match.
+		return location
+	}
 	if match := inferTechnicalSuffixRe.FindStringIndex(surface); match != nil {
 		location = match[0]
 	}
+	if !strings.Contains(surface, "[") {
+		return location
+	}
 	for _, match := range inferMovieBracketRe.FindAllStringSubmatchIndex(surface, -1) {
-		if inferTechnicalSuffixRe.MatchString(surface[match[2]:match[3]]) && (location < 0 || match[0] < location) {
+		if matchTechnicalSuffix(surface[match[2]:match[3]]) && (location < 0 || match[0] < location) {
 			location = match[0]
 		}
 	}
@@ -264,14 +277,18 @@ func inferHasSuffixEvidence(tokens []string) bool {
 	if len(tokens) == 0 {
 		return true
 	}
-	if inferTechnicalSuffixRe.MatchString(strings.Join(tokens, " ")) {
+	joined := strings.Join(tokens, " ")
+	if matchTechnicalSuffix(joined) {
 		return true
 	}
+	// Every token suffix of joined is a substring of it, so a release group
+	// needs a dash somewhere in joined.
+	hasDash := strings.Contains(joined, "-")
 	for i, token := range tokens {
 		if inferEditionTokenKey(token) != "" {
 			return true
 		}
-		if inferReleaseTokenRe.MatchString(token) || inferLooksLikeReleaseGroup(strings.Join(tokens[i:], " ")) {
+		if matchReleaseToken(token) || (hasDash && inferLooksLikeReleaseGroup(strings.Join(tokens[i:], " "))) {
 			return true
 		}
 	}
@@ -294,9 +311,8 @@ func parseInferFolderTitleYear(name string) (string, int, bool) {
 	// A movie folder's explicit title/year boundary is stronger than a word
 	// that can also name a codec or quality, such as "Opus" or "4K". The
 	// filename parser still rejects years following technical suffixes.
-	if match := inferBracketTitleYearRe.FindStringSubmatch(surface); match != nil {
-		year, _ := strconv.Atoi(match[2])
-		return strings.TrimSpace(match[1]), year, true
+	if loc, ok := matchTitleYear(surface, true); ok {
+		return strings.TrimSpace(surface[:loc.titleEnd]), loc.year(surface), true
 	}
 	if ParseFolderIDs(name) != nil {
 		return strings.TrimSpace(surface), 0, true
@@ -313,14 +329,22 @@ func normalizeNameSeparators(name string) string {
 	// Keep punctuation in human titles ("Mr. Robot", "S.H.I.E.L.D.") while
 	// reading ordinary dotted release words ("Mr.Robot") and underscores.
 	surface := strings.ReplaceAll(name, "_", " ")
-	acronyms := nameAcronymRe.FindAllStringIndex(surface, -1)
-	if len(acronyms) == 0 {
-		return collapseWhitespace(nameSeparatorRe.ReplaceAllString(surface, " $1"))
+	if !strings.Contains(surface, ".") {
+		// Both patterns need a dot.
+		return collapseWhitespace(surface)
+	}
+	separators := nameSeparatorMatches(surface)
+	if len(separators) == 0 {
+		return collapseWhitespace(surface)
+	}
+	var acronyms [][]int
+	if mayHaveDottedAcronym(surface) {
+		acronyms = nameAcronymRe.FindAllStringIndex(surface, -1)
 	}
 	var builder strings.Builder
 	builder.Grow(len(surface))
 	previous, acronym := 0, 0
-	for _, separator := range nameSeparatorRe.FindAllStringIndex(surface, -1) {
+	for _, separator := range separators {
 		builder.WriteString(surface[previous:separator[0]])
 		for acronym < len(acronyms) && separator[0] >= acronyms[acronym][1] {
 			acronym++

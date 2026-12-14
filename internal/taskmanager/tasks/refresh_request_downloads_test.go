@@ -55,22 +55,6 @@ func (s *reconcilerStub) ReconcileRequests(ctx context.Context, _ int) (requests
 	return requests.ReconcileResult{}, nil
 }
 
-// fakeReconcileLocks stands in for the reconcile pass's two locks.
-type fakeReconcileLocks struct {
-	outcome  reconcileLockOutcome
-	err      error
-	takes    int
-	released int
-}
-
-func (f *fakeReconcileLocks) Acquire(context.Context) (func(), reconcileLockOutcome, error) {
-	f.takes++
-	if f.err != nil || f.outcome != reconcileLocksHeld {
-		return nil, f.outcome, f.err
-	}
-	return func() { f.released++ }, reconcileLocksHeld, nil
-}
-
 // A refresh pass must end inside the reconcile pass's wait for the write lock
 // even when a download server stops answering, or a reconcile tick that lands
 // during it fails. The budget cuts the call in flight, so the pass ends at the

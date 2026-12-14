@@ -16,9 +16,10 @@ import (
 )
 
 const (
-	connectionLease       = 45 * time.Second
-	leaseRefreshInterval  = 15 * time.Second
-	roomReconcileInterval = 2 * time.Second
+	connectionLease                   = 45 * time.Second
+	leaseRefreshInterval              = 15 * time.Second
+	roomReconcileInterval             = 2 * time.Second
+	selectRoomWithRuntimeForUpdateSQL = `SELECT ` + roomColumns + `, runtime FROM watch_together_rooms WHERE id=$1 FOR UPDATE`
 )
 
 // Room mutations and their membership/readiness changes commit together under
@@ -135,12 +136,8 @@ func withRoomOperation[T any](ctx context.Context, s *Service, roomID string, fn
 		defer rollbackCancel()
 		_ = tx.Rollback(rollbackCtx)
 	}()
-	room, err := scanRoom(tx.QueryRow(ctx, `SELECT `+roomColumns+` FROM watch_together_rooms WHERE id=$1 FOR UPDATE`, roomID))
+	room, raw, err := scanRoomWithRuntime(tx.QueryRow(ctx, selectRoomWithRuntimeForUpdateSQL, roomID))
 	if err != nil {
-		return result, err
-	}
-	var raw []byte
-	if err = tx.QueryRow(ctx, `SELECT runtime FROM watch_together_rooms WHERE id=$1`, roomID).Scan(&raw); err != nil {
 		return result, err
 	}
 	var state roomRuntime
@@ -252,7 +249,7 @@ func (s *Service) adoptRuntimeLocked(ctx context.Context, live *liveRoom, room R
 			lastStallAt: stored.LastStallAt,
 		}
 		if old := live.members[key]; old != nil && old.connectionID == stored.ConnectionID && stored.Connected {
-			m.connection, m.lastCommandID = old.connection, old.lastCommandID
+			m.connection, m.lastCommandID, m.otherApp = old.connection, old.lastCommandID, old.otherApp
 			if m.connection != nil {
 				m.remoteConnected = false
 				m.lastPingMS = old.lastPingMS
@@ -448,6 +445,21 @@ func (s *Service) reconcileRooms(ctx context.Context, rooms []string) {
 }
 
 func (s *Service) Connect(ctx context.Context, roomID string, user int, profile string, conn RoomConnection) (*Registration, Snapshot, error) {
+	return s.connectAs(ctx, roomID, user, profile, conn, false)
+}
+
+// ConnectOtherApp is Connect for a session another app the person allowed
+// opened. A member is its account and profile, so connecting replaces the
+// connection of a member already connected; this one refuses with
+// ErrMemberAlreadyConnected instead of taking the person's own device's seat,
+// whether that device is connected to this server or to another one (the
+// room's stored runtime, read under its row lock, says so). The person's
+// device connecting later still replaces the app's connection.
+func (s *Service) ConnectOtherApp(ctx context.Context, roomID string, user int, profile string, conn RoomConnection) (*Registration, Snapshot, error) {
+	return s.connectAs(ctx, roomID, user, profile, conn, true)
+}
+
+func (s *Service) connectAs(ctx context.Context, roomID string, user int, profile string, conn RoomConnection, otherApp bool) (*Registration, Snapshot, error) {
 	type connected struct {
 		reg      *Registration
 		snapshot Snapshot
@@ -457,7 +469,7 @@ func (s *Service) Connect(ctx context.Context, roomID string, user int, profile 
 		displayName = s.profileNames.ProfileDisplayName(ctx, user, profile)
 	}
 	result, err := withRoomOperation(ctx, s, roomID, func(ctx context.Context) (connected, error) {
-		reg, snapshot, err := s.connect(ctx, roomID, user, profile, conn, displayName)
+		reg, snapshot, err := s.connect(ctx, roomID, user, profile, conn, displayName, otherApp)
 		return connected{reg, snapshot}, err
 	})
 	return result.reg, result.snapshot, err
@@ -484,6 +496,7 @@ func (s *Service) Disconnect(reg *Registration, explicit bool) {
 		return
 	}
 	member.connection = nil
+	member.otherApp = false
 	member.remoteConnected = false
 	if live.pendingDisconnects == nil {
 		live.pendingDisconnects = make(map[string]pendingDisconnect)

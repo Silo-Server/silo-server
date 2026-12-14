@@ -12,6 +12,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/adminjob"
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
+	"github.com/Silo-Server/silo-server/internal/httpetag"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -134,7 +135,7 @@ type LibraryJobOutput struct {
 }
 
 func registerLibraryJobs(reg *Registry) {
-	Register(reg, Operation{Operation: humaOp(http.MethodGet, Prefix+"/library-jobs/{job_id}", "getLibraryJob", "libraries", "Poll accepted library work. Terminal jobs remain available for at least 24 hours."), Class: ClassProfileScoped, ProfileOptional: true, ServiceBacked: true, Conditional: true}, reg.getLibraryJob)
+	Register(reg, Operation{Operation: humaOp(http.MethodGet, Prefix+"/library-jobs/{job_id}", "getLibraryJob", "libraries", "Poll accepted library work. Terminal jobs remain available for at least 24 hours."), Class: ClassProfileScoped, ProfileOptional: true, ServiceBacked: true, Conditional: true, Origins: grantedRefusedJobReads}, reg.getLibraryJob)
 	op := humaOp(http.MethodPost, Prefix+"/library-jobs/{job_id}/cancel", "cancelLibraryJob", "libraries", "Request best-effort cancellation of metadata refresh. Completed metadata changes remain. Deletion cannot be canceled.")
 	op.DefaultStatus = http.StatusAccepted
 	op.Errors = []int{http.StatusConflict}
@@ -187,7 +188,7 @@ func (reg *Registry) getLibraryJob(ctx context.Context, in *LibraryJobInput) (*L
 		return nil, err
 	}
 	out := libraryJobOutput(job)
-	tag, _ := ParseEntityTag(out.ETag)
+	tag, _ := httpetag.Parse(out.ETag)
 	if matched, p := EvaluateReadPreconditions(in.IfMatch, in.IfNoneMatch, tag); p != nil {
 		return nil, p
 	} else if matched {

@@ -20,14 +20,42 @@ func TestLegacyReplacementPreservesCredentialProtectionDB(t *testing.T) {
 	const credential = "synthetic-credential-value"
 	const privateSchema = `{"type":"object","properties":{"token":{"type":"string","writeOnly":true}}}`
 	const publicSchema = `{"type":"object","properties":{"token":{"type":"string"}}}`
+	seedManifest := func(t *testing.T, installation *Installation, archived bool) {
+		t.Helper()
+		previous := packageErrorTestManifest(installation.PluginID, installation.Version)
+		previous.HttpRoutes = []*pluginv1.HttpRouteDescriptor{{Path: "/admin/", Method: "GET", Access: "admin"}}
+		previous.GlobalConfigSchema = []*pluginv1.ConfigSchema{{Key: "app", JsonSchema: privateSchema}}
+		data, err := protojson.Marshal(previous)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if archived {
+			_, err = pool.Exec(ctx, `INSERT INTO plugin_archives (plugin_installation_id, manifest_json, checksum, archive_bytes)
+						VALUES ($1, $2, $3, 'fixture')`, installation.ID, data, previous.Checksum)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+		path := filepath.Join(t.TempDir(), "plugin")
+		if err := os.WriteFile(InstalledManifestPath(path), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.Update(ctx, installation.ID, UpdateInstallationInput{InstallPath: &path}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, tc := range []struct {
 		name, refusal string
 		localManifest bool
+		archived      bool
 		saved         map[string]any
 		nextSchema    string
 	}{
 		{name: "old credential loses protection", localManifest: true, saved: map[string]any{"token": credential}, nextSchema: publicSchema, refusal: `saved credential at "token"`},
 		{name: "old credential keeps protection", localManifest: true, saved: map[string]any{"token": credential}, nextSchema: privateSchema},
+		{name: "archived trailing slash keeps protection", archived: true, saved: map[string]any{"token": credential}, nextSchema: privateSchema},
+		{name: "archived trailing slash loses protection", archived: true, saved: map[string]any{"token": credential}, nextSchema: publicSchema, refusal: `saved credential at "token"`},
 		{name: "old manifest missing", saved: map[string]any{"token": credential}, nextSchema: publicSchema, refusal: "could not verify how the saved settings"},
 		{name: "old manifest missing after settings cleared", saved: map[string]any{}, nextSchema: publicSchema},
 	} {
@@ -37,20 +65,8 @@ func TestLegacyReplacementPreservesCredentialProtectionDB(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if tc.localManifest {
-				path := filepath.Join(t.TempDir(), "plugin")
-				previous := packageErrorTestManifest(installation.PluginID, installation.Version)
-				previous.GlobalConfigSchema = []*pluginv1.ConfigSchema{{Key: "app", JsonSchema: privateSchema}}
-				data, err := protojson.Marshal(previous)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(InstalledManifestPath(path), data, 0o600); err != nil {
-					t.Fatal(err)
-				}
-				if err := store.Update(ctx, id, UpdateInstallationInput{InstallPath: &path}); err != nil {
-					t.Fatal(err)
-				}
+			if tc.localManifest || tc.archived {
+				seedManifest(t, installation, tc.archived)
 			}
 			if err := configs.PutGlobalConfig(ctx, id, "app", tc.saved); err != nil {
 				t.Fatal(err)

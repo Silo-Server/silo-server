@@ -9,7 +9,7 @@
 package settingskeys
 
 // Revision is the manifest revision these bindings were generated from.
-const Revision = 31
+const Revision = 35
 
 // Setting keys, one constant per definition.
 const (
@@ -61,6 +61,8 @@ const (
 	PlaybackIntroSkipMode = "playback.intro_skip_mode"
 	// Maximum bitrate
 	PlaybackMaxBitrateKbps = "playback.max_bitrate_kbps"
+	// Show Next Up
+	PlaybackNextUpEnabled = "playback.next_up_enabled"
 	// Next up prompt
 	PlaybackNextUpPromptSeconds = "playback.next_up_prompt_seconds"
 	// Preferred quality
@@ -73,6 +75,8 @@ const (
 	PlaybackShowMarkerSource = "playback.show_marker_source"
 	// Subtitle appearance
 	PlaybackSubtitleAppearance = "playback.subtitle_appearance"
+	// Subtitle brightness
+	PlaybackSubtitleBrightness = "playback.subtitle_brightness"
 	// Preferred subtitle language
 	PlaybackSubtitleLanguage = "playback.subtitle_language"
 	// Subtitles
@@ -131,6 +135,8 @@ const (
 	UiCardQuickActions = "ui.card_quick_actions"
 	// Card quick actions enabled
 	UiCardQuickActionsEnabled = "ui.card_quick_actions_enabled"
+	// Episode counts on unstarted shows
+	UiCardUnstartedEpisodeCounts = "ui.card_unstarted_episode_counts"
 	// Custom CSS
 	UiCustomCss = "ui.custom_css"
 	// Custom theme variables
@@ -192,12 +198,14 @@ var Remote = []string{
 	PlaybackCellularPreferredQuality,
 	PlaybackIntroSkipMode,
 	PlaybackMaxBitrateKbps,
+	PlaybackNextUpEnabled,
 	PlaybackNextUpPromptSeconds,
 	PlaybackPreferredQuality,
 	PlaybackShowForcedSubtitles,
 	PlaybackShowMarkerConfidence,
 	PlaybackShowMarkerSource,
 	PlaybackSubtitleAppearance,
+	PlaybackSubtitleBrightness,
 	PlaybackSubtitleLanguage,
 	PlaybackSubtitleMode,
 	PlayerAudioSyncMs,
@@ -223,6 +231,7 @@ var Remote = []string{
 	UiCardPresentation,
 	UiCardQuickActions,
 	UiCardQuickActionsEnabled,
+	UiCardUnstartedEpisodeCounts,
 	UiCustomCss,
 	UiCustomThemeVars,
 	UiDateFormat,
@@ -267,4 +276,15 @@ var Deprecated = []string{
 	UiCustomCss,
 	UiCustomThemeVars,
 	UiTheme,
+}
+
+// ServerLocal lists keys whose value names something on one server: a
+// library, section, collection or uploaded image. A client must not carry such
+// a value from one server to another.
+var ServerLocal = []string{
+	NavShortcuts,
+	UiCardOverlays,
+	UiDisabledLibraryIds,
+	UiLibraryOrder,
+	UiSidebarPins,
 }

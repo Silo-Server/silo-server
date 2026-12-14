@@ -51,6 +51,10 @@ func (f *fakeStreamDenyClient) Get(ctx context.Context, key string) *redis.Strin
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.gets++
+	if err := ctx.Err(); err != nil {
+		cmd.SetErr(err)
+		return cmd
+	}
 	if f.err != nil {
 		cmd.SetErr(f.err)
 		return cmd
@@ -222,6 +226,19 @@ func TestStreamDenyFailsOpenAndRateLimitsWarnings(t *testing.T) {
 	clock.Advance(streamDenyCacheTTL)
 	if !deny.Denied(t.Context(), "sid-1") {
 		t.Fatal("marker not seen after Redis recovered")
+	}
+}
+
+func TestStreamDenyLeavesAbandonedLookupsUncached(t *testing.T) {
+	deny, client, _, _ := newTestStreamDeny(t)
+	client.keys[StreamDenyKey("sid-1")] = fakeStreamDenyKey{value: "deny", ttl: MaxTokenTTL}
+
+	abandoned, cancel := context.WithCancel(t.Context())
+	cancel()
+	deny.Denied(abandoned, "sid-1")
+
+	if !deny.Denied(t.Context(), "sid-1") {
+		t.Fatal("a lookup the caller abandoned was cached as not denied")
 	}
 }
 

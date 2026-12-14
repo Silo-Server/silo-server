@@ -9,6 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { NextUpSelect } from "./NextUpSelect";
 import { LanguageSelect } from "@/components/settings/LanguageSelect";
 import { SettingSlider } from "@/components/settings/SettingSlider";
 import { SettingsGroup } from "@/components/settings/SettingsGroup";
@@ -17,7 +18,7 @@ import { groupDeviceSettings } from "@/lib/deviceSettingGroups";
 import type { EffectiveSetting } from "@/hooks/queries/settingValues";
 import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import { bitrateSelectChoices } from "@/lib/bitrateOptions";
-import { namedLanguageOptionsFor } from "@/lib/languageOptions";
+import { languagePickerValue, namedLanguageOptionsFor } from "@/lib/languageOptions";
 import { controlKindFor, formatSettingValue, optionsFor } from "@/lib/settingsDisplay";
 import { settingDescription, settingLabel, settingUnsetLabel } from "@/lib/settingsText";
 import { cn } from "@/lib/utils";
@@ -44,6 +45,7 @@ export interface DeviceSettingGroupsProps {
   settings: Partial<Record<SettingKey, EffectiveSetting>>;
   /** Definitions supported by the connected server contract. */
   keys?: readonly SettingKey[];
+  nextUp?: { saving: boolean; choose: (choice: string | null) => void };
   /** Whose settings these are, for the reset label and the source note. */
   owner: DeviceSettingsOwner;
   /**
@@ -62,13 +64,14 @@ export interface DeviceSettingGroupsProps {
   disabled?: boolean;
   onChange: (key: SettingKey, value: unknown) => void;
   onReset: (key: SettingKey) => void;
-  /** Opens the subtitle appearance panel, which is not an inline control. */
+  /** Opens the editor for a structured setting. */
   onOpenPanel?: (key: SettingKey) => void;
 }
 
 export function DeviceSettingGroups({
   settings,
   keys,
+  nextUp,
   owner,
   devicePlatform,
   storedOnDevice,
@@ -97,6 +100,8 @@ export function DeviceSettingGroups({
               key={key}
               settingKey={key}
               effective={settings[key]}
+              nextUp={key === SETTING_KEYS.PLAYBACK_NEXT_UP_PROMPT_SECONDS ? nextUp : undefined}
+              nextUpEnabled={settings[SETTING_KEYS.PLAYBACK_NEXT_UP_ENABLED]}
               storedOnDevice={storedOnDevice}
               owner={owner}
               disabled={disabled}
@@ -112,6 +117,8 @@ export function DeviceSettingGroups({
 }
 
 interface DeviceSettingRowProps {
+  nextUp?: DeviceSettingGroupsProps["nextUp"];
+  nextUpEnabled?: EffectiveSetting;
   settingKey: SettingKey;
   effective: EffectiveSetting | undefined;
   storedOnDevice: Partial<Record<SettingKey, unknown>> | undefined;
@@ -123,6 +130,8 @@ interface DeviceSettingRowProps {
 }
 
 function DeviceSettingRow({
+  nextUp,
+  nextUpEnabled,
   settingKey,
   effective,
   storedOnDevice,
@@ -148,7 +157,11 @@ function DeviceSettingRow({
   // "Changed here" means a row exists at this exact device, which is also what
   // makes the reset meaningful — reset clears that row rather than copying the
   // profile value into it.
-  const changedHere = effective?.scope === "profile_device" || retainedHere;
+  const changedHere =
+    effective?.scope === "profile_device" ||
+    retainedHere ||
+    (nextUp && nextUpEnabled?.scope === "profile_device");
+  const nextUpDisabled = !!nextUp && (nextUp.saving || !nextUpEnabled || !effective);
   const locked = effective?.constraint_kind === "locked";
   const constrained = Boolean(effective?.constrained);
   // Where an unchanged row's value comes from. Skipped when the profile-wide
@@ -158,7 +171,12 @@ function DeviceSettingRow({
   const inheritedFrom =
     changedHere || profileWide || constrained
       ? null
-      : sourceLabel(t, effective, owner, definition.adminDefault === true);
+      : sourceLabel(
+          t,
+          nextUp && nextUpEnabled?.source === "profile" ? nextUpEnabled : effective,
+          owner,
+          definition.adminDefault === true,
+        );
   // A stored null is a value ("No limit"), not a missing one, so only a
   // missing answer falls back to the default.
   const value = displayedValue(settingKey, effective ? effective.value : definition.defaultValue);
@@ -181,7 +199,9 @@ function DeviceSettingRow({
       >
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-medium">{settingLabel(definition)}</span>
+            <span className="text-sm font-medium">
+              {nextUp ? t("settings.nextUp.title") : settingLabel(definition)}
+            </span>
             {changedHere ? (
               <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-px text-xs font-semibold tracking-[0.04em] text-amber-300 uppercase">
                 {t("web.settings.deviceSettingGroups.changedHere")}
@@ -219,8 +239,8 @@ function DeviceSettingRow({
           {changedHere && !locked ? (
             <button
               type="button"
-              onClick={() => onReset(settingKey)}
-              disabled={disabled}
+              onClick={() => (nextUp ? nextUp.choose(null) : onReset(settingKey))}
+              disabled={disabled || nextUpDisabled}
               className="text-muted-foreground hover:text-foreground inline-flex min-h-11 items-center gap-1 text-[0.8125rem] transition-colors disabled:opacity-50 sm:min-h-0 sm:pt-0.5 sm:text-xs"
             >
               <RotateCcw className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
@@ -230,14 +250,24 @@ function DeviceSettingRow({
         </div>
 
         <div className={cn("flex items-center", inlineControl ? "justify-end" : "@lg:justify-end")}>
-          <DeviceSettingControl
-            settingKey={settingKey}
-            effective={effective}
-            value={value}
-            disabled={disabled || locked || profileWide}
-            onChange={onChange}
-            onOpenPanel={onOpenPanel}
-          />
+          {nextUp ? (
+            <NextUpSelect
+              enabled={nextUpEnabled?.value !== false}
+              seconds={Number(value)}
+              offOffered
+              disabled={disabled || nextUpDisabled}
+              onChange={nextUp.choose}
+            />
+          ) : (
+            <DeviceSettingControl
+              settingKey={settingKey}
+              effective={effective}
+              value={value}
+              disabled={disabled || locked || profileWide}
+              onChange={onChange}
+              onOpenPanel={onOpenPanel}
+            />
+          )}
         </div>
       </div>
     </div>
@@ -341,7 +371,9 @@ function DeviceSettingControl({
         onClick={() => onOpenPanel?.(settingKey)}
         className="w-full max-sm:min-h-[max(2.75rem,calc(1lh+2px))] sm:h-8 sm:px-3 sm:text-sm @lg:w-auto"
       >
-        {t("web.settings.deviceSettingGroups.changeAppearance")}
+        {settingKey === SETTING_KEYS.PLAYBACK_SUBTITLE_BRIGHTNESS
+          ? t("web.settings.device.changeBrightness")
+          : t("web.settings.deviceSettingGroups.changeAppearance")}
       </Button>
     );
   }
@@ -384,15 +416,16 @@ function DeviceSettingControl({
   // typed rather than fetched from the catalog. A permitted_values constraint
   // pins the list closed, so the free entry disappears with it.
   if (definition.type === "language_tag") {
+    const languageValue = languagePickerValue(settingKey, asString) ?? "";
     const permitted = (effective as { permitted_values?: unknown[] } | undefined)?.permitted_values;
-    const languageOptions = namedLanguageOptionsFor(settingKey, asString || undefined).filter(
+    const languageOptions = namedLanguageOptionsFor(settingKey, languageValue || undefined).filter(
       (option) => !permitted?.length || permitted.some((entry) => String(entry) === option.value),
     );
     return (
       <div className="w-full @lg:w-[220px]">
         <LanguageSelect
           aria-label={settingLabel(definition)}
-          value={asString === "" ? EMPTY_SELECT_VALUE : asString}
+          value={languageValue === "" ? EMPTY_SELECT_VALUE : languageValue}
           options={languageOptions}
           disabled={disabled}
           allowOther={!permitted?.length}

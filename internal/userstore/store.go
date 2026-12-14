@@ -39,6 +39,10 @@ type PreferenceSettingsWriter interface {
 	// transaction as a legacy account-setting mutation. This closes the
 	// create/write window where a newly committed profile could miss fan-out.
 	ListProfileIDs(ctx context.Context) ([]string, error)
+	// ListProfileNames reads every profile's ID and name inside the
+	// transaction. A create or rename checks the name against it after the
+	// account lock, so two overlapping writes can't both take one name.
+	ListProfileNames(ctx context.Context) ([]ProfileName, error)
 	// UpdateProfile writes the legacy profile preference columns that shipped
 	// clients still mutate during the canonical-settings cutover.
 	UpdateProfile(ctx context.Context, id string, u UpdateProfileInput) error
@@ -88,6 +92,14 @@ type AuditedProfileWriter interface { //nolint:iface // implemented by pgstore, 
 // collections' IDs as DeleteProfile does.
 type AuditedProfileDeleter interface { //nolint:iface // implemented by pgstore, asserted by the profile handlers
 	DeleteProfileAudited(ctx context.Context, id string, audit func(tx pgx.Tx, deleted *Profile) error) (deletedCollectionIDs []string, err error)
+}
+
+// ProfileAvatarHashRecorder stores the source hash of an avatar uploaded
+// before the server kept one: RecordProfileAvatarSourceSHA256 writes sha only
+// while the profile still shows avatar and has no hash, and reports whether
+// it wrote. The SQLite backend keeps no avatar hashes.
+type ProfileAvatarHashRecorder interface { //nolint:iface // implemented by pgstore, asserted by the profile handlers
+	RecordProfileAvatarSourceSHA256(ctx context.Context, id, avatar, sha string) (bool, error)
 }
 
 // UserStore defines the interface for per-user data storage.
@@ -202,6 +214,8 @@ type UserStore interface {
 	GetFavorite(ctx context.Context, profileID, mediaItemID string) (*Favorite, error)
 	AddToWatchlist(ctx context.Context, profileID, mediaItemID string) (bool, error)
 	AddToWatchlistAt(ctx context.Context, profileID, mediaItemID string, addedAt time.Time) (bool, error)
+	AddPromotedWatchlistEntry(ctx context.Context, profileID, mediaItemID string, addedAt time.Time, source string) (bool, error)
+	RemoveObservedWatchlistEntry(ctx context.Context, profileID, mediaItemID, version string) (bool, error)
 	RemoveFromWatchlist(ctx context.Context, profileID, mediaItemID string) (bool, error)
 	// ReplaceWatchlistOrder mirrors a provider's watchlist order: the given ids
 	// get sort_index 0..N-1 in order; all other rows reset to added_at ordering.
@@ -260,7 +274,11 @@ type UserStore interface {
 
 	// Section Overrides
 	ListSectionOverrides(ctx context.Context, profileID, scope, libraryID string) ([]SectionOverride, error)
-	SaveSectionOverrides(ctx context.Context, profileID, scope, libraryID string, overrides []SectionOverride) error
+	// SaveSectionOverrides stores the profile's overrides for one page. A nil
+	// listed replaces the whole page; otherwise it replaces only the entries
+	// listed or named by a write (see MergeSectionOverrides) and keeps the rest.
+	// A refused merge returns its sentinel and leaves the stored set unchanged.
+	SaveSectionOverrides(ctx context.Context, profileID, scope, libraryID string, listed []string, overrides []SectionOverride) error
 	ResetSectionOverrides(ctx context.Context, profileID, scope, libraryID string) error
 	// RenameCollectionRows retitles the account's profile-built rows for one
 	// collection (kind is CollectionKindLibrary or CollectionKindUser) whose

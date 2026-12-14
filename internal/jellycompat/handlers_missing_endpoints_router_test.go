@@ -1,10 +1,8 @@
 package jellycompat
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -116,17 +114,4 @@ func TestRouter_MissingEndpointsRegistered(t *testing.T) {
 			t.Errorf("authed GET %s body = %s, want an empty QueryResult", path, rec.Body.String())
 		}
 	}
-}
-
-// itemCountsContentService answers count-only browses with a fixed total per
-// type and records the params it was asked with.
-type itemCountsContentService struct {
-	countingContentService
-	totals map[string]int
-	params []url.Values
-}
-
-func (s *itemCountsContentService) BrowseItems(_ context.Context, _ *Session, params url.Values) (*upstreamBrowseResponse, error) {
-	s.params = append(s.params, params)
-	return &upstreamBrowseResponse{Total: s.totals[params.Get("type")], Items: []upstreamListItem{}}, nil
 }

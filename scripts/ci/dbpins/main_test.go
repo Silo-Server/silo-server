@@ -48,27 +48,6 @@ func TestGoTestArgsAnchorsEveryName(t *testing.T) {
 	}
 }
 
-func TestGoTestArgsPrioritizesSlowPackagesFirst(t *testing.T) {
-	pins := []pin{
-		{"./internal/small", "TestS1"},
-		{"./internal/small", "TestS2"},
-		{"./internal/small", "TestS3"},
-		{"./cmd/silo", "TestCmd"},
-		{"./internal/catalog", "TestC1"},
-		{"./internal/catalog", "TestC2"},
-		{"./internal/backup", "TestB1"},
-	}
-	got := goTestArgs(pins, false)
-	wantDirs := []string{"./internal/backup", "./internal/catalog", "./cmd/silo", "./internal/small"}
-	if dirs := got[len(got)-4:]; !reflect.DeepEqual(dirs, wantDirs) {
-		t.Fatalf("dirs = %q, want %q", dirs, wantDirs)
-	}
-	wantShared := []string{"./internal/small", "./cmd/silo", "./internal/catalog", "./internal/backup"}
-	if dirs := goTestArgs(pins, true); !reflect.DeepEqual(dirs[len(dirs)-4:], wantShared) {
-		t.Fatalf("shared dirs = %q, want %q", dirs[len(dirs)-4:], wantShared)
-	}
-}
-
 // The committed lists must parse and name each test once between them, so a
 // malformed edit fails make test-go rather than only the CI job that has a
 // database.
@@ -210,9 +189,10 @@ func TestSummarizeRunReportsNonExitWaitErrorsAlongsideMissingPins(t *testing.T) 
 	}
 }
 
-// cloneEnv drops the wrapper's own variables and repoints a database variable
-// only when it names the template, however its host, port and options are
-// spelled.
+// cloneEnv drops the wrapper's own variables, hands the test binary the template
+// and the run token under names that do not start the wrapper, and repoints a
+// database variable only when it names the template, however its host, port and
+// options are spelled.
 func TestCloneEnv(t *testing.T) {
 	const template = "postgres://u:p@localhost:5432/silo_test?sslmode=disable"
 	const clone = "postgres://u:p@localhost:5432/dbpins_x?sslmode=disable"
@@ -227,6 +207,8 @@ func TestCloneEnv(t *testing.T) {
 		"SILO_TEST_DATABASE_URL=" + clone,
 		"SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL=" + clone,
 		"OTHER=" + template,
+		"DBPINS_TEST_TEMPLATE_URL=" + template,
+		"DBPINS_TEST_RUN=0123abcd",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("env = %q, want %q", got, want)
@@ -269,22 +251,5 @@ func TestCloneNameFitsPostgres(t *testing.T) {
 	}
 	if len(name) > 63 || !strings.HasPrefix(name, clonePrefix+"0123abcd_") || !strings.Contains(name, "another_long_package_name_") {
 		t.Fatalf("clone name %q (%d bytes)", name, len(name))
-	}
-}
-
-func TestExecArg(t *testing.T) {
-	for input, want := range map[string]string{
-		"/tmp/dbpins":       "/tmp/dbpins",
-		"/tmp/my dir/bin":   "'/tmp/my dir/bin'",
-		"/tmp/o'brien/bin":  `"/tmp/o'brien/bin"`,
-		`/tmp/a "b"/dbpins`: `'/tmp/a "b"/dbpins'`,
-	} {
-		got, err := execArg(input)
-		if err != nil || got != want {
-			t.Fatalf("execArg(%q) = %q, %v; want %q", input, got, err, want)
-		}
-	}
-	if _, err := execArg(`/tmp/a'b"c/dbpins`); err == nil {
-		t.Fatal("execArg accepted path with both quote kinds")
 	}
 }

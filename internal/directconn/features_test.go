@@ -95,7 +95,7 @@ func testLocalFeatureStates(t *testing.T, request int, base engine.CapabilityRep
 
 func testNetworkFeatureStates(t *testing.T, base engine.CapabilityReport) {
 	t.Helper()
-	nat := engine.NATReport{UDP: true, IPv4: true, IPv6: true, GlobalV4: netip.MustParseAddrPort("192.0.2.1:1234"), GlobalV6: netip.MustParseAddrPort("[2001:db8::1]:1234"), MappingVariesByDest: engine.TriNo}
+	nat := engine.NATReport{UDP: true, IPv4Reply: true, IPv6Reply: true, GlobalIPv4: netip.MustParseAddrPort("192.0.2.1:1234"), GlobalIPv6: netip.MustParseAddrPort("[2001:db8::1]:1234"), MappingVariesByDest: engine.TriNo}
 	rows := featureStates(settings{enabled: true, portMapping: true}, false, base, nil, nat, nil, engine.PortMappingReport{UPnP: true, PMP: true, PCP: true}, nil)
 	names := make([]string, 0, len(rows))
 	for _, row := range rows {
@@ -127,10 +127,10 @@ func testNetworkFeatureStates(t *testing.T, base engine.CapabilityReport) {
 		reason       string
 	}{
 		{"no UDP", "nat_mapping", engine.NATReport{}, "probe_failed"},
-		{"IPv4 no UDP", "ipv4", engine.NATReport{IPv4Sent: true, HaveV4: true}, "probe_failed"},
-		{"IPv6 no UDP", "ipv6", engine.NATReport{IPv6Sent: true, HaveV6: true}, "probe_failed"},
-		{"IPv4 only", "ipv6", engine.NATReport{UDP: true, IPv4: true, IPv4Sent: true, IPv6Sent: true, HaveV4: true, HaveV6: true}, "not_available"},
-		{"IPv6 only", "ipv4", engine.NATReport{UDP: true, IPv6: true, IPv4Sent: true, IPv6Sent: true, HaveV4: true, HaveV6: true}, "not_available"},
+		{"IPv4 no UDP", "ipv4", engine.NATReport{IPv4Probed: true, HasIPv4Address: true}, "probe_failed"},
+		{"IPv6 no UDP", "ipv6", engine.NATReport{IPv6Probed: true, HasIPv6Address: true}, "probe_failed"},
+		{"IPv4 only", "ipv6", engine.NATReport{UDP: true, IPv4Reply: true, IPv4Probed: true, IPv6Probed: true, HasIPv4Address: true, HasIPv6Address: true}, "not_available"},
+		{"IPv6 only", "ipv4", engine.NATReport{UDP: true, IPv6Reply: true, IPv4Probed: true, IPv6Probed: true, HasIPv4Address: true, HasIPv6Address: true}, "not_available"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rows := featureStates(settings{enabled: true}, false, base, nil, tc.nat, nil, engine.PortMappingReport{}, nil)
@@ -141,7 +141,7 @@ func testNetworkFeatureStates(t *testing.T, base engine.CapabilityReport) {
 		})
 	}
 	v6only := nat
-	v6only.GlobalV4 = netip.AddrPort{}
+	v6only.GlobalIPv4 = netip.AddrPort{}
 	if f := feature(t, featureStates(settings{enabled: true}, false, base, nil, v6only, nil, engine.PortMappingReport{}, nil), "reachability"); f.Detail != "[2001:db8::1]:1234" {
 		t.Fatalf("IPv6 mapped=%+v", f)
 	}
@@ -220,13 +220,13 @@ func TestFamilyRowsFromProbeEvidence(t *testing.T) {
 			t.Run(tc.name+" "+family, func(t *testing.T) {
 				nat := engine.NATReport{UDP: tc.own.reply || tc.other.reply}
 				if family == "ipv4" {
-					nat.IPv4, nat.IPv4Sent, nat.HaveV4 = tc.own.reply, tc.own.sent, tc.own.have
-					nat.IPv6, nat.IPv6Sent, nat.HaveV6 = tc.other.reply, tc.other.sent, tc.other.have
-					nat.GlobalV4 = netip.MustParseAddrPort("192.0.2.1:1234")
+					nat.IPv4Reply, nat.IPv4Probed, nat.HasIPv4Address = tc.own.reply, tc.own.sent, tc.own.have
+					nat.IPv6Reply, nat.IPv6Probed, nat.HasIPv6Address = tc.other.reply, tc.other.sent, tc.other.have
+					nat.GlobalIPv4 = netip.MustParseAddrPort("192.0.2.1:1234")
 				} else {
-					nat.IPv6, nat.IPv6Sent, nat.HaveV6 = tc.own.reply, tc.own.sent, tc.own.have
-					nat.IPv4, nat.IPv4Sent, nat.HaveV4 = tc.other.reply, tc.other.sent, tc.other.have
-					nat.GlobalV6 = netip.MustParseAddrPort("[2001:db8::1]:1234")
+					nat.IPv6Reply, nat.IPv6Probed, nat.HasIPv6Address = tc.own.reply, tc.own.sent, tc.own.have
+					nat.IPv4Reply, nat.IPv4Probed, nat.HasIPv4Address = tc.other.reply, tc.other.sent, tc.other.have
+					nat.GlobalIPv6 = netip.MustParseAddrPort("[2001:db8::1]:1234")
 				}
 				var natErr error
 				if tc.probeErr {
@@ -238,9 +238,9 @@ func TestFamilyRowsFromProbeEvidence(t *testing.T) {
 				}
 				wantDetail := ""
 				if tc.detailOfOwn {
-					wantDetail = nat.GlobalV4.String()
+					wantDetail = nat.GlobalIPv4.String()
 					if family == "ipv6" {
-						wantDetail = nat.GlobalV6.String()
+						wantDetail = nat.GlobalIPv6.String()
 					}
 				}
 				if f.Detail != wantDetail {
@@ -256,7 +256,7 @@ func TestFamilyRowsFromProbeEvidence(t *testing.T) {
 // a host name, which the old rule took to reach both families, so it answered off
 // where the row now answers unknown.
 func TestFamilyRowIPv6NotSentIsNotOff(t *testing.T) {
-	nat := engine.NATReport{UDP: true, IPv4: true, IPv4Sent: true, HaveV4: true, HaveV6: true, GlobalV4: netip.MustParseAddrPort("192.0.2.1:1234")}
+	nat := engine.NATReport{UDP: true, IPv4Reply: true, IPv4Probed: true, HasIPv4Address: true, HasIPv6Address: true, GlobalIPv4: netip.MustParseAddrPort("192.0.2.1:1234")}
 	f := feature(t, featureStates(settings{enabled: true, stunServers: "stun.example.test:3478"}, false, engine.CapabilityReport{Platform: "linux"}, nil, nat, nil, engine.PortMappingReport{}, nil), "ipv6")
 	if f.State != "unknown" || f.Reason != "not_measured" {
 		t.Fatalf("ipv6 = %s/%s, want unknown/not_measured", f.State, f.Reason)

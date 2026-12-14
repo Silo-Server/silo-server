@@ -11,6 +11,7 @@ import (
 
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/database/pglock"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -53,6 +54,11 @@ func (r *scopedKeyUserRepo) Update(_ context.Context, _ int, input models.Update
 }
 
 func (r *scopedKeyUserRepo) Delete(context.Context, int) error { return nil }
+
+// MutateAdminAccountIn is MutateAdminAccount; the fake has no session.
+func (r *scopedKeyUserRepo) MutateAdminAccountIn(ctx context.Context, _ pglock.Session, id int, revision int64, input *models.UpdateUserInput, validate func(*models.User, pgx.Tx) (bool, error)) (auth.AdminUserSnapshot, error) {
+	return r.MutateAdminAccount(ctx, id, revision, input, validate)
+}
 
 // MutateAdminAccount runs the handler's checks against the stored account the
 // way the transactional repository does, without a transaction.

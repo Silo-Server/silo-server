@@ -188,8 +188,9 @@ func buildBrowseFavoritesPlan(f BrowseFavoritesFilters) (browseFavoritesPlan, er
 	}
 
 	if prefix := strings.TrimSpace(f.NamePrefix); prefix != "" {
-		conditions = append(conditions, sortTitlePrefixCondition(argIdx))
-		args = append(args, likePrefixPattern(prefix))
+		condition, arg := sortTitlePrefixCondition(prefix, argIdx)
+		conditions = append(conditions, condition)
+		args = append(args, arg)
 		argIdx++
 	}
 

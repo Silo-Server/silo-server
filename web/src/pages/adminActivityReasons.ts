@@ -80,6 +80,9 @@ const ADAPTATION_REASON_TEXT: Record<string, AdaptationReasonText> = {
   },
 };
 
+/** Every adaptation reason code this build labels. */
+export const ADAPTATION_REASON_CODES: readonly string[] = Object.keys(ADAPTATION_REASON_TEXT);
+
 export interface AdaptationReason {
   code: string;
   label: string;

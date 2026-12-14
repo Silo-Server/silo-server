@@ -32,6 +32,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -361,14 +362,45 @@ func workerPath(target *url.URL, nodeURL string) string {
 	return path
 }
 
+type hkdfKeyCacheEntry struct {
+	label  string
+	secret string
+}
+
+var (
+	hkdfKeyCache      sync.Map
+	hkdfKeyCacheCount atomic.Int32
+)
+
+func derivedMACKey(label, secret string) ([]byte, error) {
+	cacheKey := hkdfKeyCacheEntry{label: label, secret: secret}
+	if cached, ok := hkdfKeyCache.Load(cacheKey); ok {
+		if keyBytes, ok := cached.([]byte); ok {
+			return keyBytes, nil
+		}
+	}
+	key, err := hkdf.Key(sha256.New, []byte(secret), nil, label, sha256.Size)
+	if err != nil {
+		return nil, fmt.Errorf("node auth: derive key: %w", err)
+	}
+	if hkdfKeyCacheCount.Load() >= 256 {
+		hkdfKeyCache.Clear()
+		hkdfKeyCacheCount.Store(0)
+	}
+	if _, loaded := hkdfKeyCache.LoadOrStore(cacheKey, key); !loaded {
+		hkdfKeyCacheCount.Add(1)
+	}
+	return key, nil
+}
+
 // requestMAC signs the canonical form of one request in direction dir. An
 // empty path is the root, which is what a client puts on the wire for it. In a
 // direction that signs the source grant, the SourceGrantHeader value in header
 // (empty when absent) is the last line; header values cannot hold a newline.
 func requestMAC(dir direction, secret, timestamp, method, path, rawQuery, bodyHash string, header http.Header) ([]byte, error) {
-	key, err := hkdf.Key(sha256.New, []byte(secret), nil, dir.label, sha256.Size)
+	key, err := derivedMACKey(dir.label, secret)
 	if err != nil {
-		return nil, fmt.Errorf("node auth: derive key: %w", err)
+		return nil, err
 	}
 	if path == "" {
 		path = "/"

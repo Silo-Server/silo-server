@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
@@ -46,21 +45,6 @@ func impersonating(ctx context.Context) context.Context {
 	ctx = apimw.SetClaims(ctx, &auth.Claims{UserID: 1, Role: "user", TokenType: auth.TokenTypeAccess, ImpersonatorUserID: &admin})
 	return apimw.SetProfileID(ctx, "profile-1")
 }
-
-type failingThenStoreProvider struct {
-	store  userstore.UserStore
-	failed *bool
-}
-
-func (p failingThenStoreProvider) ForUser(context.Context, int) (userstore.UserStore, error) {
-	if !*p.failed {
-		*p.failed = true
-		return nil, errors.New("store unavailable")
-	}
-	return p.store, nil
-}
-
-func (p failingThenStoreProvider) Close() error { return nil }
 
 // livingRoom is the caller's own device as it declares itself.
 var livingRoom = NewDeviceMetadata("device-1", "Living room", "tvOS")

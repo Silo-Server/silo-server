@@ -68,9 +68,20 @@ export function HealthStripWidget() {
   return (
     // One row tall by default, so the card's own padding is the compact one the
     // loading skeleton has always promised rather than the Card default. Six
-    // columns need the 12-column layout's lg-and-1024px pair (see app.css).
-    <Card className="h-full py-3">
-      <CardContent className="grid min-h-0 flex-1 grid-cols-2 content-center gap-3 sm:grid-cols-3 lg:min-[1024px]:grid-cols-6">
+    // columns need the 12-column layout's lg-and-1024px pair (see app.css) and
+    // a card at least 42rem wide: the window alone ignores a strip resized to
+    // half the row. 42rem still gives a full-width strip six at a 1024px
+    // window, and rem keeps the cells' room for their rem-sized text the same
+    // at any browser font size. Three columns wrap to a second line of cells,
+    // which a one-row strip scrolls to rather than spilling into the widget
+    // below; safe centering keeps the first line reachable. The scroller takes
+    // over the card's vertical padding, since a line of cells is a little
+    // taller than the row leaves inside it and would otherwise lose its bottom
+    // edge. Because that second line can be out of view, a cell with a warning
+    // or error moves ahead of the healthy ones there (see HealthCell), so the
+    // visible line never looks healthy while a cell out of view has a warning or error.
+    <Card className="@container/health h-full py-3">
+      <CardContent className="grid min-h-0 flex-1 grid-cols-2 content-center gap-3 sm:grid-cols-3 @max-2xl/health:-my-3 @max-2xl/health:content-center-safe @max-2xl/health:overflow-y-auto @max-2xl/health:py-3 lg:min-[1024px]:@2xl/health:grid-cols-6">
         <HealthCell
           icon={Tag}
           label={t("web.admin.dashboard.widgets.healthStrip.version")}
@@ -226,11 +237,34 @@ function HealthCell({
     </>
   );
 
-  return <CellShell to={to}>{body}</CellShell>;
+  // Only in the narrow strip of the fixed-row layout, where the cells wrap to
+  // a line that can be scrolled out of view: errors first, then warnings, each
+  // in their usual order. The six-column strip shows every cell, and below the
+  // lg-and-1024px pair rows are content-sized, so both keep the fixed order. A
+  // two-row narrow strip has room for both lines but still reorders: the cell
+  // can't see the widget's row count.
+  const order = cn(
+    tone === "error" && "lg:min-[1024px]:@max-2xl/health:-order-2",
+    tone === "warn" && "lg:min-[1024px]:@max-2xl/health:-order-1",
+  );
+
+  return (
+    <CellShell to={to} className={order}>
+      {body}
+    </CellShell>
+  );
 }
 
-function CellShell({ to, children }: { to?: string; children: ReactNode }) {
-  const className = "bg-surface border-border min-w-0 rounded-lg border p-2.5";
+function CellShell({
+  to,
+  className: extra,
+  children,
+}: {
+  to?: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  const className = cn("bg-surface border-border min-w-0 rounded-lg border p-2.5", extra);
   if (to) {
     return (
       <Link to={to} className={cn(className, "hover:bg-surface-hover transition-colors")}>

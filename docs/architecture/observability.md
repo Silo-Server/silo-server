@@ -22,6 +22,7 @@ Telemetry turns on when **either** `SILO_OTEL_ENABLED` is truthy **or**
 | `OTEL_SERVICE_VERSION` | `service.version` resource attribute. | unset |
 | `OTEL_TRACES_SAMPLER` | `always_on`, `always_off`, `traceidratio`, `parentbased_always_on`, `parentbased_always_off`, or `parentbased_traceidratio`. Unsupported values (e.g. `jaeger_remote`) fall back to the default. | `parentbased_traceidratio` |
 | `OTEL_TRACES_SAMPLER_ARG` | Trace-id ratio for the ratio-based samplers (0–1; clamps >1 to 1). | `0.01` |
+| `OTEL_EXPORTER_OTLP_COMPRESSION` | `gzip` or `none`. `OTEL_EXPORTER_OTLP_TRACES_COMPRESSION` and `OTEL_EXPORTER_OTLP_LOGS_COMPRESSION` override it per signal. When neither the signal's variable nor this one is set, Silo passes gzip to that exporter itself (`otlpDefaultGzip`), where the OpenTelemetry SDK alone would send uncompressed. | `gzip` |
 
 The node identity is attached as the `service.instance.id` resource attribute, so
 multiple Silo nodes sharing one `service.name` stay distinguishable in the backend.
@@ -522,9 +523,11 @@ server span named `jellycompat <METHOD> <route>` with `http.request.method`,
 started during the request are its children instead of separate root traces.
 The span carries no path, query, header value or body. A `/socket` span stays
 open for the life of the connection, as the native v2 socket spans do. It holds
-the session check made before the upgrade; the checks the socket repeats while
-connected each start their own trace, so a socket left open all day does not
-grow one trace without bound.
+the session check made before the upgrade. The checks the socket repeats while
+connected run outside that trace: each of their dependency spans starts a trace
+of its own, sampled on its own, so a socket left open all day does not grow one
+trace without bound. The native v2 sockets (events, playback control, admin
+logs and Watch Together) re-check their authority the same way.
 
 ## Trace trust, privacy and cost
 
@@ -645,9 +648,21 @@ route event (feature `playback_plan_summary_v1`), which the web, Apple and Andro
 send. Each newly inserted summary with a known buffering mode and action counts
 `silo_playback_buffering_actions_total{mode,action}`, and when it also reports valid played and
 stall times it observes `silo_playback_stall_ratio{client,delivery}` (see
-[buffering quality](playback-protocol-v3.md#buffering-quality-native-v2)). Neither native app
-consumes administrator resource DTOs, so the additive resource response needs no native model
-migration.
+[buffering quality](playback-protocol-v3.md#buffering-quality-native-v2)).
+`silo_playback_first_frame_seconds`, `silo_playback_stall_ratio`,
+`silo_playback_buffering_actions_total` and `silo_playback_routing_decisions_total` export every
+label set they can produce at 0 when an API process starts (proxy and transcode nodes never
+observe them and do not export them), so once Prometheus has scraped the zero, `rate()` and
+`increase()` count the first observation after a restart. Neither native app consumes
+administrator resource DTOs, so the additive resource response needs no native model migration.
+
+`silo_playback_evidence_lost_total{reason}` counts playback evidence the server
+dropped or failed to store, with `reason` one of `queue_full` (the route-event
+queue was full), `event_write_failed` (the raw route-event insert failed),
+`fold_failed` (the plan's outcome row could not be updated) and
+`refusal_write_failed` (a refused start's row could not be written). All four
+series export at 0 when an API process starts. It counts losses, not
+completeness: events still queued when a process exits are not counted.
 
 The API v2 program must coordinate capability-gated first-frame
 reporting with both native apps, including v2 route-event migration and retry/

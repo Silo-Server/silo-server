@@ -227,8 +227,9 @@ The foundation is `internal/apiv2`. These facts about it are not derivable from 
 - **Operation classes.** Every v2 operation declares one class at registration — `public`,
   `authenticated`, `profile_scoped`, `acting_admin`, or `permission_gated` (the last with the
   policy permission it needs) — and the listener composes the existing `internal/api/middleware`
-  gates onto it per class, in the order the v1 authenticated group ran them: auth, then demo
-  mode for operations marked demo-restricted, then the rate limiter, then viewer access for
+  gates onto it per class, in the order the v1 authenticated group ran them: auth, then the
+  origin gate (v2 only; below), then demo mode for operations marked demo-restricted, then the
+  rate limiter, then viewer access for
   every class that resolves a profile (`profile_scoped`, `acting_admin`, `permission_gated`),
   then the profile, acting-admin, or permission gate. The shared gates still write the legacy
   JSON error body v1 answered with; v2 re-renders a denial as the matching Problem Details
@@ -248,6 +249,20 @@ The foundation is `internal/apiv2`. These facts about it are not derivable from 
   claims with a positive account ID after the auth gate; public operations and helpers
   called outside that gate must check explicitly. A resolved profile remains a separate
   invariant of the profile-aware classes.
+- **Origin decisions.** Every operation of class `authenticated`, `profile_scoped` or
+  `permission_gated` states what a login session opened a given way may do with it
+  (`Operation.Origins`); today the one kind judged is a session another app's key opened
+  ([app keys](app-keys.md#what-a-granted-app-can-do)). The document carries the decision as
+  `x-silo-origin-decisions`: an object keyed by kind (`granted_app`), each value
+  `{verdict, reason, check?}` with `verdict` one of `allowed`, `own_only` or `refused`, and
+  `check` naming the handler check on `own_only`. The origin gate refuses a `refused`
+  operation to such a session with `403 permission_denied` before anything else is judged;
+  `allowed` and `own_only` pass, and an own-only limit is the handler's. `Register` refuses a
+  decision without its reason and one on `public` or `acting_admin`, and
+  `TestEveryOperationDecidesForGrantedApps` fails on an operation with none. Whatever such a
+  session reads about what it may do describes that session, never the account: booleans, lists
+  of named powers and capability reads
+  ([app keys](app-keys.md#what-a-granted-app-can-do)).
 - **The delegation row.** The API listener hands the `/api/v2/` subtree to the sealed
   `apiv2` handler with one wildcard registration, built in the registration itself. The route
   inventory records that as a delegation row per method (`delegates_to: api_v2`, namespace
@@ -361,15 +376,18 @@ The foundation is `internal/apiv2`. These facts about it are not derivable from 
   SHA-256 binding over a length-prefixed encoding, since ids may be client-selected, and the
   version source must be monotonic across delete and recreate at the same id, so a
   validator minted for one resource or its deleted predecessor never matches another),
-  `ParseEntityTag` / `ParseETagList` (8.8.3 grammar and the 5.6.1 `#`-list rule),
-  `StrongMatch` / `WeakMatch`, `EvaluateIfMatch` (nil, `428`, `412` with the current `ETag`, or
-  `400 malformed_request` without echoing the value), `EvaluateGuardedPreconditions` (the RFC
+  and the evaluators that map outcomes onto problems: `EvaluateIfMatch` (nil, `428`, `412`
+  with the current `ETag`, or `400 malformed_request` without echoing the value),
+  `EvaluateGuardedPreconditions` (the RFC
   9110 13.2.2 order for a mutation that binds both fields: `If-Match` first, then an
   `If-None-Match` whose match or `*` is `412`), `EvaluateReadPreconditions` and
   `EvaluateCreateOnlyPreconditions` (the same order for a read and a create-only write, with
   an optional `If-Match`), `EvaluateIfNoneMatch` and `NotModified`
   for `304`, `EvaluateCreateOnly` for `If-None-Match: *`, and the `ErrStaleVersion` sentinel a
-  storage compare-and-update returns, mapped by `StaleVersionProblem`. The handler loads
+  storage compare-and-update returns, mapped by `StaleVersionProblem`. The entity-tag grammar
+  (8.8.3 and the 5.6.1 `#`-list rule) and strong and weak comparison live in
+  `internal/httpetag` (`Parse`, `ParseList`, `StrongMatch`, `WeakMatch`, `IfNoneMatch`), which
+  other HTTP surfaces share; `apiv2.EntityTag` is an alias of its type. The handler loads
   first (`404` before any precondition), evaluates, then writes. The registration is the
   record of which operations are guarded; the document's `x-silo-guarded` extension lists them.
   Production guarded operations include watch-provider connection updates.
@@ -644,7 +662,19 @@ problem. JSON is UTF-8 and response content types omit the redundant charset par
 operation's documented representations receives `406 Not Acceptable`.
 
 Response compression is negotiated through `Accept-Encoding` and emits the applicable `Vary`
-field. Compressed request bodies are rejected by default; supporting one requires an explicit
+field; an operation whose `200` is negotiated sends `Vary: Accept-Encoding` on its `304` too
+(`httpstream.AddVary`), because the listener's compression layer cannot tell from a `304`. A body
+shorter than 256 bytes is sent identity-encoded unless the request refuses identity. When a
+request accepts neither a coding the listener produces (`zstd`, `br`, `gzip`) nor identity, that
+layer sends the identity representation with the operation's status and body, as RFC 9110 12.5.3
+permits. It never turns a response into `406` after the operation has run, which would discard the
+outcome of a write that took effect. Validator-bearing operations answer such a request `406`
+before they run (below). An encoded `HEAD` response carries `Content-Encoding` and no
+`Content-Length`, since the encoded length exists only once a body is encoded. When an operation
+states no `Content-Length` up front, its coding depends on how long the body turns out to be, so
+its `HEAD` response may omit the `Content-Encoding` its `GET` carries (RFC 9110 9.3.2 lets `HEAD`
+omit fields whose value is determined only while generating the content). Compressed request
+bodies are rejected by default; supporting one requires an explicit
 operation contract, decoded-size enforcement, and decompression-bomb tests. `HEAD` exists only for
 an explicitly registered and documented operation. When registered, it has the corresponding
 `GET` status and headers without a response body; it is not enabled automatically for every read.
@@ -753,7 +783,10 @@ began in time may run longer.
 
 The playback delivery routes (`getPlaybackMedia`, `getPlaybackManifest`, `getPlaybackSegment`,
 `getPlaybackSubtitle` and the HEAD forms of the media, manifest and subtitle routes) accept the plan's signed stream reference `st` the
-same way, for a receiver such as a Google Cast device that is handed only the plan URL. A request
+same way, for a receiver such as a Google Cast device that is handed only the plan URL. So do
+`getPlaybackManifestByReference`, `headPlaybackManifestByReference` and
+`getPlaybackSegmentByReference`, the HLS routes that carry `st` as a path segment instead of a
+query parameter. A request
 with an `Authorization` header or a `token` parameter takes the account path unchanged. Without
 either, a valid `st` that names a playback session (not a download, theme song or bandwidth
 probe) and the session in the path authorizes the request as its account, with the account's
@@ -849,6 +882,12 @@ origin with 502. The deliberate exceptions are the 307s to a media proxy on `-pr
 routes and on `getPlaybackBandwidthProbe` with `media_path=true`, which a client opts into, and the
 public browser OAuth and Discord-link handshakes.
 
+The server and any reverse proxy must answer `POST /api/v2/auth/device/poll` directly at the
+configured address, including any path prefix. This applies to every poll result and
+error, including a poll for a sign-in approved in advance. The [device sign-in](../auth-api.md#device-sign-in)
+request carries its own proof before the device has a login session. Some TVs follow
+redirects without giving the app a chance to refuse them.
+
 Exposing the server build version and contract digest before authentication is a deliberate,
 reviewed decision. An updated client must be able to tell a v2 server from a v1-only alpha server
 before it holds a credential, and version obscurity is not a control Silo relies on. That trade is
@@ -859,6 +898,54 @@ should not see.
 Clients use capability documents to decide whether a feature exists. The server version and
 contract digest are for diagnostics, support, cache identity, and last-resort compatibility
 messages; they are not substitutes for feature detection.
+
+A permission member of a response (a boolean named `allowed`, ending in `_allowed`, or starting
+`can_` or `self_can_`, at any depth) never reports as allowed an action whose operations are all
+refused to the session asking. Every such member of a response a judged kind of session may read has
+a row in one table (`capabilityMembers`, `internal/apiv2/origin_decisions.go`): either it governs,
+naming the operations it answers for, or it is exempt with a reason that says what the app would do
+if it believed it. A member that says what the caller may do under another name (a flag such as
+`imports`, or a list such as `import_sources`) has a row too. A capability read's top-level
+`allowed` is applied by the shared capability adapter (`prepareCapabilityOperation`, published as
+`x-silo-capability-for`); a member deeper in a response, or a finer member of a capability read, by
+its handler. For a session of a kind the per-operation decisions judge
+(`x-silo-origin-decisions`), a governed member is false, or an empty list, when every operation it
+names is refused to that kind; every other caller gets the member's own answer.
+
+Two capability reads answer member by member for a session another app's key opened, because some
+of what they describe is open to it and some is not:
+
+- `getCollectionCapabilities`: `allowed` stays true (listing and reading collections are open to
+  it). Every collection write is refused to it, so `imports`, `sync_schedule_editable`,
+  `item_reorder`, `create_description`, `artwork` and `collection_sort_preferences` are false and
+  `import_sources` and `sort_preference_kinds` are empty. `mdblist_search`, `contains_item` and
+  `preview_posters` name reads it may make and stay as they are; `login_sharing`,
+  `poster_collages`, `collection_default_sort`, `effective_collection_sort`, the display filter
+  vocabulary, `schedule_time_zone` and `groups` (always false) describe the server and stay.
+- `getWatchTogetherCapabilities`: `allowed` stays true (joining a room is open to it). The host
+  flags `staged_selection`, `selection_mode_switch`, `vote_host_override` and `stop_playback` are
+  false, since creating a room and every host operation are refused to it. The member features
+  (`lobby_ready`, `member_state`, `picker`, `max_member_state_ids`, `connection_replaced`,
+  `socket_protocol`) stay.
+
+The person's own session reads both as before. `TestCapabilityReadsAnswerForTheSession` checks
+every member of both reads for both kinds of session.
+
+`TestPermissionMembersStateTheirCase` fails by name on a member with no row. A live check, run over
+fakes that report each service available and against Postgres, fails on a true member with no row,
+or a governed one that is true when its operations are all refused. The governed members its harness
+cannot make true for the person's own session have tests of their own: the top-level `allowed` of
+`getApplePushRegistrationCapabilities`, `getPushRegistrationCapabilities`,
+`getDiagnosticsCapabilities`, `getHistoryImportCapability`, `getOnboardingCapabilities`,
+`getProfileExportCapability`, `getTitleAllowanceCapability`, `getTrailersCapability` and
+`getMetadataAICapability` (`TestRefusedCapabilitiesTellAnotherAppNotAllowed`), and the room read's
+and join's `self_can_manage_room` and `self_can_control_transport`
+(`TestRoomReadLeavesOutAnotherDevicesStream`). Every other governed member names an operation open to
+such a session, so the rule never makes it false. The exempt members are documents that describe
+server behavior (`getImageCapabilities`, `getNetworkAccessCapabilities`, `getPolicyCapability`,
+`getServerConnections`), whose only action is reading them, the playback plan's
+`can_seek_anywhere`, which describes the stream's timeline, not a permission, and the finer members
+of the two reads above that describe the server.
 
 `links.identity` points at `GET /api/v2/system/identity`, the one public per-deployment value:
 a stable `server_id` every API process answers at every address. It is self-asserted and
@@ -898,8 +985,9 @@ queueing until configuration changes. An asynchronous operation may durably wait
 capacity loss only when its job contract explicitly promises that behavior. Capability discovery
 never grants authority: the operation repeats authorization and current-state checks.
 
-Account/profile capability documents use `Cache-Control: private, no-cache`, an `ETag` derived
-from the exact authorized representation, and conditional `If-None-Match` requests. Revalidation repeats authorization and reads current
+Account/profile capability documents use `Cache-Control: private, no-cache`, a weak `ETag` (`W/"..."`) derived
+from the exact authorized representation, so responses compress, and conditional `If-None-Match`
+requests. Revalidation repeats authorization and reads current
 configuration before returning 304. Revision and validator identities cover the complete authorized
 representation, so permission and domain-field changes invalidate cached answers. Missing service
 wiring returns a `not_configured` document; a configured service failure remains a dependency
@@ -997,19 +1085,38 @@ Successful protected reads and mutations return the current ETag, except a prote
 whose bodyless `204` has no representation left to validate and carries none. First-party
 clients handle `412` by fetching the canonical representation and offering reload, comparison,
 or a deliberate overwrite. `If-None-Match: *` supports create-only semantics for client-selected resource IDs.
-Conditional reads may return `304`. A response that carries an `ETag` is served identity-encoded
-whatever `Accept-Encoding` asked for: a strong validator names the representation data including
-its content coding (RFC 9110 8.8.1), so the listener's compression layer skips validator-bearing v2
-responses (`apiv2.IdentityEncoded`) rather than letting a gzip body and an identity body share one
-strong tag or rewriting the tag per coding. The tag a client received is therefore the tag it echoes
-in `If-Match` or `If-None-Match`, whichever coding it accepts; responses without a validator
-compress as usual. Validator-bearing responses retain their cache policy and add `no-transform`
-so intermediaries must also preserve the identity representation and strong tag. The listener
-also explicitly sets `Content-Encoding: identity` because some proxy gzip filters ignore
-`no-transform` but skip responses with a declared content coding. A request whose
-`Accept-Encoding` excludes identity (`identity;q=0`, or `*;q=0`
-without a positive `identity` entry, RFC 9110 12.5.3) is answered `406 not_acceptable` on a
-validator-bearing operation rather than with a coding the client refused. V2 does not add a generic response-body revision; a body
+Conditional reads may return `304`. A response that carries a **strong** `ETag` is served
+identity-encoded whatever `Accept-Encoding` asked for: a strong validator names the representation
+data including its content coding (RFC 9110 8.8.1), so the listener's compression layer skips
+strong-validator v2 responses (`apiv2.IdentityEncoded`) rather than letting a compressed body and
+an identity body share one strong tag or rewriting the tag per coding. The tag a client received is
+therefore the tag it echoes in `If-Match` or `If-None-Match`, whichever coding it accepts.
+Strong-validator responses retain their cache policy and add `no-transform` so intermediaries must
+also preserve the identity representation and strong tag; the listener also explicitly sets
+`Content-Encoding: identity` because some proxy gzip filters ignore `no-transform` but skip
+responses with a declared content coding. A request whose `Accept-Encoding` excludes identity
+(`identity;q=0`, or `*;q=0` without a positive `identity` entry, RFC 9110 12.5.3) is answered
+`406 not_acceptable` on a strong-validator operation rather than with a coding the client refused.
+
+Responses carrying a **weak** `ETag` (`W/"..."`), or no validator at all, compress under the
+listener's usual content-coding negotiation with `Vary: Accept-Encoding`. A weak validator claims
+only semantic equivalence, which a content coding preserves (RFC 9110 8.8.1), so the read-only
+documents that clients revalidate (capability documents, `GET /api/v2/openapi.json`,
+`GET /api/v2/settings/contract`, and the `/api/v2/docs` viewer assets) send weak tags: Huma
+operations declare `Operation.WeakValidator` and the raw docs routes set the tag themselves. They
+answer `304` to a weakly matching `If-None-Match`, so a tag's strong spelling from an older server
+still revalidates, and the `304` carries the same `Vary` as the `200`. They still evaluate an
+`If-Match` before `If-None-Match` (RFC 9110 13.2.2), and `If-Match` compares strongly, which a weak
+tag never passes: only `If-Match: *` gets through, and any listed tag, the current one included, is
+`412`. During a rolling upgrade a replica from before weak tags can accept an `If-Match` that a
+newer replica refuses: it gave capability documents strong tags, which `If-Match` can match, and
+ignored `If-Match` on the other documents. No first-party client sends `If-Match` on these reads. `Register` refuses `WeakValidator` on anything but a conditional read, so guarded and
+create-only writes keep strong, identity-encoded tags. The build-immutable bodies (the OpenAPI
+document, the settings manifest, the docs assets) are encoded once per coding with `br`
+preferred, at a higher brotli quality than per-request responses because the cost is paid once
+per process. Their `Accept-Encoding` handling follows `httpstream.NegotiateCoding`: a request that
+accepts none of `br`, `zstd` or `gzip`, even one refusing identity, gets identity rather than
+`406`, which only strong-validator operations answer. V2 does not add a generic response-body revision; a body
 revision exists only for a domain requirement such as capability invalidation or future offline
 synchronization. The implementation follows RFC 9110 parsing and precedence, including lists,
 optional whitespace, wildcard rules, and strong comparison, independent of Huma helper behavior.
@@ -1480,7 +1587,18 @@ reports `expires_at` as a nullable instant. PIN verification is `non_retryable`:
 PIN counts as another lockout attempt. `uploadProfileAvatar` is the first Huma multipart
 operation (form part `avatar`, JPEG/PNG/WebP): a JSON body is `415`, a part outside the declared
 types or an undecodable image is `422` at `body.avatar`, an oversized avatar is `413`, and a
-server without an upload store answers `503`; section overrides drop the `/reset` suffix
+server without an upload store answers `503`. `uploadProfileAvatar` and `deleteProfileAvatar`
+follow `updateProfile`'s household rule: whoever may manage the household there (the verified
+primary profile, or a server administrator acting as no profile where `updateProfile` accepts that)
+may change any profile's avatar, and any other profile only its own; a request acting as no
+profile may change the avatar of an account's only profile. Other callers get
+`403 permission_denied`, or `403 profile_verification_required` when the acting primary profile's
+PIN is not verified. Every avatar write (`uploadProfileAvatar`, `deleteProfileAvatar`, an
+`updateProfile` that changes `avatar`, `deleteProfile`, their admin counterparts, and
+`deleteAdminUser`) also answers `503 dependency_unavailable` with
+`Retry-After: 30` and changes nothing when another write on the account's avatars holds the
+account's avatar lock for 30 seconds ([blob storage](blob-storage.md#delivery)). Section
+overrides drop the `/reset` suffix
 (`DELETE` on the same resource), take `scope` and `library_id` as query parameters on every
 method, and read back in `snake_case` like the write (the Phase 1 catalogs flagged v1's GET/PUT
 casing mismatch). `getProfileSectionSettings` also returns `default_title`, the administrator's
@@ -1495,6 +1613,34 @@ profile that is not an admin may add a new row of a recipe is that recipe's `adm
 an `admin_only` recipe (Editor's picks, `admin_curated_list`); a row of that kind already saved on
 the page is kept and may change. The refusal is `403 permission_denied` saying only an admin can
 add an Editor's picks row. Every profile mutation in the section is demo-restricted (v1's demo guard listed none of them), and `createProfile`'s `Location` names the `PATCH`/`DELETE` resource; the created profile is read back through `listProfiles`.
+
+`replaceProfileSectionOverrides` and its admin counterpart take an optional `listed_ids` beside
+`overrides`: the id of every row the editor showed (an admin row's section id, a profile-built
+row's override id) plus every profile-built row it deleted, at most 5,000 ids of at most 128
+characters each. Without `listed_ids` the save replaces the page's whole override set, and the
+layout import sends that form. With it (a present empty array counts, `null`
+is refused) the save replaces only the saved overrides of the listed rows and of the rows
+`overrides` names, and keeps every other saved override, fields and stamps unchanged. A client
+lists what it read because an editor never sees every saved row: a row an administrator turned
+off, or one in a library the profile cannot see, is not in the settings read, and a whole-page
+save would delete its override. The PUT is scoped rather than a change list so both editors keep
+sending the page they hold, and a write for a row takes effect even when the row is not listed.
+Two saves refuse with `422 validation_failed` at `body.overrides`, leaving the stored set
+unchanged: code `duplicate` when a write reuses the id of a saved row the save keeps, and
+`out_of_range` when the profile's entries on the page would exceed 500 after the merge, even
+when the request itself holds fewer. Two more saves refuse with `422 validation_failed`, also
+leaving the stored set unchanged. A listed id that names both an admin section and a profile-built
+row on the page refuses at `body.listed_ids` with code `duplicate`: listing it would drop the saved
+override of the kind the editor did not mean. The admin section is one the profile may see (a
+stored section, enabled or not, or, when none is enabled, a default one) or one the profile has a
+saved or written override for. On the admin route every section on the page counts, whatever the
+libraries the account, the profile or the administrator may see, because the admin editor's settings
+read lists them all. The profile-built row is a saved override with no `section_id` or a
+written one with none. A profile-built row with no `id` refuses at `body.overrides[i].id` with code `required`, so
+replaying a save whose response was lost cannot add a second row; a save without `listed_ids`
+still gives such a row an id.
+`getProfileSectionFlags` reports `scoped_override_replace`, always `true`, so a client can tell a
+server that accepts `listed_ids` from an older one that refuses the member.
 
 `getProfileSectionBaseline` (added after the port, with no v1 counterpart) serves home layout
 export and import. For one page (`scope`, `library_id`) it returns `section_tokens`, opaque
@@ -1535,8 +1681,10 @@ shortcut `item` are declared extension bags because the plugin and the contract'
 schema own their keys; `X-Silo-Device-Id` is a required declared header on device-override
 mutations; ids are string `ID`s and `updated_at` is an instant. `updateNavigationShortcut` declares
 the `409` `conflict` its seam answers when concurrent shortcut updates exhaust the bounded
-compare-and-set loop; nothing is stored and the same request may be retried. The manifest GET
-always answers `200` with its `ETag` and does not honor `If-None-Match`. The writes are classified
+compare-and-set loop; nothing is stored and the same request may be retried. `getSettingsContract`
+sends the public manifest digest as a weak `ETag` (`W/"…"`), so the response compresses, and
+answers `304` to an `If-None-Match` naming either that tag or the strong spelling `contract_etag`
+reports. The writes are classified
 naturally idempotent (`RetrySafetyNaturalIdempotent`): repeating one stores the same value, so they
 take no `X-Silo-Mutation-Id`. The admin-only `admin_form` descriptor is not carried.
 The first Phase 4 section, **settings-prefs** (`internal/apiv2/preferences.go`, tag
@@ -1793,7 +1941,9 @@ browse), `getCatalogItem`, `listCatalogItemEpisodes`, `listCatalogItemMangaFiles
 the seams the v1 handlers shared on `handlers.CatalogHandler` and `handlers.CatalogResourceHandler`
 (`internal/api/handlers/catalog_items_service.go`), each taking an `ItemViewer` (resolved access
 filter plus declared profile); v2 resolves the viewer through `ItemsHandler.ContextAccessFilter` with
-no device id. Cards are the shared `CatalogItem`; `CatalogItemDetail` composes it. Deliberate
+no device id. Cards are the shared `CatalogItem`; `CatalogItemDetail` composes it. Neither carries
+an item's TMDB keywords: no client read them, and search, recommendation ranking and embedding text
+read `media_items.keywords` from the catalog, so the browse query does not select them. Deliberate
 differences from v1, each reviewed in the migration ledger: the browse and the audiobook groups page by
 `limit` plus an opaque cursor. SQL query paths retain typed ordering tuples and an insertion
 cutoff where supported; later pages observe live mutable values. Recent-TV events, work
@@ -1808,8 +1958,8 @@ executor's field set; `content_rating` repeats the key; the technical facets sit
 is `422` at the query parameter it names, and a search deadline is `503` `dependency_unavailable`
 with `Retry-After`; `queryCatalogItems` rejects unknown body members and answers `422` for a limit
 over 100 rather than clamping; the episode, season, version, and manga-file lists are `{items}`
-envelopes, `getSeriesSeason` answers the season itself, and `getCatalogItem` leaves `keywords`,
-`original_language`, and `status` empty because the detail service does not load them.
+envelopes, `getSeriesSeason` answers the season itself, and `getCatalogItem` leaves
+`original_language` and `status` empty because the detail service does not load them.
 
 **Section catalog-items (Phase 4), stage B.** Nine more profile-scoped operations under the
 `catalog` tag complete the section: `listSeasonEpisodes`, the capability documents

@@ -24,7 +24,7 @@ import {
 } from "../client";
 import { API_READ_TIMEOUT_MS, startRequestDeadline } from "../requestDeadline";
 import { serverText } from "@/i18n";
-import { v2Operations } from "./operations";
+import type { v2Operations } from "./operations";
 import { problemId } from "./problemId";
 import type { components, paths } from "./schema";
 
@@ -32,8 +32,9 @@ import type { components, paths } from "./schema";
 // Operation selection: `METHOD /path` literal -> generated operation type.
 // The generated `operations` interface carries no method or path, so the
 // path-keyed `paths` type is the only one that lets a single string literal
-// pin down every part of the request; the operation id is looked up at
-// runtime from the generated ./operations.ts map to label errors.
+// pin down every part of the request. Errors carry that key as their
+// `operationId`, so the generated ./operations.ts map is used only for types
+// and stays out of the bundle.
 // ---------------------------------------------------------------------------
 
 /** Every `METHOD /path` the committed v2 OpenAPI document declares. */
@@ -273,6 +274,7 @@ export function problemFieldDetail(error: ProblemError): string {
  * clones and logs like any other.
  */
 export class V2ProblemError extends Error {
+  /** The request's `METHOD /path` key, e.g. `GET /api/v2/users/me`; a name for errors built by hand. */
   readonly operationId: string;
   readonly problem: Problem;
   readonly status: number;
@@ -404,6 +406,7 @@ function retryAfterSecondsOf(res: Response): number | null {
  * page as a contract answer.
  */
 export class V2TransportError extends Error {
+  /** The request's `METHOD /path` key, e.g. `GET /api/v2/users/me`; a name for errors built by hand. */
   readonly operationId: string;
   readonly status: number;
   /** The `Retry-After` delay in seconds when the response carried one (a proxy's 429 or 503). */
@@ -430,6 +433,7 @@ export class V2TransportError extends Error {
  * caller's reason.
  */
 export class V2TimeoutError extends Error {
+  /** The request's `METHOD /path` key, e.g. `GET /api/v2/users/me`; a name for errors built by hand. */
   readonly operationId: string;
   readonly timeoutMs: number;
 
@@ -498,12 +502,12 @@ function buildUrl(
   return encoded ? `${url}?${encoded}` : url;
 }
 
-async function readBody(res: Response, operationId: string): Promise<unknown> {
+async function readBody(res: Response, key: V2OperationKey): Promise<unknown> {
   const text = await res.text();
   if (text.trim() === "") return undefined;
   if (!isJsonMediaType(res.headers.get("Content-Type"))) {
     throw new V2TransportError(
-      operationId,
+      key,
       res.status,
       "the response body is not JSON",
       retryAfterSecondsOf(res),
@@ -513,7 +517,7 @@ async function readBody(res: Response, operationId: string): Promise<unknown> {
     return JSON.parse(text) as unknown;
   } catch {
     throw new V2TransportError(
-      operationId,
+      key,
       res.status,
       "the response body is not valid JSON",
       retryAfterSecondsOf(res),
@@ -599,7 +603,7 @@ export async function withV2Deadline<T>(
 ): Promise<T> {
   const deadline = startRequestDeadline(
     timeoutMs,
-    () => new V2TimeoutError(v2Operations[key], timeoutMs),
+    () => new V2TimeoutError(key, timeoutMs),
     callerSignal,
   );
   try {
@@ -666,23 +670,22 @@ export async function decodeV2Response<K extends V2OperationKey>(
   key: K,
   res: Response,
 ): Promise<V2Result<K>> {
-  const operationId: string = v2Operations[key];
   if (res.ok) {
-    const decoded = await readBody(res, operationId);
+    const decoded = await readBody(res, key);
     return brand(decoded as SuccessOf<OperationOf<K>>);
   }
 
-  const body = await readBody(res, operationId);
+  const body = await readBody(res, key);
   if (!isProblem(body)) {
     throw new V2TransportError(
-      operationId,
+      key,
       res.status,
       "the error response is not a problem document",
       retryAfterSecondsOf(res),
     );
   }
   throw new V2ProblemError(
-    operationId,
+    key,
     body,
     retryAfterSecondsOf(res),
     res.headers.get("ETag"),

@@ -53,6 +53,21 @@ var interruptedWork = []struct{ table, sql string }{
 	// Recommendations are rebuilt from the restored history and ratings,
 	// with the live server's embedding settings.
 	{"user_taste_profiles", `UPDATE user_taste_profiles SET stale_at = now() WHERE stale_at IS NULL AND $1 <> ''`},
+	// The live server may have sent the tracker status changes newer than the
+	// backup's: each filed issue reads the tracker's generation before its
+	// next push (issues.TrackerWorker).
+	{"media_issues", `UPDATE media_issues SET tracker_generation_rebase = true WHERE tracker_state = 'sent' AND $1 <> ''`},
+	// A full restore carries the live server's credentials onto connections
+	// whose generation is the backup's, so no issue's read-through mark can
+	// be trusted: each one's next messages are for administrators until a
+	// read reaches the end.
+	{"media_issues", `UPDATE media_issues SET messages_read_mark = '' WHERE messages_read_mark <> '' AND $1 <> ''`},
+	// Comments queued for an issue tracker: the backup's queue can hold words
+	// a reporter withdrew since, which the live server no longer has. None
+	// goes out after a restore; sent ones stay as history, and an issue whose
+	// queue is now empty finds nothing to send when it is next due.
+	{"media_issue_tracker_outbox", `UPDATE media_issue_tracker_outbox SET state = 'canceled', last_error = $1, updated_at = now()
+		WHERE state = 'pending'`},
 }
 
 // InterruptWork ends, in the restored database dbURL, the work interrupted

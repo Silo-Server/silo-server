@@ -201,7 +201,14 @@ func (m *absAccountManager) DeleteAccount(ctx context.Context, actorID, userID s
 	if !ok {
 		return abs.ErrNotFound
 	}
-	return m.accountError(ctx, "", m.admin.DeleteAdminAccount(ctx, id, -1, 0))
+	err = m.admin.DeleteAdminAccount(ctx, id, -1, 0)
+	// A delete that found the account's avatar lock held says when to retry.
+	// Only this route does; password change and the other account writes keep
+	// their answers.
+	if apiErr, ok := errors.AsType[*handlers.APIError](err); ok && apiErr.Status == http.StatusServiceUnavailable && apiErr.RetryAfter > 0 {
+		return abs.RetryLaterError{Seconds: apiErr.RetryAfter}
+	}
+	return m.accountError(ctx, "", err)
 }
 
 // ChangePassword implements abs.AccountManager: Silo's self-service change,

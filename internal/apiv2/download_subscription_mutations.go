@@ -10,6 +10,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/downloads"
+	"github.com/Silo-Server/silo-server/internal/httpetag"
 )
 
 type DownloadSubscriptionMutationService interface {
@@ -71,13 +72,13 @@ func registerDownloadSubscriptionMutations(reg *Registry) {
 	create := Operation{Operation: humaOp(http.MethodPost, Prefix+"/downloads/subscriptions", "createDownloadSubscription", "downloads", "Create a monitor or return the device's existing monitor for the series."), Class: ClassProfileScoped, ServiceBacked: true, DemoRestricted: true, RetrySafety: RetrySafetyNonRetryable}
 	create.Description = "An existing monitor keeps its options and forgets the episodes deleted under it, so the next sync can register them again. Sync explicitly after receipt; do not automatically resend an uncertain create."
 	create.MaxBodyBytes = 128 << 10
-	Register(reg, create, reg.createDownloadSubscription)
+	Register(reg, withOrigins(create, grantedOwnDownload), reg.createDownloadSubscription)
 	update := Operation{Operation: humaOp(http.MethodPatch, Prefix+"/downloads/subscriptions/{id}", "updateDownloadSubscription", "downloads", "Edit monitor options under the current validator. Sync explicitly after changing scope; null fields are rejected."), Class: ClassProfileScoped, ServiceBacked: true, Guarded: true, RetrySafety: RetrySafetyNaturalIdempotent}
 	update.MaxBodyBytes = 128 << 10
-	Register(reg, update, reg.updateDownloadSubscription)
+	Register(reg, withOrigins(update, grantedOwnDownload), reg.updateDownloadSubscription)
 	remove := Operation{Operation: humaOp(http.MethodDelete, Prefix+"/downloads/subscriptions/{id}", "deleteDownloadSubscription", "downloads", "Stop monitoring under the current validator, retaining already-registered downloads."), Class: ClassProfileScoped, ServiceBacked: true, Guarded: true, DemoRestricted: true, RetrySafety: RetrySafetyNaturalIdempotent}
 	remove.DefaultStatus = http.StatusNoContent
-	Register(reg, remove, reg.deleteDownloadSubscription)
+	Register(reg, withOrigins(remove, grantedOwnDownload), reg.deleteDownloadSubscription)
 }
 func subscriptionMutationProblem(err error) *Problem {
 	if p, ok := errors.AsType[*Problem](err); ok {
@@ -113,7 +114,7 @@ func (reg *Registry) createDownloadSubscription(ctx context.Context, in *Downloa
 	if p != nil {
 		return nil, p
 	}
-	row, err := reg.deps.DownloadSubscriptionMutations.CreateSubscriptionMonitor(ctx, user, downloads.SubscriptionRequest{SeriesID: in.Body.SeriesID, Mode: in.Body.Mode, SeasonNumbers: in.Body.SeasonNumbers, DeleteWatched: in.Body.DeleteWatched, MaxStorageBytes: in.Body.MaxStorageBytes, Quality: in.Body.Quality, ProfileID: profile, DeviceID: in.DeviceID, DeviceName: in.DeviceName, DevicePlatform: in.DevicePlatform}, handlers.AccessFilterFromContext(ctx, ""))
+	row, err := reg.deps.DownloadSubscriptionMutations.CreateSubscriptionMonitor(ctx, user, downloads.SubscriptionRequest{SeriesID: in.Body.SeriesID, Mode: in.Body.Mode, SeasonNumbers: in.Body.SeasonNumbers, DeleteWatched: in.Body.DeleteWatched, MaxStorageBytes: in.Body.MaxStorageBytes, Quality: in.Body.Quality, ProfileID: profile, DeviceID: in.DeviceID, DeviceName: downloadDeviceName(ctx, in.DeviceName), DevicePlatform: in.DevicePlatform}, handlers.AccessFilterFromContext(ctx, ""))
 	if err != nil {
 		return nil, subscriptionMutationProblem(err)
 	}
@@ -170,7 +171,7 @@ func subscriptionPatchBoundsProblem(b DownloadSubscriptionPatchBody) *Problem {
 
 func subscriptionGuard(match, none string) func(*downloads.Subscription) error {
 	return func(row *downloads.Subscription) error {
-		tag, _ := ParseEntityTag(downloadSubscriptionOf(row).ETag)
+		tag, _ := httpetag.Parse(downloadSubscriptionOf(row).ETag)
 		if p := EvaluateGuardedPreconditions(match, none, tag); p != nil {
 			return p
 		}

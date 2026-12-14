@@ -1,8 +1,6 @@
 package nodesource
 
 import (
-	"strings"
-
 	"github.com/Silo-Server/silo-server/internal/mediacontainer"
 )
 
@@ -21,8 +19,8 @@ const ProtocolWhitelist = "http,tcp"
 
 // AdmittedFormats is the demuxers FFmpeg may use on a relayed input: those
 // of the containers the scanner catalogs as video and audio
-// (mediacontainer.Demuxers).
-var AdmittedFormats = strings.Join(mediacontainer.Demuxers(), ",")
+// (mediacontainer.FormatWhitelist).
+var AdmittedFormats = mediacontainer.FormatWhitelist()
 
 // ConcatEntryOptions are the ffconcat directives that follow a relayed entry
 // of a concat list, which the argv guard cannot see: they hold the entry to

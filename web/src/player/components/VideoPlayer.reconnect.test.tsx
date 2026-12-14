@@ -41,6 +41,11 @@ vi.mock("../hooks/useSubtitleDelay", async () => {
   const { useState } = await import("react");
   return { useSubtitleDelay: () => useState(0) };
 });
+vi.mock("@/hooks/queries/subtitleBrightness", () => ({
+  useSubtitleBrightnessSetting: () => ({
+    brightness: { sdr: 100, hdr: 100, dolbyVision: 100 },
+  }),
+}));
 vi.mock("../hooks/useSubtitleAppearance", () => ({
   useSubtitleAppearance: () => ({
     settings: { position: "bottom", fontSize: "large" },

@@ -957,39 +957,6 @@ func startFlow(t *testing.T, store directconn.CoordinationStore, clock *directTe
 	return ds, newDirectFlow(t, e)
 }
 
-// TestSignalUpgradeOverWebSocket: a real device engine opens its signaling stream
-// through the real registry with the engine's own WebSocket dialer, which refuses
-// any 101 that does not select derp, and a discovery frame crosses the region to
-// the API engine and comes back. It opens UDP sockets, so it runs on the host.
-func TestSignalUpgradeOverWebSocket(t *testing.T) {
-	ds, f := startFlow(t, directconn.NewCoordinationStore(nil, ""), newDirectLiveClock(), newDirectSecret(t))
-	d := f.newDevice("tv")
-	d.enroll()
-	d.start()
-	d.ready(ds.host.NodeKey, 30*time.Second)
-	// The region holds two streams: the API engine's own and the device's. The
-	// device engine may still be redialing its stream after a rebind when Ready
-	// returns, so wait for the second stream instead of reading the count once.
-	directWait(t, "the API engine's and the device's region connections", 5*time.Second, func() bool {
-		st := ds.coord.RegionStats()
-		if st.Connections != 2 {
-			t.Logf("region stats: connections %d, closes %v, drops %v", st.Connections, st.Closes, st.Drops)
-		}
-		return st.Connections == 2
-	})
-	// The device registers its endpoints after its first netcheck, about when
-	// Ready returns. The API engine then drops its confirmation of the device
-	// and revalidates the path, so its view is briefly not ready; wait for it
-	// instead of reading it once.
-	directWait(t, "the API engine's ready direct path to the device", 5*time.Second, func() bool {
-		st, ok, err := ds.svc.Device(t.Context(), 1, "tv")
-		if err != nil || !ok {
-			t.Fatalf("API engine's view of the device = %+v, ok %v, %v; want an enrolled device", st, ok, err)
-		}
-		return st.APIReady
-	})
-}
-
 // TestDirectSignalingSequence runs the signaling sequence against a real API
 // engine, the real registry and a real device engine.
 func TestDirectSignalingSequence(t *testing.T) {

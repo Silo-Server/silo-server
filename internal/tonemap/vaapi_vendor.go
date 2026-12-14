@@ -13,15 +13,15 @@ var sysfsRoot = "/sys"
 
 const intelPCIVendorID = "0x8086"
 
-// vaapiFilter returns the tone-map filter the VAAPI backend uses for the
-// configured devices. Intel's VAAPI tone mapper turns HLG teal and inverted and
-// crushes PQ midtones (#2414), so when any device is an Intel GPU, VAAPI tone
-// maps HDR on OpenCL with the graph QSV uses (IntelFilter). Other vendors keep
+// vaapiFilterForDevices returns the tone-map filter the VAAPI backend uses for
+// devices. Intel's VAAPI tone mapper turns HLG teal and inverted and crushes PQ
+// midtones (#2414), so when any device is an Intel GPU, VAAPI tone maps HDR on
+// OpenCL with the graph QSV uses (IntelFilter). Other vendors keep
 // tonemap_vaapi. One filter covers the whole device list, and FFmpeg maps VAAPI
 // frames to OpenCL only on Intel, so a non-Intel device listed beside an Intel
 // one fails the HDR smoke and HDR is offered on neither.
-func vaapiFilter(hardwareDevice string) string {
-	if slices.ContainsFunc(probeDevices(hardwareDevice, BackendVAAPI), isIntelDRMDevice) {
+func vaapiFilterForDevices(devices []string) string {
+	if slices.ContainsFunc(devices, isIntelDRMDevice) {
 		return HardwareFilterOpenCL
 	}
 	return HardwareFilterVAAPI

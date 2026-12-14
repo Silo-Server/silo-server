@@ -42,7 +42,12 @@ import {
   type InsightsFilterState,
   insightRefreshProps,
 } from "./insightsHelpers";
-import { InsightKpiCard, InsightNoticeBanner, InsightSectionError } from "./insightsShared";
+import {
+  InsightKpiCard,
+  InsightNoticeBanner,
+  InsightSectionError,
+  ShareBar,
+} from "./insightsShared";
 
 type BandwidthMetric = "volume" | "peak";
 type BandwidthScope = "total" | "nodes";
@@ -380,7 +385,6 @@ export function BandwidthTab({ filters }: { filters: InsightsFilterState }) {
                         src.kind === "api"
                           ? t("web.admin.insights.bandwidth.chart.apiServer")
                           : src.name;
-                      const sharePct = Math.max(0, Math.min(100, src.share_of_total * 100));
                       return (
                         <TableRow key={src.key}>
                           <TableCell className="font-medium">
@@ -401,19 +405,7 @@ export function BandwidthTab({ filters }: { filters: InsightsFilterState }) {
                             {formatDataTotal(src.egress_bytes)}
                           </TableCell>
                           <TableCell className="text-end tabular-nums">
-                            <div className="inline-flex items-center justify-end gap-2">
-                              <div className="bg-muted h-1.5 w-16 overflow-hidden rounded-full forced-colors:bg-transparent forced-colors:outline forced-colors:outline-[CanvasText]">
-                                <div
-                                  className="bg-primary h-full rounded-full forced-colors:bg-[Highlight]"
-                                  style={{ width: `${sharePct}%` }}
-                                />
-                              </div>
-                              <span className="w-10 text-end">
-                                {t("web.admin.insights.percent", {
-                                  value: formatRatePercentNumber(src.share_of_total),
-                                })}
-                              </span>
-                            </div>
+                            <ShareBar share={src.share_of_total} />
                           </TableCell>
                           <TableCell className="text-end tabular-nums">
                             {formatMbps(src.peak_egress_kbps / 1_000)}

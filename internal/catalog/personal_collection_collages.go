@@ -400,8 +400,11 @@ func buildPersonalCollectionCollageSourcesSQL(userID int, collectionIDs []string
 		ORDER BY c.ord, src.position, src.media_item_id`, args
 }
 
-// smartSources reads a smart collection's first matches as its catalog view
-// lists them and keeps the posters of the first ones that have one.
+// smartSources reads a smart collection's first matches in its query's own
+// order and keeps the posters of the first ones that have one. The order is the
+// query's even when its sort is by a rating clients are not shown, where the
+// collection's catalog view lists the members by date added; the collage
+// follows that view only for server smart collections.
 func (p *PersonalCollectionCollages) smartSources(ctx context.Context, queryDefinition string, access AccessFilter) ([]string, error) {
 	var def QueryDefinition
 	if err := json.Unmarshal([]byte(queryDefinition), &def); err != nil {

@@ -342,7 +342,18 @@ requests and any completion-driven UI updates.
 `source_language`, `target_language`, and nonnegative `start_position` in seconds.
 `source_index` preserves the combined subtitle ordinal for translation and the
 audio ordinal for transcription (`-1` selects the default audio track).
-Plain transcription may use an empty target language. Optional `session_id`
+Plain transcription may use an empty target language. A target language must be
+a registered `language[-script][-region]` tag (`de`, `pt-BR`, `zh-Hant`,
+`es-419`, `ar-001`), where the region is a country or a numeric UN M.49 region.
+Private-use, extension, variant and extlang forms, and `und`, `mul`, `zxx` and
+`mis`, are refused with `400`; a `source_language` in those forms counts as
+empty, so the language is detected. A `translate` or `transcribe_translate` job
+stores its target in the form the prompt uses: region and script variants of a
+language the server names fold onto it (`en-GB`, `fr-CA` and `ar-001` become
+`en`, `fr` and `ar`), while `pt-BR`, `pt-PT`, `zh-Hans`, `zh-Hant`, `es-419`,
+`sr-Latn`, `sr-Cyrl`, and variants of other languages (`az-Cyrl`) stay as sent,
+minus a script the language is always written in (`hy-Armn` becomes `hy`). The
+returned job's `target_language` can therefore differ from the request. Optional `session_id`
 requests live cues for the caller's local playback session. File authorization
 and account/profile/session matching precede enqueue; account and quota
 attribution come from authentication, never request fields.
@@ -372,7 +383,16 @@ through job reads; resubmission may create another job. Persisted job state and
 atomic subtitle publication do not turn process-local execution dispatch into a
 durable worker queue. Missing engine/live-delivery dependencies return `503`,
 hidden files or foreign/missing playback sessions return `404`, and transcription
-quota rejection returns a `429` `rate_limited` Problem.
+quota rejection returns a `429` `rate_limited` Problem. Jobs that call the chat
+model have a separate fixed budget: an account that the transcription quota does
+not exempt may create 20 new `translate` jobs in a rolling hour. When no
+transcription quota is set, `transcribe_translate` jobs share that budget; when
+one is set, they count only against the transcription quota.
+Completed, failed and cancelled jobs all count, since a job can make billed model
+calls before it fails; only a job the server cancelled before it started (a
+restart with the job still queued) does not. Past the budget the request is
+refused with the same `429`. Returning an active or completed job costs nothing.
+`GET /api/v2/subtitles/ai/quota` does not report this budget.
 
 Live notifications capture account, profile, effective/requested file and
 session start. A check before sending suppresses events when the local runtime

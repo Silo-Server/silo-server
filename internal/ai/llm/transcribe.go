@@ -11,6 +11,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/ai/usage"
 )
 
 // defaultTranscribeTimeout bounds a single transcription request when the
@@ -145,7 +147,8 @@ func (c *Client) Transcribe(ctx context.Context, req TranscribeRequest) (*Transc
 	url := endpointURL(cfg.ASRBaseURL, "audio/transcriptions")
 
 	var result *Transcription
-	doErr := c.doWithRetry(ctx, c.asrHTTP, "transcription API",
+	m := meter{providerID: cfg.ASRProviderID, model: cfg.ASRModel, feature: usage.FeatureTranscription}
+	doErr := c.doWithRetry(ctx, c.asrHTTP, "transcription API", m,
 		func() (*http.Request, error) {
 			var buf bytes.Buffer
 			w := multipart.NewWriter(&buf)

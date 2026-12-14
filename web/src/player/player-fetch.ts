@@ -47,6 +47,19 @@ export function playbackSessionEndReason(error: unknown): PlaybackSessionEndReas
 }
 
 /**
+ * Whether the server answered that it no longer has this playback session:
+ * 404 `not_found` for a request on it, after the player's own sign-in renewal.
+ * An expiry of a session whose player went quiet, or a server that lost it,
+ * answers this way, and unlike a 410 it asks the player to start over, as the
+ * native clients do.
+ */
+export function isPlaybackSessionNotFound(error: unknown): boolean {
+  return (
+    error instanceof PlayerFetchError && error.status === 404 && hasProblemType(error, "not_found")
+  );
+}
+
+/**
  * Whether a failed player request may succeed if it is sent again later: the
  * server answered 5xx, or never answered at all (network failure, timeout,
  * abort). A 4xx is the server's considered answer and is final.

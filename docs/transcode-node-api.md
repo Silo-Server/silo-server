@@ -68,16 +68,16 @@ remux packaged as MPEG-TS (`copy_video_mpegts: true`), which only Roku players
 request, carries `keyframe_playlist: true` whatever the setting. Only H.264 and
 HEVC are planned in MPEG-TS; an MPEG-2 copy keeps FFmpeg's playlist, and a
 Jellyfin MPEG-TS copy doesn't ask for a plan. Each MPEG-TS group carries its own PAT and
-PMT, so a planned segment is its groups' bytes in order, and moving a run onto
+PMT. The assembler joins the groups in order. Moving a run onto
 the session's timeline rewrites every PTS, DTS and PCR in place, modulo
 2^33. The group reader takes the muxer's fixed 10 s timestamp offset off each
 group's first video PTS before placing it; a source too long for the 2^33
 clock (over 26 hours) isn't planned. A planned H.264 MPEG-TS run adds
 `h264_metadata=aud=remove,dump_extra=freq=keyframe` after `h264_mp4toannexb`,
 so a segment that starts at an open-GOP keyframe still carries SPS and PPS,
-and the muxer puts its access unit delimiter in front of them. Continuity counters run on
-within a segment but can jump where segments from two runs meet, as they do
-between an encoded session's restarts.
+and the muxer puts its access unit delimiter in front of them. Each PID starts at counter 0 and ends at 15. The assembler repeats program
+tables and splits media packets to complete the counter cycle without changing
+the media. Segments stay continuous across seeks, restarts and node moves.
 
 An encoded transcode waits for a request up to two segments past the last one
 FFmpeg wrote. A request further ahead that continues the player's in-order
@@ -215,7 +215,7 @@ A node exchanges it at the core's `sources/open` route, runs FFmpeg on the path
 the core approves, never on `input_path`, and renews it while the job runs; a
 source the core stops renewing ends the job. A missing or refused grant answers
 `400`, a node mount that does not show the approved file at its size `409`, and a core
-the node cannot reach `503`. A node with core source access reads the approved
+the node cannot reach or a node mount that is not answering `503`. A node with core source access reads the approved
 revision from the core through a loopback relay instead of its own mount, and
 answers a start `409` when its text subtitle burn-in cannot be staged. The
 download execution fingerprint leaves `source_grant` out. See

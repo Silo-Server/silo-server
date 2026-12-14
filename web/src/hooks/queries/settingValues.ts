@@ -11,6 +11,7 @@ import {
   type SettingKey,
 } from "@/lib/settingsContract";
 import { useEventChannel } from "@/components/realtimeEventsContext";
+import { useOptionalAuth } from "@/hooks/useAuth";
 import type { ShortcutTarget } from "@/lib/uiCustomization";
 import { bumpHomeRefreshSignal } from "@/pages/homeSurfaceRefresh";
 import { invalidateAdminDeviceOverrideCounts } from "./admin/userKeys";
@@ -195,6 +196,13 @@ export function useEffectiveSettings(options?: {
   const seriesIds = options?.seriesIds;
   const deviceId = options?.deviceId;
   const profileId = options?.profileId;
+  // The server answers this read only for the profile the request acts as
+  // (X-Profile-Id), so it waits until one is chosen: right after sign-in the
+  // sole-profile bootstrap or "Who's watching?" picks it a moment later.
+  // Subscribing to the auth context re-renders every reader when that happens;
+  // the header itself comes from storage, so the gate reads the same source.
+  useOptionalAuth();
+  const hasActiveProfile = activeProfileId() !== null;
 
   return useQuery({
     queryKey: effectiveSettingsQueryKey({ keys, libraryIds, seriesIds, deviceId, profileId }),
@@ -202,7 +210,7 @@ export function useEffectiveSettings(options?: {
       keys?.length
         ? loadEffectiveSettingsBatched({ keys, libraryIds, seriesIds, deviceId, profileId })
         : fetchEffectiveSettings({ libraryIds, seriesIds, deviceId, profileId }),
-    enabled: options?.enabled ?? true,
+    enabled: hasActiveProfile && (options?.enabled ?? true),
     staleTime: 5 * 60 * 1000,
   });
 }

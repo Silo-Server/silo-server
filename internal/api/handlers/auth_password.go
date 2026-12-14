@@ -23,6 +23,13 @@ type AccountPasswordCapabilityView struct {
 	// SignOutOtherSessions is whether ChangePassword can also sign the
 	// account out of its other sessions. v1 does not offer it.
 	SignOutOtherSessions bool
+	// AddPasswordAccount is whether the account's state lets the caller's
+	// own login session add a password (auth.AppKeySignIn.AddPasswordAvailable):
+	// it has none, no sign-in provider manages it, password sign-in's rule
+	// accepts it, and the session is live and not tied to a sign-in provider
+	// identity that has since been removed. The rest of the session and
+	// profile rules are the route's.
+	AddPasswordAccount bool
 }
 
 // AccountPasswordCapability answers the password capability for the caller
@@ -45,6 +52,13 @@ func (h *AuthHandler) AccountPasswordCapability(ctx context.Context, claims *aut
 	if err != nil {
 		return AccountPasswordCapabilityView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load the password policy")
 	}
+	addPassword := false
+	if h.appKeys != nil && claims.IsOwnLoginSession() {
+		addPassword, err = h.appKeys.AddPasswordAvailable(ctx, claims.UserID, claims.SessionID)
+		if err != nil {
+			return AccountPasswordCapabilityView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to load password capabilities")
+		}
+	}
 	return AccountPasswordCapabilityView{
 		Configured:              h.passwords != nil,
 		ChangePassword:          allowed,
@@ -52,7 +66,20 @@ func (h *AuthHandler) AccountPasswordCapability(ctx context.Context, claims *aut
 		MinimumPasswordLength:   policy.MinimumLength,
 		MaximumPasswordBytes:    auth.MaximumPasswordBytes,
 		SignOutOtherSessions:    h.passwords != nil,
+		AddPasswordAccount:      addPassword,
 	}, nil
+}
+
+// AddPassword gives the caller's account, which has no password, its first
+// one (auth.AppKeySignIn.AddPassword). v2 addAccountPassword calls it after
+// its session and main-profile checks, with the profile it checked. The auth
+// sentinels and password rule errors pass through unchanged for the route to
+// map; without app key sign-in wired it answers 503.
+func (h *AuthHandler) AddPassword(ctx context.Context, claims *auth.Claims, acting auth.ActingProfile, newPassword string) error {
+	if h.appKeys == nil {
+		return apiError(http.StatusServiceUnavailable, "password_change_unavailable", "Adding a password is unavailable")
+	}
+	return h.appKeys.AddPassword(ctx, claims, acting, newPassword)
 }
 
 // AuthorizePasswordChange decides whether the caller may replace the account

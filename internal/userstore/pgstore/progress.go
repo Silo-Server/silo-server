@@ -1181,7 +1181,9 @@ var _ userstore.SeriesEpisodeRollupStore = (*PostgresUserStore)(nil)
 //     catalog.EpisodeRollupUserData.
 //
 // Series with no available episodes produce no row, so callers keep the same
-// "no rollup" behavior the episode-list path had for them.
+// "no rollup" behavior the episode-list path had for them. A page of several
+// series reads the profile's rows by series key range (seriesWatchCountsSQL)
+// instead of walking every episode.
 func (s *PostgresUserStore) SeriesEpisodeWatchCounts(ctx context.Context, profileID string, seriesIDs []string) (map[string]userstore.SeriesWatchCounts, error) {
 	if len(seriesIDs) == 0 {
 		return map[string]userstore.SeriesWatchCounts{}, nil
@@ -1191,9 +1193,7 @@ func (s *PostgresUserStore) SeriesEpisodeWatchCounts(ctx context.Context, profil
 		  AND e.series_id = $3
 		GROUP BY e.series_id`, profileID, seriesIDs[0])
 	}
-	return queryEpisodeWatchCounts[string](ctx, s, `SELECT e.series_id,`+episodeWatchCountsSQL+`
-		  AND e.series_id = ANY($3::text[])
-		GROUP BY e.series_id`, profileID, seriesIDs)
+	return s.querySeriesWatchCounts(ctx, profileID, seriesIDs)
 }
 
 // SeriesLatestViewedAt is SeriesEpisodeRollupStore's date viewed rollup. A
@@ -1261,9 +1261,9 @@ func (s *PostgresUserStore) SeasonEpisodeWatchCounts(ctx context.Context, profil
 		GROUP BY e.season_id`, profileID, seasonIDs)
 }
 
-// episodeWatchCountsSQL is the rollup shared by the series and season
-// variants. Each selects its grouping column first, then appends its $3
-// parent filter and GROUP BY.
+// episodeWatchCountsSQL is the per-episode rollup of the season variant. It
+// selects its grouping column first, then appends its $3 parent filter and
+// GROUP BY.
 var episodeWatchCountsSQL = fmt.Sprintf(episodeWatchCountsTemplate, "")
 
 // oneSeriesWatchCountsSQL is episodeWatchCountsSQL for one series. OFFSET 0
@@ -1272,8 +1272,8 @@ var episodeWatchCountsSQL = fmt.Sprintf(episodeWatchCountsTemplate, "")
 // it a plan can hash the profile's whole history instead, and a generic plan
 // prices that hash for the average profile: for a profile with 53k history
 // rows it took about 100 ms where the lookups take under 1 ms. Pages of
-// several series keep the planner's choice, since hashing a short history
-// beats a lookup for each of their many episodes.
+// seasons keep the planner's choice, since hashing a short history beats a
+// lookup for each of their many episodes.
 var oneSeriesWatchCountsSQL = fmt.Sprintf(episodeWatchCountsTemplate, "OFFSET 0")
 
 const episodeWatchCountsTemplate = `

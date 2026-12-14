@@ -150,7 +150,7 @@ func TestSoftwareToneMapReadsFullRangePQAtItsOwnLevels(t *testing.T) {
 		{name: "limited samples tagged full", streamRange: "pc", source: sources["tv"]},
 	}
 	psnr := regexp.MustCompile(`PSNR y:([0-9.]+|inf) u:([0-9.]+|inf) v:([0-9.]+|inf)`)
-	for _, filter := range []string{SoftwareFilterBT2390, SoftwareFilterHable} {
+	for _, filter := range []string{SoftwareFilterSilo, SoftwareFilterBT2390, SoftwareFilterHable} {
 		t.Run(filter, func(t *testing.T) {
 			if !FilterListingHas([]byte(filters), filter) {
 				t.Skipf("ffmpeg lacks %s", filter)
@@ -199,16 +199,16 @@ func TestSoftwareToneMapReadsFullRangePQAtItsOwnLevels(t *testing.T) {
 // before the OpenCL tone mapper for HDR kinds, after color conversion for SDR
 // bases, and nowhere when the height is 0.
 func TestIntelFilterScalesHDRBeforeOpenCL(t *testing.T) {
-	hdr := IntelFilter(SourcePQ, 720)
+	hdr := IntelFilter(HardwareFilterOpenCL, SourcePQ, 720)
 	resize := strings.Index(hdr, "scale_vaapi=w=-2:h=720:format=p010")
 	if resize < 0 || resize > strings.Index(hdr, HardwareFilterOpenCL) {
 		t.Fatalf("HDR Intel filter %q does not resize before tone mapping", hdr)
 	}
-	if sdr := IntelFilter(SourceSDRBT2020, 720); !strings.HasSuffix(sdr, ",scale_vaapi=w=-2:h=720:format=nv12") {
+	if sdr := IntelFilter(HardwareFilterOpenCL, SourceSDRBT2020, 720); !strings.HasSuffix(sdr, ",scale_vaapi=w=-2:h=720:format=nv12") {
 		t.Fatalf("SDR Intel filter %q does not resize after color conversion", sdr)
 	}
 	for _, kind := range []SourceKind{SourcePQ, SourceSDRBT2020} {
-		if filter := IntelFilter(kind, 0); strings.Contains(filter, "scale_vaapi=w=") {
+		if filter := IntelFilter(HardwareFilterOpenCL, kind, 0); strings.Contains(filter, "scale_vaapi=w=") {
 			t.Fatalf("unscaled %s Intel filter %q resizes", kind, filter)
 		}
 	}
@@ -232,5 +232,75 @@ func TestCUDAInitDeviceArgs(t *testing.T) {
 				t.Fatalf("CUDAInitDeviceArgs(%q, %q) = %q, want %q", tt.alias, tt.device, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestToneMapFilterGraphsMatchParityAndAvoidTrailingZScale(t *testing.T) {
+	if got := CUDAFilter(SourcePQ); !strings.Contains(got, ":peak=100:") || !strings.Contains(got, ":apply_dovi=0") {
+		t.Fatalf("CUDAFilter(SourcePQ) = %q, want :peak=100: and :apply_dovi=0", got)
+	}
+	if got := CUDAFilter(SourceDolbyVision); !strings.Contains(got, ":peak=100:") || !strings.Contains(got, ":apply_dovi=1") {
+		t.Fatalf("CUDAFilter(SourceDolbyVision) = %q, want :peak=100: and :apply_dovi=1", got)
+	}
+	if got := SoftwareConversionFilter(SourcePQ, SoftwareFilterBT2390); strings.Contains(got, "zscale=") {
+		t.Fatalf("unscaled SoftwareConversionFilter(bt2390) = %q, want no zscale stage", got)
+	} else if !strings.HasSuffix(got, ",tonemapx=tonemap=bt2390:peak=100:p=bt709:t=bt709:m=bt709:r=tv:format=yuv420p") {
+		t.Fatalf("unscaled SoftwareConversionFilter(bt2390) = %q, want direct BT.709 limited-range yuv420p output", got)
+	}
+	if got := SoftwareConversionFilter(SourceDolbyVision, SoftwareFilterBT2390); !strings.HasSuffix(got, ",tonemapx=tonemap=bt2390:peak=100:p=bt709:t=bt709:m=bt709:r=tv:format=yuv420p:apply_dovi=1") {
+		t.Fatalf("SoftwareConversionFilter(dv, bt2390) = %q, want apply_dovi=1", got)
+	}
+	if got := SoftwareConversionFilterScaled(SourcePQ, SoftwareFilterBT2390, 720); !strings.HasSuffix(got, ",zscale=w=-2:h=720:f=bilinear,tonemapx=tonemap=bt2390:peak=100:p=bt709:t=bt709:m=bt709:r=tv:format=yuv420p") || strings.Contains(got, ",zscale=p=bt709") {
+		t.Fatalf("scaled SoftwareConversionFilterScaled(bt2390, 720) = %q, want pre-tonemap zscale without trailing zscale", got)
+	}
+	if got := UnclassifiedSoftwareConversionFilter(SoftwareFilterBT2390); got != "tonemapx=tonemap=bt2390:peak=100:p=bt709:t=bt709:m=bt709:r=tv:format=yuv420p" {
+		t.Fatalf("UnclassifiedSoftwareConversionFilter(bt2390) = %q", got)
+	}
+	if got := UnclassifiedSoftwareConversionFilter(SoftwareFilterHable); !strings.Contains(got, "tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p") {
+		t.Fatalf("UnclassifiedSoftwareConversionFilter(hable) = %q", got)
+	}
+}
+
+func TestSiloFFmpegToneMapGraphs(t *testing.T) {
+	if got := SoftwareConversionFilterScaled(SourcePQ, SoftwareFilterSilo, 720); got != "setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,silo_tonemap=tonemap=bt2390:format=yuv420p:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=0:w=-2:h=720" {
+		t.Fatalf("SoftwareConversionFilterScaled(pq, silo_tonemap, 720) = %q", got)
+	}
+	if got := SoftwareConversionFilterScaled(SourceDolbyVision, SoftwareFilterSilo, 720); got != "setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,silo_tonemap=tonemap=bt2390:format=yuv420p:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=1:w=-2:h=720" {
+		t.Fatalf("SoftwareConversionFilterScaled(dv, silo_tonemap, 720) = %q, want fused apply_dovi=1:w=-2:h=720", got)
+	}
+	if got := UnclassifiedSoftwareConversionFilter(SoftwareFilterSilo); got != "silo_tonemap=tonemap=bt2390:format=yuv420p:p=bt709:t=bt709:m=bt709:r=tv" {
+		t.Fatalf("UnclassifiedSoftwareConversionFilter(silo_tonemap) = %q", got)
+	}
+	if got := CUDAFilterWith(HardwareFilterSiloCUDA, SourcePQ, 720); got != "silo_tonemap_cuda=tonemap=bt2390:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=0:w=-2:h=720" {
+		t.Fatalf("CUDAFilterWith(silo_tonemap_cuda, pq, 720) = %q", got)
+	}
+	if got := CUDAFilterWith(HardwareFilterCUDA, SourcePQ, 720); got != CUDAFilter(SourcePQ)+",scale_cuda=w=-2:h=720:format=nv12" {
+		t.Fatalf("CUDAFilterWith(tonemap_cuda, pq, 720) = %q", got)
+	}
+	if got := VideoToolboxToneMapFilter(HardwareFilterSiloVideoToolbox, SourceDolbyVision, 1080); got != "silo_tonemap_vt=tonemap=bt2390:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=1:w=-2:h=1080" {
+		t.Fatalf("VideoToolboxToneMapFilter(silo_tonemap_vt, dv, 1080) = %q", got)
+	}
+	if got := IntelFilter(HardwareFilterSiloOpenCL, SourcePQ, 720); !strings.Contains(got, "scale_vaapi=format=p010,hwmap=derive_device=opencl:mode=read,silo_tonemap_opencl=tonemap=bt2390:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=0:w=-2:h=720,hwmap=derive_device=vaapi") {
+		t.Fatalf("IntelFilter(silo_tonemap_opencl, pq, 720) = %q", got)
+	}
+	if got := IntelFilter(HardwareFilterSiloOpenCL, SourceDolbyVision, 720); !strings.Contains(got, "scale_vaapi=format=p010,hwmap=derive_device=opencl:mode=read,silo_tonemap_opencl=tonemap=bt2390:format=nv12:p=bt709:t=bt709:m=bt709:r=tv:apply_dovi=1:w=-2:h=720,hwmap=derive_device=vaapi") {
+		t.Fatalf("IntelFilter(silo_tonemap_opencl, dv, 720) = %q", got)
+	}
+	for _, filter := range []string{SoftwareFilterSilo, HardwareFilterSiloCUDA, HardwareFilterSiloOpenCL, HardwareFilterSiloVideoToolbox} {
+		if !FilterAppliesDolbyVision(filter) {
+			t.Errorf("FilterAppliesDolbyVision(%q) = false, want true", filter)
+		}
+		if !FilterConvertsFullRange(filter) {
+			t.Errorf("FilterConvertsFullRange(%q) = false, want true", filter)
+		}
+	}
+	if !OpenCLToneMaps(HardwareFilterSiloOpenCL, SourcePQ) || OpenCLToneMaps(HardwareFilterSiloOpenCL, SourceSDRBT709) {
+		t.Fatalf("OpenCLToneMaps(silo_tonemap_opencl) unexpected result")
+	}
+	if !VideoToolboxOutputsHardwareNV12(HardwareFilterSiloVideoToolbox) || VideoToolboxOutputsHardwareNV12(HardwareFilterVideoToolbox) {
+		t.Fatalf("VideoToolboxOutputsHardwareNV12 unexpected result")
+	}
+	if !CUDASupportsSDR(HardwareFilterSiloCUDA) || CUDASupportsSDR(HardwareFilterCUDA) {
+		t.Fatalf("CUDASupportsSDR unexpected result")
 	}
 }
