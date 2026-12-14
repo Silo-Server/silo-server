@@ -310,8 +310,11 @@ slots retain their destination labels. Read-only profile labels come from
 the saved choice or the plugin's effective requester profile default for the
 action (`quality_profile_id` or `profile_id`). A missing or unsafe label falls
 back to the server default. These display lookups never grant permission to
-submit a setting. Providers determine compatibility from their own quality
-metadata. Names alone cannot establish the resolution of a profile.
+submit a setting. Direct Arr connections filter choices using the resolutions
+of enabled qualities. Seerr exposes only profile IDs and names. Its plugin
+filters conventional tier names such as Ultra-HD from the opposite tier's
+choices and leaves mixed or ambiguous names selectable. A name cannot prove
+the resolution of a file. Availability still requires library evidence.
 
 The server validates the offer against the current viewer, role, title,
 season selection, destination bindings and settings. The stored
