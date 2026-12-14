@@ -6,6 +6,7 @@ import MediaCardArtwork, {
   MEDIA_CARD_CAPTION_CLASS,
   MEDIA_CARD_META_CLASS,
   MEDIA_CARD_TITLE_CLASS,
+  PosterStatusBadge,
 } from "@/components/MediaCardArtwork";
 import type { BrowseItem } from "@/api/types";
 import { timeAgo } from "@/lib/timeAgo";
@@ -292,22 +293,19 @@ export default function ItemCard({
             lazy
           >
             {item.status === "pending" && (
-              // eslint-disable-next-line silo/no-physical-direction -- on the poster artwork, which doesn't mirror; matches CardOverlays and CardWatchStatus
-              <span className="glass-subtle text-foreground absolute top-2.5 left-2.5 rounded-full border border-white/15 px-2.5 py-1 text-[0.625rem] font-semibold tracking-[0.14em] uppercase">
+              <PosterStatusBadge className="glass-subtle text-foreground border-white/15">
                 {t("web.item.card.statusScanning")}
-              </span>
+              </PosterStatusBadge>
             )}
             {item.status === "unmatched" && (
-              // eslint-disable-next-line silo/no-physical-direction -- on the poster artwork, which doesn't mirror; matches CardOverlays and CardWatchStatus
-              <span className="glass-subtle absolute top-2.5 left-2.5 rounded-full border border-red-500/25 px-2.5 py-1 text-[0.625rem] font-semibold tracking-[0.14em] text-red-300 uppercase">
+              <PosterStatusBadge className="glass-subtle border-red-500/25 text-red-300">
                 {t("web.item.card.statusUnmatched")}
-              </span>
+              </PosterStatusBadge>
             )}
             {item.status === "ambiguous" && (
-              // eslint-disable-next-line silo/no-physical-direction -- on the poster artwork, which doesn't mirror; matches CardOverlays and CardWatchStatus
-              <span className="glass-subtle absolute top-2.5 left-2.5 rounded-full border border-amber-500/25 px-2.5 py-1 text-[0.625rem] font-semibold tracking-[0.14em] text-amber-200 uppercase">
+              <PosterStatusBadge className="glass-subtle border-amber-500/25 text-amber-200">
                 {t("web.item.card.statusAmbiguous")}
-              </span>
+              </PosterStatusBadge>
             )}
             {/* Manga cards carry purpose-built status/count chips in both top
                 corners; generic overlays would render underneath them. */}

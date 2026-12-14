@@ -20,6 +20,35 @@ export const MEDIA_CARD_META_CLASS =
 export const MEDIA_CARD_CENTER_ACTION_CLASS =
   "media-card-play-trigger bg-primary text-primary-foreground absolute top-1/2 left-1/2 z-10 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full shadow-lg transition-all duration-200 hover:scale-110 hover:shadow-xl hover:brightness-110 active:scale-95";
 
+/**
+ * Match-status pill anchored to a poster's top-left corner (Ambiguous,
+ * Unmatched, Scanning). Scales inset, padding, and tracking down on narrow
+ * cards via a container query so English status labels fit on standard
+ * 3-column phone (down to 360px) and 8-column desktop grids, while truncating
+ * inside the poster on narrower cards, longer locales, or larger text sizes.
+ */
+export function PosterStatusBadge({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className="@container/poster-status pointer-events-none absolute inset-0">
+      <span
+        className={cn(
+          // eslint-disable-next-line silo/no-physical-direction -- on the poster artwork, which doesn't mirror; matches CardOverlays and CardWatchStatus
+          "absolute top-1.5 left-1.5 max-w-[calc(100%-0.75rem)] truncate rounded-full border px-1 py-0.5 text-[0.625rem] leading-tight font-semibold tracking-normal uppercase @[7.5rem]/poster-status:top-2.5 @[7.5rem]/poster-status:left-2.5 @[7.5rem]/poster-status:max-w-[calc(100%-1.25rem)] @[7.5rem]/poster-status:px-2 @[7.5rem]/poster-status:tracking-wide",
+          className,
+        )}
+      >
+        {children}
+      </span>
+    </div>
+  );
+}
+
 // Library grid cards fade into the theme background; row cards and TMDB
 // titles use a black scrim. A cover shown on its own, with nothing drawn over
 // it, takes none.

@@ -5,6 +5,7 @@ import MediaCardArtwork, {
   MEDIA_CARD_CAPTION_CLASS,
   MEDIA_CARD_META_CLASS,
   MEDIA_CARD_TITLE_CLASS,
+  PosterStatusBadge,
 } from "@/components/MediaCardArtwork";
 import MediaItemMenu from "@/components/MediaItemMenu";
 import CardOverlays from "@/components/overlays/CardOverlays";
@@ -91,10 +92,9 @@ export default memo(function SectionItemCard({
             priority={priority}
           >
             {item.status === "ambiguous" && (
-              // eslint-disable-next-line silo/no-physical-direction -- on the poster artwork, which doesn't mirror; matches CardOverlays and CardWatchStatus
-              <span className="absolute top-2.5 left-2.5 rounded-full border border-amber-500/25 bg-black/40 px-2 py-0.5 text-[0.625rem] leading-none font-semibold tracking-wide text-amber-200 uppercase backdrop-blur-sm">
+              <PosterStatusBadge className="border-amber-500/25 bg-black/40 text-amber-200 backdrop-blur-sm">
                 {t("web.home.sectionRow.ambiguous")}
-              </span>
+              </PosterStatusBadge>
             )}
             {item.status === "matched" && overlayPrefs && (
               <CardOverlays data={overlayDataFromSectionItem(item)} prefs={overlayPrefs} />
