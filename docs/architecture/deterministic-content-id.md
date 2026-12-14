@@ -239,8 +239,10 @@ as for any provisional owner. A persist conflict can involve several holders,
 so recovery settles every requested ID before its one retry: it merges onto
 the first matched holder of the same title, leaves each ID that another
 matched item holds with that item, and only after the merge goes through
-releases the IDs of the unconfirmed holders (a holder matched in the
-meantime keeps its IDs). If a release fails after the merge commits, the
+releases the IDs of the unconfirmed holders. Under each holder's row lock,
+recovery checks which requested IDs it still holds. If it holds none, it
+keeps its new IDs. If it became matched, the retry omits only the requested
+IDs it still holds. If a release fails after the merge commits, the
 caller receives the surviving content ID with the error. A TMDB, IMDb or
 TVDB column can identify a matched merge target only if its stored provider
 IDs agree. A column alone never causes a provisional item to give up its IDs.

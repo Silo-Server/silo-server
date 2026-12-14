@@ -653,6 +653,7 @@
 ./internal/metadata TestPersistRecoveryLeavesOtherTitlesAlonePostgres
 ./internal/metadata TestPersistRecoveryReportsMergeOnReleaseFailurePostgres
 ./internal/metadata TestPersistRecoveryKeepsOwnerMatchedSinceLookupPostgres
+./internal/metadata TestPersistRecoveryRechecksOwnerAfterEditPostgres
 
 # A provider watch of a title the library lacks imports once the title is
 # added, though the provider never returns it again; one kept for a previous
