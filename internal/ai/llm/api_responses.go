@@ -29,7 +29,7 @@ func (c *Client) apiResponses(ctx context.Context, cfg Config, messages []Messag
 		return "", fmt.Errorf("marshal responses request: %w", err)
 	}
 	var content string
-	err = c.doWithRetry(ctx, c.chatHTTP, "Responses API", func() (*http.Request, error) {
+	err = c.doWithRetry(ctx, c.chatHTTP, "Responses API", textMeter(ctx, cfg), func() (*http.Request, error) {
 		r, err := http.NewRequestWithContext(ctx, http.MethodPost, endpointURL(cfg.BaseURL, "responses"), bytes.NewReader(body))
 		if err != nil {
 			return nil, err

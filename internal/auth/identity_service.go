@@ -27,6 +27,9 @@ type IdentityService struct {
 	// withdrawer withdraws the direct-connection entries of the sessions an
 	// unlink ended, after it commits; nil until SetSessionWithdrawer.
 	withdrawer SessionWithdrawer
+	// onScopeChanged tells per-account caches that an unlink moved an
+	// account to another access group; nil when nothing listens.
+	onScopeChanged func(context.Context, []int)
 }
 
 // SetSessionWithdrawer wires what runs for each login session an unlink
@@ -37,6 +40,26 @@ func (s *IdentityService) SetSessionWithdrawer(w SessionWithdrawer) { s.withdraw
 // NewIdentityService builds the service over the account database.
 func NewIdentityService(pool *pgxpool.Pool) *IdentityService {
 	return &IdentityService{pool: pool}
+}
+
+// WithScopeChangedNotifier registers what runs after an unlink commits that
+// moved the account to its provider's fallback access group, as
+// AccountResolver.WithScopeChangedNotifier does for provider rules.
+func (s *IdentityService) WithScopeChangedNotifier(fn func(context.Context, []int)) *IdentityService {
+	s.onScopeChanged = fn
+	return s
+}
+
+// afterRelease audits an unlink's access-group release and notifies the
+// account's caches.
+func (s *IdentityService) afterRelease(ctx context.Context, userID int, released *auditEvent) {
+	if released == nil {
+		return
+	}
+	auditAuthEvent(ctx, released.event, released.attrs...)
+	if s.onScopeChanged != nil {
+		s.onScopeChanged(ctx, []int{userID})
+	}
 }
 
 // ListForUser returns the identities linked to an account, oldest first.
@@ -78,7 +101,11 @@ func (s *IdentityService) CanUnlinkOwn(ctx context.Context, userID int) (bool, e
 func (s *IdentityService) UnlinkOwn(ctx context.Context, userID int, identityID int64) error {
 	var removed *LinkedIdentity
 	var ended []string
+	var released *auditEvent
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockAccessGroups(ctx, tx); err != nil {
+			return err
+		}
 		user, err := lockUser(ctx, tx, userID)
 		if err != nil {
 			return err
@@ -97,7 +124,10 @@ func (s *IdentityService) UnlinkOwn(ctx context.Context, userID int, identityID 
 		if !canUseLocal && identities == 0 {
 			return ErrLastSignInMethod
 		}
-		removed, ended, err = deleteIdentity(ctx, tx, userID, identityID)
+		if removed, ended, err = deleteIdentity(ctx, tx, userID, identityID); err != nil {
+			return err
+		}
+		released, err = releaseProviderAccessGroup(ctx, tx, user, removed.InstallationID, "unlinked")
 		return err
 	})
 	if err != nil {
@@ -105,6 +135,7 @@ func (s *IdentityService) UnlinkOwn(ctx context.Context, userID int, identityID 
 	}
 	withdrawEndedSessions(ctx, s.withdrawer, userID, ended)
 	auditAuthEvent(ctx, "identity_unlinked", auditInstallationID, removed.InstallationID, auditUserID, userID, "method", "self")
+	s.afterRelease(ctx, userID, released)
 	return nil
 }
 
@@ -181,12 +212,19 @@ func (s *IdentityService) AdminLink(ctx context.Context, in AdminLinkInput) (*Li
 func (s *IdentityService) AdminUnlink(ctx context.Context, userID int, identityID int64, actorID int, scopedAPIKey bool) error {
 	var removed *LinkedIdentity
 	var ended []string
+	var released *auditEvent
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := lockAdminIdentityTarget(ctx, tx, userID, actorID, scopedAPIKey); err != nil {
+		if err := lockAccessGroups(ctx, tx); err != nil {
 			return err
 		}
-		var err error
-		removed, ended, err = deleteIdentity(ctx, tx, userID, identityID)
+		user, err := lockAdminIdentityTarget(ctx, tx, userID, actorID, scopedAPIKey)
+		if err != nil {
+			return err
+		}
+		if removed, ended, err = deleteIdentity(ctx, tx, userID, identityID); err != nil {
+			return err
+		}
+		released, err = releaseProviderAccessGroup(ctx, tx, user, removed.InstallationID, "unlinked")
 		return err
 	})
 	if err != nil {
@@ -195,6 +233,7 @@ func (s *IdentityService) AdminUnlink(ctx context.Context, userID int, identityI
 	withdrawEndedSessions(ctx, s.withdrawer, userID, ended)
 	auditAuthEvent(ctx, "identity_unlinked", auditInstallationID, removed.InstallationID, auditUserID, userID,
 		"method", "admin", "actor_user_id", actorID)
+	s.afterRelease(ctx, userID, released)
 	return nil
 }
 

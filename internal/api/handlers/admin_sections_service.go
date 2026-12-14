@@ -217,8 +217,9 @@ func (h *SectionBulkHandler) BulkCreateAdminSections(ctx context.Context, req Ad
 	if err := rec.Validate(req.Config); err != nil {
 		return none, apiError(http.StatusBadRequest, "bad_request", err.Error())
 	}
-	if err := sections.ValidateAdminCollectionPosters(sections.SectionType(req.SectionType), req.Config); err != nil {
-		return none, apiError(http.StatusBadRequest, "bad_request", err.Error())
+	// Bulk create stores what single-row create stores, so it runs the same check.
+	if msg, ok := validateSectionConfig(sections.SectionType(req.SectionType), req.Config); !ok {
+		return none, apiError(http.StatusBadRequest, "bad_request", msg)
 	}
 	req.Featured = req.Featured && sections.CanBeHero(sections.SectionType(req.SectionType))
 
@@ -307,20 +308,38 @@ func (h *SectionHandler) previewPosterURLs(ctx context.Context, items []*models.
 // previewAdminSection is shared with the frozen /api/v1 preview, which
 // serializes previewResponse as is.
 func (h *SectionHandler) previewAdminSection(ctx context.Context, req AdminSectionPreviewRequest, filter catalog.AccessFilter) (previewResponse, error) {
-	var none previewResponse
+	if err := validateSectionPreview(req, false); err != nil {
+		return previewResponse{}, err
+	}
+	return h.fetchSectionPreview(ctx, req, apimw.GetUserID(ctx), apimw.GetProfileID(ctx), filter, false, false)
+}
+
+// validateSectionPreview refuses a preview whose recipe or config cannot be
+// saved: preview rejects what save rejects, so a config that cannot be saved
+// answers 400 here instead of failing in the fetcher as a 500. profileRow
+// checks the config as a row a profile builds; see validateSectionConfigFor.
+func validateSectionPreview(req AdminSectionPreviewRequest, profileRow bool) error {
 	rec, ok := recipes.Get(req.SectionType)
 	if !ok {
-		return none, apiError(http.StatusBadRequest, "unknown_type", "section_type not registered")
+		return apiError(http.StatusBadRequest, "unknown_type", "section_type not registered")
 	}
 	if err := rec.Validate(req.Config); err != nil {
-		return none, apiError(http.StatusBadRequest, "invalid_config", err.Error())
+		return apiError(http.StatusBadRequest, "invalid_config", err.Error())
 	}
-	// Preview rejects what save rejects, so a config that cannot be saved
-	// answers 400 here instead of failing in the fetcher as a 500.
-	if msg, ok := validateSectionConfig(sections.SectionType(req.SectionType), req.Config); !ok {
-		return none, apiError(http.StatusBadRequest, "invalid_config", msg)
+	if msg, ok := validateSectionConfigFor(sections.SectionType(req.SectionType), req.Config, profileRow); !ok {
+		return apiError(http.StatusBadRequest, "invalid_config", msg)
 	}
+	return nil
+}
 
+// fetchSectionPreview fetches a validated preview row for the viewer userID
+// and profileID under filter. profileRow fetches it as a row the profile
+// built, so a row of collections shows the profile's personal collections.
+// hideWatched applies Home's hide-watched filter for that profile: a wider
+// candidate window, then the titles it has played left out
+// (filterWatchedHomeSectionItems).
+func (h *SectionHandler) fetchSectionPreview(ctx context.Context, req AdminSectionPreviewRequest, userID int, profileID string, filter catalog.AccessFilter, profileRow, hideWatched bool) (previewResponse, error) {
+	var none previewResponse
 	limit := req.ItemLimit
 	if limit <= 0 || limit > 50 {
 		limit = 10
@@ -331,6 +350,7 @@ func (h *SectionHandler) previewAdminSection(ctx context.Context, req AdminSecti
 		Title:       adminSectionPreviewTitle,
 		ItemLimit:   limit,
 		Config:      req.Config,
+		IsCustom:    profileRow,
 	}
 
 	fetcher := h.previewFetcher
@@ -341,12 +361,18 @@ func (h *SectionHandler) previewAdminSection(ctx context.Context, req AdminSecti
 		return none, apiError(http.StatusInternalServerError, "preview_unavailable", "section fetcher not configured")
 	}
 
-	userID := apimw.GetUserID(ctx)
-	profileID := apimw.GetProfileID(ctx)
-
-	result, err := fetcher.FetchOne(ctx, resolved, req.LibraryID, req.LibraryIDs, userID, profileID, filter)
+	fetch := resolved
+	if hideWatched {
+		fetch = homeSectionsForFetch([]sections.ResolvedSection{resolved}, true)[0]
+	}
+	result, err := fetcher.FetchOne(ctx, fetch, req.LibraryID, req.LibraryIDs, userID, profileID, filter)
 	if err != nil {
 		return none, apiError(http.StatusInternalServerError, "preview_failed", err.Error())
+	}
+	if hideWatched {
+		result.ResolvedSection = resolved
+		states := h.listSectionItemUserStatesFor(ctx, userID, profileID, result.Items)
+		result = filterWatchedHomeSectionItems([]sections.SectionWithItems{result}, states)[0]
 	}
 
 	items := result.Items

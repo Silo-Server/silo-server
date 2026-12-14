@@ -16,6 +16,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/ai/jobrunner"
 	"github.com/Silo-Server/silo-server/internal/ai/llm"
 	aitranslate "github.com/Silo-Server/silo-server/internal/ai/translate"
+	"github.com/Silo-Server/silo-server/internal/lang"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/subtitles"
@@ -217,18 +218,11 @@ func (s *Service) Enqueue(ctx context.Context, req JobRequest) (*Job, error) {
 		return nil, fmt.Errorf("%w: unsupported job kind %q", ErrInvalidRequest, req.Kind)
 	}
 
-	// A plain transcribe has no target language (the track comes out in the
-	// spoken language); when provided it acts as a language hint. Every other
-	// kind requires a valid target.
-	if req.Kind == JobKindTranscribe && strings.TrimSpace(req.TargetLanguage) == "" {
-		req.TargetLanguage = ""
-	} else {
-		target, err := subtitles.NormalizeLanguageCode(req.TargetLanguage)
-		if err != nil {
-			return nil, fmt.Errorf("%w: invalid target language %q", ErrInvalidRequest, req.TargetLanguage)
-		}
-		req.TargetLanguage = target
+	target, err := normalizeJobTargetLanguage(req.Kind, req.TargetLanguage)
+	if err != nil {
+		return nil, err
 	}
+	req.TargetLanguage = target
 	req.SourceLanguage = normalizeOptionalLanguageCode(req.SourceLanguage)
 
 	source, stable := strconv.Itoa(req.SourceIndex), false
@@ -251,7 +245,7 @@ func (s *Service) Enqueue(ctx context.Context, req JobRequest) (*Job, error) {
 	// in-flight job above costs nothing, so it stays allowed at the limit.
 	// Enforcement happens inside InsertJob, atomically with the insert, so
 	// concurrent requests cannot race past the limit.
-	quota := s.transcribeQuotaSpec(req)
+	quota := s.jobQuotaSpec(req)
 
 	job := &Job{
 		MediaFileID:     req.MediaFileID,
@@ -817,15 +811,27 @@ func isParsableTextFormat(format string) bool {
 }
 
 func normalizeOptionalLanguageCode(value string) string {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return ""
+	return lang.TranslationTag(value)
+}
+
+// normalizeJobTargetLanguage validates req.TargetLanguage for kind. A plain
+// transcribe accepts an empty target (no hint) or a valid BCP 47 hint;
+// translation kinds require a target and fold prompt-equivalent region/script
+// variants onto one canonical key via aitranslate.CanonicalTargetTag.
+func normalizeJobTargetLanguage(kind JobKind, raw string) (string, error) {
+	if kind == JobKindTranscribe && strings.TrimSpace(raw) == "" {
+		return "", nil
 	}
-	code, err := subtitles.NormalizeLanguageCode(value)
-	if err != nil {
-		return ""
+	var target string
+	if kind == JobKindTranscribe {
+		target = lang.TranslationTag(raw)
+	} else {
+		target = aitranslate.CanonicalTargetTag(raw)
 	}
-	return code
+	if target == "" {
+		return "", fmt.Errorf("%w: invalid target language %q", ErrInvalidRequest, raw)
+	}
+	return target, nil
 }
 
 func translatedReleaseName(sourceLang, targetLang string) string {

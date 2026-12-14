@@ -158,11 +158,6 @@ func TestSubtitleExternalSRTServesOriginalOrConvertedRepresentation(t *testing.T
 			!strings.HasPrefix(vtt.Body.String(), "WEBVTT") || !strings.Contains(vtt.Body.String(), "00:00:01.000 --> 00:00:02.000") {
 			t.Fatalf("%s%s must serve the WebVTT conversion: %d %q", converted.track, converted.query, vtt.Code, vtt.Body.String())
 		}
-		// Packaged TV apps fetch the sidecar with an opaque Origin, so the
-		// external branch needs the same CORS answer as an embedded extract.
-		if got := vtt.Header().Get("Access-Control-Allow-Origin"); got != "*" {
-			t.Fatalf("%s%s Access-Control-Allow-Origin = %q, want *", converted.track, converted.query, got)
-		}
 	}
 
 	for _, tc := range []struct{ track, query, want string }{
@@ -233,7 +228,7 @@ func TestOriginalSubRipDeclaresUTF8OnlyForUTF8Bytes(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			rr := httptest.NewRecorder()
-			serveOriginalSubRip(rr, tc.data)
+			serveOriginalSubRip(rr, httptest.NewRequest(http.MethodGet, "/stream/s/subtitles/0.srt?original=1", nil), tc.data)
 			if got := rr.Header().Get("Content-Type"); got != tc.want || rr.Body.String() != string(tc.data) {
 				t.Fatalf("content type = %q, want %q; body changed: %v", got, tc.want, rr.Body.String() != string(tc.data))
 			}

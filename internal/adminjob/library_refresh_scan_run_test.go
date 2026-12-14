@@ -13,14 +13,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/scanqueue"
 )
 
-type libraryRefreshTestItemLister struct {
-	items []LibraryRefreshItem
-}
-
-func (l *libraryRefreshTestItemLister) ListLibraryItems(context.Context, int, LibraryRefreshMode) ([]LibraryRefreshItem, error) {
-	return l.items, nil
-}
-
 type libraryRefreshTestEventBus struct {
 	events []cache.Event
 }
@@ -74,17 +66,6 @@ func TestLibraryRefreshWithholdsScanCompleteWhenMetadataFails(t *testing.T) {
 			t.Fatalf("events = %#v, want no scan_complete before metadata succeeds", eventBus.events)
 		}
 	}
-}
-
-type libraryRefreshTestRequeuer struct{ requeued []string }
-
-func (r *libraryRefreshTestRequeuer) RequeueUnmatchedInLibrary(context.Context, int) (int, error) {
-	return 0, nil
-}
-
-func (r *libraryRefreshTestRequeuer) RequeueUnmatched(_ context.Context, contentID string) (bool, error) {
-	r.requeued = append(r.requeued, contentID)
-	return true, nil
 }
 
 type blockingFolderIngester struct{ *itemRefreshTestIngester }

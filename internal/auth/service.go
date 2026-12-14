@@ -326,7 +326,7 @@ func (s *Service) CompatLoginWithLocalFallback(ctx context.Context, username, pa
 		budgetName = username
 	}
 	spend := s.newSignInSpend(ctx, budgetName, username)
-	if err = s.reserveSignIn(ctx, spend); err != nil {
+	if err = s.reserveSignIn(ctx, spend, s.signInAttemptID(spend, signInPasswordRole, "", password)); err != nil {
 		logRefusedSignIn(ctx, nil, err)
 		return nil, nil, false, err
 	}
@@ -339,7 +339,7 @@ func (s *Service) CompatLoginWithLocalFallback(ctx context.Context, username, pa
 		// second attempt up front, for every name: charging it only where the
 		// fallback runs (local accounts) would tell names apart by how soon
 		// they lock.
-		if err = s.reserveSignIn(ctx, spend); err != nil {
+		if err = s.reserveSignIn(ctx, spend, s.signInAttemptID(spend, signInFallbackRole, LocalProviderID, fallback)); err != nil {
 			return nil, nil, false, err
 		}
 	}
@@ -385,7 +385,7 @@ func (s *Service) LoginWithProvider(
 	ip string,
 ) (pair *TokenPair, user *models.User, err error) {
 	spend := s.newSignInSpend(ctx, username, "")
-	if err = s.reserveSignIn(ctx, spend); err != nil {
+	if err = s.reserveSignIn(ctx, spend, s.signInAttemptID(spend, signInPasswordRole, providerID, password)); err != nil {
 		logRefusedSignIn(ctx, nil, err)
 		return nil, nil, err
 	}

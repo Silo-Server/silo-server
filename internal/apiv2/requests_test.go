@@ -254,20 +254,6 @@ func decodeBody(t *testing.T, rec interface{ String() string }, into any) {
 
 var requestOwner = with(bearer(memberToken), "X-Profile-Id", "p-owner")
 
-// A request's download server details are for admins only: the servers and
-// routing rules a request went to, the servers' own ids and raw statuses, and
-// errors that can name them.
-var (
-	adminRequestMembers = []string{"integration_kind", "external_id", "external_status", "last_error"}
-	adminTargetMembers  = []string{"integration_id", "integration_kind", "instance_name", "external_id", "external_status", "last_error", "route_name"}
-	// serverRequestMembers and serverTargetMembers are the ones
-	// fixtureMediaRequest fills; withSubmissionErrors fills the rest.
-	serverRequestMembers = []string{"integration_kind"}
-	serverTargetMembers  = []string{"integration_id", "integration_kind", "instance_name", "external_id", "external_status", "route_name"}
-	// requesterTargetMembers are what every viewer gets on a target.
-	requesterTargetMembers = []string{"id", "request_id", "quality", "is_anime", "status", "created_at", "updated_at"}
-)
-
 // withSubmissionErrors adds the rest of the admin details: the errors a failed
 // submission leaves, which name a server and a routing rule, and the request's
 // own server fields.

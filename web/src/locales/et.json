@@ -197,6 +197,12 @@
       "value": "Proovi uuesti"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Osade laadimine ebaõnnestus."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,
@@ -305,6 +311,12 @@
       "value": "See e-posti aadress on juba kasutusel."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Nii, et luba kehtiks ka kollektsiooni muutudes, saab lubada ainult teie loodud käsitsi koostatud kollektsiooni. Kopeerige selle asemel kollektsiooni pealkirjad."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +381,24 @@
     {
       "type": 0,
       "value": "See väärtus puudub."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "See profiil ei näe meediakogu, milles see pealkiri asub."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Sellel profiilil pole sisu klassifikatsiooni ega vanusepiirangut, millest erandit teha."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Lubada saab ainult filme ja sarju. Hooaegade ja osade lubamiseks lubage sari."
     }
   ],
   "error.field.out_of_range": [
@@ -513,6 +543,12 @@
     {
       "type": 0,
       "value": "Selle sõlme määrab serveri juurutuskonfiguratsioon. Et seda siin hallata, eemaldage see sealt ja taaskäivitage API-serverid."
+    }
+  ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "See sidumine on aegunud, tühistatud või juba kasutatud. Siduge Mac halduses uuesti."
     }
   ],
   "error.not_acceptable": [
@@ -1161,6 +1197,30 @@
     {
       "type": 0,
       "value": "Uued väljalasked"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Pealkirjad, mida keegi on taotlenud ja mis on nüüd meediakogus."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Hiljuti taotletud"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Pealkirjad, mida olete taotlenud ja mis on nüüd meediakogus."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Teie taotlused"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -2087,6 +2147,276 @@
       "pluralType": "cardinal"
     }
   ],
+  "profiles.farm.alpaca": [
+    {
+      "type": 0,
+      "value": "Alpaka"
+    }
+  ],
+  "profiles.farm.amina": [
+    {
+      "type": 0,
+      "value": "Amina oranžis hidžaabis"
+    }
+  ],
+  "profiles.farm.animals": [
+    {
+      "type": 0,
+      "value": "Loomad"
+    }
+  ],
+  "profiles.farm.apple": [
+    {
+      "type": 0,
+      "value": "Õun"
+    }
+  ],
+  "profiles.farm.arun": [
+    {
+      "type": 0,
+      "value": "Arun sinises nokamütsis"
+    }
+  ],
+  "profiles.farm.barn": [
+    {
+      "type": 0,
+      "value": "Küün"
+    }
+  ],
+  "profiles.farm.bea": [
+    {
+      "type": 0,
+      "value": "Bea punase peapaelaga"
+    }
+  ],
+  "profiles.farm.buildings": [
+    {
+      "type": 0,
+      "value": "Hooned"
+    }
+  ],
+  "profiles.farm.carrot": [
+    {
+      "type": 0,
+      "value": "Porgand"
+    }
+  ],
+  "profiles.farm.cat": [
+    {
+      "type": 0,
+      "value": "Laudakass"
+    }
+  ],
+  "profiles.farm.corn": [
+    {
+      "type": 0,
+      "value": "Mais"
+    }
+  ],
+  "profiles.farm.cow": [
+    {
+      "type": 0,
+      "value": "Lehm"
+    }
+  ],
+  "profiles.farm.dev": [
+    {
+      "type": 0,
+      "value": "Dev lillas turbanis"
+    }
+  ],
+  "profiles.farm.donkey": [
+    {
+      "type": 0,
+      "value": "Eesel"
+    }
+  ],
+  "profiles.farm.duck": [
+    {
+      "type": 0,
+      "value": "Part"
+    }
+  ],
+  "profiles.farm.farmers": [
+    {
+      "type": 0,
+      "value": "Talunikud"
+    }
+  ],
+  "profiles.farm.farmhouse": [
+    {
+      "type": 0,
+      "value": "Talumaja"
+    }
+  ],
+  "profiles.farm.goat": [
+    {
+      "type": 0,
+      "value": "Kits"
+    }
+  ],
+  "profiles.farm.hana": [
+    {
+      "type": 0,
+      "value": "Hana kollase päikesesirmiga"
+    }
+  ],
+  "profiles.farm.harvest": [
+    {
+      "type": 0,
+      "value": "Saak"
+    }
+  ],
+  "profiles.farm.harvester": [
+    {
+      "type": 0,
+      "value": "Kombain"
+    }
+  ],
+  "profiles.farm.hen": [
+    {
+      "type": 0,
+      "value": "Kana"
+    }
+  ],
+  "profiles.farm.horse": [
+    {
+      "type": 0,
+      "value": "Hobune"
+    }
+  ],
+  "profiles.farm.june": [
+    {
+      "type": 0,
+      "value": "June õlgkübaras"
+    }
+  ],
+  "profiles.farm.kit": [
+    {
+      "type": 0,
+      "value": "Kit rohekassinises kootud mütsis"
+    }
+  ],
+  "profiles.farm.loader": [
+    {
+      "type": 0,
+      "value": "Kompaktlaadur"
+    }
+  ],
+  "profiles.farm.lou": [
+    {
+      "type": 0,
+      "value": "Lou roheliste prillidega"
+    }
+  ],
+  "profiles.farm.luis": [
+    {
+      "type": 0,
+      "value": "Luis kauboikübaras"
+    }
+  ],
+  "profiles.farm.machines": [
+    {
+      "type": 0,
+      "value": "Masinad"
+    }
+  ],
+  "profiles.farm.malik": [
+    {
+      "type": 0,
+      "value": "Malik rastapatsidega"
+    }
+  ],
+  "profiles.farm.max": [
+    {
+      "type": 0,
+      "value": "Max punaste lokkidega"
+    }
+  ],
+  "profiles.farm.mei": [
+    {
+      "type": 0,
+      "value": "Mei hõbedaste juustega"
+    }
+  ],
+  "profiles.farm.otis": [
+    {
+      "type": 0,
+      "value": "Otis valgete vuntsidega"
+    }
+  ],
+  "profiles.farm.pickup": [
+    {
+      "type": 0,
+      "value": "Pikap"
+    }
+  ],
+  "profiles.farm.pig": [
+    {
+      "type": 0,
+      "value": "Siga"
+    }
+  ],
+  "profiles.farm.pumpkin": [
+    {
+      "type": 0,
+      "value": "Kõrvits"
+    }
+  ],
+  "profiles.farm.rabbit": [
+    {
+      "type": 0,
+      "value": "Küülik"
+    }
+  ],
+  "profiles.farm.rosa": [
+    {
+      "type": 0,
+      "value": "Rosa punaste prillidega"
+    }
+  ],
+  "profiles.farm.samir": [
+    {
+      "type": 0,
+      "value": "Samir halli habemega"
+    }
+  ],
+  "profiles.farm.sheep": [
+    {
+      "type": 0,
+      "value": "Lammas"
+    }
+  ],
+  "profiles.farm.sheepdog": [
+    {
+      "type": 0,
+      "value": "Lambakoer"
+    }
+  ],
+  "profiles.farm.silo": [
+    {
+      "type": 0,
+      "value": "Viljasilo"
+    }
+  ],
+  "profiles.farm.tala": [
+    {
+      "type": 0,
+      "value": "Tala patsiga"
+    }
+  ],
+  "profiles.farm.tractor": [
+    {
+      "type": 0,
+      "value": "Traktor"
+    }
+  ],
+  "profiles.farm.windmill": [
+    {
+      "type": 0,
+      "value": "Tuuleveski"
+    }
+  ],
   "requests.error.create": [
     {
       "type": 0,
@@ -2191,6 +2521,12 @@
     {
       "type": 0,
       "value": "Väljas"
+    }
+  ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Heledus salvestatakse ainult selles seadmes. Teised seadmed kasutavad profiili seadeid."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
@@ -2607,6 +2943,18 @@
       "value": "Maksimaalne bitikiirus"
     }
   ],
+  "settingsManifest.playback.next_up_enabled.description": [
+    {
+      "type": 0,
+      "value": "Näitab osa lõpu lähedal kaarti „Järgmised osad“."
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.label": [
+    {
+      "type": 0,
+      "value": "Järgmiste osade näitamine"
+    }
+  ],
   "settingsManifest.playback.next_up_prompt_seconds.description": [
     {
       "type": 0,
@@ -2713,6 +3061,18 @@
     {
       "type": 0,
       "value": "Subtiitrite välimus"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Määrake subtiitrite heledus eraldi SDR-, HDR- ja Dolby Visioni esituse jaoks."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Subtiitrite heledus"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -3325,6 +3685,18 @@
     {
       "type": 0,
       "value": "Kaartide kiirtoimingud lubatud"
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Näitab sarja või hooaja plakatil, mitu osa sellel on, enne kui hakkate seda vaatama."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Osade arv alustamata sarjadel"
     }
   ],
   "settingsManifest.ui.custom_css.description": [
@@ -9540,7 +9912,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Meediakogu eiramisfailid välistavad selle faili, seega seda ei skannitud."
+      "value": "Skannimised jätavad selle tee vahele, sest fail või mõni kaust on peidetud või meediakogu eiramisreegel välistab selle."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -23414,7 +23786,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "See konto ei saa parooliga sisse logida, seega ei saa see olla hädajuurdepääsu konto. Määrake sellele parool."
+      "value": "See konto ei saa parooliga sisse logida, seega ei saa see olla hädajuurdepääsu konto."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -23885,6 +24257,12 @@
     {
       "type": 0,
       "value": " saab Silo parooliga sisse logida."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Paluge serveri omanikul määrata teie kontole Silo parool."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -26730,6 +27108,12 @@
     {
       "type": 0,
       "value": "Proovi kohe uuesti"
+    }
+  ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "Filmi kestus erineb liiga palju videofaili pikkusest."
     }
   ],
   "web.admin.common.libraryEditor.matcher.score": [
@@ -36844,6 +37228,12 @@
       "value": "."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Subtiitrite heledus"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -46185,6 +46575,12 @@
       "value": "Nende ülekandmiseks impordib iga inimene need oma Plexi kontolt jaotises „Seaded → Ajaloo import“."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Hinnangud"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -46503,6 +46899,12 @@
     {
       "type": 0,
       "value": "Sobitatud"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Hinnangud"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -48429,6 +48831,306 @@
       "value": " on teie juhtpaneelil. Ava juhtpaneel."
     }
   ],
+  "web.admin.insights.ai.chart.byFeature": [
+    {
+      "type": 0,
+      "value": "Funktsioonide kaupa"
+    }
+  ],
+  "web.admin.insights.ai.chart.byModel": [
+    {
+      "type": 0,
+      "value": "Mudelite kaupa"
+    }
+  ],
+  "web.admin.insights.ai.chart.empty": [
+    {
+      "type": 0,
+      "value": "Selles ajavahemikus pole tokeneid"
+    }
+  ],
+  "web.admin.insights.ai.chart.input": [
+    {
+      "type": 0,
+      "value": "Sisend"
+    }
+  ],
+  "web.admin.insights.ai.chart.label": [
+    {
+      "type": 0,
+      "value": "AI-tokenid päevas"
+    }
+  ],
+  "web.admin.insights.ai.chart.output": [
+    {
+      "type": 0,
+      "value": "Väljund"
+    }
+  ],
+  "web.admin.insights.ai.chart.subtitle": [
+    {
+      "type": 0,
+      "value": "Sisend- ja väljundtokenid kõigi AI-teenusepakkujate peale kokku"
+    }
+  ],
+  "web.admin.insights.ai.chart.title": [
+    {
+      "type": 0,
+      "value": "Tokenid päevas"
+    }
+  ],
+  "web.admin.insights.ai.chart.total": [
+    {
+      "type": 0,
+      "value": "Kokku"
+    }
+  ],
+  "web.admin.insights.ai.column.cached": [
+    {
+      "type": 0,
+      "value": "Vahemälust"
+    }
+  ],
+  "web.admin.insights.ai.column.feature": [
+    {
+      "type": 0,
+      "value": "Funktsioon"
+    }
+  ],
+  "web.admin.insights.ai.column.input": [
+    {
+      "type": 0,
+      "value": "Sisend"
+    }
+  ],
+  "web.admin.insights.ai.column.model": [
+    {
+      "type": 0,
+      "value": "Mudel"
+    }
+  ],
+  "web.admin.insights.ai.column.models": [
+    {
+      "type": 0,
+      "value": "Mudelid"
+    }
+  ],
+  "web.admin.insights.ai.column.output": [
+    {
+      "type": 0,
+      "value": "Väljund"
+    }
+  ],
+  "web.admin.insights.ai.column.requests": [
+    {
+      "type": 0,
+      "value": "Päringud"
+    }
+  ],
+  "web.admin.insights.ai.column.share": [
+    {
+      "type": 0,
+      "value": "Osakaal"
+    }
+  ],
+  "web.admin.insights.ai.column.total": [
+    {
+      "type": 0,
+      "value": "Kokku"
+    }
+  ],
+  "web.admin.insights.ai.column.usage": [
+    {
+      "type": 0,
+      "value": "Kasutus"
+    }
+  ],
+  "web.admin.insights.ai.empty": [
+    {
+      "type": 0,
+      "value": "Selles ajavahemikus pole AI-kasutust."
+    }
+  ],
+  "web.admin.insights.ai.feature.embeddings": [
+    {
+      "type": 0,
+      "value": "Soovitused ja otsing"
+    }
+  ],
+  "web.admin.insights.ai.feature.metadataTranslation": [
+    {
+      "type": 0,
+      "value": "Metaandmete tõlkimine"
+    }
+  ],
+  "web.admin.insights.ai.feature.subtitleTranslation": [
+    {
+      "type": 0,
+      "value": "Subtiitrite tõlkimine"
+    }
+  ],
+  "web.admin.insights.ai.feature.transcription": [
+    {
+      "type": 0,
+      "value": "Subtiitrite transkribeerimine"
+    }
+  ],
+  "web.admin.insights.ai.feature.unattributed": [
+    {
+      "type": 0,
+      "value": "Muu"
+    }
+  ],
+  "web.admin.insights.ai.features.audio": [
+    {
+      "type": 0,
+      "value": "Heli: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.admin.insights.ai.features.title": [
+    {
+      "type": 0,
+      "value": "Funktsioonide kaupa"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audio": [
+    {
+      "type": 0,
+      "value": "Transkribeeritud heli"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audioDetail": [
+    {
+      "type": 0,
+      "value": "Kõnemudelid arvestavad heli pikkust, mitte tokeneid"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requests": [
+    {
+      "type": 0,
+      "value": "Päringud"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requestsPerDay": [
+    {
+      "type": 0,
+      "value": "Keskmiselt "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " päevas"
+    }
+  ],
+  "web.admin.insights.ai.kpi.tokenSplit": [
+    {
+      "type": 0,
+      "value": "Sisend: "
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " · Väljund: "
+    },
+    {
+      "type": 1,
+      "value": "output"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModel": [
+    {
+      "type": 0,
+      "value": "Enim kasutatud mudel"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModelDetail": [
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": " tokenitest · "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.admin.insights.ai.kpi.totalTokens": [
+    {
+      "type": 0,
+      "value": "Tokenid kokku"
+    }
+  ],
+  "web.admin.insights.ai.models.audio": [
+    {
+      "type": 0,
+      "value": "Heli: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.admin.insights.ai.models.local": [
+    {
+      "type": 0,
+      "value": "Kohalik"
+    }
+  ],
+  "web.admin.insights.ai.models.note": [
+    {
+      "type": 0,
+      "value": "Vahemälust loetud sisend on osa sisendist. Arutlustokenid on osa väljundist."
+    }
+  ],
+  "web.admin.insights.ai.models.removedProvider": [
+    {
+      "type": 0,
+      "value": "Eemaldatud teenusepakkuja"
+    }
+  ],
+  "web.admin.insights.ai.models.title": [
+    {
+      "type": 0,
+      "value": "Mudelite kaupa"
+    }
+  ],
+  "web.admin.insights.ai.tokens": [
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": " tokenit"
+    }
+  ],
+  "web.admin.insights.ai.trackingSince": [
+    {
+      "type": 0,
+      "value": "AI-kasutust arvestatakse alates kuupäevast "
+    },
+    {
+      "type": 1,
+      "value": "since"
+    },
+    {
+      "type": 0,
+      "value": ". Varasemaid päringuid ei salvestatud."
+    }
+  ],
   "web.admin.insights.bandwidth.chart.apiServer": [
     {
       "type": 0,
@@ -50275,6 +50977,928 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.insights.problems.card.failedStarts": [
+    {
+      "type": 0,
+      "value": "Ebaõnnestunud käivitused"
+    }
+  ],
+  "web.admin.insights.problems.card.inSessions": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " seansist "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " seansist "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " seansist "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.card.inSessionsOnly": [
+    {
+      "type": 0,
+      "value": "Seanssides: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.insights.problems.card.notCounted": [
+    {
+      "type": 0,
+      "value": "Ei loeta probleemideks"
+    }
+  ],
+  "web.admin.insights.problems.card.problems": [
+    {
+      "type": 0,
+      "value": "Probleemid"
+    }
+  ],
+  "web.admin.insights.problems.card.refusedByServer": [
+    {
+      "type": 0,
+      "value": "Server lükkas tagasi: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.insights.problems.card.refusedStarts": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " tagasi lükatud käivitus"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " tagasi lükatud käivitust"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " tagasi lükatud käivitust"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.card.webUnverified": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " kontrollimata veebiseanss"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " kontrollimata veebiseanssi"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " kontrollimata veebiseanssi"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.chip.device": [
+    {
+      "type": 0,
+      "value": "Seade: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.insights.problems.column.clientDevice": [
+    {
+      "type": 0,
+      "value": "Klient / seade"
+    }
+  ],
+  "web.admin.insights.problems.column.evidence": [
+    {
+      "type": 0,
+      "value": "Tõend"
+    }
+  ],
+  "web.admin.insights.problems.column.kind": [
+    {
+      "type": 0,
+      "value": "Liik"
+    }
+  ],
+  "web.admin.insights.problems.column.last": [
+    {
+      "type": 0,
+      "value": "Viimane"
+    }
+  ],
+  "web.admin.insights.problems.column.problem": [
+    {
+      "type": 0,
+      "value": "Probleem"
+    }
+  ],
+  "web.admin.insights.problems.column.reason": [
+    {
+      "type": 0,
+      "value": "Põhjus"
+    }
+  ],
+  "web.admin.insights.problems.column.times": [
+    {
+      "type": 0,
+      "value": "Kordi"
+    }
+  ],
+  "web.admin.insights.problems.column.title": [
+    {
+      "type": 0,
+      "value": "Pealkiri"
+    }
+  ],
+  "web.admin.insights.problems.column.when": [
+    {
+      "type": 0,
+      "value": "Millal"
+    }
+  ],
+  "web.admin.insights.problems.column.who": [
+    {
+      "type": 0,
+      "value": "Kes"
+    }
+  ],
+  "web.admin.insights.problems.column.withPicture": [
+    {
+      "type": 0,
+      "value": "Pildiga"
+    }
+  ],
+  "web.admin.insights.problems.coverage": [
+    {
+      "type": 5,
+      "value": "sessions_amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pildist teatati "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " seansist "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": " puhul."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pildist teatati "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " seansist "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": " puhul."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pildist teatati "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " seansist "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": " puhul."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 5,
+      "value": "unreported_amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": " seanss ei saatnud aruandeid."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": " seanssi ei saatnud aruandeid."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": " seanssi ei saatnud aruandeid."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " Aruanded alates kuupäevast "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.insights.problems.empty.noProblems": [
+    {
+      "type": 0,
+      "value": "Selles vahemikus pole probleeme."
+    }
+  ],
+  "web.admin.insights.problems.empty.noReports": [
+    {
+      "type": 0,
+      "value": "Nende seansside kohta pole esitusaruandeid saadaval. Aruandeid kogutakse alates sellest värskendusest ja mõned rakendused, näiteks Jellyfini esitajad, ei saada neid kunagi."
+    }
+  ],
+  "web.admin.insights.problems.empty.noSessions": [
+    {
+      "type": 0,
+      "value": "Selles vahemikus pole seansse."
+    }
+  ],
+  "web.admin.insights.problems.evidence.noPicture": [
+    {
+      "type": 0,
+      "value": "Lõppes "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " pärast käivitamist ilma pildita"
+    }
+  ],
+  "web.admin.insights.problems.evidence.playerError": [
+    {
+      "type": 0,
+      "value": "Esitaja tõrge: "
+    },
+    {
+      "type": 1,
+      "value": "classification"
+    }
+  ],
+  "web.admin.insights.problems.evidence.serverEnded": [
+    {
+      "type": 0,
+      "value": "Server lõpetas seansi"
+    }
+  ],
+  "web.admin.insights.problems.evidence.stalled": [
+    {
+      "type": 0,
+      "value": "Seisak "
+    },
+    {
+      "type": 1,
+      "value": "stall"
+    },
+    {
+      "type": 0,
+      "value": " esitusajast "
+    },
+    {
+      "type": 1,
+      "value": "played"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": "%)"
+    }
+  ],
+  "web.admin.insights.problems.filter.allReasons": [
+    {
+      "type": 0,
+      "value": "Kõik põhjused"
+    }
+  ],
+  "web.admin.insights.problems.group.noConversion": [
+    {
+      "type": 0,
+      "value": "Teisendamiseta"
+    }
+  ],
+  "web.admin.insights.problems.group.unknown": [
+    {
+      "type": 0,
+      "value": "Teadmata"
+    }
+  ],
+  "web.admin.insights.problems.group.unverified": [
+    {
+      "type": 0,
+      "value": "("
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " kontrollimata)"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.adaptationReason": [
+    {
+      "type": 0,
+      "value": "Teisendamise põhjus"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.client": [
+    {
+      "type": 0,
+      "value": "Klient"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.device": [
+    {
+      "type": 0,
+      "value": "Seade"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.hint": [
+    {
+      "type": 0,
+      "value": "Klõpsake rida, et selle järgi filtreerida"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.label": [
+    {
+      "type": 0,
+      "value": "Rühmita"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.playMethod": [
+    {
+      "type": 0,
+      "value": "Esitusviis"
+    }
+  ],
+  "web.admin.insights.problems.kind.endedBeforePicture": [
+    {
+      "type": 0,
+      "value": "Lõppes enne pilti"
+    }
+  ],
+  "web.admin.insights.problems.kind.failedStart": [
+    {
+      "type": 0,
+      "value": "Ebaõnnestunud käivitus"
+    }
+  ],
+  "web.admin.insights.problems.kind.fault": [
+    {
+      "type": 0,
+      "value": "Tõrge"
+    }
+  ],
+  "web.admin.insights.problems.kind.heavyBuffering": [
+    {
+      "type": 0,
+      "value": "Tugev puhverdamine"
+    }
+  ],
+  "web.admin.insights.problems.kind.notSupported": [
+    {
+      "type": 0,
+      "value": "Pole toetatud"
+    }
+  ],
+  "web.admin.insights.problems.kind.policy": [
+    {
+      "type": 0,
+      "value": "Poliitika"
+    }
+  ],
+  "web.admin.insights.problems.policyRefusals": [
+    {
+      "type": 0,
+      "value": "Poliitikaga tagasi lükatud: "
+    },
+    {
+      "type": 1,
+      "value": "policy"
+    },
+    {
+      "type": 0,
+      "value": ". Ei loeta probleemideks."
+    }
+  ],
+  "web.admin.insights.problems.reason.adaptation_exhausted": [
+    {
+      "type": 0,
+      "value": "Kõik marsruudid on juba proovitud"
+    }
+  ],
+  "web.admin.insights.problems.reason.adaptation_unavailable": [
+    {
+      "type": 0,
+      "value": "Pole marsruuti, mida klient saaks esitada"
+    }
+  ],
+  "web.admin.insights.problems.reason.audio_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "Heli ei saa teisendada"
+    }
+  ],
+  "web.admin.insights.problems.reason.audio_transcoding_disabled": [
+    {
+      "type": 0,
+      "value": "Heli transkodeerimine on välja lülitatud"
+    }
+  ],
+  "web.admin.insights.problems.reason.bitrate_policy_unavailable": [
+    {
+      "type": 0,
+      "value": "Bitikiiruse piires pole marsruuti"
+    }
+  ],
+  "web.admin.insights.problems.reason.capacity_unavailable": [
+    {
+      "type": 0,
+      "value": "Vaba mahtu pole"
+    }
+  ],
+  "web.admin.insights.problems.reason.client_hls_unsupported": [
+    {
+      "type": 0,
+      "value": "Klient ei toeta HLS-i"
+    }
+  ],
+  "web.admin.insights.problems.reason.conversion_tool_unavailable": [
+    {
+      "type": 0,
+      "value": "Teisendustööriist puudub"
+    }
+  ],
+  "web.admin.insights.problems.reason.dv_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "Dolby Visioni ei saa teisendada"
+    }
+  ],
+  "web.admin.insights.problems.reason.hdr_transcode_unsupported": [
+    {
+      "type": 0,
+      "value": "HDR-i ei saa transkodeerida"
+    }
+  ],
+  "web.admin.insights.problems.reason.internal_error": [
+    {
+      "type": 0,
+      "value": "Serveri tõrge"
+    }
+  ],
+  "web.admin.insights.problems.reason.local_transcode_disabled": [
+    {
+      "type": 0,
+      "value": "Transkodeerimine selles serveris on välja lülitatud"
+    }
+  ],
+  "web.admin.insights.problems.reason.no_alternate_version": [
+    {
+      "type": 0,
+      "value": "Muud esitatavat versiooni pole"
+    }
+  ],
+  "web.admin.insights.problems.reason.policy_denied": [
+    {
+      "type": 0,
+      "value": "Serveri poliitika keelas"
+    }
+  ],
+  "web.admin.insights.problems.reason.route_capacity_unavailable": [
+    {
+      "type": 0,
+      "value": "Marsruudil pole vaba mahtu"
+    }
+  ],
+  "web.admin.insights.problems.reason.routing_policy_unsatisfied": [
+    {
+      "type": 0,
+      "value": "Marsruutimispoliitika ei luba ühtki marsruuti"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_metadata_incomplete": [
+    {
+      "type": 0,
+      "value": "Faili pole veel analüüsitud"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_unavailable": [
+    {
+      "type": 0,
+      "value": "Fail pole saadaval"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_unreadable": [
+    {
+      "type": 0,
+      "value": "Faili ei saa lugeda"
+    }
+  ],
+  "web.admin.insights.problems.reason.stream_limit_reached": [
+    {
+      "type": 0,
+      "value": "Voogude limiit on täis"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_burn_in_source_unsupported": [
+    {
+      "type": 0,
+      "value": "Subtiitreid ei saa nende allikast pilti põletada"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_codec_unsupported": [
+    {
+      "type": 0,
+      "value": "Subtiitrite vormingut ei toetata"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "Subtiitreid ei saa pilti põletada"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_track_invalid": [
+    {
+      "type": 0,
+      "value": "Subtiitrirada pole kehtiv"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_track_unavailable": [
+    {
+      "type": 0,
+      "value": "Subtiitrirada pole saadaval"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_unavailable_in_version": [
+    {
+      "type": 0,
+      "value": "Subtiitreid selles versioonis pole"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_limit_reached": [
+    {
+      "type": 0,
+      "value": "Transkodeerimiste limiit on täis"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_node_unavailable": [
+    {
+      "type": 0,
+      "value": "Transkodeerimissõlme pole saadaval"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_start_failed": [
+    {
+      "type": 0,
+      "value": "Transkodeerimise käivitamine ebaõnnestus"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcoding_disabled": [
+    {
+      "type": 0,
+      "value": "Transkodeerimine on välja lülitatud"
+    }
+  ],
+  "web.admin.insights.problems.reason.video_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "Videot ei saa teisendada"
+    }
+  ],
+  "web.admin.insights.problems.recentProblems": [
+    {
+      "type": 0,
+      "value": "Hiljutised probleemid"
+    }
+  ],
+  "web.admin.insights.problems.refusalRetention": [
+    {
+      "type": 0,
+      "value": "Tagasi lükatud käivitusi säilitatakse 90 päeva."
+    }
+  ],
+  "web.admin.insights.problems.refusedStarts": [
+    {
+      "type": 0,
+      "value": "Tagasi lükatud käivitused"
+    }
+  ],
+  "web.admin.insights.problems.truncated.groups": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Näidatakse "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " rühm, kus on kõige rohkem seansse."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Näidatakse "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " rühma, kus on kõige rohkem seansse."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Näidatakse "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " rühma, kus on kõige rohkem seansse."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " Rohkema nägemiseks kitsendage vahemikku või filtreid."
+    }
+  ],
+  "web.admin.insights.problems.truncated.newest": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Näidatakse "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " uusim rida."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Näidatakse "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " uusimat rida."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Näidatakse "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " uusimat rida."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " Rohkema nägemiseks kitsendage vahemikku või filtreid."
+    }
+  ],
+  "web.admin.insights.problems.unverifiedTooltip": [
+    {
+      "type": 0,
+      "value": "Enne seda värskendust laaditud Silo Webi esitajad võivad lugeda blokeeritud automaatesituse puhverdamiseks. Nende puhverdamisandmed jäetakse välja, kuni leht laaditakse uuesti."
+    }
+  ],
   "web.admin.insights.range.1y": [
     {
       "type": 0,
@@ -50363,6 +51987,12 @@
       "value": "Esitus"
     }
   ],
+  "web.admin.insights.tabs.ai": [
+    {
+      "type": 0,
+      "value": "AI-kasutus"
+    }
+  ],
   "web.admin.insights.tabs.bandwidth": [
     {
       "type": 0,
@@ -50385,6 +52015,12 @@
     {
       "type": 0,
       "value": "Inimesed"
+    }
+  ],
+  "web.admin.insights.tabs.problems": [
+    {
+      "type": 0,
+      "value": "Probleemid"
     }
   ],
   "web.admin.insights.tabs.titles": [
@@ -51071,6 +52707,30 @@
       "value": "Filtreeritud ühe pealkirja järgi"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Ei saadetud probleemihaldurisse"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Probleemihaldur ei kinnitanud"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Probleemihaldurisse saatmine…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Saadetud probleemihaldurisse"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -51201,6 +52861,140 @@
       "value": "Probleemid"
     }
   ],
+  "web.admin.issues.sheet.allCurrentVersions": [
+    {
+      "type": 0,
+      "value": "Kuvatakse kõik kettal olevad praegused versioonid."
+    }
+  ],
+  "web.admin.issues.sheet.copiedIssueLink": [
+    {
+      "type": 0,
+      "value": "Probleemi link kopeeritud"
+    }
+  ],
+  "web.admin.issues.sheet.copiedItemLink": [
+    {
+      "type": 0,
+      "value": "Üksuse link kopeeritud"
+    }
+  ],
+  "web.admin.issues.sheet.copiedPath": [
+    {
+      "type": 0,
+      "value": "Tee kopeeritud"
+    }
+  ],
+  "web.admin.issues.sheet.copiedPaths": [
+    {
+      "type": 0,
+      "value": "Teed kopeeritud"
+    }
+  ],
+  "web.admin.issues.sheet.copiedSummary": [
+    {
+      "type": 0,
+      "value": "Kokkuvõte kopeeritud"
+    }
+  ],
+  "web.admin.issues.sheet.copyFailed": [
+    {
+      "type": 0,
+      "value": "Lõikelauale kopeerimine ebaõnnestus."
+    }
+  ],
+  "web.admin.issues.sheet.copyFilePaths": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kopeeri faili tee"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kopeeri failide teed"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.copyFolderPaths": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kopeeri kausta tee"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kopeeri kaustade teed"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.copyIssueLink": [
+    {
+      "type": 0,
+      "value": "Kopeeri probleemi link"
+    }
+  ],
+  "web.admin.issues.sheet.copyItemLink": [
+    {
+      "type": 0,
+      "value": "Kopeeri üksuse link"
+    }
+  ],
+  "web.admin.issues.sheet.copyMore": [
+    {
+      "type": 0,
+      "value": "Rohkem kopeerimisvalikuid"
+    }
+  ],
+  "web.admin.issues.sheet.copyPath": [
+    {
+      "type": 0,
+      "value": "Kopeeri tee"
+    }
+  ],
+  "web.admin.issues.sheet.copyPathFor": [
+    {
+      "type": 0,
+      "value": "Kopeeri tee: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.issues.sheet.copySummary": [
+    {
+      "type": 0,
+      "value": "Kopeeri kokkuvõte"
+    }
+  ],
   "web.admin.issues.sheet.created": [
     {
       "type": 0,
@@ -51229,6 +53023,64 @@
     {
       "type": 0,
       "value": "Lükka tagasi"
+    }
+  ],
+  "web.admin.issues.sheet.fileMissing": [
+    {
+      "type": 0,
+      "value": "Puudub"
+    }
+  ],
+  "web.admin.issues.sheet.filesHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Fail"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Failid"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.foldersHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kaust"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kaustad"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.issues.sheet.forward": [
@@ -51277,6 +53129,28 @@
     {
       "type": 0,
       "value": "Kliendi andmed"
+    }
+  ],
+  "web.admin.issues.sheet.openExternal": [
+    {
+      "type": 0,
+      "value": "Ava teenuses "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "id"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "web.admin.issues.sheet.playback": [
@@ -51339,6 +53213,24 @@
     {
       "type": 0,
       "value": "Ajajoon"
+    }
+  ],
+  "web.admin.issues.sheet.titleWithYear": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "web.admin.issues.sheet.tracker": [
@@ -51409,6 +53301,226 @@
     {
       "type": 0,
       "value": "Kas märkida see probleem lahendatuks?"
+    }
+  ],
+  "web.admin.issues.summary.commentEntry": [
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "): "
+    },
+    {
+      "type": 1,
+      "value": "body"
+    }
+  ],
+  "web.admin.issues.summary.commentsHeading": [
+    {
+      "type": 0,
+      "value": "Kommentaarid:"
+    }
+  ],
+  "web.admin.issues.summary.file": [
+    {
+      "type": 0,
+      "value": "Fail: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.fileListEntry": [
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.fileWithMeta": [
+    {
+      "type": 0,
+      "value": "Fail: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.issues.summary.filesHeading": [
+    {
+      "type": 0,
+      "value": "Failid:"
+    }
+  ],
+  "web.admin.issues.summary.folder": [
+    {
+      "type": 0,
+      "value": "Kaust: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.foldersHeading": [
+    {
+      "type": 0,
+      "value": "Kaustad:"
+    }
+  ],
+  "web.admin.issues.summary.heading": [
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "category"
+    }
+  ],
+  "web.admin.issues.summary.ids": [
+    {
+      "type": 0,
+      "value": "ID-d: "
+    },
+    {
+      "type": 1,
+      "value": "ids"
+    }
+  ],
+  "web.admin.issues.summary.note": [
+    {
+      "type": 0,
+      "value": "Lahenduse märkus: "
+    },
+    {
+      "type": 1,
+      "value": "note"
+    }
+  ],
+  "web.admin.issues.summary.observations": [
+    {
+      "type": 0,
+      "value": "Klient: "
+    },
+    {
+      "type": 1,
+      "value": "details"
+    }
+  ],
+  "web.admin.issues.summary.playback": [
+    {
+      "type": 0,
+      "value": "Esitus: "
+    },
+    {
+      "type": 1,
+      "value": "details"
+    }
+  ],
+  "web.admin.issues.summary.reportsHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Teade ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "):"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Teated ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "):"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.summary.status": [
+    {
+      "type": 0,
+      "value": "Olek: "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "web.admin.issues.summary.tracker": [
+    {
+      "type": 0,
+      "value": "Jälgija: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.issues.summary.version": [
+    {
+      "type": 0,
+      "value": "Versioon: "
+    },
+    {
+      "type": 1,
+      "value": "version"
     }
   ],
   "web.admin.issues.toast.deleteFailed": [
@@ -51573,6 +53685,20 @@
       "value": "Salvestatud"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "See probleemihaldur võtab vastu järgmiste kategooriate probleeme: "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Muud probleemid jäävad sellesse serverisse."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -51641,6 +53767,18 @@
       "value": "Nimi"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Jaga kommentaare probleemihalduriga"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Probleemihaldurisse saadetakse ka teatajate kommentaarid, nende teadete tekst, mis lisatakse probleemihalduris juba olevale probleemile, ning teie vastused kõigile teatajatele. Vastused ühele teatajale jäävad siia. Teatajatele öeldakse, kuhu nad kirjutavad."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -51675,6 +53813,18 @@
     {
       "type": 0,
       "value": "Salvestamine…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Näita teatajatele probleemihalduri sõnumeid"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Teatajad näevad probleemihalduri neile kirjutatud sõnumeid administraatorite vastusena. Teie näete alati kõiki sõnumeid."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -55191,6 +57341,250 @@
       "value": "Sobitamata"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Avage Macis rakendus Silo Node ja kleepige see tekst sinna. See toimib üks kord ja ühe tunni jooksul."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Rakendus Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Tühista sidumine"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Kohandatud aadressid"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Sisestage mõlemad aadressid ise, näiteks pöördpuhverserveri taga."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Kohtvõrk"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Server ja Mac on samas võrgus."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Mõlemad on samas tailnetis. Tailscale peab töötama serveri masinas endas, mitte ainult Silo Tailscale’i pistikprogrammis."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Kuidas server ja Mac teineteiseni jõuavad"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Selle serveri aadresside laadimine ebaõnnestus, seega ei saa sidumist veel luua."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Kopeeritud"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Kopeeri"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Loo sidumine"
+    }
+  ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Laadi alla Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac teatas aadressi, mis on väljaspool teie võrku või Tailscale’i. Kasutage kohandatud aadresse."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Maci aadressi kasutab juba teine sõlm."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Server jõudis Macini, kuid ei saanud lugeda, mida see suudab."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "Maci FFmpeg ei läbinud VideoToolboxi kontrolli. Vaadake sõlme logi Macis."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Maci aadressil vastab midagi muud. Kontrollige porti või kasutage kohandatud aadresse."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Server ei jõua Macini. Kui Maci tulemüür on sees, lubage Silo sõlmele sissetulevad ühendused või kasutage kohandatud aadresse."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Aadress, mida server Maci jaoks kasutab"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Nimi"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "See paistab olevat avalik aadress, seega lahkuks sõlme video teie võrgust. Võimaluse korral kasutage kohalikku või Tailscale’i aadressi."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Macil peab olema Apple silicon kiip ja kasutaja, kes jääb sisselogituks. Ilma ekraanita Mac minis lülitage sisse automaatne sisselogimine ja hoidke see unerežiimi minemast."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Aadress, mida Mac selle serveri jaoks kasutab"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Mac installib. Server kontrollib, kas see jõuab Macini…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " on valmis ja teisendab videot VideoToolboxiga."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "See sidumine on aegunud. Alustage uuesti."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Mac proovib edasi, kuni see sidumine aegub."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "See sidumine tühistati."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Maci ootamine…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Avage Macis rakendus Terminal, kleepige see käsk ja vajutage Return. See toimib üks kord ja ühe tunni jooksul."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "See ühendus pole krüptitud. Kasutage seda ainult võrgus, mida usaldate."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo konteiner"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Teine masin käitab Silo Dockeri tõmmist transkodeerimissõlmena. Te sisestate selle aadressi."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Kuidas sõlm töötab"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Apple siliconiga Mac"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Rakendus Silo Node seob Maci selle serveriga ja Mac teisendab videot oma riistvaraga."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -55605,6 +57999,41 @@
     {
       "type": 0,
       "value": "Kustuta sõlm"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Meediakogu kaust, mida see sõlm ei tohi lugeda:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " meediakogu kausta, mida see sõlm ei tohi lugeda:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Sõlm näeb neid kaustu, kuid ei tohi neid lugeda. Parandage kaustade õigused või lubage Macis sõlm jaotises Süsteemiseaded › Privaatsus ja turvalisus › Failid ja kaustad. Seni käivad nendes kaustades olevate failide tööd teises sõlmes või serveris."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -56127,6 +58556,64 @@
     {
       "type": 0,
       "value": "Transkodeerimissõlm 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Lisa kaust"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Sõlm ei tohi seda kausta lugeda. Parandage selle õigused või lubage Macis sõlm jaotises Süsteemiseaded › Privaatsus ja turvalisus › Failid ja kaustad."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Meediakogu kaustad selles sõlmes"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Vajalik ainult siis, kui see sõlm haagib meediakogu serverist erinevatele teedele, näiteks Mac, mis haagib SMB-jaosväljundi kausta /Volumes alla. Kaustu, mida te ei loetle, loetakse serveri tee kaudu."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Täitke mõlemad kaustad täielike teedena, mis algavad märgiga /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Sõlm ei näe seda kausta. Kontrollige, kas jaosväljund on sellele haagitud."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Sama kaust selles sõlmes"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Eemalda kaust "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Kaust serveris"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -57081,6 +59568,45 @@
     {
       "type": 0,
       "value": "Võrk"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Selles sõlmes puudub meediakogu kaust:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Selles sõlmes puudub "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " meediakogu kausta:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Puuduvas kaustas olevate failide tööd käivad teises sõlmes või serveris, kuni kaust on selles sõlmes taas olemas."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -59256,6 +61782,18 @@
       "value": "Hoidla eemaldati"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Hoidla ühendust ei õnnestunud testida."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Enne hoidla testimist valige administraatori profiil."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -59756,16 +62294,134 @@
       "value": "Lisa hoidla"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Lisa pistikprogrammide hoidla"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Autenditud"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Saadetakse hoidla hostile päisena Authorization: Bearer."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Kasutage Forgejo või Gitea juurdepääsuluba, mille ulatus on read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Kasutage GitHubi peeneteralist isiklikku juurdepääsuluba, millel on õigus Contents: Read-only."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Kasutage GitLabi projekti, grupi või isiklikku juurdepääsuluba, millel on roll Reporter ja ulatus read_api (Deploy Tokens ei toeta Releases API-t)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Parool või luba"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "Hoidla host muutus. Salvestamiseks sisestage mandaat uuesti."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Salvestatud mandaadi säilitamiseks jätke tühjaks"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Juurdepääsuluba"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Autentimine"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Puudub (avalik)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Juurdepääsuluba"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Kasutajanimi"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Kust Silo pistikprogramme leiab."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Automaatsete värskenduste jaoks lisage Silo kataloogi indeksi URL või otsene GitHubi, GitLabi, Forgejo või Gitea pistikprogrammide hoidla."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Keela"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Muuda"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Muuda hoidlat "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Muuda pistikprogrammide hoidlat"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -59778,6 +62434,12 @@
     {
       "type": 0,
       "value": "Luba"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo loeb väljalaskeid, mis sisaldavad platvormide binaarfaile (näiteks plugin-linux-amd64), faili checksums.txt ja faili manifest.json (väljalaskele lisatuna või hoidlas väljalaske sildi juures)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -59814,10 +62476,58 @@
       "value": "name"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Kataloogi indeks (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Forgejo hoidla"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Gitea hoidla"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "GitHubi hoidla"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "GitLabi hoidla"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Allika tüüp"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Lisa"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Testi ühendust"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Testimine…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -65616,6 +68326,12 @@
       "value": "Ühendage iga AI-teenusepakkuja üks kord ja määrake seejärel allpool teenusepakkujad ja mudelid teksti, kõnetuvastuse ja vektoresituste jaoks."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "AI-seadete laadimine ebaõnnestus. Proovige enne muutmist uuesti."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,
@@ -66889,7 +69605,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Eirab selle ajavahemiku jooksul muutmata faili korduvaid teateid. Muudetud või kustutatud failid skannitakse siiski."
+      "value": "Eirab selle ajavahemiku jooksul korduvaid teateid faili kohta, mille suurus ja muutmisaeg pole muutunud. Kustutatud failid ning uue suuruse või muutmisajaga failid skannitakse siiski."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [
@@ -69454,6 +72170,18 @@
       "value": "Üldine"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
+    {
+      "type": 0,
+      "value": "Pealkirjade lehtedel kuvatakse osad ja hooajad, mis on eetris olnud, kuid meediakogus puuduvad, ning need, mis pole veel eetrisse jõudnud."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.label": [
+    {
+      "type": 0,
+      "value": "Näita puuduvaid ja tulevasi osi"
+    }
+  ],
   "web.admin.settings.libraryMetadata.maturity.description": [
     {
       "type": 0,
@@ -69972,6 +72700,12 @@
       "value": "Seadista"
     }
   ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Ainult jagamine"
+    }
+  ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
     {
       "type": 0,
@@ -70274,6 +73008,90 @@
       "value": "Sünkrooni veebimarkerid"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", kirje "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Eemalda"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Iga aadress on loetletud selle allika all, mis selle esimesena leidis, nii et mõni teie kirje võib olla teises rühmas ja muutunud aadress võib umbes viie minuti jooksul ilmuda kaks korda."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Teie avaldatud lõpp-punktid"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "Tuletatud UDP-pordist "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Tuvastatud selles serveris"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Teie kirje"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Hosti aadress"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Ruuteri pordisuunamine"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Avalik aadress STUN-i kaudu"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "Oletatud STUN-i ja pordi põhjal"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Aadressid, mida see server seadmetele pakub"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -70312,6 +73130,24 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Lisa aadress"
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Kuni 8 lisaaadressi, mida seadmed võivad proovida; igaüks on IP-aadress või DNS-nimi koos välise pordiga, mille teie ruuter või tulemüür edasi suunab ja mis võib serveri UDP-pordist erineda."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Teatatud lõpp-punktid"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -70340,22 +73176,86 @@
       "value": "Seade"
     }
   ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Ükski seade pole otse ühendatud."
-    }
-  ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
     {
       "type": 0,
       "value": "Selle serveriga pole ühtegi seadet otse ühendatud."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Ükski seade ei vasta päringule „"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "“."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Kaugaadress"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Otsi seadme või konto järgi"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kuvatakse "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " seadmest "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kuvatakse "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " seadmest "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -70454,10 +73354,28 @@
       "value": "Sokli saatepuhver"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Võrk"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "See server"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Hosti häälestus"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Hosti häälestus ja kuulajad"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -70540,6 +73458,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Viimane otseühendus väljastpoolt: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -70550,6 +73478,16 @@
     {
       "type": 0,
       "value": "Pordivastendus"
+    }
+  ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "Avalik IP: "
+    },
+    {
+      "type": 1,
+      "value": "address"
     }
   ],
   "web.admin.settings.network.direct.range": [
@@ -70573,7 +73511,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Selle sisselülitamine avab otseühenduste jaoks UDP-pordi ja küsib ruuterilt selle suunamist, kui valik „Pordisuunamine“ on sees. Nupp „Käivita kontroll“ kontrollib ainult praegust olekut."
+      "value": "Nupp „Käivita kontroll“ küsib STUN-serveritelt selle serveri avalikku aadressi ja otsib, kui valik „Pordivastendus“ on sees, ruuterit, mis suudab porte suunata, midagi muutmata."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -70706,6 +73644,12 @@
     {
       "type": 0,
       "value": "NET_ADMIN-võimekus puudub"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Viimase 7 päeva jooksul pole ühtki välist seadet"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -70890,16 +73834,56 @@
       "value": "Teadmata"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Lisa server"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "Kuni 8 komadega eraldatud kirjet kujul host:port. Vaikeväärtuste kasutamiseks jätke tühjaks."
+      "value": "Kuni 8 serverit, mis teatavad Silole selle avaliku aadressi; kui ühtegi pole, kasutab Silo oma vaikeservereid."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "STUN-serverid"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " seade on otse ühendatud"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " seadet on otse ühendatud"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -72340,6 +75324,12 @@
       "value": "Lisa serverikanal"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "E-posti seaded"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -72414,6 +75404,12 @@
       "value": "Postitab kogu serverit puudutavad sündmused ühisesse kanalisse ilma konto või meediakogu juurdepääsu järgi filtreerimata. Discordi webhooki URL-id postitatakse manustatud sõnumitena; muud HTTPS-i URL-id saavad allkirjastatud JSON-i."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Saadab meediaprobleemide teavitused ühele e-posti aadressile, kasutades serveri SMTP-seadeid."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -72454,16 +75450,64 @@
       "value": "“"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "E-posti aadress"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "E-posti kanalid edastavad ainult meediaprobleemide teavitusi."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "E-posti aadress on kohustuslik"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Serverikanaleid veel pole. Looge kanal, et teavitada uuest sisust ja taotlustega seotud tegevusest."
+      "value": "Serverikanaleid veel pole. Looge kanal, et teavitada uuest sisust, taotlustega seotud tegevusest või meediaprobleemidest."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Sees"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Probleemist teatatud"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Probleem tagasi lükatud"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Probleem taasavatud"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Probleem lahendatud"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Meediaprobleemid"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -72542,6 +75586,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Kaasa teataja nimi ja märkus"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Sisaldab teataja andmeid"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Vaikimisi väljas. Kui see pole sisse lülitatud, saadetakse ainult pealkiri, kategooria ja olek. Kui see on sees, teavitatakse teatajaid, et nende teadet võidakse jagada teavituskanalitega."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -72554,6 +75616,42 @@
     {
       "type": 0,
       "value": ". Kontrollige webhooki URL-i."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Viimane tõrge: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Kontrollige e-posti seadeid ja saaja aadressi."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Viimane tõrge "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Kontrollige e-posti seadeid ja saaja aadressi."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -72622,6 +75720,12 @@
     {
       "type": 0,
       "value": "Salvestamine…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP pole seadistatud. E-posti teavitused ootavad, kuni e-posti edastus on seadistatud."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -72866,6 +75970,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Sihtkoha tüüp"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "E-post"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord või üldine)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -73986,6 +77108,36 @@
     {
       "type": 0,
       "value": "Kui olemas on mõlemad, transkodeeritakse 4K faili asemel 1080p versioonist."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Transkodeerimise eelseadistus"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Tasakaalustatud"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Seab transkodeeritud esituse puhul tasakaalu kodeerimiskiiruse ja samaaegsete voogude arvu ning pildikvaliteedi vahel."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Kvaliteet"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Kiirus"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -77998,6 +81150,18 @@
       "value": "Kustutamine ebaõnnestus."
     }
   ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Selles serveris on veel pooleliolevaid taotlusi. Laske neil lõpule jõuda või keelake esmalt server: keelatud serveri kustutamisel märgitakse need ebaõnnestunuks, et neid saaks uuesti proovida."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Marsruutimisreeglid saadavad endiselt taotlusi sellesse serverisse. Enne serveri kustutamist suunake need mujale. Režiimis „Tavaline marsruutimine“ on need reeglid peatatud: nende muutmiseks lülituge režiimile „Täpsem marsruutimine“."
+    }
+  ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [
     {
       "type": 0,
@@ -81594,6 +84758,526 @@
     {
       "type": 0,
       "value": "Muudatuste salvestamine ebaõnnestus."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.accountsLabel": [
+    {
+      "type": 0,
+      "value": "Kontod"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.accountsManaged": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konto järgib neid reegleid."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kontot järgib neid reegleid."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.accountsPinned": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seotud konto säilitab administraatori määratud rühma."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seotud kontot säilitab administraatori määratud rühma."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.addRule": [
+    {
+      "type": 0,
+      "value": "Lisa reegel"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptAccountLine": [
+    {
+      "type": 0,
+      "value": "Praegu "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": " · reeglite järgi "
+    },
+    {
+      "type": 1,
+      "value": "expected"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptAction": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anna üle "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konto"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anna üle "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kontot"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptDescription": [
+    {
+      "type": 0,
+      "value": "Need seotud kontod säilitavad administraatori määratud juurdepääsurühma. Teie valitud kontod järgivad nüüdsest reegleid."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptFailed": [
+    {
+      "type": 0,
+      "value": "Kontode üleandmine ebaõnnestus."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptNone": [
+    {
+      "type": 0,
+      "value": "Kõik seotud kontod järgivad juba reegleid."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptTitle": [
+    {
+      "type": 0,
+      "value": "Kontode üleandmine rühmareeglitele"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.chooseAccounts": [
+    {
+      "type": 0,
+      "value": "Vali kontod…"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.chooseGroup": [
+    {
+      "type": 0,
+      "value": "Vali rühm"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.description": [
+    {
+      "type": 0,
+      "value": "Paigutage inimesed juurdepääsurühma selle põhjal, milliseid rühmi teenusepakkuja "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " nende kohta teatab."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.discard": [
+    {
+      "type": 0,
+      "value": "Loobu"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Igal sisselogimisel ja ajastatud kontrollil määravad teenusepakkuja "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " rühmad tema hallatavate kontode juurdepääsurühma. Selle väljalülitamisel viiakse need kontod kohe varurühma."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.enabledLabel": [
+    {
+      "type": 0,
+      "value": "Juurdepääsurühmade määramine rühmade põhjal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.fallbackDescription": [
+    {
+      "type": 0,
+      "value": "Inimestele, kes ei kuulu ühtegi allolevasse rühma, ja neile, kelle rühmi ei õnnestunud Silol värskendustokeni eluea jooksul kinnitada."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.fallbackLabel": [
+    {
+      "type": 0,
+      "value": "Varurühm"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.inNoGroups": [
+    {
+      "type": 0,
+      "value": "Ei kuulu ühtegi rühma"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.loadFailed": [
+    {
+      "type": 0,
+      "value": "Rühmareeglite laadimine ebaõnnestus. Uuesti proovimiseks laadige leht uuesti."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.loadMore": [
+    {
+      "type": 0,
+      "value": "Laadi veel"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.moveDown": [
+    {
+      "type": 0,
+      "value": "Liiguta reegel "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": " alla"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.moveUp": [
+    {
+      "type": 0,
+      "value": "Liiguta reegel "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": " üles"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noAccessGroup": [
+    {
+      "type": 0,
+      "value": "rühm puudub"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noGroupsYet": [
+    {
+      "type": 0,
+      "value": "Rühmi pole veel teatatud"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noRules": [
+    {
+      "type": 0,
+      "value": "Reegleid pole veel, seega saavad kõik reeglitega hallatavad kontod varurühma."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmAction": [
+    {
+      "type": 0,
+      "value": "Lülita välja"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmDescription": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konto viiakse nüüd rühma "
+            },
+            {
+              "type": 1,
+              "value": "group"
+            },
+            {
+              "type": 0,
+              "value": ". Administraatori paigutatud kontod jäävad oma rühma."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kontot viiakse nüüd rühma "
+            },
+            {
+              "type": 1,
+              "value": "group"
+            },
+            {
+              "type": 0,
+              "value": ". Administraatori paigutatud kontod jäävad oma rühma."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmTitle": [
+    {
+      "type": 0,
+      "value": "Kas lülitada rühmareeglid välja?"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerGroupLabel": [
+    {
+      "type": 0,
+      "value": "Reegli "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": " teenusepakkuja rühm"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerGroupPlaceholder": [
+    {
+      "type": 0,
+      "value": "Teenusepakkuja rühm"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerOff": [
+    {
+      "type": 0,
+      "value": "Lülitage esmalt ülal sisse teenusepakkuja "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.releasing": [
+    {
+      "type": 0,
+      "value": "Kontode viimine varurühma…"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.removeRule": [
+    {
+      "type": 0,
+      "value": "Eemalda reegel "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.ruleGroupLabel": [
+    {
+      "type": 0,
+      "value": "Reegli "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": " juurdepääsurühm"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.rulesDescription": [
+    {
+      "type": 0,
+      "value": "Inimese juurdepääsurühma valib esimene reegel, mille rühma ta kuulub. Rühmade ID-d peavad täpselt ühtima."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.rulesLabel": [
+    {
+      "type": 0,
+      "value": "Reeglid"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.saveFailed": [
+    {
+      "type": 0,
+      "value": "Rühmareeglite salvestamine ebaõnnestus."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.saved": [
+    {
+      "type": 0,
+      "value": "Salvestatud."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.seenGroupOption": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konto"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kontot"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.sourceChanged": [
+    {
+      "type": 0,
+      "value": "Teenusepakkuja "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " teatab nüüd rühmi teisest allikast kui see, mille jaoks need reeglid kirjutati, seega säilitavad kontod oma juurdepääsurühma. Kontrollige reegleid, seejärel valige „Kasuta uut allikat“ ja salvestage."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.title": [
+    {
+      "type": 0,
+      "value": "Juurdepääsurühmad teenusepakkuja rühmade põhjal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.unchanged": [
+    {
+      "type": 0,
+      "value": "pole veel teada"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.unsupported": [
+    {
+      "type": 0,
+      "value": "Teenusepakkuja "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ei teata, millistesse rühmadesse inimesed kuuluvad. Juurdepääsurühmade määramiseks nende põhjal värskendage selle pistikprogramm versioonile, mis seda toetab."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.useNewSource": [
+    {
+      "type": 0,
+      "value": "Kasuta uut allikat"
     }
   ],
   "web.admin.settings.signIn.network.autoProvisionDescription": [
@@ -86471,7 +90155,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "Saadab selles serveris tuvastatud sobivad sissejuhatused ja lõputiitrid teenusepakkujatele, mille puhul on automaatne jagamine lubatud, ning käsitsi tehtud parandused, mida salvestamisel ei õnnestunud edastada, teenusepakkujatele, mis parandusi vastu võtavad."
+      "value": "Saadab selles serveris tuvastatud sobivad sissejuhatused ja lõputiitrid teenusepakkujatele, mille puhul on automaatne jagamine sisse lülitatud, ning saadab uuesti käsitsi lisatud märgised, mida salvestamisel ei õnnestunud edastada."
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -86730,6 +90414,18 @@
     {
       "type": 0,
       "value": "Sarjade eetrikuupäevade värskendamine"
+    }
+  ],
+  "web.admin.tasks.task.refresh_taste_seed_engagement.description": [
+    {
+      "type": 0,
+      "value": "Loendab, mitu profiili on viimase 180 päeva jooksul iga pealkirja vaadanud; selle järgi järjestatakse vaates „Valige, mida armastate“ pakutavad pealkirjad"
+    }
+  ],
+  "web.admin.tasks.task.refresh_taste_seed_engagement.name": [
+    {
+      "type": 0,
+      "value": "Maitsevalija järjestuse värskendamine"
     }
   ],
   "web.admin.tasks.task.refresh_trending_discover.description": [
@@ -87904,6 +91600,136 @@
     {
       "type": 0,
       "value": "Server teisendab allalaadimiseks väiksema koopia"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.failed": [
+    {
+      "type": 0,
+      "value": "Selle rühma määraja muutmine ebaõnnestus."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "Selle juurdepääsugrupi määraja laadimine ebaõnnestus."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.managedByRule": [
+    {
+      "type": 0,
+      "value": "Määratud teenusepakkuja "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " rühmareeglitega: "
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.managedFallback": [
+    {
+      "type": 0,
+      "value": "Teenusepakkuja "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " rühmareeglid annavad varurühma: "
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.mappingOff": [
+    {
+      "type": 0,
+      "value": "Teenusepakkuja "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " rühmareeglid on väljas."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pending": [
+    {
+      "type": 0,
+      "value": "Rühmareeglitest tulenev muudatus ebaõnnestus ja seda proovitakse uuesti."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pin": [
+    {
+      "type": 0,
+      "value": "Säilita see rühm"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pinned": [
+    {
+      "type": 0,
+      "value": "Selle rühma määras administraator, seega teenusepakkuja "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " rühmareeglid seda ei muuda."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Proovi uuesti"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.sourceChanged": [
+    {
+      "type": 0,
+      "value": "Teenusepakkuja "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " teatab nüüd rühmi teisest allikast, seega jääb see rühm alles, kuni administraator reeglid üle vaatab."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.unpin": [
+    {
+      "type": 0,
+      "value": "Lase otsustada teenusepakkuja "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " rühmadel"
     }
   ],
   "web.admin.users.detail.access.inherited.default": [
@@ -101145,6 +104971,12 @@
       "value": "Vaatamisloendis"
     }
   ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Märksõna"
+    }
+  ],
   "web.collections.builder.fieldLastAirDate": [
     {
       "type": 0,
@@ -110299,6 +114131,30 @@
       "value": "Jälgib"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBListi järjestus"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Kohandatud järjestus"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Kohandatud järjestus järgib järjekorda, mis on loendi MDBListi lehel käsitsi määratud valikuga Custom Order. Loendite puhul, mida keegi pole ümber järjestanud, jätke valituks MDBListi pingerida. Privaatsed loendid tulevad alati MDBListi pingereas. Kui soovite pealkirju selles järjekorras näidata, jätke välja „Järjestus“ väärtuseks „Loendi järjestus“."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBListi pingerida"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -114651,6 +118507,12 @@
       "value": "Eemalda vaatamisloendist"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Teata probleemist"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -115477,6 +119339,32 @@
       "value": "episode"
     }
   ],
+  "web.detail.episodeRangeCode": [
+    {
+      "type": 0,
+      "value": "S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–E"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.heading": [
     {
       "type": 0,
@@ -115501,6 +119389,20 @@
       "value": "Praegu vaatamisel"
     }
   ],
+  "web.detail.episodes.numberRange": [
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.numbered": [
     {
       "type": 1,
@@ -115509,6 +119411,92 @@
     {
       "type": 0,
       "value": ". osa"
+    }
+  ],
+  "web.detail.episodes.numberedRange": [
+    {
+      "type": 0,
+      "value": "Osad "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
+  "web.detail.episodes.partCode": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.episodes.partOf": [
+    {
+      "type": 0,
+      "value": "Kuulub videosse "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.detail.episodes.partsHeading": [
+    {
+      "type": 0,
+      "value": "Selles videos"
+    }
+  ],
+  "web.detail.episodes.rangeBadge": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " osa"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " osa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.detail.episodes.runtimeMinutes": [
@@ -115537,6 +119525,62 @@
     {
       "type": 0,
       "value": ". osa"
+    }
+  ],
+  "web.detail.episodes.spokenRange": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ". hooaeg, "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": ". kuni "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": ". osa"
+    }
+  ],
+  "web.detail.episodes.spokenRangeTitled": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ". hooaeg, "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": ". kuni "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": ". osa, "
+    },
+    {
+      "type": 1,
+      "value": "title"
     }
   ],
   "web.detail.episodes.spokenSpecial": [
@@ -116311,6 +120355,268 @@
       "value": "Jah"
     }
   ],
+  "web.detail.missing.aired": [
+    {
+      "type": 0,
+      "value": "Eetris "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", puudub, eetris "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.fold": [
+    {
+      "type": 0,
+      "value": "Ahenda"
+    }
+  ],
+  "web.detail.missing.notifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " on juba taotletud. Saate teavituse, kui taotlus on täidetud"
+    }
+  ],
+  "web.detail.missing.notifyMe": [
+    {
+      "type": 0,
+      "value": "Teavita mind"
+    }
+  ],
+  "web.detail.missing.notifying": [
+    {
+      "type": 0,
+      "value": "Teavitus sees"
+    }
+  ],
+  "web.detail.missing.request": [
+    {
+      "type": 0,
+      "value": "Taotle"
+    }
+  ],
+  "web.detail.missing.requestHint": [
+    {
+      "type": 0,
+      "value": "Taotleb puuduvate osade jaoks: "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    }
+  ],
+  "web.detail.missing.requested": [
+    {
+      "type": 0,
+      "value": "Taotletud"
+    }
+  ],
+  "web.detail.missing.requesting": [
+    {
+      "type": 0,
+      "value": "Taotlemine…"
+    }
+  ],
+  "web.detail.missing.showAll": [
+    {
+      "type": 0,
+      "value": "Näita kõiki"
+    }
+  ],
+  "web.detail.missing.stackAired": [
+    {
+      "type": 0,
+      "value": "Eetris "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " puuduv osa"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " puuduvat osa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " puuduv osa"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " puuduvat osa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " kuni "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ". Näita kõiki."
+    }
+  ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " puuduv osa"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " puuduvat osa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ". Näita kõiki."
+    }
+  ],
+  "web.detail.missing.stopNotifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " on juba taotletud. Lülitage kogu taotluse teavitused välja"
+    }
+  ],
+  "web.detail.missing.tag": [
+    {
+      "type": 0,
+      "value": "Puudub"
+    }
+  ],
   "web.detail.overview.byAuthors": [
     {
       "type": 0,
@@ -116817,6 +121123,238 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.seasons.missingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", puudub. "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Eetris on olnud "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " osa"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Eetris on olnud "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " osa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.missingMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Eetris olnud "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " osa"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Eetris olnud "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " osa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRun": [
+    {
+      "type": 0,
+      "value": "Hooajad "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " puuduvad"
+    }
+  ],
+  "web.detail.seasons.missingRunCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hooaeg"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hooaega"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRunFold": [
+    {
+      "type": 0,
+      "value": "Ahenda"
+    }
+  ],
+  "web.detail.seasons.missingRunLabel": [
+    {
+      "type": 0,
+      "value": "Hooajad "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " kuni "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " puuduvad, "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hooaeg"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hooaega"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". Näita kõiki."
+    }
+  ],
+  "web.detail.seasons.missingRunTitle": [
+    {
+      "type": 0,
+      "value": "Hooajad "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.seasons.missingTag": [
+    {
+      "type": 0,
+      "value": "Puudub"
+    }
+  ],
   "web.detail.seasons.navigationRegion": [
     {
       "type": 0,
@@ -116871,6 +121409,30 @@
     {
       "type": 1,
       "value": "count"
+    }
+  ],
+  "web.detail.seasons.upcomingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", tulekul. Algab "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.upcomingTag": [
+    {
+      "type": 0,
+      "value": "Tulekul"
     }
   ],
   "web.detail.seasons.watchedCount": [
@@ -117299,6 +121861,80 @@
     {
       "type": 0,
       "value": "Tõlkimine…"
+    }
+  ],
+  "web.detail.upcoming.airs": [
+    {
+      "type": 0,
+      "value": "Eetrisse – "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.airsToday": [
+    {
+      "type": 0,
+      "value": "Täna eetris"
+    }
+  ],
+  "web.detail.upcoming.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", eetrisse "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.inDays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " päeva pärast"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " päeva pärast"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.upcoming.tag": [
+    {
+      "type": 0,
+      "value": "Tulekul"
+    }
+  ],
+  "web.detail.upcoming.tomorrow": [
+    {
+      "type": 0,
+      "value": "homme"
     }
   ],
   "web.detail.versions.editionButton": [
@@ -121836,6 +126472,12 @@
       "value": "Valitud teie vaatamisajaloo põhjal"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Mida olete taotlenud ja mis on nüüd meediakogus"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -121990,6 +126632,12 @@
       "value": "Uusimad ilmumiskuupäeva järgi"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Kõigi taotlused, mis on nüüd meediakogus"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -122004,6 +126652,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Iga vaataja enda taotlused, mis on nüüd meediakogus"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -123358,10 +128012,22 @@
       "value": "Pealkirjad ilmumiskuupäeva järgi, uusimad eespool."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Kõigi taotlused, mis on nüüd meediakogus."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Valitud iga vaataja enda vaatamisajaloo põhjal."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Iga vaataja enda taotlused, mis on nüüd meediakogus."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -123568,10 +128234,22 @@
       "value": "Uued väljalasked"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Hiljuti taotletud"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Teile soovitatud"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Teie taotlused"
     }
   ],
   "web.home.rows.kinds.retiredAward": [
@@ -126174,6 +130852,12 @@
       "value": "Saada kommentaar"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Kommentaarid saadetakse ka probleemihaldurisse, mida teie serveri administraatorid kasutavad."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -126515,13 +131199,25 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Andke administraatoritele teada, mis on valesti. Teised selle serveri kasutajad seda ei näe."
+      "value": "Teie teadet näevad ainult teie ja administraatorid."
+    }
+  ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Andke administraatoritele teada, mis on valesti. Teised selle serveri kasutajad ei näe seda Silos, kuid see saadetakse koos teie nimega ka teavituskanalitesse, mida administraatorid kasutavad."
     }
   ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Andke administraatoritele teada, mis on valesti. Teised selle serveri kasutajad seda ei näe. See saadetakse koos teie nimega ka probleemide jälgimise süsteemi, mida administraatorid kasutavad."
+      "value": "Teie teadet näevad Silos ainult teie ja administraatorid. See saadetakse koos teie nimega ka probleemide jälgimise süsteemi, mida administraatorid kasutavad."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Andke administraatoritele teada, mis on valesti. Teised selle serveri kasutajad ei näe seda Silos, kuid see saadetakse koos teie nimega ka probleemide jälgimise süsteemi ja teavituskanalitesse, mida administraatorid kasutavad."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -126595,7 +131291,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Administraatoritele lisatakse esituse üksikasjad (versioon ja ajatempel)."
+      "value": "Lisatakse esituse üksikasjad (versioon ja ajatempel)."
     }
   ],
   "web.issues.report.send": [
@@ -126646,6 +131342,12 @@
     {
       "type": 0,
       "value": "Teata probleemist"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Lisatakse selle pealkirja üksikasjad."
     }
   ],
   "web.issues.report.versionLabel": [
@@ -133033,6 +137735,36 @@
       "value": "Selle isiku laadimine ebaõnnestus"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "Väljaspool meediakogu pole pealkirju, mida näidata."
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "Meediakogust puuduvaid pealkirju ei õnnestunud laadida."
+    }
+  ],
+  "web.person.missingRequestStatusFailed": [
+    {
+      "type": 0,
+      "value": "Ei õnnestunud kontrollida, kas taotlused on sisse lülitatud, seega ei saa neid pealkirju praegu taotleda."
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "Taotlused on selles serveris välja lülitatud, seega ei saa neid pealkirju taotleda."
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "See isik pole TMDB-ga seotud, seega ei saa meediakogust puuduvaid pealkirju loetleda."
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -133091,6 +137823,18 @@
     {
       "type": 0,
       "value": "See isik pole saadaval"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "Meediakogus"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "Pole meediakogus"
     }
   ],
   "web.player.audioMenu.defaultBadge": [
@@ -135359,6 +140103,12 @@
       "value": "Administraator lõpetas selle esitusseansi."
     }
   ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "Esitus lõpetati, sest see oli liiga kaua seiskunud."
+    }
+  ],
   "web.player.session.endedPausedTimeout": [
     {
       "type": 0,
@@ -136107,6 +140857,12 @@
       "value": "Ühelgi teisel profiilil pole vanusepiirangut ega soovitusliku vanuse piirangut."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Märgitud profiilid saavad vaadata kõiki selle kollektsiooni pealkirju, isegi kui need ületavad nende piirangut. Ka kollektsiooni värskendamisel lisatud pealkirjad on lubatud."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -136297,6 +141053,90 @@
     {
       "type": 0,
       "value": "Otsimine…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serveri kollektsioon · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pealkiri"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serveri kollektsioon · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pealkirja"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serveri kollektsioon · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pealkiri · Peatatud: see serveri kollektsioon on peidetud"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Serveri kollektsioon · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pealkirja · Peatatud: see serveri kollektsioon on peidetud"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -136668,7 +141508,7 @@
   "web.profiles.editor.presetsHint": [
     {
       "type": 0,
-      "value": "Valige DiceBeari stiil, segage lõbusaid valikuid või jätke see tühjaks, et säilitada initsiaalid. Oma pilt alistab eelseadistatud avatarid."
+      "value": "Valige avatar või jätke see tühjaks, et kuvada initsiaalid."
     }
   ],
   "web.profiles.editor.presetsShowing": [
@@ -142117,6 +146957,12 @@
       "value": "Otseteede lähtestamine ebaõnnestus"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Seda seadistust ei õnnestunud salvestada"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -142207,6 +147053,12 @@
     {
       "type": 0,
       "value": " on sees."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Seda seadistust ei õnnestunud laadida. Värskendage lehte, et uuesti proovida."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
@@ -142813,6 +147665,12 @@
     {
       "type": 0,
       "value": "Seadistuste ühilduvuse kontrollimine ebaõnnestus"
+    }
+  ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Muuda heledust"
     }
   ],
   "web.settings.device.changedCount": [
@@ -144081,6 +148939,12 @@
     {
       "type": 0,
       "value": "Edenemine"
+    }
+  ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Hinnangud"
     }
   ],
   "web.settings.historyImport.metric.skipped": [
@@ -145538,7 +150402,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Kopeerige vaatamisajalugu, vaatamisloend ja lemmikud ühekordselt Embyst, Plexist või Jellyfinist."
+      "value": "Kopeerige vaatamisajalugu ühekordselt Embyst, Plexist või Jellyfinist koos vaatamisloendi, lemmikute ja hinnangutega, mida allikas säilitab."
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -146358,13 +151222,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Selle profiili pealüliti"
+      "value": "Selle profiili pealüliti, kaasa arvatud teatatud probleemide värskendused"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Teid teavitatakse, kui ilmub uus osa sarjast, mille olete järele jõudnud, või kui saabub pealkiri, mille lisasite vaatamisloendisse või mida taotlesite."
+      "value": "Teid teavitatakse, kui ilmub uus osa sarjast, mille olete järele jõudnud, kui saabub pealkiri, mille lisasite vaatamisloendisse või mida taotlesite, või kui administraator värskendab meediaprobleemi, millest teatasite."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -146645,6 +151509,12 @@
     {
       "type": 0,
       "value": "Lemmikud"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Teatatud probleemid"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -150269,6 +155139,60 @@
       "value": "Taust ja asukoht"
     }
   ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Määrake subtiitrite heledus eraldi SDR-, HDR- ja Dolby Visioni esituse jaoks. Tuhmendab tekstisubtiitreid, ASS- ja PGS-subtiitreid neid läbipaistvaks muutmata."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Heledus Dolby Visioni esitusel."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Dolby Visioni heledus"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Heledus esitusel vormingus HDR10, HDR10+ või HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "HDR-heledus"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Eelvaate dünaamiline ulatus"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Heledus standardse dünaamilise ulatusega esitusel."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "SDR-heledus"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Heledus"
+    }
+  ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
     {
       "type": 0,
@@ -150749,6 +155673,46 @@
     {
       "type": 0,
       "value": "Tausta läbipaistmatus"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Heledus"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Esitusvorming: "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Tuhmendab tekstisubtiitreid, ASS- ja PGS-subtiitreid neid läbipaistvaks muutmata."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

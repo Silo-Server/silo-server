@@ -1,0 +1,20 @@
+{
+  "format": "QuickTime / MOV",
+  "bitRate": 97223,
+  "codec": "aac",
+  "timeBase": "1/48000",
+  "channels": 2,
+  "channelLayout": "stereo",
+  "language": "und",
+  "embeddedCoverArt": null,
+  "trackNumFromMeta": null,
+  "discNumFromMeta": null,
+  "trackNumFromFilename": null,
+  "discNumFromFilename": null,
+  "metaTags": {
+    "tagArtist": "M4A Author",
+    "tagTitle": "The M4A Book",
+    "tagComposer": "Read by Someone Else",
+    "tagEncoder": "Lavf60.16.100"
+  }
+}

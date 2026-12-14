@@ -1,44 +1,53 @@
 package abs
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/oklog/ulid/v2"
+	"github.com/google/uuid"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-// handlePlayStart handles POST /abs/api/items/{libraryItemId}/play.
+// PlayMethod values, as Audiobookshelf numbers them (server/utils/constants.js).
+const (
+	PlayMethodDirectPlay   = 0
+	PlayMethodDirectStream = 1
+	PlayMethodTranscode    = 2
+	PlayMethodLocal        = 3
+)
+
+// playRequest is the body of POST /api/items/{id}/play: the options
+// Audiobookshelf's PlaybackSessionManager.startSession reads.
+type playRequest struct {
+	DeviceInfo  absDeviceInfo `json:"deviceInfo"`
+	MediaPlayer string        `json:"mediaPlayer"`
+	absPlayOptions
+}
+
+// handlePlayStart handles POST /api/items/{libraryItemId}/play.
 //
-// Real ABS clients hit this endpoint to start a playback session and get back
-// a manifest of audio tracks with signed contentUrls. The response includes
-// the full playbackSession shape the mobile player reads to seed the audio
-// element: currentTime (resume position), audioTracks, mediaMetadata,
-// libraryItem, chapters, etc.
-//
-// Silo's implementation:
-//   - Looks up the audiobook via MediaStore.GetAudiobookByID.
-//   - Loads all media files via MediaStore.GetMediaFiles (sorted by ID ASC).
-//   - Synthesises a ULID session ID (in-memory; no play-session table yet).
-//   - Builds contentUrls that point at the session-scoped public track route,
-//     avoiding bearer tokens in URLs while preserving ABS DirectPlay behavior.
-//   - Returns a JSON playbackSession matching the shape real ABS emits, with
-//     enough fields populated that the official mobile client plays without
-//     entering "spinner forever" mode.
+// It starts a playback session, as PlaybackSessionManager.startSession does:
+// the session starts at the caller's saved position (0 for a finished book),
+// records the client's device and player, and answers
+// PlaybackSession.toJSONForClient: the session with its audio tracks and the
+// expanded library item. A direct play's tracks name the item file route
+// (/api/items/{id}/file/{ino}); the ABS apps stream the session's public
+// track route instead, which they build from the session id.
 func (h *Handler) handlePlayStart(w http.ResponseWriter, r *http.Request) {
 	a, ok := absAuthFrom(r)
 	if !ok || a.UserID == "" {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		writeABSStatus(w, http.StatusUnauthorized)
 		return
 	}
 
@@ -46,71 +55,68 @@ func (h *Handler) handlePlayStart(w http.ResponseWriter, r *http.Request) {
 
 	access, err := h.accessFilterForAuth(r.Context(), a)
 	if err != nil {
-		http.Error(w, "resolve access: "+err.Error(), http.StatusForbidden)
+		absError(w, r, http.StatusForbidden, "resolve access", err)
 		return
 	}
 	item, err := h.deps.MediaStore.GetAudiobookByID(r.Context(), contentID, access)
 	if err != nil || item == nil {
-		http.Error(w, "item not found", http.StatusNotFound)
+		writeABSStatus(w, http.StatusNotFound)
 		return
 	}
 
 	files, err := h.deps.MediaStore.GetMediaFiles(r.Context(), contentID, access)
 	if err != nil {
-		http.Error(w, "load files failed", http.StatusInternalServerError)
+		writeABSStatus(w, http.StatusInternalServerError)
 		return
 	}
 
-	// currentTime seeds the audio element's initial position so cross-device
-	// resume works. Lookup is best-effort: any error returns position 0,
-	// which is always correct for a first listen.
-	//
-	// Note: we deliberately do NOT emit a "progress" (0.0-1.0) field on the
-	// play session response. The canonical continuum-plugin handler omits it
-	// too — "progress" belongs to /me/progress responses, not playbackSession.
-	// The spec's Phase 0 row mentioning "currentTime AND progress fields" was
-	// over-specified; matching the canonical wire shape is the load-bearing
-	// requirement.
-	var currentTime float64
-	currentTime, err = resolveResumeTime(r.Context(), h.deps.ProgressStore, a.UserID, a.ProfileID, contentID)
+	// A lookup failure starts at 0, which is always correct for a first listen.
+	currentTime, err := resolveResumeTime(r.Context(), h.deps.ProgressStore, a.UserID, a.ProfileID, contentID)
 	if err != nil {
 		slog.DebugContext(r.Context(), "play: progress lookup failed", "component", "audiobooks", "user", a.UserID, "item", contentID, "err", err)
-		// currentTime is already 0 on error path; safe to continue.
 	}
 
-	// The {ino} parameter used by handleFileStream is a 0-based file index, but
-	// we want iOS clients to resolve it via the stable MD5 derivation. Emit inos
-	// that handleFileStream can reverse without a database lookup.
-	baseURL := h.absBaseURL(r)
-	sessionID := ulid.Make().String()
-	// The body is optional; Audiobookshelf clients send their deviceInfo in
-	// it, which names the client in the admin session views.
-	var body struct {
-		DeviceInfo absDeviceInfo `json:"deviceInfo"`
-	}
-	_ = json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&body)
-	if nativeSession, err := h.startNativePlaybackSession(r, a, files, currentTime, body.DeviceInfo); err != nil {
+	// The body is optional, and a malformed field leaves only that field
+	// unset.
+	var req playRequest
+	_ = json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&req)
+	// The play-method decision (play_method.go, hls.go).
+	transcode := h.hlsPlayback(r.Context(), req.absPlayOptions, files)
+
+	sessionID := uuid.NewString()
+	if nativeSession, err := h.startNativePlaybackSession(r, a, files, currentTime, req.DeviceInfo, transcode); err != nil {
 		writeNativePlaybackStartError(w, err)
 		return
 	} else if nativeSession != nil {
 		sessionID = nativeSession.ID
 	}
 
-	// Persist the session row so subsequent PATCH /session/{sid} heartbeats
-	// and POST /session/{sid}/close can find it. Without this, the session
-	// ID is returned to the client but every sync/close lookup 404s.
+	deviceInfo, _ := json.Marshal(req.DeviceInfo.sessionDevice(a.UserID, requestClientIP(r)))
+	now := time.Now()
+	sess := ABSPlaybackSession{
+		ID:                     sessionID,
+		UserID:                 a.UserID,
+		ProfileID:              a.ProfileID,
+		ContentID:              contentID,
+		CurrentPositionSeconds: currentTime,
+		StartedAt:              now,
+		LastSyncAt:             now,
+		LibraryID:              audiobookLibraryID(h.libraryForFiles(r.Context(), access, files)),
+		DeviceInfo:             deviceInfo,
+		MediaPlayer:            cmp.Or(req.MediaPlayer, "unknown"),
+		PlayMethod:             PlayMethodDirectPlay,
+		StartTimeSeconds:       currentTime,
+		DurationSeconds:        bookDurationSeconds(files),
+		SignInFamilyID:         a.FamilyID,
+		APIKeyID:               a.APIKeyID,
+	}
+	if len(files) > 0 {
+		fid := files[0].ID
+		sess.MediaFileID = &fid
+	}
+	// Persist the session row so syncs, the close and the public track
+	// route can find it on any server.
 	if h.deps.PlaybackSessionStore != nil {
-		sess := ABSPlaybackSession{
-			ID:                     sessionID,
-			UserID:                 a.UserID,
-			ProfileID:              a.ProfileID,
-			ContentID:              contentID,
-			CurrentPositionSeconds: currentTime,
-		}
-		if len(files) > 0 {
-			fid := files[0].ID
-			sess.MediaFileID = &fid
-		}
 		if err := h.deps.PlaybackSessionStore.InsertPlaybackSession(r.Context(), sess); err != nil {
 			// Non-fatal: log but still return the manifest so the client
 			// can play. Heartbeat/close calls will fail with 404 until the
@@ -120,181 +126,51 @@ func (h *Handler) handlePlayStart(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	audioTracks := buildSiloAudioTracks(contentID, files, baseURL, sessionID)
-
-	totalDuration := float64(0)
-	for _, t := range audioTracks {
-		totalDuration += t.Duration
+	if transcode {
+		// Records the session as a transcode and starts its stream; a session
+		// that cannot be transcoded stays a direct play.
+		sess.PlayMethod = h.startTranscodedStream(r.Context(), sess, files)
+		if sess.PlayMethod == PlayMethodDirectPlay {
+			h.downgradeNativePlaybackToDirect(r.Context(), r, sess.ID, files)
+		}
 	}
 
-	chapters := buildSiloChapters(files)
-
-	mediaMetadata := buildSiloPlayMediaMetadata(item)
-	libraryItem := buildSiloPlayLibraryItem(item, contentID, mediaMetadata, audioTracks, chapters, totalDuration, baseURL)
-
-	displayTitle := item.Title
-	displayAuthor := ""
-	if v, ok := mediaMetadata["authorName"].(string); ok {
-		displayAuthor = v
-	}
-
-	now := time.Now()
-	nowMs := now.UnixMilli()
-	dateStr := now.UTC().Format("2006-01-02")
-	dayOfWeek := now.UTC().Weekday().String()
-
-	playbackSession := map[string]any{
-		"id":            sessionID,
-		"userId":        a.UserID,
-		"libraryId":     VirtualLibraryID,
-		"libraryItemId": contentID,
-		"bookId":        contentID,
-		"episodeId":     nil,
-		"mediaType":     LibraryMediaType,
-		"mediaMetadata": mediaMetadata,
-		"chapters":      chapters,
-		"displayTitle":  displayTitle,
-		"displayAuthor": displayAuthor,
-		"coverPath":     baseURL + "/api/items/" + contentID + "/cover",
-		"duration":      totalDuration,
-		"playMethod":    0, // DIRECTPLAY
-		"mediaPlayer":   "exo-player",
-		"deviceInfo": map[string]any{
-			"deviceId":      "unknown",
-			"manufacturer":  "Unknown",
-			"model":         "Unknown",
-			"sdkVersion":    0,
-			"clientVersion": "0.0.0",
-		},
-		"serverVersion": ServerVersion,
-		"date":          dateStr,
-		"dayOfWeek":     dayOfWeek,
-		"timeListening": 0,
-		"startTime":     currentTime,
-		"currentTime":   currentTime,
-		"startedAt":     nowMs,
-		"updatedAt":     nowMs,
-		"audioTracks":   audioTracks,
-		"libraryItem":   libraryItem,
-	}
-
-	writeJSON(w, http.StatusOK, playbackSession)
+	session := h.playbackSessionForClient(r, access, sess, item, files)
+	h.emitStreamUpdate(r.Context(), a, session)
+	writeJSON(w, http.StatusOK, session)
 }
 
-// buildSiloAudioTracks converts silo media_files into the ABS AudioTrack
-// slice. Each track's contentUrl points at the short-lived session public
-// track route so bearer tokens are never embedded in URLs.
-func buildSiloAudioTracks(
-	contentID string,
-	files []*models.MediaFile,
-	baseURL string,
-	sessionID string,
-) []AudioTrack {
-	tracks := make([]AudioTrack, 0, len(files))
-
-	startOffset := float64(0)
-	for i, f := range files {
-		ino := trackInoFor(contentID, i)
-		ext := strings.ToLower(filepath.Ext(f.FilePath))
-		format := strings.TrimPrefix(ext, ".")
-		mimeType := audioContentType(ext)
-		if mimeType == "" {
-			mimeType = "audio/mpeg"
-		}
-
-		filename := filepath.Base(f.FilePath)
-
-		// ABS wire index is 1-based to match the real server's convention.
-		// Our ino uses 0-based internally; handleFileStream resolves via ino.
-		wireIndex := i + 1
-
-		contentURL := baseURL + "/abs/public/session/" + sessionID + "/track/" + strconv.Itoa(wireIndex)
-
-		duration := float64(f.Duration) // f.Duration is in seconds (int)
-
-		var bitRate int
-		if f.Bitrate > 0 {
-			bitRate = f.Bitrate * 1000 // kbps → bps
-		} else {
-			bitRate = 128000
-		}
-
-		channels := f.AudioChannels
-		if channels == 0 {
-			channels = 2
-		}
-
-		codec := f.CodecAudio
-		channelLayout := "stereo"
-		if channels > 2 {
-			channelLayout = "surround"
-		}
-
-		nowMs := time.Now().UnixMilli()
-
-		track := AudioTrack{
-			Index: wireIndex,
-			Ino:   ino,
-			Metadata: &AudioTrackMetadata{
-				Filename:    filename,
-				Ext:         ext,
-				Path:        f.FilePath,
-				RelPath:     filename,
-				Size:        f.FileSize,
-				MtimeMs:     0,
-				CtimeMs:     0,
-				BirthtimeMs: 0,
-			},
-			AddedAt:              nowMs,
-			UpdatedAt:            nowMs,
-			TrackNumFromMeta:     nil,
-			DiscNumFromMeta:      nil,
-			TrackNumFromFilename: nil,
-			DiscNumFromFilename:  nil,
-			ManuallyVerified:     false,
-			Exclude:              false,
-			Error:                nil,
-			Format:               format,
-			Duration:             duration,
-			BitRate:              bitRate,
-			Language:             nil,
-			Codec:                codec,
-			TimeBase:             "1/14112000",
-			Channels:             channels,
-			ChannelLayout:        channelLayout,
-			Chapters:             []ChapterABS{},
-			EmbeddedCoverArt:     nil,
-			MetaTags:             map[string]string{},
-			MimeType:             mimeType,
-			Title:                filename,
-			StartOffset:          startOffset,
-			ContentURL:           contentURL,
-		}
-
-		tracks = append(tracks, track)
-		startOffset += duration
-	}
-
-	return tracks
+// playbackSessionForClientJSON is Audiobookshelf's
+// PlaybackSession.toJSONForClient: the session with the audio tracks a play
+// streams and the expanded library item.
+type playbackSessionForClientJSON struct {
+	playbackSessionJSON
+	AudioTracks any         `json:"audioTracks"`
+	LibraryItem LibraryItem `json:"libraryItem"`
 }
 
-// buildSiloChapters builds the shared item-detail and playback chapter timeline.
-// File-relative timestamps use the same cumulative durations as audio tracks.
-func buildSiloChapters(files []*models.MediaFile) []ChapterABS {
-	chapters := make([]ChapterABS, 0)
-	offset := float64(0)
-	for _, f := range files {
-		for _, c := range f.Chapters {
-			chapters = append(chapters, ChapterABS{
-				ID:    len(chapters),
-				Start: offset + c.StartSeconds,
-				End:   offset + c.EndSeconds,
-				Title: c.Title,
-			})
-		}
-		offset += float64(f.Duration)
+// playbackSessionForClient is the toJSONForClient of a session: its stored
+// fields, the tracks a direct play streams, and the expanded library item.
+func (h *Handler) playbackSessionForClient(r *http.Request, access catalog.AccessFilter, sess ABSPlaybackSession, item *models.MediaItem, files []*models.MediaFile) playbackSessionForClientJSON {
+	return h.playbackSessionForClientWithBase(r.Context(), h.absBaseURL(r), access, sess, item, files)
+}
+
+func (h *Handler) playbackSessionForClientWithBase(ctx context.Context, baseURL string, access catalog.AccessFilter, sess ABSPlaybackSession, item *models.MediaItem, files []*models.MediaFile) playbackSessionForClientJSON {
+	// The session's tracks, chapters and duration are its library item's,
+	// as in ABS (direct play hands out Book.getTracklist).
+	libraryItem := siloItemToLibraryItemDetail(item, files, h.libraryForFiles(ctx, access, files), baseURL)
+	out := playbackSessionForClientJSON{
+		playbackSessionJSON: sessionJSON(sess, item, baseURL),
+		AudioTracks:         libraryItem.Media.Tracks,
+		LibraryItem:         libraryItem,
 	}
-	return chapters
+	if sess.PlayMethod == PlayMethodTranscode {
+		// A transcoded session streams one HLS track instead of the files.
+		out.AudioTracks = []hlsAudioTrack{hlsSessionTrack(sess.ID, item.Title, libraryItem.Media.Duration)}
+	}
+	out.Chapters = libraryItem.Media.Chapters
+	out.CoverPath = libraryItem.Media.CoverPath
+	return out
 }
 
 // buildSiloPlayMediaMetadata builds the playbackSession.mediaMetadata object
@@ -330,6 +206,11 @@ func buildSiloPlayMediaMetadata(item *models.MediaItem) map[string]any {
 	if item.Year > 0 {
 		publishedYear = strconv.Itoa(item.Year)
 	}
+	var publishedDate any
+	if item.ReleaseDate != nil && *item.ReleaseDate != "" &&
+		(publishedYear == "" || *item.ReleaseDate != publishedYear+"-01-01") {
+		publishedDate = nilIfEmpty(*item.ReleaseDate)
+	}
 
 	genres := item.Genres
 	if genres == nil {
@@ -342,12 +223,19 @@ func buildSiloPlayMediaMetadata(item *models.MediaItem) map[string]any {
 		if name == "" {
 			continue
 		}
-		obj := map[string]any{"id": name, "name": name}
+		id := membership.Key
+		if id == "" {
+			id = SeriesID(name)
+		}
+		obj := map[string]any{"id": id, "name": name}
+		label := name
 		if membership.Index != nil {
-			obj["sequence"] = strconv.FormatFloat(*membership.Index, 'f', -1, 64)
+			seq := strconv.FormatFloat(*membership.Index, 'f', -1, 64)
+			obj["sequence"] = seq
+			label += " #" + seq
 		}
 		series = append(series, obj)
-		seriesNames = append(seriesNames, name)
+		seriesNames = append(seriesNames, label)
 	}
 	var publisher any
 	if len(item.Studios) > 0 && strings.TrimSpace(item.Studios[0]) != "" {
@@ -357,7 +245,7 @@ func buildSiloPlayMediaMetadata(item *models.MediaItem) map[string]any {
 	return map[string]any{
 		"title":             title,
 		"titleIgnorePrefix": titleIgnorePrefix(title),
-		"subtitle":          nil,
+		"subtitle":          nilIfEmpty(item.Tagline),
 		"authors":           authors,
 		"authorName":        authorName,
 		"authorNameLF":      authorNameLF,
@@ -367,96 +255,16 @@ func buildSiloPlayMediaMetadata(item *models.MediaItem) map[string]any {
 		"seriesName":        strings.Join(seriesNames, ", "),
 		"genres":            genres,
 		"tags":              []string{},
-		"publishedYear":     publishedYear,
-		"publishedDate":     nil,
+		"publishedYear":     nilIfEmpty(publishedYear),
+		"publishedDate":     publishedDate,
 		"publisher":         publisher,
 		"description":       nilIfEmpty(item.Overview),
 		"descriptionPlain":  nilIfEmpty(stripHTML(item.Overview)),
 		"isbn":              nil,
 		"asin":              nil,
-		"language":          audiobookLanguage(item),
+		"language":          nilIfEmpty(audiobookLanguage(item)),
 		"explicit":          false,
 		"abridged":          false,
-	}
-}
-
-// buildSiloPlayLibraryItem builds the playbackSession.libraryItem nested
-// object. The mobile player reads libraryItem.media.tracks /
-// libraryItem.media.metadata / libraryItem.libraryFiles for offline download
-// decisions and UI rendering.
-func buildSiloPlayLibraryItem(
-	item *models.MediaItem,
-	contentID string,
-	mediaMetadata map[string]any,
-	audioTracks []AudioTrack,
-	chapters []ChapterABS,
-	totalDuration float64,
-	baseURL string,
-) map[string]any {
-	firstIno := contentID
-	if len(audioTracks) > 0 {
-		firstIno = audioTracks[0].Ino
-	}
-
-	totalSize := int64(0)
-	libraryFiles := make([]map[string]any, 0, len(audioTracks))
-	for _, t := range audioTracks {
-		nowMs := time.Now().UnixMilli()
-		libraryFiles = append(libraryFiles, map[string]any{
-			"ino":             t.Ino,
-			"metadata":        t.Metadata,
-			"isSupplementary": false,
-			"addedAt":         nowMs,
-			"updatedAt":       nowMs,
-			"fileType":        "audio",
-		})
-		if t.Metadata != nil {
-			totalSize += t.Metadata.Size
-		}
-	}
-
-	addedAtMs := int64(0)
-	if item.AddedAt != nil {
-		addedAtMs = item.AddedAt.UnixMilli()
-	}
-	updatedAtMs := item.UpdatedAt.UnixMilli()
-
-	return map[string]any{
-		"id":               contentID,
-		"ino":              firstIno,
-		"oldLibraryItemId": nil,
-		"libraryId":        VirtualLibraryID,
-		"folderId":         VirtualFolderID,
-		"path":             contentID,
-		"relPath":          contentID,
-		"isFile":           true,
-		"mtimeMs":          nil,
-		"ctimeMs":          nil,
-		"birthtimeMs":      nil,
-		"addedAt":          addedAtMs,
-		"updatedAt":        updatedAtMs,
-		"lastScan":         addedAtMs,
-		"scanVersion":      ServerVersion,
-		"isMissing":        false,
-		"isInvalid":        false,
-		"mediaType":        LibraryMediaType,
-		"media": map[string]any{
-			"id":            contentID,
-			"libraryItemId": contentID,
-			"metadata":      mediaMetadata,
-			"coverPath":     baseURL + "/api/items/" + contentID + "/cover",
-			"tags":          []any{},
-			"audioFiles":    audioTracks,
-			"chapters":      chapters,
-			"ebookFile":     nil,
-			"duration":      totalDuration,
-			"size":          totalSize,
-			"tracks":        audioTracks,
-		},
-		"libraryFiles": libraryFiles,
-		// size on the outer libraryItem is a STRING in real ABS wire format —
-		// mobile sort comparators string-compare it.
-		"size": strconv.FormatInt(totalSize, 10),
 	}
 }
 
@@ -472,18 +280,6 @@ func nilIfEmpty(s string) any {
 		return nil
 	}
 	return s
-}
-
-// titleIgnorePrefix strips leading articles for sort-key purposes,
-// matching real ABS LibraryItemController behaviour.
-func titleIgnorePrefix(title string) string {
-	lower := strings.ToLower(title)
-	for _, p := range []string{"the ", "a ", "an "} {
-		if strings.HasPrefix(lower, p) {
-			return title[len(p):]
-		}
-	}
-	return title
 }
 
 // toLastFirst converts "First Last" → "Last, First" for the authorNameLF
@@ -520,8 +316,9 @@ func stripHTML(s string) string {
 	return strings.TrimSpace(b.String())
 }
 
-// resolveResumeTime returns the persisted currentTime for (userID, profileID,
-// contentID) from the progress store, or 0 when no row exists / store is nil.
+// resolveResumeTime returns the position a play starts at: the saved
+// currentTime for (userID, profileID, contentID), or 0 when there is none or
+// the book is finished (Audiobookshelf restarts a finished book).
 // Returned error is propagated so callers can log it; the caller is expected
 // to fall back to 0 on error (a fresh-listen start is always correct).
 func resolveResumeTime(ctx context.Context, store ProgressStore, userID, profileID, contentID string) (float64, error) {
@@ -532,7 +329,7 @@ func resolveResumeTime(ctx context.Context, store ProgressStore, userID, profile
 	if err != nil {
 		return 0, err
 	}
-	if row == nil {
+	if row == nil || row.IsFinished {
 		return 0, nil
 	}
 	return row.CurrentSeconds, nil

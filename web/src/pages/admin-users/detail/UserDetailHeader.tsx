@@ -30,6 +30,7 @@ export interface UserDetailHeaderProps {
   viewAsDisabled: boolean;
   transferable: boolean;
   ownAccount: boolean;
+  canManagePassword: boolean;
   onViewAs(): void;
   onResetPassword(): void;
   /** Opens the Sign-in tab's Set password dialog, for an account without password sign-in. */
@@ -75,6 +76,7 @@ export function UserDetailHeader({
   viewAsDisabled,
   transferable,
   ownAccount,
+  canManagePassword,
   onViewAs,
   onResetPassword,
   onSetPassword,
@@ -127,8 +129,8 @@ export function UserDetailHeader({
   // prompt to save a draft for an account that no longer exists.
   const { active: activeEdit } = useCardEditing();
   const deleteBlocked = activeEdit !== null && activeEdit.changeCount > 0;
-  const showReset = user.password_login && manageable;
-  const showSetPassword = !user.password_login && manageable;
+  const showReset = user.password_login && canManagePassword;
+  const showSetPassword = !user.password_login && canManagePassword;
   // A link is refused for a disabled account and for one the server won't
   // let sign in with a local password (local_password_allowed, the rule
   // password sign-in uses); the server applies the rules for who may set the

@@ -10,13 +10,15 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // Who may request, and on what terms, resolves in layers: the account's own
-// limits, then its access group's, then the server-wide settings. Blocking is
-// not a limit: an account is blocked by the requests switch on the account or
-// its access group (access.EffectiveUserPolicy.RequestsAllowed), or by
-// requests being off server-wide. The older "blocked" limit and approval
+// limits, then its access group's, then the server-wide settings. A server
+// admin skips its group and is never capped by a quota from any layer.
+// Blocking is not a limit: an account is blocked by the requests switch on the
+// account or its access group (access.EffectiveUserPolicy.RequestsAllowed), or
+// by requests being off server-wide. The older "blocked" limit and approval
 // modes on an account are still honored when written, but no editor offers
 // them.
 
@@ -195,11 +197,13 @@ func normalizeGroupLimit(in GroupLimit) (GroupLimit, error) {
 }
 
 // requestAccess is what the account and its access group say about
-// requesting: whether the account may request at all, and the group's
-// limits when the group applies.
+// requesting: whether the account may request at all, the group's limits
+// when the group applies, and whether it is a server admin, which no request
+// quota caps.
 type requestAccess struct {
 	allowed bool
 	group   *GroupLimit
+	admin   bool
 }
 
 // viewerRequestAccess resolves an account's requests switch and its access
@@ -221,7 +225,7 @@ func (s *Service) viewerRequestAccess(ctx context.Context, userID int) (requestA
 	if err != nil {
 		return requestAccess{}, err
 	}
-	out := requestAccess{allowed: effective.RequestsAllowed}
+	out := requestAccess{allowed: effective.RequestsAllowed, admin: user.Role == models.RoleAdmin}
 	if access.GroupApplies(user) {
 		if store, ok := s.store.(GroupLimitStore); ok {
 			if out.group, err = store.GetGroupLimit(ctx, *user.AccessGroupID); err != nil {

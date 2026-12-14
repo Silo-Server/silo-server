@@ -121,7 +121,7 @@ func newGuestSeatRoutes(t *testing.T) *guestSeatRoutes {
 	deps.WatchTogetherCreate, deps.WatchTogetherPolicy, deps.WatchTogetherSelection = room, room, room
 	deps.WatchTogetherJoin, deps.WatchTogetherRoomRead = room, room
 	deps.WatchTogetherSocket = handlers.NewWatchTogetherSocketV2(room, watchtogether.NewRoomSocketCredentialStore(tickets),
-		sessions, auth.NewUserRepository(pool), fakeResolver{}, deps.ActingAdmin, "")
+		sessions, auth.NewUserRepository(pool), fakeResolver{}, deps.ActingAdmin)
 	r := &guestSeatRoutes{t: t, h: NewHandler(deps), roomID: uuid.NewString()}
 	r.server = httptest.NewServer(r.h)
 	t.Cleanup(r.server.Close)

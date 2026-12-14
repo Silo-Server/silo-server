@@ -26,6 +26,7 @@ func presignCompatListItems(ctx context.Context, detailSvc *catalog.DetailServic
 	if detailSvc == nil {
 		return
 	}
+	attachEpisodeStills(ctx, detailSvc, items)
 
 	posterURLs := detailSvc.PresignImageURLsWithExpiry(ctx, collectImagePaths(items, func(item upstreamListItem) string { return item.PosterURL }), "poster", compatCardImageSize)
 	backdropURLs := detailSvc.PresignImageURLsWithExpiry(ctx, collectImagePaths(items, func(item upstreamListItem) string { return item.BackdropURL }), "backdrop", compatCardImageSize)
@@ -61,6 +62,39 @@ func attachListExtraBackdrops(ctx context.Context, detailSvc *catalog.DetailServ
 	}
 	for i := range items {
 		items[i].ExtraBackdropPaths = paths[items[i].ContentID]
+	}
+}
+
+// episodeStillSource reads episodes' own stills; the detail service in
+// production.
+type episodeStillSource interface {
+	EpisodeStillPaths(ctx context.Context, contentIDs []string) (map[string]string, error)
+}
+
+// attachEpisodeStills gives each episode row that carries no still its stored
+// still path. The catalog's episode rows carry the season or series poster as
+// their poster and no still, while the episode's Primary image route shows the
+// still, so the row's Primary tag must name the still. A failed read leaves the
+// rows without one: their tags then name the series backdrop and are revalidated.
+func attachEpisodeStills(ctx context.Context, source episodeStillSource, items []upstreamListItem) {
+	ids := make([]string, 0, len(items))
+	for _, item := range items {
+		if item.Type == compatEpisodeType && item.StillPath == "" {
+			ids = append(ids, item.ContentID)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	stills, err := source.EpisodeStillPaths(ctx, ids)
+	if err != nil {
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "jellycompat: loading episode stills failed; episode rows tag their series backdrop", "component", "jellycompat", "error", err)
+		return
+	}
+	for i := range items {
+		if items[i].Type == compatEpisodeType && items[i].StillPath == "" {
+			items[i].StillPath = stills[items[i].ContentID]
+		}
 	}
 }
 

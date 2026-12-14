@@ -275,12 +275,14 @@ can be fetched again and is not copied. Nothing under `backups/` is ever a
 blob a backup carries.
 
 Blobs are copied after the snapshot closes, so the copy is not frozen with it.
-A key replaced in place (library posters, some collection images) may carry
-bytes newer than the snapshot. A referenced key can be deleted during the
-backup: superseded collection image revisions and replaced downloaded
-subtitles are deleted immediately, and only derived media images go through
-the delayed `blob_gc_queue`. No delay is guaranteed for the blobs a backup
-copies. A key missing at copy time is recorded in `missing_blobs` and the
+A key replaced in place (a legacy library poster, some collection images) may
+carry bytes newer than the snapshot. A referenced key can be deleted during the
+backup: replaced downloaded subtitles are deleted immediately, and derived
+media images go through the delayed `blob_gc_queue`. Superseded collection
+image revisions and replaced versioned library posters are queued for the
+artwork revision collector and kept for the retention period (76 hours), not
+deleted at once. No delay is guaranteed for
+the blobs a backup copies. A key missing at copy time is recorded in `missing_blobs` and the
 backup completes with warnings: the database and every other blob are still a
 valid recovery point. Any other read error fails the backup.
 
@@ -548,9 +550,14 @@ unencrypted copy to this server instead of the S3 bucket, and one of
 
 ## Before upgrades
 
-Every API server runs migrations at startup, and so does `silo --migrate-only`.
-Both run `database.MigrateAtStartup`, which takes a database backup first
-whenever migrations are pending:
+A frontend node serves the native API but leaves migrations to the primary.
+Before opening its listener, it checks that PostgreSQL can call the subtitle
+language and Dolby Vision rule functions. The check runs once. A rollback
+must drain and stop upgraded nodes before dropping those functions.
+
+Integrated and API nodes run `database.MigrateAtStartup` at startup, as does
+`silo --migrate-only`. The sequence includes a backup when migrations are
+pending.
 
 1. Take the wrapper lock (`SILOMIGR`, a session advisory lock on a connection
    of its own, outside the pool), waiting while another server holds it.
@@ -577,9 +584,11 @@ point, the backup or migration in flight is canceled and startup fails.
 goose runs each migration in a transaction unless it is marked
 `-- +goose NO TRANSACTION`, so a canceled transactional migration rolls
 back. A `NO TRANSACTION` migration (a concurrent index build, a backfill
-that commits in batches) can stop with its earlier statements committed:
-the next start runs it again, and the `before-upgrade` backup is the way
-back to the database as it was before any of them ran.
+that commits in batches) can stop with its earlier statements committed.
+Goose has no record of that unfinished version, so `DownTo` skips it and
+can leave an index that PostgreSQL still updates on writes. The next start
+retries the migration. Restoring the `before-upgrade` backup returns the
+database to its state before any of those statements ran.
 
 A start after failed migrations does not back up the database those
 migrations left. It keeps the earlier attempt's backup, logging its id, when
@@ -1062,8 +1071,9 @@ library sharing a folder with another library here cannot be restored, nor
 can one with a folder this server cannot open (an absolute directory it
 can read, checked by opening it and reading at most one entry). A library
 entry lists at most 64 folders, none twice. A restored library gets a new id, reserved
-before its transaction so its poster is written under
-`library-posters/<new id>` first; after commit the library editor's
+before its transaction so its poster is written first: a versioned poster
+under `library-posters/<new id>/poster/original.<sha256><ext>`, named from the
+restored bytes, and a legacy one under `library-posters/<new id><ext>`; after commit the library editor's
 follow-ups run: sections, provider chain, monitoring, and the first scan
 (see [Follow-ups](#follow-ups)).
 The job records a library map (backup id to local id), matched or restored,
@@ -1233,6 +1243,15 @@ are content-addressed revisions, and library posters and collection images
 are written under ids the restore just took, so a legitimate restore finds
 them absent or equal; an archive naming a live asset's key cannot replace
 it, whether or not the item's transaction later commits.
+
+A collection's uploaded poster or backdrop is also reserved with the artwork
+revision collector before the restore copies it (`catalog.ReserveArtworkInTx`,
+in the item's transaction), so the collector cannot delete the copied objects
+between the copy and the commit of the row that names them. While a collector
+worker holds the copied path, the item fails with `ErrCollectionArtHeld` and
+restores when run again. The reservation commits with the item: an
+item that never commits leaves no reservation, and the objects it wrote stay
+until an operator removes them.
 
 A restored blob meets the checks an upload of its kind meets, before it
 reaches storage (`checkRestoredBlob`): a branding asset its kind's size limit,
@@ -1560,7 +1579,18 @@ profiles, and their chosen data commit together. Avatars and personal
 collection posters are written under keys for the new ids
 (`profile-avatars/<account>/<profile>/`, `user-collection-images/<id>/`)
 with the exclusive create of [Blobs a restore writes](#blobs-a-restore-writes)
-before the rows that reference them. The report lists each account with
+before the rows that reference them. An avatar the backup stores in a version
+directory (`profile-avatars/<account>/<profile>/<revision>/`) keeps its
+directory name under the new ids, and the restore writes nothing for it until it
+has read and checked both files. Each file meets the checks of an upload, both
+are WebP, `w256.webp` is 256 px square and at most 2 MiB, and the hash of the
+two files equals the directory name. A pair that fails the format, size, or hash
+check is dropped with the note that its avatar was missing from the backup; a
+file the upload checks refuse fails the account item. An avatar stored as a flat
+pair is copied flat, as before. Creating a profile in an account that existed
+before the restore first locks the account's row (`FOR KEY SHARE`), so an
+account delete either waits for the restore's commit, or commits first and the
+account's item fails with no avatar file written. The report lists each account with
 `created`, its local id, the titles that did not match, and per profile the
 outcome and what each data type added, updated, left unchanged, and left out.
 A restore publishes no per-item realtime events for user data; clients read

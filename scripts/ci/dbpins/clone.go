@@ -33,9 +33,18 @@ import (
 // drops the copy when the binary exits. Every copy a run makes is named with
 // the run's token in cloneRunEnv, so the run drops any copy a killed wrapper
 // left behind, and runs from other checkouts on the same server are untouched.
+//
+// A test that must create databases of its own, such as one that measures a
+// whole ingest in a database it alone uses, gets the template's URL in
+// testTemplateEnv and the run's token in testRunEnv. It copies the template
+// and names each copy clonePrefix + run + "_", so the run sweeps what a killed
+// test binary left. These differ from the wrapper's variables on purpose: the
+// wrapper starts when cloneTemplateEnv is set, and a test binary must not.
 const (
 	cloneTemplateEnv = "DBPINS_CLONE_TEMPLATE"
 	cloneRunEnv      = "DBPINS_CLONE_RUN"
+	testTemplateEnv  = "DBPINS_TEST_TEMPLATE_URL"
+	testRunEnv       = "DBPINS_TEST_RUN"
 	clonePrefix      = "dbpins_"
 )
 
@@ -121,21 +130,26 @@ func runCloned(template string, argv []string) int {
 	}
 }
 
-// cloneEnv drops the wrapper's own variables and repoints every database
-// variable that names the template at the clone.
+// cloneEnv drops the wrapper's own variables, repoints every database variable
+// that names the template at the clone, and appends the template's URL and the
+// run's token for a test that makes databases of its own.
 func cloneEnv(environ []string, template, cloneURL string) []string {
-	env := make([]string, 0, len(environ))
+	env := make([]string, 0, len(environ)+2)
+	run := ""
 	for _, kv := range environ {
 		key, value, _ := strings.Cut(kv, "=")
 		switch {
-		case key == cloneTemplateEnv || key == cloneRunEnv:
+		case key == cloneRunEnv:
+			run = value
+			continue
+		case key == cloneTemplateEnv:
 			continue
 		case slices.Contains(databaseURLEnvs, key) && sameDatabase(value, template):
 			kv = key + "=" + cloneURL
 		}
 		env = append(env, kv)
 	}
-	return env
+	return append(env, testTemplateEnv+"="+template, testRunEnv+"="+run)
 }
 
 // sameDatabase reports whether two URLs connect to one database on one

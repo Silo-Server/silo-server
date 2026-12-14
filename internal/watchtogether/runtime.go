@@ -16,9 +16,10 @@ import (
 )
 
 const (
-	connectionLease       = 45 * time.Second
-	leaseRefreshInterval  = 15 * time.Second
-	roomReconcileInterval = 2 * time.Second
+	connectionLease                   = 45 * time.Second
+	leaseRefreshInterval              = 15 * time.Second
+	roomReconcileInterval             = 2 * time.Second
+	selectRoomWithRuntimeForUpdateSQL = `SELECT ` + roomColumns + `, runtime FROM watch_together_rooms WHERE id=$1 FOR UPDATE`
 )
 
 // Room mutations and their membership/readiness changes commit together under
@@ -135,12 +136,8 @@ func withRoomOperation[T any](ctx context.Context, s *Service, roomID string, fn
 		defer rollbackCancel()
 		_ = tx.Rollback(rollbackCtx)
 	}()
-	room, err := scanRoom(tx.QueryRow(ctx, `SELECT `+roomColumns+` FROM watch_together_rooms WHERE id=$1 FOR UPDATE`, roomID))
+	room, raw, err := scanRoomWithRuntime(tx.QueryRow(ctx, selectRoomWithRuntimeForUpdateSQL, roomID))
 	if err != nil {
-		return result, err
-	}
-	var raw []byte
-	if err = tx.QueryRow(ctx, `SELECT runtime FROM watch_together_rooms WHERE id=$1`, roomID).Scan(&raw); err != nil {
 		return result, err
 	}
 	var state roomRuntime

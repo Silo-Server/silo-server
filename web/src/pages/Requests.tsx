@@ -563,6 +563,7 @@ function RequestRow({
               <Button asChild variant="outline" size="sm">
                 <LibraryItemLink
                   contentId={request.library_content_id}
+                  itemType={request.media_type}
                   aria-label={t("web.requests.hub.openInLibraryFor", { title: request.title })}
                 >
                   <Library className="h-3.5 w-3.5" aria-hidden />

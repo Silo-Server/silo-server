@@ -28,6 +28,7 @@ import { useBuildInfo } from "@/hooks/queries/admin/system";
 import { useAdminRequestCounts } from "@/hooks/queries/admin/requests";
 import { useAdminIssueCounts } from "@/hooks/queries/admin/issues";
 import { usePrefetchAdminServerSettings } from "@/hooks/queries/admin/settings";
+import { preloadAdminSettingsPage } from "@/pages/admin-settings/adminSettingsRoutes";
 import { cn } from "@/lib/utils";
 import { numberText, useT } from "@/i18n";
 
@@ -44,8 +45,11 @@ interface AdminSidebarProps {
 
 const SETTINGS_PREFIX = "/admin/settings/";
 
-function preloadSettingsPages() {
-  void import("@/pages/admin-settings/AdminSettingsLayout");
+function preloadSettingsPage(href: string): Promise<unknown> {
+  return Promise.all([
+    import("@/pages/admin-settings/AdminSettingsLayout").catch(() => undefined),
+    preloadAdminSettingsPage(href.slice(SETTINGS_PREFIX.length)),
+  ]);
 }
 
 function useSessionCount() {
@@ -190,13 +194,10 @@ export default function AdminSidebar({
   }
 
   // A settings page draws from the settings form: fetch its code and values
-  // while the pointer is on the link, so the click lands on a filled page.
+  // once the pointer settles on the link, so the click lands on a filled page.
   function intentFor(item: AdminNavItem) {
     if (!item.href.startsWith(SETTINGS_PREFIX)) return undefined;
-    return () => {
-      preloadSettingsPages();
-      prefetchSettings();
-    };
+    return () => Promise.all([prefetchSettings(), preloadSettingsPage(item.href)]);
   }
 
   return (

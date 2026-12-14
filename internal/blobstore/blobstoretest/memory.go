@@ -76,6 +76,22 @@ func (m *Memory) Delete(_ context.Context, keys []string) (int, error) {
 	}
 	return n, nil
 }
+
+// PutChecked runs check, then stores data.
+func (m *Memory) PutChecked(ctx context.Context, key string, data []byte, check func(context.Context) error) error {
+	if err := check(ctx); err != nil {
+		return err
+	}
+	return m.Put(ctx, key, data)
+}
+
+// DeleteChecked runs check, then deletes keys.
+func (m *Memory) DeleteChecked(ctx context.Context, keys []string, check func(context.Context) error) (int, error) {
+	if err := check(ctx); err != nil {
+		return 0, err
+	}
+	return m.Delete(ctx, keys)
+}
 func (m *Memory) DeletePrefix(_ context.Context, prefix string) (int, error) {
 	prefix = strings.TrimSuffix(prefix, "/")
 	if err := blobstore.ValidateKey(prefix); err != nil {

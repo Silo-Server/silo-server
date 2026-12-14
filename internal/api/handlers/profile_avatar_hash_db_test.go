@@ -7,9 +7,12 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/blobstore"
+	"github.com/Silo-Server/silo-server/internal/blobstore/blobstoretest"
+	"github.com/Silo-Server/silo-server/internal/profileavatar"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -20,11 +23,8 @@ import (
 func TestProfileAvatarSourceHashDB(t *testing.T) {
 	f := newProfileLimitDBFixture(t, 5)
 	ctx := t.Context()
-	blobs, err := blobstore.NewFilesystem(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.handler.AvatarStore = blobs
+	blobs := blobstoretest.New()
+	f.handler.Avatars = profileavatar.New(profileavatar.Config{Store: blobs, DB: f.pool, Users: f.handler.storeProvider})
 	picture := testPNG(t)
 	upload := func(source string) {
 		t.Helper()
@@ -65,7 +65,7 @@ func TestProfileAvatarSourceHashDB(t *testing.T) {
 		t.Fatalf("hash after choosing a preset = %q, want none", got)
 	}
 	upload("")
-	if _, err := f.handler.DeleteAvatar(ctx, f.userID, f.primary); err != nil {
+	if _, err := f.handler.DeleteAvatar(ctx, ProfileAvatarDeleteCommand{UserID: f.userID, ProfileID: f.primary, ActiveProfileID: f.primary}); err != nil {
 		t.Fatal(err)
 	}
 	if got := stored().AvatarSourceSHA256; got != "" {
@@ -78,7 +78,8 @@ func TestProfileAvatarSourceHashDB(t *testing.T) {
 	if _, err := f.pool.Exec(ctx, `UPDATE user_profiles SET avatar_source_sha256 = NULL WHERE user_id = $1 AND id = $2`, f.userID, f.primary); err != nil {
 		t.Fatal(err)
 	}
-	original, err := blobstore.GetBytes(ctx, blobs, uploadedAvatarOriginalKey(f.userID, f.primary))
+	originalKey := strings.TrimPrefix(stored().Avatar, userstore.AvatarUploadPrefix)
+	original, err := blobstore.GetBytes(ctx, blobs, originalKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +91,7 @@ func TestProfileAvatarSourceHashDB(t *testing.T) {
 	if kept := stored().AvatarSourceSHA256; kept != got {
 		t.Fatalf("kept hash = %q, want %q", kept, got)
 	}
-	if err := blobs.Put(ctx, uploadedAvatarOriginalKey(f.userID, f.primary), []byte("rewritten")); err != nil {
+	if err := blobs.Put(ctx, originalKey, []byte("rewritten")); err != nil {
 		t.Fatal(err)
 	}
 	if again, err := f.handler.profileAvatarSourceSHA256(ctx, f.store, legacy); err != nil || again != got {

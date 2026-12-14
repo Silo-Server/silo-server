@@ -32,42 +32,38 @@ import { ClampedBidiParagraph, RefreshErrorNotice, SlotLockToggle } from "./meta
 const SEPARATOR = "·";
 const FADE_IN = "animate-in fade-in duration-300 motion-reduce:animate-none";
 
-export interface SeasonSectionRequest extends SectionRequest {
-  season: number;
-}
-
 export function SeasonsEditor({
+  libraryId,
   seriesId,
   seasonParam,
   onSeasonChange,
-  seasonRequest,
-  onSeasonRequestDone,
   seriesImagesLocked,
   initialEpisodeId,
   onInitialEpisodeDone,
   canEditImages,
 }: {
+  libraryId?: number;
   seriesId: string;
   seasonParam: string | null;
   onSeasonChange: (n: number) => void;
-  seasonRequest?: SeasonSectionRequest;
-  /** The season editor a request opened has closed: don't open it again. */
-  onSeasonRequestDone: () => void;
   seriesImagesLocked: boolean;
   initialEpisodeId?: string;
   onInitialEpisodeDone?: () => void;
   canEditImages: boolean;
 }) {
   const t = useT();
-  const { data, isLoading, isError, isFetching, refetch } = useCatalogSeriesSeasons(seriesId);
+  const { data, isLoading, isError, isFetching, refetch } = useCatalogSeriesSeasons(
+    seriesId,
+    libraryId,
+  );
   const queryClient = useQueryClient();
   // Hovering a season loads it, so choosing it shows its editor at once.
   const prefetchSeason = (s: { content_id: string; season_number: number }) => {
-    void prefetchCatalogItemDetail(queryClient, s.content_id);
+    void prefetchCatalogItemDetail(queryClient, s.content_id, libraryId);
     void queryClient.prefetchQuery({
-      queryKey: catalogKeys.seasonEpisodes(seriesId, s.season_number),
+      queryKey: catalogKeys.seasonEpisodes(seriesId, s.season_number, libraryId),
       queryFn: ({ signal }) =>
-        fetchCatalogSeasonEpisodes(seriesId, s.season_number, undefined, { signal }),
+        fetchCatalogSeasonEpisodes(seriesId, s.season_number, libraryId, { signal }),
     });
   };
   const seasons = data?.seasons ?? [];
@@ -138,12 +134,11 @@ export function SeasonsEditor({
         .filter((s) => s.season_number === selectedNum)
         .map((s) => (
           <SeasonBlock
+            libraryId={libraryId}
             key={s.content_id}
             seriesId={seriesId}
             contentId={s.content_id}
             seasonNum={s.season_number}
-            sectionRequest={seasonRequest?.season === s.season_number ? seasonRequest : undefined}
-            onSectionRequestDone={onSeasonRequestDone}
             seriesImagesLocked={seriesImagesLocked}
             initialEpisodeId={initialEpisodeId}
             onInitialEpisodeDone={onInitialEpisodeDone}
@@ -157,21 +152,19 @@ export function SeasonsEditor({
 // A season's summary and its episodes. The season's own editor opens in a
 // dialog, as an episode's does, so the episodes stay in view.
 function SeasonBlock({
+  libraryId,
   seriesId,
   contentId,
   seasonNum,
-  sectionRequest,
-  onSectionRequestDone,
   seriesImagesLocked,
   initialEpisodeId,
   onInitialEpisodeDone,
   canEditImages,
 }: {
+  libraryId?: number;
   seriesId: string;
   contentId: string;
   seasonNum: number;
-  sectionRequest?: SectionRequest;
-  onSectionRequestDone: () => void;
   seriesImagesLocked: boolean;
   initialEpisodeId?: string;
   onInitialEpisodeDone?: () => void;
@@ -184,19 +177,10 @@ function SeasonBlock({
     isError: seasonError,
     isFetching: seasonFetching,
     refetch: refetchSeason,
-  } = useCatalogItemDetail(contentId);
-  const episodes = useCatalogSeasonEpisodes(seriesId, seasonNum);
-  // A request opens this season's editor: the Artwork tab's Change, or Edit
-  // Metadata on the season's page. It may arrive with the block's first
-  // render, when choosing it also switched seasons.
-  const [editing, setEditing] = useState<{ request?: SectionRequest } | null>(
-    sectionRequest ? { request: sectionRequest } : null,
-  );
-  const [seenRequest, setSeenRequest] = useState(sectionRequest);
-  if (sectionRequest !== seenRequest) {
-    setSeenRequest(sectionRequest);
-    if (sectionRequest) setEditing({ request: sectionRequest });
-  }
+  } = useCatalogItemDetail(contentId, libraryId);
+  const episodes = useCatalogSeasonEpisodes(seriesId, seasonNum, libraryId);
+  // The season's editor; Change artwork opens it on its Images section.
+  const [editing, setEditing] = useState<{ request?: SectionRequest } | null>(null);
   if (seasonLoading && !season) return <SeasonSkeleton />;
   if (!season) {
     return (
@@ -280,10 +264,10 @@ function SeasonBlock({
       {editing && (
         <EditMetadataDialog
           item={season}
+          libraryId={libraryId}
           open
           onOpenChange={(open) => {
             if (open) return;
-            if (editing.request) onSectionRequestDone();
             setEditing(null);
           }}
           sectionRequest={editing.request}
@@ -298,6 +282,7 @@ function SeasonBlock({
         />
       )}
       <EpisodeList
+        libraryId={libraryId}
         seriesId={seriesId}
         seasonNum={seasonNum}
         seriesImagesLocked={seriesImagesLocked}
@@ -328,6 +313,7 @@ function SeasonSkeleton({ withStrip = false }: { withStrip?: boolean }) {
 }
 
 function EpisodeList({
+  libraryId,
   seriesId,
   seasonNum,
   seriesImagesLocked,
@@ -335,6 +321,7 @@ function EpisodeList({
   onInitialEpisodeDone,
   canEditImages,
 }: {
+  libraryId?: number;
   seriesId: string;
   seasonNum: number;
   seriesImagesLocked: boolean;
@@ -348,6 +335,7 @@ function EpisodeList({
   const { data, isLoading, isError, isFetching, refetch } = useCatalogSeasonEpisodes(
     seriesId,
     seasonNum,
+    libraryId,
   );
   // The episode being edited, in a dialog so the list doesn't shift. Episodes
   // opened once show their still lock; only they load their detail.
@@ -361,7 +349,7 @@ function EpisodeList({
     if (!opened.includes(id)) setOpened([...opened, id]);
   };
   // Hovering a row loads the episode, so its editor opens without a wait.
-  const prefetch = (id: string) => void prefetchCatalogItemDetail(queryClient, id);
+  const prefetch = (id: string) => void prefetchCatalogItemDetail(queryClient, id, libraryId);
 
   return (
     <section className="space-y-2">
@@ -401,6 +389,7 @@ function EpisodeList({
                   <ArtworkImg src={ep.still_url} className="h-full w-full object-cover" />
                   {opened.includes(ep.content_id) && (
                     <EpisodeStillLock
+                      libraryId={libraryId}
                       contentId={ep.content_id}
                       seriesImagesLocked={seriesImagesLocked}
                     />
@@ -454,6 +443,7 @@ function EpisodeList({
       )}
       {editing && (
         <EpisodeEditDialog
+          libraryId={libraryId}
           key={editing.id}
           contentId={editing.id}
           sectionRequest={editing.request}
@@ -470,10 +460,12 @@ function EpisodeList({
 // The episode editor, the item page's Edit Metadata dialog. It opens once the
 // episode has loaded, which a hover on its row usually did already.
 function EpisodeEditDialog({
+  libraryId,
   contentId,
   sectionRequest,
   onClose,
 }: {
+  libraryId?: number;
   contentId: string;
   sectionRequest?: SectionRequest;
   onClose: () => void;
@@ -485,11 +477,12 @@ function EpisodeEditDialog({
     isError,
     isFetching,
     refetch,
-  } = useCatalogItemDetail(contentId);
+  } = useCatalogItemDetail(contentId, libraryId);
   if (episode) {
     return (
       <EditMetadataDialog
         item={episode}
+        libraryId={libraryId}
         open
         onOpenChange={(open) => !open && onClose()}
         sectionRequest={sectionRequest}
@@ -536,14 +529,21 @@ function EpisodeEditDialog({
 // The still's own lock, on the episode row. A series' "Lock all artwork"
 // covers it too; that lock is changed on the Artwork tab.
 function EpisodeStillLock({
+  libraryId,
   contentId,
   seriesImagesLocked,
 }: {
+  libraryId?: number;
   contentId: string;
   seriesImagesLocked: boolean;
 }) {
   const t = useT();
-  const { data: episode, isError, isFetching, refetch } = useCatalogItemDetail(contentId);
+  const {
+    data: episode,
+    isError,
+    isFetching,
+    refetch,
+  } = useCatalogItemDetail(contentId, libraryId);
   if (!episode && !isError) return null;
   const episodeImagesLocked = episode?.locked_fields?.includes(FIELD_IMAGES) ?? false;
   return (

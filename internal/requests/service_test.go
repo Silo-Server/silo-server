@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -161,23 +163,6 @@ func TestCreateRequestDoesNotTrustCallerIMDbIDForTVDBLookup(t *testing.T) {
 	if store.created[0].Input.IMDbID != "tt0000001" {
 		t.Fatalf("stored imdb_id = %q, want the caller's value kept", store.created[0].Input.IMDbID)
 	}
-}
-
-// refreshingTMDBClient layers RefreshExternalIDs onto fakeTMDBClient and
-// answers it with fresh data, standing in for an ID just added on TMDB.
-type refreshingTMDBClient struct {
-	*fakeTMDBClient
-	fresh        *tmdb.ExternalIDs
-	refreshErr   error
-	refreshCalls int
-}
-
-func (c *refreshingTMDBClient) RefreshExternalIDs(context.Context, string, int) (*tmdb.ExternalIDs, error) {
-	c.refreshCalls++
-	if c.refreshErr != nil {
-		return nil, c.refreshErr
-	}
-	return c.fresh, nil
 }
 
 func TestRetryKeepsFailedTargetWhenResolvedTVDBIDCannotBeSaved(t *testing.T) {
@@ -1001,6 +986,7 @@ func (f *fakeStore) CreateRequest(_ context.Context, input CreateRequestRecord) 
 		IsAnime:              input.IsAnime,
 		RoutingFacts:         input.Facts,
 		Seasons:              input.Input.Seasons,
+		SeasonDetails:        input.SeasonDetails,
 		RequestedByUserID:    input.Requester.UserID,
 		RequestedByProfileID: input.Requester.ProfileID,
 		Source:               requestSource(input.Input.Source),
@@ -1624,7 +1610,7 @@ func (f *fakeStore) ListRoutes(context.Context) ([]Route, error) {
 	return slices.Clone(f.routes), nil
 }
 
-func (f *fakeStore) SetRoutingFacts(_ context.Context, id string, facts RoutingFacts) (*Request, error) {
+func (f *fakeStore) SetRoutingFacts(_ context.Context, id string, facts RoutingFacts, details []SeasonDetail) (*Request, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	req := f.lookupLocked(id)
@@ -1641,6 +1627,9 @@ func (f *fakeStore) SetRoutingFacts(_ context.Context, id string, facts RoutingF
 	f.factsSet[id] = facts
 	req.RoutingFacts = facts
 	req.IsAnime = facts.Anime
+	if len(req.SeasonDetails) == 0 {
+		req.SeasonDetails = details
+	}
 	copy := *req
 	return &copy, nil
 }
@@ -2146,8 +2135,8 @@ type fakeRouterProvider struct {
 
 	gotRequesterEmail    string
 	gotRequesterUsername string
-	// gotSeasons records the seasons of each Fulfill call's request.
-	gotSeasons [][]int
+	// gotDescriptors records the descriptor each Fulfill call sends.
+	gotDescriptors []*pluginv1.RequestDescriptor
 
 	// seasonCapable marks the installations whose router declares
 	// supports_seasons; RouterFeatures answers from it.
@@ -2215,11 +2204,7 @@ func (f *fakeRouterProvider) Fulfill(_ context.Context, installationID int, _ st
 	defer f.mu.Unlock()
 	f.gotRequesterEmail = req.RequesterEmail
 	f.gotRequesterUsername = req.RequesterUsername
-	var seasons []int
-	for _, season := range routerDescriptor(req).GetSeasons() {
-		seasons = append(seasons, int(season))
-	}
-	f.gotSeasons = append(f.gotSeasons, seasons)
+	f.gotDescriptors = append(f.gotDescriptors, routerDescriptor(req))
 	f.gotTVDBID = req.TVDBID
 	f.fulfillCalls++
 	f.fulfillLog = append(f.fulfillLog, fulfillCall{installationID: installationID, qualities: slices.Clone(qualities), conns: slices.Clone(conns)})
@@ -2420,15 +2405,4 @@ func TestSubmitApprovedDedupesDuplicateQualityTargets(t *testing.T) {
 	if len(targets) != 1 {
 		t.Fatalf("targets = %d, want 1 (duplicate quality deduped)", len(targets))
 	}
-}
-
-type fakeRequesterIdentity struct {
-	email, username string
-	err             error
-	gotUserID       int
-}
-
-func (f *fakeRequesterIdentity) ResolveRequester(_ context.Context, userID int) (string, string, error) {
-	f.gotUserID = userID
-	return f.email, f.username, f.err
 }

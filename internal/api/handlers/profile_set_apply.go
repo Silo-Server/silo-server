@@ -17,6 +17,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/auth/passwordhash"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/profileavatar"
 	"github.com/Silo-Server/silo-server/internal/profileedits"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
@@ -147,7 +148,7 @@ func (r *profileSetRun) attempt(ctx context.Context) error {
 		// set built from this server's own answer matches it.
 		// A picture the owner set stays whatever the item says, so its
 		// upload is not read.
-		if isUploadedAvatarRef(row.Avatar) && row.AvatarSourceSHA256 == "" && r.doc.Items[i].Picture != "" &&
+		if userstore.IsUploadedAvatarRef(row.Avatar) && row.AvatarSourceSHA256 == "" && r.doc.Items[i].Picture != "" &&
 			!r.edits.itemOverridden(i, profileedits.FieldPicture) {
 			if _, err := r.h.profileSetPicture(ctx, r.store, &row.Profile); err != nil {
 				return err
@@ -453,7 +454,7 @@ func (r *profileSetRun) updateProfile(ctx context.Context, w userstore.ProfileSe
 	}
 	if target, held, available := heldPicture(&row.Profile, item.Picture); available && !held && !owner(profileedits.FieldPicture) {
 		input.Avatar, changed = &target, true
-		if avatarRefReplacesUpload(row.Avatar, target) {
+		if userstore.IsUploadedAvatarRef(row.Avatar) && row.Avatar != target {
 			r.avatars = append(r.avatars, row.ID)
 		}
 	}
@@ -715,10 +716,28 @@ func (r *profileSetRun) afterCommit(ctx context.Context) {
 		h.PINAttempts.Reset(resetCtx, ratelimit.ProfilePINKey(userID, id))
 		cancel()
 	}
-	for _, id := range r.avatars {
-		if err := deleteUploadedAvatarObjects(ctx, h.AvatarStore, userID, id); err != nil {
-			slog.WarnContext(ctx, "profile avatar cleanup failed after a profile set", "component", "api", "user_id", userID, "profile_id", id, "error", err)
+	if !h.Avatars.Enabled() || (len(r.avatars) == 0 && len(r.deleted) == 0) {
+		return
+	}
+	// An upload may have completed since the set committed. Check the current
+	// reference inside the same lock used to publish uploads before removing files.
+	err := h.Avatars.WithLock(context.WithoutCancel(ctx), userID, r.store, func(ctx context.Context, held *profileavatar.Held) error {
+		for _, gone := range r.deleted {
+			held.Remove(ctx, gone.profile.ID)
 		}
+		for _, id := range r.avatars {
+			row, err := held.Store().GetProfile(ctx, id)
+			if err != nil {
+				return err
+			}
+			if row != nil && !userstore.IsUploadedAvatarRef(row.Avatar) {
+				held.Remove(ctx, id)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		slog.WarnContext(ctx, "profile avatar cleanup failed after a profile set", "component", "api", "user_id", userID, "error", err)
 	}
 }
 

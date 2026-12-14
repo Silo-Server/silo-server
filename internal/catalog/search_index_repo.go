@@ -69,8 +69,22 @@ func (r *SearchIndexEventRepository) WithActiveProvider(provider string) *Search
 	return r
 }
 
-func (r *SearchIndexEventRepository) disabledByActiveProvider() bool {
-	return r != nil && r.activeProviderKnown && r.activeProvider != SearchProviderMeilisearch
+// enqueueKnownDisabled reports, without a query, that enqueues on ctx are
+// no-ops: the repository, the process latch, or ctx's provider memo already
+// resolved a provider other than Meilisearch. A write that queues no event can
+// then skip the transaction it would otherwise share with the event.
+func (r *SearchIndexEventRepository) enqueueKnownDisabled(ctx context.Context) bool {
+	if r == nil {
+		return false
+	}
+	if r.activeProviderKnown {
+		return r.activeProvider != SearchProviderMeilisearch
+	}
+	if provider, ok := globalActiveSearchProvider.Load().(string); ok {
+		return provider != SearchProviderMeilisearch
+	}
+	enabled, known := searchIndexProviderMemoFrom(ctx).load()
+	return known && !enabled
 }
 
 // globalActiveSearchProvider latches the resolved catalog search provider for
@@ -90,6 +104,83 @@ func SetActiveSearchIndexProvider(provider string) {
 		provider = SearchProviderPostgres
 	}
 	globalActiveSearchProvider.Store(provider)
+}
+
+// searchIndexProviderMemo remembers the settings lookup that shouldEnqueue
+// falls back to while the process provider is unlatched, for one bounded unit
+// of work. Without it a match batch re-reads server_settings, inside a
+// savepoint, in every write transaction that queues a search event.
+type searchIndexProviderMemo struct {
+	state atomic.Int32
+}
+
+const (
+	searchIndexMemoUnknown int32 = iota
+	searchIndexMemoDisabled
+	searchIndexMemoEnabled
+)
+
+type searchIndexProviderMemoKey struct{}
+
+// searchIndexProviderMemoFrom returns ctx's memo, or nil.
+func searchIndexProviderMemoFrom(ctx context.Context) *searchIndexProviderMemo {
+	memo, _ := ctx.Value(searchIndexProviderMemoKey{}).(*searchIndexProviderMemo)
+	return memo
+}
+
+// load reports the remembered provider check; known is false until a lookup
+// is stored. A nil memo knows nothing.
+func (m *searchIndexProviderMemo) load() (enabled, known bool) {
+	if m == nil {
+		return false, false
+	}
+	state := m.state.Load()
+	return state == searchIndexMemoEnabled, state != searchIndexMemoUnknown
+}
+
+func (m *searchIndexProviderMemo) store(enabled bool) {
+	state := searchIndexMemoDisabled
+	if enabled {
+		state = searchIndexMemoEnabled
+	}
+	m.state.Store(state)
+}
+
+// WithSearchIndexProviderMemo returns a context whose search-event enqueues
+// share one catalog.search.provider lookup. Scope it to a unit of work, such
+// as one match batch: the memo never expires, and a setting written after the
+// first lookup is not seen until the next unit. The setting is restart-keyed,
+// so that only matters before SetActiveSearchIndexProvider latches it. A
+// context that already carries a memo is returned as is.
+func WithSearchIndexProviderMemo(ctx context.Context) context.Context {
+	if searchIndexProviderMemoFrom(ctx) != nil {
+		return ctx
+	}
+	return context.WithValue(ctx, searchIndexProviderMemoKey{}, &searchIndexProviderMemo{})
+}
+
+// WithResolvedSearchIndexProvider is WithSearchIndexProviderMemo with the
+// lookup done now, on querier, so the unit's first writes can already skip
+// the transaction an event would need. It queries nothing when the provider
+// is latched or the memo is already resolved; a failed lookup leaves the memo
+// to the first enqueue.
+func WithResolvedSearchIndexProvider(ctx context.Context, querier searchIndexProviderQuerier) context.Context {
+	ctx = WithSearchIndexProviderMemo(ctx)
+	if _, latched := globalActiveSearchProvider.Load().(string); latched || querier == nil {
+		return ctx
+	}
+	memo := searchIndexProviderMemoFrom(ctx)
+	if _, known := memo.load(); known {
+		return ctx
+	}
+	enabled, err := querySearchIndexProviderEnabled(ctx, querier)
+	if isSearchIndexSchemaUnavailable(err) {
+		enabled, err = false, nil
+	}
+	if err == nil {
+		memo.store(enabled)
+	}
+	return ctx
 }
 
 func (r *SearchIndexEventRepository) EnqueueUpsert(ctx context.Context, execer itemExecer, contentID string) error {
@@ -171,7 +262,17 @@ func (r *SearchIndexEventRepository) shouldEnqueue(ctx context.Context, execer i
 	if provider, ok := globalActiveSearchProvider.Load().(string); ok {
 		return provider == SearchProviderMeilisearch, nil
 	}
-	return searchIndexProviderEnabled(ctx, execer)
+	memo := searchIndexProviderMemoFrom(ctx)
+	if enabled, known := memo.load(); known {
+		return enabled, nil
+	}
+	enabled, err := searchIndexProviderEnabled(ctx, execer)
+	if err == nil && memo != nil {
+		if _, queried := execer.(searchIndexProviderQuerier); queried {
+			memo.store(enabled)
+		}
+	}
+	return enabled, err
 }
 
 type searchIndexProviderQuerier interface {
@@ -273,18 +374,33 @@ func EnqueueSearchIndexUpserts(ctx context.Context, execer itemExecer, contentID
 	return NewSearchIndexEventRepository(nil).EnqueueUpserts(ctx, execer, contentIDs)
 }
 
+// EnqueueSearchIndexDelete queues the event for a title the caller removes.
+// Pass the transaction that writes the catalog change, so the event commits
+// with it: the sync task reconciles each named title against PostgreSQL, and an
+// event committed apart from its change can leave a stale document.
 func EnqueueSearchIndexDelete(ctx context.Context, execer itemExecer, contentID string) error {
 	return NewSearchIndexEventRepository(nil).EnqueueDelete(ctx, execer, contentID)
 }
 
+// EnqueueSearchIndexDeletes is EnqueueSearchIndexDelete for several titles; the
+// same rule holds: pass the transaction that writes the catalog change.
 func EnqueueSearchIndexDeletes(ctx context.Context, execer itemExecer, contentIDs []string) error {
 	return NewSearchIndexEventRepository(nil).EnqueueDeletes(ctx, execer, contentIDs)
 }
 
+// EnqueueSearchIndexRename queues the event for a title whose content ID
+// changes. Pass the transaction that writes the change, so the event commits
+// with it: the sync task reconciles the new and the previous title against
+// PostgreSQL, and an event committed apart from its change can leave a stale
+// document.
 func EnqueueSearchIndexRename(ctx context.Context, execer itemExecer, previousContentID, contentID string) error {
 	return NewSearchIndexEventRepository(nil).EnqueueRename(ctx, execer, previousContentID, contentID)
 }
 
+// ListPending returns up to limit ready pending events, oldest first. It orders
+// by the columns of idx_catalog_search_index_events_ready, so the read walks the
+// index to its first rows instead of passing every processed row of the primary
+// key.
 func (r *SearchIndexEventRepository) ListPending(ctx context.Context, provider string, limit int) ([]SearchIndexEvent, error) {
 	if r == nil || r.pool == nil || limit <= 0 {
 		return nil, nil
@@ -295,7 +411,7 @@ func (r *SearchIndexEventRepository) ListPending(ctx context.Context, provider s
 		WHERE provider = $1
 		  AND processed_at IS NULL
 		  AND available_at <= NOW()
-		ORDER BY id ASC
+		ORDER BY available_at ASC, id ASC
 		LIMIT $2
 	`, provider, limit)
 	if err != nil {
@@ -326,6 +442,80 @@ func (r *SearchIndexEventRepository) ListPending(ctx context.Context, provider s
 		return nil, err
 	}
 	return events, nil
+}
+
+// ListPendingForTitles returns up to limit pending upsert and delete events,
+// ready or backed off, whose content ID is one of contentIDs. It reads only what
+// a sync run merges: the ID, action and content IDs. Rename events are left out:
+// a rename merges into a run only when it is one of the run's own oldest ready
+// events. Events past limit stay pending for a later run. The result has no
+// order: an ORDER BY would make a reused generic plan walk the ready index and
+// test every row against the whole contentIDs array, or sort every matching row
+// before the first leaves. The result may include some of the run's own upsert
+// and delete anchors and leave others out. The caller skips the ones it gets by
+// ID and already holds the rest, so the statement has no parameter-sized filter
+// that a reused generic plan would scan once per row.
+func (r *SearchIndexEventRepository) ListPendingForTitles(ctx context.Context, provider string, contentIDs []string, limit int) ([]SearchIndexEvent, error) {
+	if r == nil || r.pool == nil || len(contentIDs) == 0 || limit <= 0 {
+		return nil, nil
+	}
+	rows, err := r.pool.Query(ctx, `
+		SELECT id, action, content_id, previous_content_id
+		FROM catalog_search_index_events
+		WHERE provider = $1
+		  AND processed_at IS NULL
+		  AND action <> 'rename'
+		  AND content_id = ANY($2::text[])
+		LIMIT $3
+	`, provider, contentIDs, limit)
+	if err != nil {
+		if isSearchIndexSchemaUnavailable(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	defer rows.Close()
+
+	var events []SearchIndexEvent
+	for rows.Next() {
+		event := SearchIndexEvent{Provider: provider}
+		if err := rows.Scan(&event.ID, &event.Action, &event.ContentID, &event.PreviousContentID); err != nil {
+			return nil, err
+		}
+		events = append(events, event)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return events, nil
+}
+
+// HasPending reports whether any event of provider is pending, backed-off ones
+// included. It answers the question PendingCount's `> 0` answers, without
+// counting every pending row. The statement reads the oldest pending row through
+// a scalar subquery, not EXISTS: PostgreSQL drops the ORDER BY and LIMIT inside
+// EXISTS and plans it for the first row, which picks a sequential scan once about
+// 7-9% of the table is pending, while the ORDER BY here can only be served by
+// idx_catalog_search_index_events_ready.
+func (r *SearchIndexEventRepository) HasPending(ctx context.Context, provider string) (bool, error) {
+	if r == nil || r.pool == nil {
+		return false, nil
+	}
+	var pending bool
+	err := r.pool.QueryRow(ctx, `
+		SELECT (
+			SELECT id
+			FROM catalog_search_index_events
+			WHERE provider = $1
+			  AND processed_at IS NULL
+			ORDER BY available_at, id
+			LIMIT 1
+		) IS NOT NULL
+	`, provider).Scan(&pending)
+	if isSearchIndexSchemaUnavailable(err) {
+		return false, nil
+	}
+	return pending, err
 }
 
 func (r *SearchIndexEventRepository) PendingCount(ctx context.Context, provider string) (int, error) {

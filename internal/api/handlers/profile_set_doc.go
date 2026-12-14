@@ -14,6 +14,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/appkeys"
+	"github.com/Silo-Server/silo-server/internal/profileavatar"
 )
 
 // A profile set item's PIN instruction.
@@ -331,8 +332,8 @@ func validProfileSetPicture(picture string) bool {
 	switch {
 	case picture == "":
 		return true
-	case strings.HasPrefix(picture, profileAvatarPresetPrefix):
-		id := strings.TrimPrefix(picture, profileAvatarPresetPrefix)
+	case strings.HasPrefix(picture, profileavatar.PresetPrefix):
+		id := strings.TrimPrefix(picture, profileavatar.PresetPrefix)
 		return id != "" && len(picture) <= maxProfileSetPicture && !hasControlCharacter(id)
 	case strings.HasPrefix(picture, profileSetPicturePrefixHash):
 		return profileSetHashPattern.MatchString(strings.TrimPrefix(picture, profileSetPicturePrefixHash))

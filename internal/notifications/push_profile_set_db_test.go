@@ -358,7 +358,7 @@ func TestRelayModeFollowsTheTrigger(t *testing.T) {
 				attempt.NotificationDeliveryID = nil
 			}
 			device := &PushDevice{Platform: platform, ProfileID: "profile-1", ServerDeviceID: "server-device-1"}
-			sender.sendWithCapability(context.Background(), attempt, device, "token", pushRelayTarget{}, DefaultPushRelayURL, "capability")
+			sender.sendWithCapability(context.Background(), attempt, device, "token", pushRelayTarget{}, PushRelayCredential{RelayURL: DefaultPushRelayURL, APIKey: "capability"})
 			if body["mode"] != tc.mode || body["collapse_id"] != tc.collapseID {
 				t.Errorf("%s on %s: mode %v, collapse_id %v; want %s, %s", tc.trigger, platform, body["mode"], body["collapse_id"], tc.mode, tc.collapseID)
 			}

@@ -18,6 +18,7 @@ function mount(localPasswordAllowed: boolean) {
         <UserDetailHeader
           user={makeAdminUser({ local_password_allowed: localPasswordAllowed })}
           manageable
+          canManagePassword
           available
           viewAsDisabled={false}
           transferable={false}

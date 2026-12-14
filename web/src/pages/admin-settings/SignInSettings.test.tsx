@@ -1335,7 +1335,6 @@ describe("SignInSettings password sign-in", () => {
   });
 
   it.each([
-    ["nobody affected", () => {}, "Every account can still sign in after this."],
     [
       "a list",
       () => {

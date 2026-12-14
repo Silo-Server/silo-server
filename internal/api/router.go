@@ -25,6 +25,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/ai/chatgpt"
 	"github.com/Silo-Server/silo-server/internal/ai/jobrunner"
 	"github.com/Silo-Server/silo-server/internal/ai/llm"
+	"github.com/Silo-Server/silo-server/internal/ai/usage"
 	"github.com/Silo-Server/silo-server/internal/animeids"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
@@ -67,6 +68,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
 	"github.com/Silo-Server/silo-server/internal/nodemetrics"
+	"github.com/Silo-Server/silo-server/internal/nodepairing"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/noderecipe"
 	"github.com/Silo-Server/silo-server/internal/nodesource"
@@ -80,6 +82,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback/planstore"
 	"github.com/Silo-Server/silo-server/internal/plugins"
 	"github.com/Silo-Server/silo-server/internal/policy"
+	"github.com/Silo-Server/silo-server/internal/profileavatar"
 	"github.com/Silo-Server/silo-server/internal/profileedits"
 	"github.com/Silo-Server/silo-server/internal/progresssync"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
@@ -266,8 +269,8 @@ type Dependencies struct {
 	ClientIPResolver *clientip.Resolver
 	// NetworkAccess is the ingress-token registry and provider status cache
 	// for network access provider plugins on this host. The token middleware
-	// runs on every native request and connected overlay origins are accepted
-	// by WebSocket handshakes. Nil disables both (tests, worker modes).
+	// runs on every native request and connected overlay origins are known
+	// OAuth start origins. Nil disables both (tests, worker modes).
 	NetworkAccess     *netaccess.Broker
 	NodeID            string
 	LogStreamHub      *logstream.Hub
@@ -349,6 +352,13 @@ type Dependencies struct {
 	// router builds one, so the Jellyfin-compatible listener serves its
 	// downloads under the same policy and bandwidth limiters. Optional.
 	OnDownloadService func(*downloads.Service)
+	// OnAdminHandlers receives the router's library editor, admin handler
+	// and email handler once they are built. May be nil.
+	OnAdminHandlers func(AdminHandlers)
+	// OnAccountAdministration receives the account administration and
+	// password services the router builds, so the Audiobookshelf-compatible
+	// listener changes accounts under the same rules. Optional.
+	OnAccountAdministration func(*handlers.AdminHandler, *handlers.AuthHandler)
 	// v2Wiring observes the sealed v2 dependency set right before
 	// apiv2.NewHandler consumes it; tests only. It is the one way to assert
 	// that a v1 handler reached the v2 listener, since NewRouter returns a
@@ -427,6 +437,10 @@ type Dependencies struct {
 	// ownership worker past the relay's one-second bound. Without it there is
 	// no control relay (may be nil).
 	PlaybackControlRedisClient *redis.Client
+	// RatingSources tells which optional ratings clients are shown. Every reader
+	// that orders a list by a rating asks it, so a sort by a hidden rating is
+	// skipped everywhere. NewRouter builds one when it is nil.
+	RatingSources *ratingsources.Policy
 }
 
 // absHandler is the narrow interface the router needs from the ABS handler.
@@ -543,9 +557,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 	}
 
 	useBaseMiddleware(r, deps)
-	if overlay := deps.overlayOrigins(); overlay != nil {
-		handlers.SetWebSocketOverlayOrigins(overlay)
-	}
 
 	// Build the readiness handler with optional S3 check.
 	var s3Checker handlers.S3HealthChecker
@@ -573,11 +584,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 	// profile, which withholds admin powers from a profile-less admin
 	// request. Wired with checkPrimaryProfile; nil disables that check.
 	var householdRequiresProfile apimw.HouseholdProfileRequirement
-	// lookupProfile resolves a profile for the given user, returning nil when it
-	// does not exist. Shared by the acting-admin primary check and the
-	// diagnostics profile-attribution validator so both read profile state
-	// (IsPrimary, IsChild) the same way.
-	var lookupProfile func(ctx context.Context, userID int, profileID string) (*userstore.Profile, error)
+	// Both the acting admin check and diagnostics attribution use the account's profile store.
+	var lookupProfile diagnostics.ProfileLookup
 	if deps.UserStoreProvider != nil {
 		userStores := deps.UserStoreProvider
 		lookupProfile = func(ctx context.Context, userID int, profileID string) (*userstore.Profile, error) {
@@ -645,6 +653,14 @@ func newChiRouter(deps Dependencies) chi.Router {
 	if deps.DB != nil {
 		settingsRepo = serversettings.NewEncryptedSettingsRepo(serversettings.NewServerSettingsRepo(deps.DB), deps.SecretCipher)
 	}
+	// One policy for the administrator's rating-source choice, shared by the
+	// native API, the section rails and the collection readers built here.
+	// cmd/silo passes its own so the Jellyfin routes share it too.
+	if deps.RatingSources == nil && settingsRepo != nil {
+		deps.RatingSources = ratingsources.NewPolicy(settingsRepo, func(ctx context.Context) ([]ratingsources.DeclaredSource, error) {
+			return metadata.DeclaredRatingSources(ctx, deps.DB)
+		})
+	}
 	// One reader for access.unrated_content shared by every resolver built here.
 	unratedContent := config.NewUnratedContentPolicy(settingsRepo)
 	adminDefaults := deps.AdminDefaults
@@ -677,23 +693,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			diagnosticsStore,
 			slog.Default(),
 		)
-		if lookupProfile != nil {
-			// Attribute reports only to a profile that belongs to the account and
-			// is not a child profile; child profiles must not perform diagnostics
-			// actions per the design, so reject their attribution here.
-			diagnosticsService.SetProfileAttributionValidator(diagnostics.NewProfileAttributionValidator(
-				func(ctx context.Context, userID int, profileID string) (bool, bool, error) {
-					profile, err := lookupProfile(ctx, userID, profileID)
-					if err != nil {
-						return false, false, err
-					}
-					if profile == nil {
-						return false, false, nil
-					}
-					return true, profile.IsChild, nil
-				},
-			))
-		}
+		diagnosticsService.SetProfileLookup(lookupProfile)
 		diagnosticsHandler = handlers.NewDiagnosticsHandler(
 			diagnosticsService,
 		)
@@ -766,6 +766,12 @@ func newChiRouter(deps Dependencies) chi.Router {
 			signInAttempts = ratelimit.NewMemorySignInLimiter(ratelimit.SignInNamePolicy, ratelimit.SignInSourcePolicy)
 		}
 		authService.SetSignInAttempts(signInAttempts)
+		// A Jellyfin password sign-in from a device that signed in to its
+		// name from the same address is admitted past the shared login
+		// request budget; the name's attempt budget still counts it.
+		if deps.RateLimitMW != nil {
+			deps.RateLimitMW.AdmitOverEndpointBudget("login", jellycompat.SignInAdmission(authService))
+		}
 		if settingsRepo != nil {
 			invitationService = invitations.NewService(
 				invitations.NewRepository(deps.DB),
@@ -879,6 +885,14 @@ func newChiRouter(deps Dependencies) chi.Router {
 	}
 	if deps.SessionMgr != nil && userRepo != nil {
 		deps.SessionMgr.SetLimitProvider(func(ctx context.Context, userID int) (playback.SessionLimits, error) {
+			if effective, ok := access.GetResolvedUserPolicy(ctx, userID); ok {
+				return playback.SessionLimits{
+					MaxStreams:               effective.MaxStreams,
+					MaxTranscodes:            effective.MaxTranscodes,
+					TranscodingDisabled:      !effective.TranscodeAllowed,
+					AudioTranscodingDisabled: !effective.AudioTranscodeAllowed,
+				}, nil
+			}
 			user, err := userRepo.GetByID(ctx, userID)
 			if err != nil {
 				return playback.SessionLimits{}, err
@@ -1150,7 +1164,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 			WithUserStoreProvider(deps.UserStoreProvider).
 			WithSearchProvider(catalogSearchService.Provider()).
 			WithWatchlistPromoter(watchlistTitles).
-			WithPersonalCollectionAccess(collectionOwners)
+			WithPersonalCollectionAccess(collectionOwners).
+			WithRatingSources(deps.RatingSources)
 		catalogHandler = handlers.NewCatalogHandler(catalogResolver, itemsHandler)
 		shuffleService = shuffle.NewService(deps.DB, catalogResolver)
 		catalogHandler.SetWorkSummaryProvider(literaryRepo)
@@ -1228,7 +1243,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 					return strings.TrimSpace(enabled) != "false"
 				},
 			}
-			onboardingHandler = handlers.NewOnboardingHandler(deps.UserStoreProvider, onboardingGates)
+			onboardingHandler = handlers.NewOnboardingHandler(deps.UserStoreProvider, onboardingGates, invitations.NewRepository(deps.DB))
 		}
 
 		autoscanRepo := autoscan.NewRepository(deps.DB, deps.SecretCipher)
@@ -1363,8 +1378,24 @@ func newChiRouter(deps Dependencies) chi.Router {
 		}
 		// Private S3 preserves existing avatar keys and presigned delivery. Local
 		// avatars use the signed artwork endpoint. Never use public S3 here.
-		profileHandler.AvatarStore = handlers.NewProfileAvatarStore(deps.Blobs)
-		profileHandler.AvatarResolver = deps.ArtworkResolver
+		avatarStore := handlers.NewProfileAvatarStore(deps.Blobs)
+		avatarResolver := deps.ArtworkResolver
+		if direct, ok := avatarStore.(blobstore.DirectURLer); ok {
+			// A private bucket signs its own links, in the same windows as the
+			// artwork bucket's.
+			var grace time.Duration
+			if cfg := deps.CurrentConfig(); cfg != nil {
+				grace = cfg.S3.MetadataPresignExpiry
+			}
+			avatarResolver = artworkurl.NewDirectResolver(direct, grace)
+		}
+		profileHandler.Avatars = profileavatar.New(profileavatar.Config{
+			Store:     avatarStore,
+			DB:        deps.DB,
+			Users:     deps.UserStoreProvider,
+			Resolver:  avatarResolver,
+			LegacyTTL: 15 * time.Minute,
+		})
 		profileHandler.ArtworkStore = deps.Blobs.Assets
 		profileHandler.SessionsReader = playbackSessionsLoader
 		profileHandler.ProfileSetWaker = deps.ProfileEditsWaker
@@ -1404,8 +1435,13 @@ func newChiRouter(deps Dependencies) chi.Router {
 			progressHandler.EpisodeLookup = episodeRepo
 		}
 		collectionHandler = handlers.NewCollectionHandler(deps.UserStoreProvider)
+		// Without a database the reservation stays nil and poster uploads are
+		// refused rather than written unreserved.
+		var artworkReservations *catalog.ArtworkReservations
 		if deps.DB != nil {
 			collectionHandler.Executor = &catalog.QueryExecutor{Pool: deps.DB}
+			artworkReservations = catalog.NewArtworkReservations(deps.DB)
+			collectionHandler.ArtworkReservations = artworkReservations
 		}
 		collectionHandler.ArtworkStore = deps.Blobs.Assets
 		collectionHandler.ArtworkResolver = deps.ArtworkResolver
@@ -1428,6 +1464,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 				deps.FrontendFS,
 			)
 			userImportHandler.ArtworkStore = deps.Blobs.Assets
+			if artworkReservations != nil {
+				userImportHandler.ArtworkReservations = artworkReservations
+			}
 			userImportHandler.ArtworkResolver = deps.ArtworkResolver
 			if lists, ok := deps.WatchProviderService.(interface {
 				MDBListProfileLists() *watchsync.MDBListProfileLists
@@ -1953,6 +1992,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if deps.RecWorker != nil {
 			adminHandler.RecWorker = deps.RecWorker
 		}
+		if deps.OnAccountAdministration != nil && authHandler != nil {
+			deps.OnAccountAdministration(adminHandler, authHandler)
+		}
 	}
 	if accessGroupStore != nil {
 		accessGroupHandler = handlers.NewAccessGroupHandler(accessGroupStore)
@@ -2028,6 +2070,10 @@ func newChiRouter(deps Dependencies) chi.Router {
 		)
 		if deps.RecWorker != nil {
 			adminSplitHandler.SetRecommendationStaler(recommendations.NewRepo(deps.DB))
+		}
+		adminSplitHandler.SetEventBus(deps.EventBus)
+		if adminMatchHandler != nil {
+			adminMatchHandler.Split = adminSplitHandler
 		}
 	}
 
@@ -2205,6 +2251,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 	var aiSem chan struct{}
 	if deps.Config != nil {
 		aiClient = llm.NewClient(aiConfig(deps.Config))
+		if deps.DB != nil {
+			aiClient.SetUsageRecorder(usage.NewStore(deps.DB, slog.Default()))
+		}
 		aiSem = jobrunner.NewSemaphore(deps.Config.AI.MaxConcurrentJobs)
 		if deps.OnConfigChange != nil {
 			clientForReload := aiClient
@@ -2342,8 +2391,12 @@ func newChiRouter(deps Dependencies) chi.Router {
 		sectionFetcher.StoreProvider = deps.UserStoreProvider
 		sectionFetcher.AdminDefaults = adminDefaults
 		sectionFetcher.CollectionOwners = collectionOwners
+		sectionFetcher.RatingSources = deps.RatingSources
 		if watchlistTitles != nil {
 			sectionFetcher.WatchlistPromoter = watchlistTitles
+		}
+		if requestSvc != nil {
+			sectionFetcher.RequestedTitles = requestSvc
 		}
 		sectionFetcher.CollectionRepo = catalog.NewLibraryCollectionRepository(deps.DB)
 		sectionFetcher.NextUpRepo = catalog.NewNextUpRepository(deps.DB, deps.UserStoreProvider)
@@ -2399,6 +2452,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 				nil,
 			)
 		}
+		if libraryCollectionService.RatingSources == nil {
+			libraryCollectionService.RatingSources = deps.RatingSources
+		}
 		if libraryCollectionService.TMDBCollections == nil {
 			libraryCollectionService.TMDBCollections = &tmdbCollectionAdapter{client: deps.TMDB}
 		}
@@ -2440,6 +2496,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			nil,
 		)
 		libraryCollectionHandler.ArtworkStore = deps.Blobs.Assets
+		libraryCollectionHandler.ArtworkReservations = catalog.NewArtworkReservations(deps.DB)
 		libraryCollectionHandler.ArtworkResolver = deps.ArtworkResolver
 		libraryCollectionHandler.ArtworkSigner = deps.ArtworkSigner
 		libraryCollectionHandler.FrontendFS = deps.FrontendFS
@@ -2693,6 +2750,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		historyImportSvc.SetLocalNetworkAccess(localNetworkAccess)
 		historyIdentity := watchstate.NewStableIdentityResolver(itemRepo, episodeRepo, providerIDRepo)
 		historyImportSvc.SetStableIdentityResolver(historyIdentity)
+		historyImportSvc.SetRatingsWriter(ratingsRepo)
 		// Shows hidden from the source's Continue Watching are dropped through
 		// the same tracker as Home dismissals, so interest recomputes.
 		historyImportSvc.SetContinueWatchingStores(
@@ -2851,14 +2909,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		v2deps.ScanControls = libraryHandler
 	}
 	if deps.OpsLogRepo != nil && deps.ActivityLogRepo != nil && deps.LogStreamHub != nil && sessionRepo != nil && userRepo != nil {
-		socket := handlers.NewAdminLogsSocketV2(handlers.NewAdminLogsHandler(deps.OpsLogRepo, deps.ActivityLogRepo, deps.LogStreamHub), evt.NewSocketTicketStore(deps.RedisClient, evt.SocketAudienceAdminLogs), sessionRepo, userRepo, viewerResolver, actingAdmin, deps.PublicURL)
-		v2deps.AdminLogsSocket = socket
-		if deps.OnConfigChange != nil {
-			deps.OnConfigChange(func(_, updated *config.Config) { socket.SetPublicOrigin(updated.Server.PublicURL) })
-		}
-		if overlay := deps.overlayOrigins(); overlay != nil {
-			socket.SetOverlayOrigins(overlay)
-		}
+		v2deps.AdminLogsSocket = handlers.NewAdminLogsSocketV2(handlers.NewAdminLogsHandler(deps.OpsLogRepo, deps.ActivityLogRepo, deps.LogStreamHub), evt.NewSocketTicketStore(deps.RedisClient, evt.SocketAudienceAdminLogs), sessionRepo, userRepo, viewerResolver, actingAdmin)
 	}
 	if autoscanHandler != nil {
 		v2deps.AutoscanDelivery = autoscanHandler
@@ -3004,14 +3055,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 	if playbackHandler != nil {
 		v2deps.Playback = playbackHandler
 		if sessionRepo != nil && userRepo != nil {
-			socket := handlers.NewPlaybackControlSocketV2(playbackHandler, deps.RedisClient, sessionRepo, userRepo, viewerResolver, actingAdmin, deps.PublicURL)
-			v2deps.PlaybackControlSocket = socket
-			if deps.OnConfigChange != nil {
-				deps.OnConfigChange(func(_, updated *config.Config) { socket.SetPublicOrigin(updated.Server.PublicURL) })
-			}
-			if overlay := deps.overlayOrigins(); overlay != nil {
-				socket.SetOverlayOrigins(overlay)
-			}
+			v2deps.PlaybackControlSocket = handlers.NewPlaybackControlSocketV2(playbackHandler, deps.RedisClient, sessionRepo, userRepo, viewerResolver, actingAdmin)
 		}
 		// Raw v2 delivery shares the byte-protocol handlers; fonts use the typed
 		// service. Both retain token-carried reconstruction and deny markers.
@@ -3021,6 +3065,11 @@ func newChiRouter(deps Dependencies) chi.Router {
 				observeNative(deps.StreamTelemetry, http.MethodHead, "/api/v2/playback/transcode/{session_id}/master.m3u8", handlers.RefuseRelayRedirects(playbackHandler.HandleGetTranscodeManifest)),
 			),
 			Segment: observeNative(deps.StreamTelemetry, http.MethodGet, "/api/v2/playback/transcode/{session_id}/segment/{name}", handlers.RefuseRelayRedirects(playbackHandler.HandleGetTranscodeSegment)),
+			ReferenceManifest: methodHandlers(
+				observeNative(deps.StreamTelemetry, http.MethodGet, "/api/v2/playback/transcode/{session_id}/st/{st}/master.m3u8", handlers.RefuseRelayRedirects(playbackHandler.HandleGetTranscodeManifest)),
+				observeNative(deps.StreamTelemetry, http.MethodHead, "/api/v2/playback/transcode/{session_id}/st/{st}/master.m3u8", handlers.RefuseRelayRedirects(playbackHandler.HandleGetTranscodeManifest)),
+			),
+			ReferenceSegment: observeNative(deps.StreamTelemetry, http.MethodGet, "/api/v2/playback/transcode/{session_id}/st/{st}/segment/{name}", handlers.RefuseRelayRedirects(playbackHandler.HandleGetTranscodeSegment)),
 		}
 		if streamHandler != nil {
 			v2deps.PlaybackMedia.Original = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -3142,15 +3191,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 		v2deps.WatchTogetherCapability = watchTogetherHandler
 		v2deps.WatchTogetherCreate = watchTogetherHandler
 		if deps.RedisClient != nil && sessionRepo != nil && userRepo != nil {
-			socket := handlers.NewWatchTogetherSocketV2(watchTogetherHandler, watchtogether.NewRoomSocketCredentialStore(deps.RedisClient), sessionRepo, userRepo, viewerResolver, actingAdmin, deps.PublicURL)
-			v2deps.WatchTogetherSocket = socket
+			v2deps.WatchTogetherSocket = handlers.NewWatchTogetherSocketV2(watchTogetherHandler, watchtogether.NewRoomSocketCredentialStore(deps.RedisClient), sessionRepo, userRepo, viewerResolver, actingAdmin)
 			playbackHandler.WatchTogetherAvailable = true
-			if deps.OnConfigChange != nil {
-				deps.OnConfigChange(func(_, updated *config.Config) { socket.SetPublicOrigin(updated.Server.PublicURL) })
-			}
-			if overlay := deps.overlayOrigins(); overlay != nil {
-				socket.SetOverlayOrigins(overlay)
-			}
 		}
 	}
 	if deps.EventsHub != nil {
@@ -3162,14 +3204,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			if apiKeyRepo != nil {
 				socketKeys = apiKeyRepo
 			}
-			socket := handlers.NewEventsSocketV2(events, evt.NewSocketTicketStore(deps.RedisClient, evt.SocketAudienceEvents), sessionRepo, userRepo, viewerResolver, actingAdmin, socketKeys, deps.PublicURL)
-			v2deps.EventsSocket = socket
-			if deps.OnConfigChange != nil {
-				deps.OnConfigChange(func(_, updated *config.Config) { socket.SetPublicOrigin(updated.Server.PublicURL) })
-			}
-			if overlay := deps.overlayOrigins(); overlay != nil {
-				socket.SetOverlayOrigins(overlay)
-			}
+			v2deps.EventsSocket = handlers.NewEventsSocketV2(events, evt.NewSocketTicketStore(deps.RedisClient, evt.SocketAudienceEvents), sessionRepo, userRepo, viewerResolver, actingAdmin, socketKeys)
 		}
 	}
 	if issueSvc != nil {
@@ -3331,6 +3366,25 @@ func newChiRouter(deps Dependencies) chi.Router {
 			v2deps.AdminNodeKeys = nodeHandler
 		}
 	}
+	// Pairing a Mac issues node keys (the data cipher), checks the address the
+	// Mac reports with its key (the key registry), and reads its capabilities
+	// through the health checker's refresh.
+	var nodePairings *nodepairing.Service
+	if nodeHandler != nil && deps.DB != nil && deps.SecretCipher != nil && deps.NodeKeyRegistry != nil && deps.NodeHealthChecker != nil {
+		nodePairings = nodepairing.New(nodepairing.Options{
+			Store:        nodepool.NewPairingStore(deps.DB, deps.SecretCipher),
+			Checker:      nodepool.NewAddressChecker(),
+			Keys:         deps.NodeKeyRegistry,
+			Capabilities: deps.NodeHealthChecker,
+			Nodes:        deps.NodeRepo,
+			Changed:      nodeHandler.NodePaired,
+			AppContext:   deps.AppContext,
+		})
+		v2deps.NodePairings = nodePairings
+		if deps.AppContext != nil {
+			nodePairings.StartSweep(deps.AppContext)
+		}
+	}
 	var rateLimitHandler *handlers.RateLimitHandler
 	if settingsRepo != nil {
 		rateLimitHandler = handlers.NewRateLimitHandler(settingsRepo, deps.RateLimitMW, deps.EventBus, restartStatus, deps.RedisBootstrapAvailable)
@@ -3341,6 +3395,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 	if settingsRepo != nil {
 		emailHandler = handlers.NewEmailHandler(mail.NewSMTPSender(settingsRepo), deps.EmailBrand)
 		v2deps.AdminEmailTests = emailHandler
+	}
+	if deps.OnAdminHandlers != nil {
+		deps.OnAdminHandlers(AdminHandlers{Libraries: libraryHandler, Admin: adminHandler, Email: emailHandler, ActingAdmin: actingAdmin})
 	}
 	v2deps.AdminResourceSampler = deps.ResourceSampler
 	v2deps.AdminCatalogSearch = adminHandler
@@ -3414,6 +3471,12 @@ func newChiRouter(deps Dependencies) chi.Router {
 			restartStatus,
 		)
 		v2PluginHandler.SetAuthProvidersChanged(deps.OnAuthProvidersChanged)
+		if deps.AuthProviderRecheck != nil {
+			v2PluginHandler.SetGroupMappingRelease(deps.AuthProviderRecheck)
+			if mappings := deps.AuthProviderRecheck.GroupMappings(); mappings != nil {
+				v2deps.AdminAuthGroupMappings = mappings
+			}
+		}
 		v2PluginHandler.SetPluginTasksChanged(deps.OnPluginTasksChanged)
 		v2deps.AdminPluginInventory = v2PluginHandler
 		v2deps.AdminPluginConfiguration = v2PluginHandler
@@ -3428,6 +3491,11 @@ func newChiRouter(deps Dependencies) chi.Router {
 		identities := auth.NewIdentityService(deps.DB)
 		if deps.DirectRevoker != nil {
 			identities.SetSessionWithdrawer(deps.DirectRevoker)
+		}
+		if deps.RecWorker != nil {
+			// An unlink can move the account to its provider's fallback
+			// access group, as a provider rule can (cmd/silo).
+			identities.WithScopeChangedNotifier(deps.RecWorker.NotifyAccountsScopeChanged)
 		}
 		externalSignIn := handlers.NewExternalSignInHandler(identities, authService, userRepo, externalSignInPlugins)
 		externalSignIn.Stores = deps.UserStoreProvider
@@ -3505,7 +3573,11 @@ func newChiRouter(deps Dependencies) chi.Router {
 	if sectionHandler != nil {
 		v2deps.HomeSections = sectionHandler
 	}
-	v2deps.Recipes = &handlers.RecipeHandler{}
+	recipeHandler := &handlers.RecipeHandler{}
+	if requestSvc != nil {
+		recipeHandler.RequestsEnabled = requestSvc.RequestsEnabled
+	}
+	v2deps.Recipes = recipeHandler
 	if personalDataHandler != nil && itemsHandler != nil {
 		v2deps.PersonalLists = personalDataHandler
 		v2deps.NotInterested = personalDataHandler
@@ -3513,9 +3585,12 @@ func newChiRouter(deps Dependencies) chi.Router {
 		// the user store is PostgreSQL in the same database.
 		if viewerResolver != nil && deps.DB != nil {
 			if shared, ok := deps.UserStoreProvider.(interface{ StoresAccountsIn(*pgxpool.Pool) bool }); ok && shared.StoresAccountsIn(deps.DB) {
+				smartQuery := &catalog.QueryExecutor{Pool: deps.DB}
 				v2deps.TitleAllowances = handlers.NewTitleAllowanceHandler(personalDataHandler, viewerResolver, pgstore.NewTitleAllowances(deps.DB)).
-					WithSmartCollections(&catalog.QueryExecutor{Pool: deps.DB}).
-					WithCollectionOwners(collectionOwners)
+					WithSmartCollections(smartQuery).
+					WithCollectionOwners(collectionOwners).
+					WithServerCollections(catalog.NewLibraryCollectionRepository(deps.DB)).
+					WithSmartMemberRefresher(&catalog.SmartCountRefresher{Pool: deps.DB, Executor: smartQuery})
 			}
 		}
 	}
@@ -3673,6 +3748,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 			nodeControlOptions.Transcodes = deps.SessionMgr
 		}
 		deps.wireNodeSources(&nodeControlOptions)
+		if nodePairings != nil {
+			nodeControlOptions.Pairing = nodePairings
+		}
 		if nodeHandler != nil {
 			// A node's declaration goes through the admin node service, so
 			// every API server and proxy follows it as it follows an
@@ -3695,9 +3773,14 @@ func newChiRouter(deps Dependencies) chi.Router {
 			// A changed registration makes every API server reload its node
 			// pools, so it has a much smaller budget of its own.
 			r.With(nodeControl.LimitNodeRegistration).Put("/registration", nodeControl.HandleRegistration)
+			// An address report can start a check that dials the node and
+			// probes its capabilities, so it shares the small registration
+			// budget rather than the background one.
+			r.With(nodeControl.LimitNodeRegistration).Post("/address", nodeControl.HandleAddress)
 			r.Group(func(r chi.Router) {
 				r.Use(nodeControl.LimitNode)
 				r.Get("/config", nodeControl.HandleConfig)
+				r.Get("/pairing", nodeControl.HandlePairing)
 				r.Post("/report", nodeControl.HandleReport)
 				r.Post("/logs", nodeControl.HandleLogs)
 				r.Post("/health-changed", nodeControl.HandleHealthChanged)
@@ -3738,9 +3821,9 @@ func (d Dependencies) wireNodeSources(opts *nodecontrol.Options) {
 	}
 }
 
-// overlayOrigins returns the source of connected overlay origins the
-// WebSocket handshakes accept, or nil when network access is not wired.
-func (d Dependencies) overlayOrigins() handlers.OverlayOriginSource {
+// overlayOrigins returns the source of connected overlay origins an OAuth
+// start may come from, or nil when network access is not wired.
+func (d Dependencies) overlayOrigins() func() []string {
 	if d.NetworkAccess == nil || d.NetworkAccess.Status == nil {
 		return nil
 	}
@@ -3777,11 +3860,10 @@ func useBaseMiddleware(r chi.Router, deps Dependencies) {
 	r.Use(middleware.Recoverer)
 	r.Use(apimw.Metrics)
 
-	// Compress text-like responses (JSON, SVG, …), while leaving exact bulk
-	// media routes unwrapped so their io.ReaderFrom/sendfile path survives,
-	// and serving validator-bearing v2 responses identity-encoded so a strong
-	// ETag names exactly one representation (apiv2.IdentityEncoded).
-	r.Use(httpstream.CompressWithExclusions(skipNativeMediaCompression, apiv2.IdentityEncoded))
+	// Compress text-like responses (JSON, SVG, subtitles, …), while leaving
+	// exact bulk media routes unwrapped so their io.ReaderFrom/sendfile path
+	// survives.
+	r.Use(httpstream.CompressWithExclusions(skipNativeMediaCompression, skipNativeResponseCompression, nativeCompressibleTypes...))
 
 	// Activity logging (before auth — captures all requests including failed auth).
 	if deps.ActivityLogWriter != nil {
@@ -3811,6 +3893,18 @@ func nodeConfigSettings(settings serversettings.SettingsStore) func(context.Cont
 	}
 }
 
+// nativeCompressibleTypes adds the subtitle formats the API sends to the
+// compressor's defaults, which already hold WebVTT.
+var nativeCompressibleTypes = append(httpstream.DefaultCompressibleTypes(), "text/x-ssa", "application/x-subrip")
+
+// skipNativeResponseCompression keeps two kinds of response identity-encoded:
+// a v2 response with a strong ETag, so the tag names exactly one
+// representation (apiv2.IdentityEncoded), and a subtitle too long for the
+// compressor to keep its length (playback.KeepSubtitleLength).
+func skipNativeResponseCompression(r *http.Request, h http.Header) bool {
+	return apiv2.IdentityEncoded(r, h) || playback.KeepSubtitleLength(r, h)
+}
+
 func skipNativeMediaCompression(r *http.Request) bool {
 	// The node control routes stay identity-encoded: the configuration
 	// response carries a strong ETag that names exactly one representation,
@@ -3830,11 +3924,17 @@ func skipNativeMediaCompression(r *http.Request) bool {
 		return true
 	case len(p) == 4 && p[2] == "stream" && p[3] != "":
 		return true
-	case len(p) == 7 && p[2] == "playback" && p[3] == "transcode" && p[4] != "" && p[5] == "segment" && p[6] != "":
+	case len(p) == 6 && p[2] == "stream" && p[3] != "" && p[4] == "subtitles" && strings.HasSuffix(strings.ToLower(p[5]), ".sup"):
 		return true
+	case len(p) == 7 && p[2] == "playback" && p[3] == "transcode" && p[4] != "" && p[5] == "segment" && p[6] != "":
+		return !strings.HasSuffix(strings.ToLower(p[6]), ".vtt")
+	case len(p) == 9 && p[2] == "playback" && p[3] == "transcode" && p[4] != "" && p[5] == "st" && p[6] != "" && p[7] == "segment" && p[8] != "":
+		return !strings.HasSuffix(strings.ToLower(p[8]), ".vtt")
 	case len(p) == 5 && p[2] == "downloads" && p[3] != "" && (p[4] == "file" || p[4] == "file-proxy"):
 		return true
 	case len(p) == 3 && (p[2] == "direct-download" || p[2] == "direct-download-proxy"):
+		return true
+	case len(p) == 5 && p[2] == "node-pairings" && p[3] != "" && p[4] == "binary":
 		return true
 	case len(p) == 7 && p[2] == "ebooks" && p[3] != "" && p[4] == "files" && p[5] != "" && p[6] == "read":
 		return true
@@ -4135,6 +4235,8 @@ func llmConfigFromServer(cfg *config.Config) llm.Config {
 		AuthMode:        cfg.AI.AuthMode,
 		ReasoningEffort: cfg.AI.ReasoningEffort,
 		ServiceTier:     cfg.AI.ServiceTier,
+		ProviderID:      cfg.AI.TextProviderID,
+		ASRProviderID:   cfg.AI.SpeechProviderID,
 		BaseURL:         cfg.AI.BaseURL,
 		APIKey:          cfg.AI.APIKey,
 		ChatModel:       cfg.AI.ChatModel,
@@ -4246,13 +4348,7 @@ func v2Dependencies(
 			out.DemoSettings = deps.DemoMode
 		}
 		out.CatalogSettings = settings
-		var declared ratingsources.DeclaredFunc
-		if deps.DB != nil {
-			declared = func(ctx context.Context) ([]ratingsources.DeclaredSource, error) {
-				return metadata.DeclaredRatingSources(ctx, deps.DB)
-			}
-		}
-		out.RatingSources = ratingsources.NewPolicy(settings, declared)
+		out.RatingSources = deps.RatingSources
 	}
 	if deps.RateLimitMW != nil {
 		out.RateLimit = deps.RateLimitMW.Handler

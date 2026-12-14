@@ -58,11 +58,6 @@ func (h *ProfileHandler) afterProfileDeleted(
 			return h.WatchlistRequestWithdrawer.WithdrawProfileWatchlistRequests(c, userID, profileID)
 		})
 	}
-	if isUploadedAvatarRef(deleted.Avatar) {
-		if cleanupErr := deleteUploadedAvatarObjects(ctx, h.AvatarStore, userID, profileID); cleanupErr != nil {
-			slog.WarnContext(ctx, "profile avatar cleanup failed after delete", "component", "api", "user_id", userID, "profile_id", profileID, "error", cleanupErr)
-		}
-	}
 	removeDeletedCollectionArtwork(ctx, h.ArtworkStore, userCollectionImagePrefix, collections...)
 	if h.DeviceLibraryPurger != nil {
 		purge("device-library purge", func(c context.Context) error { return h.DeviceLibraryPurger.PurgeProfileDevices(c, userID, profileID) })

@@ -2,6 +2,7 @@ package issues
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -11,6 +12,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
 // resolveTarget reads what the catalog knows about a target. It answers
@@ -192,9 +195,19 @@ func servedFilesQuery(target Target) (string, []any) {
 	}
 }
 
-const versionColumns = `mf.id, COALESCE(mf.edition_key, ''), COALESCE(mf.edition_raw, ''), COALESCE(mf.resolution, ''),
+const versionColumns = `mf.id, COALESCE(mf.file_path, ''), COALESCE(mf.edition_key, ''), COALESCE(mf.edition_raw, ''), COALESCE(mf.resolution, ''),
 	COALESCE(mf.hdr, false), COALESCE(mf.codec_video, ''), COALESCE(mf.codec_audio, ''), COALESCE(mf.container, ''),
-	COALESCE(mf.file_size, 0), COALESCE(mf.presentation_part_index, 0), COALESCE(mf.presentation_part_total, 0)`
+	COALESCE(mf.file_size, 0), COALESCE(mf.presentation_part_index, 0), COALESCE(mf.presentation_part_total, 0),
+	mf.video_tracks->0, mf.media_folder_id, COALESCE((SELECT lf.name FROM media_folders lf WHERE lf.id = mf.media_folder_id), ''),
+	` + libraryRootSQL
+
+// libraryRootSQL is the library folder holding mf: the longest of its own
+// library's configured paths that is the file's path or a parent of it at a
+// "/" boundary, so "/media/4k" never claims "/media/4k-dv/…".
+const libraryRootSQL = `COALESCE((SELECT p.path FROM media_folder_paths p
+		WHERE p.media_folder_id = mf.media_folder_id
+		  AND (mf.file_path = p.path OR starts_with(mf.file_path, rtrim(p.path, '/') || '/'))
+		ORDER BY length(p.path) DESC LIMIT 1), '')`
 
 // versions lists the target's present files the viewer may play (library
 // access and quality ceiling, as the catalog applies them), oldest first, at
@@ -216,10 +229,220 @@ func (s *Store) versions(ctx context.Context, access catalog.AccessFilter, targe
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (*VersionSnapshot, error) {
 		var v VersionSnapshot
-		err := row.Scan(&v.FileID, &v.EditionKey, &v.EditionRaw, &v.Resolution, &v.HDR, &v.VideoCodec, &v.AudioCodec,
-			&v.Container, &v.FileSize, &v.PartIndex, &v.PartTotal)
+		var primary []byte
+		err := row.Scan(&v.FileID, &v.FilePath, &v.EditionKey, &v.EditionRaw, &v.Resolution, &v.HDR, &v.VideoCodec, &v.AudioCodec,
+			&v.Container, &v.FileSize, &v.PartIndex, &v.PartTotal, &primary, &v.LibraryID, &v.LibraryName, &v.LibraryRoot)
+		if err == nil {
+			v.applyPrimaryTrack(primary)
+		}
 		return &v, err
 	})
+}
+
+// applyPrimaryTrack fills the facts only the primary video track holds: its
+// size and dynamic range. A track that can't be read leaves them unknown.
+func (v *VersionSnapshot) applyPrimaryTrack(raw []byte) {
+	if len(raw) == 0 {
+		return
+	}
+	var track models.VideoTrack
+	if json.Unmarshal(raw, &track) != nil {
+		return
+	}
+	v.Width, v.Height = track.Width, track.Height
+	v.DynamicRange = tonemap.DynamicRangeForVideoTrack(track)
+}
+
+// withLibrary returns v with its library and library folder filled from its
+// file when the snapshot predates them, or v itself. A file that is gone
+// leaves them empty.
+func (s *Store) withLibrary(ctx context.Context, v *VersionSnapshot) (*VersionSnapshot, error) {
+	if v == nil || v.FileID == 0 || (v.LibraryRoot != "" && v.LibraryName != "") {
+		return v, nil
+	}
+	out := *v
+	var id int
+	var name, root string
+	err := s.pool.QueryRow(ctx, `SELECT mf.media_folder_id, COALESCE((SELECT lf.name FROM media_folders lf WHERE lf.id = mf.media_folder_id), ''),
+		`+libraryRootSQL+` FROM media_files mf WHERE mf.id = $1`, v.FileID).Scan(&id, &name, &root)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return v, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("issues: read the version's library: %w", err)
+	}
+	if out.LibraryID == 0 {
+		out.LibraryID = id
+	}
+	if out.LibraryName == "" {
+		out.LibraryName = name
+	}
+	if out.LibraryRoot == "" {
+		out.LibraryRoot = root
+	}
+	return &out, nil
+}
+
+const (
+	maxAdminIssueFiles   = 50
+	maxAdminIssueFolders = 20
+)
+
+// issueFiles resolves the on-disk media files or folder paths behind an issue,
+// for administrators (unfiltered by viewer access).
+func (s *Store) issueFiles(ctx context.Context, it Issue) ([]IssueFile, []string, error) {
+	if it.MediaFileID != nil {
+		files, err := s.singleIssueFile(ctx, *it.MediaFileID, it.Version)
+		return files, nil, err
+	}
+
+	switch it.Kind {
+	case KindMovie, KindEpisode:
+		files, err := s.targetIssueFiles(ctx, Target{Kind: it.Kind, ContentID: it.ContentID})
+		return files, nil, err
+	case KindSeries, KindSeason:
+		folders, err := s.targetIssueFolders(ctx, Target{Kind: it.Kind, ContentID: it.ContentID})
+		return nil, folders, err
+	}
+	return nil, nil, nil
+}
+
+func (s *Store) singleIssueFile(ctx context.Context, fileID int, snapshot *VersionSnapshot) ([]IssueFile, error) {
+	var f IssueFile
+	var primary []byte
+	err := s.pool.QueryRow(ctx, `SELECT `+versionColumns+`, mf.missing_since IS NULL
+		FROM media_files mf
+		WHERE mf.id = $1`, fileID).
+		Scan(&f.FileID, &f.FilePath, &f.EditionKey, &f.EditionRaw, &f.Resolution, &f.HDR, &f.VideoCodec, &f.AudioCodec,
+			&f.Container, &f.FileSize, &f.PartIndex, &f.PartTotal, &primary, &f.LibraryID, &f.LibraryName, &f.LibraryRoot, &f.Present)
+	if errors.Is(err, pgx.ErrNoRows) {
+		if snapshot != nil && strings.TrimSpace(snapshot.FilePath) != "" {
+			return []IssueFile{{VersionSnapshot: *snapshot, Present: false}}, nil
+		}
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("issues: read issue file: %w", err)
+	}
+	f.applyPrimaryTrack(primary)
+	if strings.TrimSpace(f.FilePath) == "" {
+		return nil, nil
+	}
+	return []IssueFile{f}, nil
+}
+
+func (s *Store) targetIssueFiles(ctx context.Context, target Target) ([]IssueFile, error) {
+	served, args := servedFilesQuery(target)
+	rows, err := s.pool.Query(ctx, `SELECT `+versionColumns+`
+		FROM media_files mf
+		WHERE mf.id IN (`+served+`)
+		ORDER BY mf.id LIMIT `+strconv.Itoa(maxAdminIssueFiles), args...)
+	if err != nil {
+		return nil, fmt.Errorf("issues: read issue files: %w", err)
+	}
+	files, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (IssueFile, error) {
+		var f IssueFile
+		var primary []byte
+		f.Present = true
+		err := row.Scan(&f.FileID, &f.FilePath, &f.EditionKey, &f.EditionRaw, &f.Resolution, &f.HDR, &f.VideoCodec, &f.AudioCodec,
+			&f.Container, &f.FileSize, &f.PartIndex, &f.PartTotal, &primary, &f.LibraryID, &f.LibraryName, &f.LibraryRoot)
+		if err == nil {
+			f.applyPrimaryTrack(primary)
+		}
+		return f, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("issues: scan issue files: %w", err)
+	}
+	out := files[:0]
+	for _, f := range files {
+		if strings.TrimSpace(f.FilePath) != "" {
+			out = append(out, f)
+		}
+	}
+	return out, nil
+}
+
+// parentDirSQL extracts the parent directory of mf.file_path for POSIX and
+// Windows paths without trimming significant path whitespace, or "" when the
+// path has no directory component.
+const parentDirSQL = `CASE
+	WHEN BTRIM(COALESCE(mf.file_path, '')) = '' THEN ''
+	WHEN strpos(mf.file_path, '/') > 0 THEN
+		CASE
+			WHEN strpos(rtrim(mf.file_path, '/'), '/') = 0 THEN ''
+			WHEN regexp_replace(rtrim(mf.file_path, '/'), '/[^/]+$', '') = '' THEN '/'
+			WHEN regexp_replace(rtrim(mf.file_path, '/'), '/[^/]+$', '') ~ '^[A-Za-z]:$'
+				THEN regexp_replace(rtrim(mf.file_path, '/'), '/[^/]+$', '') || '/'
+			ELSE regexp_replace(rtrim(mf.file_path, '/'), '/[^/]+$', '')
+		END
+	WHEN strpos(mf.file_path, '\') > 0 THEN
+		CASE
+			WHEN strpos(rtrim(mf.file_path, '\'), '\') = 0 THEN ''
+			WHEN regexp_replace(rtrim(mf.file_path, '\'), '\\[^\\]+$', '') = '' THEN '\'
+			WHEN regexp_replace(rtrim(mf.file_path, '\'), '\\[^\\]+$', '') ~ '^[A-Za-z]:$'
+				THEN regexp_replace(rtrim(mf.file_path, '\'), '\\[^\\]+$', '') || '\'
+			ELSE regexp_replace(rtrim(mf.file_path, '\'), '\\[^\\]+$', '')
+		END
+	ELSE ''
+END`
+
+func (s *Store) seasonEpisodeIDs(ctx context.Context, contentID string) ([]string, error) {
+	query := `SELECT content_id FROM episodes WHERE season_id = $1`
+	args := []any{contentID}
+	if seriesID, season, ok := catalog.ParseSyntheticSeasonID(contentID); ok {
+		query = `SELECT content_id FROM episodes WHERE series_id = $1 AND season_number = $2`
+		args = []any{seriesID, season}
+	}
+	rows, err := s.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("issues: read season episodes: %w", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+func (s *Store) targetIssueFolders(ctx context.Context, target Target) ([]string, error) {
+	var (
+		served string
+		args   []any
+	)
+	if target.Kind == KindSeason {
+		epIDs, err := s.seasonEpisodeIDs(ctx, target.ContentID)
+		if err != nil {
+			return nil, err
+		}
+		if len(epIDs) == 0 {
+			return nil, nil
+		}
+		served = `SELECT id FROM (` + catalog.ServedEpisodeFilesSQL + `) served`
+		args = []any{epIDs}
+	} else {
+		served, args = servedFilesQuery(target)
+	}
+	dirExpr := parentDirSQL
+	if target.Kind == KindSeries {
+		dirExpr = `CASE
+			WHEN BTRIM(COALESCE(mf.observed_root_path, '')) <> '' THEN mf.observed_root_path
+			WHEN BTRIM(COALESCE(mf.canonical_root_path, '')) <> '' THEN mf.canonical_root_path
+			ELSE ` + parentDirSQL + `
+		END`
+	}
+	rows, err := s.pool.Query(ctx, `SELECT DISTINCT dir FROM (
+			SELECT `+dirExpr+` AS dir
+			FROM media_files mf
+			WHERE mf.id IN (`+served+`)
+		) dirs
+		WHERE dir <> ''
+		ORDER BY dir
+		LIMIT `+strconv.Itoa(maxAdminIssueFolders), args...)
+	if err != nil {
+		return nil, fmt.Errorf("issues: read issue folders: %w", err)
+	}
+	folders, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("issues: scan issue folders: %w", err)
+	}
+	return folders, nil
 }
 
 // targetVersion returns fileID's version when it serves the target and the

@@ -16,13 +16,16 @@ import (
 	"github.com/Silo-Server/silo-server/internal/auditmutation"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/cache"
+	"github.com/Silo-Server/silo-server/internal/database/pglock"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/profileavatar"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 type adminAccountRepository interface {
 	GetAdminSnapshot(context.Context, int) (auth.AdminUserSnapshot, error)
 	MutateAdminAccount(context.Context, int, int64, *models.UpdateUserInput, func(*models.User, pgx.Tx) (bool, error)) (auth.AdminUserSnapshot, error)
+	MutateAdminAccountIn(context.Context, pglock.Session, int, int64, *models.UpdateUserInput, func(*models.User, pgx.Tx) (bool, error)) (auth.AdminUserSnapshot, error)
 }
 type AdminAccountView struct {
 	User          AdminUserView
@@ -290,6 +293,7 @@ func (h *AdminHandler) UpdateAdminAccount(ctx context.Context, id int, revision,
 			if err := h.validateAdminGroup(ctx, tx, input.AccessGroupID.Value, role); err != nil {
 				return false, err
 			}
+			pinOnGroupChange(current, &input)
 		}
 		revoked = updateRequiresSessionRevocation(current, input)
 		return revoked, nil
@@ -315,26 +319,44 @@ func (h *AdminHandler) DeleteAdminAccount(ctx context.Context, id int, revision,
 		return err
 	}
 	var collections []string
-	_, err = repo.MutateAdminAccount(ctx, id, revision, nil, func(current *models.User, tx pgx.Tx) (bool, error) {
-		if revision != -1 {
-			_, actual, err := adminAccountTransactionGroup(ctx, tx, current)
-			if err != nil {
-				return false, err
+	// validator runs inside the delete's transaction, on the context that
+	// transaction runs under.
+	validator := func(ctx context.Context) func(*models.User, pgx.Tx) (bool, error) {
+		return func(current *models.User, tx pgx.Tx) (bool, error) {
+			if revision != -1 {
+				_, actual, err := adminAccountTransactionGroup(ctx, tx, current)
+				if err != nil {
+					return false, err
+				}
+				if actual != groupRevision {
+					return false, auth.ErrAdminUserRevision
+				}
 			}
-			if actual != groupRevision {
-				return false, auth.ErrAdminUserRevision
+			if err := auth.CheckOwnerDelete(actor, current); err != nil {
+				return false, ownerError(err)
 			}
+			if err := auth.EnsureBreakGlassAfterAdminChange(ctx, tx, current, nil); err != nil {
+				return false, breakGlassError(err)
+			}
+			ids, err := h.deletedAccountCollections(ctx, tx, id)
+			collections = ids
+			return true, err
 		}
-		if err := auth.CheckOwnerDelete(actor, current); err != nil {
-			return false, ownerError(err)
+	}
+	if h.ProfileAvatars != nil && h.ProfileAvatars.AvatarUploadEnabled() {
+		// The delete runs on the avatar lock's own connection, so no upload can
+		// land after the account is gone, and the account's avatar files go
+		// only when it commits.
+		err = h.ProfileAvatars.WithAccountDelete(ctx, id, func(ctx context.Context, session pglock.Session) error {
+			_, err := repo.MutateAdminAccountIn(ctx, session, id, revision, nil, validator(ctx))
+			return err
+		})
+		if errors.Is(err, profileavatar.ErrBusy) {
+			err = avatarBusyError(err)
 		}
-		if err := auth.EnsureBreakGlassAfterAdminChange(ctx, tx, current, nil); err != nil {
-			return false, breakGlassError(err)
-		}
-		ids, err := h.deletedAccountCollections(ctx, tx, id)
-		collections = ids
-		return true, err
-	})
+	} else {
+		_, err = repo.MutateAdminAccount(ctx, id, revision, nil, validator(ctx))
+	}
 	if err != nil {
 		return err
 	}
@@ -447,8 +469,8 @@ func (h *AdminHandler) ListAdminAccountProfiles(ctx context.Context, id int) ([]
 	lastSeen := profileLastSeen(devices)
 	result := make([]AdminProfileView, 0, len(rows))
 	for _, row := range rows {
-		view := AdminProfileView{ID: row.ID, SyncID: row.SyncID, Name: strings.TrimSpace(row.Name), Avatar: row.Avatar, HasPIN: row.PINHash != "", IsPrimary: row.IsPrimary, IsChild: row.IsChild}
-		view.AvatarSource, view.AvatarURL = h.resolveProfileAvatar(ctx, row.Avatar)
+		view := AdminProfileView{ID: row.ID, SyncID: row.SyncID, Name: strings.TrimSpace(row.Name), Avatar: profileavatar.Reference(row.ID, row.Avatar), HasPIN: row.PINHash != "", IsPrimary: row.IsPrimary, IsChild: row.IsChild}
+		view.AvatarSource, view.AvatarURL = h.resolveProfileAvatar(ctx, view.Avatar)
 		if at, ok := lastSeen[row.ID]; ok {
 			view.LastSeenAt = &at
 		}
@@ -459,7 +481,8 @@ func (h *AdminHandler) ListAdminAccountProfiles(ctx context.Context, id int) ([]
 
 func (h *AdminHandler) resolveProfileAvatar(ctx context.Context, ref string) (source, url string) {
 	if h.ProfileAvatars == nil {
-		return resolveProfileAvatar(ctx, nil, 0, ref)
+		var none *profileavatar.Avatars
+		return none.URL(ctx, ref)
 	}
 	return h.ProfileAvatars.ResolveAvatar(ctx, ref)
 }
@@ -480,4 +503,19 @@ func profileLastSeen(devices []userstore.DeviceEntry) map[string]time.Time {
 		}
 	}
 	return out
+}
+
+// pinOnGroupChange pins an account an administrator moves to another access
+// group, so a sign-in provider's group rules leave it there. Resending the
+// same group, as a read-modify-write client does with every field, pins
+// nothing, and an explicit access_group_pinned in the request wins.
+func pinOnGroupChange(current *models.User, input *models.UpdateUserInput) {
+	if !input.AccessGroupID.Set || input.AccessGroupPinned != nil {
+		return
+	}
+	from, to := current.AccessGroupID, input.AccessGroupID.Value
+	if (from == nil && to == nil) || (from != nil && to != nil && *from == *to) {
+		return
+	}
+	input.AccessGroupPinned = new(true)
 }

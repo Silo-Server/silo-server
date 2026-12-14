@@ -127,7 +127,7 @@ func stageBurnInSubtitle(ctx context.Context, opts TranscodeOpts) (stagedBurnInS
 		_ = os.RemoveAll(dir)
 		return stagedBurnInSubtitle{}, err
 	}
-	slog.InfoContext(ctx, "burn-in subtitle staged", "component", "playback", "playback_session_id", opts.SessionID,
+	slog.InfoContext(ctx, "burn-in subtitle staged", "component", "playback", "playback_session_id", opts.LogSessionID(),
 		"subtitle_track", opts.SubtitleTrackIndex, "duration_ms", time.Since(started).Milliseconds())
 	return staged, nil
 }

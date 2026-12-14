@@ -71,6 +71,11 @@ const (
 // foreign key takes on the row (an identity or binding insert) conflicts
 // here only with a delete, and is not listed.
 var installationRowLockers = map[string]string{
+	// Group mapping takes the access group lock, but no settings lock.
+	"internal/auth/group_mapping_admin.go:SaveGroupMapping": beforeSettings,
+	// Provider selection uses FOR SHARE NOWAIT, outside the settings write path.
+	"internal/metadata/identify_choice.go:SeriesProviderExclusiveTx": beforeSettings,
+	"internal/metadata/identify_choice.go:defaultSeriesProvidersTx":  beforeSettings,
 	// Every row, share: the switch-off write (LockSwitchWrite), a restore
 	// that could turn the switch off (LockPluginInstallationsShared) and a
 	// renewal that ends a key session (endKeySessionIfSwitchOff), each
@@ -129,7 +134,7 @@ var signInRowWriters = map[string]string{
 	// then device sign-in requests and sessions (SET NULL).
 	"internal/plugins/installation.go:deleteOnce": "the uninstall",
 
-	"internal/auth/admin_users.go:MutateAdminAccount":                          identitiesFirst,
+	"internal/auth/admin_users.go:MutateAdminAccountIn":                        identitiesFirst,
 	"internal/auth/password_reset.go:revokeSignInsInTransaction":               identitiesFirst,
 	"internal/auth/device_login.go:withdrawDeviceSignInApprovalsInTransaction": identitiesFirst,
 	"internal/auth/session.go:RevokeAsAdmin":                                   identitiesFirst,
@@ -169,11 +174,11 @@ var signInRowWriters = map[string]string{
 	// Locks and denies the one pre-approved request it was given.
 	"internal/auth/device_login_preapproval.go:revokePreapprovalTx": oneRow,
 
-	// Inserts a new identity, which no uninstall can see yet, and gives it
-	// to the account's sessions that had none.
-	"internal/auth/account_resolution.go:linkIdentityTx":     noIdentityRows,
-	"internal/auth/owner.go:moveOwnership":                   noIdentityRows,
-	"internal/auth/repository.go:endImpersonationsInvolving": noIdentityRows,
+	// Only sessions without an identity change. The target identity is
+	// either newly inserted or locked FOR SHARE when break-glass ends.
+	"internal/auth/account_resolution.go:attachLocalSessions": noIdentityRows,
+	"internal/auth/owner.go:moveOwnership":                    noIdentityRows,
+	"internal/auth/repository.go:endImpersonationsInvolving":  noIdentityRows,
 
 	"internal/auth/session.go:DeleteExpired":      neverWaits,
 	"internal/auth/device_login.go:DeleteExpired": neverWaits,

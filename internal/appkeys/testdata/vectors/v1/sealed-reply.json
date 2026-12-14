@@ -48,6 +48,21 @@
       "error": "open_failed",
       "reply_private_key": "K0ZuFFI9I_AHPvwNAu0Slt4P2H8NSnTbRCoelcAhdXA",
       "reply_public_key": "BAD8iSHf-ocjKsV2IqLe0SuchTz5IWIJi89djqWwHuz9vFAJ-PQUFlJtztNCQUYhN4S2xVVXozSgChuBleUi1N4",
+      "name": "an epk with an LF in it",
+      "reason": "base64url is read strictly: no line breaks",
+      "challenge": "8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA",
+      "sealed": {
+        "epk": "BFAoQ6TpfX\noAHwrvxBK7VXdPfM6Gwt7mqjIgxbn3PwlULI5vaNn1PcXf-cAKZEbeofM3XQ-a3E2RHfUs7rR74Kk",
+        "nonce": "uTfZ9MxcZfYkDOcc",
+        "ciphertext": "7cIOXUYt3sqI8nnY6X7-K1MX4_N8D-XCLX6QJ3VWJKdoY8BXDOvMk1F35sjIC7OmG2j9Qu7fN5hrQazYuq65tfvYihNB0sB39l4qYbOniubEyZ8QgscBVd_9Uw6WVDZ4La11aKB4F8vVRA8Yehr8lNAI29Lsx8ZiHHEFKtmOG642SbwHPFhEtlv58ROFVpHKn93oAHG2T1bCWM44uiWQnq1xdervx_e0WJu3-CNufUpSc1WuPS4Ii6Z1_tnrG_2qQib3Osy_hnRhq4mdM9aPiatyUF0RJ3CB9sP9wQd7sQ43FqU6rX7NyE8zjnkniquETeZy0dbfvNQzM6O6mMll3usH-WUAQjIFuNZzHMqw5Qd-7UR5dZ4hUFee2SaujK4qfUcKXywHwoaEGG1-rPRDLSkQpfd87cZAbjyOukfJcW1y20tiAeX2db1WRV8hHiDgqi29fArBtbagopVdj2ny-rY9tAfql1UEtNDNmbZ0nO511ZQ"
+      }
+    },
+    {
+      "type": "sealed-reply",
+      "valid": false,
+      "error": "open_failed",
+      "reply_private_key": "K0ZuFFI9I_AHPvwNAu0Slt4P2H8NSnTbRCoelcAhdXA",
+      "reply_public_key": "BAD8iSHf-ocjKsV2IqLe0SuchTz5IWIJi89djqWwHuz9vFAJ-PQUFlJtztNCQUYhN4S2xVVXozSgChuBleUi1N4",
       "name": "opened with the wrong challenge as salt",
       "reason": "the key is salted with the request's challenge",
       "challenge": "pjOtCai9TI5LSHXH2P-nVN6o_GoawLY7ez15LFxiYtc",

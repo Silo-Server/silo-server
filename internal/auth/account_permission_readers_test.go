@@ -55,10 +55,12 @@ const (
 // is listed, which is the moment to make it answer for the session, not the
 // account.
 var accountPermissionReaders = map[string]string{
-	"internal/api/handlers/auth.go:effectiveAccountPolicy": accountView,
-	"internal/api/handlers/auth.go:buildUserResponse":      accountView,
-	"internal/apiv2/account.go:accountFromView":            accountView,
-	"internal/api/handlers/admin.go:toAdminUserResponse":   adminView,
+	// The ABS admin endpoint compares the target account's current ABS flags.
+	"internal/audiobooks/abs/users_handler.go:permissionChanges": adminView,
+	"internal/api/handlers/auth.go:effectiveAccountPolicy":       accountView,
+	"internal/api/handlers/auth.go:buildUserResponse":            accountView,
+	"internal/apiv2/account.go:accountFromView":                  accountView,
+	"internal/api/handlers/admin.go:toAdminUserResponse":         adminView,
 	// Its one caller, CanViewFilePaths, answers false for such a session first.
 	"internal/api/handlers/items.go:hasMaskedMetadataCuration":                       refusesGrantedApp,
 	"internal/api/middleware/permissions.go:authorizeCurator":                        operationGate,

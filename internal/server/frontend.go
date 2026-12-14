@@ -8,6 +8,7 @@ import (
 	"mime"
 	"net/http"
 	pathpkg "path"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -15,6 +16,8 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/branding"
+	"github.com/Silo-Server/silo-server/internal/httpetag"
+	"github.com/Silo-Server/silo-server/internal/httpstream"
 )
 
 // WebDistFS holds the embedded frontend build output.
@@ -102,33 +105,107 @@ type frontendHandler struct {
 	fileServer http.Handler
 	rawIndex   []byte // unbranded index.html, read once at construction
 
-	// staticETags caches content ETags for stable-URL bundled files (sw.js,
-	// icons, vendor bundles). The embedded FS never changes, so a path's ETag
-	// is computed at most once.
-	staticETags sync.Map // path string -> etag string
+	// staticFiles caches what serving each bundled file needs. The embedded
+	// FS never changes, so a path's entry is built at most once.
+	staticFiles sync.Map // path string -> *staticFile
 
-	// shell caches the branded index.html and its ETag for the last-seen
-	// branding snapshot, so steady-state shell requests — especially the 304
-	// revalidations that no-cache makes the common case — skip re-reading,
-	// re-rendering, and re-hashing the document.
-	shell atomic.Pointer[renderedShell]
+	// shell and manifest cache the branded index.html and site.webmanifest
+	// for the last-seen branding snapshot.
+	shell    renderCache
+	manifest renderCache
 }
 
-type renderedShell struct {
+// renderedDoc is a document rendered from one branding snapshot, with its
+// validator. Each content coding of it is compressed once, on first use, so
+// steady-state requests (mostly the 304 revalidations that no-cache makes the
+// common case) skip re-rendering, re-hashing and re-compressing it.
+type renderedDoc struct {
 	brandingKey string
-	body        []byte
+	body        *httpstream.ImmutableBody
 	etag        string
 }
+
+// renderCache holds the document rendered for the last-seen branding key.
+type renderCache struct {
+	// mu serializes misses, so requests that miss together share one
+	// rendering and therefore one compression per coding.
+	mu  sync.Mutex
+	doc atomic.Pointer[renderedDoc]
+}
+
+// get returns the cached document when it was rendered for brandingKey, and
+// otherwise renders, caches and returns a new one.
+func (c *renderCache) get(brandingKey string, render func() []byte) *renderedDoc {
+	if doc := c.cached(brandingKey); doc != nil {
+		return doc
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	// Another request may have rendered it while this one waited.
+	if doc := c.cached(brandingKey); doc != nil {
+		return doc
+	}
+	body := render()
+	doc := &renderedDoc{
+		brandingKey: brandingKey,
+		body:        httpstream.NewImmutableBody(body),
+		// Weak: the same tag names every content coding of the document.
+		etag: httpetag.WeakContentTag(body).String(),
+	}
+	c.doc.Store(doc)
+	return doc
+}
+
+// cached returns the cached document when it was rendered for brandingKey.
+func (c *renderCache) cached(brandingKey string) *renderedDoc {
+	if doc := c.doc.Load(); doc != nil && doc.brandingKey == brandingKey {
+		return doc
+	}
+	return nil
+}
+
+// staticFile is what serving one bundled file needs.
+type staticFile struct {
+	// contentType is set on every negotiated response, so an encoded body
+	// carries the file's type rather than one sniffed from compressed bytes.
+	contentType string
+	// codings lists the content codings that have a sidecar, in offer order,
+	// and sizes the byte length of each one's sidecar.
+	codings []string
+	sizes   []int64
+	// etag is the validator of a file that keeps its URL across builds, and
+	// "" for an /assets/ file, which is immutable. It is weak when the file
+	// has sidecars, because it then names every content coding of the file.
+	etag string
+}
+
+// precompressedCodings are the sidecars precompressStaticAssets in
+// web/vite.config.ts writes, in the order they are offered: brotli is
+// smaller, and every client decodes gzip.
+var precompressedCodings = [...]struct{ name, suffix string }{
+	{name: "br", suffix: ".br"},
+	{name: "gzip", suffix: ".gz"},
+}
+
+// renderedCodings are the codings offered for a rendered document. Each is
+// compressed once per rendering, so every coding the compressor has is offered.
+var renderedCodings = httpstream.Codings()
 
 func (h *frontendHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	path := r.URL.Path
-	if strings.HasPrefix(path, "/assets/") && isPrecompressedAssetPath(path) {
+	if isPrecompressedSidecarPath(path) {
 		// Sidecars are implementation details selected through content
 		// negotiation. Serving them directly exposes the compressed bytes without
-		// Content-Encoding and creates a second public URL for the same asset.
+		// Content-Encoding and creates a second public URL for the same file.
 		http.NotFound(w, r)
 		return
+	}
+	if r.Method == http.MethodHead && r.Header.Get("Range") != "" {
+		// RFC 9110 14.2 defines Range for GET only, so a HEAD describes the
+		// whole response a GET would get.
+		r = r.Clone(r.Context())
+		r.Header.Del("Range")
 	}
 
 	// Dynamic branding endpoints must be handled before the static file
@@ -137,7 +214,7 @@ func (h *frontendHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if Branding != nil {
 		switch path {
 		case "/site.webmanifest":
-			serveDynamicManifest(w, r)
+			h.serveDynamicManifest(w, r)
 			return
 		case "/favicon.ico":
 			if serveCustomFavicon(w, r) {
@@ -151,28 +228,7 @@ func (h *frontendHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if path != "/" && path != "/index.html" && !strings.HasSuffix(path, "/") {
 		if f, err := WebDistFS.Open(strings.TrimPrefix(path, "/")); err == nil {
 			_ = f.Close()
-			if strings.HasPrefix(path, "/assets/") {
-				// Vite content-hashes /assets/ filenames, so those URLs are
-				// immutable: a new build produces new URLs, which is what
-				// lets browsers cache them for a year yet pick up deploys.
-				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-				w.Header().Set("Vary", "Accept-Encoding")
-				if h.servePrecompressedAsset(w, r, path) {
-					return
-				}
-			} else {
-				// Every other bundled file (service worker, icons, vendor
-				// bundles) keeps its URL across builds, so it must be
-				// revalidated. The embedded FS carries no modtimes, meaning
-				// http.FileServer emits no validator of its own — without
-				// this ETag, no-cache would force a full re-download on
-				// every use instead of a 304.
-				w.Header().Set("Cache-Control", "no-cache")
-				if etag := h.staticETag(path); etag != "" {
-					w.Header().Set("ETag", etag)
-				}
-			}
-			h.fileServer.ServeHTTP(w, r)
+			h.serveStaticFile(w, r, path)
 			return
 		}
 	}
@@ -202,227 +258,197 @@ func (h *frontendHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// served stale: every deploy changes which content-hashed /assets/*
 	// bundles it references. no-cache lets browsers and CDNs store it but
 	// forces revalidation on each load; the ETag turns an unchanged shell
-	// into a cheap 304. ServeContent implements RFC 9110 conditional
-	// semantics (weak comparison, ETag lists), so revalidation keeps working
-	// behind proxies that compress the body and weaken the ETag to W/"...".
-	w.Header().Set("ETag", shell.etag)
+	// into a cheap 304.
 	w.Header().Set("Cache-Control", "no-cache")
-	http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(shell.body))
+	serveRendered(w, r, shell)
 }
 
-// isPrecompressedAssetPath matches the sidecars the Vite build writes next to
-// /assets/ files (precompressStaticAssets in web/vite.config.ts).
-func isPrecompressedAssetPath(path string) bool {
-	return strings.HasSuffix(path, ".js.br") ||
-		strings.HasSuffix(path, ".js.gz") ||
-		strings.HasSuffix(path, ".css.br") ||
-		strings.HasSuffix(path, ".css.gz") ||
-		strings.HasSuffix(path, ".wasm.br") ||
-		strings.HasSuffix(path, ".wasm.gz")
-}
-
-const (
-	brotliContentEncoding = "br"
-	gzipContentEncoding   = "gzip"
-)
-
-func (h *frontendHandler) servePrecompressedAsset(
-	w http.ResponseWriter,
-	r *http.Request,
-	assetPath string,
-) bool {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		return false
+// serveStaticFile serves the bundled file at path, from its .br or .gz
+// sidecar when the client accepts one.
+func (h *frontendHandler) serveStaticFile(w http.ResponseWriter, r *http.Request, path string) {
+	if strings.HasPrefix(path, "/assets/") {
+		// Vite content-hashes /assets/ filenames, so those URLs are
+		// immutable: a new build produces new URLs, which is what lets
+		// browsers cache them for a year yet pick up deploys.
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	} else {
+		// Every other bundled file (service worker, icons, vendor bundles)
+		// keeps its URL across builds, so it must be revalidated. The
+		// embedded FS carries no modtimes, meaning http.FileServer emits no
+		// validator of its own: without the ETag, no-cache would force a full
+		// re-download on every use instead of a 304.
+		w.Header().Set("Cache-Control", "no-cache")
+	}
+	file := h.staticFile(path)
+	if file == nil { // a directory
+		h.fileServer.ServeHTTP(w, r)
+		return
+	}
+	if file.etag != "" {
+		w.Header().Set("ETag", file.etag)
+	}
+	if len(file.codings) == 0 {
+		h.fileServer.ServeHTTP(w, r)
+		return
 	}
 
-	acceptEncoding := strings.Join(r.Header.Values("Accept-Encoding"), ",")
-	encodings, identityAcceptable := precompressedEncodingPreferences(acceptEncoding)
-	useIdentityRange := r.Method == http.MethodGet && r.Header.Get("Range") != "" && identityAcceptable
-	if !useIdentityRange {
-		for _, encoding := range encodings {
-			suffix := "." + encoding
-			if encoding == gzipContentEncoding {
-				suffix = ".gz"
-			}
-			sidecarPath := assetPath + suffix
-			f, err := WebDistFS.Open(strings.TrimPrefix(sidecarPath, "/"))
-			if err != nil {
-				continue
-			}
-			info, statErr := f.Stat()
-			_ = f.Close()
-			if statErr != nil || info.IsDir() {
-				continue
-			}
+	httpstream.AddVary(w.Header(), "Accept-Encoding")
+	w.Header().Set("Content-Type", file.contentType)
+	coding := negotiateCoding(r, file.codings)
+	if coding == "" {
+		h.fileServer.ServeHTTP(w, r)
+		return
+	}
+	w.Header().Set("Content-Encoding", coding)
+	sidecar := r.Clone(r.Context())
+	sidecar.URL.Path = path + sidecarSuffix(coding)
+	// A range selects bytes of the file, not of an encoding of it.
+	sidecar.Header.Del("Range")
+	h.fileServer.ServeHTTP(encodedLengthWriter{w, file.sizes[slices.Index(file.codings, coding)]}, sidecar)
+}
 
-			if contentType := mime.TypeByExtension(pathpkg.Ext(assetPath)); contentType != "" {
-				w.Header().Set("Content-Type", contentType)
-			}
-			w.Header().Set("Content-Encoding", encoding)
-			w.Header().Set("Content-Length", strconv.FormatInt(info.Size(), 10))
+// encodedLengthWriter sets Content-Length on a 200 response, which
+// http.ServeContent leaves out once Content-Encoding is set. Without it a GET
+// gets a length only when net/http buffers the whole body, and a HEAD never.
+type encodedLengthWriter struct {
+	http.ResponseWriter
+	length int64
+}
 
-			encodedRequest := r.Clone(r.Context())
-			encodedURL := *r.URL
-			encodedURL.Path = sidecarPath
-			encodedRequest.URL = &encodedURL
-			if encodedRequest.Header.Get("Range") != "" {
-				// Range is ignored on HEAD and when GET cannot use identity.
-				encodedRequest.Header.Del("Range")
-			}
-			h.fileServer.ServeHTTP(w, encodedRequest)
-			return true
+func (w encodedLengthWriter) WriteHeader(code int) {
+	if code == http.StatusOK {
+		w.Header().Set("Content-Length", strconv.FormatInt(w.length, 10))
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+// staticFile returns what serving the bundled file at path needs, building it
+// on first use, or nil when path names a directory.
+func (h *frontendHandler) staticFile(path string) *staticFile {
+	if v, ok := h.staticFiles.Load(path); ok {
+		if file, ok := v.(*staticFile); ok {
+			return file
 		}
 	}
-	if !identityAcceptable {
-		w.WriteHeader(http.StatusNotAcceptable)
-		return true
+	name := strings.TrimPrefix(path, "/")
+	data, err := fs.ReadFile(WebDistFS, name)
+	if err != nil {
+		return nil
+	}
+	file := &staticFile{contentType: mime.TypeByExtension(pathpkg.Ext(name))}
+	if file.contentType == "" {
+		// As http.ServeContent types a file it has no extension type for.
+		file.contentType = http.DetectContentType(data)
+	}
+	for _, c := range precompressedCodings {
+		if info, err := fs.Stat(WebDistFS, name+c.suffix); err == nil && info.Mode().IsRegular() {
+			file.codings = append(file.codings, c.name)
+			file.sizes = append(file.sizes, info.Size())
+		}
+	}
+	switch {
+	case strings.HasPrefix(path, "/assets/"): // immutable, so no validator
+	case len(file.codings) > 0:
+		file.etag = httpetag.WeakContentTag(data).String()
+	default:
+		file.etag = contentETag(data)
+	}
+	h.staticFiles.Store(path, file)
+	return file
+}
+
+// serveRendered serves doc in the content coding the request prefers, or as
+// identity when an encoding would be no smaller.
+func serveRendered(w http.ResponseWriter, r *http.Request, doc *renderedDoc) {
+	httpstream.AddVary(w.Header(), "Accept-Encoding")
+	w.Header().Set("ETag", doc.etag)
+	body, _ := doc.body.Encoded("") // identity: the raw body, never an error
+	if coding := negotiateCoding(r, renderedCodings); coding != "" {
+		if encoded, err := doc.body.Encoded(coding); err == nil && len(encoded) < len(body) {
+			w.Header().Set("Content-Encoding", coding)
+			w = encodedLengthWriter{w, int64(len(encoded))}
+			body = encoded
+			if r.Header.Get("Range") != "" {
+				// A range selects bytes of the document, not of an encoding of it.
+				r = r.Clone(r.Context())
+				r.Header.Del("Range")
+			}
+		}
+	}
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(body))
+}
+
+// negotiateCoding returns the content coding among offered to send r, or ""
+// for identity. A Range request gets identity whenever it accepts identity,
+// so the range applies to the bytes it names. A request that accepts none of
+// offered gets identity even when it refuses identity, which RFC 9110 12.5.3
+// allows and the API compressor does too.
+func negotiateCoding(r *http.Request, offered []string) string {
+	coding, identityOK := httpstream.NegotiateCoding(r.Header.Values("Accept-Encoding"), offered)
+	if identityOK && r.Header.Get("Range") != "" {
+		return ""
+	}
+	return coding
+}
+
+// isPrecompressedSidecarPath matches the sidecars the Vite build writes next
+// to bundled files (precompressStaticAssets in web/vite.config.ts).
+func isPrecompressedSidecarPath(path string) bool {
+	for _, c := range precompressedCodings {
+		if strings.HasSuffix(path, c.suffix) {
+			return true
+		}
 	}
 	return false
 }
 
-func precompressedEncodingPreferences(header string) ([]string, bool) {
-	qualities := make(map[string]float64)
-	wildcardQuality := -1.0
-
-	for value := range strings.SplitSeq(header, ",") {
-		parts := strings.Split(value, ";")
-		coding := strings.ToLower(strings.TrimSpace(parts[0]))
-		if coding == "" {
-			continue
+// sidecarSuffix returns the file suffix of the sidecar for coding.
+func sidecarSuffix(coding string) string {
+	for _, c := range precompressedCodings {
+		if c.name == coding {
+			return c.suffix
 		}
-
-		quality := 1.0
-		valid := true
-		for _, parameter := range parts[1:] {
-			key, rawValue, found := strings.Cut(strings.TrimSpace(parameter), "=")
-			if !strings.EqualFold(strings.TrimSpace(key), "q") {
-				continue
-			}
-			if !found {
-				valid = false
-				break
-			}
-			parsed, err := strconv.ParseFloat(strings.TrimSpace(rawValue), 64)
-			if err != nil || parsed < 0 || parsed > 1 {
-				valid = false
-				break
-			}
-			quality = parsed
-		}
-		if !valid {
-			continue
-		}
-
-		if coding == "*" {
-			wildcardQuality = quality
-			continue
-		}
-		qualities[coding] = quality
 	}
-
-	qualityFor := func(coding string) float64 {
-		if quality, ok := qualities[coding]; ok {
-			return quality
-		}
-		if wildcardQuality >= 0 {
-			return wildcardQuality
-		}
-		return 0
-	}
-
-	brotliQuality := qualityFor(brotliContentEncoding)
-	gzipQuality := qualityFor(gzipContentEncoding)
-	identityAcceptable := true
-	if identityQuality, ok := qualities["identity"]; ok {
-		identityAcceptable = identityQuality > 0
-	} else if wildcardQuality == 0 {
-		identityAcceptable = false
-	}
-	if brotliQuality <= 0 && gzipQuality <= 0 {
-		return nil, identityAcceptable
-	}
-
-	encodings := make([]string, 0, 2)
-	if brotliQuality >= gzipQuality {
-		if brotliQuality > 0 {
-			encodings = append(encodings, brotliContentEncoding)
-		}
-		if gzipQuality > 0 {
-			encodings = append(encodings, gzipContentEncoding)
-		}
-		return encodings, identityAcceptable
-	}
-	if gzipQuality > 0 {
-		encodings = append(encodings, gzipContentEncoding)
-	}
-	if brotliQuality > 0 {
-		encodings = append(encodings, brotliContentEncoding)
-	}
-	return encodings, identityAcceptable
+	return ""
 }
 
-// brandedShell returns the branding-rendered index.html and its ETag, reusing
-// the cached rendering while the branding snapshot is unchanged.
-func (h *frontendHandler) brandedShell(r *http.Request) (*renderedShell, bool) {
+// brandedShell returns the branding-rendered index.html, reusing the cached
+// rendering while the branding snapshot is unchanged.
+func (h *frontendHandler) brandedShell(r *http.Request) (*renderedDoc, bool) {
 	if h.rawIndex == nil {
 		return nil, false
 	}
-	var brandingKey string
-	var snap branding.Snapshot
-	if Branding != nil {
-		snap = Branding.Load(r.Context())
-		brandingKey = snap.RenderKey()
+	if Branding == nil {
+		return h.shell.get("", func() []byte { return h.rawIndex }), true
 	}
-	if cached := h.shell.Load(); cached != nil && cached.brandingKey == brandingKey {
-		return cached, true
-	}
-	body := h.rawIndex
-	if Branding != nil {
-		body = branding.RenderIndexHTML(h.rawIndex, snap)
-	}
-	rendered := &renderedShell{brandingKey: brandingKey, body: body, etag: contentETag(body)}
-	h.shell.Store(rendered)
-	return rendered, true
+	snap := Branding.Load(r.Context())
+	return h.shell.get(snap.RenderKey(), func() []byte {
+		return branding.RenderIndexHTML(h.rawIndex, snap)
+	}), true
 }
 
-// staticETag returns the content ETag for a bundled static file, computing and
-// caching it on first use. Returns "" for paths that can't be read as files
-// (directories), which are served without a validator.
-func (h *frontendHandler) staticETag(path string) string {
-	if v, ok := h.staticETags.Load(path); ok {
-		if etag, ok := v.(string); ok {
-			return etag
-		}
-	}
-	data, err := fs.ReadFile(WebDistFS, strings.TrimPrefix(path, "/"))
-	if err != nil {
-		return ""
-	}
-	etag := contentETag(data)
-	h.staticETags.Store(path, etag)
-	return etag
-}
-
-// contentETag derives a strong validator from response bytes so a no-cache
-// resource can answer conditional requests with a 304 instead of re-sending the
-// body. Truncated SHA-256 is ample for cache validation (not a security token).
+// contentETag derives a strong validator from a bundled file's bytes so a
+// no-cache file can answer conditional requests with a 304 instead of
+// re-sending the body. Truncated SHA-256 is ample for cache validation (not a
+// security token).
 func contentETag(b []byte) string {
 	sum := sha256.Sum256(b)
 	return `"` + hex.EncodeToString(sum[:16]) + `"`
 }
 
 // serveDynamicManifest writes the branding-aware web app manifest.
-func serveDynamicManifest(w http.ResponseWriter, r *http.Request) {
-	body := branding.RenderManifest(Branding.Load(r.Context()))
+func (h *frontendHandler) serveDynamicManifest(w http.ResponseWriter, r *http.Request) {
+	snap := Branding.Load(r.Context())
+	manifest := h.manifest.get(snap.RenderKey(), func() []byte {
+		return branding.RenderManifest(snap)
+	})
 	w.Header().Set("Content-Type", "application/manifest+json")
 	// Stable path whose content follows the branding, so it revalidates like
 	// the shell: a max-age would keep a renamed server's old name and
 	// theme_color in browsers until it expired. The content ETag makes an
-	// unchanged manifest a 304, and ServeContent applies RFC 9110 conditional
-	// semantics.
-	w.Header().Set("ETag", contentETag(body))
+	// unchanged manifest a 304.
 	w.Header().Set("Cache-Control", "no-cache")
-	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(body))
+	serveRendered(w, r, manifest)
 }
 
 // serveCustomFavicon serves the admin-uploaded favicon at /favicon.ico when one

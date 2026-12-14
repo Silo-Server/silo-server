@@ -1,5 +1,5 @@
 {
-  "revision": "c15bec2f7888e7c57ea3349e2c03dce235defdff41c13fe60f105fe2abadd16a",
+  "revision": "1bbb1ce8a51071a200b9f3ecd962021fb6259847b66899edf71142ba15c342af",
   "state": "available",
   "allowed": true,
   "available": true,
@@ -7,5 +7,7 @@
   "titles": true,
   "profile_filter": true,
   "library": true,
-  "breakdowns": true
+  "breakdowns": true,
+  "ai_usage": true,
+  "problems": true
 }

@@ -18,6 +18,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/onboarding"
 )
 
 // Sentinel errors for invitation operations.
@@ -351,6 +352,13 @@ func claimTx(ctx context.Context, tx pgx.Tx, inv *models.Invitation, linkAddress
 	if err != nil {
 		return nil, err
 	}
+	// Store the choice with the account even when the profile will be
+	// created later or the first sign-in has to happen on another device.
+	if !inv.ShowTour {
+		if _, err := tx.Exec(ctx, `UPDATE users SET invitation_skipped_tour=$2 WHERE id=$1`, user.ID, onboarding.TourID); err != nil {
+			return nil, fmt.Errorf("saving invitation tour choice: %w", err)
+		}
+	}
 	// A link invitation records the address its account took, if any.
 	tag, err := tx.Exec(ctx, `UPDATE invitations SET accepted_at=clock_timestamp(), accepted_user_id=$2, email=COALESCE(email, NULLIF($3, '')), updated_at=clock_timestamp()
  WHERE id=$1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > clock_timestamp()`, inv.ID, user.ID, user.Email)
@@ -361,6 +369,13 @@ func claimTx(ctx context.Context, tx pgx.Tx, inv *models.Invitation, linkAddress
 		return nil, ErrNotClaimable
 	}
 	return user, nil
+}
+
+// SkippedTour reports whether the invitation opted the primary profile out of this tour.
+func (r *Repository) SkippedTour(ctx context.Context, userID int, tourID string) (bool, error) {
+	var skipped bool
+	err := r.pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM users WHERE id=$1 AND invitation_skipped_tour=$2)`, userID, tourID).Scan(&skipped)
+	return skipped, err
 }
 
 // Revoke marks an invitation revoked. Idempotent: revoking an already

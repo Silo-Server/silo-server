@@ -52,6 +52,11 @@ const (
 	SectionGenreRoulette  SectionType = "genre_roulette"
 	SectionAnniversaries  SectionType = "anniversaries"
 	SectionShortWatches   SectionType = "short_watches"
+
+	// Rows of requested titles that are in the library: the viewing
+	// profile's own requests, and every account's.
+	SectionRequestedByYou    SectionType = "requested_by_you"
+	SectionRecentlyRequested SectionType = "recently_requested"
 )
 
 // ValidSectionTypes is the set of all valid section type values.
@@ -90,6 +95,8 @@ var ValidSectionTypes = map[SectionType]bool{
 	SectionGenreRoulette:       true,
 	SectionAnniversaries:       true,
 	SectionShortWatches:        true,
+	SectionRequestedByYou:      true,
+	SectionRecentlyRequested:   true,
 }
 
 // PageSection is an admin-defined section stored in PostgreSQL.
@@ -266,6 +273,23 @@ func ParseConfigFilters(config json.RawMessage) SectionConfigFilters {
 		f.FilterLibraryIDs = scope.LibraryIDs
 	}
 	return f
+}
+
+// SingleLibraryID returns the one library the section's config filters to,
+// or nil when the config names no library or several, or names one the viewer
+// cannot reach: a row's config must not reveal a library outside the
+// viewer's access. A client opens the row's cards in that library, so a
+// detail read honors catalog.scope_versions_to_library from Home as it does
+// from a library page.
+func (s ResolvedSection) SingleLibraryID(viewer catalog.AccessFilter) *int {
+	ids := ParseConfigFilters(s.Config).LibraryIDs()
+	if len(ids) != 1 {
+		return nil
+	}
+	if _, none := viewer.LibraryScope(ids); none {
+		return nil
+	}
+	return &ids[0]
 }
 
 // GroupItemTypes returns the media_items types of a group media scope such

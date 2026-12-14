@@ -218,7 +218,7 @@ func (reg *Registry) getAdminCollectionItems(ctx context.Context, in *PersonalCo
 	next := ""
 	if v.HasMore && len(v.Items) > 0 {
 		last := v.Items[len(v.Items)-1]
-		next, e = collectionPageNext(c, scope, true, v.Revision, &userstore.CollectionItemPosition{Position: last.Position, MediaItemID: last.MediaItemID}, nil)
+		next, e = collectionPageNext(c, scope, true, v.Revision, &userstore.CollectionItemPosition{Position: last.Position, MediaItemID: last.MediaItemID}, nil, last.MediaItemID)
 		if e != nil {
 			return nil, e
 		}

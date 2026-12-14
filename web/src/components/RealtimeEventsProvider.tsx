@@ -1,3 +1,6 @@
+import { recordEarlyImportEvent } from "@/hooks/queries/history-import-start";
+import { adminImportScope, type AdminImportRun } from "@/api/v2/adminHistoryImports";
+import { latestImportRun, type PersonalImportRun } from "@/api/v2/historyImportTypes";
 import { jellyfinCompatStatusKey } from "@/api/v2/jellyfinStatusCache";
 import { fetchAdminTaskJob } from "@/api/v2/adminTasks";
 import type { QueryClient, QueryFilters } from "@tanstack/react-query";
@@ -62,6 +65,7 @@ import {
 } from "@/api/v2/adminDownloadPreparations";
 import { adminDownloadStorageRootKey } from "@/api/v2/adminDownloadStorageCache";
 import { adminStatsKey } from "@/hooks/queries/admin/stats";
+import { adminImportRunsPollInterval } from "@/hooks/queries/admin/history-import-admin";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
 import { usePageActivity } from "@/hooks/usePageActivity";
@@ -447,30 +451,80 @@ function applyScanUpdate(queryClient: QueryClient, scan: ScanRun, eventName: str
   }
 }
 
-function updateHistoryImportCaches(queryClient: QueryClient, run?: HistoryImportRun) {
-  if (run) {
-    queryClient.setQueryData(historyImportKeys.run(run.id), run);
-    queryClient.setQueryData(adminKeys.historyImportAdminRun(run.id), run);
+/**
+ * Refreshes the history import run lists after a run event. A bulk import
+ * sends many events a second and the admin runs list reads each active run,
+ * so the lists go through the coalescing refresh (one read now, then at
+ * most one per window), not one refetch per event. The per-run entries the
+ * admin list caches are skipped, and the scheduler leaves a list that is
+ * polling its active runs to that poll. Mappings carry no run state, so a
+ * run event leaves them alone (#5261).
+ */
+function updateHistoryImportCaches(
+  queryClient: QueryClient,
+  refreshQueries: (...filters: QueryFilters[]) => void,
+  authority: ProfileRequestContextSnapshot,
+  run?: HistoryImportRun,
+) {
+  if (run?.id && authority.profileId) {
+    const scope = adminImportScope(authority);
+    const terminal = ["completed", "failed", "cancelled"].includes(run.status);
+    const event = {
+      ...run,
+      terminal,
+      error_message: run.status === "cancelled" ? undefined : run.error_message,
+      warnings: run.warnings ?? [],
+      unmatched_samples: run.unmatched_samples ?? [],
+    };
+    recordEarlyImportEvent(queryClient, scope, { ...event, cancelable: false });
+    const update = (previous?: AdminImportRun) => {
+      if (
+        !previous ||
+        previous.id !== run.id ||
+        previous.user_id !== run.user_id ||
+        previous.profile_id !== run.profile_id
+      )
+        return;
+      const latest = latestImportRun(previous, {
+        ...previous,
+        ...event,
+        cancelable: previous.cancelable && !terminal,
+      });
+      // Even writing the same object restarts the monitor's poll timer.
+      return latest === previous ? undefined : latest;
+    };
+    queryClient.setQueryData<PersonalImportRun>([...historyImportKeys.run(run.id), scope], update);
+    queryClient.setQueriesData<PersonalImportRun[]>(
+      {
+        queryKey: historyImportKeys.runs().slice(0, 2),
+        predicate: ({ queryKey }) => queryKey[3] === scope,
+      },
+      (items) =>
+        items?.some((item) => item.id === run.id)
+          ? items.map((item) => update(item) ?? item)
+          : undefined,
+    );
+    queryClient.setQueryData<AdminImportRun>(
+      [...adminKeys.historyImportAdminRun(run.id), scope],
+      update,
+    );
   }
 
-  void queryClient.invalidateQueries({
-    predicate: (query) =>
-      Array.isArray(query.queryKey) &&
-      query.queryKey[0] === historyImportKeys.all[0] &&
-      query.queryKey[1] === "runs",
-  });
-  void queryClient.invalidateQueries({
-    predicate: (query) =>
-      Array.isArray(query.queryKey) &&
-      query.queryKey[0] === adminKeys.historyImportAdminRuns({})[0] &&
-      query.queryKey[1] === adminKeys.historyImportAdminRuns({})[1],
-  });
-  void queryClient.invalidateQueries({
-    predicate: (query) =>
-      Array.isArray(query.queryKey) &&
-      query.queryKey[0] === adminKeys.historyImportMappings(undefined)[0] &&
-      query.queryKey[1] === adminKeys.historyImportMappings(undefined)[1],
-  });
+  refreshQueries(
+    {
+      predicate: (query) =>
+        Array.isArray(query.queryKey) &&
+        query.queryKey[0] === historyImportKeys.all[0] &&
+        query.queryKey[1] === "runs",
+    },
+    {
+      predicate: (query) =>
+        Array.isArray(query.queryKey) &&
+        query.queryKey[0] === adminKeys.historyImportAdminRuns({})[0] &&
+        query.queryKey[1] === adminKeys.historyImportAdminRuns({})[1] &&
+        query.queryKey[2] !== "detail",
+    },
+  );
 }
 
 function handleUserStateEvent(
@@ -736,6 +790,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     message: EventsSnapshotMessage,
     refreshSessions: () => void,
     refreshQueries: (...filters: QueryFilters[]) => void,
+    refreshHistoryImports: (run?: HistoryImportRun) => void,
     refreshDownloadPreparations: () => void,
     refreshDownloadStorage: () => void,
   ) {
@@ -776,7 +831,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
         hydrateScans(queryClient, (message.data as ScanRun[]) ?? []);
         break;
       case "history_import":
-        updateHistoryImportCaches(queryClient);
+        refreshHistoryImports();
         break;
       case "notifications":
         if (Array.isArray(message.data)) {
@@ -828,6 +883,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
     realtimeAuthority: ProfileRequestContextSnapshot | null,
     refreshSessions: () => void,
     refreshQueries: (...filters: QueryFilters[]) => void,
+    refreshHistoryImports: (run?: HistoryImportRun) => void,
     refreshDownloadPreparations: () => void,
     refreshDownloadStorage: () => void,
   ) {
@@ -909,7 +965,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
         applyScanUpdate(queryClient, message.data as ScanRun, message.event);
         break;
       case "history_import":
-        updateHistoryImportCaches(queryClient, message.data as HistoryImportRun);
+        refreshHistoryImports(message.data as HistoryImportRun);
         break;
       case "settings":
         if (message.event === "jellyfin_compat.web_operation.updated") {
@@ -1107,6 +1163,27 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
       authorityActive,
       (queryKey) => !isDashboardQueryKey(queryKey) || allowDashboardRealtimeUpdatesRef.current,
     );
+    // History imports get their own window: a bulk import's runs list reads
+    // one run per request, and that read must not hold back the session,
+    // task and request refreshes sharing adminRefresh. A runs list polling
+    // its active runs is left to that poll, checked when the refresh runs;
+    // one that is mid-read is still caught up after it, in case it fails.
+    const historyImportRefresh = createRealtimeQueryRefreshScheduler(
+      queryClient,
+      authorityActive,
+      (queryKey) => {
+        const state = queryClient.getQueryState(queryKey);
+        return (
+          !state ||
+          state.fetchStatus === "fetching" ||
+          adminImportRunsPollInterval(
+            state as Parameters<typeof adminImportRunsPollInterval>[0],
+          ) === false
+        );
+      },
+    );
+    const refreshHistoryImports = (run?: HistoryImportRun) =>
+      updateHistoryImportCaches(queryClient, historyImportRefresh.schedule, authority, run);
     const refreshSessions = () => {
       if (!authority.profileId) return;
       adminRefresh.schedule(
@@ -1276,6 +1353,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
               message,
               refreshSessions,
               adminRefresh.schedule,
+              refreshHistoryImports,
               refreshDownloadPreparations,
               refreshDownloadStorage,
             );
@@ -1286,6 +1364,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
               authority,
               refreshSessions,
               adminRefresh.schedule,
+              refreshHistoryImports,
               refreshDownloadPreparations,
               refreshDownloadStorage,
             );
@@ -1355,6 +1434,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
       closedByEffect = true;
       connectionStateRef.current = "disconnected";
       adminRefresh.cancel();
+      historyImportRefresh.cancel();
       clearReconnect();
       // The server job outlives this socket: keep waiting on it by polling.
       for (const waiter of waitersRef.current.values()) {

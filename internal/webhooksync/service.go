@@ -288,7 +288,7 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 		return s.failWebhook(ctx, conn.ID, result, err, "Provider configuration failed")
 	}
 	event, err := provider.ParseWebhook(s.localNetwork.Context(ctx, conn.UserID), conn, r)
-	if err == nil && event != nil && (!storableID(event.UserID) || !storableID(event.ExternalItemID)) {
+	if err == nil && event != nil && !event.storableIDs() {
 		err = errUnstorableID
 	}
 	if err != nil {
@@ -545,10 +545,22 @@ func (s *Service) failWebhook(ctx context.Context, connectionID string, result *
 	return result, err
 }
 
-// errUnstorableID rejects a delivery whose user or item ID Postgres would
-// refuse. IDs are lookup keys, so unlike a user name they are not rewritten
-// into text Postgres accepts.
-var errUnstorableID = fmt.Errorf("%w: user or item ID holds a NUL byte or invalid UTF-8", ErrWebhookBody)
+// errUnstorableID rejects a delivery whose user, item or catalog provider ID
+// Postgres would refuse. IDs are lookup keys, so unlike a user name they are
+// not rewritten into text Postgres accepts.
+var errUnstorableID = fmt.Errorf("%w: user, item or provider ID holds a NUL byte or invalid UTF-8", ErrWebhookBody)
+
+// storableIDs reports whether every ID the event is looked up by, including
+// the catalog provider IDs the matcher sends to Postgres, passes storableID.
+func (e *CanonicalEvent) storableIDs() bool {
+	r := e.Record
+	for _, id := range []string{e.UserID, e.ExternalItemID, r.IMDbID, r.TMDBID, r.TVDBID, r.SeriesIMDbID, r.SeriesTMDBID, r.SeriesTVDBID} {
+		if !storableID(id) {
+			return false
+		}
+	}
+	return true
+}
 
 // storableID reports whether an external ID can be stored and looked up in
 // Postgres, which refuses NUL bytes and invalid UTF-8 in text.

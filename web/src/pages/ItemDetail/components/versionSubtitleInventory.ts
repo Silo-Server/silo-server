@@ -1,10 +1,12 @@
 import type { DownloadedSubtitle, VersionSubtitleTrack } from "@/api/types";
 import { getLanguageName } from "@/player/utils/languageNames";
+import { UNTAGGED_SUBTITLE_LANGUAGE } from "@/player/utils/subtitleSort";
 
 export interface VersionSubtitleInventoryRow {
   key: string;
   source: "embedded" | "external" | "downloaded";
   index?: number;
+  catalogPosition?: number;
   language: string;
   languageLabel: string;
   title?: string;
@@ -57,13 +59,14 @@ function normalizeBuiltInTrack(
   index: number,
 ): VersionSubtitleInventoryRow {
   const source = track.external ? "external" : "embedded";
-  const language = track.language?.trim() || "unknown";
+  const language = track.language?.trim() || UNTAGGED_SUBTITLE_LANGUAGE;
   const title = track.title?.trim() || track.embedded_title?.trim() || track.file_name?.trim();
 
   return {
     key: `${source}:${track.index ?? index}:${language}:${track.codec ?? ""}:${title ?? ""}`,
     source,
     index: track.index ?? index,
+    catalogPosition: index,
     language,
     languageLabel: getLanguageName(language),
     title,
@@ -75,7 +78,7 @@ function normalizeBuiltInTrack(
 }
 
 function normalizeDownloadedSubtitle(subtitle: DownloadedSubtitle): VersionSubtitleInventoryRow {
-  const language = subtitle.language?.trim() || "unknown";
+  const language = subtitle.language?.trim() || UNTAGGED_SUBTITLE_LANGUAGE;
 
   return {
     key: `downloaded:${subtitle.id}`,

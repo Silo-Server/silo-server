@@ -73,9 +73,9 @@ func liveABSTokens(t *testing.T, pool *pgxpool.Pool, userID int) int {
 	return live
 }
 
-// signOutConfig is the Audiobookshelf handlers' config. Sign-in, refresh and
-// /authorize all read AccessTTL after checking the request's credential and
-// before storing the tokens it mints. Once armed, that read first signs the
+// signOutConfig is the Audiobookshelf handlers' config. Sign-in and refresh
+// both read AccessTTL after checking the request's credential and before
+// storing the tokens they mint. Once armed, that read first signs the
 // account out everywhere, as a password reset committing in that window would.
 type signOutConfig struct {
 	t      *testing.T
@@ -102,7 +102,7 @@ func (c *signOutConfig) RefreshTTL(context.Context) (time.Duration, error) { ret
 func (c *signOutConfig) StandaloneLoginEnabled(context.Context) (bool, error) { return true, nil }
 
 // TestABSTokensMintedDuringSignOutEverywhereDB: a sign-out everywhere that
-// commits after a sign-in, refresh or /authorize checked its credential and
+// commits after a sign-in or refresh checked its credential and
 // before the minted tokens are stored leaves none of them working; the
 // request is refused instead.
 func TestABSTokensMintedDuringSignOutEverywhereDB(t *testing.T) {
@@ -141,8 +141,9 @@ func TestABSTokensMintedDuringSignOutEverywhereDB(t *testing.T) {
 	signIn := func(t *testing.T) (access, refresh string) {
 		t.Helper()
 		status, resp := login()
-		access, _ = resp["accessToken"].(string)
-		refresh, _ = resp["refreshToken"].(string)
+		user, _ := resp["user"].(map[string]any)
+		access, _ = user["accessToken"].(string)
+		refresh, _ = user["refreshToken"].(string)
 		if status != http.StatusOK || access == "" || refresh == "" {
 			t.Fatalf("sign-in = %d %v, want 200 with both tokens", status, resp)
 		}
@@ -165,10 +166,13 @@ func TestABSTokensMintedDuringSignOutEverywhereDB(t *testing.T) {
 			status, _ := send("/auth/refresh", map[string]string{"x-refresh-token": refresh}, "")
 			return status
 		}},
-		{"authorize", func(t *testing.T) int {
-			access, _ := signIn(t)
+		{"refresh within the grace period", func(t *testing.T) int {
+			_, refresh := signIn(t)
+			if status, _ := send("/auth/refresh", map[string]string{"x-refresh-token": refresh}, ""); status != http.StatusOK {
+				t.Fatalf("first refresh = %d", status)
+			}
 			cfg.armed.Store(true)
-			status, _ := send("/api/authorize", map[string]string{"Authorization": "Bearer " + access}, "")
+			status, _ := send("/auth/refresh", map[string]string{"x-refresh-token": refresh}, "")
 			return status
 		}},
 	} {

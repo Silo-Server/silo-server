@@ -1314,13 +1314,6 @@ func TestProviderRecheckSignInClearsPendingRefusalDB(t *testing.T) {
 	}
 }
 
-// funcCheckerSource is an AccountCheckerSource answered by a func.
-type funcCheckerSource func(ctx context.Context, installationID int) (AccountChecker, error)
-
-func (f funcCheckerSource) AccountChecker(ctx context.Context, installationID int) (AccountChecker, error) {
-	return f(ctx, installationID)
-}
-
 // lastAuthenticatedBackfill is the UPDATE of the migration that added
 // last_authenticated_at, limited to the identity $1.
 func lastAuthenticatedBackfill(t *testing.T) string {

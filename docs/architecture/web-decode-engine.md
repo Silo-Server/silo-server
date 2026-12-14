@@ -77,7 +77,15 @@ VideoPlayer (page)
   <video>  — no source; keeps every listener, layout and ref
   EnginePlayer (engine/EnginePlayer.ts) — media-element behaviour, clock, rAF presentation
     ├─ engine.worker.ts — Mediabunny demux over HTTP ranges, WebCodecs video,
-    │                     WebCodecs / FFmpeg WASM / PCM audio, downmix
+    │                     WebCodecs / FFmpeg WASM / PCM audio, downmix; with a
+    │                     stripe URL, its range reader (rangeReader.ts) serves
+    │                     the ranges through Mediabunny's public CustomSource,
+    │                     starting its stripes once a probe of a second URL
+    │                     gets a 206 not reported as HTTP/2 or HTTP/3, and
+    │                     reading ahead only once that probe settles, the
+    │                     warm head ends, or a seek comes,
+    │                     unless the server ignores Range: then the stock
+    │                     UrlSource reads
     ├─ audio.worklet.ts — PCM ring and master clock, fed by the worker directly
     └─ renderers.ts     — 2D canvas (SDR), or for HDR a WebGPU tone map plus a 2D canvas layer
                           for frames only the browser can map
@@ -105,6 +113,25 @@ VideoPlayer (page)
   they arrive; otherwise fast playback would outrun the credits. A seek starts
   a new generation; every message carries one, and stale ones are dropped
   wherever they land.
+- **Ranges after a seek.** The range reader keeps at most 4 ranges in flight. A
+  seek aborts none: the ranges planned before it run to their end and their
+  bytes stay. A read made after the seek that waits on bytes no request covers,
+  while all 4 slots are held, aborts one of them and takes its slot. Each such
+  read aborts at most one range however many ranges it needs, a read that
+  overlaps one already charged adds none, and aborts come one at a time. The
+  range owes the most bytes among those no waiting read needs; when the stretch
+  that serves the read already holds 4 ranges of its own, it is one of that
+  stretch's. Until every byte the read waits on is requested, each slot that
+  frees goes first to the read's stretch, for a range that reaches the read. A
+  stretch counts only its ranges in flight and those landed past both its first
+  missing byte and its furthest read, so a range from before the seek that never
+  ends cannot hold it at that limit. A range from byte 0 that a current stretch
+  planned is never aborted: asking for byte 0 again starts a play in the
+  activity log. The abort is no failure: it causes no retry and no outage
+  report, and no read fails. Old ranges that no waiting read needs keep running.
+  The abort can close a warm HTTP/1.1 connection, so the next range on that slot
+  starts cold. A range from before the seek that fails for good fails a waiting
+  read only when no current stretch will fetch the bytes again.
 - **Audio.** The AudioContext opens at the track's sample rate. Surround
   passes through when `destination.maxChannelCount` allows it; otherwise the
   worker downmixes with ATSC A/52 Lo/Ro coefficients and soft-limits

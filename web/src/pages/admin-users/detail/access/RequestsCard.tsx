@@ -114,11 +114,11 @@ export function useAccountRequestTerms(user: AdminUser, groupName: string | unde
   /** What applies with the account's own layer on top. */
   const terms: ResolvedRequestTerms | undefined =
     saved && server && groupReady
-      ? resolveRequestTerms([[ACCOUNT, saved], ...groupLayers], server)
+      ? resolveRequestTerms([[ACCOUNT, saved], ...groupLayers], server, user.role)
       : undefined;
   /** What "Use the default" means for this account. */
   const inherited: ResolvedRequestTerms | undefined =
-    server && groupReady ? resolveRequestTerms(groupLayers, server) : undefined;
+    server && groupReady ? resolveRequestTerms(groupLayers, server, user.role) : undefined;
   return {
     settings,
     accountLimit,
@@ -428,6 +428,7 @@ export function RequestsCard({
                   errors={limitErrors}
                   disabled={draft.saving}
                   subject="account"
+                  showLimit={user.role !== "admin"}
                 />
               </div>
             ) : null)}

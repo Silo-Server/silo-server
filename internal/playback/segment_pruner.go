@@ -102,7 +102,7 @@ func (s *TranscodeSession) pruneDownloadedSegments(generation uint64, downloaded
 
 	floor, complete, err := s.segmentRetentionFloor(generation, opts, downloadedThrough)
 	if err != nil {
-		slog.Warn("resolve transcode segment retention floor", "component", "playback", "error", err, "session", opts.SessionID, "playback_session_id", opts.SessionID)
+		slog.Warn("resolve transcode segment retention floor", "component", "playback", "error", err, "session", opts.SessionID, "playback_session_id", opts.LogSessionID())
 		s.finishSegmentPrune(generation, fromFloor, fromFloor, downloadedThrough, segmentPruneRetryDelay)
 		return
 	}
@@ -138,7 +138,7 @@ func (s *TranscodeSession) pruneDownloadedSegments(generation uint64, downloaded
 			s.finishSegmentPrune(generation, targetFloor, targetFloor, downloadedThrough, 0)
 			return
 		}
-		slog.Warn("stat transcode directory for pruning", "component", "playback", "error", err, "session", opts.SessionID, "playback_session_id", opts.SessionID)
+		slog.Warn("stat transcode directory for pruning", "component", "playback", "error", err, "session", opts.SessionID, "playback_session_id", opts.LogSessionID())
 		retryFloor := fromSegment
 		if pruneBeforeStart {
 			retryFloor = fromFloor
@@ -152,7 +152,7 @@ func (s *TranscodeSession) pruneDownloadedSegments(generation uint64, downloaded
 	if pruneBeforeStart {
 		entries, readErr := os.ReadDir(outputDir)
 		if readErr != nil {
-			slog.Warn("read transcode directory for preserved segment pruning", "component", "playback", "error", readErr, "session", opts.SessionID, "playback_session_id", opts.SessionID)
+			slog.Warn("read transcode directory for preserved segment pruning", "component", "playback", "error", readErr, "session", opts.SessionID, "playback_session_id", opts.LogSessionID())
 			s.finishSegmentPrune(generation, fromFloor, targetFloor, downloadedThrough, segmentPruneRetryDelay)
 			return
 		}
@@ -203,7 +203,7 @@ func (s *TranscodeSession) pruneDownloadedSegments(generation uint64, downloaded
 			} else {
 				processedFloor, retryAfter = earlierPruneRetry(processedFloor, retryAfter, candidate.number, segmentPruneRetryDelay)
 			}
-			slog.Warn("stat downloaded transcode segment", "component", "playback", "error", err, "segment", candidate.number, "session", opts.SessionID, "playback_session_id", opts.SessionID)
+			slog.Warn("stat downloaded transcode segment", "component", "playback", "error", err, "segment", candidate.number, "session", opts.SessionID, "playback_session_id", opts.LogSessionID())
 			continue
 		}
 		freshUntil := info.ModTime().Add(freshGuard)
@@ -236,7 +236,7 @@ func (s *TranscodeSession) pruneDownloadedSegments(generation uint64, downloaded
 				} else {
 					processedFloor, retryAfter = earlierPruneRetry(processedFloor, retryAfter, candidate.number, segmentPruneRetryDelay)
 				}
-				slog.Warn("remove downloaded transcode segment", "component", "playback", "error", removeErr, "segment", candidate.number, "session", opts.SessionID, "playback_session_id", opts.SessionID)
+				slog.Warn("remove downloaded transcode segment", "component", "playback", "error", removeErr, "segment", candidate.number, "session", opts.SessionID, "playback_session_id", opts.LogSessionID())
 			}
 			continue
 		}
@@ -260,7 +260,7 @@ func (s *TranscodeSession) pruneDownloadedSegments(generation uint64, downloaded
 			"floor_segment", processedFloor,
 			"duration_ms", time.Since(started).Milliseconds(),
 			"session", opts.SessionID,
-			"playback_session_id", opts.SessionID,
+			"playback_session_id", opts.LogSessionID(),
 		)
 	}
 }

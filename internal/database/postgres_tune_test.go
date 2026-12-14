@@ -22,22 +22,22 @@ var recommendPostgresOLTPCases = []struct {
 	want           map[string]string
 }{
 	{
-		name:         "mid-sized host reaches the shared_buffers ceiling",
+		name:         "mid-sized host reaches the detected ceilings",
 		memoryBudget: 16 * sizeGB,
 		cpus:         8,
 		want: map[string]string{
 			"max_connections":                  "100",
-			"shared_buffers":                   "2GB",
+			"shared_buffers":                   "512MB",
 			"effective_cache_size":             "12GB",
-			"maintenance_work_mem":             "1GB",
-			"autovacuum_work_mem":              "256MB",
+			"maintenance_work_mem":             "256MB",
+			"autovacuum_work_mem":              "64MB",
 			"wal_buffers":                      "16MB",
-			"min_wal_size":                     "2GB",
-			"max_wal_size":                     "8GB",
+			"min_wal_size":                     "256MB",
+			"max_wal_size":                     "2GB",
 			"random_page_cost":                 "1.1",
 			"effective_io_concurrency":         "1000",
-			"work_mem":                         "38836kB",
-			"huge_pages":                       "try",
+			"work_mem":                         "16MB",
+			"huge_pages":                       "off",
 			"jit":                              "off",
 			"wal_compression":                  "lz4",
 			"max_worker_processes":             "8",
@@ -48,14 +48,17 @@ var recommendPostgresOLTPCases = []struct {
 	},
 	{
 		name:         "small host stays under the ceilings",
-		memoryBudget: 2 * sizeGB,
+		memoryBudget: 1 * sizeGB,
 		cpus:         4,
 		want: map[string]string{
-			"shared_buffers":       "512MB",
-			"effective_cache_size": "1536MB",
-			"maintenance_work_mem": "128MB",
-			"autovacuum_work_mem":  "128MB",
-			"wal_buffers":          "16MB",
+			"shared_buffers":       "256MB",
+			"effective_cache_size": "768MB",
+			"maintenance_work_mem": "64MB",
+			"autovacuum_work_mem":  "64MB",
+			"work_mem":             "4MB",
+			"wal_buffers":          "7864kB",
+			"min_wal_size":         "256MB",
+			"max_wal_size":         "2GB",
 			"huge_pages":           "off",
 		},
 	},
@@ -64,12 +67,12 @@ var recommendPostgresOLTPCases = []struct {
 		memoryBudget: 48 * sizeGB,
 		cpus:         64,
 		want: map[string]string{
-			"shared_buffers":         "2GB",
+			"shared_buffers":         "512MB",
 			"effective_cache_size":   "36GB",
-			"maintenance_work_mem":   "3GB",
-			"autovacuum_work_mem":    "256MB",
-			"work_mem":               "76725kB",
-			"huge_pages":             "try",
+			"maintenance_work_mem":   "256MB",
+			"autovacuum_work_mem":    "64MB",
+			"work_mem":               "16MB",
+			"huge_pages":             "off",
 			"max_worker_processes":   "64",
 			"max_parallel_workers":   "64",
 			"autovacuum_max_workers": "5",
@@ -77,8 +80,7 @@ var recommendPostgresOLTPCases = []struct {
 		},
 	},
 	{
-		// POSTGRES_TUNE_MEMORY is the way above the ceiling. work_mem is the
-		// same as under a detected budget of this size.
+		// POSTGRES_TUNE_MEMORY is the way above the detected ceilings.
 		name:           "explicit memory budget is not bounded",
 		memoryBudget:   32 * sizeGB,
 		memoryExplicit: true,
@@ -86,26 +88,81 @@ var recommendPostgresOLTPCases = []struct {
 		want: map[string]string{
 			"shared_buffers":       "8GB",
 			"effective_cache_size": "24GB",
-			"autovacuum_work_mem":  "256MB",
+			"maintenance_work_mem": "2GB",
+			"autovacuum_work_mem":  "64MB",
 			"work_mem":             "77672kB",
+			"min_wal_size":         "2GB",
+			"max_wal_size":         "8GB",
 			"huge_pages":           "try",
 		},
 	},
 	{
-		// Workers follow the bounded count; work_mem keeps the detected
-		// one, so bounding does not raise it.
-		name:         "detected CPU count was bounded",
-		memoryBudget: 16 * sizeGB,
-		cpus:         16,
-		detectedCPUs: 224,
+		// A small explicit POSTGRES_TUNE_MEMORY keeps compact WAL sizing
+		// rather than jumping to the 2GB-8GB tier.
+		name:           "small explicit memory budget keeps compact WAL sizing",
+		memoryBudget:   1 * sizeGB,
+		memoryExplicit: true,
+		cpus:           4,
 		want: map[string]string{
-			"max_worker_processes":   "16",
-			"max_parallel_workers":   "16",
-			"autovacuum_max_workers": "4",
-			"io_workers":             "4",
-			"work_mem":               "12945kB",
+			"shared_buffers":       "256MB",
+			"maintenance_work_mem": "64MB",
+			"min_wal_size":         "256MB",
+			"max_wal_size":         "2GB",
 		},
 	},
+	{
+		// Workers follow the bounded count; work_mem keeps the detected
+		// one so bounding CPUs does not raise it.
+		name:         "detected CPU count was bounded",
+		memoryBudget: 16 * sizeGB,
+		cpus:         8,
+		detectedCPUs: 224,
+		want: map[string]string{
+			"max_worker_processes": "8",
+			"max_parallel_workers": "8",
+			"work_mem":             "12945kB",
+		},
+	},
+}
+
+func TestRecommendPostgresOLTPSettings(t *testing.T) {
+	for _, tc := range recommendPostgresOLTPCases {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := PostgresTuneOptions{
+				Enabled:           true,
+				Profile:           postgresTuneProfileOLTP,
+				MemoryBudgetBytes: tc.memoryBudget,
+				MemoryExplicit:    tc.memoryExplicit,
+				CPUs:              tc.cpus,
+				DetectedCPUs:      tc.detectedCPUs,
+				Connections:       100,
+				Storage:           postgresTuneStorageNVMe,
+				DBSize:            postgresTuneDBSizeMidRAM,
+				OSType:            "linux",
+			}
+			got := make(map[string]string)
+			for _, s := range RecommendPostgresOLTPSettings(opts, 18) {
+				got[s.Name] = s.Value
+			}
+			for k, want := range tc.want {
+				if got[k] != want {
+					t.Errorf("%s = %q, want %q", k, got[k], want)
+				}
+			}
+		})
+	}
+}
+
+func TestDetectedPostgresTuneCPUsBoundsHighCoreHosts(t *testing.T) {
+	if got := detectedPostgresTuneCPUs(8); got != 8 {
+		t.Fatalf("detectedPostgresTuneCPUs(8) = %d, want 8", got)
+	}
+	if got := detectedPostgresTuneCPUs(9); got != 8 {
+		t.Fatalf("detectedPostgresTuneCPUs(9) = %d, want 8", got)
+	}
+	if got := detectedPostgresTuneCPUs(32); got != 8 {
+		t.Fatalf("detectedPostgresTuneCPUs(32) = %d, want 8", got)
+	}
 }
 
 func TestLoadPostgresTuneOptionsUsesApplicationPoolForHighConnectionCounts(t *testing.T) {

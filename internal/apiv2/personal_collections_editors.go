@@ -33,12 +33,40 @@ type CollectionItemsOrderOutput struct {
 	ETag string `header:"ETag"`
 	Body CollectionItemsOrder
 }
-type collectionEditors interface {
+
+// collectionEditorReads reads one profile's collection editor state: a
+// collection, the profile's order of its own collections, and a manual
+// collection's item order.
+type collectionEditorReads interface {
 	PersonalCollectionEditor(context.Context, int, string, string) (handlers.PersonalCollectionEditorView, error)
 	PersonalCollectionOrderEditor(context.Context, int, string) (handlers.PersonalCollectionOrderView, error)
+	PersonalCollectionItemsOrderEditor(context.Context, int, string, string) (handlers.PersonalCollectionOrderView, error)
+}
+type collectionEditors interface {
+	collectionEditorReads
 	PersonalCollectionGroupsEditor(context.Context, int) ([]handlers.CollectionGroupView, int64, error)
 	PersonalCollectionGroupEditor(context.Context, int, string) (handlers.PersonalCollectionGroupEditorView, error)
-	PersonalCollectionItemsOrderEditor(context.Context, int, string, string) (handlers.PersonalCollectionOrderView, error)
+}
+
+// collectionOwner is the account and profile whose personal collections an
+// operation reads or changes, and the binding of the validators and cursors
+// it mints: the account, profile and viewer scope they are valid for.
+type collectionOwner struct {
+	userID    int
+	profileID string
+	binding   string
+}
+
+// requestCollectionOwner is the acting account and profile, bound to the
+// request's viewer scope.
+func requestCollectionOwner(ctx context.Context) collectionOwner {
+	return collectionOwner{userID: claimsFrom(ctx).UserID, profileID: profileFrom(ctx), binding: requestCollectionBinding(ctx)}
+}
+
+// requestCollectionBinding binds a validator or cursor to the acting account,
+// profile and viewer scope.
+func requestCollectionBinding(ctx context.Context) string {
+	return strconv.Itoa(claimsFrom(ctx).UserID) + ":" + profileFrom(ctx) + ":" + viewerScopeDigest(ctx)
 }
 
 func (reg *Registry) collectionEditors() (collectionEditors, *Problem) {
@@ -49,14 +77,19 @@ func (reg *Registry) collectionEditors() (collectionEditors, *Problem) {
 	return s, nil
 }
 func collectionEditorTag(ctx context.Context, kind, id string, revision int64) EntityTag {
-	return RenderETag("collections:"+kind+":"+strconv.Itoa(claimsFrom(ctx).UserID)+":"+profileFrom(ctx)+":"+viewerScopeDigest(ctx), id, revision)
+	return collectionEditorTagFor(requestCollectionBinding(ctx), kind, id, revision)
+}
+
+// collectionEditorTagFor is collectionEditorTag bound to binding.
+func collectionEditorTagFor(binding, kind, id string, revision int64) EntityTag {
+	return RenderETag("collections:"+kind+":"+binding, id, revision)
 }
 
 // personalCollectionEditorTag includes the live count, which can change when
 // catalog contents or watch state change without a collection edit. The
 // collection revision still fences stored edits in the mutation transaction.
-func personalCollectionEditorTag(ctx context.Context, id string, view handlers.PersonalCollectionEditorView) EntityTag {
-	return collectionEditorTag(ctx, "collection:count:"+strconv.Itoa(view.Collection.ItemCount), id, view.Revision)
+func personalCollectionEditorTag(binding, id string, view handlers.PersonalCollectionEditorView) EntityTag {
+	return collectionEditorTagFor(binding, "collection:count:"+strconv.Itoa(view.Collection.ItemCount), id, view.Revision)
 }
 
 func collectionGuard(ctx context.Context, headers CollectionPreconditions, tag EntityTag, revision int64) (context.Context, *Problem) {
@@ -92,7 +125,13 @@ func (reg *Registry) getCollectionOrder(ctx context.Context, in *CollectionOrder
 	if in.GroupID != "" {
 		return nil, collectionGroupScopeProblem("query.group_id")
 	}
-	v, e := s.PersonalCollectionOrderEditor(ctx, claimsFrom(ctx).UserID, profileFrom(ctx))
+	return readCollectionOrder(ctx, s, requestCollectionOwner(ctx))
+}
+
+// readCollectionOrder reads owner's order of its own collections and its
+// validator.
+func readCollectionOrder(ctx context.Context, s collectionEditorReads, o collectionOwner) (*CollectionOrderOutput, error) {
+	v, e := s.PersonalCollectionOrderEditor(ctx, o.userID, o.profileID)
 	if e != nil {
 		return nil, collectionProblem(e)
 	}
@@ -100,7 +139,7 @@ func (reg *Registry) getCollectionOrder(ctx context.Context, in *CollectionOrder
 	for _, id := range v.OrderedIDs {
 		ids = append(ids, ID(id))
 	}
-	return &CollectionOrderOutput{ETag: collectionEditorTag(ctx, "order", "", v.Revision).String(), Body: CollectionOrder{OrderedIDs: ids}}, nil
+	return &CollectionOrderOutput{ETag: collectionEditorTagFor(o.binding, "order", "", v.Revision).String(), Body: CollectionOrder{OrderedIDs: ids}}, nil
 }
 func (reg *Registry) getCollectionGroupsOrder(ctx context.Context, _ *struct{}) (*CollectionGroupsOrderOutput, error) {
 	s, p := reg.collectionEditors()
@@ -133,7 +172,13 @@ func (reg *Registry) getCollectionItemsOrder(ctx context.Context, in *PersonalCo
 	if p != nil {
 		return nil, p
 	}
-	v, e := s.PersonalCollectionItemsOrderEditor(ctx, claimsFrom(ctx).UserID, profileFrom(ctx), string(in.ID))
+	return readCollectionItemsOrder(ctx, s, requestCollectionOwner(ctx), string(in.ID))
+}
+
+// readCollectionItemsOrder reads the item order of owner's manual collection
+// id and its validator.
+func readCollectionItemsOrder(ctx context.Context, s collectionEditorReads, o collectionOwner, id string) (*CollectionItemsOrderOutput, error) {
+	v, e := s.PersonalCollectionItemsOrderEditor(ctx, o.userID, o.profileID, id)
 	if e != nil {
 		return nil, collectionProblem(e)
 	}
@@ -141,7 +186,7 @@ func (reg *Registry) getCollectionItemsOrder(ctx context.Context, in *PersonalCo
 	for _, id := range v.OrderedIDs {
 		ids = append(ids, ID(id))
 	}
-	return &CollectionItemsOrderOutput{ETag: collectionEditorTag(ctx, "items-order", string(in.ID), v.Revision).String(), Body: CollectionItemsOrder{OrderedIDs: ids, HasMore: v.HasMore}}, nil
+	return &CollectionItemsOrderOutput{ETag: collectionEditorTagFor(o.binding, "items-order", id, v.Revision).String(), Body: CollectionItemsOrder{OrderedIDs: ids, HasMore: v.HasMore}}, nil
 }
 
 func (reg *Registry) prepareCollectionGuard(ctx context.Context, kind, id string, headers CollectionPreconditions) (context.Context, EntityTag, *Problem) {
@@ -149,39 +194,51 @@ func (reg *Registry) prepareCollectionGuard(ctx context.Context, kind, id string
 	if p != nil {
 		return ctx, EntityTag{}, p
 	}
-	u := claimsFrom(ctx).UserID
+	return prepareCollectionGuardFor(ctx, s, requestCollectionOwner(ctx), kind, id, headers)
+}
+
+// prepareCollectionGuardFor evaluates headers against owner's current editor
+// state of kind and id, read through s, and returns the context that carries
+// the expected revision into the write.
+func prepareCollectionGuardFor(ctx context.Context, s collectionEditorReads, o collectionOwner, kind, id string, headers CollectionPreconditions) (context.Context, EntityTag, *Problem) {
 	var rev int64
 	var err error
 	var tag EntityTag
 	switch kind {
 	case "collection":
 		var v handlers.PersonalCollectionEditorView
-		v, err = s.PersonalCollectionEditor(ctx, u, profileFrom(ctx), id)
-		if err == nil && v.Collection.CreatorProfileID != profileFrom(ctx) {
+		v, err = s.PersonalCollectionEditor(ctx, o.userID, o.profileID, id)
+		if err == nil && v.Collection.CreatorProfileID != o.profileID {
 			return ctx, EntityTag{}, NewProblem(TypePermissionDenied, "Only the creator can edit this collection.")
 		}
 		rev = v.Revision
-		tag = personalCollectionEditorTag(ctx, id, v)
+		tag = personalCollectionEditorTag(o.binding, id, v)
 	case "items-order":
 		var v handlers.PersonalCollectionOrderView
-		v, err = s.PersonalCollectionItemsOrderEditor(ctx, u, profileFrom(ctx), id)
+		v, err = s.PersonalCollectionItemsOrderEditor(ctx, o.userID, o.profileID, id)
 		rev = v.Revision
-	case "group":
-		var v handlers.PersonalCollectionGroupEditorView
-		v, err = s.PersonalCollectionGroupEditor(ctx, u, id)
-		rev = v.Revision
-	case "groups-order":
-		_, rev, err = s.PersonalCollectionGroupsEditor(ctx, u)
+	case "group", "groups-order":
+		groups, ok := s.(collectionEditors)
+		if !ok {
+			return ctx, EntityTag{}, unavailable("collection editor")
+		}
+		if kind == "group" {
+			var v handlers.PersonalCollectionGroupEditorView
+			v, err = groups.PersonalCollectionGroupEditor(ctx, o.userID, id)
+			rev = v.Revision
+		} else {
+			_, rev, err = groups.PersonalCollectionGroupsEditor(ctx, o.userID)
+		}
 	case "order":
 		var v handlers.PersonalCollectionOrderView
-		v, err = s.PersonalCollectionOrderEditor(ctx, u, profileFrom(ctx))
+		v, err = s.PersonalCollectionOrderEditor(ctx, o.userID, o.profileID)
 		rev = v.Revision
 	}
 	if err != nil {
 		return ctx, EntityTag{}, collectionProblem(err)
 	}
 	if tag.IsZero() {
-		tag = collectionEditorTag(ctx, kind, id, rev)
+		tag = collectionEditorTagFor(o.binding, kind, id, rev)
 	}
 	next, p := collectionGuard(ctx, headers, tag, rev)
 	return next, tag, p
@@ -190,7 +247,20 @@ func (reg *Registry) guardedCollectionError(ctx context.Context, kind, id string
 	if !errors.Is(err, userstore.ErrCollectionRevisionMismatch) {
 		return collectionProblem(err)
 	}
-	_, tag, p := reg.prepareCollectionGuard(ctx, kind, id, CollectionPreconditions{IfMatch: "*"})
+	s, p := reg.collectionEditors()
+	if p != nil {
+		return p
+	}
+	return guardedCollectionErrorFor(ctx, s, requestCollectionOwner(ctx), kind, id, err)
+}
+
+// guardedCollectionErrorFor renders a guarded write's failure: a revision
+// the store refused is 412 with owner's current validator.
+func guardedCollectionErrorFor(ctx context.Context, s collectionEditorReads, o collectionOwner, kind, id string, err error) error {
+	if !errors.Is(err, userstore.ErrCollectionRevisionMismatch) {
+		return collectionProblem(err)
+	}
+	_, tag, p := prepareCollectionGuardFor(ctx, s, o, kind, id, CollectionPreconditions{IfMatch: "*"})
 	if p != nil {
 		return p
 	}

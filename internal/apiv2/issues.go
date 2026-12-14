@@ -24,7 +24,7 @@ type IssueService interface {
 	Create(context.Context, issues.Viewer, issues.CreateInput) (issues.ReportView, error)
 	Get(context.Context, issues.Viewer, string) (issues.ReportView, error)
 	List(context.Context, issues.Viewer, issues.ViewerFilter) ([]issues.ReportView, error)
-	Comment(context.Context, issues.Viewer, string, string) (issues.Activity, error)
+	Comment(context.Context, issues.Viewer, string, string, bool) (issues.Activity, error)
 	Resolve(context.Context, issues.Viewer, string) (issues.ReportView, error)
 	Reopen(context.Context, issues.Viewer, string) (issues.ReportView, error)
 	Withdraw(context.Context, issues.Viewer, string) error
@@ -46,6 +46,9 @@ type IssueFeatureStatus struct {
 	Categories        []string `json:"categories" doc:"Categories a report may name, in display order. Render a category you don't know as other"`
 	CommentsSupported bool     `json:"comments_supported" doc:"POST /issues/{id}/comments adds a comment for the server's administrators"`
 	SharedWithTracker bool     `json:"shared_with_tracker" doc:"New issues also go to an outside issue tracker the administrators chose, with the reporter's words and profile name; say so where people report"`
+	TrackerCategories []string `json:"tracker_categories" doc:"The categories that go to the tracker when shared_with_tracker is true; empty means every category"`
+	// CommentsSharedWithTracker is for the report dialog's notice.
+	CommentsSharedWithTracker bool `json:"comments_shared_with_tracker" doc:"Comments on new issues, and the words of a report that joins an issue already filed, also go to the tracker; say so where people write them"`
 }
 
 type IssueFeatureStatusOutput struct {
@@ -95,21 +98,22 @@ type IssueActivityEntry struct {
 
 // IssueReport is one of the viewer's reports and the status of its problem.
 type IssueReport struct {
-	ID               ID                   `json:"id"`
-	IssueID          ID                   `json:"issue_id" doc:"The issue this report belongs to"`
-	Status           string               `json:"status" enum:"open,resolved,dismissed" doc:"The issue's status"`
-	Category         string               `json:"category" doc:"video, audio, subtitles, metadata, version (wrong version or edition) or other; render an unknown value as other"`
-	Receipt          bool                 `json:"receipt" doc:"True when the viewer can no longer open the title, or it left the library: target, version, description, note and activity are left out"`
-	Target           IssueTarget          `json:"target"`
-	Version          *IssueVersion        `json:"version" doc:"The version the issue is about; null for all versions"`
-	Description      string               `json:"description"`
-	PositionMS       *int64               `json:"position_ms,omitempty" doc:"Where playback was when reported"`
-	ResolutionNote   string               `json:"resolution_note,omitempty" doc:"The administrator's note when the issue was resolved or dismissed"`
-	PlaybackAttached bool                 `json:"playback_attached" doc:"Playback details from the session were attached for the administrators"`
-	CreatedAt        Instant              `json:"created_at"`
-	UpdatedAt        Instant              `json:"updated_at" doc:"When the issue last changed"`
-	ResolvedAt       NullableInstant      `json:"resolved_at"`
-	Activity         []IssueActivityEntry `json:"activity,omitempty" doc:"Present on single-report answers: the timeline addressed to the viewer, oldest first"`
+	ID                        ID                   `json:"id"`
+	IssueID                   ID                   `json:"issue_id" doc:"The issue this report belongs to"`
+	Status                    string               `json:"status" enum:"open,resolved,dismissed" doc:"The issue's status"`
+	Category                  string               `json:"category" doc:"video, audio, subtitles, metadata, version (wrong version or edition) or other; render an unknown value as other"`
+	Receipt                   bool                 `json:"receipt" doc:"True when the viewer can no longer open the title, or it left the library: target, version, description, note and activity are left out"`
+	Target                    IssueTarget          `json:"target"`
+	Version                   *IssueVersion        `json:"version" doc:"The version the issue is about; null for all versions"`
+	Description               string               `json:"description"`
+	PositionMS                *int64               `json:"position_ms,omitempty" doc:"Where playback was when reported"`
+	ResolutionNote            string               `json:"resolution_note,omitempty" doc:"The administrator's note when the issue was resolved or dismissed"`
+	PlaybackAttached          bool                 `json:"playback_attached" doc:"Playback details from the session were attached for the administrators"`
+	CommentsSharedWithTracker bool                 `json:"comments_shared_with_tracker" doc:"Comments on this report go to the server's outside issue tracker as well as its administrators. Say so where the viewer writes one, and send tracker_disclosure_shown with the comment"`
+	CreatedAt                 Instant              `json:"created_at"`
+	UpdatedAt                 Instant              `json:"updated_at" doc:"When the issue last changed"`
+	ResolvedAt                NullableInstant      `json:"resolved_at"`
+	Activity                  []IssueActivityEntry `json:"activity,omitempty" doc:"Present on single-report answers: the timeline addressed to the viewer, oldest first"`
 }
 
 type IssueReportOutput struct{ Body IssueReport }
@@ -160,6 +164,9 @@ type IssueReportGetInput struct {
 
 type IssueCommentBody struct {
 	Body string `json:"body" minLength:"1" maxLength:"2000"`
+	// TrackerDisclosureShown says the client showed the report's
+	// comments_shared_with_tracker notice where the comment was written.
+	TrackerDisclosureShown bool `json:"tracker_disclosure_shown,omitempty" doc:"Set when the client told the viewer, where they wrote the comment, that comments are shared with the server's outside issue tracker (the report's comments_shared_with_tracker). Without it the comment stays on this server"`
 }
 
 type IssueCommentInput struct {
@@ -260,7 +267,8 @@ func issueReportOf(v issues.ReportView, withActivity bool) IssueReport {
 		ID: ID(v.Report.ID), IssueID: ID(v.Issue.ID), Status: v.Issue.Status, Category: v.Issue.Category, Receipt: v.Receipt,
 		Target: issueTargetOf(v.Issue), Version: issueVersionOf(v.Issue.Version), Description: v.Report.Description,
 		PositionMS: v.Report.PositionMS, ResolutionNote: v.Issue.ResolutionNote, PlaybackAttached: v.Report.PlaybackContext != nil,
-		CreatedAt: NewInstant(v.Report.CreatedAt), UpdatedAt: NewInstant(v.Issue.UpdatedAt), ResolvedAt: nullableInstantOf(v.Issue.ResolvedAt),
+		CommentsSharedWithTracker: v.Issue.Tracker.SharesComments && !v.Receipt,
+		CreatedAt:                 NewInstant(v.Report.CreatedAt), UpdatedAt: NewInstant(v.Issue.UpdatedAt), ResolvedAt: nullableInstantOf(v.Issue.ResolvedAt),
 	}
 	if withActivity {
 		out.Activity = make([]IssueActivityEntry, 0, len(v.Activity))
@@ -293,7 +301,8 @@ func registerIssueStatus(reg *Registry) {
 		func(ctx context.Context, _ *CapabilityInput) (*IssueFeatureStatusOutput, error) {
 			svc := reg.deps.Issues
 			if svc == nil {
-				return &IssueFeatureStatusOutput{Body: IssueFeatureStatus{Capability: Capability{State: StateNotConfigured}, Categories: []string{}}}, nil
+				return &IssueFeatureStatusOutput{Body: IssueFeatureStatus{Capability: Capability{State: StateNotConfigured}, Categories: []string{},
+					TrackerCategories: []string{}}}, nil
 			}
 			if _, p := issueViewer(ctx); p != nil {
 				return nil, p
@@ -307,7 +316,9 @@ func registerIssueStatus(reg *Registry) {
 			return &IssueFeatureStatusOutput{Body: IssueFeatureStatus{
 				Capability: Capability{State: enabledCapabilityState(settings.Enabled), Allowed: &allowed},
 				Categories: append([]string(nil), issues.Categories...), CommentsSupported: true,
-				SharedWithTracker: settings.ActiveTrackerConnectionID != "",
+				SharedWithTracker:         settings.ActiveTrackerConnectionID != "",
+				TrackerCategories:         NonNil(settings.ActiveTrackerCategories),
+				CommentsSharedWithTracker: settings.ActiveTrackerSharesComments,
 			}}, nil
 		})
 }
@@ -400,7 +411,7 @@ func registerIssueReads(reg *Registry) {
 }
 
 func registerIssueWrites(reg *Registry) {
-	comment := issueOp(http.MethodPost, "/issues/{id}/comments", "addIssueReportComment", "Add a comment for the server's administrators. Only the viewer and administrators see it.")
+	comment := issueOp(http.MethodPost, "/issues/{id}/comments", "addIssueReportComment", "Add a comment for the server's administrators. Only the viewer and administrators see it in Silo; with tracker_disclosure_shown, it also goes to the outside tracker when the report's comments_shared_with_tracker is true.")
 	comment.DefaultStatus = http.StatusCreated
 	comment.MaxBodyBytes = 8192
 	Register(reg, comment, func(ctx context.Context, in *IssueCommentInput) (*IssueActivityOutput, error) {
@@ -412,7 +423,7 @@ func registerIssueWrites(reg *Registry) {
 		if p != nil {
 			return nil, p
 		}
-		act, err := svc.Comment(ctx, viewer, in.ID, in.Body.Body)
+		act, err := svc.Comment(ctx, viewer, in.ID, in.Body.Body, in.Body.TrackerDisclosureShown)
 		if err != nil {
 			return nil, issueProblem(err)
 		}

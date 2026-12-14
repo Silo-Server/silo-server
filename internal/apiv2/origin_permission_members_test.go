@@ -270,7 +270,8 @@ func (availableProfileTransfer) Capability() backup.ProfileExportCapability {
 
 type availableTitleAllowances struct{ TitleAllowanceService }
 
-func (availableTitleAllowances) Supported(context.Context, int) bool { return true }
+func (availableTitleAllowances) Supported(context.Context, int) bool                  { return true }
+func (availableTitleAllowances) ServerCollectionsSupported(context.Context, int) bool { return true }
 
 type availableTrailers struct{ CatalogTrailerService }
 

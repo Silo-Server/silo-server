@@ -1,6 +1,7 @@
 package jellycompat
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -108,9 +109,11 @@ func (h *PlaybackHandler) HandleSessions(w http.ResponseWriter, r *http.Request)
 		}
 		dto := sessionInfoDTO{ID: compatSessionInfoID(play.ID), UserID: compatUserID(session.PseudoUserID), UserName: session.Username, DeviceID: play.ClientDeviceID, LastActivityDate: play.UpdatedAt.UTC().Format(time.RFC3339Nano), IsActive: true, PlayableMediaTypes: []string{}, SupportedCommands: []string{}}
 		activity := play.UpdatedAt
+		playingFileID := play.UpstreamMediaFileID
 		if h.sessionMgr != nil {
 			if native, err := h.sessionMgr.GetSession(play.UpstreamSessionID); err == nil && native != nil && native.UserID == session.StreamAppUserID && native.ProfileID == session.ProfileID {
 				dto.Client = native.ClientName
+				playingFileID = cmp.Or(native.MediaFileID, playingFileID)
 				activity = native.LastActivityAt
 				if activity.IsZero() {
 					activity = native.UpdatedAt
@@ -144,13 +147,53 @@ func (h *PlaybackHandler) HandleSessions(w http.ResponseWriter, r *http.Request)
 			if err == nil && detail != nil {
 				m := newMapper(h.codec, h.cfg)
 				m.ratings = h.ratings
-				item := m.itemFromDetail(*detail, false, nil)
+				playing := playingVersionFirst(*detail, playingFileID)
+				item := m.itemFromDetailWithFields(playing, false, nil, nowPlayingFields)
+				item.MediaStreams = h.playingSourceStreams(&playing, playingFileID)
+				item.CanDownload, item.MediaSourceCount = false, 0
 				dto.NowPlayingItem = &item
 			}
 		}
 		result = append(result, dto)
 	}
 	writeJSON(w, 200, result)
+}
+
+// nowPlayingFields are the Fields Jellyfin's SessionManager.GetItemInfo keeps
+// on a session's NowPlayingItem: it leaves out People, media sources and
+// streams, SortName, CanDownload, MediaSourceCount, and the per-library
+// counts and settings, then fills MediaStreams from the playing source alone
+// (playingSourceStreams).
+var nowPlayingFields = parseRequestedFields("Chapters,DateCreated,ExternalUrls,Genres,OriginalTitle,Overview,Path,ProviderIds,Studios,Taglines,Trickplay")
+
+// playingVersionFirst returns detail with the version a session plays moved
+// to the front, so the fields the mapper reads from the first version (path,
+// runtime, container, dimensions) describe what is playing. Jellyfin models
+// each version as its own item, so its NowPlayingItem is that version.
+func playingVersionFirst(detail upstreamItemDetail, fileID int) upstreamItemDetail {
+	for i, version := range detail.Versions {
+		if version.FileID != fileID || i == 0 {
+			continue
+		}
+		// A fresh slice: the detail's own Versions must not be reordered in place.
+		versions := append(detail.Versions[:0:0], version)
+		versions = append(versions, detail.Versions[:i]...)
+		versions = append(versions, detail.Versions[i+1:]...)
+		detail.Versions = versions
+		break
+	}
+	return detail
+}
+
+// playingSourceStreams are the media streams of the version a session plays,
+// or none when the item has no such version.
+func (h *PlaybackHandler) playingSourceStreams(detail *upstreamItemDetail, fileID int) []mediaStreamDTO {
+	for _, version := range detail.Versions {
+		if version.FileID == fileID {
+			return buildMediaStreams(h.codec.EncodeStringID(EncodedIDItem, detail.ContentID), h.codec.EncodeIntID(EncodedIDMediaSource, int64(version.FileID)), version)
+		}
+	}
+	return nil
 }
 
 // HandleSessionPlayingPing refreshes activity without reporting a zero position.

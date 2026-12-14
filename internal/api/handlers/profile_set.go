@@ -271,13 +271,13 @@ func storedPicture(p *userstore.Profile) (picture string, known bool) {
 	switch {
 	case p.Avatar == "":
 		return "", true
-	case isUploadedAvatarRef(p.Avatar):
+	case userstore.IsUploadedAvatarRef(p.Avatar):
 		if p.AvatarSourceSHA256 == "" {
 			return "", false
 		}
 		return profileSetPicturePrefixHash + p.AvatarSourceSHA256, true
 	}
-	if preset, err := normalizePresetAvatarReference(p.Avatar); err == nil {
+	if preset, err := normalizePresetAvatarReference(p.ID, p.Avatar); err == nil {
 		return preset, true
 	}
 	return "", true
@@ -297,7 +297,7 @@ func (h *ProfileHandler) profileSetPicture(ctx context.Context, store userstore.
 	switch {
 	case p.Avatar == "":
 		return "", nil
-	case isUploadedAvatarRef(p.Avatar):
+	case userstore.IsUploadedAvatarRef(p.Avatar):
 		label, err := h.profileAvatarSourceSHA256(ctx, store, *p)
 		if err != nil {
 			return "", err
@@ -308,7 +308,7 @@ func (h *ProfileHandler) profileSetPicture(ctx context.Context, store userstore.
 		}
 		return profileSetPicturePrefixHash + label, nil
 	}
-	if preset, err := normalizePresetAvatarReference(p.Avatar); err == nil {
+	if preset, err := normalizePresetAvatarReference(p.ID, p.Avatar); err == nil {
 		return preset, nil
 	}
 	// A stored preset this server no longer knows shows no picture.
@@ -396,15 +396,15 @@ func heldPicture(row *userstore.Profile, picture string) (target string, held, a
 		return "", row.Avatar == "", true
 	case strings.HasPrefix(picture, profileSetPicturePrefixHash):
 		label := strings.TrimPrefix(picture, profileSetPicturePrefixHash)
-		ok := isUploadedAvatarRef(row.Avatar) && row.AvatarSourceSHA256 == label
+		ok := userstore.IsUploadedAvatarRef(row.Avatar) && row.AvatarSourceSHA256 == label
 		return row.Avatar, ok, ok
 	}
-	preset, err := normalizePresetAvatarReference(picture)
+	preset, err := normalizePresetAvatarReference(row.ID, picture)
 	if err != nil {
 		return row.Avatar, false, false
 	}
-	current, _ := normalizePresetAvatarReference(row.Avatar)
-	return preset, current == preset && !isUploadedAvatarRef(row.Avatar), true
+	current, _ := normalizePresetAvatarReference(row.ID, row.Avatar)
+	return preset, current == preset && !userstore.IsUploadedAvatarRef(row.Avatar), true
 }
 
 // profileSetAwaitingPin reads the awaiting_pin mark of an applied record.

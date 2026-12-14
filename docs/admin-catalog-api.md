@@ -363,7 +363,11 @@ is checked by the item-scoped permission middleware.
 | `POST /api/v2/admin/items/{id}/metadata-translation/jobs/{job_id}/cancel` | Empty `204` after a cancellation request |
 
 Enqueue accepts `target_language`, optional `include_children`, and optional
-`force`. A job fills only fields with no localized text; `force` also replaces
+`force`. Here and on the library prewarm below, `target_language` must be a
+registered `language[-script][-region]` tag whose region is a country or a
+numeric UN M.49 region (`es-419`, `ar-001`); private-use, extension, variant and
+extlang forms, and `und`, `mul`, `zxx` and `mis`, are refused with a `422`
+`validation_failed` Problem. A job fills only fields with no localized text; `force` also replaces
 text an earlier AI translation wrote. Provider and manual text is never
 replaced, and the repository enforces the same rule on every AI write.
 Children default to included for item targets; season and episode targets
@@ -420,15 +424,24 @@ library deleted while it ran can still be stopped.
 ## Item metadata edits and refresh
 
 `POST /api/v2/admin/items/{id}/refresh-metadata` accepts `mode: "quick"` (the
-default), `mode: "complete"` or `mode: "reset"`. The existing resolver chooses
-the refresh scope, then a job is persisted with the requesting account ID.
+default), `mode: "complete"` or `mode: "reset"`. Supply `library_id` as a string to
+choose a present file from that library for the scan. If none is available
+in that scope the request fails before it queues a job. Omitting it lets
+the resolver choose across libraries. The job records the resolved folder,
+path and requesting account ID.
 Success is `202` with the typed administrator job, a job `Location`, and
 `Retry-After: 5`. Delegated curators receive the permitted job projection and
 can poll their own item jobs. The web waits on that job; it does not equate
 submission with completion.
 
 `complete` clears the file links in the refresh scope and rescans it, so the
-files are matched again. A podcast library keeps its links: the podcast scanner
+files are matched again. For a series, season or episode, the worker checks
+that the files still belong to the requested series before clearing links
+and claims. If a correction has moved them, the old job fails without
+changing the new series. A job interrupted after clearing its own links
+can resume the scan while the series still belongs to the library and
+every cleared file still names that job. Another job cannot take over
+the cleared scope. A podcast library keeps its links: the podcast scanner
 finds a show through them and rewrites the show and its episodes from their tags
 on every scan, so clearing them would replace the show and episode IDs that
 favorites and progress refer to. An audiobook or ebook runs `complete` as
@@ -523,7 +536,8 @@ seed import must keep. Artwork locks one image at a time: `14` the poster,
 `15` the backdrop, `16` the logo and `17` an episode's still, each on the row
 that shows it, so a movie or series takes `14`-`16`, a season `14` and `15`, and
 an episode `17`. Applying or uploading an image sets the lock of the slot it
-fills on that row and nothing else. `10` (Images) on a movie or series still
+fills on that row and nothing else. `18` locks an audiobook's series and its
+position in it, which a scan otherwise reads from the tags. `10` (Images) on a movie or series still
 locks every image it shows, including its banner, thumb, clear art and disc
 art, which have no lock of their own, and on a series every season and episode
 image too. A season also accepts the name, overview and release-date
@@ -676,7 +690,8 @@ These operations require acting-administrator authorization: an administrator
 account and, when `X-Profile-Id` is present, its primary household profile.
 Discover the feature through `GET /api/v2/libraries/capabilities`
 (`getLibraryCapabilities`), whose `trickplay: true` covers the library setting
-and these administration operations. Library `trickplay_supported` separately
+and these administration operations, and whose `trickplay_sidecars: true` covers
+the sidecar members below. Library `trickplay_supported` separately
 reports whether public asset storage is configured.
 
 | Endpoint | Result |
@@ -692,7 +707,12 @@ The arrays are complete lists, never null, without pagination.
 
 Each file reports `state`, `servable`, and `failures`, with optional
 `last_error`, `generated_at`, `thumbnail_count`, `thumbnail_width`, `interval_ms`,
-and `sheet_bytes`. `state` is `off` for a disabled library, a library with an
+`sheet_bytes`, `source`, and `sidecar_status`. `source` says where the published
+sheets came from: `generated` (FFmpeg), `sidecar_trickplay`, or `sidecar_bif`.
+`sidecar_status` says why the file has no sidecar previews: `awaiting_sidecar`
+(its library only imports sidecars and none is there yet; the file stays
+`pending`), `sidecar_stale` (the sidecar's journal names another version of the
+video), or `sidecar_invalid` (the sidecar cannot be used). `state` is `off` for a disabled library, a library with an
 unsupported type, or one with previews turned off; `unusable` for an ineligible
 file or one whose sampling failed on the file's data several times in a
 row; otherwise it reflects `pending`,
@@ -705,7 +725,8 @@ timestamps are canonical UTC instants; widths are pixels, intervals are
 milliseconds, and storage sizes are bytes.
 
 Regeneration queues eligible video files in enabled, opted-in libraries and
-clears their failure backoff. Missing, unprobed, zero-duration, and audio-only
+clears their failure backoff and sidecar verdict, so a refused sidecar is read
+again. Missing, unprobed, zero-duration, and audio-only
 files are skipped. Running files finish their current attempt. A successful
 response may report `requeued: 0` when no eligible file needs queuing; `202`
 acknowledges persisted queue changes rather than completed extraction. Previous
@@ -716,7 +737,8 @@ automatic mutation retries and authentication replay.
 
 The library listing includes enabled video libraries with previews turned on.
 Each entry contains `library_id`, `name`, `pending`, `running`, `ready`, `unusable`,
-and `sheet_bytes`. Pending counts include failure backoff and eligible files
+`sheet_bytes`, `trickplay_generate`, and `awaiting_sidecar`, the pending files
+of a library that only imports sidecars that wait for a usable one to appear. Pending counts include failure backoff and eligible files
 not yet reconciled into the queue. A tracked file that becomes missing,
 unprobed, zero-duration, or audio-only counts as `unusable` regardless of its
 persisted queue state. Ineligible files that have never entered the queue do
@@ -870,8 +892,42 @@ returned `content_id` differs from the path ID when the item moved: a `local-`
 item takes its provider-anchored ID, and an item whose match the choice
 corrects moves to the ID its new identity derives (see
 [deterministic content IDs](architecture/deterministic-content-id.md#re-anchor-on-a-corrected-match)).
-Callers holding the old ID should switch to the returned one. Apply records the
-choice on the item: later refreshes keep it when a local `.nfo` names another
+For a shared series, applying a new identity with `library_id` moves that
+library's files to a separate series. This applies to a first match and
+to a different TV provider match. Confirming the same identity keeps the
+series shared. A specialist result without a TV provider ID can separate
+the files when only the selected library uses that provider in place of
+the TV providers. If the provider cannot establish a separate identity
+or confirm the current one, Apply returns `409` and leaves the shared
+series unchanged. The split also returns `409` if the selected library or
+the remaining series has no playable file, the file selection changes,
+the destination conflicts with the selected provider ID, or a provider
+edit prevents Silo from confirming that only this library uses the specialist.
+If another library has an outstanding match on the destination, the split
+returns `409` and leaves the files in place. Retry after that match finishes.
+
+The files, group and root claims, and attributable history move together.
+Episode state follows an episode when no other present file still serves
+it on the original series. The original series ID still serves the other
+libraries. Follow the returned ID in the selected library and invalidate
+cached details for both IDs. If the split commits and a later metadata
+write is refused, Apply returns the saved ID only if the caller can still
+curate the destination in the requested library. Otherwise it returns
+`403`. Silo does not retry the refused write.
+
+For other enrichment failures Silo retries in the selected library with
+the caller's authority. An administrator's split also records a recovery
+request in the transaction that moves the files. A worker picking up
+the request uses the selected library's providers even when the new
+series belongs to other libraries. An earlier refresh cannot clear that
+request when it finishes. If the selected library no longer
+holds the series or is disabled, the worker discards the match request
+and keeps any independent work for the remaining libraries. Delegated
+curators get one retry in the running server because automatic refresh
+work cannot carry their library permissions. If the server stops before returning the
+result, reopen the selected library to find the saved series.
+
+Apply records the choice on the item. Later refreshes keep it when a local `.nfo` names another
 title, instead of re-matching to the file's `<uniqueid>`. Neither web mutation automatically retries or refreshes
 and replays authentication.
 

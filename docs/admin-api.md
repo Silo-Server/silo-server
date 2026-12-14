@@ -414,6 +414,7 @@ freshness or worker protocol compatibility.
 | `key_issued` | bool | A node key has been issued to this transcode node. The key itself is shown only in the response that issues it. Always `false` on a proxy. See [node keys](#node-keys). |
 | `deployment_managed` | bool | The API servers' deployment configuration (`SILO_TRANSCODE_NODES`) lists this transcode node and supplies its key. Key issue and delete refuse it with `409 node_deployment_managed`. See [node keys](#node-keys). |
 | `source_access` | string | How this transcode node reads source media: `local` through its own library mount at the API servers' paths, `core` over HTTP from the API servers. Omitted on a proxy. See [node source access](#node-source-access). |
+| `path_mappings` | object[] | Where this transcode node reads library folders it mounts at other paths than the API servers: `server_path` and `node_path` pairs. Omitted when it has none, and on a proxy. See [node path mappings](#node-path-mappings). |
 | `env_managed` | string[] | Fields the node declared from its environment, which the update refuses to change. See [node-declared configuration](#node-declared-configuration). |
 | `active_jobs`, `egress_kbps` | int | Last health-reported load. `egress_kbps` is a rolling average and is currently non-zero for proxy nodes only. |
 | `group` | string \| null | Co-location group. A group is only eligible while every enabled member is healthy. |
@@ -445,8 +446,9 @@ the configuration tag. In place of the opaque `last_stats` it carries
 `resources`: the node's last sample in the shape of
 [`GET /api/v2/admin/system/resources`](#get-apiv2adminsystemresources)
 (`sampled_at`, `system`, `gpu`, `attribution`), without mount paths, build
-identity or download-storage measurements. `resources` is absent when the node
-reported no sample. Scoped API keys read nodes only through this operation.
+identity, download-storage measurements or the `path_mappings` report.
+`resources` is absent when the node reported no sample. Scoped API keys read
+nodes only through this operation.
 
 ### Acceleration overrides
 
@@ -648,6 +650,20 @@ ancestor cgroup outside its namespace), so `cpu_pct`, `cores`, `load1`, and the
 memory fields below read as the bare-metal host's totals unless the deployment
 bind-mounts lxcfs's virtualized `/proc` files in — see
 [Node resource sampling](architecture/observability.md#node-resource-sampling).
+
+`last_stats.path_mappings`, on a transcode node with path mappings and `local`
+source access: `count`, how many mappings the node reads with; `missing`, the
+positions in its `path_mappings` of the folders that were absent or did not answer
+at its last look; `denied`, the positions of those it sees but may not read; and
+`fingerprint`, which names the list the node checked. The node starts a look when
+its last is 30 seconds old, but a look with folders that do not answer takes up
+to five seconds for each, so the report can be older than the sample. Positions,
+not paths, because the node's health route takes no credential. The server stores
+the report only while it describes the node's current `path_mappings`, so it is
+absent for a while after a change. A missing folder is usually a share the
+node's host has not mounted; a denied one has file permissions the node's user
+lacks or, on a Mac, a network volume nobody has allowed the node to read in System
+Settings > Privacy & Security > Files & Folders.
 
 `last_stats.system`:
 
@@ -924,11 +940,11 @@ selection, which is round-robin and does no GPU work.
 
 `createAdminNode` registers a node. It requires an acting administrator, is
 demo-restricted, and does not contact the worker. Body: `name`, `type` (`proxy` or `transcode`), `url`, and the
-optional `public_url`, `group`, `max_jobs`, `max_bandwidth_kbps` and
-`source_access`. A non-positive cap and an empty group mean "unlimited" and
-"ungrouped"; an empty `public_url` means clients use `url`; an omitted
-`source_access` means `local`, and a proxy accepts only `local`
-(`422 validation_failed` otherwise).
+optional `public_url`, `group`, `max_jobs`, `max_bandwidth_kbps`,
+`source_access` and `path_mappings`. A non-positive cap and an empty group mean
+"unlimited" and "ungrouped"; an empty `public_url` means clients use `url`; an
+omitted `source_access` means `local`, and a proxy accepts only `local` and no
+path mappings (`422 validation_failed` otherwise).
 
 `201 Created` with the created node and its `ETag`, in the same shape as one list
 entry (with no capability fields yet: nothing has been fetched). The URL is the
@@ -980,7 +996,9 @@ prepared again and cached ones are dropped. See
 
 `source_access` (`local` or `core`) is writable here for a transcode node; a
 proxy accepts only `local`, and anything else is `422 validation_failed`. See
-[node source access](#node-source-access).
+[node source access](#node-source-access). `path_mappings` replaces the node's
+list; an empty list or `null` removes it. See
+[node path mappings](#node-path-mappings).
 
 Capability fields are not writable here. They are owned by the health sweep,
 because only the node can say what hardware it has.
@@ -1004,6 +1022,35 @@ their mode. `GET /api/v2/admin/nodes/capabilities` advertises
 `source_access: true` when the server takes the field.
 [Transcode nodes: core source access](architecture/transcode-nodes.md#core-source-access)
 describes the design.
+
+### Node path mappings
+
+A transcode node with `local` source access can mount the library at other
+paths than the API servers, such as a Mac that mounts the library's SMB share
+under `/Volumes`. Its `path_mappings` list the folders it reads elsewhere:
+
+```json
+"path_mappings": [{"server_path": "/mnt/media", "node_path": "/Volumes/media"}]
+```
+
+For each job the node replaces the longest `server_path` that covers the
+approved file's path with that mapping's `node_path`. A mapping covers its
+folder and everything under it, so `/mnt/media` does not cover `/mnt/media2`;
+a path no mapping covers is read as it is. Both paths must be absolute, not `/`,
+and at most 1024 bytes, and may not contain the code points U+10FE80 to U+10FEFF,
+which Silo reserves for file names that are not UTF-8 (a folder whose name holds
+one can still lie below a mapping); a `server_path` may appear once, and a node
+holds at most 32 mappings.
+The server stores them trimmed and cleaned (`/Volumes/media/` is
+`/Volumes/media`). They are ignored while the node reads through the API
+servers, and like `source_access` they are stored configuration that applies to
+jobs the node starts after a change. `GET /api/v2/admin/nodes/capabilities`
+advertises `path_mappings: true` when the server takes the field.
+
+A node whose mount does not show a job's file, or that may not read it, under a
+mapping or not, refuses the job and it runs elsewhere. Its health reports the mapped
+folders it cannot see or read, which `last_stats.path_mappings` carries (see
+[`last_stats`](#last_stats)).
 
 ## `DELETE /api/v2/admin/nodes/{id}`
 
@@ -1235,6 +1282,141 @@ node's row reports `deployment_managed: true`; `issueAdminNodeKey` and
 `409 node_deployment_managed` until an API server starts with a declaration
 that no longer lists it. Its other fields stay editable. The capabilities
 response advertises `deployment_nodes: true` when this server supports it.
+
+## Pairing a Mac
+
+Admin > Nodes > **Add Transcode**, with **Mac with Apple silicon** chosen, adds a Mac as a transcode node from a one-time
+pairing: an administrator creates it, the Mac redeems it for a node and its key,
+and the server checks the Mac's address, reads its capabilities, and enables the
+node once they show VideoToolbox. `GET /api/v2/admin/nodes/capabilities`
+advertises `mac_pairing: true` when this build carries the macOS node binary; it
+is false on local and development builds. Every response that carries a
+pairing, a node key or the binary sends `Cache-Control: no-store`. The design, including the address check and the
+node's own pairing reads, is in
+[transcode nodes: pairing a Mac](architecture/transcode-nodes.md#pairing-a-mac).
+
+### `POST /api/v2/admin/node-pairings`
+
+`createAdminNodePairing` creates a pairing. It requires an acting administrator,
+is demo-restricted, and is non_retryable: after a lost response, create another;
+the unused pairing expires. Body:
+
+- `core_url` (required, up to 2048 characters): the address the Mac uses for
+  this server, an `http` or `https` URL with a host and an optional path prefix.
+  A trailing slash is dropped.
+- `spki_sha256`: the `local_route.spki_sha256` pin from
+  [`GET /api/v2/system/connections`](network-access-api.md#get-apiv2systemconnections),
+  only when `core_url` reaches this server's API port directly. The Mac then
+  talks to the server over TLS that must present that key, on `core_url`'s host
+  and port whatever its scheme says (port 80 for an `http` URL that names none).
+  Leave it out for a reverse proxy, which presents its own certificate.
+- `pinned_url`: the address the server uses for the Mac, for a custom setup. The
+  pairing's `address_mode` is then `pinned`, and the server checks only that URL.
+  Without it the mode is `automatic`: the Mac reports its address, and the
+  server checks it and follows it.
+- `name` (required), `group` and `max_jobs`, as on
+  [`POST /api/v2/admin/nodes`](#post-apiv2adminnodes).
+
+`201 Created` with the pairing, in the shape `getAdminNodePairing` returns, and
+two fields returned only here: `pairing_text`, one line (`silo-pair:v1:…`) that
+carries the server address, the pairing ID, the binary digest, the pin and the
+one-time secret, for the Silo Node app or `silo node install --pair -` on
+standard input; and `command`, the Terminal command that downloads the node
+binary, checks it against `binary_sha256`, and passes `pairing_text` to the
+installer on standard input. The pairing can be redeemed and confirmed for an
+hour.
+
+`409 capability_not_configured` on a build without the macOS node binary.
+`422 validation_failed` for a missing or over-long field, or a `core_url` with
+another scheme, no host, user information, a query or a fragment.
+`503 dependency_unavailable` when this server has no pairing service.
+
+### `GET /api/v2/admin/node-pairings/{id}`
+
+`getAdminNodePairing` reads a pairing for the dialog that watches it. It
+requires an acting administrator. `{id}` is 32 lowercase hexadecimal characters
+(`422 validation_failed` otherwise).
+
+| Field | Meaning |
+| --- | --- |
+| `id` | The pairing's public ID. |
+| `state` | `pending` until the Mac redeems it; `redeemed` while the server checks the Mac's address; `confirmed` once the node answered at that address, showed VideoToolbox and was enabled; `failed` after a failed check, while the pairing is still open and can confirm; `expired` or `revoked` once it closed unconfirmed. |
+| `name`, `core_url` | As created. |
+| `address_mode` | `automatic` or `pinned`. |
+| `binary_sha256` | SHA-256 of the macOS node binary the pairing installs. |
+| `expires_at` | An hour after creation. |
+| `node_id` | The node the redeem created. Absent before the redeem. |
+| `confirmed_at` | Absent until confirmed. |
+| `failure` | Why the last check failed: `unreachable`, `not_this_node` (something else answered at the address), `address_taken` (another node has it), `address_not_allowed` (an automatic address outside the private ranges and Tailscale), `no_videotoolbox`, or `capabilities_unreadable`. |
+
+`404 not_found` for an unknown pairing. Within a minute of expiring, an
+unconfirmed pairing is deleted with its disabled node and reads `404` from then
+on; a confirmed pairing stays.
+
+### `DELETE /api/v2/admin/node-pairings/{id}`
+
+`revokeAdminNodePairing` closes an unconfirmed pairing, so its command and
+pairing text stop working, and deletes the disabled node it already created. It
+requires an acting administrator, is demo-restricted and natural_idempotent.
+`204 No Content` for any existing pairing: a closed one stays closed, and a
+confirmed one is left as it is (remove its node with `deleteAdminNode`). `404`
+for an unknown pairing.
+
+### `POST /api/v2/node-pairings/{id}/redeem`
+
+`redeemNodePairing` is `public`: the Mac's installer calls it with the pairing's
+secret and no session. Body:
+
+- `secret` (required): the one-time secret from the pairing text.
+- `install_id` (required, 16 to 128 characters): a random ID the installer keeps
+  for this install attempt.
+- `port` (required, 1 to 65535): the port the node will listen on.
+- `node_version` (optional, up to 256 characters).
+
+`200 OK` with `{node_id, node_key}`; the key is returned only here. The first
+redeem claims the pairing for its `install_id` and creates the node disabled, on
+the placeholder URL `http://pairing-<id>.invalid:<port>`, with `source_access`
+`core` and `hw_accel_override` `videotoolbox`. A retry with the same
+`install_id` before confirmation returns the same node with a new key, and the
+previous key stops working, so the operation is non_retryable: a client never
+repeats it on its own, and running the installer again with the same
+`install_id` is the recovery after a lost answer.
+
+Failures are problem documents:
+
+- `403 permission_denied`: a wrong secret, or a server running as a public demo.
+  The tenth wrong secret revokes the pairing and deletes its node.
+- `404 not_found`: no such pairing.
+- `409 conflict`: another `install_id` redeemed the pairing first.
+- `410 node_pairing_closed`: the pairing expired, was revoked, or is already
+  confirmed.
+- `422 validation_failed`: a missing or out-of-range field, or a malformed
+  `{id}`.
+- `429 rate_limited`: past the `node_pairing` budget, which the binary download
+  shares: 20 requests a minute with bursts of 10 per client by default, set like
+  the other endpoint budgets under
+  [rate-limit configuration](#rate-limit-configuration).
+
+### `GET /api/v2/node-pairings/{id}/binary`
+
+`downloadNodePairingBinary` is `public`: the Terminal command's `curl` downloads
+the macOS node binary with it. The pairing's ID is the only credential, since the
+binary is the same for every server on a build and the command checks it against
+the digest Admin showed. The required `sha256` query parameter must be the
+pairing's `binary_sha256`, in either letter case. `200 OK` streams the binary as
+`application/octet-stream` with `Content-Length` and `Last-Modified` until the
+pairing expires or is revoked, whether or not it is confirmed.
+
+Failures are problem documents:
+
+- `404 not_found`: a malformed ID or digest; no such pairing; one that expired
+  or was revoked; a digest other than the pairing's; a build without the macOS
+  node binary or without a pairing service; or a server running as a public
+  demo.
+- `409 conflict`: this API server has another binary, because a replica on
+  another build answered. Get a new command from Admin.
+- `429 rate_limited`: past the `node_pairing` budget.
+- `503 dependency_unavailable`: the binary could not be read.
 
 ## Force reload nodes
 
@@ -2191,9 +2373,9 @@ Connect to `/api/v2/admin/logs/ws` offering exactly `silo.admin-logs.v2` then
 selection (`stream=app|audit`, required) and the same filters as `GET /admin/logs/app` and
 `GET /admin/logs/audit` (`limit`, `cursor`, `level`, `component`, `node_id`, `q`, `method`,
 `path_prefix`, `status_code`, `client_ip`, `request_id`, `user_id`, `session_id`,
-`playback_session_id`, `from`, `to`); a `token` or `ticket` query, a request body, a foreign
-Origin, a missing protocol, an invalid stream or filter, or a malformed upgrade is refused
-before the credential is consumed. After consumption the login session, account, profile
+`playback_session_id`, `from`, `to`); any Origin is accepted, since the ticket authorizes. A
+`token` or `ticket` query, a request body, a missing protocol, an invalid stream or filter, or
+a malformed upgrade is refused before the credential is consumed. After consumption the login session, account, profile
 proof and administrator role are validated again before 101.
 
 The connection ends at the earlier of five minutes or access-token expiry, and the handler
@@ -2401,8 +2583,8 @@ window. The implementation and its edge cases are documented in
 - `GET /api/v2/admin/insights/capabilities` (`getAdminInsightsCapabilities`) advertises
   whether Insights and its long-term per-node egress archive are configured (`available`,
   `node_egress_daily`), the Titles reads (`titles`), the `profile_id` filter
-  (`profile_filter`), the Library read (`library`), and the breakdown fields listed below
-  (`breakdowns`).
+  (`profile_filter`), the Library read (`library`), the breakdown fields listed below
+  (`breakdowns`), the AI usage read (`ai_usage`), and the Problems read (`problems`).
 - `GET /api/v2/admin/insights/activity` (`getAdminInsightsActivity`) accepts optional
   `library_id`, `user_id` and `profile_id` filters and returns window totals (`plays`,
   `sessions`, completion and play-method counts over plays), auto-bucketed local-timezone
@@ -2462,6 +2644,19 @@ window. The implementation and its edge cases are documented in
   historical totals or peaks) to report multi-year egress volume, API vs. node totals, peak
   throughput, per-node daily breakdown, and remote vs. local session share. Activity's
   `peak_streams` series uses the same UTC-day daily rollup union.
+- `GET /api/v2/admin/insights/ai` (`getAdminInsightsAI`) reads `ai_usage_daily`: one row per
+  UTC day, AI provider, model and feature, which every API replica adds to as provider
+  requests are answered (`internal/ai/usage`). A request counts once per answered attempt, so
+  a retried reply Silo could not use counts twice when the provider reported usage for it.
+  Refusals do not count: a 4xx, or an error object or failed stream event inside a 200 that
+  reports no usage. Tokens are what the provider reports: `input_tokens` includes
+  `cached_input_tokens`, `output_tokens` includes reasoning, and a usable reply from a server
+  that reports none still counts the request. Speech models report `audio_seconds` instead of
+  tokens; a Gemini embedding response without `usageMetadata` counts zero tokens.
+  `models[].provider_name` and `provider_type` come from the current provider registry
+  (`chatgpt` for a connected ChatGPT plan) and are empty once a provider is removed.
+  `tracking_since` is a UTC date: the earlier of the day the usage table was installed and
+  the first recorded day; usage before it was not recorded.
 - `GET /api/v2/admin/insights/library` (`getAdminInsightsLibrary`) accepts optional
   `library_id`, `user_id` and `profile_id` and reads the catalog against the window's plays.
   Titles are movies and series; a series is played when any of its episodes has a play.
@@ -2481,6 +2676,46 @@ window. The implementation and its edge cases are documented in
   with a play, and `recently_added_unplayed` lists up to 20 of the newest still waiting. The
   first play is looked up to now, so a window that ended in the past still reports a title
   first played after it as played, with its full wait, though it is not "played in the window".
+- `GET /api/v2/admin/insights/problems` (`getAdminInsightsProblems`) classifies the window's
+  closed sessions at read time, so a threshold change also applies to past sessions. A session
+  counts once its history row has an end reason, and the window is the session's `started_at`.
+  It accepts the shared window filters and `client_name`, `device_platform`, `device_model`
+  (take a group row's `key`), `play_method` and `adaptation_reason` (match the plan that
+  carries the evidence: the stalled plan for heavy buffering, the failed plan for a failed
+  start, any plan otherwise; refused starts are left out when either is set), and `group_by`
+  (`client`, the default, `platform`, `device`, `play_method` or `adaptation_reason`; the last
+  two count a session under each group one of its plans belongs to and show no refused starts).
+  Each row in `playback_plan_outcomes` combines the server's route snapshots at start and
+  replan with the app's reports for that session and plan. The server keeps one row per
+  refused start in `playback_start_refusals` for 90 days. Each session starts, fails to start, ends before a picture, or has no data,
+  first match wins:
+  - Started: a plan reported a first frame, a verified summary recorded positive play
+    time, or history measured play. Only first frame reports count toward `pictured_sessions`.
+  - Failed start: no evidence of play, and either a plan failed or the player reported
+    and the server aborted the session. A player can omit its failure classification.
+  - Ended before picture: the player reported without evidence of play or failure.
+    These sessions stay outside `totals.problems`.
+  - No data: everything else. Sessions without player reports count toward coverage
+    but never toward failed starts, even if history records an abort.
+
+  A started session is heavy buffering when one of its plans, over its totals in the session,
+  has at least 30 s played, at least one stall and at least 10 s stalled in total, and stalled
+  for at least 10% of played plus stalled time. A Silo Web summary from a player that does not send the `stall_basis`
+  diagnostic is counted as `unverified_web_sessions` and leaves its numbers out. Refused starts
+  are `fault` (counted in `totals.problems`), `not_supported` (a route the client or file
+  cannot take, counted beside it, with `not_supported_reasons` naming each reason and its
+  clients) or `policy` (a limit or setting the admin chose, shown in `refusals` only); a reason
+  the server does not list is a fault. A 4K transcode blocked by policy counts as
+  `policy` even when its code is `no_alternate_version`. Refusals cover saved native
+  start decisions. They exclude preflight errors, dependency outages returned as 503,
+  and Jellyfin playback negotiation. The read excludes refusals older than 90 days
+  even before cleanup runs. `totals.problems` is `failed_starts` +
+  `heavy_buffering` + `refused_starts.fault`. `coverage.reports_since` is when the oldest stored
+  plan row was created. `groups` holds at most 200 rows,
+  and `problems` and `refusals` the newest 100. Each refusal group counts starts with the same
+  viewer, profile, title, reason, kind, client, platform and device model.
+  A preset range with no client, platform, device,
+  method or reason filter is cached like the other reads.
 
 The dashboard's Top Titles and Most active profiles widgets read `getAdminInsightsTitles` and
 `top_profiles`, so they count plays the same way as the Titles and People tabs. The older
@@ -2508,8 +2743,9 @@ token or an explicit empty-string clear. Source and mapping deletes, including t
 clear, return 204. Mapping labels and import timestamps are not canonical editor fields.
 
 Lists return `items` and `page`; follow the opaque `next_cursor`. Limits default to 50
-and cannot exceed 200. Mapping lists require `source_id`; run lists optionally filter
-by it. Source and mapping configuration sets and upstream user discovery are read as
+and cannot exceed 200. Mapping and run lists optionally filter by `source_id`; without
+it they are not filtered by source, so the run list also includes personal runs that have
+no source. Source and mapping configuration sets and upstream user discovery are read as
 sets and exposed in bounded ID-ordered pages. Run history uses database keyset paging.
 Cursors are bound to the acting account, profile, operation, and filter. IDs are strings
 and run timestamps are UTC instants.
@@ -2534,8 +2770,16 @@ omitted or `null`, a run imports the full history; any other body must be
 imports only items last played in the N hours before the run was queued: the
 cutoff is fixed at admission and stored with the run, so a run that waits in the
 queue still reads its window, and a bulk start gives every run one cutoff.
-Resume positions and favorites are still read in full. A lookback never removes
-or un-marks anything: items outside the window are left as they are. Because
+Resume positions, favorites, and liked items (Jellyfin likes, rated 6.5 or more) are
+still read in full, and every item read brings its rating, so a rating below 6.5 still
+arrives on a favorite, an item in progress, or an item played inside the window. Only the
+read of every movie and show that finds the other ratings below 6.5 is skipped; a full
+import brings those in. Silo keeps movie and show ratings only, so no episode rating is
+written, liked or not. A lookback never removes or un-marks anything. Outside the window
+it adds only what those full reads bring: favorites, ratings, and each resume item's state
+as Jellyfin reports it, including a played mark Jellyfin keeps on an item with a leftover
+position. Other plays outside the window come in only when the run falls back to the full
+played history (below). Because
 favorites are read in full, an item un-favorited in Silo but still a favorite in
 Jellyfin is favorited again by every run, as a full import already does;
 scheduled lookback runs make that more noticeable. If Jellyfin does not return
@@ -2559,7 +2803,8 @@ captured execution configuration rather than retargeting its run. A stale or int
 execution with a checkpoint returns to `queued` and resumes near where it stopped, with its
 counts so far; one without a checkpoint, or past five restarts without progress, fails.
 While a run is active, `fetched` counts the source items read so far, not the listing's
-total. See [History import execution](architecture/history-import-execution.md)
+total. `ratings_imported` counts the movie and show ratings a run added; a title the
+profile had already rated keeps its rating (see [Ratings](architecture/history-import-execution.md#ratings)). See [History import execution](architecture/history-import-execution.md)
 for the persistence and cancellation boundaries. Run monitor errors and warnings use safe summaries; stored source
 credentials are never returned. The explicit Plex login exchange returns its newly
 issued token so the administrator can assign it to a source.
@@ -2712,6 +2957,24 @@ platform; an Audiobookshelf play carries neither. A session rebuilt after a
 restart from the server's recovery card keeps its device; one rebuilt from a
 stream token comes back without it, as it does without its client name. The
 fields are absent when the client declared none.
+
+With `position_updated_at: true` in the capabilities, detailed rows may carry
+`position_updated_at`: when the server observed `position_seconds`, or when the
+pause state last changed. A row's position is only as fresh as the player's last
+report (about every 10 seconds) plus the live sync interval (15 seconds), so a
+client that shows a moving position extrapolates between reads: while
+`is_paused` is false, the player is near `position_seconds` plus the time since
+`position_updated_at`. The web admin caps that at 60 seconds past the
+observation and at the file's duration, so a stalled or vanished player stops
+advancing. The field is absent when the server has no observation time: for a
+session listed from its lifecycle row, and for a row whose position was observed
+before the session's last pause or resume, which the live sync has not caught up
+with yet. A client then shows `position_seconds` as is. A client
+that applies a `session.paused` or `session.resumed` event to a row it already
+holds takes the position and `position_updated_at` from the event's `session`
+when the event has a time. Otherwise it drops `position_updated_at` until its
+next read, stopping a pause at the position it had extrapolated to; keeping the
+row's time would count the pause as playback.
 
 With `lifecycle_events: true` in the capabilities, the admin sessions channel
 announces session starts, pauses, resumes and ends
@@ -3554,17 +3817,14 @@ uncertain persistence before another explicit submission.
 debounce_seconds is the window in which autoscan drops repeat reports of a path.
 A report is dropped only when the same reported path in the same library was
 claimed within the window and still looks as it did at that claim: still missing,
-or a regular file with the same size, modification time and, on Unix, inode. A
-deleted file, or one whose size, modification time or inode changed, queues a
-scan. A rewrite that keeps the size and inode within the filesystem's timestamp
-resolution, or that a network mount's attribute cache hides, can still be
-dropped, as can a same-size, same-time replacement on filesystems that derive
-inode numbers from the path. Reports of existing directories are never dropped.
-Repeats do not extend the window, and 0 disables it. Claims live in Redis and
-are shared by all nodes; on mounts where each node assigns its own inode numbers
-(some FUSE and SMB setups), a repeat handled by a different node does not match
-and scans again. Without Redis, or when a Redis call fails, every report is
-processed.
+or a regular file with the same size and the same modification time to the
+microsecond. A deleted file, or one whose size or modification time changed,
+queues a scan. A same-size replacement that keeps the modification time is
+dropped too, as is a rewrite that keeps the size and the modification time
+within the microsecond, or that a network mount's attribute cache hides.
+Reports of existing directories are never dropped. Repeats do not extend the
+window, and 0 disables it. Claims live in Redis and are shared by all nodes.
+Without Redis, or when a Redis call fails, every report is processed.
 
 The web enable switch and advanced form capture body and authority, disable retry
 and authentication replay, and invalidate the canonical reader only for the active
@@ -3643,8 +3903,11 @@ change logging have an empty list. Each change has `source_path` (as reported),
 `outcome`: `queued` (created a scan run), `joined` (coalesced into a run for the
 same scope that was already queued or running), `suppressed` (debounced),
 `unresolved` (did not map to a scannable library location), `ignored` (empty path,
-a file change that resolved to a whole library, or a file the library's ignore files
-exclude) or `error` (resolve or enqueue failure). `reason` is a machine code for
+a file change that resolved to a whole library, or a path the resolver rejected
+with `path_ignored`) or `error` (resolve or enqueue failure). The resolver can
+reject a hidden file, a vanished hidden parent folder, or a path excluded by an
+ignore rule. A change that resolves to a folder scan can still queue that scan
+even if the scanner skips the file. `reason` is a machine code for
 unresolved, ignored and error outcomes: resolver reasons such as `no_library_match`,
 `library_root_offline`, `unsupported_extension` or `path_ignored`, plus
 `resolves_to_library`, `resolve_failed` and `enqueue_failed`; clients treat unknown codes and unknown outcomes as opaque and
@@ -4026,7 +4289,7 @@ identifies the acting administrator. Actor filters use
 | `profile.override_cleared` | `clearAdminUserProfileOverride` | `override`: the cleared field (before). A clear that writes back `name`, `is_child`, `max_content_rating`, `max_advisory_age`, `require_advisory_age`, `requests_blocked` or the PIN (its removal) also records `profile.updated` with that change; a clear of the picture or of a setting records no `profile.updated` row, since neither is among the profile's audited fields and a row with no change is not written |
 | `profile.hidden_cleared` | `clearAdminUserHiddenProfile` | `sync_id` (before). The removed profile has no ID on this server, so `target_id` is its `sync_id` |
 | `profile.edit_dismissed` | `dismissAdminUserSettledProfileEdit` | `settled_edit`: the field whose settled record was dismissed (before) |
-| `profile.updated` | `allowTitle`, `disallowTitle`, `allowCollection`, `disallowCollection`, `allowCollectionTitles`; target is the profile the allowance is for | `allowed_title` or `allowed_collection` (the item or collection ID, after when allowed, before when removed); `allowed_titles_added` count for a copy |
+| `profile.updated` | `allowTitle`, `disallowTitle`, `allowCollection`, `disallowCollection`, `allowServerCollection`, `disallowServerCollection`, `allowCollectionTitles`; target is the profile the allowance is for | `allowed_title`, `allowed_collection`, or `allowed_server_collection` (the item or collection ID, after when allowed, before when removed); `allowed_titles_added` count for a copy |
 | `direct_connection.enrolled` | `enrollDirectConnectionDevice`; target is the device ID; recorded for the first enrollment of a node key for a device (a key replacement included), not for a renewal of the same key | `device_id`, `node_key` (after); never the signaling ticket |
 
 `changes` lists changed allowlisted fields. `before` and `after` are optional

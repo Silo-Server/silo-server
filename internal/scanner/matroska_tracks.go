@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"math"
 	"os"
@@ -184,6 +185,10 @@ var errMatroskaTracksReadTimeout = errors.New("reading Matroska tracks timed out
 // slot; the backfill's four workers and concurrent scans fit well under it.
 var matroskaTracksReadSlots = make(chan struct{}, 32)
 
+// An optional container probe must not occupy the slots the FFprobe path
+// needs to decide whether it can seek in a damaged Matroska file.
+var containerProbeReadSlots = make(chan struct{}, 32)
+
 var errMatroskaTracksReadBusy = errors.New("too many Matroska track reads are waiting on stalled storage")
 
 // readMatroskaTracks opens path and reads its Tracks element, returning the
@@ -196,55 +201,80 @@ var errMatroskaTracksReadBusy = errors.New("too many Matroska track reads are wa
 // holds one of matroskaTracksReadSlots until then; with every slot held the
 // read is refused with errMatroskaTracksReadBusy.
 func readMatroskaTracks(ctx context.Context, path string) ([]mediaprobe.MatroskaTrack, os.FileInfo, error) {
+	return readBoundedProbeFile(ctx, path, mediaprobe.ReadMatroskaTracks, false)
+}
+
+// readBoundedProbeFile runs bounded container reads under the storage
+// deadlines and concurrency limits described by readMatroskaTracks.
+func readBoundedProbeFile[T any](ctx context.Context, path string, read func(io.ReaderAt, int64) (T, error), stable bool) (T, os.FileInfo, error) {
 	type readResult struct {
-		tracks []mediaprobe.MatroskaTrack
-		info   os.FileInfo
-		err    error
+		value T
+		info  os.FileInfo
+		err   error
 	}
+	var zero T
 	// One read of the setting: the goroutine must release the slot it took.
-	slots := matroskaTracksReadSlots
+	slots, timeout := matroskaTracksReadSlots, matroskaTracksReadTimeout
+	if stable {
+		// An optional preread should fall back quickly on slow storage.
+		slots, timeout = containerProbeReadSlots, 2*time.Second
+	}
 	select {
 	case slots <- struct{}{}:
 	default:
-		return nil, nil, errMatroskaTracksReadBusy
+		return zero, nil, errMatroskaTracksReadBusy
 	}
 	done := make(chan readResult, 1)
 	go func() {
-		tracks, info, err := readMatroskaTracksFile(path)
+		value, info, err := readProbeFile(path, read, stable)
 		<-slots
-		done <- readResult{tracks, info, err}
+		done <- readResult{value, info, err}
 	}()
-	timer := time.NewTimer(matroskaTracksReadTimeout)
+	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 	select {
 	case r := <-done:
-		return r.tracks, r.info, r.err
+		return r.value, r.info, r.err
 	case <-timer.C:
-		return nil, nil, errMatroskaTracksReadTimeout
+		return zero, nil, errMatroskaTracksReadTimeout
 	case <-ctx.Done():
-		return nil, nil, ctx.Err()
+		return zero, nil, ctx.Err()
 	}
 }
 
-func readMatroskaTracksFile(path string) ([]mediaprobe.MatroskaTrack, os.FileInfo, error) {
+func readProbeFile[T any](path string, read func(io.ReaderAt, int64) (T, error), stable bool) (T, os.FileInfo, error) {
+	var zero T
+	if stable {
+		// Avoid opening a FIFO or device on the optional path.
+		info, err := fspath.Stat(path)
+		if err != nil || !info.Mode().IsRegular() {
+			return zero, nil, errContainerProbe
+		}
+	}
 	f, err := fspath.Open(path)
 	if err != nil {
-		return nil, nil, err
+		return zero, nil, err
 	}
 	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil {
-		return nil, nil, err
+		return zero, nil, err
 	}
-	tracks, err := mediaprobe.ReadMatroskaTracks(f, info.Size())
+	if stable && !info.Mode().IsRegular() {
+		return zero, nil, errContainerProbe
+	}
+	value, err := read(f, info.Size())
 	// Stat again after the read: a file written while it was read reports its
 	// new size or mtime, so the caller sees it changed instead of trusting
-	// tracks read from a revision that no longer exists.
-	info, statErr := f.Stat()
+	// what was read from a revision that no longer exists.
+	after, statErr := f.Stat()
 	if statErr != nil {
-		return nil, nil, statErr
+		return zero, nil, statErr
 	}
-	return tracks, info, err
+	if stable && (info.Size() != after.Size() || !info.ModTime().Equal(after.ModTime())) {
+		return zero, after, errContainerProbe
+	}
+	return value, after, err
 }
 
 // applyMatroskaSubtitleTracks fills what FFprobe leaves out of probed
@@ -259,19 +289,27 @@ func applyMatroskaSubtitleTracks(ctx context.Context, filePath string, probe *Pr
 	if probe == nil || probe.Container != containerMKV || len(probe.SubtitleTracks) == 0 {
 		return
 	}
-	subtitles := make([]matroskaSubtitleStream, len(probe.SubtitleTracks))
-	for i, track := range probe.SubtitleTracks {
-		subtitles[i] = matroskaSubtitleStream{Index: track.Index, Codec: track.Codec}
-	}
 	tracks, _, err := readMatroskaTracks(ctx, filePath)
-	var matches []matroskaSubtitleMatch
 	if err == nil {
-		matches, err = matroskaSubtitleTrackIDs(tracks, len(probe.VideoTracks), len(probe.AudioTracks), subtitles)
+		err = mergeMatroskaSubtitleTracks(tracks, probe)
 	}
 	if err != nil {
 		slog.DebugContext(ctx, "scanner: Matroska subtitle tracks not read",
 			"component", "scanner", "path", filePath, "error", err)
-		return
+	}
+}
+
+func mergeMatroskaSubtitleTracks(tracks []mediaprobe.MatroskaTrack, probe *ProbeData) error {
+	if probe.Container != containerMKV || len(probe.SubtitleTracks) == 0 {
+		return nil
+	}
+	subtitles := make([]matroskaSubtitleStream, len(probe.SubtitleTracks))
+	for i, track := range probe.SubtitleTracks {
+		subtitles[i] = matroskaSubtitleStream{Index: track.Index, Codec: track.Codec}
+	}
+	matches, err := matroskaSubtitleTrackIDs(tracks, len(probe.VideoTracks), len(probe.AudioTracks), subtitles)
+	if err != nil {
+		return err
 	}
 	for i := range probe.SubtitleTracks {
 		track := &probe.SubtitleTracks[i]
@@ -286,4 +324,5 @@ func applyMatroskaSubtitleTracks(ctx context.Context, filePath string, probe *Pr
 			track.Codec, track.IndexOnly = matches[i].Codec, true
 		}
 	}
+	return nil
 }

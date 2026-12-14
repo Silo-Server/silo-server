@@ -24,7 +24,16 @@ It starts once and ends once; an id never starts again.
   on a claimed expiry (the compat play row becomes terminal and no report revives it),
   or on a method switch, where the new upstream id starts as a new session.
 - Audiobookshelf (beta): starts at `startNativePlaybackSession`, ends on `/close` or
-  expiry.
+  expiry. A session the client cannot play directly is transcoded (`play_method` 2 on
+  its `abs_playback_sessions` row) and admitted as a remux that transcodes its audio.
+  Its `/hls` playlist and segments are served by any API server: one without a local
+  transcode starts one at the requested segment on the same book timeline
+  (`internal/audiobooks/abs/hls.go`). A local transcode ends when the session ends on
+  that server, when a minute's sweep finds the row closed or expired, or after ten
+  minutes without a request; the next request starts another. With transcode nodes
+  the row names the node that runs the stream instead, every API server relays to
+  it, and a node that cannot serve it loses the stream to another executor
+  ([transcode nodes](transcode-nodes.md#audiobook-streams)).
 - Audiobookshelf reported play (beta): a play a client reports only through
   `/session/local` (Plappa and Prologue never call `/play`). No server holds it in
   memory: it is its `abs_playback_sessions` row (`client_session_id` set) and its

@@ -20,9 +20,12 @@ type providerStructure struct {
 	local bool
 	// failed marks a provider whose seasons or episodes call failed for a
 	// reason other than not knowing the series.
-	failed   bool
-	seasons  []SeasonResult
-	episodes []EpisodeResult
+	failed bool
+	// seasonsAuthoritative says its seasons call answered, so a season it
+	// doesn't list isn't in its numbering.
+	seasonsAuthoritative bool
+	seasons              []SeasonResult
+	episodes             []EpisodeResult
 }
 
 // mergeSeriesStructure builds a series' seasons and episodes from the
@@ -201,6 +204,13 @@ type episodeStructure struct {
 	fileNumbers bool
 	order       episodeOrderSettings
 	orderRead   bool
+	// defaultOrder marks a series without an explicit order, and
+	// defaultListing is what its numbering provider lists, when known; a
+	// canonical write marks the series' rows by it
+	// (reconcileDefaultOrderListing), and a localization write the rows it
+	// created (unlistCreatedEpisodes).
+	defaultOrder   bool
+	defaultListing *defaultOrderListing
 }
 
 func withEpisodeStructure(ctx context.Context, structure episodeStructure) context.Context {

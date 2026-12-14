@@ -121,7 +121,7 @@ func (e *httpRemoteFrameExtractor) ExtractFrame(
 				message = payload.Error
 			}
 		}
-		return nil, reason, fmt.Errorf("chapter thumbnail remote extract: %s", message)
+		return nil, reason, &remoteStatusError{status: resp.StatusCode, message: message}
 	}
 
 	data, err := io.ReadAll(respBody)

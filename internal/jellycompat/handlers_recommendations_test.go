@@ -3,13 +3,9 @@ package jellycompat
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"slices"
-	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -137,36 +133,6 @@ func TestCompatSimilarSkipsTheRecommenderForAHiddenAnchor(t *testing.T) {
 	}
 }
 
-// similarItemRepo loads the requested items the viewer may see, recording
-// the access filter of each load.
-type similarItemRepo struct {
-	itemRepoForBatchLoader
-	hidden  map[string]bool
-	filters []catalog.AccessFilter
-}
-
-func (r *similarItemRepo) GetByIDsWithAccess(_ context.Context, ids []string, filter catalog.AccessFilter) ([]*models.MediaItem, error) {
-	r.filters = append(r.filters, filter)
-	var items []*models.MediaItem
-	for _, id := range ids {
-		if !r.hidden[id] {
-			items = append(items, &models.MediaItem{ContentID: id, Type: "movie", Title: "Title " + id})
-		}
-	}
-	return items, nil
-}
-
-type fixedRecommender struct {
-	recommendations.Recommender
-	items    []recommendations.ScoredItem
-	gotLimit int
-}
-
-func (f *fixedRecommender) SimilarItems(_ context.Context, _ int, _, _ string, limit int, _ catalog.AccessFilter) ([]recommendations.ScoredItem, error) {
-	f.gotLimit = limit
-	return f.items, nil
-}
-
 // Oversized limits are capped before they size anything: a category holds
 // at most a cached row's titles.
 func TestCompatRecommendationsCapTheirLimits(t *testing.T) {
@@ -177,49 +143,4 @@ func TestCompatRecommendationsCapTheirLimits(t *testing.T) {
 	if rec.Code != http.StatusOK || reader.gotLimit != recommendations.MaxRowReadLimit {
 		t.Fatalf("status %d, read limit %d; want 200 and the most a row read returns", rec.Code, reader.gotLimit)
 	}
-}
-
-// genreFallbackContent answers a drama anchor and a page of dramas.
-type genreFallbackContent struct{ ContentService }
-
-func (genreFallbackContent) GetItemDetail(_ context.Context, _ *Session, id string, _ *int) (*upstreamItemDetail, error) {
-	return &upstreamItemDetail{ContentID: id, Type: "movie", Title: "Anchor", Genres: []string{"Drama"}}, nil
-}
-
-// genreFallbackDepth is how many marked dramas genreFallbackContent puts
-// between A and B.
-var genreFallbackDepth = 2
-
-// BrowseItems answers the first limit dramas, best first: A, then
-// genreFallbackDepth marked titles, then B and C.
-func (genreFallbackContent) BrowseItems(_ context.Context, _ *Session, params url.Values) (*upstreamBrowseResponse, error) {
-	all := []upstreamListItem{{ContentID: "movie-a", Type: "movie", Title: "A"}}
-	for i := range genreFallbackDepth {
-		all = append(all, upstreamListItem{ContentID: fmt.Sprintf("movie-marked-%d", i), Type: "movie", Title: "Marked"})
-	}
-	all = append(all,
-		upstreamListItem{ContentID: "movie-b", Type: "movie", Title: "B"},
-		upstreamListItem{ContentID: "movie-c", Type: "movie", Title: "C"},
-	)
-	limit, _ := strconv.Atoi(params.Get("limit"))
-	return &upstreamBrowseResponse{Items: all[:min(limit, len(all))]}, nil
-}
-
-// markingUserData reports movie-marked as marked Not interested, or fails.
-type markingUserData struct {
-	*mockUserDataService
-	err error
-}
-
-func (m markingUserData) ListNotInterestedByMediaItems(_ context.Context, _ *Session, ids []string) (map[string]bool, error) {
-	if m.err != nil {
-		return nil, m.err
-	}
-	marked := map[string]bool{}
-	for _, id := range ids {
-		if strings.HasPrefix(id, "movie-marked") {
-			marked[id] = true
-		}
-	}
-	return marked, nil
 }

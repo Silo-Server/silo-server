@@ -18,18 +18,12 @@ func searchPlanArgs(args []any) []any {
 	return append([]any{pgx.QueryExecModeCacheDescribe}, args...)
 }
 
-// GetSearchItemsByIDsWithAccess hydrates mixed search hits in one round trip.
-// Meilisearch IDs are only candidates: both branches reapply the effective
-// access filter, and callers restore provider order after this method returns.
-func (r *ItemRepository) GetSearchItemsByIDsWithAccess(
-	ctx context.Context,
+func buildSearchItemsByIDsWithAccessSQL(
 	contentIDs []string,
 	filter AccessFilter,
-) ([]*models.MediaItem, error) {
-	if len(contentIDs) == 0 || (filter.AllowedLibraryIDs != nil && len(filter.AllowedLibraryIDs) == 0) {
-		return []*models.MediaItem{}, nil
-	}
-
+	mediaSelect string,
+	episodeSelect string,
+) (string, []any) {
 	args := []any{contentIDs}
 	argIdx := 2
 	mediaConditions := []string{"hydrated_mi.content_id = ANY($1)"}
@@ -61,15 +55,72 @@ func (r *ItemRepository) GetSearchItemsByIDsWithAccess(
 		SELECT %s
 		FROM %s
 		WHERE %s`,
-		qualifiedItemColumns("hydrated_mi"), strings.Join(mediaConditions, " AND "),
-		qualifiedItemColumns("mi"), episodeCatalogBaseRelation, strings.Join(episodeConditions, " AND "))
+		mediaSelect, strings.Join(mediaConditions, " AND "),
+		episodeSelect, episodeCatalogBaseRelation, strings.Join(episodeConditions, " AND "))
+	return query, args
+}
 
+// GetSearchItemsByIDsWithAccess hydrates mixed search hits in one round trip.
+// Meilisearch IDs are only candidates: both branches reapply the effective
+// access filter, and callers restore provider order after this method returns.
+func (r *ItemRepository) GetSearchItemsByIDsWithAccess(
+	ctx context.Context,
+	contentIDs []string,
+	filter AccessFilter,
+) ([]*models.MediaItem, error) {
+	if len(contentIDs) == 0 || (filter.AllowedLibraryIDs != nil && len(filter.AllowedLibraryIDs) == 0) {
+		return []*models.MediaItem{}, nil
+	}
+
+	query, args := buildSearchItemsByIDsWithAccessSQL(
+		contentIDs,
+		filter,
+		qualifiedItemColumns("hydrated_mi"),
+		qualifiedItemColumns("mi"),
+	)
 	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("hydrating mixed search items: %w", err)
 	}
 	defer rows.Close()
 	return scanItems(rows)
+}
+
+// FilterAccessibleSearchIDs returns the subset of mixed media-item and episode
+// content IDs that pass filter, projecting only content_id.
+func (r *ItemRepository) FilterAccessibleSearchIDs(
+	ctx context.Context,
+	contentIDs []string,
+	filter AccessFilter,
+) (map[string]bool, error) {
+	if len(contentIDs) == 0 || (filter.AllowedLibraryIDs != nil && len(filter.AllowedLibraryIDs) == 0) {
+		return map[string]bool{}, nil
+	}
+
+	query, args := buildSearchItemsByIDsWithAccessSQL(
+		contentIDs,
+		filter,
+		"hydrated_mi.content_id",
+		"mi.content_id",
+	)
+	rows, err := r.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("filtering accessible search ids: %w", err)
+	}
+	defer rows.Close()
+
+	available := make(map[string]bool, len(contentIDs))
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scanning accessible search id: %w", err)
+		}
+		available[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating accessible search ids: %w", err)
+	}
+	return available, nil
 }
 
 const episodeSearchTitleExpr = `ece.title`
@@ -216,9 +267,12 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 		titleMatch := lookup.condition("title_mi.title_normalized", "title_mi.search_title_vector")
 		if lookup.exactShort {
 			// A short word admits only whole titles, so also admit the title
-			// followed by its year. The LIKE prefix keeps that arm on the
-			// title_normalized index.
-			titleMatch = fmt.Sprintf("(%s OR (title_mi.title_normalized LIKE $%d || ' %%' AND %s))",
+			// followed by its year. A positive year's text starts with a digit,
+			// so the arm reads only the byte range "<word> 0" to "<word> :" (':'
+			// follows '9') of the text_pattern_ops title_normalized index. A
+			// "<word> %" prefix rechecked every title that starts with the word,
+			// tens of thousands for "the", to keep the few followed by a year.
+			titleMatch = fmt.Sprintf("(%[1]s OR (title_mi.title_normalized ~>=~ ($%[2]d || ' 0') AND title_mi.title_normalized ~<~ ($%[2]d || ' :') AND %[3]s))",
 				titleMatch, exactIdx, yearSuffixedTitleSQL("title_mi.title_normalized", "title_mi.year", exactIdx))
 		}
 		// Index each source separately and deduplicate identity before policy

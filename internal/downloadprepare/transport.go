@@ -92,6 +92,8 @@ type Request struct {
 	SourceVideoProfile         string                 `json:"source_video_profile,omitempty"`
 	SourceVideoBitDepth        int                    `json:"source_video_bit_depth,omitempty"`
 	SourceVideoProgressive     bool                   `json:"source_video_progressive,omitempty"`
+	SourceVideoWidth           int                    `json:"source_video_width,omitempty"`
+	SourceVideoHeight          int                    `json:"source_video_height,omitempty"`
 	SoftwareVideoDecode        bool                   `json:"software_video_decode,omitempty"`
 	ToneMapPolicy              tonemap.Policy         `json:"tone_map_policy,omitempty"`
 	ToneMapMode                tonemap.Mode           `json:"tone_map_mode,omitempty"`
@@ -293,6 +295,10 @@ func (r Request) ExecutionFingerprint() string {
 	// The progressive flag only lets VAAPI and QSV skip deinterlace_vaapi.
 	// Leaving it out keeps the keys of artifacts prepared before it existed.
 	r.SourceVideoProgressive = false
+	// The source size only fixes NVENC output when the decoder changes
+	// frames mid-stream, and the media file already identifies the source.
+	r.SourceVideoWidth = 0
+	r.SourceVideoHeight = 0
 	data, err := json.Marshal(r)
 	if err != nil {
 		return ""
@@ -311,6 +317,8 @@ func NewRequest(artifactID string, opts playback.TranscodeOpts) Request {
 		SourceVideoProfile:         opts.SourceVideoProfile,
 		SourceVideoBitDepth:        opts.SourceVideoBitDepth,
 		SourceVideoProgressive:     opts.SourceVideoProgressive,
+		SourceVideoWidth:           opts.SourceVideoWidth,
+		SourceVideoHeight:          opts.SourceVideoHeight,
 		SoftwareVideoDecode:        opts.SoftwareVideoDecode,
 		ToneMapPolicy:              opts.ToneMapPolicy,
 		ToneMapMode:                opts.ToneMapMode,
@@ -354,6 +362,8 @@ func (r Request) TranscodeOpts(ffmpegPath, hwAccel, hwDevice string, sink playba
 		SourceVideoProfile:         r.SourceVideoProfile,
 		SourceVideoBitDepth:        r.SourceVideoBitDepth,
 		SourceVideoProgressive:     r.SourceVideoProgressive,
+		SourceVideoWidth:           r.SourceVideoWidth,
+		SourceVideoHeight:          r.SourceVideoHeight,
 		SoftwareVideoDecode:        r.SoftwareVideoDecode,
 		ToneMapPolicy:              r.ToneMapPolicy,
 		ToneMapMode:                r.ToneMapMode,

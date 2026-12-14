@@ -391,7 +391,8 @@ When the capability reports `batch_version`, a series or season page also
 accepts `media_file_id`: an episode file of the same series that serves as a
 version template. Each episode then gets its version closest to that file,
 matched on edition, then resolution, HDR and video codec, with the highest
-resolution breaking ties; watch history is not read. A file that is missing,
+resolution, closest bitrate or file size to the template, and lowest file id
+breaking ties; watch history is not read. A file that is missing,
 belongs to another title, or sits in a library the profile can't open is
 `404 not_found`. Each episode chooses only among the versions the profile may
 play, as an automatic pick does, so the template's own episode gets the template
@@ -831,7 +832,9 @@ which answers `403` when they refuse; its sign-in and `/me` user object reports
 the outcome as `permissions.download`. Its bare `/api/items/{id}/file/{ino}`
 route is a stream, as in Audiobookshelf itself, and plays without download
 permission. An account that may not download cannot open an Audiobookshelf RSS
-feed, and an open feed answers `404` once its owner may no longer download.
+feed, and an open feed answers `404` once its owner may no longer download. An
+Audiobookshelf media item share's `/public/share/{slug}/download` answers `403`
+unless the share allows downloads and its owner may download now.
 
 A browser navigation cannot send headers, so it opens a short-lived link
 instead. Mint one with an ordinary profile-scoped request:

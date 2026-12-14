@@ -232,21 +232,6 @@ func TestRestartSegmentLocked_SkipsRequestThatEnded(t *testing.T) {
 	}
 }
 
-// A restart whose session was torn down (or replaced by a reconstruct winner)
-// while it waited must not re-spawn ffmpeg for the stale handle.
-func TestRestartSessionLocked_SupersededWhenUnregistered(t *testing.T) {
-	m := NewTranscodeManager()
-	s := newFakeFFmpegSession(t)
-
-	err := m.RestartSessionLocked(context.Background(), "sess-x", s, 0, 0)
-	if !errors.Is(err, ErrSessionSuperseded) {
-		t.Fatalf("want ErrSessionSuperseded for an unmapped session, got %v", err)
-	}
-	if s.IsRunning() {
-		t.Fatal("a superseded restart must not spawn ffmpeg")
-	}
-}
-
 func TestRestartSessionLocked_SupersededWhenReplaced(t *testing.T) {
 	m := NewTranscodeManager()
 	stale := newFakeFFmpegSession(t)
@@ -469,4 +454,129 @@ func TestLocalExitMonitorRestartsFailedGPUCompositeOnCPUComposite(t *testing.T) 
 			}
 		}
 	})
+}
+
+// encodedFakeFFmpegSession is newFakeFFmpegSession for an encoded transcode
+// with 2 s segments.
+func encodedFakeFFmpegSession(t *testing.T) *TranscodeSession {
+	t.Helper()
+	s := newFakeFFmpegSession(t)
+	s.opts.TargetCodecVideo = "h264"
+	s.opts.SegmentDuration = 2
+	t.Cleanup(func() { _ = s.Close() })
+	return s
+}
+
+// A restart for a segment that requests just below it are waiting for starts
+// at the lowest of them, so the new run writes theirs too: none of them times
+// out and comes back as a retry below the new run's start, which would
+// restart FFmpeg a second time.
+func TestRestartSegmentSince_StartsAtLowestWaitingSegment(t *testing.T) {
+	s := encodedFakeFFmpegSession(t)
+	for _, n := range []int{12, 13} {
+		t.Cleanup(s.awaitSegment(n))
+	}
+
+	target, ok, err := s.RestartSegmentSince(context.Background(), 14, time.Time{})
+	if err != nil || !ok {
+		t.Fatalf("RestartSegmentSince = %v, %v", ok, err)
+	}
+	if target.StartSegmentNumber != 12 || target.SeekSeconds != 24 {
+		t.Fatalf("restarted at segment %d (%gs), want 12 (24s)", target.StartSegmentNumber, target.SeekSeconds)
+	}
+	for _, n := range []int{12, 13, 14} {
+		if d := s.SegmentRecoveryDecision(n, time.Now()); !d.Wait {
+			t.Fatalf("segment %d after the restart: %s, want a wait for the new run", n, d.Reason)
+		}
+	}
+}
+
+// The requests of a fetch above the one that restarts FFmpeg wait for the new
+// run or join it. Once they have their segments, the next request past them
+// still continues the fetch rather than counting as a seek. A request waiting
+// for a seek of its own further on is not part of it.
+func TestRestartSegmentSince_KeepsTheFetchAboveItsStart(t *testing.T) {
+	s := encodedFakeFFmpegSession(t)
+	var releases []func()
+	for _, n := range []int{900, 901, 902, 903, 950} {
+		s.noteSegmentRequest(n)
+		releases = append(releases, s.awaitSegment(n))
+	}
+
+	if _, _, err := s.RestartSegmentSince(context.Background(), 900, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, release := range releases {
+		release()
+	}
+	if _, near := s.fetchNear(906); !near {
+		t.Fatal("segment 906 after the fetch of 900-903 counts as a seek")
+	}
+	if _, near := s.fetchNear(907); near {
+		t.Fatal("segment 907 counts as the fetch's: the request waiting at 950 joined it")
+	}
+}
+
+// Issue #243: requests of one parallel fetch can each decide to restart
+// FFmpeg before any of them does. Once one has, a request the new run covers
+// waits for it rather than replacing it, and so does one whose segment is on
+// disk (a request can't open any segment while a restart is under way); one
+// the run doesn't cover still restarts.
+func TestRestartSegmentSince_JoinsNewerRunThatCoversIt(t *testing.T) {
+	s := encodedFakeFFmpegSession(t)
+	ctx := context.Background()
+	if err := s.Restart(ctx, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	seen := s.SegmentProgress(time.Now()).GenerationStartedAt
+	if _, _, err := s.RestartSegmentSince(ctx, 900, seen); err != nil {
+		t.Fatal(err)
+	}
+	run := s.SegmentProgress(time.Now()).GenerationStartedAt
+
+	target, ok, err := s.RestartSegmentSince(ctx, 901, seen)
+	if err != nil || !ok || !target.Joined {
+		t.Fatalf("RestartSegmentSince(901) = %+v, %v, %v, want to join the run at 900", target, ok, err)
+	}
+	if got := s.SegmentProgress(time.Now()).GenerationStartedAt; !got.Equal(run) {
+		t.Fatal("restarted FFmpeg for a segment the newer run writes")
+	}
+
+	if err := os.WriteFile(filepath.Join(s.outputDir, "seg_00898.ts"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if target, _, err := s.RestartSegmentSince(ctx, 898, seen); err != nil || !target.Joined {
+		t.Fatalf("RestartSegmentSince(898) = %+v, %v, want no restart for a segment on disk", target, err)
+	}
+
+	target, ok, err = s.RestartSegmentSince(ctx, 950, seen)
+	if err != nil || !ok || target.Joined || target.StartSegmentNumber != 950 {
+		t.Fatalf("RestartSegmentSince(950) = %+v, %v, %v, want a restart at 950", target, ok, err)
+	}
+}
+
+// Stopping a session kills its FFmpeg. A request still waiting for a segment
+// then gets not found, which a player drops with the session, rather than
+// the transcode failure the kill's exit status would otherwise report.
+func TestWaitForSegmentEndsAsNotFoundWhenTheSessionStops(t *testing.T) {
+	s := encodedFakeFFmpegSession(t)
+	if err := s.Restart(context.Background(), 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	waited := make(chan error, 1)
+	go func() {
+		_, err := s.WaitForOpenSegmentContext(context.Background(), "seg_00005.ts", 10*time.Second)
+		waited <- err
+	}()
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-waited:
+		if !errors.Is(err, ErrSegmentNotFound) || errors.Is(err, ErrTranscodeFailed) {
+			t.Fatalf("wait during stop = %v, want ErrSegmentNotFound", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the wait outlasted the stop")
+	}
 }

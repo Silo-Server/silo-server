@@ -2,6 +2,8 @@ package handlers
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"testing"
 	"time"
 
@@ -96,5 +98,29 @@ func TestSubtitleAICreateAuthorizesAndBindsBeforeEnqueue(t *testing.T) {
 				t.Fatal("wrong live binding")
 			}
 		})
+	}
+}
+
+func TestSubtitleAICreateRejectsSyntheticLanguageTags(t *testing.T) {
+	ctx := apimw.SetProfileID(apimw.SetClaims(t.Context(), &auth.Claims{UserID: 7, Role: "user"}), "viewer")
+	filter := catalog.AccessFilter{UserID: 7, ProfileID: "viewer"}
+	for _, tag := range []string{"en-x-1", "en-x-2", "x-foo", "en-u-co-phonebk"} {
+		repo := &subtitleCreateRepo{}
+		sem := make(chan struct{}, 1)
+		sem <- struct{}{}
+		svc := ai.NewService(t.Context(), ai.Config{Configured: true, TranslateEnabled: true, ChatModel: "synthetic"}, repo, nil, nil, nil, nil, nil, nil, "", nil, sem)
+		handler := NewSubtitleAIHandler(svc)
+		handler.FileAuthorizer = &MediaFileAuthorizer{FileResolver: stubMediaFileResolver{file: &models.MediaFile{ID: 42, ContentID: "movie"}}, ItemAccess: stubItemAccessChecker{}}
+
+		_, err := handler.CreateSubtitleAIJob(ctx, filter, SubtitleAICreateCommand{
+			MediaFileID: 42, Kind: ai.JobKindTranslate, SourceIndex: 0, TargetLanguage: tag,
+		})
+		var apiErr *APIError
+		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusBadRequest {
+			t.Errorf("CreateSubtitleAIJob(%q) err = %v, want 400 APIError", tag, err)
+		}
+		if repo.lookups != 0 || repo.inserted != nil {
+			t.Errorf("CreateSubtitleAIJob(%q) touched job repo (lookups=%d inserted=%v)", tag, repo.lookups, repo.inserted)
+		}
 	}
 }

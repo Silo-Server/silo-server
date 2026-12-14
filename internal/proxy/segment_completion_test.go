@@ -36,6 +36,7 @@ func TestTranscodeProxyAcknowledgesOnlyFullDownstreamResponse(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var acknowledgements atomic.Int32
+			acked := make(chan struct{}, 4)
 			seenRange := make(chan string, 1)
 			node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.Method {
@@ -51,6 +52,7 @@ func TestTranscodeProxyAcknowledgesOnlyFullDownstreamResponse(t *testing.T) {
 						t.Errorf("ack generation = %q, want %q", r.Header.Get(transcodeproxy.GenerationHeader), generation)
 					}
 					acknowledgements.Add(1)
+					acked <- struct{}{}
 					w.WriteHeader(http.StatusNoContent)
 				default:
 					http.Error(w, "unexpected method", http.StatusMethodNotAllowed)
@@ -73,6 +75,13 @@ func TestTranscodeProxyAcknowledgesOnlyFullDownstreamResponse(t *testing.T) {
 			}
 			if got := rr.Header().Get(transcodeproxy.GenerationHeader); got != "" {
 				t.Fatalf("internal generation leaked downstream: %q", got)
+			}
+			for range tt.wantAck {
+				select {
+				case <-acked:
+				case <-time.After(5 * time.Second):
+					t.Fatalf("timed out waiting for async segment acknowledgement")
+				}
 			}
 			if got := acknowledgements.Load(); got != tt.wantAck {
 				t.Fatalf("acknowledgements = %d, want %d", got, tt.wantAck)

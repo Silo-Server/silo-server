@@ -65,10 +65,10 @@ type PlaybackStartBody struct {
 	SubtitleFidelityPreference playback.SubtitleFidelityV3        `json:"subtitle_fidelity_preference"`
 	StartPosition              *float64                           `json:"start_position,omitempty" nullable:"false"`
 	ProgressPersistence        playback.ProgressPersistenceV3     `json:"progress_persistence,omitempty" enum:"server,client"`
-	AudioTrackID               string                             `json:"audio_track_id,omitempty"`
-	AudioTrackIndex            *int                               `json:"audio_track_index,omitempty" nullable:"false"`
-	SubtitleTrackID            string                             `json:"subtitle_track_id,omitempty"`
-	SubtitleTrackIndex         *int                               `json:"subtitle_track_index,omitempty" nullable:"false"`
+	AudioTrackID               string                             `json:"audio_track_id,omitempty" doc:"Explicit audio track identity picked by the viewer. Omit both audio_track_id and audio_track_index when the viewer did not pick a track (do not echo effective_audio_track_index) so the server resolves saved/profile preference and refines for unconverted playback."`
+	AudioTrackIndex            *int                               `json:"audio_track_index,omitempty" nullable:"false" doc:"Explicit zero-based audio track ordinal picked by the viewer. Omit when no track was picked so the server resolves preference and avoids unnecessary audio conversion."`
+	SubtitleTrackID            string                             `json:"subtitle_track_id,omitempty" doc:"Selected subtitle track identity. Omitting both subtitle_track_id and subtitle_track_index means subtitles off; clients rely on omission for off and for burn-in refusal retries."`
+	SubtitleTrackIndex         *int                               `json:"subtitle_track_index,omitempty" nullable:"false" doc:"Selected subtitle track index in the combined inventory. Omitting both subtitle_track_id and subtitle_track_index means subtitles off."`
 	Metered                    bool                               `json:"metered,omitempty" doc:"Deprecated; ignored. A client on a metered link sends its cellular quality as quality_preference and bandwidth_cap_kbps instead." deprecated:"true"`
 	BandwidthEstimateKbps      *int                               `json:"bandwidth_estimate_kbps,omitempty" nullable:"false" doc:"Measured throughput to this server, such as a bandwidth probe result. auto sends a source whose bitrate fits 80% of it as-is and lowers only one that does not. Omit it rather than send a guess."`
 	BandwidthEstimateSource    string                             `json:"bandwidth_estimate_source,omitempty" enum:"probe,observed_rebuffer"`

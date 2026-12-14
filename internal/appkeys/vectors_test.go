@@ -12,6 +12,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -123,6 +124,7 @@ var caseFields = map[string][]string{
 	"public-key":     {"type", "name", "valid", "reason", "error", "public_key"},
 	"origin":         {"type", "name", "valid", "reason", "error", "input", "origin"},
 	"server-address": {"type", "name", "valid", "reason", "error", "input", "address"},
+	"scan-code":      {"type", "name", "valid", "reason", "error", "string", "length", "address", "app_code"},
 	"join-link":      {"type", "name", "valid", "reason", "error", "form", "string", "address", "app_code"},
 }
 
@@ -331,6 +333,17 @@ func TestKeyVectors(t *testing.T) {
 }
 
 func TestLinkVectors(t *testing.T) {
+	// The web app draws these codes and tests their encoding in scanCode.test.ts.
+	// Keep that fixture in step with the server's complete protocol pin.
+	data, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "lib", "scanCode.vectors.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var web vectorFile
+	if err := json.Unmarshal(data, &web); err != nil {
+		t.Fatal(err)
+	}
+	scanIndex := 0
 	address := func(parse func(string) (string, error), field string) func(vectorCase) {
 		return func(c vectorCase) {
 			got, err := parse(c.str("input"))
@@ -344,6 +357,13 @@ func TestLinkVectors(t *testing.T) {
 		}
 	}
 	runVectorCases(t, "links.json", map[string]func(vectorCase){
+		"scan-code": func(c vectorCase) {
+			i := scanIndex
+			scanIndex++
+			if i >= len(web.Cases) || !reflect.DeepEqual(c.m, web.Cases[i]) {
+				c.t.Fatalf("scan code %d differs from web fixture", i)
+			}
+		},
 		"origin":         address(CanonicalOrigin, "origin"),
 		"server-address": address(CanonicalServerAddress, "address"),
 		"join-link": func(c vectorCase) {
@@ -363,6 +383,9 @@ func TestLinkVectors(t *testing.T) {
 		"pairing-qr": "pairing QR strings are read by apps, not this server",
 		"allow-link": "Allow access links are read by apps, not this server",
 	})
+	if scanIndex == 0 || scanIndex != len(web.Cases) {
+		t.Fatalf("scan code case counts: protocol %d, web %d", scanIndex, len(web.Cases))
+	}
 }
 
 // Host spellings the frozen vectors don't pin yet. A trailing dot names the

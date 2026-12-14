@@ -88,7 +88,6 @@ func roomSocketServer(t *testing.T, h *WatchTogetherSocketV2) *httptest.Server {
 	mux.Get("/rooms/{room_id}/ws", h.ServeHTTP)
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
-	h.PublicOrigin = server.URL
 	return server
 }
 func TestRoomSocketV2AdmissionAndCallbacks(t *testing.T) {
@@ -98,14 +97,6 @@ func TestRoomSocketV2AdmissionAndCallbacks(t *testing.T) {
 	dialer := websocket.Dialer{Subprotocols: []string{watchtogether.RoomSocketProtocol, eventsTicketProtocolPrefix + ticket}}
 	endpoint := "ws" + strings.TrimPrefix(server.URL, "http") + "/rooms/room/ws"
 	conn, resp, err := dialer.DialContext(t.Context(), endpoint, http.Header{"Origin": []string{"https://foreign.example.test"}})
-	if conn != nil {
-		_ = conn.Close()
-	}
-	if err == nil || resp.StatusCode != 403 {
-		t.Fatal("foreign origin admitted")
-	}
-	_ = resp.Body.Close()
-	conn, resp, err = dialer.DialContext(t.Context(), endpoint, http.Header{"Origin": []string{server.URL}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +246,7 @@ func TestRoomSocketV2ReplacementArrivesBeforeClose(t *testing.T) {
 	}
 }
 func TestRoomSocketV2MalformedBeforeConsume(t *testing.T) {
-	for _, kind := range []string{"query", "body", "protocol", "key", "version", "origin", "duplicate_origin"} {
+	for _, kind := range []string{"query", "body", "protocol", "key", "version"} {
 		t.Run(kind, func(t *testing.T) {
 			h, _, _ := roomSocketHandler(t)
 			mux := chi.NewRouter()
@@ -277,10 +268,6 @@ func TestRoomSocketV2MalformedBeforeConsume(t *testing.T) {
 				r.Header.Set("Sec-WebSocket-Key", "bad")
 			case "version":
 				r.Header.Set("Sec-WebSocket-Version", "12")
-			case "origin":
-				r.Header.Set("Origin", "https://foreign.test")
-			case "duplicate_origin":
-				r.Header["Origin"] = []string{"http://example.test", "http://example.test"}
 			}
 			w := httptest.NewRecorder()
 			mux.ServeHTTP(w, r)

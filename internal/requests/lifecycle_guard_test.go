@@ -599,13 +599,6 @@ func TestRetryOfAFailedTierIsNotCompletedByTheLibrary(t *testing.T) {
 	}
 }
 
-// deleteFailingStore fails every target delete.
-type deleteFailingStore struct{ *fakeStore }
-
-func (deleteFailingStore) DeleteTarget(context.Context, string, int64, time.Time) error {
-	return errors.New("database unavailable")
-}
-
 // A submission attempt that outlived its claim neither drops a failed target
 // nor settles the request while a newer claim is submitting it (#4184).
 func TestStaleSubmissionLeavesTheNewerClaimsRequest(t *testing.T) {

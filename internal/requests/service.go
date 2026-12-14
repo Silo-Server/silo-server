@@ -869,14 +869,15 @@ func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input Create
 		status = StatusApproved
 	}
 	record := CreateRequestRecord{
-		ID:        id,
-		Input:     normalized,
-		Status:    status,
-		Outcome:   OutcomeActive,
-		IsAnime:   facts.Anime,
-		Facts:     facts,
-		Requester: viewer,
-		Now:       s.now(),
+		ID:            id,
+		Input:         normalized,
+		Status:        status,
+		Outcome:       OutcomeActive,
+		IsAnime:       facts.Anime,
+		Facts:         facts,
+		SeasonDetails: seasonDetails(detail, normalized.Seasons),
+		Requester:     viewer,
+		Now:           s.now(),
 		// Re-requesting a title that failed for this user (e.g. a transient
 		// integration error) replaces their failed row.
 		ReplaceFailed: true,
@@ -1760,8 +1761,10 @@ func withPolicyCache(ctx context.Context) context.Context {
 // LayeredPolicy is the request policy an account gets, without its usage:
 // the server's settings, then its access group's limits, then its own, a
 // layer set to inherit deferring to the next; allowed is the account's
-// requests switch. Every reader of an account's request authority uses it.
-func LayeredPolicy(settings Settings, allowed bool, group *GroupLimit, limit *UserLimit) EffectivePolicy {
+// requests switch. A server admin is never capped by a quota from any layer,
+// though a block still applies. Every reader of an account's request
+// authority uses it.
+func LayeredPolicy(settings Settings, allowed bool, group *GroupLimit, limit *UserLimit, admin bool) EffectivePolicy {
 	policy := EffectivePolicy{
 		RequestsEnabled: settings.RequestsEnabled,
 		MaxRequests:     settings.GlobalMaxRequests,
@@ -1812,6 +1815,9 @@ func LayeredPolicy(settings Settings, allowed bool, group *GroupLimit, limit *Us
 	case ApprovalModeAuto:
 		policy.AutoApprove = true
 	}
+	if admin {
+		policy.Unlimited = true
+	}
 
 	return policy
 }
@@ -1834,7 +1840,7 @@ func (s *Service) resolvePolicy(ctx context.Context, userID int) (EffectivePolic
 	if viewerAccess.group != nil {
 		group = viewerAccess.group
 	}
-	policy := LayeredPolicy(settings, viewerAccess.allowed, group, limit)
+	policy := LayeredPolicy(settings, viewerAccess.allowed, group, limit, viewerAccess.admin)
 	policy.WindowStart = s.now().AddDate(0, 0, -policy.WindowDays)
 	if !policy.Unlimited {
 		used, err := s.store.CountUserRequestsSince(ctx, userID, policy.WindowStart)
@@ -2565,11 +2571,13 @@ func (s *Service) ensureRoutingFacts(ctx context.Context, req *Request, routes [
 		}
 		return errors.New("could not read the title's details from TMDB to route it")
 	}
-	updated, err := s.store.SetRoutingFacts(ctx, req.ID, s.routingFacts(ctx, detail))
+	// A request created while TMDB was unreachable has no season details
+	// either; the same read gives them.
+	updated, err := s.store.SetRoutingFacts(ctx, req.ID, s.routingFacts(ctx, detail), seasonDetails(detail, req.Seasons))
 	if err != nil {
 		return err
 	}
-	req.RoutingFacts, req.IsAnime = updated.RoutingFacts, updated.IsAnime
+	req.RoutingFacts, req.IsAnime, req.SeasonDetails = updated.RoutingFacts, updated.IsAnime, updated.SeasonDetails
 	// Another API server may have stored its capture first, without what
 	// this one reads (a server not yet upgraded has no series status).
 	return s.recheckCapturedFacts(ctx, req, routes)

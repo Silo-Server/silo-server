@@ -3,6 +3,7 @@ import { Check, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { SettingRow } from "@/components/settings/SettingRow";
 import { SettingsGroup } from "@/components/settings/SettingsGroup";
 import { SettingsSubheading } from "@/components/settings/SettingsSubheading";
 import { BadgeImagesControl } from "@/components/overlays/settings/BadgeImagesControl";
@@ -18,6 +19,13 @@ import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { useOverlayPrefs } from "@/hooks/useOverlayPrefs";
+import { useProfileDefaultWriter } from "@/hooks/queries/profileDefaults";
+import {
+  settingsCapabilitiesSupportKey,
+  useEffectiveSettings,
+  useSettingsCapabilities,
+} from "@/hooks/queries/settingValues";
+import { toastSettingWriteError } from "@/hooks/queries/settingWriteOffline";
 import { useShownRatingSources } from "@/hooks/queries/ratingsCapability";
 import { useT, type MessageKey } from "@/i18n";
 import type { EnabledCardQuickActionMode } from "@/lib/cardQuickActions";
@@ -37,6 +45,8 @@ import {
   type OverlayItemConfig,
   type OverlayPosition,
 } from "@/lib/overlays";
+import { SETTING_DEFINITIONS, SETTING_KEYS } from "@/lib/settingsContract";
+import { settingDescription, settingLabel } from "@/lib/settingsText";
 import { cn } from "@/lib/utils";
 
 import { ChoiceButtons } from "@/components/settings/ChoiceButtons";
@@ -278,6 +288,60 @@ function BadgeRow({
   );
 }
 
+const UNSTARTED_COUNTS_KEY = SETTING_KEYS.UI_CARD_UNSTARTED_EPISODE_COUNTS;
+
+/**
+ * The opt-in for episode counts on posters of series and seasons the profile
+ * hasn't started. The count sits in the watch-status corner, not a badge, so
+ * the switch stays visible while badges are off. Hidden against a server whose
+ * manifest predates it.
+ */
+function UnstartedEpisodeCountsRow() {
+  const t = useT();
+  const capabilities = useSettingsCapabilities();
+  const isSupported = settingsCapabilitiesSupportKey(capabilities.data, UNSTARTED_COUNTS_KEY);
+  const { data: effective, isError } = useEffectiveSettings({
+    keys: [UNSTARTED_COUNTS_KEY],
+    enabled: isSupported,
+  });
+  const { save, isSaving } = useProfileDefaultWriter(effective);
+  if (!isSupported) return null;
+
+  const definition = SETTING_DEFINITIONS[UNSTARTED_COUNTS_KEY];
+  // No switch until the saved value is known: a pending or failed first read
+  // must not show the default as if it were the profile's choice. A failed
+  // refetch keeps the switch on the value already read, but that value may be
+  // out of date (after a save whose re-read failed it is the old one), so the
+  // row says the read failed. The effective endpoint resolves an unset key to
+  // the contract default.
+  const value = effective?.[UNSTARTED_COUNTS_KEY]?.value;
+  const known = typeof value === "boolean";
+  return (
+    <SettingRow
+      label={settingLabel(definition)}
+      description={
+        isError
+          ? t("web.settings.cardOverlay.unstartedCountsLoadFailed")
+          : settingDescription(definition)
+      }
+      control={(id) =>
+        known ? (
+          <Switch
+            id={id}
+            checked={value}
+            disabled={isSaving}
+            onCheckedChange={(next) =>
+              save(UNSTARTED_COUNTS_KEY, next).catch((error: unknown) =>
+                toastSettingWriteError(error, t("web.settings.cardOverlay.saveFailed")),
+              )
+            }
+          />
+        ) : null
+      }
+    />
+  );
+}
+
 /**
  * Shortcut buttons and badges on media cards. These preferences are
  * profile-wide and stored apart from the web card layout, so they render even
@@ -392,6 +456,8 @@ export function CardOverlaySettings({ onShortcutsPicked }: { onShortcutsPicked?:
             onCheckedChange={setOverlaysEnabled}
           />
         </div>
+
+        <UnstartedEpisodeCountsRow />
 
         {overlaysEnabled ? (
           <>

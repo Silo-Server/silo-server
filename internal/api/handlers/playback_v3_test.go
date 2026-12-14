@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -1001,6 +1002,112 @@ func TestPrepareTransportV3KeepsHeaderAuthenticatedRemoteHLSBehindAPI(t *testing
 	}
 }
 
+// A Cast sender signs the receiver's sidecar subtitle URLs with the st token
+// it reads from the plan URL's query, so an attempt whose output is a Cast
+// receiver keeps the token in the HLS URL's query, and its relayed playlist
+// repeats it on every URI as before. Any other attempt gets the path form, and
+// its playlist names no token.
+func TestPrepareTransportV3KeepsCastHLSStreamTokenInQuery(t *testing.T) {
+	const secret = "test-stream-signing-secret"
+	const sessionID = "session-cast"
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/hw-capabilities":
+			writeJSON(w, http.StatusOK, playback.HWAccelInfo{Transformations: []playback.TransformationV3{
+				{Name: playback.TransformationVideoToH264V3, Executor: playback.ExecutorServerV3, RecipeVersion: playback.TransformationVideoToH264RecipeVersionV3},
+				{Name: playback.TransformationAudioToAACV3, Executor: playback.ExecutorServerV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3},
+			}})
+		case r.Method == http.MethodPost && r.URL.Path == "/transcode/start":
+			writeJSON(w, http.StatusAccepted, transcodenode.TranscodeStartResponse{Status: "started"})
+		case r.Method == http.MethodGet && r.URL.Path == "/transcode/remote/master.m3u8":
+			w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+			_, _ = io.WriteString(w, "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:3\n#EXT-X-MEDIA-SEQUENCE:0\n"+
+				"#EXT-X-PLAYLIST-TYPE:EVENT\n#EXT-X-MAP:URI=\"segment/init.mp4\"\n"+
+				"#EXTINF:2.002000,\nsegment/seg_00000.m4s\n#EXTINF:2.002000,\nsegment/seg_00001.m4s\n")
+		case r.Method == http.MethodDelete:
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer remote.Close()
+
+	for _, test := range []struct {
+		name      string
+		sinkType  string
+		wantQuery bool
+	}{
+		{name: "cast", sinkType: playback.SinkTypeCastV3, wantQuery: true},
+		{name: "local output", sinkType: "local"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
+			handler.JWTSecret = secret
+			handler.NodeKeys = nodeauthtest.SameKey(secret)
+			handler.NodePlanner = staticNodePlannerV3{plan: nodepool.Plan{TranscodeNode: &nodepool.Node{URL: remote.URL}}}
+			plan := &playback.PlanV3{
+				PlanID:   "plan:" + test.name,
+				Delivery: playback.DeliveryTranscodeHLSV3,
+				Transformations: []playback.TransformationV3{
+					{Name: playback.TransformationVideoToH264V3, Executor: playback.ExecutorServerV3, RecipeVersion: playback.TransformationVideoToH264RecipeVersionV3},
+					{Name: playback.TransformationAudioToAACV3, Executor: playback.ExecutorServerV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3},
+				},
+			}
+			var start playback.StartRequestV3
+			start.ClientPlaybackContext.Output.SinkType = test.sinkType
+			mode := withNativeDeliveryFeaturesV3(headerAuthenticatedMediaV3(nil), start)
+			transport, transportErr := handler.prepareTransportV3(httptest.NewRequest(http.MethodPost, "/", nil), &playback.Session{ID: sessionID, UserID: 7, ProfileID: "profile-1"}, v3HandlerFixtureFile(t), playback.PlannerResultV3{Plan: plan, PlayMethod: playback.PlayTranscode, TargetVideoCodec: "h264", TargetAudioCodec: "aac"}, mode)
+			if transportErr != nil {
+				t.Fatalf("prepare remote HLS: %v", transportErr)
+			}
+			defer transport.rollback()
+
+			parsed, err := url.Parse(transport.url)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pathPrefix := "/playback/transcode/" + sessionID + "/" + streamTokenParam + "/"
+			token := parsed.Query().Get(streamTokenParam)
+			if test.wantQuery {
+				if parsed.IsAbs() || parsed.Path != "/playback/transcode/"+sessionID+"/master.m3u8" || token == "" {
+					t.Fatalf("Cast HLS URL = %q, want the ?st= manifest", transport.url)
+				}
+			} else {
+				if parsed.IsAbs() || token != "" || !strings.HasPrefix(parsed.Path, pathPrefix) {
+					t.Fatalf("HLS URL = %q, want the path-reference manifest", transport.url)
+				}
+				token = strings.TrimSuffix(strings.TrimPrefix(parsed.Path, pathPrefix), "/master.m3u8")
+			}
+			// The plan URL's token is the one a sender signs the session's
+			// sidecar subtitle URLs with.
+			if claims, err := streamtoken.Verify(token, secret); err != nil || claims.SessionID != sessionID {
+				t.Fatalf("plan URL token does not name the session: claims %#v, error %v", claims, err)
+			}
+
+			req := withPlaybackRouteParam(httptest.NewRequest(http.MethodGet, transport.url, nil), "session_id", sessionID)
+			if !test.wantQuery {
+				chi.RouteContext(req.Context()).URLParams.Add(streamTokenParam, token)
+			}
+			rr := httptest.NewRecorder()
+			if err := handler.relayToTranscodeNode(rr, req, remote.URL, "/transcode/remote/master.m3u8"); err != nil {
+				t.Fatalf("relay error = %v", err)
+			}
+			body := rr.Body.String()
+			if rr.Code != http.StatusOK {
+				t.Fatalf("relay status = %d:\n%s", rr.Code, body)
+			}
+			if test.wantQuery {
+				// The init segment and both media segments.
+				if strings.Count(body, streamTokenParam+"="+token) != 3 || strings.Contains(body, "EXT-X-DEFINE") {
+					t.Fatalf("Cast playlist does not carry ?st= on every URI:\n%s", body)
+				}
+			} else if strings.Contains(body, token) || strings.Contains(body, streamTokenParam+"=") {
+				t.Fatalf("path-reference playlist repeats the token:\n%s", body)
+			}
+		})
+	}
+}
+
 func TestPrepareTransportV3SendsResolvedCopyAnchorToRemoteExecutor(t *testing.T) {
 	var startRequest transcodenode.TranscodeStartRequest
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1386,7 +1493,7 @@ func TestManifestStartupTimeoutWhileRunningIsPersistedIdempotently(t *testing.T)
 	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	request := v3HandlerStartRequest()
 	requestDigests := playbackStartRequestDigestsV3{current: "digest"}
-	response, err := handler.startFailureDecisionV3(context.Background(), 1, request.ProfileID, request, requestDigests, request.FileID, request.FileID, failure)
+	response, err := handler.startFailureDecisionV3(context.Background(), 1, request.ProfileID, request, requestDigests, request.FileID, request.FileID, startRefusalSubjectV3{}, failure)
 	if err != nil {
 		t.Fatalf("start failure decision: %v", err)
 	}
@@ -1397,7 +1504,7 @@ func TestManifestStartupTimeoutWhileRunningIsPersistedIdempotently(t *testing.T)
 	if err != nil || record.StartResponse.Terminal == nil || !record.StartResponse.Terminal.Retryable {
 		t.Fatalf("retryable startup timeout attempt = %#v, err=%v", record, err)
 	}
-	replayed, err := handler.startFailureDecisionV3(context.Background(), 1, request.ProfileID, request, requestDigests, request.FileID, request.FileID, failure)
+	replayed, err := handler.startFailureDecisionV3(context.Background(), 1, request.ProfileID, request, requestDigests, request.FileID, request.FileID, startRefusalSubjectV3{}, failure)
 	if err != nil || replayed.Terminal == nil || replayed.Terminal.Reason != response.Terminal.Reason {
 		t.Fatalf("retryable timeout replay = %#v, err=%v", replayed, err)
 	}
@@ -2570,43 +2677,6 @@ func TestPrepareTransportV3MarksProxySessionsAsRemotelyTransported(t *testing.T)
 	}
 }
 
-// poolNodePlannerV3 models a multi-proxy pool so capability narrowing can be
-// observed end to end rather than only at the planner unit level.
-type poolNodePlannerV3 struct {
-	proxies  []*nodepool.Node
-	released []string
-}
-
-func (p *poolNodePlannerV3) PlanSession(string, string, bool, int) nodepool.Plan {
-	if len(p.proxies) == 0 {
-		return nodepool.Plan{}
-	}
-	return nodepool.Plan{ProxyNode: p.proxies[0]}
-}
-
-func (p *poolNodePlannerV3) PlanSessionWith(sessionID, currentTranscodeURL string, needsTranscode bool, estBitrateKbps int, eligible func(*nodepool.Node) bool) nodepool.Plan {
-	for _, node := range p.proxies {
-		if eligible == nil || eligible(node) {
-			return nodepool.Plan{ProxyNode: node}
-		}
-	}
-	return nodepool.Plan{}
-}
-
-func (p *poolNodePlannerV3) ProxyNodeURLs() []string {
-	urls := make([]string, 0, len(p.proxies))
-	for _, node := range p.proxies {
-		urls = append(urls, node.URL)
-	}
-	return urls
-}
-
-func (p *poolNodePlannerV3) TranscodeNodeURLs() []string { return nil }
-
-func (p *poolNodePlannerV3) ReleaseSession(sessionID string) {
-	p.released = append(p.released, sessionID)
-}
-
 func TestPrepareTransportV3ClearsRemoteTransportMarkWhenServingLocally(t *testing.T) {
 	// A session replanned from a proxy onto this server must lose the widened
 	// idle grace, or its stream and transcode slots stay held for minutes after
@@ -2771,7 +2841,8 @@ func TestRefreshNodeCapabilitiesDropsReportFetchedBeforeInvalidation(t *testing.
 }
 
 func TestRemoteToneMapProbeTimeoutUsesTargetNodeBudget(t *testing.T) {
-	probeTimeoutMillis := int64(161000)
+	advertised := playback.CapabilityRequestTimeout(tonemap.BackendQSV, "/central/device/one") + 15*time.Second
+	probeTimeoutMillis := advertised.Milliseconds()
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(playback.HWAccelInfo{ProbeRequestTimeoutMillis: probeTimeoutMillis})
 	}))
@@ -2787,14 +2858,14 @@ func TestRemoteToneMapProbeTimeoutUsesTargetNodeBudget(t *testing.T) {
 	// The node's own figure is what this path exists to use. It has to exceed
 	// what the cluster setting prices, or the floor below it would be answering
 	// and this would pass without the target node being consulted at all.
-	if cluster := playback.CapabilityRequestTimeout(tonemap.BackendQSV, "/central/device/one"); cluster >= 161*time.Second {
-		t.Fatalf("fixture is inert: the cluster price %s must stay under the node's 161s", cluster)
+	if cluster := playback.CapabilityRequestTimeout(tonemap.BackendQSV, "/central/device/one"); cluster >= advertised {
+		t.Fatalf("fixture is inert: the cluster price %s must stay under the node's %s", cluster, advertised)
 	}
-	if got, want := handler.remoteToneMapProbeTimeoutV3(remote.URL), 161*time.Second; got != want {
+	if got, want := handler.remoteToneMapProbeTimeoutV3(remote.URL), advertised; got != want {
 		t.Fatalf("remote probe timeout = %s, want target node budget %s", got, want)
 	}
 	request := transcodenode.TranscodeStartRequest{ToneMapMode: tonemap.ModeHardware}
-	if got, want := handler.remotePlaybackTransportTimeout(remote.URL, request), 161*time.Second+playback.ManifestStartupTimeout; got != want {
+	if got, want := handler.remotePlaybackTransportTimeout(remote.URL, request), advertised+playback.ManifestStartupTimeout; got != want {
 		t.Fatalf("remote start timeout = %s, want target node budget %s", got, want)
 	}
 
@@ -2837,19 +2908,20 @@ func (p *v3NodeLookupPlanner) TranscodeNodeByURL(nodeURL string) (*nodepool.Node
 // durable report the node last advertised is what prices it.
 func TestPlaybackV3ColdNodeProbeBudgetComesFromTheStoredReport(t *testing.T) {
 	const nodeURL = "https://gpu-1.example"
+	advertised := playback.CapabilityRequestTimeout(tonemap.BackendQSV, "/dev/dri/renderD128") + 15*time.Second
 	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
 	handler.PlaybackConfig = func() config.PlaybackConfig {
 		return config.PlaybackConfig{HWAccel: tonemap.BackendQSV, HWDevice: "/dev/dri/renderD128"}
 	}
 	handler.NodePlanner = &v3NodeLookupPlanner{node: &nodepool.Node{
 		ID: 1, URL: nodeURL,
-		Capabilities: json.RawMessage(`{"resolved":"qsv","probe_request_timeout_ms":163000}`),
+		Capabilities: json.RawMessage(fmt.Sprintf(`{"resolved":"qsv","probe_request_timeout_ms":%d}`, advertised.Milliseconds())),
 	}}
 
-	if got, want := handler.remoteToneMapProbeTimeoutV3(nodeURL), 163*time.Second; got != want {
+	if got, want := handler.remoteToneMapProbeTimeoutV3(nodeURL), advertised; got != want {
 		t.Fatalf("cold probe timeout = %s, want the node's advertised %s", got, want)
 	}
-	if remoteNodeProbeFallbackTimeout >= 163*time.Second {
+	if remoteNodeProbeFallbackTimeout >= advertised {
 		t.Fatal("fixture is inert: the advertised budget must exceed the flat fallback")
 	}
 }
@@ -3237,12 +3309,7 @@ func (f *versionChangeFixtureV3) replan(t *testing.T, previous playback.Decision
 	return response
 }
 
-func (f *versionChangeFixtureV3) qualityChange(t *testing.T, previous playback.DecisionResponseV3, id, quality string) playback.DecisionResponseV3 {
-	t.Helper()
-	return f.replan(t, previous, id, playback.ReplanOperationQualityChangeV3, quality, playback.SelectedTracksV3{Audio: previous.PlaybackPlan.SelectedTracks.Audio})
-}
-
-func TestReplanPlaybackV2TriesLater4KAlternateAfterNon4KTerminal(t *testing.T) { //nolint:funlen // ported unchanged from the retired v1 handler test
+func TestReplanPlaybackV2TriesLater4KAlternateAfterNon4KTerminal(t *testing.T) { //nolint:funlen // ported from the retired v1 handler test; the fixed case also checks plan attribution after the planner terminal
 	for _, fixed := range []bool{false, true} {
 		t.Run(fmt.Sprintf("fixed=%t", fixed), func(t *testing.T) {
 			source := v3HandlerFixtureFile(t)
@@ -3332,6 +3399,15 @@ func TestReplanPlaybackV2TriesLater4KAlternateAfterNon4KTerminal(t *testing.T) {
 				record, err := handler.PlanStoreV3.GetAttempt(t.Context(), started.SessionID)
 				if err != nil || record.EffectiveMediaFileID != source.ID || record.NormalizedRequest.AllowsAlternateVersions() {
 					t.Fatalf("fixed source was not retained: record=%+v error=%v", record, err)
+				}
+				// The planner ended the replan, yet the stored attribution must move to
+				// the new replan request, so a late summary still records a sample.
+				identity, err := handler.PlanStoreV3.GetAttemptPlanIdentity(t.Context(), started.SessionID, started.PlaybackPlan.PlanID)
+				if err != nil {
+					t.Fatalf("GetAttemptPlanIdentity: %v", err)
+				}
+				if !identity.Trusted || len(identity.Entries) != 1 {
+					t.Fatalf("reads trusted=%t with %d entries, want trusted with its one entry", identity.Trusted, len(identity.Entries))
 				}
 				return
 			}
@@ -3542,7 +3618,7 @@ func TestReplanPlaybackV2CannotDowngradeHeaderAuthenticatedAttempt(t *testing.T)
 		t.Fatalf("replan = %#v", replanned)
 	}
 	parsed, err := url.Parse(replanned.PlaybackPlan.Stream.URL)
-	if err != nil || parsed.IsAbs() || parsed.Query().Get(streamTokenParam) != "" {
+	if err != nil || parsed.IsAbs() || parsed.Query().Get(streamTokenParam) != "" || strings.Contains(parsed.Path, "/"+streamTokenParam+"/") {
 		t.Fatalf("replan URL = %q, want tokenless API-local route (parse error %v)", replanned.PlaybackPlan.Stream.URL, err)
 	}
 	record, err := handler.PlanStoreV3.GetAttempt(context.Background(), started.SessionID)

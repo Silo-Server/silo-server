@@ -68,6 +68,7 @@ func newPlexWatchlistImportTestPool(t *testing.T) *pgxpool.Pool {
 			history_created integer NOT NULL DEFAULT 0,
 			watchlist_added integer NOT NULL DEFAULT 0,
 			favorites_imported integer NOT NULL DEFAULT 0,
+			ratings_imported integer NOT NULL DEFAULT 0,
 			skipped integer NOT NULL DEFAULT 0,
 			warnings jsonb NOT NULL DEFAULT '[]'::jsonb,
 			unmatched_samples jsonb NOT NULL DEFAULT '[]'::jsonb,

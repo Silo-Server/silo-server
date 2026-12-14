@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/streamtoken"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5"
@@ -154,10 +156,24 @@ func WithDomainAudit(ctx context.Context) context.Context {
 	return context.WithValue(ctx, domainAuditKey{}, true)
 }
 
+type adminAuditKey struct{}
+
+// WithAdminAudit opts an administration request outside /api/v2 into domain
+// audit rows: the Audiobookshelf-compatible admin routes, which change
+// accounts and API keys through the same services as /api/v2/admin, so the
+// actions are recorded whichever API an administrator uses.
+func WithAdminAudit(ctx context.Context) context.Context {
+	return context.WithValue(ctx, adminAuditKey{}, true)
+}
+
 // recordsDomainActions reports whether the request may write domain rows:
-// every v2 administration operation, and v2 operations that opted in.
+// every v2 administration operation, v2 operations that opted in, and
+// compatibility admin requests (WithAdminAudit).
 func recordsDomainActions(ctx context.Context, path string) bool {
 	if strings.HasPrefix(path, "/api/v2/admin/") {
+		return true
+	}
+	if admin, _ := ctx.Value(adminAuditKey{}).(bool); admin {
 		return true
 	}
 	optedIn, _ := ctx.Value(domainAuditKey{}).(bool)
@@ -206,19 +222,60 @@ func LockActors(ctx context.Context, tx pgx.Tx) error {
 	return nil
 }
 
+// AccountLock is the row lock LockAccountWithActors takes on the account.
+type AccountLock string
+
+const (
+	// AccountKeyShare only keeps the account from being deleted or rekeyed.
+	// A later UPDATE of the row upgrades the lock without queueing behind
+	// other waiters, and library deletion's NO KEY UPDATE does not conflict
+	// with it.
+	AccountKeyShare AccountLock = "FOR KEY SHARE"
+	// AccountNoKeyUpdate serializes the transaction with other writers of the
+	// account row from the start.
+	AccountNoKeyUpdate AccountLock = "FOR NO KEY UPDATE"
+)
+
+// LockAccountWithActors locks accountID in mode and the other ActorIDs
+// accounts FOR KEY SHARE, one row at a time in ascending id order. Use it
+// instead of LockActors when the transaction locks or writes an account that
+// need not be an actor (an administrator changing another account):
+// LockActors would take a higher-id actor before that account and deadlock
+// with an ownership transfer, which locks both in id order.
+func LockAccountWithActors(ctx context.Context, tx pgx.Tx, accountID int, mode AccountLock) error {
+	ids := append([]int{accountID}, ActorIDs(ctx)...)
+	slices.Sort(ids)
+	for _, id := range slices.Compact(ids) {
+		lock := AccountKeyShare
+		if id == accountID {
+			lock = mode
+		}
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 `+string(lock), id); err != nil {
+			return fmt.Errorf("locking account %d: %w", id, err)
+		}
+	}
+	return nil
+}
+
 // RedactSecretPath strips bearer credentials from a request path before it
 // reaches any log sink. Public endpoints that authenticate through a secret
 // path segment name it with a chi route parameter "token" or "secret"
-// (password reset links, autoscan webhook intake, webhook-sync); logging the
-// raw path would persist the credential. Chi routes on URL.RawPath when a
-// client percent-encodes the segment, so a parameter can hold the escaped
-// spelling while path is the decoded URL.Path; both spellings are redacted.
+// (password reset links, autoscan webhook intake, webhook-sync), and the
+// path-reference HLS delivery routes carry a playback's signed stream
+// reference as "st"; logging the raw path would persist the credential. Chi
+// routes on URL.RawPath when a client percent-encodes the segment, so a
+// parameter can hold the escaped spelling while path is the decoded URL.Path;
+// both spellings are redacted. The stream reference is also redacted by the
+// path's shape (streamtoken.RedactHLSReferencePath), because a request that
+// matched no route, such as a 404 under a reference path, has no parameter
+// to name it.
 func RedactSecretPath(route *chi.Context, path string) string {
+	path = streamtoken.RedactHLSReferencePath(path, "[redacted]")
 	if route == nil {
 		return path
 	}
 	for i, key := range route.URLParams.Keys {
-		if key != "token" && key != "secret" {
+		if key != "token" && key != "secret" && key != "st" {
 			continue
 		}
 		if i >= len(route.URLParams.Values) {

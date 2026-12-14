@@ -180,6 +180,7 @@ export function deviceSettingKeysForRevision(revision: number | undefined): Sett
     const definition = SETTING_DEFINITIONS[key];
     const scopeIndex = definition.scopes.indexOf("profile_device");
     return (
+      revision >= definition.introducedIn &&
       scopeIndex >= 0 &&
       (definition.scopeIntroducedIn[scopeIndex] ?? Number.POSITIVE_INFINITY) <= revision
     );

@@ -50,19 +50,11 @@ func TestEventsSocketV2ProofOriginProtocolAndReplay(t *testing.T) {
 	h, _ := socketTestHandler()
 	server := httptest.NewServer(h)
 	defer server.Close()
-	h.PublicOrigin = server.URL
 	ticket := socketTestTicket(t, h, time.Now().Add(time.Minute))
 	endpoint := "ws" + strings.TrimPrefix(server.URL, "http") + "?channels=user_state"
 	dialer := websocket.Dialer{Subprotocols: []string{EventsSocketProtocol, eventsTicketProtocolPrefix + ticket}}
-	conn, resp, err := dialer.DialContext(t.Context(), endpoint, http.Header{"Origin": []string{"https://other.example.test"}})
-	if conn != nil {
-		_ = conn.Close()
-	}
-	if err == nil || resp.StatusCode != 403 {
-		t.Fatal("foreign origin accepted")
-	}
-	_ = resp.Body.Close()
-	conn, resp, err = dialer.DialContext(t.Context(), endpoint, http.Header{"Origin": []string{server.URL}})
+	// The ticket authorizes; a page on any origin may present it.
+	conn, resp, err := dialer.DialContext(t.Context(), endpoint, http.Header{"Origin": []string{"http://tv-app.example.test"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +182,7 @@ func TestEventsSocketV2ValidatesCurrentSessionAccountAndProfile(t *testing.T) {
 	sessions := &socketSessionFixture{valid: true, account: users}
 	viewer := &socketViewerFixture{scope: access.Scope{UserID: 7, ProfileID: "secondary", ProfileVerified: true, PolicyRevision: 1}}
 	primaryFlag := false
-	h := NewEventsSocketV2(events.Events, events.Tickets, sessions, users, viewer, apimw.NewActingAdminDecider(func(context.Context, int, string) (bool, bool, error) { return primaryFlag, true, nil }, nil), nil, "")
+	h := NewEventsSocketV2(events.Events, events.Tickets, sessions, users, viewer, apimw.NewActingAdminDecider(func(context.Context, int, string) (bool, bool, error) { return primaryFlag, true, nil }, nil), nil)
 	proof := evt.SocketIdentity{UserID: 7, SessionID: "session", Role: "admin", ProfileID: "secondary", AccessExpiresAt: time.Now().Add(time.Minute)}
 	ticket, err := h.Mint(t.Context(), proof)
 	if err != nil {
@@ -321,7 +313,7 @@ func TestSocketValidatorBindsRemotePlayback(t *testing.T) {
 	users := &socketUserFixture{user: models.User{ID: 7, Role: "admin", Enabled: true}}
 	sessions := &socketSessionFixture{valid: true, account: users, remoteProfile: "kid"}
 	viewer := &socketViewerFixture{scope: access.Scope{UserID: 7, ProfileID: "kid", ProfileVerified: true, PolicyRevision: 1}}
-	h := NewEventsSocketV2(events.Events, events.Tickets, sessions, users, viewer, apimw.NewActingAdminDecider(func(context.Context, int, string) (bool, bool, error) { return true, true, nil }, nil), nil, "")
+	h := NewEventsSocketV2(events.Events, events.Tickets, sessions, users, viewer, apimw.NewActingAdminDecider(func(context.Context, int, string) (bool, bool, error) { return true, true, nil }, nil), nil)
 	identity := evt.SocketIdentity{UserID: 7, SessionID: "session", Role: "user", ProfileID: "kid", AccessExpiresAt: time.Now().Add(time.Minute)}
 	_, claims, err := h.Validate(t.Context(), identity)
 	if err != nil || claims.Role != "user" || !claims.IsRemotePlayback() || claims.IsOwnLoginSession() {
@@ -348,7 +340,7 @@ func TestWatchTogetherSocketRefusesRemotePlayback(t *testing.T) {
 	viewer := &socketViewerFixture{scope: access.Scope{UserID: 7, ProfileID: "kid", ProfileVerified: true, PolicyRevision: 1}}
 	primary := func(context.Context, int, string) (bool, bool, error) { return false, true, nil }
 	identity := evt.SocketIdentity{UserID: 7, SessionID: "session", Role: "user", ProfileID: "kid", AccessExpiresAt: time.Now().Add(time.Minute)}
-	room := NewWatchTogetherSocketV2(nil, nil, sessions, users, viewer, apimw.NewActingAdminDecider(primary, nil), "")
+	room := NewWatchTogetherSocketV2(nil, nil, sessions, users, viewer, apimw.NewActingAdminDecider(primary, nil))
 	if _, _, err := room.Validate(t.Context(), identity); !errors.Is(err, evt.ErrSocketTicket) {
 		t.Fatalf("handoff room ticket: %v", err)
 	}
@@ -377,7 +369,7 @@ func TestSocketValidatorProfileLessAdminFollowsHouseholdRequirement(t *testing.T
 			}
 			return requiresProfile.Load(), nil
 		})
-	h := NewEventsSocketV2(events.Events, events.Tickets, sessions, users, viewer, decide, nil, "")
+	h := NewEventsSocketV2(events.Events, events.Tickets, sessions, users, viewer, decide, nil)
 	identity := evt.SocketIdentity{UserID: 7, SessionID: "session", Role: "admin", AccessExpiresAt: time.Now().Add(time.Minute)}
 	mint := func() evt.SocketIdentity {
 		t.Helper()
@@ -432,7 +424,7 @@ func TestSocketValidatorPassesDeviceToActingAdmin(t *testing.T) {
 		devices = append(devices, in.DeviceID)
 		return in.DeviceID != "refused-device", nil
 	}
-	h := NewEventsSocketV2(events.Events, events.Tickets, sessions, users, viewer, decide, nil, "")
+	h := NewEventsSocketV2(events.Events, events.Tickets, sessions, users, viewer, decide, nil)
 	identity := evt.SocketIdentity{UserID: 7, SessionID: "session", Role: "admin", ProfileID: "parent", DeviceID: "refused-device", AccessExpiresAt: time.Now().Add(time.Minute)}
 	if _, claims, err := h.Validate(t.Context(), identity); err != nil || claims.Role != "user" {
 		t.Fatalf("refused device: %+v, %v", claims, err)
@@ -498,7 +490,7 @@ func newMonitorKeySocket(t *testing.T) *monitorKeySocket {
 		}
 		return f.acting.Load(), nil
 	}
-	f.h = NewEventsSocketV2(events.Events, events.Tickets, f.sessions, f.users, f.viewer, decide, f.keys, "")
+	f.h = NewEventsSocketV2(events.Events, events.Tickets, f.sessions, f.users, f.viewer, decide, f.keys)
 	f.h.checkInterval = 10 * time.Millisecond
 	f.identity = evt.SocketIdentity{UserID: 7, Role: "admin", APIKeyID: 3, AccessExpiresAt: time.Now().Add(evt.APIKeySocketMaxLifetime)}
 	return f

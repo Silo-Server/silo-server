@@ -425,12 +425,6 @@ func (r *serviceFakeRepo) ListSyncRuns(_ context.Context, connectionID string, l
 	return runs, nil
 }
 
-func (r *serviceFakeRepo) syncRunsSnapshot() []SyncRun {
-	r.syncRunMu.Lock()
-	defer r.syncRunMu.Unlock()
-	return append([]SyncRun(nil), r.syncRuns...)
-}
-
 func (r *serviceFakeRepo) ListLocalWatchEventConnections(_ context.Context, userID int, profileID string, kind LocalWatchEventKind) ([]Connection, error) {
 	var conns []Connection
 	for _, conn := range r.connections {
@@ -1557,18 +1551,6 @@ func (m matchedMatcherStub) Match(context.Context, historyimport.Record) (*histo
 	return &historyimport.Match{MediaItemID: m.mediaItemID}, "", nil
 }
 
-type watchedLeafMatcherStub struct {
-	matches []historyimport.Match
-}
-
-func (m watchedLeafMatcherStub) Match(context.Context, historyimport.Record) (*historyimport.Match, string, error) {
-	return nil, "unexpected single-item match", nil
-}
-
-func (m watchedLeafMatcherStub) MatchLeaves(context.Context, historyimport.Record) ([]historyimport.Match, string, error) {
-	return m.matches, "", nil
-}
-
 type recordingWatchState struct {
 	sources   []userstore.WatchHistorySource
 	updatedAt []time.Time
@@ -2320,20 +2302,6 @@ func TestServiceConfirmedStopWaitsForProviderAndReopensFailedReplacement(t *test
 		}
 	}
 }
-
-// scrobbleCapableNonScrobbler claims playback scrobbling without implementing
-// Scrobbler.
-type scrobbleCapableNonScrobbler struct{ emptyPluginAPIKeyProvider }
-
-func (scrobbleCapableNonScrobbler) Capabilities() Capabilities {
-	return Capabilities{ScrobblePlayback: true}
-}
-
-// nonPlaybackScrobbler implements Scrobbler but does not claim playback
-// scrobbling, so only the capability check can skip it.
-type nonPlaybackScrobbler struct{ keyedScrobblerStub }
-
-func (nonPlaybackScrobbler) Capabilities() Capabilities { return Capabilities{} }
 
 func TestServiceConfirmedStopWaitsInProviderOrder(t *testing.T) {
 	repo := newServiceFakeRepo()

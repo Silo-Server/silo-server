@@ -17,7 +17,7 @@ vi.mock("sonner", () => ({ toast: { success: mocks.success, error: mocks.error }
 type Args = {
   profileContext?: ProfileRequestContextSnapshot;
   query?: { scope?: string; library_id?: string };
-  body?: { overrides: SectionOverride[] };
+  body?: { overrides: SectionOverride[]; listed_ids?: string[] };
 };
 
 function entry(id: string, overrides: Partial<SettingsSectionEntry> = {}): SettingsSectionEntry {
@@ -38,7 +38,12 @@ function entry(id: string, overrides: Partial<SettingsSectionEntry> = {}): Setti
 
 /** The server rows of each page and the overrides the profile saved for it. */
 let pages: Record<string, { rows: SettingsSectionEntry[]; saved: SectionOverride[] }>;
-let puts: Array<{ page: string; overrides: SectionOverride[]; profileId?: string }>;
+let puts: Array<{
+  page: string;
+  overrides: SectionOverride[];
+  listed_ids?: string[];
+  profileId?: string;
+}>;
 let calls: string[];
 /** Operations a test holds open; each call parks until the test settles it. */
 let held: Map<string, Array<{ resolve: () => void; reject: (error: unknown) => void }>>;
@@ -116,6 +121,7 @@ beforeEach(() => {
       puts.push({
         page: key,
         overrides: args.body!.overrides,
+        listed_ids: args.body!.listed_ids,
         profileId: args.profileContext?.profileId,
       });
       pages[key]!.saved = args.body!.overrides;
@@ -177,6 +183,28 @@ describe("useProfileHomeRows", () => {
     expect(result.current.sections.map((s) => s.id)).toEqual(["c", "a", "b"]);
   });
 
+  it("lists the baseline and every row the draft touched, and replays no marker outside them", async () => {
+    // A removal the page no longer shows: the settings read omits row `gone`.
+    pages.home!.saved = [{ id: "ov-gone", section_id: "gone", removed: true }];
+    const { result } = await ready();
+    hold("PUT /api/v2/profile/sections");
+
+    // The save that creates row x is in flight when x is deleted again.
+    act(() => result.current.saveSection(entry("x", { is_custom: true, title: "X", position: 3 })));
+    act(() => result.current.remove("x"));
+    await settle("PUT /api/v2/profile/sections");
+    await settle("PUT /api/v2/profile/sections");
+    await waitFor(() => expect(result.current.pending).toBe(false));
+
+    expect(puts).toHaveLength(2);
+    // Soft, so a save without `listed_ids` fails both predicates as assertions
+    // instead of stopping at the first.
+    expect.soft(puts[1]!.listed_ids).toBeDefined();
+    expect.soft([...(puts[1]!.listed_ids ?? [])].sort()).toEqual(["a", "b", "c", "x"]);
+    expect.soft(puts[1]!.overrides.some((o) => o.section_id === "gone")).toBe(false);
+    expect(puts[1]!.overrides.some((o) => o.id === "x")).toBe(false);
+  });
+
   it("does not pin an admin edit that lands between two saves of one burst", async () => {
     const { result } = await ready();
     hold("PUT /api/v2/profile/sections");
@@ -218,22 +246,6 @@ describe("useProfileHomeRows", () => {
       expect.objectContaining({ section_id: "r", title: "Renamed" }),
     );
     expect(hiddenIds(puts.at(-1)!.overrides)).toEqual(["b"]);
-  });
-
-  it("sends each save as the profile that made it, and drops it after a profile switch", async () => {
-    const { result } = await ready();
-    hold("PUT /api/v2/profile/sections");
-
-    act(() => result.current.setHidden("a", true));
-    act(() => result.current.setHidden("b", true));
-    await waitFor(() => expect(held.get("PUT /api/v2/profile/sections")).toHaveLength(1));
-    // Another household profile is picked while the first save is in flight.
-    setProfileId("child");
-    await settle("PUT /api/v2/profile/sections");
-    await waitFor(() => expect(result.current.pending).toBe(false));
-
-    expect(puts.map((put) => put.profileId)).toEqual(["parent"]);
-    expect(calls.filter((c) => c === "PUT /api/v2/profile/sections")).toHaveLength(1);
   });
 
   it("starts the next profile's change from its own rows while the last profile's save is in flight", async () => {

@@ -146,6 +146,7 @@ func (h *Hub) PublishJSON(
 		AdminOnly:       opts.AdminOnly,
 		AllViewers:      opts.AllViewers,
 		V2Only:          opts.V2Only,
+		Origin:          opts.Origin,
 		EpisodeFileItem: opts.EpisodeFileItem,
 	})
 }

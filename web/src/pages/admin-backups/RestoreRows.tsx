@@ -369,7 +369,7 @@ function itemDetails(t: Translate, item: RestoreItem): ReactNode {
     item.restart_required ? (
       <p
         key="restart"
-        className="text-muted-foreground flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-balance"
+        className="text-muted-foreground flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-balance wrap-anywhere"
       >
         <RestartBadge /> {t("web.admin.backups.restore.rows.restart")}
       </p>

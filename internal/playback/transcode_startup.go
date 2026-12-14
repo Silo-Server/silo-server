@@ -115,7 +115,7 @@ func startReconstructOnce(ctx context.Context, opts TranscodeOpts, startup Trans
 	}
 	slog.WarnContext(ctx, "hardware decoder rejected the source during reconstruct; retrying with CPU decoding",
 		"component", "playback",
-		"playback_session_id", opts.SessionID,
+		"playback_session_id", opts.LogSessionID(),
 		"failed_device", session.Opts().HWDevice,
 		"error", waitErr,
 	)
@@ -182,7 +182,7 @@ func runTranscodeStartup(ctx context.Context, pipeline *AutoTranscodePipeline, s
 		if wasRunning && reconstruct {
 			slog.WarnContext(ctx, "reconstructed transcode slow to produce a manifest",
 				"component", "playback",
-				"playback_session_id", attempt.SessionID,
+				"playback_session_id", attempt.LogSessionID(),
 				"error", err,
 			)
 			return session, nil
@@ -218,7 +218,7 @@ func runTranscodeStartup(ctx context.Context, pipeline *AutoTranscodePipeline, s
 
 		slog.WarnContext(ctx, "transcode exited during startup; trying a safer path",
 			"component", "playback",
-			"playback_session_id", attempt.SessionID,
+			"playback_session_id", attempt.LogSessionID(),
 			"failed_device", failedDevice,
 			"next_hw_accel", attempt.HWAccel,
 			"next_software_decode", attempt.SoftwareVideoDecode,
@@ -300,13 +300,35 @@ func classifyFFmpegFailure(err error, stderr string) error {
 var ErrGPUCompositeFailed = errors.New("GPU subtitle composite failed")
 
 // gpuCompositeFailure reports whether a generation that ran with opts
-// composited bitmap subtitles with overlay_cuda and its stderr says FFmpeg
-// could not configure the filter graph. The one-frame probe that enabled
-// overlay_cuda cannot prove every source's graph, so this is how a real
-// graph's failure shows.
+// composited subtitles on the GPU (overlay_cuda, silo_subtitles_cuda, or
+// silo_subtitles_vt) and its stderr shows a GPU subtitle setup or frame
+// processing failure. The one-frame probe cannot prove every source's graph or
+// subtitle track, so this is how a real failure falls back to CPU compositing.
+//
+// Silo runs FFmpeg at -loglevel error, so every error emitted by a GPU text
+// subtitle filter carries its parsed filter context ("Parsed_<filter>_"), its
+// filter name prefix ("[<filter> @"), or its quoted filter name ("'<filter>'").
+// Matching that directly catches both graph-setup and per-frame Metal/CUDA
+// failures without misattributing shared Metal errors from silo_tonemap_vt.
 func gpuCompositeFailure(opts TranscodeOpts, stderr string) bool {
-	return nvencGPUOverlayActive(opts) &&
-		(strings.Contains(stderr, ffmpegFilterSetupFailure) || strings.Contains(stderr, ffmpegFormatNegotiationFailure))
+	if nvencGPUOverlayActive(opts) {
+		return strings.Contains(stderr, ffmpegFilterSetupFailure) ||
+			strings.Contains(stderr, ffmpegFormatNegotiationFailure)
+	}
+	if !gpuTextSubtitleActive(opts) {
+		return false
+	}
+	activeFilter := siloSubtitlesCUDAFilterName
+	if vtGPUTextSubtitleActive(opts) {
+		activeFilter = siloSubtitlesVTFilterName
+	}
+	return stderrMentionsFilter(stderr, activeFilter)
+}
+
+func stderrMentionsFilter(stderr, filterName string) bool {
+	return strings.Contains(stderr, "Parsed_"+filterName+"_") ||
+		strings.Contains(stderr, "["+filterName+" @") ||
+		strings.Contains(stderr, "'"+filterName+"'")
 }
 
 // classifyGenerationFailure classifies an FFmpeg failure like

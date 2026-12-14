@@ -111,7 +111,7 @@ func runPutDeviceReplacingConformance(t *testing.T, newStore func(*testing.T) Co
 		store := newStore(t)
 		put := func(key byte) protocol.NodeKey {
 			t.Helper()
-			replaced, err := store.PutDeviceReplacing(ctx, labDevice("1", "tv", key), 32, labNow)
+			replaced, err := store.PutDeviceReplacing(ctx, labDevice("1", "tv", key), nil, 32, labNow)
 			if err != nil {
 				t.Fatalf("PutDeviceReplacing(key %d): %v", key, err)
 			}
@@ -128,6 +128,60 @@ func runPutDeviceReplacingConformance(t *testing.T, newStore func(*testing.T) Co
 		}
 		if got, want := put(3), (protocol.NodeKey{2}); got != want {
 			t.Fatalf("second write of a new key replaced %v, want %v", got, want)
+		}
+	})
+}
+
+// runReplacingPolicyConformance checks the policy a PutDeviceReplacing write
+// stores: the entry's own, except when the write displaces another node key, when
+// the store keeps the replacing policy instead, in the same call.
+func runReplacingPolicyConformance(t *testing.T, newStore func(*testing.T) CoordinationStore) {
+	t.Helper()
+	ctx := context.Background()
+	ref := labDevice("1", "tv", 1).Ref
+	put := func(t *testing.T, store CoordinationStore, key byte, policy, replacing string) protocol.NodeKey {
+		t.Helper()
+		d := labDevice("1", "tv", key)
+		d.Policy = []byte(policy)
+		replaced, err := store.PutDeviceReplacing(ctx, d, []byte(replacing), 32, labNow)
+		if err != nil {
+			t.Fatalf("PutDeviceReplacing(key %d): %v", key, err)
+		}
+		return replaced
+	}
+	stored := func(t *testing.T, store CoordinationStore) string {
+		t.Helper()
+		got, err := store.Device(ctx, ref, labNow)
+		if err != nil {
+			t.Fatalf("read entry: %v", err)
+		}
+		return string(got.Policy)
+	}
+	t.Run("a first write stores the entry's own policy", func(t *testing.T) {
+		store := newStore(t)
+		put(t, store, 1, "own-1", "replacing")
+		if got := stored(t, store); got != "own-1" {
+			t.Fatalf("stored policy = %q, want own-1", got)
+		}
+	})
+	t.Run("a write over the same key stores the entry's own policy", func(t *testing.T) {
+		store := newStore(t)
+		put(t, store, 1, "own-1", "replacing")
+		if got := put(t, store, 1, "own-2", "replacing"); !got.IsZero() {
+			t.Fatalf("renewal replaced %v, want no key", got)
+		}
+		if got := stored(t, store); got != "own-2" {
+			t.Fatalf("stored policy = %q, want own-2", got)
+		}
+	})
+	t.Run("a write over another key stores the replacing policy in the one call", func(t *testing.T) {
+		store := newStore(t)
+		put(t, store, 1, "own-1", "replacing")
+		if got, want := put(t, store, 2, "own-2", "replacing-2"), (protocol.NodeKey{1}); got != want {
+			t.Fatalf("re-key replaced %v, want %v", got, want)
+		}
+		if got := stored(t, store); got != "replacing-2" {
+			t.Fatalf("stored policy = %q, want replacing-2", got)
 		}
 	})
 }

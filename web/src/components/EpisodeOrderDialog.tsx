@@ -3,7 +3,7 @@
 // are laid out: as the order lists them, as one season, or arranged by hand.
 // Opened from the series page's Manage → Episode Order (admins and metadata
 // curators).
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ChevronRight, History, Loader2 } from "lucide-react";
@@ -20,8 +20,11 @@ import {
   type Draft,
   type Source,
 } from "@/components/EpisodeOrderPickers";
-import { SeasonArranger } from "@/components/SeasonArranger";
 import { UnsavedChangesGuard } from "@/components/UnsavedChangesGuard";
+
+const SeasonArranger = lazy(() =>
+  import("@/components/SeasonArranger").then((module) => ({ default: module.SeasonArranger })),
+);
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -431,23 +434,31 @@ function Editor({
                 </div>
               )}
             {arrangerOn && shownArrangement && !(arrangementSwitching && arrangementFailed) && (
-              <SeasonArranger
-                // A start over or another base order starts from new data.
-                key={shownArrangement.key}
-                contentId={contentId}
-                title={title}
-                data={shownArrangement.data}
-                busy={arrangementSwitching}
-                dirtyFromStart={startFrom !== null || state.choice.layout !== "custom"}
-                hidden={!custom}
-                onDirtyChange={setArrangerEdited}
-                onDragActiveChange={(active) => (dragActive.current = active)}
-                onStartOver={() =>
-                  arrangerEdited ? setConfirm({ kind: "startOver" }) : startOver()
+              <Suspense
+                fallback={
+                  <div className="text-muted-foreground flex flex-1 items-center justify-center p-10">
+                    <Loader2 className="size-5 animate-spin" aria-hidden="true" />
+                  </div>
                 }
-                onCancel={requestClose}
-                onDone={onClose}
-              />
+              >
+                <SeasonArranger
+                  // A start over or another base order starts from new data.
+                  key={shownArrangement.key}
+                  contentId={contentId}
+                  title={title}
+                  data={shownArrangement.data}
+                  busy={arrangementSwitching}
+                  dirtyFromStart={startFrom !== null || state.choice.layout !== "custom"}
+                  hidden={!custom}
+                  onDirtyChange={setArrangerEdited}
+                  onDragActiveChange={(active) => (dragActive.current = active)}
+                  onStartOver={() =>
+                    arrangerEdited ? setConfirm({ kind: "startOver" }) : startOver()
+                  }
+                  onCancel={requestClose}
+                  onDone={onClose}
+                />
+              </Suspense>
             )}
           </>
         )}
