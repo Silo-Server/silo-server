@@ -365,6 +365,12 @@ func (h *PlaybackHandler) ApplyProgressV2(ctx context.Context, caller PlaybackCa
 	if record.StoppedAt != nil {
 		return PlaybackMutationView{}, h.stoppedAttemptError(ctx, sessionID, record)
 	}
+	if err := h.confirmPartyProgress(ctx, record, command); err != nil {
+		if errors.Is(err, errPartyNotPlaying) {
+			return PlaybackMutationView{Outcome: playback.ProgressStaleSampleV3}, nil
+		}
+		return PlaybackMutationView{}, err
+	}
 	sample := playback.ProgressSampleV3{Sequence: command.Sequence, Position: command.Position, IsPaused: command.IsPaused}
 	receipt, err := store.ApplyProgress(ctx, sessionID, sample)
 	switch {
@@ -645,6 +651,12 @@ func (h *PlaybackHandler) finalizeStopV2(ctx context.Context, store playback.Pro
 // finishStop runs the winning stop's writers from the live session or,
 // when no copy is held here, one reconstructed from the attempt.
 func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.AttemptRecordV3, sessionID string, receipt playback.StopReceiptV3) (string, error) {
+	if receipt.Unplayed {
+		return "", h.discardPartyPreparation(ctx, sessionID)
+	}
+	if record != nil && record.NormalizedRequest.WatchPartyPreparation != nil {
+		h.releaseLocalPreparation(sessionID)
+	}
 	reason := endReasonForStop(sessionID, receipt.StopID)
 	accepted := receipt.Accepted
 	ctx = withNativeStopHistory(ctx, sessionID, receipt.StopID)

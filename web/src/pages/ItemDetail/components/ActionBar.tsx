@@ -181,7 +181,7 @@ function PrimaryActionButton({ action }: { action: ActionBarPrimaryAction }) {
 export interface ActionBarWatchTogether {
   onStartParty: () => void;
   /** Present when this browser is in a live room. */
-  liveRoom?: { code: string; onSuggest: () => void; onPlay?: () => void };
+  liveRoom?: { code: string; stage?: boolean; onSuggest: () => void; onPlay?: () => void };
 }
 
 /**
@@ -948,7 +948,9 @@ export default function ActionBar({
             onAction={watchTogether.liveRoom.onPlay}
           >
             <Zap className="size-4" />
-            {t("web.detail.actions.playInRoom", { code: watchTogether.liveRoom.code })}
+            {watchTogether.liveRoom.stage
+              ? t("web.watchTogether.candidate.stageForRoom")
+              : t("web.detail.actions.playInRoom", { code: watchTogether.liveRoom.code })}
           </DetailOverflowMenuItem>
         ),
       ]

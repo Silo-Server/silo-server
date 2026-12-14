@@ -1,3 +1,4 @@
+import { formatTime } from "@/player/utils/formatTime";
 import { Check, Play, Vote } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
@@ -53,6 +54,8 @@ export function LobbyStagedStage({
   isHost,
   busy,
   onStart,
+  onResume,
+  showLegacyControls = true,
   onChange,
   onSetReady,
   onCopyInvite,
@@ -62,6 +65,8 @@ export function LobbyStagedStage({
   isHost: boolean;
   busy: boolean;
   onStart: () => void;
+  onResume?: () => void;
+  showLegacyControls?: boolean;
   onChange: () => void;
   onSetReady: (ready: boolean) => void;
   onCopyInvite: () => void;
@@ -69,6 +74,7 @@ export function LobbyStagedStage({
 }) {
   const t = useT();
   const contentId = room.selected_content_id!;
+  const resume = onResume ? (room.resume_position_seconds ?? 0) : 0;
   const { ready, total } = guestReadyCount(room);
   const host = hostMember(room)?.display_name ?? t("watchParty.theHost");
   const self = selfMember(room);
@@ -101,16 +107,28 @@ export function LobbyStagedStage({
       >
         {isHost ? (
           <>
-            <Button type="button" onClick={onStart} disabled={busy} className="gap-2">
+            <Button
+              type="button"
+              onClick={resume > 0 ? onResume : onStart}
+              disabled={busy}
+              className="gap-2"
+            >
               <Play className="size-3.5" />
-              {total > 0
-                ? t("web.watchTogether.lobby.startEveryone", {
-                    ready: ready,
-                    total,
-                    total_text: total,
-                  })
-                : t("web.watchTogether.lobby.startAlone")}
+              {resume > 0
+                ? t("watchParty.next.resume", { time: formatTime(resume) })
+                : total > 0
+                  ? t("web.watchTogether.lobby.startEveryone", {
+                      ready: ready,
+                      total,
+                      total_text: total,
+                    })
+                  : t("web.watchTogether.lobby.startAlone")}
             </Button>
+            {resume > 0 ? (
+              <Button type="button" variant="outline" disabled={busy} onClick={onStart}>
+                {t("watchParty.next.restart")}
+              </Button>
+            ) : null}
             <Button type="button" variant="outline" onClick={onChange} disabled={busy}>
               {t("web.watchTogether.common.change")}
             </Button>
@@ -138,6 +156,7 @@ export function LobbyStagedStage({
         isHost={isHost}
         onCopyInvite={onCopyInvite}
         onSetPolicy={onSetPolicy}
+        showLegacyControls={showLegacyControls}
       />
     </div>
   );

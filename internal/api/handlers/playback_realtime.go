@@ -203,6 +203,12 @@ func (h *PlaybackHandler) realtimeStopHistory(parent context.Context, session *p
 	// (nothing to record, or a failed write) is written from this snapshot.
 	// Whoever finalized a receipt wrote the admin log and told providers, so
 	// only this worker's own finalization leaves the notice to it.
+	if receipt.Unplayed {
+		if !receipt.Finalized {
+			h.finalizeRealtimeStop(parent, store, record, session.ID, receipt, stopFinalizationLease)
+		}
+		return realtimeStopOutcome{}
+	}
 	markerWithoutHistory := receipt.Finalized && receipt.HistoryID == "" && receipt.StopID == adminStopID(session.ID)
 	notify := false
 	if !receipt.Finalized {
@@ -487,6 +493,9 @@ func (h *PlaybackHandler) setConfirmedPauseState(sessionID string, paused bool, 
 	cancel()
 	if err != nil {
 		slog.WarnContext(ctx, "failed to read progress sequence for confirmed pause", "session", sessionID, "error", err)
+		return
+	}
+	if attempt != nil && attempt.PartyPreparationRevision != 0 {
 		return
 	}
 	var acceptedSequence int64

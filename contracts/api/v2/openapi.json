@@ -35156,6 +35156,85 @@
         ],
         "type": "object"
       },
+      "AvatarCatalog": {
+        "additionalProperties": false,
+        "properties": {
+          "categories": {
+            "description": "Profile avatar categories in display order.",
+            "items": {
+              "$ref": "#/components/schemas/AvatarCategory"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "categories"
+        ],
+        "type": "object"
+      },
+      "AvatarCategory": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "examples": [
+              "animals"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "examples": [
+              "Animals"
+            ],
+            "type": "string"
+          },
+          "presets": {
+            "description": "Presets in display order.",
+            "items": {
+              "$ref": "#/components/schemas/AvatarPreset"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "presets"
+        ],
+        "type": "object"
+      },
+      "AvatarPreset": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Stable preset ID. Prefix with preset: when saving a profile.",
+            "examples": [
+              "farm-cow"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "description": "Localized accessible name.",
+            "examples": [
+              "Cow"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "description": "Server-relative PNG path.",
+            "examples": [
+              "/profile-avatars/farm-cow.png"
+            ],
+            "format": "uri-reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "url"
+        ],
+        "type": "object"
+      },
       "BrandingCapabilitiesOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -58096,6 +58175,10 @@
             "description": "Selected subtitle track index in the combined inventory. Omitting both subtitle_track_id and subtitle_track_index means subtitles off.",
             "format": "int64",
             "type": "integer"
+          },
+          "watch_party_preparation": {
+            "$ref": "#/components/schemas/WatchPartyPreparationV3",
+            "description": "Prepare the next Watch Party episode paused. The connected profile, transition and pinned file must match the room. Viewing begins on the first advancing frame after release."
           }
         },
         "required": [
@@ -60283,7 +60366,7 @@
           "picture": {
             "description": "preset:\u003cid\u003e, sha256:\u003chex\u003e naming an upload, or empty",
             "examples": [
-              "preset:avatar-3"
+              "preset:farm-pig"
             ],
             "type": "string"
           },
@@ -60394,7 +60477,7 @@
           "picture": {
             "description": "preset:\u003cid\u003e, sha256:\u003chex\u003e naming an upload, or empty",
             "examples": [
-              "preset:avatar-3"
+              "preset:farm-pig"
             ],
             "type": "string"
           },
@@ -60624,9 +60707,9 @@
                       "type": "string"
                     },
                     "picture": {
-                      "description": "preset:\u003cid\u003e for a built-in picture (avatar-1 to avatar-8, or dicebear:\u003cstyle\u003e:\u003cseed\u003e), sha256:\u003c64 lower-case hex\u003e of an uploaded picture as it was first uploaded, or empty for none",
+                      "description": "preset:\u003cid\u003e from the profile avatar catalog, sha256:\u003c64 lower-case hex\u003e of an uploaded picture as it was first uploaded, or empty for none",
                       "examples": [
-                        "preset:avatar-3"
+                        "preset:farm-pig"
                       ],
                       "maxLength": 200,
                       "type": "string"
@@ -68399,6 +68482,33 @@
         ],
         "type": "object"
       },
+      "UpNext": {
+        "additionalProperties": false,
+        "properties": {
+          "participant_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ready_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "transition_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "transition_id",
+          "starts_at",
+          "ready_count",
+          "participant_count"
+        ],
+        "type": "object"
+      },
       "UpdateConnectionInput": {
         "additionalProperties": false,
         "properties": {
@@ -69365,6 +69475,26 @@
         ],
         "type": "object"
       },
+      "WatchPartyPreparationV3": {
+        "additionalProperties": false,
+        "properties": {
+          "room_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "transition_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "room_id",
+          "transition_id"
+        ],
+        "type": "object"
+      },
       "WatchPlaybackVariant": {
         "additionalProperties": false,
         "properties": {
@@ -70271,6 +70401,9 @@
             "description": "Member watch state and picker rows are computed server-side",
             "type": "boolean"
           },
+          "party_upgrades": {
+            "type": "boolean"
+          },
           "picker": {
             "type": "boolean"
           },
@@ -70309,6 +70442,7 @@
           }
         },
         "required": [
+          "party_upgrades",
           "staged_selection",
           "lobby_ready",
           "connection_replaced",
@@ -70482,9 +70616,23 @@
             },
             "type": "array"
           },
+          "hidden_personal": {
+            "description": "Personal Continue Watching card IDs hidden by this profile in the party picker until new progress.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "members": {
             "items": {
               "$ref": "#/components/schemas/WatchTogetherRoomMember"
+            },
+            "type": "array"
+          },
+          "shared_history": {
+            "description": "Private picks from actual joint viewing, with exact episode or movie cards. Previous rosters are never included.",
+            "items": {
+              "$ref": "#/components/schemas/WatchTogetherPickerEntry"
             },
             "type": "array"
           },
@@ -70519,6 +70667,11 @@
           "next_up": {
             "$ref": "#/components/schemas/WatchTogetherPickerNextUp",
             "description": "For a series: the episode most members would play next"
+          },
+          "resume_position_seconds": {
+            "description": "Shared position on this title. An episode ready to start has no resume position.",
+            "format": "double",
+            "type": "number"
           }
         },
         "required": [
@@ -70605,6 +70758,10 @@
               "guest_play_pause"
             ],
             "type": "string"
+          },
+          "guests_can_seek": {
+            "description": "Explicitly allow guests to seek and skip markers with guest_play_pause. Omission clears this permission.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -70695,6 +70852,9 @@
           "attached_session_id": {
             "type": "string"
           },
+          "auto_advance": {
+            "type": "boolean"
+          },
           "code": {
             "type": "string"
           },
@@ -70708,6 +70868,9 @@
               "guest_play_pause"
             ],
             "type": "string"
+          },
+          "guests_can_seek": {
+            "type": "boolean"
           },
           "host_connected": {
             "type": "boolean"
@@ -70744,6 +70907,13 @@
               "playing"
             ],
             "type": "string"
+          },
+          "preparation_pending": {
+            "type": "boolean"
+          },
+          "resume_position_seconds": {
+            "format": "double",
+            "type": "number"
           },
           "room_id": {
             "description": "Opaque identifier",
@@ -70794,6 +70964,9 @@
           "self_can_manage_room": {
             "type": "boolean"
           },
+          "self_can_seek": {
+            "type": "boolean"
+          },
           "self_ignore_wait": {
             "type": "boolean"
           },
@@ -70803,9 +70976,15 @@
               "guest"
             ],
             "type": "string"
+          },
+          "up_next": {
+            "$ref": "#/components/schemas/UpNext"
           }
         },
         "required": [
+          "self_can_seek",
+          "guests_can_seek",
+          "auto_advance",
           "room_id",
           "phase",
           "playback_state",
@@ -257716,6 +257895,167 @@
         },
         "x-silo-retry-safety": "non_retryable",
         "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/profiles/avatar-catalog": {
+      "get": {
+        "operationId": "getAvatarCatalog",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name a profile of the authenticated account.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Preferred BCP 47 language tag for labels. Defaults to English.",
+            "explode": false,
+            "in": "query",
+            "name": "locale",
+            "schema": {
+              "description": "Preferred BCP 47 language tag for labels. Defaults to English.",
+              "examples": [
+                "fr-CA"
+              ],
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AvatarCatalog"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List the available profile avatar presets and their localized labels.",
+        "tags": [
+          "profiles"
+        ],
+        "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "allowed",
+            "reason": "who it is and which profile it acts as"
+          }
+        }
       }
     },
     "/api/v2/profiles/household/sessions": {

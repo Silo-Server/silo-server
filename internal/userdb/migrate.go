@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-const schemaVersion = 39
+const schemaVersion = 40
 
 func runMigrations(db *sql.DB) error {
 	version, err := userVersion(db)
@@ -419,6 +419,11 @@ WHERE key = 'ui.card_presentation'
 	if version < 39 {
 		if _, err := tx.ExecContext(context.Background(), "PRAGMA user_version = 39"); err != nil {
 			return err
+		}
+	}
+	if version < 40 {
+		if _, err := tx.ExecContext(context.Background(), partyCleanupSchema+"PRAGMA user_version = 40;"); err != nil {
+			return fmt.Errorf("migration v40 failed: %w", err)
 		}
 	}
 	if _, err := tx.Exec(profilePINRevisionSchema); err != nil {

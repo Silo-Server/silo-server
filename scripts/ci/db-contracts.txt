@@ -1185,6 +1185,8 @@
 ./internal/audiobooks TestABSTranscodeSessionOpensItsStreamDB
 ./internal/audiobooks TestABSTranscodeSessionMovesItsStreamOnceDB
 ./internal/api/handlers TestPlaybackLifecycleTransitionsDB
+./internal/api/handlers TestPreparedPartyActivationDB
+./internal/api/handlers TestPartyStartConnectionRecoveryDB
 ./internal/api/handlers TestNativeSessionsListLifecycleDB
 ./internal/api/handlers TestPlaybackLifecycleOrderAndStartStateDB
 ./internal/api/handlers TestConfirmedPauseLifecycleDB
@@ -1338,6 +1340,9 @@
 # its cursors merge with the stored ones, only a deferral that has ended is
 # cleared, and a connection disconnected meanwhile is not restored.
 ./internal/watchsync TestConnectionSyncStateUpdatesDB
+
+# A late pause or resume cannot erase a Stop claim or its delivery receipt.
+./internal/watchsync TestScrobbleStopClaimDB
 
 # Plugin event deliveries: a claim takes at most its limit, never shares a row,
 # and only the latest claim records the outcome.
@@ -1644,6 +1649,7 @@
 ./internal/playback/planstore TestAttemptPlanAttributionHistoryDB
 ./internal/playback/planstore TestAttemptPlanIdentitySupersededAcrossReadoptionDB
 ./internal/playback/planstore TestProgressCommitsLifecycleStateDB
+./internal/playback/planstore TestWatchPartyPreparationDB
 ./internal/playback/planstore TestExpireStalledDB
 ./internal/playback/planstore TestProgressSaveSkipsBusyPlayDB
 ./internal/playback/planstore TestStalledAudiobookshelfPlayClosesDB
@@ -1784,6 +1790,18 @@
 # playback choice is saved.
 ./internal/watchtogether TestSlowGuestControlSaveDoesNotHoldTheRoomPG
 ./internal/watchtogether TestOtherAppDoesNotTakeASeatOnAnotherServerPG
+./internal/watchtogether TestStopResumeUsesSharedTimeAndSingleSelectionPG
+
+# Joint viewing, private dismissals, access, and the next episode on a ballot.
+./internal/watchtogether TestSharedHistoryTracksRealViewersAcrossRoomsPG
+./internal/watchtogether TestPartySuccessorsRespectGapsAndLibraryScopePG
+./internal/watchtogether TestPartySuccessorChoosesCommonSourcePG
+./internal/watchtogether TestStagingKeepsTheGroupsOriginalFilePG
+./internal/watchtogether TestPartyDismissalIsPrivateAndExpiresWithProgressPG
+./internal/watchtogether TestConcurrentPersonalDismissalsPG
+./internal/watchtogether TestVotingRoomSuggestsSuccessorOncePG
+./internal/watchtogether TestHostOptionsStayIndependentAcrossRoomsPG
+./internal/catalog TestSharedHistoryEpisodeCardsRespectMembershipPostgres
 
 # The catalog item change outbox: what each membership and file write queues
 # (and what routine scan writes do not), key moves, coalescing, the cluster-wide
@@ -2510,3 +2528,8 @@
 # The person refresh sweep claims never-looked-up people by credit prominence
 # first; a newer id only breaks ties.
 ./internal/catalog TestClaimRefreshCandidatesRanksProminenceBeforeIDDB
+
+# Party state follows profile and history removal under concurrent playback.
+./internal/userstore/pgstore TestPartyHistoryAndProfileRemovalDB
+./internal/watchtogether TestPartyHistoryRemovalOrdersPendingCheckpointPG
+./internal/watchtogether TestPendingSQLiteRemovalCannotResurfacePG

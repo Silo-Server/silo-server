@@ -2233,6 +2233,12 @@
       "value": "Koe"
     }
   ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "Sproeivliegtuig"
+    }
+  ],
   "profiles.farm.dev": [
     {
       "type": 0,
@@ -2245,10 +2251,28 @@
       "value": "Ezel"
     }
   ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "Twijfelende boer"
+    }
+  ],
   "profiles.farm.duck": [
     {
       "type": 0,
       "value": "Eend"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "Enthousiaste puppy"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "Landbouwquad"
     }
   ],
   "profiles.farm.farmers": [
@@ -2269,10 +2293,34 @@
       "value": "Geit"
     }
   ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "Kas"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "Grijnzende boer"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "Knorrige lama"
+    }
+  ],
   "profiles.farm.hana": [
     {
       "type": 0,
       "value": "Hana met een gele zonneklep"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "Blije kikker"
     }
   ],
   "profiles.farm.harvest": [
@@ -2293,6 +2341,18 @@
       "value": "Kip"
     }
   ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "Kalf van een Schotse hooglander"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "Gakkende gans"
+    }
+  ],
   "profiles.farm.horse": [
     {
       "type": 0,
@@ -2309,6 +2369,24 @@
     {
       "type": 0,
       "value": "Kit met een blauwgroene muts"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "Lachende koe"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "Lachende boer"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "Lachend paard"
     }
   ],
   "profiles.farm.loader": [
@@ -2353,6 +2431,18 @@
       "value": "Mei met zilvergrijs haar"
     }
   ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "Melktankwagen"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "Zenuwachtige wasbeer"
+    }
+  ],
   "profiles.farm.otis": [
     {
       "type": 0,
@@ -2371,6 +2461,18 @@
       "value": "Varken"
     }
   ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "Groente- en fruitkraam"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "Trotse kalkoen"
+    }
+  ],
   "profiles.farm.pumpkin": [
     {
       "type": 0,
@@ -2381,6 +2483,12 @@
     {
       "type": 0,
       "value": "Konijn"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "Rode tractor"
     }
   ],
   "profiles.farm.rosa": [
@@ -2413,6 +2521,60 @@
       "value": "Graansilo"
     }
   ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "Sceptische boer"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "Sceptische uil"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "Slapend schaap"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "Slaperig eendje"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "Glimlachende boer"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "Zelfvoldaan grijnzende vos"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "Geschrokken kip"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "Geschrokken konijn"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "Verbaasde boer"
+    }
+  ],
   "profiles.farm.tala": [
     {
       "type": 0,
@@ -2425,10 +2587,40 @@
       "value": "Tractor"
     }
   ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "Watertoren"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "Watermolen"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "Fluitende boer"
+    }
+  ],
   "profiles.farm.windmill": [
     {
       "type": 0,
       "value": "Windmolen"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "Knipogende boer"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "Knipogend varken"
     }
   ],
   "requests.error.create": [

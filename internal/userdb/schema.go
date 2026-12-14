@@ -9,7 +9,7 @@ import (
 )
 
 // Schema is the full SQLite schema for per-user databases.
-const Schema = `
+const Schema = partyCleanupSchema + `
 CREATE TABLE IF NOT EXISTS profiles (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,

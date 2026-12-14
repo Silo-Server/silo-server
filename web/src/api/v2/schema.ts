@@ -14049,6 +14049,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/profiles/avatar-catalog": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List the available profile avatar presets and their localized labels. */
+    get: operations["getAvatarCatalog"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/profiles/household/sessions": {
     parameters: {
       query?: never;
@@ -30752,6 +30769,36 @@ export interface components {
       label: string;
       preserves_source: boolean;
     };
+    AvatarCatalog: {
+      /** @description Profile avatar categories in display order. */
+      categories: components["schemas"]["AvatarCategory"][];
+    };
+    AvatarCategory: {
+      /** @example animals */
+      id: string;
+      /** @example Animals */
+      label: string;
+      /** @description Presets in display order. */
+      presets: components["schemas"]["AvatarPreset"][];
+    };
+    AvatarPreset: {
+      /**
+       * @description Stable preset ID. Prefix with preset: when saving a profile.
+       * @example farm-cow
+       */
+      id: string;
+      /**
+       * @description Localized accessible name.
+       * @example Cow
+       */
+      label: string;
+      /**
+       * Format: uri-reference
+       * @description Server-relative PNG path.
+       * @example /profile-avatars/farm-cow.png
+       */
+      url: string;
+    };
     BrandingCapabilitiesOutputBody: {
       /** @description Whether the current principal may use the capability */
       allowed?: boolean;
@@ -40348,6 +40395,8 @@ export interface components {
        * @description Selected subtitle track index in the combined inventory. Omitting both subtitle_track_id and subtitle_track_index means subtitles off.
        */
       subtitle_track_index?: number;
+      /** @description Prepare the next Watch Party episode paused. The connected profile, transition and pinned file must match the room. Viewing begins on the first advancing frame after release. */
+      watch_party_preparation?: components["schemas"]["WatchPartyPreparationV3"];
     };
     PlaybackStopBody: {
       /**
@@ -41361,7 +41410,7 @@ export interface components {
       name: string;
       /**
        * @description preset:<id>, sha256:<hex> naming an upload, or empty
-       * @example preset:avatar-3
+       * @example preset:farm-pig
        */
       picture: string;
       /**
@@ -41410,7 +41459,7 @@ export interface components {
       name: string;
       /**
        * @description preset:<id>, sha256:<hex> naming an upload, or empty
-       * @example preset:avatar-3
+       * @example preset:farm-pig
        */
       picture: string;
       /** @example false */
@@ -41516,8 +41565,8 @@ export interface components {
            */
           name: string;
           /**
-           * @description preset:<id> for a built-in picture (avatar-1 to avatar-8, or dicebear:<style>:<seed>), sha256:<64 lower-case hex> of an uploaded picture as it was first uploaded, or empty for none
-           * @example preset:avatar-3
+           * @description preset:<id> from the profile avatar catalog, sha256:<64 lower-case hex> of an uploaded picture as it was first uploaded, or empty for none
+           * @example preset:farm-pig
            */
           picture: string;
           /** @description Exactly one of set, keep and clear. Members this server does not know are ignored. */
@@ -44898,6 +44947,15 @@ export interface components {
       default_profile_id?: string;
       server_name?: string;
     };
+    UpNext: {
+      /** Format: int64 */
+      participant_count: number;
+      /** Format: int64 */
+      ready_count: number;
+      /** Format: date-time */
+      starts_at: string;
+      transition_id: string;
+    };
     UserCollection: {
       /** @example manual */
       collection_type: string;
@@ -45377,6 +45435,10 @@ export interface components {
        */
       start_seconds: number;
     };
+    WatchPartyPreparationV3: {
+      room_id: string;
+      transition_id: string;
+    };
     WatchPlaybackVariant: {
       /**
        * @description Recommended file_id for this variant (its first part's default_file_id)
@@ -45724,6 +45786,7 @@ export interface components {
       max_member_state_ids: number;
       /** @description Member watch state and picker rows are computed server-side */
       member_state: boolean;
+      party_upgrades: boolean;
       picker: boolean;
       /** @description Opaque revision of this document */
       revision: string;
@@ -45787,7 +45850,11 @@ export interface components {
     WatchTogetherPicker: {
       /** @description Items two or more connected members are mid-way through, most shared first */
       continue_together: components["schemas"]["WatchTogetherPickerEntry"][];
+      /** @description Personal Continue Watching card IDs hidden by this profile in the party picker until new progress. */
+      hidden_personal?: string[];
       members: components["schemas"]["WatchTogetherRoomMember"][];
+      /** @description Private picks from actual joint viewing, with exact episode or movie cards. Previous rosters are never included. */
+      shared_history?: components["schemas"]["WatchTogetherPickerEntry"][];
       /** @description Items on any connected member's watchlist, most shared first */
       watchlist_union: components["schemas"]["WatchTogetherPickerEntry"][];
     };
@@ -45797,6 +45864,11 @@ export interface components {
       members: components["schemas"]["WatchTogetherPickerMember"][];
       /** @description For a series: the episode most members would play next */
       next_up?: components["schemas"]["WatchTogetherPickerNextUp"];
+      /**
+       * Format: double
+       * @description Shared position on this title. An episode ready to start has no resume position.
+       */
+      resume_position_seconds?: number;
     };
     WatchTogetherPickerMember: {
       display_name: string;
@@ -45831,6 +45903,8 @@ export interface components {
     WatchTogetherPolicyInputBody: {
       /** @enum {string} */
       guest_control_policy: "host_only" | "guest_play_pause";
+      /** @description Explicitly allow guests to seek and skip markers with guest_play_pause. Omission clears this permission. */
+      guests_can_seek?: boolean;
     };
     WatchTogetherRoomMember: {
       connected: boolean;
@@ -45861,11 +45935,13 @@ export interface components {
        */
       anchor_updated_at: string;
       attached_session_id?: string;
+      auto_advance: boolean;
       code: string;
       /** Format: int64 */
       generation: number;
       /** @enum {string} */
       guest_control_policy: "host_only" | "guest_play_pause";
+      guests_can_seek: boolean;
       host_connected: boolean;
       invite_path?: string;
       is_paused: boolean;
@@ -45876,6 +45952,9 @@ export interface components {
       phase: "lobby" | "playing" | "ended";
       /** @enum {string} */
       playback_state: "idle" | "waiting" | "paused" | "playing";
+      preparation_pending?: boolean;
+      /** Format: double */
+      resume_position_seconds?: number;
       /**
        * @description Opaque identifier
        * @example 1
@@ -45902,9 +45981,11 @@ export interface components {
       selection_revision: number;
       self_can_control_transport: boolean;
       self_can_manage_room: boolean;
+      self_can_seek: boolean;
       self_ignore_wait: boolean;
       /** @enum {string} */
       self_role: "host" | "guest";
+      up_next?: components["schemas"]["UpNext"];
     };
     WatchTogetherSelectionInputBody: {
       /**
@@ -168459,6 +168540,115 @@ export interface operations {
       };
       /** @description Unsupported Media Type */
       415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAvatarCatalog: {
+    parameters: {
+      query?: {
+        /** @description Preferred BCP 47 language tag for labels. Defaults to English. */
+        locale?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AvatarCatalog"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
         headers: {
           [name: string]: unknown;
         };

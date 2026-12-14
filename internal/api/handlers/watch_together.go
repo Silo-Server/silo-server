@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -23,6 +24,7 @@ type WatchTogetherScopeResolver interface {
 }
 
 type WatchTogetherHandler struct {
+	Playback      *PlaybackHandler
 	Service       *watchtogether.Service
 	ScopeResolver WatchTogetherScopeResolver
 	TokenService  *watchtogether.RoomTokenService
@@ -55,6 +57,7 @@ type watchTogetherAttachMessage struct {
 }
 
 type watchTogetherTransportRequestMessage struct {
+	Intent          string                        `json:"intent,omitempty"`
 	Type            string                        `json:"type"`
 	Action          watchtogether.TransportAction `json:"action"`
 	PositionSeconds *float64                      `json:"position_seconds,omitempty"`
@@ -371,6 +374,8 @@ type roomCaller struct {
 	loginSessionID string
 }
 
+var partyRequestID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
 func (h *WatchTogetherHandler) handleRoomClientMessage(
 	ctx context.Context,
 	rc *watchTogetherRoomConn,
@@ -387,6 +392,36 @@ func (h *WatchTogetherHandler) handleRoomClientMessage(
 	}
 
 	switch base.Type {
+	case "party_features", "party_started", "party_options", "advance_action", "party_start", "hide_together", "hide_personal":
+		var msg struct {
+			watchtogether.PartyControl
+			RequestID string `json:"request_id"`
+		}
+		if err := json.Unmarshal(data, &msg); err != nil {
+			return err
+		}
+		notify := msg.RequestID != "" && (msg.Type == "hide_personal" || msg.Type == "hide_together" ||
+			msg.Type == "party_start" || msg.Type == "advance_action")
+		if notify && !partyRequestID.MatchString(msg.RequestID) {
+			return errors.New("invalid Watch Party request ID")
+		}
+		roomID, err := h.Service.HandlePartyControl(ctx, reg, userID, profileID, msg.PartyControl)
+		// Only the requesting connection may learn about a private shelf
+		// change. Acknowledge after the room operation has committed.
+		if notify {
+			if writeErr := rc.WriteJSON(map[string]any{
+				"type": "party_result", "action": msg.Type, "request_id": msg.RequestID, "ok": err == nil,
+			}); writeErr != nil {
+				return writeErr
+			}
+		}
+		if err != nil {
+			return err
+		}
+		if msg.Type == "party_started" && h.Playback != nil {
+			return h.Playback.ActivateWatchParty(ctx, roomID, userID, profileID, msg.SessionID)
+		}
+		return nil
 	case "attach_session":
 		var msg watchTogetherAttachMessage
 		if err := json.Unmarshal(data, &msg); err != nil {
@@ -411,7 +446,7 @@ func (h *WatchTogetherHandler) handleRoomClientMessage(
 			return err
 		}
 		_, err := h.Service.HandleTransportRequestForConnection(ctx, reg, userID, profileID, watchtogether.TransportRequest{
-			Action:          msg.Action,
+			Intent: msg.Intent, Action: msg.Action,
 			PositionSeconds: msg.PositionSeconds,
 			IsPaused:        msg.IsPaused,
 		})

@@ -2214,6 +2214,12 @@
       "value": "Sapi"
     }
   ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "Pesawat penyemprot tanaman"
+    }
+  ],
   "profiles.farm.dev": [
     {
       "type": 0,
@@ -2226,10 +2232,28 @@
       "value": "Keledai"
     }
   ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "Petani yang ragu"
+    }
+  ],
   "profiles.farm.duck": [
     {
       "type": 0,
       "value": "Bebek"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "Anak anjing yang bersemangat"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "Motor roda empat pertanian"
     }
   ],
   "profiles.farm.farmers": [
@@ -2250,10 +2274,34 @@
       "value": "Kambing"
     }
   ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "Rumah kaca"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "Petani yang tersenyum lebar"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "Llama yang cemberut"
+    }
+  ],
   "profiles.farm.hana": [
     {
       "type": 0,
       "value": "Hana dengan topi visor kuning"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "Katak yang gembira"
     }
   ],
   "profiles.farm.harvest": [
@@ -2274,6 +2322,18 @@
       "value": "Ayam betina"
     }
   ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "Anak sapi Highland"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "Angsa yang menguak"
+    }
+  ],
   "profiles.farm.horse": [
     {
       "type": 0,
@@ -2290,6 +2350,24 @@
     {
       "type": 0,
       "value": "Kit dengan kupluk hijau toska"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "Sapi yang tertawa"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "Petani yang tertawa"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "Kuda yang tertawa"
     }
   ],
   "profiles.farm.loader": [
@@ -2334,6 +2412,18 @@
       "value": "Mei dengan rambut perak"
     }
   ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "Truk tangki susu"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "Rakun yang gugup"
+    }
+  ],
   "profiles.farm.otis": [
     {
       "type": 0,
@@ -2352,6 +2442,18 @@
       "value": "Babi"
     }
   ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "Kios hasil panen"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "Kalkun yang tampak bangga"
+    }
+  ],
   "profiles.farm.pumpkin": [
     {
       "type": 0,
@@ -2362,6 +2464,12 @@
     {
       "type": 0,
       "value": "Kelinci"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "Traktor merah"
     }
   ],
   "profiles.farm.rosa": [
@@ -2394,6 +2502,60 @@
       "value": "Silo biji-bijian"
     }
   ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "Petani yang skeptis"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "Burung hantu yang skeptis"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "Domba yang tertidur"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "Anak bebek yang mengantuk"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "Petani yang tersenyum"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "Rubah yang tersenyum sinis"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "Ayam betina yang terkejut"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "Kelinci yang terkejut"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "Petani yang terkejut"
+    }
+  ],
   "profiles.farm.tala": [
     {
       "type": 0,
@@ -2406,10 +2568,40 @@
       "value": "Traktor"
     }
   ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "Menara air"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "Kincir air"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "Petani yang bersiul"
+    }
+  ],
   "profiles.farm.windmill": [
     {
       "type": 0,
       "value": "Kincir angin"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "Petani yang mengedipkan sebelah mata"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "Babi yang mengedipkan sebelah mata"
     }
   ],
   "requests.error.create": [

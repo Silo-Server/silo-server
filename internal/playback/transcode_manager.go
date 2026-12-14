@@ -91,6 +91,9 @@ type TranscodeManager struct {
 	// handler stored for the session, so a session rebuilt after a restart
 	// keeps its client. No-op when nil.
 	RestoreReconstructedClient func(ctx context.Context, card *RecipeCard)
+	// TrackPartyPreparation makes a recovered stream follow the same durable
+	// first frame or cancellation as the node which admitted it.
+	TrackPartyPreparation func(sessionID string)
 	// RestoreReconstructedWatch returns the watch-time measurement the
 	// embedding handler saved for a session, so a session rebuilt after a
 	// restart or on another server keeps measuring the same play. ok is false
@@ -844,6 +847,8 @@ func (m *TranscodeManager) reconstructSession(ctx context.Context, sessionID str
 		m.RestoreReconstructedClient(ctx, &card)
 	}
 	s := &Session{
+		PreparingParty:                card.PreparingParty,
+		IsPaused:                      card.PreparingParty,
 		ID:                            card.SessionID,
 		UserID:                        card.UserID,
 		ProfileID:                     card.ProfileID,
@@ -932,6 +937,9 @@ func (m *TranscodeManager) reconstructSession(ctx context.Context, sessionID str
 	var inserted *Session
 	if session == s {
 		inserted = s
+		if card.PreparingParty && m.TrackPartyPreparation != nil {
+			m.TrackPartyPreparation(sessionID)
+		}
 	}
 	return session, inserted, nil
 }

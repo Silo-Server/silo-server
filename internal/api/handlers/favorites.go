@@ -713,9 +713,11 @@ func (h *PersonalDataHandler) RemoveHistory(ctx context.Context, userID int, pro
 	if err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to remove history")
 	}
+	// Include every targeted missing episode in the party cleanup. Only
+	// episodes with personal progress or plays need a personal cutoff.
+	partyIDs := append(filelessIDs, mediaItemIDs...)
 	addMediaItems(watchedFileless)
-
-	if err := store.RemoveHistoryItems(ctx, profileID, mediaItemIDs, time.Now().UTC()); err != nil {
+	if err := store.RemoveHistoryWithBookmarks(ctx, profileID, mediaItemIDs, partyIDs, time.Now().UTC()); err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to remove history")
 	}
 

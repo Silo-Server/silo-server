@@ -50,7 +50,7 @@ func itemEndSourceLocked(live *liveRoom) (revision int64, fileID int, hostSessio
 func (s *Service) refreshItemEnd(ctx context.Context, roomID string) {
 	s.mu.Lock()
 	live := s.rooms[roomID]
-	if live == nil || live.room.Phase != RoomPhasePlaying || s.files == nil {
+	if live == nil || live.UpNext != nil || live.room.Phase != RoomPhasePlaying || s.files == nil {
 		s.mu.Unlock()
 		return
 	}
@@ -106,13 +106,24 @@ func (s *Service) lookupItemEnd(ctx context.Context, fileID int, hostSession str
 // position there; a host who leaves the player lets the room's clock run past
 // it. Either way the room is done with the item.
 func (s *Service) itemFinishedLocked(live *liveRoom) bool {
-	if live.room.Phase != RoomPhasePlaying {
+	if live.room.Phase != RoomPhasePlaying || live.room.PlaybackState == RoomPlaybackStateWaiting ||
+		s.now().Before(live.room.AnchorUpdatedAt) {
+		return false
+	}
+	// An explicit pause or a paused seek near the end is not natural completion.
+	if live.room.IsPaused && live.ExplicitHold {
 		return false
 	}
 	revision, fileID, _ := itemEndSourceLocked(live)
 	end := live.itemEnd
 	if end.revision != revision || end.fileID != fileID || end.seconds <= itemEndToleranceSeconds {
 		return false
+	}
+	// Only a stopped player can need the early tolerance. A moving room
+	// clock would otherwise cut up to two seconds off the final scene.
+	// File duration has second precision; let its final partial second play.
+	if !live.room.IsPaused {
+		return expectedPosition(live.room, s.now()) >= end.seconds+1
 	}
 	return expectedPosition(live.room, s.now()) >= end.seconds-itemEndToleranceSeconds
 }

@@ -1856,8 +1856,12 @@ func newChiRouter(deps Dependencies) chi.Router {
 
 		if deps.DB != nil && deps.FileRepo != nil && viewerResolver != nil && deps.Config != nil && detailSvc != nil {
 			roomTokenService := watchtogether.NewRoomTokenService(deps.Config.Auth.JWTSecret, 24*time.Hour)
+			partyRepo := watchtogether.NewRepository(deps.DB)
+			if deps.Config.UserDB.Backend == "sqlite" {
+				partyRepo.SetExternalProfiles(deps.UserStoreProvider)
+			}
 			watchTogetherService := watchtogether.NewService(
-				watchtogether.NewRepository(deps.DB),
+				partyRepo,
 				deps.SessionMgr,
 				deps.FileRepo,
 				watchtogether.NewCatalogSelectionResolver(detailSvc),
@@ -1865,6 +1869,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 				watchtogether.NewProfileNameResolver(deps.UserStoreProvider),
 			)
 			watchTogetherService.SetPlaybackAttemptStore(playbackHandler.PlanStoreV3)
+			watchTogetherService.SetHistoryScopeResolver(viewerResolver)
 			if settingValuesHandler != nil {
 				watchTogetherService.SetGuestControlPreferences(settingValuesHandler.WatchPartyGuestControlPreferences())
 			}
@@ -1876,6 +1881,10 @@ func newChiRouter(deps Dependencies) chi.Router {
 				viewerResolver,
 				roomTokenService,
 			)
+			watchTogetherHandler.Playback = playbackHandler
+			playbackHandler.WatchPartyRooms = watchTogetherService
+			watchTogetherService.SetCancelPreparation(playbackHandler.CancelWatchPartyPreparations)
+			playbackHandler.StartPartyPreparationSweep(deps.AppContext)
 			if deps.UserStoreProvider != nil {
 				watchTogetherHandler.MemberState = watchtogether.NewMemberStateReader(
 					deps.UserStoreProvider,

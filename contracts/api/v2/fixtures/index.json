@@ -7584,6 +7584,26 @@
       "body_file": "get_audio_preference_profile_verification_required.json"
     },
     {
+      "name": "get_avatar_catalog_ok",
+      "operation_id": "getAvatarCatalog",
+      "scenario": "The avatar picker discovers ordered presets before any profile is selected.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/profiles/avatar-catalog",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AvatarCatalog",
+      "body_file": "get_avatar_catalog_ok.json"
+    },
+    {
       "name": "get_calendar_ok",
       "operation_id": "getCalendar",
       "scenario": "A week of airings and releases reckoned in the viewer's zone, grouped by local day.",
