@@ -1,7 +1,7 @@
 import { RequestedVersion } from "@/components/RequestVersion";
 import { requestOptionSummary } from "@/lib/requestOptions";
 import { useId, useMemo, useState } from "react";
-import type { MouseEvent } from "react";
+import type { KeyboardEvent, MouseEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ChevronDown, Maximize2, RefreshCw, Search, X } from "lucide-react";
 import type { MediaRequest } from "@/api/types";
@@ -68,6 +68,28 @@ const MEDIA_FILTERS: { value: RequestQueueMediaFilter; label: MessageKey }[] = [
   { value: "movie", label: "web.admin.requests.queue.media.movies" },
   { value: "series", label: "web.admin.requests.queue.media.series" },
 ];
+
+// A separate admin view may be active, so tabbing into these filters
+// must not select one. Only explicit navigation changes the queue URL.
+function navigateDeliveryViews(event: KeyboardEvent<HTMLDivElement>) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const { key, currentTarget, target } = event;
+  if (!(target instanceof HTMLButtonElement)) return;
+  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(key)) return;
+  const buttons = Array.from(currentTarget.querySelectorAll("button"));
+  const rtl = getComputedStyle(currentTarget).direction === "rtl";
+  const delta = (key === "ArrowRight") !== rtl ? 1 : -1;
+  const next =
+    key === "Home"
+      ? buttons[0]
+      : key === "End"
+        ? buttons.at(-1)
+        : buttons[(buttons.indexOf(target) + delta + buttons.length) % buttons.length];
+  if (!next || next === target) return;
+  event.preventDefault();
+  next.focus();
+  next.click();
+}
 
 /** A decline or cancellation waiting for its optional reason. */
 type ReasonPrompt =
@@ -240,18 +262,22 @@ export function RequestQueue() {
         <div
           role="group"
           aria-label={t("web.admin.requests.queue.viewsLabel")}
+          onKeyDown={navigateDeliveryViews}
           className="bg-muted flex max-w-full flex-wrap gap-1 rounded-lg p-1"
         >
           {DELIVERY_VIEWS.filter((view) => fulfillmentViews || view.value === "all").map((view) => (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               key={view.value}
               aria-pressed={urlView === view.value}
-              className="text-muted-foreground hover:text-foreground aria-pressed:bg-accent aria-pressed:text-foreground flex items-center gap-1.5 rounded-md px-2 py-1 text-[0.8125rem] font-medium aria-pressed:shadow-sm sm:px-3"
+              tabIndex={(adminView ? view.value === "all" : urlView === view.value) ? 0 : -1}
+              className="text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground h-7 px-2 text-[0.8125rem] aria-pressed:shadow-sm sm:px-3"
               onClick={() => updateParams((params) => params.set("view", view.value))}
             >
               {t(view.label)} <ViewCount view={view.value} counts={counts.data} />
-            </button>
+            </Button>
           ))}
         </div>
         <div className="flex flex-auto flex-wrap items-center gap-2">
@@ -268,9 +294,9 @@ export function RequestQueue() {
                 placeholder={text("web.admin.requests.queue.adminViews", undefined, "Admin views")}
               />
               {!adminView && counts.data && counts.data.needs_approval + counts.data.failed > 0 ? (
-                <span className="bg-primary text-primary-foreground rounded-full px-1.5 text-xs">
+                <Badge className="rounded-full px-1.5 py-0 tabular-nums">
                   {counts.data.needs_approval + counts.data.failed}
-                </span>
+                </Badge>
               ) : null}
             </SelectTrigger>
             <SelectContent>
@@ -462,18 +488,18 @@ function ViewCount({
   const count = counts[view];
   if (count === undefined) return null;
   return (
-    <span
-      className={cn(
-        "rounded-full px-1.5 text-xs tabular-nums",
+    <Badge
+      variant={
         count > 0 && view === "needs_approval"
-          ? "bg-primary text-primary-foreground"
+          ? "default"
           : count > 0 && view === "failed"
-            ? "bg-destructive-fill text-destructive-foreground"
-            : "bg-foreground/10",
-      )}
+            ? "destructive"
+            : "secondary"
+      }
+      className="data-[variant=secondary]:bg-foreground/10 rounded-full px-1.5 py-0 tabular-nums data-[variant=secondary]:text-inherit"
     >
       {count}
-    </span>
+    </Badge>
   );
 }
 

@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import type { ReactNode } from "react";
 import { AlertTriangle, Film } from "lucide-react";
 import type { MediaRequest, RequestTarget } from "@/api/types";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -150,9 +151,12 @@ export function TargetVersion({ target }: { target: Pick<RequestTarget, "quality
     <span className="font-medium break-words">
       {target.variant || target.quality || t("web.admin.requests.detail.section.request")}
       {target.variant && target.quality && target.quality !== target.variant ? (
-        <span className="bg-muted text-muted-foreground ms-1.5 rounded px-1.5 py-0.5 text-[0.6875rem] font-normal">
+        <Badge
+          variant="secondary"
+          className="text-muted-foreground ms-1.5 rounded px-1.5 py-0 text-[0.6875rem] font-normal"
+        >
           {target.quality}
-        </span>
+        </Badge>
       ) : null}
     </span>
   );

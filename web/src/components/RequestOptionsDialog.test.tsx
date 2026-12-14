@@ -157,7 +157,15 @@ it("requires a deliberate version choice and sends only the selected destination
   expect(screen.getByText("Ultra")).toBeVisible();
   expect(screen.getByText(/Also included/)).toHaveTextContent("Standard");
   expect(send).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("radio", { name: "Standard + 4K" }));
+  const picker = within(screen.getByRole("radiogroup", { name: "Choose a version" }));
+  const current = picker.getByRole("radio", { name: "4K" });
+  current.focus();
+  fireEvent.keyDown(current, { key: "ArrowDown" });
+  const both = picker.getByRole("radio", { name: "Standard + 4K" });
+  await waitFor(() => expect(both).toBeChecked());
+  fireEvent.keyUp(both, { key: "ArrowDown" });
+  expect(both).toHaveFocus();
+  expect(send).not.toHaveBeenCalled();
   expect(screen.queryByText("Ultra")).toBeNull();
   expect(screen.queryByText(/Also included/)).toBeNull();
   const standard = within(screen.getByRole("group", { name: "Standard" }));
