@@ -9187,57 +9187,51 @@ func (s *MetadataService) findProviderIDOwner(
 		return owner, err
 	}
 
-	item := s.lookupProviderIDColumns(ctx, ids, itemType, conflicts != nil)
-	if item == nil || (excludeContentID != "" && item.ContentID == excludeContentID) {
-		return nil, nil
-	}
 	if conflicts == nil {
+		item := s.lookupProviderIDColumns(ctx, ids, itemType)
+		if item == nil || (excludeContentID != "" && item.ContentID == excludeContentID) {
+			return nil, nil
+		}
 		if identityProviderIDsContradict(itemType, ids, itemIdentityProviderIDs(item, nil)) {
 			return nil, nil
 		}
 		return item, nil
 	}
-	// A column alone never blocks a write. Only release provisional
-	// owners found by their durable keys in otherOwners.
-	if !isConfirmedOwnershipStatus(item.Status) {
-		return nil, nil
-	}
-	stored, err := s.loadDurableProviderIDs(ctx, item.ContentID)
-	if err != nil {
-		return nil, err
-	}
-	request := providerOwnerRequest{itemType: strings.TrimSpace(itemType), ids: ids, columnFallback: true}
-	if !request.eligible(item, stored) {
-		return nil, nil
-	}
-	conflicts.columnFallback = true
-	return item, nil
-}
 
-// Column lookup is best effort. GetByExternalID tries TMDB first even for
-// series, so recovery asks for one column at a time in anchor order.
-func (s *MetadataService) lookupProviderIDColumns(ctx context.Context, ids map[string]string, itemType string, recovery bool) *models.MediaItem {
-	if !recovery {
-		if ids["tmdb"] == "" && ids["imdb"] == "" && ids["tvdb"] == "" {
-			return nil
-		}
-		if item, err := s.itemRepo.GetByExternalID(ctx, ids["tmdb"], ids["imdb"], ids["tvdb"], itemType); err == nil {
-			return item
-		}
-		return nil
-	}
+	// GetByExternalID tries TMDB first even for series. Check each column
+	// in anchor order until we find an eligible recovery target.
+	request := providerOwnerRequest{itemType: strings.TrimSpace(itemType), ids: ids, columnFallback: true}
 	for _, key := range contentid.AnchorPrecedence(itemType) {
 		if ids[key] == "" {
 			continue
 		}
 		column := map[string]string{key: ids[key]}
 		item, err := s.itemRepo.GetByExternalID(ctx, column["tmdb"], column["imdb"], column["tvdb"], itemType)
-		if err == nil {
-			return item
+		if err != nil && !errors.Is(err, catalog.ErrItemNotFound) {
+			break // Column lookup is best effort.
 		}
-		if !errors.Is(err, catalog.ErrItemNotFound) {
-			break
+		if err != nil || item == nil || item.ContentID == excludeContentID || !isConfirmedOwnershipStatus(item.Status) {
+			continue
 		}
+		stored, err := s.loadDurableProviderIDs(ctx, item.ContentID)
+		if err != nil {
+			return nil, err
+		}
+		if request.eligible(item, stored) {
+			conflicts.columnFallback = true
+			return item, nil
+		}
+	}
+	return nil, nil
+}
+
+// Ordinary column lookup is best effort and uses repository order.
+func (s *MetadataService) lookupProviderIDColumns(ctx context.Context, ids map[string]string, itemType string) *models.MediaItem {
+	if ids["tmdb"] == "" && ids["imdb"] == "" && ids["tvdb"] == "" {
+		return nil
+	}
+	if item, err := s.itemRepo.GetByExternalID(ctx, ids["tmdb"], ids["imdb"], ids["tvdb"], itemType); err == nil {
+		return item
 	}
 	return nil
 }

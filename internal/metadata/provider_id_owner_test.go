@@ -75,6 +75,23 @@ func TestProviderOwnerRecoveryPrefersAnchor(t *testing.T) {
 	}
 }
 
+func TestProviderOwnerRecoverySkipsProvisionalColumn(t *testing.T) {
+	h := newTestHarness()
+	seedProviderIdentity(t, h, &models.MediaItem{
+		ContentID: "pending", Type: "movie", Status: "unmatched", TmdbID: "603",
+	}, nil, nil)
+	seedProviderIdentity(t, h, &models.MediaItem{
+		ContentID: "confirmed", Type: "movie", Status: "matched", ImdbID: "tt0133093",
+	}, nil, nil)
+
+	ids := map[string]string{"tmdb": "603", "imdb": "tt0133093"}
+	var conflicts providerIDConflicts
+	got, err := h.service.findProviderIDOwner(t.Context(), ids, "movie", "", &conflicts)
+	if err != nil || got == nil || got.ContentID != "confirmed" || !conflicts.columnFallback {
+		t.Fatalf("recovery owner = %v, %v, column fallback = %t, want confirmed via column", got, err, conflicts.columnFallback)
+	}
+}
+
 func TestProviderOwnerRecoveryRejectsSupersededColumn(t *testing.T) {
 	h := newTestHarness()
 	item := &models.MediaItem{ContentID: "movie-603", Type: "movie", Status: "matched", TvdbID: "7"}
