@@ -1,3 +1,10 @@
+import { toast } from "sonner";
+import {
+  LiveRoomContext,
+  type LiveRoomPresence,
+} from "@/pages/watchtogether/hooks/useLiveRoomPresence";
+import { useLiveTitleActions } from "@/pages/watchtogether/hooks/useLiveTitleActions";
+import { resolvePartyCard } from "@/pages/watchtogether/room/resolvePartyCard";
 import {
   type Dispatch,
   type ReactNode,
@@ -6,6 +13,7 @@ import {
   startTransition,
   Suspense,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useImperativeHandle,
@@ -18,6 +26,7 @@ import {
   EyeOff,
   FileText,
   Heart,
+  Users,
   LoaderCircle,
   MoreVertical,
   Plus,
@@ -120,6 +129,8 @@ type MediaItemMenuEntry =
   | {
       kind: "action";
       key:
+        | "partySelect"
+        | "partySuggest"
         | "playFromBeginning"
         | "toggleWatched"
         | "markWatched"
@@ -140,6 +151,7 @@ type MediaItemMenuEntry =
 type MediaItemMenuActionKey = Extract<MediaItemMenuEntry, { kind: "action" }>["key"];
 
 interface BuildMediaItemMenuModelOptions {
+  live: LiveRoomPresence | null;
   mediaType: MediaItemType;
   userState?: MediaItemUserState;
   hasPartialProgress?: boolean;
@@ -194,6 +206,7 @@ function isInProgressVideo(mediaType: MediaItemType, hasResumePosition: boolean)
 }
 
 function buildMediaItemMenuModel({
+  live,
   mediaType,
   userState,
   hasPartialProgress = false,
@@ -215,6 +228,30 @@ function buildMediaItemMenuModel({
       label: t(
         isAudiobook ? "web.item.menu.listenFromBeginning" : "web.item.menu.playFromBeginning",
       ),
+    });
+  }
+
+  if (
+    live &&
+    (mediaType === "movie" ||
+      mediaType === "episode" ||
+      mediaType === "season" ||
+      mediaType === "series")
+  ) {
+    if (live.role === "host" && live.selection_mode === "host_pick") {
+      entries.push({
+        kind: "action",
+        key: "partySelect",
+        label:
+          live.phase === "lobby"
+            ? t("web.watchTogether.candidate.stageForRoom")
+            : t("web.detail.actions.playInRoom", { code: live.code }),
+      });
+    }
+    entries.push({
+      kind: "action",
+      key: "partySuggest",
+      label: t("web.detail.actions.suggestToRoom", { code: live.code }),
     });
   }
 
@@ -349,6 +386,9 @@ function MediaItemMenuActionIcon({
   isRefreshing: boolean;
 }) {
   switch (actionKey) {
+    case "partySelect":
+    case "partySuggest":
+      return <Users aria-hidden="true" className="size-4" />;
     case "playFromBeginning":
       return <RotateCcw aria-hidden="true" className="size-4" />;
     case "toggleWatched":
@@ -1028,6 +1068,10 @@ function MediaItemMenuEngine({
   const navigate = useViewTransitionNavigate();
   const location = useLocation();
   const playbackController = useWatchPlaybackController();
+  const live = useContext(LiveRoomContext);
+  const party = useLiveTitleActions(live);
+  const [partyPending, setPartyPending] = useState(false);
+  const t = useT();
   const [refreshDialogOpen, setRefreshDialogOpen] = useState(false);
   const [filesDialogOpen, setFilesDialogOpen] = useState(false);
   const [metadataAction, setMetadataAction] = useState<MetadataAction | null>(null);
@@ -1049,6 +1093,7 @@ function MediaItemMenuEngine({
   const currentHref = `${location.pathname}${location.search}`;
 
   const isPending =
+    partyPending ||
     watchedMutation.isPending ||
     favoriteMutation.isPending ||
     watchlistMutation.isPending ||
@@ -1126,6 +1171,29 @@ function MediaItemMenuEngine({
 
   async function handleAction(actionKey: MediaItemMenuActionKey) {
     switch (actionKey) {
+      case "partySelect":
+      case "partySuggest": {
+        if (!live || partyPending) return;
+        const authority = captureProfileRequestContext();
+        if (!authority) return;
+        setPartyPending(true);
+        try {
+          const target = await resolvePartyCard(live, contentId, libraryId);
+          if (!isCapturedProfileAuthorityActive(authority)) return;
+          if (!target) {
+            toast.error(t("web.player.watch.titleUnavailable"));
+            return;
+          }
+          if (actionKey === "partySuggest") await party.suggest(target);
+          else party.choose(target);
+        } catch {
+          if (isCapturedProfileAuthorityActive(authority))
+            toast.error(t("web.watchTogether.actions.genericFailed"));
+        } finally {
+          setPartyPending(false);
+        }
+        return;
+      }
       case "playFromBeginning": {
         if (mediaType === "audiobook") {
           navigate(buildMediaPlayHref({ contentId, type: mediaType, libraryId, restart: true }));
@@ -1242,6 +1310,7 @@ function MediaItemMenuEngine({
 
   return (
     <>
+      {party.confirmation}
       {actionSheetMounted && (
         <MediaItemActionSheet
           open={actionSheetOpen}
@@ -1366,7 +1435,9 @@ export default function MediaItemMenu({
         ? t("web.item.menu.removeFromNextUp")
         : undefined;
 
+  const live = useContext(LiveRoomContext);
   const model = buildMediaItemMenuModel({
+    live,
     mediaType,
     userState: currentUserState,
     hasPartialProgress,

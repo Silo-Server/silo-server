@@ -12,12 +12,46 @@ A logical session is one native session id: the key of the in-memory
 (`playback_session_lifecycle`) and the admin history row (`admin_playback_history`).
 It starts once and ends once; an id never starts again.
 
-- Native: starts when `startPlannedPlaybackV3` commits the
-  transport; ends when its attempt row is stopped. A stopped attempt never
+- Ordinary native playback starts when `startPlannedPlaybackV3` commits the
+  transport and ends when its attempt row stops. A stopped attempt never
   reconstructs, and reconstruction after a restart announces nothing. A
   reconstruction from a stream token, whose recipe card carries no client, takes
   the client and device from the session's live row, or from its start row once
   no live row is left.
+- [Watch Party preparation](../playback-api.md#prepare-a-watch-party-episode)
+  holds a stream slot while the player buffers. The attempt stores the selected
+  revision until the room releases the attached session and its first moving
+  frame reaches the server. A single transaction clears the revision, starts
+  the lifecycle and records a pending Watch Sync start for each eligible
+  connection. The submission records the provider account that the viewer
+  linked at activation. Refreshing its credentials is safe. Linking a different
+  account on the same connection cannot redirect the old playback events.
+  A failed write leaves the preparation available to retry. A stop that
+  wins first releases the stream without recording a play.
+  The ordinary start worker dispatches committed submissions. Any API server
+  can recover a pending submission or an expired dispatch lease. Recovery
+  checks the room, current attachment and attempt before dispatch. A stop or
+  a backup restored without its room cannot trigger a stale start.
+  The final check takes shared locks on the room and connection and locks
+  the submission for update. Changes to sharing, the provider account or
+  selection wait for submission. Throttled accounts keep their queued work
+  even if the throttle began before the episode. Dispatch checks the current
+  selection and sharing preference again when the account becomes eligible.
+  An unreadable credential delays only its own submission.
+  Title lookup and plugin setup run before locking. Credential updates run
+  after release. Each node admits at most four of these sessions and never
+  more than its pool size. The server releases the locks within a 1.5 second
+  budget. PostgreSQL also ends a transaction that stays idle for two seconds.
+  The provider has up to two minutes from the claim to finish its request.
+  A Stop arriving during Start saves the terminal position and keeps the
+  original lease. A reply releases the Stop for delivery. If the worker dies
+  or loses the reply, other workers wait for the 150 second lease to expire.
+  They retry Start with the same event ID if the selection is still active,
+  or send Stop if playback has ended. Recovery and ordinary confirmed stops
+  share one delivery record. Recovery abandons the Stop if the viewer linked
+  another account. The host orders dispatches. Event IDs can prevent duplicate
+  effects at a provider that honors them. Only the upstream service can
+  guarantee ordering if it applies a timed out request after lease expiry.
 - Jellyfin: one upstream native session is one logical session, and the PlaySessionId
   is not exposed. It starts when a new upstream id wins the attach CAS in
   `ensureUpstreamPlayback`. It ends on a Stopped report or ActiveEncodings teardown,

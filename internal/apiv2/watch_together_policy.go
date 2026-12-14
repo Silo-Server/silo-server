@@ -9,11 +9,12 @@ import (
 )
 
 type WatchTogetherPolicyService interface {
-	UpdateWatchTogetherPolicy(context.Context, string, int, string, watchtogether.GuestControlPolicy) (watchtogether.Snapshot, string, error)
+	UpdateWatchTogetherPolicy(context.Context, string, int, string, watchtogether.GuestControlPolicy, bool) (watchtogether.Snapshot, string, error)
 }
 type WatchTogetherPolicyInput struct {
 	RoomID string `path:"room_id"`
 	Body   struct {
+		GuestsCanSeek      bool                             `json:"guests_can_seek,omitempty" required:"false" doc:"Explicitly allow guests to seek and skip markers with guest_play_pause. Omission clears this permission."`
 		GuestControlPolicy watchtogether.GuestControlPolicy `json:"guest_control_policy" enum:"host_only,guest_play_pause"`
 	}
 }
@@ -31,7 +32,7 @@ func registerWatchTogetherPolicy(reg *Registry) {
 		if p != nil {
 			return nil, p
 		}
-		row, token, err := reg.deps.WatchTogetherPolicy.UpdateWatchTogetherPolicy(ctx, in.RoomID, user, profile, in.Body.GuestControlPolicy)
+		row, token, err := reg.deps.WatchTogetherPolicy.UpdateWatchTogetherPolicy(ctx, in.RoomID, user, profile, in.Body.GuestControlPolicy, in.Body.GuestsCanSeek)
 		if err != nil {
 			if errors.Is(err, watchtogether.ErrRoomForbidden) {
 				return nil, NewProblem(TypePermissionDenied, "Only the host account and profile may change room policy.")

@@ -1,3 +1,4 @@
+import { randomUUID } from "@/lib/uuid";
 import { t } from "@/i18n";
 import {
   captureProfileRequestContext,
@@ -44,4 +45,47 @@ export function roomSocketURL(roomId: string) {
   );
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   return url.toString();
+}
+
+/** A missing reply means the caller has to check the picker. An older
+ * server can save a dismissal without sending a receipt. */
+export function writePickerVisibility(
+  socket: WebSocket,
+  type: "hide_together" | "hide_personal",
+  contentId: string,
+  hidden: boolean,
+): Promise<boolean | null> {
+  const id = randomUUID();
+  return new Promise((resolve) => {
+    function finish(result: boolean | null) {
+      window.clearTimeout(timer);
+      socket.removeEventListener("close", interrupted);
+      socket.removeEventListener("message", receive);
+      resolve(result);
+    }
+    const interrupted = () => finish(null);
+    function receive(event: MessageEvent) {
+      let result;
+      try {
+        result = JSON.parse(String(event.data));
+      } catch {
+        return;
+      }
+      if (
+        result?.type === "party_result" &&
+        result.request_id === id &&
+        result.action === type &&
+        typeof result.ok === "boolean"
+      )
+        finish(result.ok);
+    }
+    const timer = window.setTimeout(interrupted, 2000);
+    socket.addEventListener("close", interrupted);
+    socket.addEventListener("message", receive);
+    try {
+      socket.send(JSON.stringify({ type, content_id: contentId, hidden, request_id: id }));
+    } catch {
+      finish(false);
+    }
+  });
 }

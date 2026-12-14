@@ -1,18 +1,6 @@
-import {
-  captureSuggestionDraft,
-  createRoomSuggestion,
-} from "@/api/v2/watchTogetherSuggestionCreate";
-import { selectRoomItem } from "@/api/v2/watchTogetherSelection";
-import { useCallback, useMemo, useState } from "react";
-import { toast } from "sonner";
-import {
-  captureProfileRequestContext,
-  isCapturedProfileAuthorityActive,
-  StaleApiRequestContextError,
-} from "@/api/client";
+import { useMemo, useState } from "react";
+import { useLiveTitleActions, type PartyTitle } from "./hooks/useLiveTitleActions";
 import { useItemEpisodes } from "@/hooks/queries/episodes";
-import { useViewTransitionNavigate } from "@/hooks/useViewTransition";
-import { useT } from "@/i18n";
 import { episodeSubtitle } from "@/lib/episodeCardLabels";
 import type { ItemDetail, Season } from "@/api/types";
 import type { ActionBarWatchTogether } from "@/pages/ItemDetail/components/ActionBar";
@@ -125,88 +113,41 @@ function useWatchTogetherMenu({
   open: boolean;
   setOpen: (open: boolean) => void;
 }) {
-  const t = useT();
-  const navigate = useViewTransitionNavigate();
-
-  const suggestToLive = useCallback(async () => {
-    if (!live || !target) return;
-    const draft = captureSuggestionDraft(live.room_id, live.token, {
-      content_id: target.content_id,
-      content_type: item.type === "movie" ? "movie" : "episode",
-      title: target.title,
-      subtitle: target.subtitle ?? "",
-      poster_url: target.poster_url ?? "",
-    });
-    try {
-      await createRoomSuggestion(draft);
-      if (draft.authority && isCapturedProfileAuthorityActive(draft.authority)) {
-        toast.success(t("web.watchTogether.detail.suggestedTo", { code: live.code }), {
-          action: {
-            label: t("web.watchTogether.detail.openRoom"),
-            onClick: () =>
-              navigate(`/rooms/${live.room_id}?room_token=${encodeURIComponent(live.token)}`),
-          },
-        });
-      }
-    } catch (error) {
-      if (error instanceof StaleApiRequestContextError) return;
-      toast.error(
-        error instanceof Error ? error.message : t("web.watchTogether.common.suggestFailed"),
-      );
-    }
-  }, [item.type, live, navigate, t, target]);
-
-  const playInLive = useCallback(async () => {
-    if (!live || !target) return;
-    const authority = captureProfileRequestContext();
-    try {
-      await selectRoomItem(
-        live.room_id,
-        { content_id: target.content_id, library_id: target.library_id },
-        authority,
-      );
-      if (authority && isCapturedProfileAuthorityActive(authority)) {
-        navigate(`/rooms/${live.room_id}?room_token=${encodeURIComponent(live.token)}`);
-      }
-    } catch (error) {
-      if (error instanceof StaleApiRequestContextError) return;
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : t("web.watchTogether.detail.playFailed", { code: live.code }),
-      );
-    }
-  }, [live, navigate, t, target]);
-
+  const { choose, suggest, confirmation } = useLiveTitleActions(live);
   const menu = useMemo<ActionBarWatchTogether | undefined>(() => {
     if (!target && !seriesId) return undefined;
+    const pick: PartyTitle | null = target
+      ? { ...target, content_type: item.type === "movie" ? "movie" : "episode" }
+      : null;
     return {
       onStartParty: () => setOpen(true),
       liveRoom:
-        live && target
+        live && pick
           ? {
               code: live.code,
-              onSuggest: () => void suggestToLive(),
-              // Direct selection is the host's move in a host-pick room.
+              stage: live.phase === "lobby",
+              onSuggest: () => void suggest(pick),
               onPlay:
                 live.role === "host" && live.selection_mode === "host_pick"
-                  ? () => void playInLive()
+                  ? () => choose(pick)
                   : undefined,
             }
           : undefined,
     };
-  }, [live, playInLive, seriesId, setOpen, suggestToLive, target]);
-
+  }, [choose, item.type, live, seriesId, setOpen, suggest, target]);
   const sheet = (
-    <StartPartySheet
-      open={open}
-      onOpenChange={setOpen}
-      item={item}
-      defaultTarget={target}
-      targetLoading={targetLoading}
-      seriesId={seriesId}
-      initialSeasonNumber={initialSeasonNumber}
-    />
+    <>
+      {confirmation}
+      <StartPartySheet
+        open={open}
+        onOpenChange={setOpen}
+        item={item}
+        defaultTarget={target}
+        targetLoading={targetLoading}
+        seriesId={seriesId}
+        initialSeasonNumber={initialSeasonNumber}
+      />
+    </>
   );
 
   return { menu, sheet };

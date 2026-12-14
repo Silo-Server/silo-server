@@ -40258,6 +40258,8 @@ export interface components {
        * @description Selected subtitle track index in the combined inventory. Omitting both subtitle_track_id and subtitle_track_index means subtitles off.
        */
       subtitle_track_index?: number;
+      /** @description Prepare the next Watch Party episode paused. The connected profile, transition and pinned file must match the room. Viewing begins on the first advancing frame after release. */
+      watch_party_preparation?: components["schemas"]["WatchPartyPreparationV3"];
     };
     PlaybackStopBody: {
       /**
@@ -44808,6 +44810,15 @@ export interface components {
       default_profile_id?: string;
       server_name?: string;
     };
+    UpNext: {
+      /** Format: int64 */
+      participant_count: number;
+      /** Format: int64 */
+      ready_count: number;
+      /** Format: date-time */
+      starts_at: string;
+      transition_id: string;
+    };
     UserCollection: {
       /** @example manual */
       collection_type: string;
@@ -45287,6 +45298,10 @@ export interface components {
        */
       start_seconds: number;
     };
+    WatchPartyPreparationV3: {
+      room_id: string;
+      transition_id: string;
+    };
     WatchPlaybackVariant: {
       /**
        * @description Recommended file_id for this variant (its first part's default_file_id)
@@ -45634,6 +45649,7 @@ export interface components {
       max_member_state_ids: number;
       /** @description Member watch state and picker rows are computed server-side */
       member_state: boolean;
+      party_upgrades: boolean;
       picker: boolean;
       /** @description Opaque revision of this document */
       revision: string;
@@ -45697,7 +45713,11 @@ export interface components {
     WatchTogetherPicker: {
       /** @description Items two or more connected members are mid-way through, most shared first */
       continue_together: components["schemas"]["WatchTogetherPickerEntry"][];
+      /** @description Personal Continue Watching card IDs hidden by this profile in the party picker until new progress. */
+      hidden_personal?: string[];
       members: components["schemas"]["WatchTogetherRoomMember"][];
+      /** @description Private picks from actual joint viewing, with exact episode or movie cards. Previous rosters are never included. */
+      shared_history?: components["schemas"]["WatchTogetherPickerEntry"][];
       /** @description Items on any connected member's watchlist, most shared first */
       watchlist_union: components["schemas"]["WatchTogetherPickerEntry"][];
     };
@@ -45707,6 +45727,11 @@ export interface components {
       members: components["schemas"]["WatchTogetherPickerMember"][];
       /** @description For a series: the episode most members would play next */
       next_up?: components["schemas"]["WatchTogetherPickerNextUp"];
+      /**
+       * Format: double
+       * @description Shared position on this title. An episode ready to start has no resume position.
+       */
+      resume_position_seconds?: number;
     };
     WatchTogetherPickerMember: {
       display_name: string;
@@ -45741,6 +45766,8 @@ export interface components {
     WatchTogetherPolicyInputBody: {
       /** @enum {string} */
       guest_control_policy: "host_only" | "guest_play_pause";
+      /** @description Explicitly allow guests to seek and skip markers with guest_play_pause. Omission clears this permission. */
+      guests_can_seek?: boolean;
     };
     WatchTogetherRoomMember: {
       connected: boolean;
@@ -45771,11 +45798,13 @@ export interface components {
        */
       anchor_updated_at: string;
       attached_session_id?: string;
+      auto_advance: boolean;
       code: string;
       /** Format: int64 */
       generation: number;
       /** @enum {string} */
       guest_control_policy: "host_only" | "guest_play_pause";
+      guests_can_seek: boolean;
       host_connected: boolean;
       invite_path?: string;
       is_paused: boolean;
@@ -45786,6 +45815,9 @@ export interface components {
       phase: "lobby" | "playing" | "ended";
       /** @enum {string} */
       playback_state: "idle" | "waiting" | "paused" | "playing";
+      preparation_pending?: boolean;
+      /** Format: double */
+      resume_position_seconds?: number;
       /**
        * @description Opaque identifier
        * @example 1
@@ -45812,9 +45844,11 @@ export interface components {
       selection_revision: number;
       self_can_control_transport: boolean;
       self_can_manage_room: boolean;
+      self_can_seek: boolean;
       self_ignore_wait: boolean;
       /** @enum {string} */
       self_role: "host" | "guest";
+      up_next?: components["schemas"]["UpNext"];
     };
     WatchTogetherSelectionInputBody: {
       /**

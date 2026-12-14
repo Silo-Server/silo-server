@@ -57981,6 +57981,10 @@
             "description": "Selected subtitle track index in the combined inventory. Omitting both subtitle_track_id and subtitle_track_index means subtitles off.",
             "format": "int64",
             "type": "integer"
+          },
+          "watch_party_preparation": {
+            "$ref": "#/components/schemas/WatchPartyPreparationV3",
+            "description": "Prepare the next Watch Party episode paused. The connected profile, transition and pinned file must match the room. Viewing begins on the first advancing frame after release."
           }
         },
         "required": [
@@ -68284,6 +68288,33 @@
         ],
         "type": "object"
       },
+      "UpNext": {
+        "additionalProperties": false,
+        "properties": {
+          "participant_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ready_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "transition_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "transition_id",
+          "starts_at",
+          "ready_count",
+          "participant_count"
+        ],
+        "type": "object"
+      },
       "UpdateConnectionInput": {
         "additionalProperties": false,
         "properties": {
@@ -69250,6 +69281,26 @@
         ],
         "type": "object"
       },
+      "WatchPartyPreparationV3": {
+        "additionalProperties": false,
+        "properties": {
+          "room_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "transition_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "room_id",
+          "transition_id"
+        ],
+        "type": "object"
+      },
       "WatchPlaybackVariant": {
         "additionalProperties": false,
         "properties": {
@@ -70156,6 +70207,9 @@
             "description": "Member watch state and picker rows are computed server-side",
             "type": "boolean"
           },
+          "party_upgrades": {
+            "type": "boolean"
+          },
           "picker": {
             "type": "boolean"
           },
@@ -70194,6 +70248,7 @@
           }
         },
         "required": [
+          "party_upgrades",
           "staged_selection",
           "lobby_ready",
           "connection_replaced",
@@ -70367,9 +70422,23 @@
             },
             "type": "array"
           },
+          "hidden_personal": {
+            "description": "Personal Continue Watching card IDs hidden by this profile in the party picker until new progress.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "members": {
             "items": {
               "$ref": "#/components/schemas/WatchTogetherRoomMember"
+            },
+            "type": "array"
+          },
+          "shared_history": {
+            "description": "Private picks from actual joint viewing, with exact episode or movie cards. Previous rosters are never included.",
+            "items": {
+              "$ref": "#/components/schemas/WatchTogetherPickerEntry"
             },
             "type": "array"
           },
@@ -70404,6 +70473,11 @@
           "next_up": {
             "$ref": "#/components/schemas/WatchTogetherPickerNextUp",
             "description": "For a series: the episode most members would play next"
+          },
+          "resume_position_seconds": {
+            "description": "Shared position on this title. An episode ready to start has no resume position.",
+            "format": "double",
+            "type": "number"
           }
         },
         "required": [
@@ -70490,6 +70564,10 @@
               "guest_play_pause"
             ],
             "type": "string"
+          },
+          "guests_can_seek": {
+            "description": "Explicitly allow guests to seek and skip markers with guest_play_pause. Omission clears this permission.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -70580,6 +70658,9 @@
           "attached_session_id": {
             "type": "string"
           },
+          "auto_advance": {
+            "type": "boolean"
+          },
           "code": {
             "type": "string"
           },
@@ -70593,6 +70674,9 @@
               "guest_play_pause"
             ],
             "type": "string"
+          },
+          "guests_can_seek": {
+            "type": "boolean"
           },
           "host_connected": {
             "type": "boolean"
@@ -70629,6 +70713,13 @@
               "playing"
             ],
             "type": "string"
+          },
+          "preparation_pending": {
+            "type": "boolean"
+          },
+          "resume_position_seconds": {
+            "format": "double",
+            "type": "number"
           },
           "room_id": {
             "description": "Opaque identifier",
@@ -70679,6 +70770,9 @@
           "self_can_manage_room": {
             "type": "boolean"
           },
+          "self_can_seek": {
+            "type": "boolean"
+          },
           "self_ignore_wait": {
             "type": "boolean"
           },
@@ -70688,9 +70782,15 @@
               "guest"
             ],
             "type": "string"
+          },
+          "up_next": {
+            "$ref": "#/components/schemas/UpNext"
           }
         },
         "required": [
+          "self_can_seek",
+          "guests_can_seek",
+          "auto_advance",
           "room_id",
           "phase",
           "playback_state",

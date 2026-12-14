@@ -10,6 +10,7 @@ import (
 // SQLiteProvider implements userstore.UserStoreProvider using the SQLite pool.
 type SQLiteProvider struct {
 	pool            *UserDBPool
+	cleanup         *partyCleanup
 	profileDefaults settingsresolve.ServerSettings
 }
 
@@ -32,11 +33,18 @@ func (p *SQLiteProvider) ForUser(ctx context.Context, userID int) (userstore.Use
 	if err != nil {
 		return nil, err
 	}
-	return NewSQLiteUserStore(udb.DB).WithProfileDefaults(p.profileDefaults), nil
+	store := NewSQLiteUserStore(udb.DB).WithProfileDefaults(p.profileDefaults)
+	store.userID = userID
+	store.cleanup = p.cleanup
+	return store, nil
 }
 
 // Close closes the underlying pool.
 func (p *SQLiteProvider) Close() error {
+	if p.cleanup != nil {
+		p.cleanup.cancel()
+		<-p.cleanup.stopped
+	}
 	return p.pool.Close()
 }
 
