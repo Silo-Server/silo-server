@@ -26,6 +26,7 @@ type PlanOmission struct {
 }
 
 type plannedJob struct {
+	RoutingRevisions    []int64        `json:"routing_revisions,omitempty"`
 	Omissions           []PlanOmission `json:"omissions,omitempty"`
 	IntegrationRevision int64          `json:"integration_revision,omitempty"`
 	RouteRevision       int64          `json:"route_revision,omitempty"`
@@ -43,13 +44,14 @@ func resolvedConnection(in Integration) (*v1.RouterConnection, error) {
 }
 
 type destinationPlan struct {
-	delegate bool
-	in       Integration
-	routes   map[Quality]RouteDecision
-	chosen   []chosenAction
-	selected map[string]chosenAction
-	offers   map[string]*v1.FulfillmentVariant
-	omitted  []PlanOmission
+	revisions []int64
+	delegate  bool
+	in        Integration
+	routes    map[Quality]RouteDecision
+	chosen    []chosenAction
+	selected  map[string]chosenAction
+	offers    map[string]*v1.FulfillmentVariant
+	omitted   []PlanOmission
 }
 
 func planDestination(ctx context.Context, client v1.RequestFulfillmentClient, req Request, in Integration, routes map[Quality]RouteDecision, allowUHD bool, chosen ...chosenAction) ([]Target, error) {
@@ -340,7 +342,7 @@ func plannedTargets(req Request, byConnection map[string]*destinationPlan, jobs 
 		if v == nil {
 			return nil, errors.New("unauthorized request variant")
 		}
-		frozen := plannedJob{IntegrationRevision: in.Revision, PluginID: in.PluginID, Capability: in.CapabilityID, Address: sha256.Sum256([]byte(in.BaseURL)), Job: job, UHD: v.Is_4K || v.Attributes.GetHeight() >= 2160}
+		frozen := plannedJob{RoutingRevisions: dest.revisions, IntegrationRevision: in.Revision, PluginID: in.PluginID, Capability: in.CapabilityID, Address: sha256.Sum256([]byte(in.BaseURL)), Job: job, UHD: v.Is_4K || v.Attributes.GetHeight() >= 2160}
 		if choice, ok := selected[v.Id]; ok {
 			frozen.Optional = !choice.Required
 		}
@@ -451,7 +453,7 @@ func (s *Service) planOrders(ctx context.Context, req Request, fc *fulfillContex
 		allowed = []Quality{Quality1080p}
 	}
 	if hasActions(routes) {
-		return planSelectedActions(ctx, resolver, req, eligible, selected, uhd)
+		return planSelectedActions(ctx, resolver, req, eligible, selected, uhd, fc.routingRevisions(req.MediaType))
 	}
 	byID := routeDecisionsByConnection(routes, req, allowed, fc.standardOn)
 	if len(routes) > 0 && len(byID) == 0 {
@@ -476,7 +478,7 @@ func (s *Service) planOrders(ctx context.Context, req Request, fc *fulfillContex
 			continue
 		}
 		delete(byID, in.ID)
-		destinations = append(destinations, destinationPlan{in: in, routes: picks, delegate: delegate})
+		destinations = append(destinations, destinationPlan{in: in, routes: picks, delegate: delegate, revisions: fc.routingRevisions(req.MediaType)})
 	}
 	jobs, err := planByOwner(ctx, resolver, req, destinations, uhd)
 	if err != nil {
@@ -539,7 +541,7 @@ func planByOwner(ctx context.Context, resolver FulfillmentResolver, req Request,
 	return recordOmissions(jobs, omissions)
 }
 
-func planSelectedActions(ctx context.Context, resolver FulfillmentResolver, req Request, eligible []Integration, picks []chosenAction, uhd bool) ([]Target, bool, error) {
+func planSelectedActions(ctx context.Context, resolver FulfillmentResolver, req Request, eligible []Integration, picks []chosenAction, uhd bool, revisions []int64) ([]Target, bool, error) {
 	if !slices.ContainsFunc(picks, func(a chosenAction) bool { return a.Required }) {
 		return nil, true, errors.New("no required action was selected")
 	}
@@ -554,7 +556,7 @@ func planSelectedActions(ctx context.Context, resolver FulfillmentResolver, req 
 		if len(selected) == 0 {
 			continue
 		}
-		destinations = append(destinations, destinationPlan{in: in, chosen: selected})
+		destinations = append(destinations, destinationPlan{in: in, chosen: selected, revisions: revisions})
 	}
 	jobs, err := planByOwner(ctx, resolver, req, destinations, uhd)
 	if err != nil {
@@ -636,7 +638,7 @@ func (s *Service) processOrder(ctx context.Context, repo *Repository, req Reques
 	}
 	won, err := s.claimOrder(ctx, repo, req, fc, t, saved)
 	if errors.Is(err, ErrStaleRevision) || errors.Is(err, ErrRequestsDisabled) || errors.Is(err, ErrUserBlocked) {
-		return repo.observeOperation(ctx, t, "rejected", StatusFailed, "", "Request permission or routing changed. Review before retrying.")
+		return repo.observeOperation(ctx, t, dispatchRejected, StatusFailed, "", "Request permission or routing changed. Review before retrying.")
 	}
 	if err != nil {
 		return errors.Join(err, repo.holdOrder(ctx, t, "Could not verify access. The order has not been sent."))
@@ -698,7 +700,7 @@ func recordOrderResults(ctx context.Context, repo *Repository, t Target, ops []*
 		}
 	}
 	if r.Outcome == v1.FulfillmentOutcome_FULFILLMENT_OUTCOME_REJECTED || r.Outcome == v1.FulfillmentOutcome_FULFILLMENT_OUTCOME_RETRYABLE || r.Status == "failed" {
-		return repo.observeOperation(ctx, t, "rejected", StatusFailed, r.ExternalId, "The provider could not complete this order")
+		return repo.observeOperation(ctx, t, dispatchRejected, StatusFailed, r.ExternalId, "The provider could not complete this order")
 	}
 	status := StatusQueued
 	if r.Status == "downloading" {

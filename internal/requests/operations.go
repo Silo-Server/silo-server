@@ -3,6 +3,7 @@ package requests
 import (
 	"context"
 	"encoding/json"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -71,7 +72,7 @@ func (r *Repository) unavailableDestination(ctx context.Context, t Target) error
 	const reason = "The original request destination is disabled or has changed."
 	if t.Dispatch == dispatchPrepared {
 		// The guarded transition loses if another worker has begun sending.
-		return r.observeOperation(ctx, t, "rejected", StatusFailed, "", reason)
+		return r.observeOperation(ctx, t, dispatchRejected, StatusFailed, "", reason)
 	}
 	return r.holdOrder(ctx, t, reason)
 }
@@ -81,13 +82,15 @@ func (r *Repository) unavailableDestination(ctx context.Context, t Target) error
 func validateOrderRetry(ctx context.Context, tx pgx.Tx, req *Request) error {
 	rows, err := tx.Query(ctx, `SELECT t.job, coalesce(i.enabled,false), i.installation_id,
 		coalesce(i.revision,0), coalesce(i.plugin_id,''), coalesce(i.capability_id,''),
-		coalesce(i.base_url,''), i.supported_media_types, coalesce(r.revision,0)
+		coalesce(i.base_url,''), i.supported_media_types, coalesce(r.revision,0),
+		ARRAY(SELECT coalesce((SELECT revision FROM request_routing WHERE id),0)
+		      UNION ALL SELECT revision FROM request_routes WHERE enabled AND media_type=$2 ORDER BY 1)
 		FROM media_request_targets t
 		LEFT JOIN LATERAL (
 			SELECT * FROM request_integrations WHERE id=t.integration_id FOR SHARE
 		) i ON true
 		LEFT JOIN request_routes r ON r.id=t.route_id AND r.enabled
-		WHERE t.request_id=$1 AND t.dispatch='rejected'`, req.ID)
+		WHERE t.request_id=$1 AND t.dispatch IN ('rejected','prepared')`, req.ID, req.MediaType)
 	if err != nil {
 		return err
 	}
@@ -96,15 +99,19 @@ func validateOrderRetry(ctx context.Context, tx pgx.Tx, req *Request) error {
 		var raw []byte
 		var in Integration
 		var revision int64
-		if err := rows.Scan(&raw, &in.Enabled, &in.InstallationID, &in.Revision, &in.PluginID, &in.CapabilityID, &in.BaseURL, &in.SupportedMediaTypes, &revision); err != nil {
+		var revisions []int64
+		if err := rows.Scan(&raw, &in.Enabled, &in.InstallationID, &in.Revision, &in.PluginID, &in.CapabilityID, &in.BaseURL, &in.SupportedMediaTypes, &revision, &revisions); err != nil {
 			return err
 		}
 		var job plannedJob
 		if err := json.Unmarshal(raw, &job); err != nil {
 			return err
 		}
+		if len(job.RoutingRevisions) > 0 && !slices.Equal(job.RoutingRevisions, revisions) {
+			return errOrderPlanChanged
+		}
 		if !job.matchesDestination(&in, req.MediaType, dispatchPrepared) || (job.RouteRevision > 0 && job.RouteRevision != revision) {
-			return &InvalidStateError{Detail: "The original destination or route changed. If nothing was delivered, remove this failed request and create a new one."}
+			return errOrderPlanChanged
 		}
 	}
 	return rows.Err()

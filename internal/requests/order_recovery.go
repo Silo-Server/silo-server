@@ -11,6 +11,7 @@ import (
 
 const (
 	dispatchUncertain = "uncertain"
+	dispatchRejected  = "rejected"
 	dispatchSending   = "sending"
 	dispatchAccepted  = "accepted"
 )
@@ -137,7 +138,7 @@ func (s *Service) ConfirmOrderRejection(ctx context.Context, viewer Viewer, requ
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Target{ID: targetID, RequestID: requestID, Dispatch: "rejected", Status: StatusFailed, Attempt: attempt}, nil
+	return &Target{ID: targetID, RequestID: requestID, Dispatch: dispatchRejected, Status: StatusFailed, Attempt: attempt}, nil
 }
 
 // A hold must not reset the clock on a worker that may have crashed.

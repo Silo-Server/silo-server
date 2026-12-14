@@ -763,6 +763,10 @@ func (r *Repository) SetOutcome(ctx context.Context, id string, from StateGuard,
 }
 
 func (r *Repository) ReopenFailed(ctx context.Context, id string, actor Viewer) (*Request, error) {
+	return r.reopenFailed(ctx, id, actor, nil)
+}
+
+func (r *Repository) reopenFailed(ctx context.Context, id string, actor Viewer, changes []orderReplacement) (*Request, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("begin request reopen transaction: %w", err)
@@ -794,6 +798,9 @@ func (r *Repository) ReopenFailed(ctx context.Context, id string, actor Viewer) 
 		}
 		return nil, fmt.Errorf("reopen failed request: %w", err)
 	}
+	if err := refreshRejectedOrders(ctx, tx, id, changes); err != nil {
+		return nil, err
+	}
 	if err := validateOrderRetry(ctx, tx, req); err != nil {
 		return nil, err
 	}
@@ -804,13 +811,12 @@ func (r *Repository) ReopenFailed(ctx context.Context, id string, actor Viewer) 
 	}
 	// Reuse the frozen operation and its attempt counter. Reopening must
 	// never route a planned failure via the legacy quality-based path.
-	tag, err := tx.Exec(ctx, `UPDATE media_request_targets SET dispatch='prepared',status='queued',last_error='',external_id='',updated_at=now(),
- previous_attempts=previous_attempts||jsonb_build_object('attempt',attempt,'outcome',dispatch,'external_id',external_id,'error',last_error,'at',now())
+	tag, err := tx.Exec(ctx, `UPDATE media_request_targets SET `+prepareOrderRetry+`, updated_at=now()
  WHERE request_id=$1 AND dispatch='rejected' AND status='failed'`, id)
 	if err != nil {
 		return nil, err
 	}
-	if tag.RowsAffected() > 0 {
+	if tag.RowsAffected() > 0 || len(changes) > 0 {
 		req, err = r.recomputeAggregate(ctx, tx, id, actor)
 		if err != nil {
 			return nil, err

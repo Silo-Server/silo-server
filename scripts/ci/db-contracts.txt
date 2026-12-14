@@ -2266,3 +2266,5 @@
 ./internal/requests TestOrderProgressDatabase
 ./internal/requests TestPlanChangeBeforeDispatchDatabase
 ./internal/requests TestStalePreparedOrderDatabase
+./internal/requests TestAdminReplanDatabase
+./internal/requests TestUnsafeRetryPlansDatabase

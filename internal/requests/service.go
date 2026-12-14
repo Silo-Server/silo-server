@@ -1255,7 +1255,11 @@ func (s *Service) Retry(ctx context.Context, viewer Viewer, id string) (*Request
 	if !viewer.IsAdmin {
 		return nil, ErrForbidden
 	}
-	reopened, err := s.store.ReopenFailed(ctx, strings.TrimSpace(id), viewer)
+	id = strings.TrimSpace(id)
+	reopened, err := s.store.ReopenFailed(ctx, id, viewer)
+	if repo, ok := s.store.(*Repository); ok && errors.Is(err, errOrderPlanChanged) {
+		reopened, err = s.retryChangedPlan(ctx, repo, id, viewer)
+	}
 	if err != nil {
 		return nil, err
 	}
