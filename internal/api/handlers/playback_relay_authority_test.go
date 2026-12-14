@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -193,5 +194,60 @@ func TestRelayDoesNotMoveOffANodeItCannotSignFor(t *testing.T) {
 	}
 	if !f.planner.TranscodeNodeHealthy(keyless.URL) {
 		t.Fatal("a signing failure marked the node unreachable")
+	}
+}
+
+// A media segment whose bytes reach the client moves the session's progress
+// clock, unless it is one the session was just served. A playlist, an init
+// segment and a segment the node fails do not, however often they are retried.
+func TestTranscodeSegmentIsPlaybackProgress(t *testing.T) {
+	var status atomic.Int64
+	status.Store(http.StatusOK)
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(int(status.Load()))
+		_, _ = io.WriteString(w, "media")
+	}))
+	t.Cleanup(node.Close)
+	f := newRehomeFixture(t, []*nodepool.Node{pooledNode(1, node.URL)}, "ffmpeg")
+	moved := func(request func() int) bool {
+		t.Helper()
+		before, err := f.sessions.GetSession(f.session.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if code := request(); (code == http.StatusOK) != (status.Load() == http.StatusOK) {
+			t.Fatalf("status = %d, node answered %d", code, status.Load())
+		}
+		after, err := f.sessions.GetSession(f.session.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return after.LastPlaybackAt.After(before.LastPlaybackAt)
+	}
+	manifest := func() int {
+		rr := httptest.NewRecorder()
+		f.handler.HandleGetTranscodeManifest(rr, playbackTestRequest(http.MethodGet,
+			"/api/v2/playback/transcode/"+f.session.ID+"/master.m3u8?st="+f.token, nil, map[string]string{"session_id": f.session.ID}))
+		return rr.Code
+	}
+	segment := func(name string) func() int {
+		return func() int { return f.segment(name).Code }
+	}
+	if moved(manifest) {
+		t.Fatal("a playlist request moved the progress clock")
+	}
+	if moved(segment("init.mp4")) {
+		t.Fatal("an init segment moved the progress clock")
+	}
+	status.Store(http.StatusNotFound)
+	if moved(segment("seg_00001.ts")) {
+		t.Fatal("a failed segment moved the progress clock")
+	}
+	status.Store(http.StatusOK)
+	if !moved(segment("seg_00001.ts")) {
+		t.Fatal("a relayed segment did not move the progress clock once its retry succeeded")
+	}
+	if moved(segment("seg_00001.ts")) {
+		t.Fatal("the segment just served moved the progress clock again")
 	}
 }
