@@ -11,7 +11,7 @@ import { DestinationOverrides } from "./RequestRouteFields";
 import type { RoutingScope } from "./RequestRuleEditor";
 import { actionVersion, type RouteActions } from "./requestRoutingModel";
 import { RequestRouteDestinationSummary } from "./RequestRouteDestinationSummary";
-import { profileKey, serverInstallation } from "./requestServerModel";
+import { isQualityProfileKey, profileKey, serverInstallation } from "./requestServerModel";
 
 type Action = RouteActions[number];
 
@@ -104,9 +104,7 @@ function ActionDestination({
   const serverPolicy = catalog && selected?.profile_policies?.[profileKey(catalog)];
   const rule = action.profile_policy?.allowed ? action.profile_policy : undefined;
   const alternate = Object.keys(action.overrides ?? {}).some((key) => key.endsWith("_server_id"));
-  const profileKeyName = probe.data?.route_fields?.find(
-    (key) => key === "profile_id" || key === "quality_profile_id",
-  );
+  const profileKeyName = probe.data?.route_fields?.find(isQualityProfileKey);
   const preset = profileKeyName && action.overrides?.[profileKeyName];
   const profiles =
     catalog && !alternate && (!serverPolicy || serverPolicy.source === catalog.source)
@@ -210,16 +208,11 @@ function ActionDestination({
       {selected && probe.data && action.variant_id ? (
         <DestinationOverrides
           sectionId={String(index)}
-          server={
+          server={selected}
+          profileDefault={
             profiles && profileKeyName
-              ? {
-                  ...selected,
-                  plugin_config: {
-                    ...selected.plugin_config,
-                    [profileKeyName]: serverPolicy?.default ?? catalog?.default,
-                  },
-                }
-              : selected
+              ? { key: profileKeyName, value: serverPolicy?.default ?? catalog?.default }
+              : undefined
           }
           installations={scope.installations}
           allowedFields={probe.data.route_fields}

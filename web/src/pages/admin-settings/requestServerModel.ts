@@ -316,3 +316,7 @@ export function serverDeleteBlockers(
 export function profileKey(catalog: { media_type: string; variant_id: string }) {
   return `${catalog.media_type}:${catalog.variant_id}`;
 }
+
+export function isQualityProfileKey(key: string) {
+  return key === "profile_id" || key === "quality_profile_id";
+}

@@ -230,7 +230,8 @@ function overrideValue(value: unknown): string {
 function OverrideField({
   field,
   label,
-  server,
+  serverName,
+  serverValue,
   options,
   optionsLoading,
   value,
@@ -239,7 +240,8 @@ function OverrideField({
 }: {
   field: PluginAdminFormField;
   label: string;
-  server: RequestIntegration;
+  serverName: string;
+  serverValue: unknown;
   options: readonly Choice[];
   optionsLoading: boolean;
   value: unknown;
@@ -248,7 +250,6 @@ function OverrideField({
 }) {
   const t = useT();
   const controlId = useId();
-  const serverValue = server.plugin_config?.[field.key] ?? field.default_value;
 
   if (field.control === "TEXT" || field.control === "NUMBER") {
     return (
@@ -274,7 +275,7 @@ function OverrideField({
         hint={
           selected.length === 0 && options.length > 0
             ? t("web.admin.settings.requests.destination.noneChosen", {
-                server: server.name,
+                server: serverName,
                 setting: label.toLowerCase(),
               })
             : undefined
@@ -360,6 +361,7 @@ export function DestinationOverrides({
   routeControls,
   sectionId,
   server,
+  profileDefault,
   installations,
   overrides,
   onChange,
@@ -370,6 +372,7 @@ export function DestinationOverrides({
   allowedFields?: string[];
   routeControls?: RequestIntegrationDescription["route_controls"];
   server: RequestIntegration;
+  profileDefault?: { key: string; value?: string };
   installations: RequestRouterInstallation[];
   overrides: Record<string, unknown>;
   onChange: (overrides: Record<string, unknown>) => void;
@@ -423,7 +426,12 @@ export function DestinationOverrides({
       key={field.key}
       field={field}
       label={label}
-      server={server}
+      serverName={server.name}
+      serverValue={
+        (field.key === profileDefault?.key
+          ? profileDefault.value
+          : server.plugin_config?.[field.key]) ?? field.default_value
+      }
       options={needsLookup(field) ? (options.data?.[field.key] ?? []) : (field.options ?? [])}
       optionsLoading={Boolean(field.dynamic_options) && options.isLoading}
       value={overrides[field.key]}

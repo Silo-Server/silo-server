@@ -2,6 +2,7 @@ import type { RequestIntegration, RequestIntegrationOptions } from "@/api/types"
 import type { RequestIntegrationDescription } from "@/api/v2/adminRequests";
 import { ownValue } from "@/components/admin/plugins/schemaFormUtils";
 import { useServerText } from "@/i18n";
+import { isQualityProfileKey } from "./requestServerModel";
 import { SettingField } from "./SettingField";
 
 interface Props {
@@ -61,7 +62,7 @@ export function RequestOptionPolicy({
               label={label}
               type="select"
               description={
-                profilesRestricted && (key === "quality_profile_id" || key === "profile_id")
+                profilesRestricted && isQualityProfileKey(key)
                   ? undefined
                   : name
                     ? text(
