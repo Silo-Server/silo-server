@@ -384,7 +384,7 @@ function Chooser({
       <span id={labelId} className="text-sm font-medium">
         {t("web.home.addRow.collections.addLabel")}
       </span>
-      <div className="border-border overflow-hidden rounded-2xl border">
+      <div className="border-border @container overflow-hidden rounded-2xl border">
         <CollectionSearchBar
           count={collections.options.length}
           query={search.query}
@@ -398,7 +398,7 @@ function Chooser({
         {search.shown.length > 0 ? (
           <ul
             aria-labelledby={labelId}
-            className="m-0 grid max-h-[min(17.5rem,50dvh)] list-none gap-0.5 overflow-y-auto p-1.5"
+            className="m-0 grid max-h-[min(17.5rem,50dvh)] list-none gap-0.5 overflow-y-auto p-[min(0.375rem,6px)] @[19rem]:p-1.5"
           >
             {search.shown.map((option) => (
               <ChooserOption
@@ -447,7 +447,7 @@ function ChooserOption({
         aria-describedby={metaId}
         disabled={disabled && !added}
         onClick={onToggle}
-        className="hover:bg-accent/60 focus-visible:ring-ring/50 aria-pressed:bg-accent grid w-full grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-3 rounded-xl px-3 py-2 text-start outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-60"
+        className="hover:bg-accent/60 focus-visible:ring-ring/50 aria-pressed:bg-accent grid w-full grid-cols-[minmax(0,1fr)] items-center gap-x-[min(0.75rem,10px)] gap-y-2 rounded-xl px-[min(0.75rem,10px)] py-2 text-start outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-60 @[12rem]:grid-cols-[2.25rem_minmax(0,1fr)] @[19rem]:grid-cols-[2.25rem_minmax(0,1fr)_auto] @[19rem]:gap-3 @[19rem]:px-3"
       >
         <CollectionOptionBody
           title={option.title}
@@ -459,14 +459,20 @@ function ChooserOption({
         <span
           aria-hidden
           className={cn(
-            "inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-semibold ring-1 ring-inset",
+            "inline-flex min-h-7 max-w-full items-center gap-1 justify-self-start rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset @[12rem]:col-start-2 @[19rem]:col-start-auto @[19rem]:justify-self-auto",
             added
               ? "bg-background/70 ring-border text-foreground"
               : "text-muted-foreground ring-border/70",
           )}
         >
-          {added ? <Check className="text-success size-3.5" /> : <Plus className="size-3.5" />}
-          {added ? t("web.home.addRow.collections.added") : t("web.home.addRow.collections.add")}
+          {added ? (
+            <Check className="text-success size-3.5 shrink-0" />
+          ) : (
+            <Plus className="size-3.5 shrink-0" />
+          )}
+          <span className="min-w-0 break-words">
+            {added ? t("web.home.addRow.collections.added") : t("web.home.addRow.collections.add")}
+          </span>
         </span>
       </button>
     </li>

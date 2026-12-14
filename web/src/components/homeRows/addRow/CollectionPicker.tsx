@@ -43,7 +43,7 @@ export function CollectionPicker({
       <span id={labelId} className="text-sm font-medium">
         {t("web.home.addRow.collection.label")}
       </span>
-      <div className="border-border overflow-hidden rounded-2xl border">
+      <div className="border-border @container overflow-hidden rounded-2xl border">
         <CollectionSearchBar
           count={options.length}
           query={search.query}
@@ -70,7 +70,7 @@ export function CollectionPicker({
               const picked = options.find((option) => option.id === id);
               if (picked) onPick(picked);
             }}
-            className="max-h-[min(17.5rem,50dvh)] gap-0.5 overflow-y-auto p-1.5"
+            className="max-h-[min(17.5rem,50dvh)] gap-0.5 overflow-y-auto p-[min(0.375rem,6px)] @[19rem]:p-1.5"
           >
             {search.shown.map((option) => (
               <CollectionRadio
@@ -108,7 +108,7 @@ function CollectionRadio({
       value={option.id}
       aria-label={option.title}
       aria-describedby={metaId}
-      className="group/radio hover:bg-accent/60 focus-visible:ring-ring/50 data-[state=checked]:bg-accent grid grid-cols-[18px_2.25rem_minmax(0,1fr)_auto] items-center gap-3 rounded-xl px-3 py-2 text-start outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-60"
+      className="group/radio hover:bg-accent/60 focus-visible:ring-ring/50 data-[state=checked]:bg-accent grid grid-cols-[18px_minmax(0,1fr)] items-center gap-x-[min(0.75rem,10px)] gap-y-2 rounded-xl px-[min(0.75rem,10px)] py-2 text-start outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-60 @[12rem]:grid-cols-[18px_2.25rem_minmax(0,1fr)] @[19rem]:grid-cols-[18px_2.25rem_minmax(0,1fr)_auto] @[19rem]:gap-3 @[19rem]:px-3"
     >
       <RadioDot />
       <CollectionOptionBody
@@ -125,14 +125,14 @@ function CollectionRadio({
         <span
           aria-hidden
           // A minimum, not a fixed height, so it grows with Text Size (as in KindCard).
-          className="bg-background/70 ring-border inline-flex min-h-[22px] items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset"
+          className="bg-background/70 ring-border col-start-2 inline-flex min-h-[22px] max-w-full items-center gap-1 justify-self-start rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset @[12rem]:col-start-3 @[19rem]:col-start-auto @[19rem]:justify-self-auto"
         >
-          <Check className="text-success size-3" />
-          {t("web.home.addRow.onPage", { page: pageLabel })}
+          <Check className="text-success size-3 shrink-0" />
+          <span className="min-w-0 break-words">
+            {t("web.home.addRow.onPage", { page: pageLabel })}
+          </span>
         </span>
-      ) : (
-        <span />
-      )}
+      ) : null}
     </RadioGroupPrimitive.Item>
   );
 }
