@@ -4,12 +4,15 @@ import { expect, it, vi } from "vitest";
 
 import type { RequestIntegration } from "@/api/types";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { pluginInstallations } from "./requestsSettings.mockData";
 import { RequestServerEditor } from "./RequestServers";
 
+const loadOptions = vi.hoisted(() => vi.fn());
 const describeConnection = vi.hoisted(() => vi.fn());
 vi.mock("@/api/v2/adminRequests", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api/v2/adminRequests")>()),
   describeRequestIntegrationV2: describeConnection,
+  loadAdminRequestIntegrationOptionsV2: loadOptions,
 }));
 
 it("can still save when an admin undoes a draft change before its probe starts", async () => {
@@ -50,7 +53,7 @@ it("offers only the roles each server field allows and starts every new permissi
   expect(screen.queryByRole("option", { name: "Both" })).toBeNull();
 });
 
-function renderEditor(source: RequestIntegration | null = null) {
+function renderEditor(source: RequestIntegration | null = null, withLibrary = false) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <Dialog open>
@@ -65,6 +68,9 @@ function renderEditor(source: RequestIntegration | null = null) {
                   type: "request_router.v1",
                   id: "orders",
                   display_name: "Desk",
+                  config_schema: withLibrary
+                    ? pluginInstallations.data[0]?.capabilities[0]?.config_schema
+                    : undefined,
                   request_router: {
                     api_key_optional: true,
                     base_url_optional: true,
@@ -82,6 +88,12 @@ function renderEditor(source: RequestIntegration | null = null) {
       </Dialog>
     </QueryClientProvider>,
   );
+}
+
+async function chooseProfiles(control: HTMLElement, name: string) {
+  HTMLElement.prototype.scrollIntoView ??= () => {};
+  fireEvent.keyDown(control, { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("option", { name }));
 }
 
 it("saves selected movie profiles and their default independently for each destination", async () => {
@@ -117,12 +129,13 @@ it("saves selected movie profiles and their default independently for each desti
     renderEditor();
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Library" } });
     const standard = await screen.findByRole("combobox", { name: /Movies · Standard/ });
-    fireEvent.change(standard, { target: { value: "selected" } });
+    await chooseProfiles(standard, "Selected profiles");
     fireEvent.click(screen.getByRole("radio", { name: "Default · HD" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Any" }));
-    fireEvent.change(screen.getByRole("combobox", { name: /Movies · 4K/ }), {
-      target: { value: "selected" },
-    });
+    await chooseProfiles(
+      screen.getByRole("combobox", { name: /Movies · 4K/ }),
+      "Selected profiles",
+    );
     expect(screen.getByRole("checkbox", { name: "Ultra-HD" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Add server" }));
     await waitFor(() =>
@@ -167,10 +180,10 @@ it("removes the connection default from permissions when a destination overrides
   });
   const control = await screen.findByRole("combobox", { name: /Movies · Standard/ });
   expect(screen.getByText("Default · HD-1080p")).toBeVisible();
-  fireEvent.change(control, { target: { value: "selected" } });
+  await chooseProfiles(control, "Selected profiles");
   fireEvent.click(screen.getByRole("radio", { name: "Default · HD-720p" }));
   expect(screen.queryByText("Default · HD-1080p")).toBeNull();
-  fireEvent.change(control, { target: { value: "all" } });
+  await chooseProfiles(control, "All compatible profiles");
   expect(screen.getByText("Default · HD-1080p")).toBeVisible();
 });
 
@@ -209,4 +222,59 @@ it("only allows clearing saved restrictions for media with planning off", async 
   expect(screen.queryByText("Series · Standard")).toBeNull();
   expect(screen.queryByRole("combobox", { name: "Series · Standard" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Remove restriction" })).toBeNull();
+});
+
+it("keeps the detected service and library choices during refresh but waits to save the edited settings", async () => {
+  const radarr = {
+    display_name: "Radarr",
+    media_types: ["movie"],
+    variants: [{ id: "original", label: "Standard" }],
+  };
+  describeConnection.mockResolvedValueOnce(radarr);
+  loadOptions.mockResolvedValue({
+    quality_profile_id: [{ value: "1", label: "HD-1080p" }],
+    tags: [],
+  });
+  renderEditor(
+    {
+      id: "radarr",
+      name: "Test server",
+      etag: "revision",
+      enabled: true,
+      base_url: "",
+      installation_id: 1,
+      capability_id: "orders",
+      plugin_config: { service_kind: "radarr", quality_profile_id: 1 },
+    },
+    true,
+  );
+  const detected = await screen.findByText(/Detected Radarr/);
+  const save = screen.getByRole("button", { name: "Save" });
+  expect(save).toBeEnabled();
+  let finish!: (value: typeof radarr) => void;
+  const refresh = new Promise<typeof radarr>((resolve) => {
+    finish = resolve;
+  });
+  const pending = vi.fn(() => refresh);
+  describeConnection.mockImplementationOnce(pending);
+  fireEvent.click(screen.getByRole("switch", { name: "Search on add" }));
+  expect(detected).toBeVisible();
+  expect(save).toBeDisabled();
+  await waitFor(() => expect(pending).toHaveBeenCalled());
+  expect(detected).toBeVisible();
+  expect(screen.getByText("No options available.")).toBeVisible();
+  expect(screen.getByRole("combobox", { name: /Quality profile/ })).toHaveTextContent("HD-1080p");
+  expect(save).toBeDisabled();
+  finish(radarr);
+  await waitFor(() => expect(save).toBeEnabled());
+  expect(screen.getByRole("switch", { name: "Search on add" })).not.toBeChecked();
+
+  describeConnection.mockRejectedValueOnce(new Error("offline"));
+  fireEvent.change(screen.getByLabelText("URL (optional)"), {
+    target: { value: "https://other.test" },
+  });
+  expect(screen.queryByText(/Detected Radarr/)).toBeNull();
+  expect(screen.queryByText("HD-1080p")).toBeNull();
+  await screen.findByText(/load root folders and profiles/);
+  expect(save).toBeDisabled();
 });

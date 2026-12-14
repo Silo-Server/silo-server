@@ -419,7 +419,10 @@ function useServerOptions(
   },
 ) {
   const load = useLoadRequestIntegrationOptions();
-  const [description, setDescription] = useState<RequestIntegrationDescription>();
+  const [discovery, setDiscovery] = useState<{
+    sig: string;
+    description: RequestIntegrationDescription;
+  }>();
 
   const [options, setOptions] = useState<RequestIntegrationOptions>({});
   const [status, setStatus] = useState<OptionsStatus>("idle");
@@ -472,7 +475,7 @@ function useServerOptions(
       const loaded =
         !draft.planned || draft.dynamicOptions ? await load.mutateAsync({ id, body: request }) : {};
       if (conn !== connRef.current) return null;
-      setDescription(observed);
+      setDiscovery(observed && { sig, description: observed });
       setOptions(loaded);
       setStatus("idle");
       setProblem(null);
@@ -489,6 +492,7 @@ function useServerOptions(
 
   useEffect(() => {
     setOptions({});
+    setDiscovery(undefined);
   }, [identity]);
 
   // A changed connection makes the last probe stale: an answer still in
@@ -496,7 +500,6 @@ function useServerOptions(
   // waits out the debounce.
   useEffect(() => {
     const version = ++connRef.current;
-    setDescription(undefined);
     setProblem(null);
     setStatus("idle");
     if (!canLoad) return;
@@ -514,7 +517,17 @@ function useServerOptions(
     // eslint-disable-next-line react-hooks/exhaustive-deps -- sig covers the fields affecting the current probe
   }, [sig, canLoad]);
 
-  return { options, description, status, problem, canLoad, probe };
+  // Keep the last result mounted while settings refresh, but only the
+  // matching draft can supply defaults or authorize a save.
+  return {
+    options,
+    description: discovery?.description,
+    validated: discovery?.sig === sig && status === "idle",
+    status,
+    problem,
+    canLoad,
+    probe,
+  };
 }
 
 interface TestResult {
@@ -613,6 +626,7 @@ export function RequestServerEditor({
   const {
     options,
     description,
+    validated,
     status: optionsStatus,
     problem: probeError,
     canLoad,
@@ -631,11 +645,11 @@ export function RequestServerEditor({
   });
 
   useEffect(() => {
-    if (!description || !isNew) return;
+    if (!description || !validated || !isNew) return;
     setPluginConfig((current) =>
       applyConnectionSuggestions(descriptor, current, description.suggested_config),
     );
-  }, [description, descriptor, isNew]);
+  }, [description, descriptor, isNew, validated]);
 
   // Legacy routers only. Once the server's choices arrive, fill each empty single choice with the
   // first one (the root folder and quality profile a new server needs). A
@@ -795,7 +809,7 @@ export function RequestServerEditor({
     (form.base_url.trim().length > 0 || !needsBaseURL) &&
     (hasKey || !needsAPIKey) &&
     hasInstallation &&
-    (!planned || (description && optionsStatus === "idle")) &&
+    (!planned || validated) &&
     Object.values(profiles ?? {}).every((p) => !!p.default && p.allowed?.includes(p.default)) &&
     (!descriptor || schemaValid);
 
@@ -1041,7 +1055,7 @@ export function RequestServerEditor({
             values={pluginConfig}
             onChange={patchConfig}
             dynamicOptions={options}
-            optionsLoading={optionsStatus === "loading"}
+            optionsLoading={optionsStatus === "loading" && !description}
             errors={schemaErrors}
             onValidityChange={setSchemaValid}
             idPrefix={`server-${form.id || "new"}`}
