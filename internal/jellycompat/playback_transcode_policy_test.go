@@ -104,16 +104,16 @@ func TestPlaybackInfoOffersNoTranscodingURLWhenAccountTranscodingIsOff(t *testin
 // The original track cannot play on this client. A different codec in the
 // same language can replace it, but only the viewer can select a dub.
 func TestPlaybackInfoKeepsOriginalLanguageWhenTranscodingIsOff(t *testing.T) {
-	const profile = `"DeviceProfile":{"DirectPlayProfiles":[{"Type":"Video","Container":"mkv","VideoCodec":"h264","AudioCodec":"aac"}]}}`
-	const automatic = `{` + profile
 	for _, tc := range []struct {
-		codec            string
-		sameLanguageCopy bool
+		codec, alternative, supported string
 	}{
-		{"dts", true},
-		{"truehd", false},
+		{"dts", "aac", "aac"},
+		{"dts", "truehd", "aac,truehd"},
+		{"truehd", "", "aac"},
 	} {
-		t.Run(tc.codec, func(t *testing.T) {
+		t.Run(tc.codec+" on "+tc.supported, func(t *testing.T) {
+			profile := `"DeviceProfile":{"DirectPlayProfiles":[{"Type":"Video","Container":"mkv","VideoCodec":"h264","AudioCodec":"` + tc.supported + `"}]}}`
+			automatic := `{` + profile
 			version := catalog.FileVersion{
 				FileID: 42, Container: "mkv", CodecVideo: "h264", CodecAudio: "aac",
 				VideoTracks: []models.VideoTrack{{Codec: "h264"}},
@@ -123,18 +123,18 @@ func TestPlaybackInfoKeepsOriginalLanguageWhenTranscodingIsOff(t *testing.T) {
 				},
 				EffectiveAudioTrackIndex: new(1),
 			}
-			if tc.sameLanguageCopy {
-				version.AudioTracks = append(version.AudioTracks, models.AudioTrack{Language: "kor", Codec: "aac", Channels: 2})
+			if tc.alternative != "" {
+				version.AudioTracks = append(version.AudioTracks, models.AudioTrack{Language: "kor", Codec: tc.alternative, Channels: 2})
 			}
 			h, route := newUnreadablePlaybackInfoHandler(t, version)
 			h.sessionMgr = &limitsCompatSessionManager{
 				testCompatSessionManager: &testCompatSessionManager{},
 				limits:                   playback.SessionLimits{TranscodingDisabled: true, AudioTranscodingDisabled: true},
 			}
-			if tc.sameLanguageCopy {
+			if tc.alternative != "" {
 				source := postTranscodePolicyPlaybackInfo(t, h, route, automatic)
 				if !source.SupportsDirectPlay || source.DefaultAudioStreamIndex == nil || *source.DefaultAudioStreamIndex != 3 {
-					t.Fatal("expected direct play of Korean AAC")
+					t.Fatalf("expected direct play of Korean %s", tc.alternative)
 				}
 				return
 			}

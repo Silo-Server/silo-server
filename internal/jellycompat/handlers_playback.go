@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -3627,8 +3628,8 @@ var losslessPassthroughCodecs = map[string]bool{
 	"mlp":    true,
 }
 
-// compatFallbackCodecs are broadly supported audio codecs suitable for
-// software decoding. Lower index = higher preference.
+// compatFallbackCodecRank breaks ties between playable routes. Unlisted
+// codecs rank last.
 var compatFallbackCodecRank = map[string]int{
 	"eac3":      1,
 	"ac3":       2,
@@ -3714,8 +3715,7 @@ func (planner *audioRoutePlanner) planAudioFallback(defaultIdx *int) (PlaybackMe
 		if !sameLanguage && (!planner.allowHLS || !mediatrack.IsMainAudioTrack(defaultTrack)) {
 			continue
 		}
-		rank, ok := compatFallbackCodecRank[normalizeCompatToken(track.Codec)]
-		if !ok {
+		if planner.profile.needsPassthroughFallback(track.Codec) {
 			continue
 		}
 		index := len(version.VideoTracks) + i
@@ -3727,7 +3727,7 @@ func (planner *audioRoutePlanner) planAudioFallback(defaultIdx *int) (PlaybackMe
 			sameLanguage: sameLanguage,
 			directPlay:   source.SupportsDirectPlay,
 			directStream: source.SupportsDirectStream || (source.SupportsTranscoding && source.HLSRemux && !source.TranscodeAudio),
-			codecRank:    rank,
+			codecRank:    cmp.Or(compatFallbackCodecRank[normalizeCompatToken(track.Codec)], math.MaxInt),
 		}
 		if bestSource.SelectedAudioStreamIndex == nil || score.better(best) {
 			bestSource, best = source, score
