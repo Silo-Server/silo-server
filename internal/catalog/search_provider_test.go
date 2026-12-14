@@ -488,3 +488,151 @@ type fakeCoverageGate struct {
 func (g fakeCoverageGate) CoverageReady(_ []string) (bool, string) {
 	return g.ready, g.reason
 }
+
+func TestMeilisearchExcludedMediaTypeFilters(t *testing.T) {
+	t.Run("keyword filter excludes media types and quotes special characters", func(t *testing.T) {
+		got := meilisearchSearchFilter(nil, AccessFilter{
+			AllowedLibraryIDs:  []int{4},
+			ExcludedMediaTypes: []string{"episode"},
+		})
+		want := `type != "episode" AND library_ids IN [4]`
+		if got != want {
+			t.Fatalf("meilisearchSearchFilter = %q, want %q", got, want)
+		}
+		escaped := meilisearchExcludedTypeFilter([]string{`episode\`, `x\"`})
+		wantEscaped := `type != "episode\\" AND type != "x\\\""`
+		if escaped != wantEscaped {
+			t.Fatalf("meilisearchExcludedTypeFilter = %q, want %q", escaped, wantEscaped)
+		}
+	})
+
+	t.Run("hybrid search skips episode query when episodes are excluded", func(t *testing.T) {
+		provider := &MeilisearchSearchProvider{config: MeilisearchProviderConfig{}}
+		base := meilisearchSearchRequest{
+			Query:                "Who Are You",
+			AttributesToRetrieve: []string{"content_id"},
+			MatchingStrategy:     "all",
+			Vector:               []float32{0.5, 0.25},
+			Hybrid:               &meilisearchHybridRequest{Embedder: DefaultMeilisearchEmbedder, SemanticRatio: 0.4},
+		}
+		for _, tc := range []struct {
+			name       string
+			itemTypes  []string
+			wantFilter string
+		}{
+			{
+				name:       "unscoped",
+				itemTypes:  nil,
+				wantFilter: `type != "episode" AND library_ids IN [4]`,
+			},
+			{
+				name:       "video_with_episodes",
+				itemTypes:  []string{"movie", "series", "episode"},
+				wantFilter: `(type = "movie" OR type = "series") AND type != "episode" AND library_ids IN [4]`,
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				built := provider.buildHybridSearchQueries("catalog-v3", CatalogSearchRequest{
+					ItemTypes: tc.itemTypes,
+					Access: AccessFilter{
+						AllowedLibraryIDs:  []int{4},
+						ExcludedMediaTypes: []string{"episode"},
+					},
+				}, base, 125)
+				if len(built.Keyword) != 1 {
+					t.Fatalf("keyword query groups = %d, want 1 (episode query omitted): %#v", len(built.Keyword), built.Keyword)
+				}
+				if got := built.Keyword[0][0].Filter; got != tc.wantFilter {
+					t.Fatalf("media keyword filter = %q, want %q", got, tc.wantFilter)
+				}
+				if built.Meaning == nil || built.Meaning.Filter != tc.wantFilter {
+					t.Fatalf("meaning filter = %#v, want %q", built.Meaning, tc.wantFilter)
+				}
+			})
+		}
+	})
+}
+
+func TestPostgresExcludedEpisodeSearchSQL(t *testing.T) {
+	t.Run("mixed search omits episode branch when episodes are excluded", func(t *testing.T) {
+		repo := &ItemRepository{}
+		dataSQL, countSQL, _ := repo.buildMixedSearchCursorSQL(
+			parseSearchQuery("holiday"),
+			nil,
+			12,
+			0,
+			AccessFilter{ExcludedMediaTypes: []string{"episode"}},
+			false,
+			&searchCursorSQL{},
+		)
+		if dataSQL == "" {
+			t.Fatal("expected non-empty search SQL for media items")
+		}
+		if strings.Contains(dataSQL, "episode_catalog_entries") {
+			t.Fatalf("dataSQL still queries episode_catalog_entries:\n%s", dataSQL)
+		}
+		if strings.Contains(countSQL, "episode_catalog_entries") {
+			t.Fatalf("countSQL still queries episode_catalog_entries:\n%s", countSQL)
+		}
+		if !strings.Contains(dataSQL, "NOT (mi.type = ANY(") {
+			t.Fatalf("dataSQL missing ExcludedMediaTypes predicate:\n%s", dataSQL)
+		}
+		emptySQL, _, _ := repo.buildMixedSearchCursorSQL(
+			parseSearchQuery("holiday"),
+			[]string{"episode"},
+			12,
+			0,
+			AccessFilter{ExcludedMediaTypes: []string{"episode"}},
+			false,
+			&searchCursorSQL{},
+		)
+		if emptySQL != "" {
+			t.Fatalf("episode-only search with excluded episodes returned SQL:\n%s", emptySQL)
+		}
+	})
+
+	t.Run("searchCandidatesExecutor skips episodes, applies excluded types, and aligns placeholders", func(t *testing.T) {
+		repo := &ItemRepository{}
+		def := QueryDefinition{
+			Match: "all",
+			Groups: []QueryGroup{{
+				Match: "all",
+				Rules: []QueryRule{{Field: "genre", Op: "is", Value: "Drama"}},
+			}},
+			Sort: QuerySort{Field: "added_at", Order: "desc"},
+		}
+		executor, outer, outerAccess, err := repo.searchCandidatesExecutor(
+			def,
+			AccessFilter{
+				AllowedLibraryIDs:  []int{4},
+				ExcludedMediaTypes: []string{"episode", "audiobook"},
+			},
+			"SELECT unnest($1::text[])",
+			[]any{[]string{"m1"}},
+		)
+		if err != nil {
+			t.Fatalf("searchCandidatesExecutor: %v", err)
+		}
+		if strings.Contains(executor.BaseRelationSQL, "FROM episodes e") {
+			t.Fatalf("BaseRelationSQL still unions episodes:\n%s", executor.BaseRelationSQL)
+		}
+		if !strings.Contains(executor.BaseRelationSQL, "NOT (mi.type = ANY($2))") {
+			t.Fatalf("BaseRelationSQL missing $2 ExcludedMediaTypes predicate:\n%s", executor.BaseRelationSQL)
+		}
+		plan, err := executor.buildPreviewPagePlan(outer, outerAccess, 12, 0)
+		if err != nil {
+			t.Fatalf("buildPreviewPagePlan: %v", err)
+		}
+		pagedSQL, pagedArgs := plan.pagedSQL(false)
+		// SourceArgs holds: $1 candidate IDs, $2 excluded types, $3..$N definition predicate args, then libraryIDs for added_at.
+		if len(executor.SourceArgs) < 3 {
+			t.Fatalf("SourceArgs = %#v, want candidate IDs, excluded types, and predicate/sort args", executor.SourceArgs)
+		}
+		if got, ok := executor.SourceArgs[1].([]string); !ok || !slices.Equal(got, []string{"episode", "audiobook"}) {
+			t.Fatalf("SourceArgs[1] = %#v, want [episode audiobook]", executor.SourceArgs[1])
+		}
+		if !strings.Contains(pagedSQL, fmt.Sprintf("$%d", len(pagedArgs))) {
+			t.Fatalf("pagedSQL missing final placeholder $%d:\n%s", len(pagedArgs), pagedSQL)
+		}
+	})
+}

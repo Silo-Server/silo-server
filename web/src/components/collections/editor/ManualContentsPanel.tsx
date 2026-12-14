@@ -89,6 +89,16 @@ interface TitleInfo {
 /** The title types `manual.typeLabel` names; any other shows as the server sent it. */
 const TYPE_LABELS: ReadonlySet<string> = new Set(["movie", "series", "season", "episode"]);
 
+/**
+ * Manual collections only store top-level catalog items (movies, series,
+ * books, manga), not individual episodes or seasons.
+ */
+const UNSUPPORTED_MANUAL_TYPES: ReadonlySet<string> = new Set(["episode", "season"]);
+
+function isSupportedManualType(type: string | undefined): boolean {
+  return !type || !UNSUPPORTED_MANUAL_TYPES.has(type.toLowerCase());
+}
+
 function infoOf(item: BrowseItem): TitleInfo {
   return {
     title: item.title,
@@ -154,9 +164,16 @@ function searchTitles(query: string, libraryIds: readonly number[], signal?: Abo
       createCatalogSearchState("query", {
         q: query,
         library_id: libraryId,
-        // Text-search ranking, not a library's default Date Added order.
+        // Text-search ranking, not a library's default Date Added order,
+        // excluding individual episodes that manual collections cannot store.
         query_definition: {
           ...createCatalogSearchState("query").query_definition,
+          groups: [
+            {
+              match: "all",
+              rules: [{ field: "type", op: "is_not", value: "episode" }],
+            },
+          ],
           sort: { field: "relevance", order: "desc" },
         },
       }),
@@ -164,7 +181,7 @@ function searchTitles(query: string, libraryIds: readonly number[], signal?: Abo
       0,
       { signal },
       false,
-    ).then((result) => result.items);
+    ).then((result) => result.items.filter((item) => isSupportedManualType(item.type)));
   if (libraryIds.length === 0) return page();
   if (libraryIds.length === 1) return page(libraryIds[0]);
   return mapLimit(libraryIds, SEARCH_CONCURRENCY, page).then((lists) =>

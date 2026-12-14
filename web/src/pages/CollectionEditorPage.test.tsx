@@ -701,6 +701,45 @@ describe("title search", () => {
     expect(screen.queryByRole("button", { name: "Remove Alien" })).toBeNull();
   });
 
+  it("asks catalog search to exclude episodes and omits any unsupported episode hit", async () => {
+    v2Recorder.answer("POST /api/v2/catalog/query", (call: RecordedCall) => {
+      const body = call.body as { q?: string };
+      if (body.q !== "holiday") return catalogAnswer(call);
+      return {
+        items: [
+          catalogItem(ALIEN),
+          {
+            content_id: "episode-tvdb-79168-7-10",
+            title: "The One with the Holiday Armadillo",
+            year: 2000,
+            type: "episode",
+            genres: [],
+            status: "matched",
+          },
+        ],
+        page: { has_more: false },
+        total: 2,
+        total_exact: true,
+        effective_sort: { field: "relevance", order: "desc" },
+      };
+    });
+    showEditorPage("/collections/c1/edit");
+    fireEvent.change(await search(), { target: { value: "holiday" } });
+    const options = await screen.findAllByRole("option");
+    expect(options).toHaveLength(1);
+    expect(options[0]).toHaveTextContent(/Alien/);
+    expect(screen.queryByRole("option", { name: /Holiday Armadillo/ })).toBeNull();
+    const [query] = v2Recorder
+      .callsOf("POST /api/v2/catalog/query")
+      .filter((call) => (call.body as { q?: string }).q === "holiday");
+    expect(query!.body).toMatchObject({
+      match: "all",
+      groups: [{ match: "all", rules: [{ field: "type", op: "is_not", value: "episode" }] }],
+      sort: "relevance",
+      order: "desc",
+    });
+  });
+
   it("marks titles already in the collection and adds the highlighted one with Enter", async () => {
     showEditorPage("/collections/c1/edit");
     const box = await search();
