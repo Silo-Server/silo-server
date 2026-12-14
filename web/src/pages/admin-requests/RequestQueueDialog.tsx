@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { AlertTriangle, ExternalLink, Library, X } from "lucide-react";
+import { AlertTriangle, Library, X } from "lucide-react";
 import type { MediaRequest } from "@/api/types";
 import LibraryItemLink from "@/components/LibraryItemLink";
 import { Button } from "@/components/ui/button";
@@ -145,7 +145,7 @@ function RequestDetail({
 
         <div className="space-y-6 px-6 pt-5 pb-6">
           <Section title={t("web.admin.requests.detail.section.request")}>
-            <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
+            <dl className="grid grid-cols-[min(8rem,36%)_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
               <Term label={t("web.admin.requests.detail.requestedBy")}>
                 {request.requested_by_user_id ? (
                   <Link
@@ -218,13 +218,17 @@ function RequestDetail({
               <Term label={t("web.admin.requests.detail.tmdbId")}>{request.tmdb_id}</Term>
               {request.library_content_id ? (
                 <Term label={t("web.admin.requests.detail.library")}>
-                  <LibraryItemLink
-                    contentId={request.library_content_id}
-                    className="inline-flex items-center gap-1 hover:underline"
+                  <Button
+                    asChild
+                    variant="outline"
+                    size="sm"
+                    className="h-auto min-h-8 max-w-full whitespace-normal"
                   >
-                    <Library className="h-3.5 w-3.5" aria-hidden="true" />
-                    {t("web.admin.requests.detail.openInLibrary")}
-                  </LibraryItemLink>
+                    <LibraryItemLink contentId={request.library_content_id}>
+                      <Library aria-hidden="true" />
+                      {t("web.admin.requests.detail.openInLibrary")}
+                    </LibraryItemLink>
+                  </Button>
                 </Term>
               ) : null}
             </dl>
@@ -248,14 +252,8 @@ function RequestDetail({
         </div>
       </div>
 
-      <DialogFooter className="border-border shrink-0 flex-row flex-wrap items-center justify-between gap-2 border-t px-6 py-3 sm:justify-between">
+      <DialogFooter className="border-border shrink-0 flex-row flex-wrap items-center gap-2 border-t px-6 py-3 empty:hidden sm:justify-start">
         <RequestActionButtons request={request} handlers={handlers} />
-        <Button asChild variant="ghost" size="sm">
-          <Link to={requestDetailHref(request.media_type, request.tmdb_id)}>
-            <ExternalLink aria-hidden="true" />
-            {t("web.admin.requests.detail.titlePage")}
-          </Link>
-        </Button>
       </DialogFooter>
     </>
   );
