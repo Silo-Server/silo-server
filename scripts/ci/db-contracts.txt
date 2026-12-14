@@ -2264,7 +2264,9 @@
 ./internal/requests TestOptionalOrderAfterRequiredFailureDatabase
 ./internal/requests TestOperationRetryDatabase
 ./internal/requests TestOrderProgressDatabase
+./internal/requests TestLiveOrderProgressDatabase
 ./internal/requests TestPlanChangeBeforeDispatchDatabase
 ./internal/requests TestStalePreparedOrderDatabase
 ./internal/requests TestAdminReplanDatabase
 ./internal/requests TestUnsafeRetryPlansDatabase
+./internal/requests TestAutomaticRetryRoutingDatabase

@@ -307,12 +307,16 @@ func (r *Repository) UpdateTargetStatus(ctx context.Context, targetID int64, sta
 // not updated_at, which dates status changes for the stalled-target backstop,
 // not the request, and not its history.
 func (r *Repository) UpdateTargetDownload(ctx context.Context, targetID int64, progress *DownloadProgress) error {
+	return updateTargetDownload(ctx, r.pool, targetID, progress)
+}
+
+func updateTargetDownload(ctx context.Context, exec requestExecutor, targetID int64, progress *DownloadProgress) error {
 	const live = ` WHERE id = $1 AND status IN ('queued', 'downloading')`
 	var err error
 	if progress == nil {
-		_, err = r.pool.Exec(ctx, `UPDATE media_request_targets SET `+clearTargetDownload+live, targetID)
+		_, err = exec.Exec(ctx, `UPDATE media_request_targets SET `+clearTargetDownload+live, targetID)
 	} else {
-		_, err = r.pool.Exec(ctx, `
+		_, err = exec.Exec(ctx, `
 			UPDATE media_request_targets
 			SET download_phase = $2, download_bytes_total = $3, download_bytes_left = $4,
 			    download_eta = $5, download_count = $6, download_updated_at = now(),

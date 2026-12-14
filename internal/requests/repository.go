@@ -466,7 +466,7 @@ func (r *Repository) ListReconciliationCandidates(ctx context.Context, limit int
 	return out, nil
 }
 
-// ListDownloadingRequests returns active requests with a downloading target
+// ListDownloadingRequests returns active requests with a downloading legacy target
 // that has download progress, the one asked about longest ago first: a
 // request is as due as its most overdue such target. A target counts as asked
 // whether or not its server answered, so one that stops answering takes its
@@ -482,7 +482,7 @@ func (r *Repository) ListDownloadingRequests(ctx context.Context, limit int) ([]
 		JOIN (
 			SELECT request_id, min(download_checked_at) AS checked_at
 			FROM media_request_targets
-			WHERE status = 'downloading' AND download_phase IS NOT NULL
+			WHERE status = 'downloading' AND download_phase IS NOT NULL AND operation_key IS NULL
 			GROUP BY request_id
 		) downloading ON downloading.request_id = media_requests.id
 		WHERE outcome = 'active'

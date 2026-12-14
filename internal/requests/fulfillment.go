@@ -702,17 +702,10 @@ func recordOrderResults(ctx context.Context, repo *Repository, t Target, ops []*
 	if r.Outcome == v1.FulfillmentOutcome_FULFILLMENT_OUTCOME_REJECTED || r.Outcome == v1.FulfillmentOutcome_FULFILLMENT_OUTCOME_RETRYABLE || r.Status == "failed" {
 		return repo.observeOperation(ctx, t, dispatchRejected, StatusFailed, r.ExternalId, "The provider could not complete this order")
 	}
-	status := StatusQueued
 	if r.Status == "downloading" {
-		status = StatusDownloading
+		return repo.observeOrderProgress(ctx, t, dispatchAccepted, StatusDownloading, r.ExternalId, "", downloadProgressFromProto(r.Progress))
 	}
-	if err := repo.observeOperation(ctx, t, "accepted", status, r.ExternalId, ""); err != nil {
-		return err
-	}
-	if status == StatusDownloading && r.Progress != nil {
-		return repo.UpdateTargetDownload(ctx, t.ID, downloadProgressFromProto(r.Progress))
-	}
-	return nil
+	return repo.observeOperation(ctx, t, dispatchAccepted, StatusQueued, r.ExternalId, "")
 }
 
 // A verified reinstall can resume observation of previously submitted work.

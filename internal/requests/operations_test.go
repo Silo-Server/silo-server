@@ -139,3 +139,57 @@ func samplePreparedOrder(t *testing.T, req *Request, in *Integration) Target {
 	orders[0].RequestID = req.ID
 	return orders[0]
 }
+
+func TestLiveOrderProgressDatabase(t *testing.T) {
+	repo, _ := lifecycleTestRepository(t)
+	ctx := t.Context()
+	insertLifecycleRequest(t, repo, "movie", 1, 101, StatusQueued)
+	job, err := repo.CreateTarget(ctx, Target{RequestID: "movie", Status: StatusQueued, OperationKey: "order", Job: []byte("{}"), Dispatch: "accepted"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ops := []*v1.FulfillmentOperation{{TargetId: "example", OperationKey: job.OperationKey}}
+	progress := &v1.DownloadProgress{Phase: "downloading", BytesTotal: 100, BytesLeft: 30, Downloads: 1}
+	report := func(snapshot Target, status string, p *v1.DownloadProgress) Target {
+		t.Helper()
+		var results []*v1.FulfillmentResult
+		if status != "" {
+			results = []*v1.FulfillmentResult{{TargetId: "example", ExternalId: "ticket", Outcome: v1.FulfillmentOutcome_FULFILLMENT_OUTCOME_ACCEPTED, Status: status, Progress: p}}
+		}
+		if err := recordOrderResults(ctx, repo, snapshot, ops, results, false); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := repo.ListTargets(ctx, "movie")
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("order missing: %v", err)
+		}
+		return rows[0]
+	}
+	active := report(job, "downloading", progress)
+	silent := report(active, "", nil)
+	if silent.Download == nil || silent.Download.BytesLeft != 30 {
+		t.Fatal("missing response erased progress")
+	}
+	queued := report(silent, "queued", nil)
+	if queued.Download != nil || queued.Status != StatusQueued {
+		t.Error("queued order retained progress")
+	}
+	if late := report(active, "downloading", progress); late.Download != nil || late.Status != StatusQueued {
+		t.Error("stale worker restored progress after queueing")
+	}
+	again := report(queued, "downloading", nil)
+	if again.Download != nil || again.Status != StatusDownloading {
+		t.Error("resumed without a percentage but stale progress returned")
+	}
+	withProgress := report(again, "downloading", progress)
+	if withProgress.Download == nil {
+		t.Fatal("missing new download progress")
+	}
+	fresh := report(withProgress, "downloading", nil)
+	if fresh.Download != nil {
+		t.Error("fresh status without progress retained old percentage")
+	}
+	if late := report(withProgress, "downloading", progress); late.Download != nil {
+		t.Error("stale worker restored a superseded percentage")
+	}
+}

@@ -12,8 +12,9 @@ import (
 
 type retryPlanner struct {
 	samplePlanner
-	plans int
-	sends []*v1.FulfillmentOperation
+	deferFirst bool
+	plans      int
+	sends      []*v1.FulfillmentOperation
 }
 
 func (p *retryPlanner) Plan(ctx context.Context, r *v1.PlanRequest, opts ...grpc.CallOption) (*v1.PlanResponse, error) {
@@ -32,6 +33,9 @@ func (p *retryPlanner) Plan(ctx context.Context, r *v1.PlanRequest, opts ...grpc
 func (p *retryPlanner) Submit(_ context.Context, r *v1.SubmitRequest, _ ...grpc.CallOption) (*v1.SubmitResponse, error) {
 	op := r.Operations[0]
 	p.sends = append(p.sends, op)
+	if p.deferFirst && len(p.sends) == 1 {
+		return &v1.SubmitResponse{Results: []*v1.FulfillmentResult{{TargetId: op.TargetId, Outcome: v1.FulfillmentOutcome_FULFILLMENT_OUTCOME_RETRYABLE, Diagnostic: &v1.FulfillmentDiagnostic{Code: "busy", Retryable: true, RetryAfterSeconds: 30}}}}, nil
+	}
 	return &v1.SubmitResponse{Results: []*v1.FulfillmentResult{{TargetId: op.TargetId, ExternalId: "new", Status: "queued", Outcome: v1.FulfillmentOutcome_FULFILLMENT_OUTCOME_ACCEPTED}}}, nil
 }
 
@@ -143,5 +147,36 @@ func TestUnsafeRetryPlansDatabase(t *testing.T) {
 				t.Fatalf("rejected work changed: %v", err)
 			}
 		})
+	}
+}
+
+func TestAutomaticRetryRoutingDatabase(t *testing.T) {
+	svc, repo, planner, _ := rejectedPlan(t)
+	ctx := t.Context()
+	planner.deferFirst = true
+	req, err := svc.Retry(ctx, Viewer{IsAdmin: true, UserID: 1}, "retry")
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs, err := repo.ListTargets(ctx, req.ID)
+	if err != nil || len(jobs) != 2 || jobs[1].Dispatch != dispatchPrepared || len(planner.sends) != 1 {
+		t.Fatalf("expected deferred order: %v %v", jobs, err)
+	}
+	fc, err := svc.newFulfillContext(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Simulate an edit after the worker read its routing snapshot.
+	if _, err = repo.pool.Exec(ctx, `INSERT INTO request_routes(id,name,media_type,position,actions)
+ VALUES('new','New','movie',0,'[{"slot":"second","skip":true}]');
+ UPDATE media_request_targets SET retry_after=now() WHERE dispatch='prepared'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = svc.reconcileRequest(ctx, *req, fc, false); err != nil {
+		t.Fatal(err)
+	}
+	jobs, err = repo.ListTargets(ctx, req.ID)
+	if err != nil || len(planner.sends) != 1 || jobs[1].Dispatch != dispatchRejected || jobs[1].Attempt != 1 {
+		t.Fatalf("automatic retry ignored skip: sends=%d orders=%+v err=%v", len(planner.sends), jobs, err)
 	}
 }
