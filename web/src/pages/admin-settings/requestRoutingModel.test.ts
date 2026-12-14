@@ -3,6 +3,7 @@ import type { PluginAdminForm, PluginAdminFormField, RequestIntegration } from "
 import type { RequestRoute, RequestRouteConditions } from "@/api/v2/adminRequests";
 
 import {
+  actionVersion,
   cleanConditions,
   conditionRows,
   overrideFields,
@@ -567,3 +568,11 @@ it.each(["movie", "series"] as const)(
     ).toBeUndefined();
   },
 );
+
+it("keeps a custom slot distinct from the version it orders, including when its server is offline", () => {
+  const standard = { slot: "standard", variant_id: "standard" };
+  expect(actionVersion(standard, "Standard")).toBe("Standard");
+  expect(actionVersion({ ...standard, slot: "original" }, "Standard")).toBe("original · Standard");
+  expect(actionVersion({ ...standard, slot: "dub" })).toBe("dub · standard");
+  expect(actionVersion({ slot: "original" })).toBe("original");
+});

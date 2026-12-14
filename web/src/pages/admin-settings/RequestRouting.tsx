@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 
 import type { DiscoverBrandCard, RequestIntegration } from "@/api/types";
 import type { RequestRoute, RequestRouteMediaType } from "@/api/v2/adminRequests";
@@ -6,10 +6,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAdminUsers } from "@/hooks/queries/admin/users";
 import { useDiscoverNetworks, useDiscoverStudios } from "@/hooks/queries/useRequests";
-import { useT, type MessageKey } from "@/i18n";
+import { useServerText, useT, type MessageKey } from "@/i18n";
 import { useRequestRouting, useUpdateRequestRouting } from "@/hooks/queries/admin/requests";
 
-import { FieldGroup } from "./FieldGroup";
 import { RequestRoutePreview } from "./RequestRoutePreview";
 import type { RoutingScope } from "./RequestRuleEditor";
 import { RequestRoutingList } from "./RequestRoutingList";
@@ -63,6 +62,9 @@ export function RequestRoutingGroup({
   forceDual: boolean;
 }) {
   const t = useT();
+  const text = useServerText();
+  const headingId = useId();
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   const [tab, setTab] = useState<RequestRouteMediaType>("movie");
   const routing = useRequestRouting();
   const switchRouting = useUpdateRequestRouting();
@@ -114,55 +116,78 @@ export function RequestRoutingGroup({
   }
 
   const advanced = routing.data?.mode === "advanced";
+  const loading = routesLoading || serversLoading || routing.isPending;
+  const failed = routesError || routing.isError;
   return (
-    <FieldGroup
-      label={t("web.admin.settings.requests.routing.label")}
-      description={
-        advanced
-          ? t("web.admin.settings.requests.routing.advancedDescription")
-          : t("web.admin.settings.requests.routing.standardDescription")
-      }
-    >
-      {routesLoading || serversLoading || routing.isPending ? (
-        <div className="space-y-2 py-3.5">
-          <Skeleton className="h-9 w-full" />
-          <Skeleton className="h-9 w-full" />
-        </div>
-      ) : routesError || routing.isError ? (
-        <p className="text-destructive py-3.5 text-sm">
-          {t("web.admin.settings.requests.routing.loadFailed")}
-        </p>
-      ) : (
-        <div className="space-y-3 pt-3">
+    <section className="settings-section min-w-0" aria-labelledby={headingId}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 id={headingId} className="text-base font-semibold tracking-tight">
+          {t("web.admin.settings.requests.routing.label")}
+        </h3>
+        {!loading && !failed && routing.data ? (
           <RoutingModeChoice
             routing={routing.data}
             pending={switchRouting.isPending}
             onChange={(mode) => switchRouting.mutate({ mode, current: routing.data })}
           />
-          {advanced ? (
-            <Tabs value={tab} onValueChange={(value) => setTab(value as RequestRouteMediaType)}>
+        ) : null}
+      </div>
+      {loading ? (
+        <div className="space-y-2 py-3.5">
+          <Skeleton className="h-9 w-full" />
+          <Skeleton className="h-9 w-full" />
+        </div>
+      ) : failed || !routing.data ? (
+        <p className="text-destructive py-3.5 text-sm">
+          {t("web.admin.settings.requests.routing.loadFailed")}
+        </p>
+      ) : advanced ? (
+        <>
+          <p className="text-muted-foreground mt-1 text-[0.8125rem]">
+            {text(
+              "web.admin.settings.requests.routing.priorityHint",
+              undefined,
+              "The first matching rule handles each version. Changes save automatically.",
+            )}
+          </p>
+          <Tabs
+            className="mt-4 gap-3"
+            value={tab}
+            onValueChange={(value) => setTab(value as RequestRouteMediaType)}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <TabsList aria-label={t("web.admin.settings.requests.routing.mediaType")}>
                 {MEDIA_TYPES.map((type) => (
-                  <TabsTrigger key={type.value} value={type.value} className="px-4">
+                  <TabsTrigger key={type.value} value={type.value} className="px-3 sm:px-4">
                     {t(type.label)}
                   </TabsTrigger>
                 ))}
               </TabsList>
-              {MEDIA_TYPES.map((type) => {
-                const scope = scopeFor(type.value);
-                return (
-                  <TabsContent key={type.value} value={type.value}>
-                    <RequestRoutingList scope={scope} routesFetching={routesFetching} />
-                    <RequestRoutePreview scope={scope} />
-                  </TabsContent>
-                );
-              })}
-            </Tabs>
-          ) : (
-            <StandardRoutingSummary routing={routing.data} servers={allServers} routes={routes} />
-          )}
-        </div>
+              <div ref={setToolbar} className="ms-auto empty:hidden" />
+            </div>
+            {MEDIA_TYPES.map((type) => {
+              const scope = scopeFor(type.value);
+              return (
+                <TabsContent key={type.value} value={type.value}>
+                  <RequestRoutingList
+                    scope={scope}
+                    routesFetching={routesFetching}
+                    toolbar={toolbar}
+                  />
+                  <RequestRoutePreview scope={scope} />
+                </TabsContent>
+              );
+            })}
+          </Tabs>
+        </>
+      ) : (
+        <>
+          <p className="text-muted-foreground mt-1 text-[0.8125rem]">
+            {t("web.admin.settings.requests.routing.standardDescription")}
+          </p>
+          <StandardRoutingSummary routing={routing.data} servers={allServers} routes={routes} />
+        </>
       )}
-    </FieldGroup>
+    </section>
   );
 }

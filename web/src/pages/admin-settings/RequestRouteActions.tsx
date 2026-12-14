@@ -3,12 +3,13 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { describeRequestIntegrationV2 } from "@/api/v2/adminRequests";
 import { adminKeys } from "@/hooks/queries/keys";
-import { useT } from "@/i18n";
+import { useServerText, useT } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DestinationOverrides } from "./RequestRouteFields";
 import type { RoutingScope } from "./RequestRuleEditor";
-import type { RouteActions } from "./requestRoutingModel";
+import { actionVersion, type RouteActions } from "./requestRoutingModel";
+import { RequestRouteDestinationSummary } from "./RequestRouteDestinationSummary";
 import { serverInstallation } from "./requestServerModel";
 
 type Action = RouteActions[number];
@@ -44,18 +45,26 @@ function ActionLine({ action, scope }: { action: Action; scope: RoutingScope }) 
     scope.planning && server?.enabled && !action.skip ? server : undefined,
     scope.mediaType,
   );
-  const variant =
-    probe.data?.variants.find((v) => v.id === action.variant_id)?.label || action.variant_id;
+  const text = useServerText();
+  if (action.skip) {
+    return (
+      <span className="text-muted-foreground block text-xs wrap-anywhere">
+        {[action.slot, t("web.admin.settings.requests.preview.outcomeNotSent")].join(" · ")}
+      </span>
+    );
+  }
+  const label = probe.data?.variants.find((v) => v.id === action.variant_id)?.label;
+  const version = actionVersion(action, label);
   return (
-    <span className="block break-words">
-      {t("web.admin.settings.requests.preview.tierLine", {
-        tier: action.slot,
-        outcome: action.skip
-          ? t("web.admin.settings.requests.preview.outcomeNotSent")
-          : [server?.name || action.integration_id, variant].filter(Boolean).join(" · "),
-        label: (chunks) => <span className="font-medium">{chunks}</span>,
-      })}
-    </span>
+    <RequestRouteDestinationSummary
+      server={server}
+      scope={scope}
+      version={
+        action.required
+          ? version
+          : [version, text("web.admin.requests.queue.optional", undefined, "Optional")].join(" · ")
+      }
+    />
   );
 }
 

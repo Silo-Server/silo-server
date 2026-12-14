@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { joinList } from "@/lib/appLocale";
-import { Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { Link } from "react-router";
 
 import type {
@@ -22,8 +22,7 @@ import { V2ProblemError } from "@/api/v2/request";
 import { EditorConflict } from "@/components/admin/EditorConflict";
 import { SchemaForm } from "@/components/admin/plugins/SchemaForm";
 import { buildSchemaValues, parseFieldTypes } from "@/components/admin/plugins/schemaFormUtils";
-import { ProviderTile, ProviderTileGrid } from "@/components/settings/ProviderTile";
-import { providerMonogram } from "@/lib/monogram";
+import { ProviderState } from "@/components/settings/ProviderTile";
 import { SecretField } from "@/components/settings/SecretField";
 import {
   AlertDialog,
@@ -61,10 +60,10 @@ import {
   useRequestRouting,
   useUpdateRequestIntegration,
 } from "@/hooks/queries/admin/requests";
-import { useT, type Translate } from "@/i18n";
+import { numberText, useT, type Translate } from "@/i18n";
 import { cn } from "@/lib/utils";
 
-import { FieldGroup } from "./FieldGroup";
+import { RequestServerBadge } from "./RequestServerBadge";
 import { FieldError } from "./RequestRouteFields";
 import { supportedMediaTypesForConfig } from "./requestIntegrationMediaTypes";
 import {
@@ -87,11 +86,6 @@ import {
   type RequestRouterInstallation,
 } from "./requestServerModel";
 import { SETTINGS_CONTROL_WIDTH, SettingFieldRow } from "./SettingField";
-
-const KIND_TILE_CLASSES: Record<string, string> = {
-  radarr: "bg-amber-500/20 text-amber-700 dark:text-amber-300",
-  sonarr: "bg-sky-500/20 text-sky-700 dark:text-sky-300",
-};
 
 /** An example address for the URL field. */
 const URL_PLACEHOLDER = "http://192.168.1.10:8989";
@@ -168,7 +162,7 @@ function withScheme(url: string): string {
   return trimmed && !trimmed.includes("://") ? `http://${trimmed}` : url;
 }
 
-function ServerTile({
+function ServerRow({
   server,
   installations,
   routes,
@@ -189,33 +183,50 @@ function ServerTile({
       ? standardServerUsage(server.id, routing)
       : serverRouteUsage(server.id, routes);
   const failing = ready && Boolean(server.last_check_error);
+  const label = !server.enabled
+    ? t("web.admin.settings.requests.servers.disabled")
+    : !ready
+      ? t("web.admin.settings.requests.servers.needsSetup")
+      : failing
+        ? t("web.admin.settings.requests.servers.unreachable")
+        : undefined;
+  const edit = t("web.admin.settings.requests.serverEditor.editTitle", { server: server.name });
   return (
-    <ProviderTile
-      name={server.name}
-      tagline={type}
-      monogram={providerMonogram(type)}
-      monogramClass={
-        KIND_TILE_CLASSES[serverKind(server)] ??
-        "bg-violet-500/20 text-violet-700 dark:text-violet-300"
-      }
-      state={failing ? "error" : ready ? "connected" : "not_connected"}
-      statePill={
-        !server.enabled
-          ? t("web.admin.settings.requests.servers.disabled")
-          : !ready
-            ? t("web.admin.settings.requests.servers.needsSetup")
-            : failing
-              ? t("web.admin.settings.requests.servers.unreachable")
-              : undefined
-      }
-      meta={failing ? server.last_check_error : usage || undefined}
-      primaryAction={{ label: t("web.admin.settings.requests.shared.edit"), onClick: onEdit }}
-    />
+    <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3 py-2.5 sm:grid-cols-[auto_minmax(0,1fr)_minmax(7rem,auto)_auto] sm:px-4">
+      <RequestServerBadge
+        server={server}
+        installations={installations}
+        className="row-span-2 sm:row-span-1"
+      />
+      <div className="min-w-0 wrap-anywhere">
+        <h4 className="text-sm font-medium">{server.name}</h4>
+        <p className="text-muted-foreground text-xs">{[type, usage].filter(Boolean).join(" · ")}</p>
+        {failing ? (
+          <p className="text-xs text-amber-600 dark:text-amber-400">{server.last_check_error}</p>
+        ) : null}
+      </div>
+      <ProviderState
+        className="col-start-2 row-start-2 whitespace-normal sm:col-auto sm:row-auto sm:max-w-44"
+        state={failing ? "error" : ready ? "connected" : "not_connected"}
+        label={label}
+      />
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="text-muted-foreground row-span-2 size-8 sm:row-span-1"
+        aria-label={edit}
+        title={edit}
+        onClick={onEdit}
+      >
+        <Pencil aria-hidden="true" />
+      </Button>
+    </li>
   );
 }
 
 /**
- * The request servers: one tile each, and one editor for adding or changing
+ * The request servers: one row each, and one editor for adding or changing
  * a server. Which requests go to which server is decided by routing below.
  */
 export function RequestServersGroup({
@@ -241,19 +252,30 @@ export function RequestServersGroup({
   const [editing, setEditing] = useState<string | null>(null);
   const [newKey, setNewKey] = useState(0);
   const routing = useRequestRouting(routingAvailable);
+  const headingId = useId();
   const noRouterPlugin = !installationsLoading && installations.length === 0;
   const editingServer =
     editing && editing !== "new" ? servers.find((server) => server.id === editing) : undefined;
 
   return (
-    <FieldGroup
-      label={t("web.admin.settings.requests.servers.label")}
-      description={t("web.admin.settings.requests.servers.description")}
-      actions={
+    <section className="settings-section min-w-0" aria-labelledby={headingId}>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h3
+          id={headingId}
+          className="flex items-center gap-2 text-base font-semibold tracking-tight"
+        >
+          {t("web.admin.settings.requests.servers.label")}
+          {!serversLoading && !serversError ? (
+            <span className="bg-muted text-muted-foreground rounded-md px-2 py-0.5 text-xs font-medium tabular-nums">
+              {numberText(servers.length)}
+            </span>
+          ) : null}
+        </h3>
         <Button
           type="button"
           size="sm"
           variant="outline"
+          className="ms-auto min-w-28"
           onClick={() => {
             setNewKey((key) => key + 1);
             setEditing("new");
@@ -263,47 +285,41 @@ export function RequestServersGroup({
           <Plus aria-hidden="true" />
           {t("web.admin.settings.requests.servers.addServer")}
         </Button>
-      }
-    >
-      <div className="py-3.5">
-        {serversLoading ? (
-          <ProviderTileGrid>
-            <Skeleton className="h-28 rounded-2xl" />
-            <Skeleton className="h-28 rounded-2xl" />
-          </ProviderTileGrid>
-        ) : serversError ? (
-          <p className="text-destructive text-sm">
-            {t("web.admin.settings.requests.servers.loadFailed")}
-          </p>
-        ) : noRouterPlugin ? (
-          <p className="text-muted-foreground text-sm">
-            {t("web.admin.settings.requests.servers.noPlugin", {
-              link: (chunks) => (
-                <Link to="/admin/plugins" className="text-foreground underline underline-offset-2">
-                  {chunks}
-                </Link>
-              ),
-            })}
-          </p>
-        ) : servers.length === 0 ? (
-          <p className="text-muted-foreground text-sm">
-            {t("web.admin.settings.requests.servers.empty")}
-          </p>
-        ) : (
-          <ProviderTileGrid>
-            {servers.map((server) => (
-              <ServerTile
-                key={server.id}
-                server={server}
-                installations={installations}
-                routes={routes}
-                routing={routing.data}
-                onEdit={() => setEditing(server.id)}
-              />
-            ))}
-          </ProviderTileGrid>
-        )}
       </div>
+      {serversLoading ? (
+        <Skeleton className="h-32 rounded-xl" />
+      ) : serversError ? (
+        <p className="text-destructive text-sm">
+          {t("web.admin.settings.requests.servers.loadFailed")}
+        </p>
+      ) : noRouterPlugin ? (
+        <p className="text-muted-foreground text-sm">
+          {t("web.admin.settings.requests.servers.noPlugin", {
+            link: (chunks) => (
+              <Link to="/admin/plugins" className="text-foreground underline underline-offset-2">
+                {chunks}
+              </Link>
+            ),
+          })}
+        </p>
+      ) : servers.length === 0 ? (
+        <p className="text-muted-foreground text-sm">
+          {t("web.admin.settings.requests.servers.empty")}
+        </p>
+      ) : (
+        <ul className="border-border bg-card divide-border list-none divide-y rounded-xl border">
+          {servers.map((server) => (
+            <ServerRow
+              key={server.id}
+              server={server}
+              installations={installations}
+              routes={routes}
+              routing={routing.data}
+              onEdit={() => setEditing(server.id)}
+            />
+          ))}
+        </ul>
+      )}
 
       <Dialog
         open={editing !== null && (editing === "new" || editingServer !== undefined)}
@@ -337,7 +353,7 @@ export function RequestServersGroup({
           ) : null}
         </DialogContent>
       </Dialog>
-    </FieldGroup>
+    </section>
   );
 }
 

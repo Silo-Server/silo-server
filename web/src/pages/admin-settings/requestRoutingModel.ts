@@ -1241,3 +1241,15 @@ export function singleFallbackServer(
   if (!ids.length || !ids[0] || !ids.every((id) => id === ids[0])) return;
   return servers.find((server) => server.id === ids[0]);
 }
+
+/** Preserve a distinct slot name even when several slots order the same variant. */
+export function actionVersion(
+  action: Pick<RouteActions[number], "slot" | "variant_id">,
+  label?: string,
+): string {
+  const version = label || action.variant_id;
+  if (!version) return action.slot;
+  return action.slot === action.variant_id || action.slot === version
+    ? version
+    : [action.slot, version].join(" · ");
+}
