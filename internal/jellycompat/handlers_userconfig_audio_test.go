@@ -133,7 +133,40 @@ func TestLosslessFallbackKeepsSavedAudioDescription(t *testing.T) {
 		},
 		EffectiveAudioTrackIndex: new(1),
 	}
-	if got := preferredAudioStreamIndex(version, DeviceProfile{}, &playbackInfoRequest{}); got == nil || *got != 3 {
+	h := &PlaybackHandler{codec: NewResourceIDCodec()}
+	source := h.buildPlaybackSource("item", "play", version, DeviceProfile{}, playbackInfoRequest{}, true)
+	if got := source.SelectedAudioStreamIndex; got == nil || *got != 3 {
 		t.Fatal("expected the Korean audio description in AAC")
+	}
+}
+
+func TestLosslessFallbackCopiesAudioAllowedByHLSProfile(t *testing.T) {
+	version := catalog.FileVersion{
+		FileID: 42, Container: "mkv", CodecVideo: "h264",
+		VideoTracks: []models.VideoTrack{{Codec: "h264"}},
+		AudioTracks: []models.AudioTrack{
+			{Language: "ko", Codec: "truehd", Channels: 8, Default: true},
+			{Language: "ko", Codec: "ac3", Channels: 6},
+			{Language: "ko", Codec: "aac", Channels: 2},
+		},
+	}
+	profile := DeviceProfile{
+		DirectPlayProfiles:  []DirectPlayProfile{{Type: "Video", VideoCodec: "h264", AudioCodec: "ac3,aac"}},
+		TranscodingProfiles: []TranscodingProfile{{Type: "Video", Protocol: "hls", Container: "mp4", VideoCodec: "h264", AudioCodec: "aac"}},
+	}
+	h := &PlaybackHandler{codec: NewResourceIDCodec()}
+	req := playbackInfoRequest{EnableDirectPlay: new(false)}
+	source := h.buildPlaybackSource("item", "play", version, profile, req, true)
+	if !source.SupportsTranscoding || !source.HLSRemux || source.TranscodeAudio || source.SelectedAudioStreamIndex == nil || *source.SelectedAudioStreamIndex != 3 {
+		t.Errorf("expected HLS copy of existing AAC, got codec %q, remux %t, audio conversion %t", compatAudioCodec(version, source.SelectedAudioStreamIndex), source.HLSRemux, source.TranscodeAudio)
+	}
+
+	// The default stays on the copy route even if the viewer explicitly
+	// chooses the track that requires conversion.
+	req.AudioStreamIndex = compatIntValue{value: 2, set: true}
+	source = h.buildPlaybackSource("item", "play", version, profile, req, true)
+	if source.DefaultAudioStreamIndex == nil || *source.DefaultAudioStreamIndex != 3 ||
+		source.SelectedAudioStreamIndex == nil || *source.SelectedAudioStreamIndex != 2 || !source.TranscodeAudio {
+		t.Fatal("expected AAC as the default and the requested AC3 stream converted to AAC")
 	}
 }

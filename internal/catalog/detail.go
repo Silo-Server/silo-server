@@ -4470,7 +4470,9 @@ func (s *DetailService) effectiveAudioSelectionWith(
 		seriesPref.AudioLanguage = preferredLang
 	}
 	preferredLang, usesOriginal := mediatrack.ResolveAudioLanguage(preferredLang, func() string {
-		if r == nil {
+		// An extra can inherit a viewer's preference from its parent, but
+		// its audio need not be in the language of the parent production.
+		if r == nil || file.ExtraID != "" {
 			return ""
 		}
 		return r.originalLanguage(ctx)

@@ -789,6 +789,9 @@ When the original language is unknown, all these choices fall back to the file d
 A null stored at `profile_library`, `profile_device` or `profile_series` overrides a wider scope's
 language. Deleting the row restores inheritance. The library and series preference endpoints
 return `x-silo-original` for an explicit null because writing an empty string clears the override.
+The series endpoint requires a saved audio track preference. Without one it returns `404`,
+even if the client set a language through the generic settings API. Use `getSettingValue`
+with `scope=profile_series` and `series_id` to read that override independently.
 
 ### Explicit values
 

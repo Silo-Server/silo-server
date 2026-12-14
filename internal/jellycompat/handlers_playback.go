@@ -3047,20 +3047,6 @@ func (h *PlaybackHandler) buildPlaybackSource(
 	allow4KTranscode bool,
 	allowHEVCEncoding ...bool,
 ) PlaybackMediaSource {
-	sourceID := h.codec.EncodeIntID(EncodedIDMediaSource, int64(version.FileID))
-	enableDirectPlay := boolDefault(req.EnableDirectPlay, true)
-	enableDirectStream := boolDefault(req.EnableDirectStream, true)
-	allowVideoCopy := boolDefault(req.AllowVideoStreamCopy, true)
-	allowAudioCopy := boolDefault(req.AllowAudioStreamCopy, true)
-
-	audioIndex := preferredAudioStreamIndex(version, profile, &req)
-	subtitleIndex := defaultSubtitleStreamIndex(version)
-	selectedAudioIndex := audioIndex
-	if index, ok := req.AudioStreamIndex.get(); ok && isValidCompatAudioStreamIndex(version, index) {
-		selectedAudioIndex = intPtr(index)
-	}
-
-	supportsDirectPlay := enableDirectPlay && profile.SupportsDirectPlayForAudioStream(version, selectedAudioIndex)
 	maxBitrate := req.MaxStreamingBitrate
 	if req.serverBitrateCapKbps > 0 {
 		serverMax := int64(req.serverBitrateCapKbps) * 1000
@@ -3073,64 +3059,10 @@ func (h *PlaybackHandler) buildPlaybackSource(
 	}
 	// Unknown source rates cannot establish that a copy fits a client ceiling.
 	bitrateRequiresEncode := maxBitrate > 0 && (version.Bitrate <= 0 || int64(version.Bitrate)*1000 > maxBitrate)
-	channelsRequireEncode := compatAudioExceedsChannels(version, selectedAudioIndex, req.MaxAudioChannels)
-	supportsDirectPlay = supportsDirectPlay && !bitrateRequiresEncode && !channelsRequireEncode
-	audioSupported := !channelsRequireEncode && profile.SupportsAudioCodecForDirectStreamForAudioStream(version, selectedAudioIndex)
-	videoSupported := !bitrateRequiresEncode && profile.SupportsVideoCodecForDirectStreamForAudioStream(version, selectedAudioIndex)
-	enableTranscoding := boolDefault(req.EnableTranscoding, true) && !req.accountTranscodingDisabled
-	// FFmpeg can neither decode nor MP4-copy an audio track the probe could
-	// not name, and direct-play matching would judge it by another track's
-	// codec, so no route carries an explicit choice of one.
-	if compatAudioStreamUndecodable(version, selectedAudioIndex) {
-		supportsDirectPlay, enableDirectStream, enableTranscoding = false, false, false
-	}
 	targetAudioChannels := 2
 	if req.MaxAudioChannels == 1 {
 		targetAudioChannels = 1
 	}
-	// A copy is packaged as fMP4, or as MPEG-TS for a client that accepts the
-	// same codecs only there.
-	remuxAudioCopyFMP4 := profile.SupportsHLSRemuxForAudioStream(version, selectedAudioIndex)
-	remuxAudioCopyTS := !remuxAudioCopyFMP4 && playback.HLSCopyFitsMPEGTS(version.CodecVideo, compatAudioCodec(version, selectedAudioIndex)) &&
-		profile.supportsHLSRemuxIn(version, selectedAudioIndex, compatContainerTS)
-	hlsAudioCopy := !bitrateRequiresEncode && !channelsRequireEncode && enableTranscoding &&
-		enableDirectStream &&
-		allowVideoCopy &&
-		allowAudioCopy &&
-		!supportsDirectPlay &&
-		(remuxAudioCopyFMP4 || remuxAudioCopyTS)
-	remuxAudioEncodeFMP4 := profile.supportsHLSRemuxWithAudioTranscodeForAudioStream(version, selectedAudioIndex, targetAudioChannels)
-	remuxAudioEncodeTS := !remuxAudioEncodeFMP4 && playback.HLSCopyFitsMPEGTS(version.CodecVideo, "") &&
-		profile.supportsHLSRemuxWithAudioTranscodeIn(version, selectedAudioIndex, targetAudioChannels, compatContainerTS)
-	// EnableDirectStream=false rules out serving the source's streams as they
-	// are, not copying video: as in Jellyfin, AllowVideoStreamCopy governs
-	// that. Jellyfin Android TV sends it on its second retry after a failed
-	// play, so the audio is encoded and the video stays a copy. When the
-	// encode would leave the audio as it was (AAC within the channel target),
-	// the copy would repeat the stream that failed, so the video is encoded.
-	selectedAudio := compatAudioTrack(version, selectedAudioIndex)
-	audioEncodeChangesAudio := !compatHasNoAudio(version) &&
-		(!strings.EqualFold(selectedAudio.Codec, "aac") || selectedAudio.Channels > targetAudioChannels)
-	hlsAudioTranscode := req.serverBitrateCapKbps == 0 && !bitrateRequiresEncode && !hlsAudioCopy &&
-		enableTranscoding &&
-		!supportsDirectPlay &&
-		(remuxAudioEncodeFMP4 || remuxAudioEncodeTS)
-	transcodeAudio := !hlsAudioCopy &&
-		allowVideoCopy &&
-		(enableDirectStream || audioEncodeChangesAudio) &&
-		hlsAudioTranscode
-	hlsRemux := hlsAudioCopy || transcodeAudio
-	hlsRemuxInTS := hlsAudioCopy && remuxAudioCopyTS || transcodeAudio && remuxAudioEncodeTS
-	var hlsRemuxAudioStreamIndexes []int
-	if hlsRemux && !transcodeAudio {
-		container := compatContainerMP4
-		if hlsRemuxInTS {
-			container = compatContainerTS
-		}
-		hlsRemuxAudioStreamIndexes = supportedHLSRemuxAudioStreamIndexes(version, profile, selectedAudioIndex, container)
-	}
-	// Copy and audio-transcode remuxes must match the fMP4 output profile;
-	// full video encodes independently match the MPEG-TS output profile.
 	// An encode targets the source's rate, under the client's ceiling less
 	// audio and mux overhead and the profile's own bitrate and frame size
 	// limits for that codec.
@@ -3149,61 +3081,137 @@ func (h *PlaybackHandler) buildPlaybackSource(
 			canEncodeOutput = true
 		}
 	}
-	supportsTranscoding := enableTranscoding &&
-		(hlsAudioCopy || transcodeAudio || canEncodeOutput)
-	// Don't offer full video encodes of 4K sources when allow_4k_transcode is
-	// off. HLS remuxes stream-copy the video and stay available regardless of
-	// whether their audio is copied or encoded.
-	if supportsTranscoding && !hlsRemux && !allow4KTranscode && is4KResolution(version.Resolution) {
-		supportsTranscoding = false
+
+	// The bitrate ceiling and video encode target are the same for every
+	// audio candidate. A 4K encode restriction still permits a video copy.
+	allowHLS := boolDefault(req.EnableTranscoding, true) && !req.accountTranscodingDisabled &&
+		(maxBitrate <= 0 || targetBitrateKbps >= compatMinEncodeKbps)
+	planner := audioRoutePlanner{
+		handler:               h,
+		profile:               profile,
+		req:                   req,
+		bitrateRequiresEncode: bitrateRequiresEncode,
+		allowHLS:              allowHLS,
+		base: PlaybackMediaSource{
+			FileID:                version.FileID,
+			Version:               version,
+			ServerBitrateCapKbps:  req.serverBitrateCapKbps,
+			StreamLocation:        req.streamLocation,
+			CanBurnSubtitle:       allowHLS && canEncodeOutput && (allow4KTranscode || !is4KResolution(version.Resolution)),
+			TargetBitrateKbps:     max(targetBitrateKbps, 0),
+			TargetResolution:      targetResolution,
+			TargetAudioChannels:   targetAudioChannels,
+			TargetVideoCodec:      targetVideoCodec,
+			h264TargetBitrateKbps: max(h264BitrateKbps, 0),
+			h264TargetResolution:  h264Resolution,
+			encodeCeilingKbps:     max(ceilingKbps, 0),
+			h264EncodeCeilingKbps: max(h264CeilingKbps, 0),
+		},
+	}
+	defaultIndex := defaultAudioStreamIndex(version)
+	source, hasFallback := planner.losslessAudioFallback(defaultIndex)
+	if hasFallback {
+		defaultIndex = source.SelectedAudioStreamIndex
+	}
+	if index, ok := req.AudioStreamIndex.get(); ok && isValidCompatAudioStreamIndex(version, index) {
+		if !hasFallback || index != *defaultIndex {
+			source = planner.plan(&index)
+		}
+	} else if !hasFallback {
+		source = planner.plan(defaultIndex)
+	}
+	source.DefaultAudioStreamIndex = defaultIndex
+	source.DefaultSubtitleStreamIndex = defaultSubtitleStreamIndex(version)
+	source.ID = h.codec.EncodeIntID(EncodedIDMediaSource, int64(version.FileID))
+	source.ETag = mediaSourceETag(version)
+	source.EndCreditsStart = markers.CreditsLimitsFor(!req.episode).EndCreditsStart(version.EffectiveMarkerSegments(), float64(version.Duration))
+	// Enumerate switchable streams only for the final route, once per file.
+	if source.HLSRemux && !source.TranscodeAudio {
+		container := compatContainerMP4
+		if source.hlsRemuxInTS {
+			container = compatContainerTS
+		}
+		source.HLSRemuxAudioStreamIndexes = supportedHLSRemuxAudioStreamIndexes(version, profile, source.SelectedAudioStreamIndex, container)
+	}
+	return source
+}
+
+type audioRoutePlanner struct {
+	handler               *PlaybackHandler
+	profile               DeviceProfile
+	req                   playbackInfoRequest
+	base                  PlaybackMediaSource
+	bitrateRequiresEncode bool
+	allowHLS              bool
+}
+
+// plan evaluates the same routes for automatic and explicit track choices.
+// The base holds the file's video encode settings, shared across tracks.
+func (p *audioRoutePlanner) plan(index *int) PlaybackMediaSource {
+	source := p.base
+	source.SelectedAudioStreamIndex = index
+	version := source.Version
+	if compatAudioStreamUndecodable(version, index) {
+		// No route can carry a track the probe could not identify.
+		source.CanBurnSubtitle = false
+		return source
 	}
 
-	if maxBitrate > 0 && targetBitrateKbps < compatMinEncodeKbps {
-		supportsTranscoding = false
+	canCopy := !p.bitrateRequiresEncode && !compatAudioExceedsChannels(version, index, p.req.MaxAudioChannels)
+	allowStream := boolDefault(p.req.EnableDirectStream, true)
+	allowVideoCopy := boolDefault(p.req.AllowVideoStreamCopy, true)
+	allowCopy := allowStream && allowVideoCopy && boolDefault(p.req.AllowAudioStreamCopy, true)
+	source.SupportsDirectPlay = canCopy && boolDefault(p.req.EnableDirectPlay, true) && p.profile.SupportsDirectPlayForAudioStream(version, index)
+	if !source.SupportsDirectPlay && p.allowHLS && !p.bitrateRequiresEncode && allowVideoCopy {
+		p.planHLSRemux(&source, allowCopy && canCopy, allowStream)
 	}
-	// Like Jellyfin 10.11, DirectStream accompanies DirectPlay, and a source
-	// that needs a remux is offered through its TranscodingUrl. Jellyfin
-	// Android TV plays the TranscodingUrl whenever DirectStream is set, and
-	// in that mode cannot map an HLS audio track to a stream index, so it
-	// restarts playback to "switch" audio forever (#2645). A progressive
-	// remux is offered only when there is no TranscodingUrl at all, and only
-	// over a transport the routing policy admits. PlaybackInfo can still drop
-	// the TranscodingUrl later, so it keeps the fallback until the route is final.
-	progressiveRemuxFallback := enableDirectStream && allowVideoCopy && allowAudioCopy &&
-		!supportsDirectPlay && videoSupported && audioSupported &&
-		compatProgressiveRemuxRouteAvailable(h.playbackRoutingPolicy(), h.JWTSecret != "")
-	supportsDirectStream := enableDirectStream && allowVideoCopy && allowAudioCopy && supportsDirectPlay ||
-		!supportsTranscoding && progressiveRemuxFallback
-	return PlaybackMediaSource{
-		ServerBitrateCapKbps:       req.serverBitrateCapKbps,
-		StreamLocation:             req.streamLocation,
-		EndCreditsStart:            markers.CreditsLimitsFor(!req.episode).EndCreditsStart(version.EffectiveMarkerSegments(), float64(version.Duration)),
-		CanBurnSubtitle:            enableTranscoding && (maxBitrate <= 0 || targetBitrateKbps >= compatMinEncodeKbps) && (allow4KTranscode || !is4KResolution(version.Resolution)) && canEncodeOutput,
-		TargetBitrateKbps:          max(targetBitrateKbps, 0),
-		TargetResolution:           targetResolution,
-		TargetAudioChannels:        targetAudioChannels,
-		TargetVideoCodec:           targetVideoCodec,
-		h264TargetBitrateKbps:      max(h264BitrateKbps, 0),
-		h264TargetResolution:       h264Resolution,
-		encodeCeilingKbps:          max(ceilingKbps, 0),
-		h264EncodeCeilingKbps:      max(h264CeilingKbps, 0),
-		hlsRemuxInTS:               hlsRemuxInTS,
-		progressiveRemuxFallback:   progressiveRemuxFallback,
-		ID:                         sourceID,
-		FileID:                     version.FileID,
-		Version:                    version,
-		SupportsDirectPlay:         supportsDirectPlay,
-		SupportsDirectStream:       supportsDirectStream,
-		SupportsTranscoding:        supportsTranscoding,
-		HLSRemux:                   hlsRemux,
-		DOVIVariant:                hlsRemux && compatDOVIVariantEligible(version) && profile.declaresVideoRangeType(compatPrimaryVideoTrack(version).Codec, compatRangeDOVI),
-		HLSRemuxAudioStreamIndexes: hlsRemuxAudioStreamIndexes,
-		TranscodeAudio:             transcodeAudio,
-		DefaultAudioStreamIndex:    audioIndex,
-		SelectedAudioStreamIndex:   selectedAudioIndex,
-		DefaultSubtitleStreamIndex: subtitleIndex,
-		ETag:                       mediaSourceETag(version),
+	source.SupportsTranscoding = source.HLSRemux || source.CanBurnSubtitle
+	source.DOVIVariant = source.HLSRemux && compatDOVIVariantEligible(version) && p.profile.declaresVideoRangeType(compatPrimaryVideoTrack(version).Codec, compatRangeDOVI)
+
+	// Jellyfin Android TV uses TranscodingUrl when DirectStream is set,
+	// which would cause a restart loop for audio switches (#2645). Only
+	// advertise progressive remux when there is no TranscodingUrl. Keep
+	// the fallback in case PlaybackInfo drops that URL later.
+	source.progressiveRemuxFallback = allowCopy && canCopy && !source.SupportsDirectPlay &&
+		p.profile.SupportsVideoCodecForDirectStreamForAudioStream(version, index) &&
+		p.profile.SupportsAudioCodecForDirectStreamForAudioStream(version, index) &&
+		compatProgressiveRemuxRouteAvailable(p.handler.playbackRoutingPolicy(), p.handler.JWTSecret != "")
+	source.SupportsDirectStream = allowCopy && source.SupportsDirectPlay ||
+		!source.SupportsTranscoding && source.progressiveRemuxFallback
+	return source
+}
+
+func (p *audioRoutePlanner) planHLSRemux(source *PlaybackMediaSource, canCopyAudio, allowStream bool) {
+	version, index := source.Version, source.SelectedAudioStreamIndex
+	// Try an unchanged copy in fMP4 first, then MPEG-TS.
+	if canCopyAudio {
+		if p.profile.SupportsHLSRemuxForAudioStream(version, index) {
+			source.HLSRemux = true
+			return
+		}
+		if playback.HLSCopyFitsMPEGTS(version.CodecVideo, compatAudioCodec(version, index)) &&
+			p.profile.supportsHLSRemuxIn(version, index, compatContainerTS) {
+			source.HLSRemux, source.hlsRemuxInTS = true, true
+			return
+		}
 	}
+	// A retry with DirectStream off still allows copying the video, but
+	// re-encoding AAC within the channel target would repeat the failure.
+	if p.req.serverBitrateCapKbps != 0 {
+		return
+	}
+	audio := compatAudioTrack(version, index)
+	if !allowStream && (compatHasNoAudio(version) || (strings.EqualFold(audio.Codec, "aac") && audio.Channels <= source.TargetAudioChannels)) {
+		return
+	}
+	if !p.profile.supportsHLSRemuxWithAudioTranscodeForAudioStream(version, index, source.TargetAudioChannels) {
+		if !playback.HLSCopyFitsMPEGTS(version.CodecVideo, "") ||
+			!p.profile.supportsHLSRemuxWithAudioTranscodeIn(version, index, source.TargetAudioChannels, compatContainerTS) {
+			return
+		}
+		source.hlsRemuxInTS = true
+	}
+	source.HLSRemux, source.TranscodeAudio = true, true
 }
 
 // compatMinEncodeKbps is the lowest video bitrate an encode can target.
@@ -3654,25 +3662,18 @@ func (s audioFallbackScore) better(other audioFallbackScore) bool {
 	return s.codecRank < other.codecRank
 }
 
-// preferredAudioStreamIndex returns the best audio stream index for the given
-// device profile. When the default audio track is a lossless passthrough codec
-// (TrueHD, MLP) and the profile does not explicitly list that codec as
-// supported, it selects the most compatible fallback track (same language
-// preferred). This prevents Android TV and similar clients from receiving a
-// TrueHD stream they cannot decode when an AC3/EAC3 fallback is present.
-func preferredAudioStreamIndex(version catalog.FileVersion, profile DeviceProfile, req *playbackInfoRequest) *int {
-	defaultIdx := defaultAudioStreamIndex(version)
-	if defaultIdx == nil {
-		return nil
+// losslessAudioFallback considers alternatives only when the client has not
+// declared support for the selected TrueHD or MLP track. Reuse the winning
+// plan so selection and playback agree about which streams can be copied.
+func (planner *audioRoutePlanner) losslessAudioFallback(defaultIdx *int) (PlaybackMediaSource, bool) {
+	version := planner.base.Version
+	if defaultIdx == nil || !isValidCompatAudioStreamIndex(version, *defaultIdx) {
+		return PlaybackMediaSource{}, false
 	}
-
 	defaultTrackIdx := *defaultIdx - len(version.VideoTracks)
-	if defaultTrackIdx < 0 || defaultTrackIdx >= len(version.AudioTracks) {
-		return defaultIdx
-	}
 	defaultTrack := version.AudioTracks[defaultTrackIdx]
 	if !losslessPassthroughCodecs[normalizeCompatToken(defaultTrack.Codec)] {
-		return defaultIdx // not a passthrough codec; keep default
+		return PlaybackMediaSource{}, false
 	}
 
 	// Check whether the profile explicitly lists this lossless codec as
@@ -3681,7 +3682,7 @@ func preferredAudioStreamIndex(version catalog.FileVersion, profile DeviceProfil
 	// lossless passthrough codecs we cannot assume the device can actually
 	// decode them, so we do not treat wildcard as explicit support.
 	defaultCodec := normalizeCompatToken(defaultTrack.Codec)
-	for _, p := range profile.DirectPlayProfiles {
+	for _, p := range planner.profile.DirectPlayProfiles {
 		if !matchesVideoType(p.Type) {
 			continue
 		}
@@ -3690,17 +3691,15 @@ func preferredAudioStreamIndex(version catalog.FileVersion, profile DeviceProfil
 		}
 		for part := range strings.SplitSeq(p.AudioCodec, ",") {
 			if normalizeCompatToken(part) == defaultCodec {
-				return defaultIdx // profile explicitly supports this lossless codec
+				return PlaybackMediaSource{}, false
 			}
 		}
 	}
 
 	// Profile does not explicitly support this lossless codec. Find the best
 	// compatible fallback with the same language as the default track.
-	allowDirect := boolDefault(req.EnableDirectPlay, true)
-	allowCopy := boolDefault(req.EnableDirectStream, true) && boolDefault(req.AllowAudioStreamCopy, true) && boolDefault(req.AllowVideoStreamCopy, true)
 	mainMix := mediatrack.IsMainAudioTrack(defaultTrack)
-	bestIdx := -1
+	var bestSource PlaybackMediaSource
 	var best audioFallbackScore
 	for i, track := range version.AudioTracks {
 		rank, ok := compatFallbackCodecRank[normalizeCompatToken(track.Codec)]
@@ -3713,24 +3712,19 @@ func preferredAudioStreamIndex(version catalog.FileVersion, profile DeviceProfil
 		if !mainMix && (!sameLanguage || mediatrack.IsCommentaryTrack(track) != mediatrack.IsCommentaryTrack(defaultTrack)) {
 			continue
 		}
-		// Within the selected language, prefer a track the device can
-		// play without conversion before comparing codec quality.
 		index := len(version.VideoTracks) + i
-		score := audioFallbackScore{sameLanguage: sameLanguage, codecRank: rank}
-		if !compatAudioExceedsChannels(version, &index, req.MaxAudioChannels) {
-			score.directPlay = allowDirect && profile.SupportsDirectPlayForAudioStream(version, &index)
-			score.directStream = allowCopy && profile.SupportsAudioCodecForDirectStreamForAudioStream(version, &index)
+		source := planner.plan(&index)
+		score := audioFallbackScore{
+			sameLanguage: sameLanguage,
+			directPlay:   source.SupportsDirectPlay,
+			directStream: source.SupportsDirectStream || (source.SupportsTranscoding && source.HLSRemux && !source.TranscodeAudio),
+			codecRank:    rank,
 		}
-		if bestIdx < 0 || score.better(best) {
-			bestIdx, best = i, score
+		if bestSource.SelectedAudioStreamIndex == nil || score.better(best) {
+			bestSource, best = source, score
 		}
 	}
-
-	if bestIdx >= 0 {
-		idx := len(version.VideoTracks) + bestIdx
-		return &idx
-	}
-	return defaultIdx
+	return bestSource, bestSource.SelectedAudioStreamIndex != nil
 }
 
 // compatAudioStreamUndecodable reports whether streamIndex names an audio

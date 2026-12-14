@@ -106,3 +106,29 @@ func TestEffectiveAudioSelectionUnsetPlaysOriginalLanguage(t *testing.T) {
 		}
 	})
 }
+
+func TestExtraWatchUsesParentPreferenceButNotParentMetadata(t *testing.T) {
+	store := newDetailTestStore(t)
+	svc := &DetailService{originalLangFn: func(_ context.Context, id string) string {
+		if id == "parent" {
+			return "ko"
+		}
+		return ""
+	}}
+	svc.SetUserStoreProvider(testDetailUserStoreProvider{store: store})
+	filter := AccessFilter{UserID: 1, ProfileID: "profile-1"}
+	files := []*models.MediaFile{{ID: 1, ExtraID: "trailer", AudioTracks: []models.AudioTrack{
+		{Language: "en", Default: true, Codec: "aac"}, {Language: "ko", Codec: "aac"},
+	}}}
+	watchLanguage := func() string {
+		detail := svc.newWatchDetail(t.Context(), "trailer", "extra", "Trailer", "", files, filter, "parent", nil, nil)
+		return detail.Versions[0].EffectiveAudioLanguage
+	}
+	if got := watchLanguage(); got != "en" {
+		t.Fatalf("extra played %q, want file default en", got)
+	}
+	setScopedAudioLanguage(t, store, settingscontract.ScopeProfileSeries, "parent", 0, "ko")
+	if got := watchLanguage(); got != "ko" {
+		t.Fatalf("extra played %q, want explicit parent preference ko", got)
+	}
+}
