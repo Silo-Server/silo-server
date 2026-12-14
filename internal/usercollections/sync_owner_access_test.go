@@ -122,30 +122,6 @@ func TestPickMembersFillsTheLimitWithAllowedTitles(t *testing.T) {
 	}
 }
 
-// failingWriteStore fails the member replacement or the sync state write
-// the sync itself makes, as when the database drops between writes.
-type failingWriteStore struct {
-	mockSyncUserStore
-	replaceErr  error
-	stateErr    error
-	stateWrites int
-}
-
-func (f *failingWriteStore) ReplaceCollectionItems(ctx context.Context, id string, items []userstore.CollectionItemReplacement) error {
-	if f.replaceErr != nil {
-		return f.replaceErr
-	}
-	return f.mockSyncUserStore.ReplaceCollectionItems(ctx, id, items)
-}
-
-func (f *failingWriteStore) UpdateCollectionSyncState(ctx context.Context, input userstore.UpdateCollectionSyncStateInput) error {
-	f.stateWrites++
-	if f.stateErr != nil && input.Status != "failed" {
-		return f.stateErr
-	}
-	return f.mockSyncUserStore.UpdateCollectionSyncState(ctx, input)
-}
-
 // Two syncs can run at once. One that started earlier and fails later must
 // not record its failure over the result of the one that finished first.
 func TestRunSyncKeepsAResultThatFinishedFirst(t *testing.T) {

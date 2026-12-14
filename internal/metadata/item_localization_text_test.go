@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -27,10 +28,10 @@ func (r *fakeItemLocalizationRepo) Get(_ context.Context, contentID, language st
 	return &cp, nil
 }
 
-func (r *fakeItemLocalizationRepo) Upsert(_ context.Context, loc *models.MediaItemLocalization) error {
+func (r *fakeItemLocalizationRepo) UpsertForIdentity(_ context.Context, loc *models.MediaItemLocalization, _ catalog.ItemIdentity) (bool, error) {
 	cp := *loc
 	r.rows[loc.ContentID+"/"+loc.Language] = &cp
-	return nil
+	return true, nil
 }
 
 func (r *fakeItemLocalizationRepo) ClearMatchText(_ context.Context, contentID string, keepTitle, keepText bool) error {
@@ -47,6 +48,9 @@ func (r *fakeItemLocalizationRepo) ClearMatchText(_ context.Context, contentID s
 		if !keepText {
 			row.Overview, row.Tagline = "", ""
 		}
+		row.PosterPath, row.PosterSourcePath, row.PosterThumbhash = "", "", ""
+		row.BackdropPath, row.BackdropSourcePath, row.BackdropThumbhash = "", "", ""
+		row.LogoPath, row.LogoSourcePath = "", ""
 	}
 	return nil
 }

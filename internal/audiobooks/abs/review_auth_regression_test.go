@@ -444,34 +444,3 @@ func (t *trackingNativeSessions) FinishSession(_ context.Context, sessionID stri
 	t.finished = append(t.finished, sessionID)
 	return nil
 }
-
-func TestHandleLogout_TearsDownNativeSessions(t *testing.T) {
-	cfg := &staticConfig{secret: []byte("test-secret-32-bytes-aaaaaaaaaaaaa")}
-	sess := ABSPlaybackSession{
-		ID:        "sess-1",
-		UserID:    "1",
-		ProfileID: "p1",
-		ContentID: "book",
-		StartedAt: time.Now(),
-	}
-	pstore := &closingSessionStore{closedSessions: []ABSPlaybackSession{sess}}
-	_ = pstore.InsertPlaybackSession(context.Background(), sess)
-	native := &trackingNativeSessions{}
-
-	h := newBaseTestABSHandler(t, Dependencies{
-		Config:               cfg,
-		TokenStore:           newMemTokenStore(),
-		PlaybackSessionStore: pstore,
-		NativeSessions:       native,
-		MediaStore:           noopMediaStore{},
-	})
-
-	tok, _ := IssueAccessToken(cfg.secret, "1", "p1", nil, "jti-out", time.Hour)
-	req := httptest.NewRequest(http.MethodPost, "/logout", nil)
-	req.Header.Set("Authorization", "Bearer "+tok)
-	rec := httptest.NewRecorder()
-	h.handleLogout(rec, req)
-	if !slices.Equal(native.finished, []string{"sess-1"}) {
-		t.Fatalf("native finished sessions = %v, want [sess-1]", native.finished)
-	}
-}

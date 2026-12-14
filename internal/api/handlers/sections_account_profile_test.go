@@ -62,7 +62,7 @@ func seedOverrides(t *testing.T, store userstore.UserStore, profileID string, se
 		pos := i
 		rows = append(rows, userstore.SectionOverride{ID: profileID + "-" + id, ProfileID: profileID, Scope: "home", SectionID: id, Position: &pos})
 	}
-	if err := store.SaveSectionOverrides(context.Background(), profileID, "home", "", rows); err != nil {
+	if err := store.SaveSectionOverrides(context.Background(), profileID, "home", "", nil, rows); err != nil {
 		t.Fatalf("seed overrides: %v", err)
 	}
 }
@@ -100,7 +100,7 @@ func TestAccountProfileOverridesActOnlyOnTheAddressedProfile(t *testing.T) {
 		{ID: "o-1", SectionID: "s-continue", Position: &pos, Hidden: hidden},
 		{ID: "o-2", SectionID: "s-recent", Position: new(1)},
 	}
-	if err := h.SaveAccountProfileOverrides(ctx, q, writes); err != nil {
+	if err := h.SaveAccountProfileOverrides(ctx, q, access.Scope{}, nil, writes); err != nil {
 		t.Fatalf("save: %v", err)
 	}
 	if got := overrideSections(t, family, "p-kid"); len(got) != 2 {
@@ -148,7 +148,7 @@ func TestAccountProfileOverridesRefuseAProfileOfAnotherAccount(t *testing.T) {
 	requireAPIStatus(t, err, http.StatusNotFound)
 	_, err = h.ResolveAccountProfileSectionSettings(ctx, q, nil)
 	requireAPIStatus(t, err, http.StatusNotFound)
-	requireAPIStatus(t, h.SaveAccountProfileOverrides(ctx, q, nil), http.StatusNotFound)
+	requireAPIStatus(t, h.SaveAccountProfileOverrides(ctx, q, access.Scope{}, nil, nil), http.StatusNotFound)
 	requireAPIStatus(t, h.ResetAccountProfileOverrides(ctx, q), http.StatusNotFound)
 	requireAPIStatus(t, h.ResetAccountProfileOverrides(ctx, SectionOverridesQuery{UserID: 7, Scope: "home"}), http.StatusNotFound)
 
@@ -184,7 +184,7 @@ func TestSaveAccountProfileOverridesGatesRecipesOnTheOwningAccount(t *testing.T)
 	q := SectionOverridesQuery{UserID: 2, ProfileID: "p-member", Scope: "home"}
 	writes := []SectionOverrideWrite{{IsUserAdded: true, UserSectionType: "admin_curated_list", UserConfig: []byte(`{"item_ids":["a"]}`)}}
 
-	err := h.SaveAccountProfileOverrides(adminContext(), q, writes)
+	err := h.SaveAccountProfileOverrides(adminContext(), q, access.Scope{}, nil, writes)
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) || apiErr.Status != http.StatusForbidden {
 		t.Fatalf("SaveAccountProfileOverrides error = %v, want 403 custom_disabled", err)
@@ -203,7 +203,7 @@ func TestAccountProfileOverridesIgnoreTheAdminsLibraryAccess(t *testing.T) {
 	ctx := access.SetScope(adminContext(), access.Scope{DisabledLibraryIDs: []int{5}})
 	q := SectionOverridesQuery{UserID: 7, ProfileID: "p-kid", Scope: "library", LibraryID: "5"}
 
-	if err := h.SaveAccountProfileOverrides(ctx, q, []SectionOverrideWrite{{ID: "o-1", SectionID: "s-recent", Position: new(0)}}); err != nil {
+	if err := h.SaveAccountProfileOverrides(ctx, q, access.Scope{}, nil, []SectionOverrideWrite{{ID: "o-1", SectionID: "s-recent", Position: new(0)}}); err != nil {
 		t.Fatalf("save: %v", err)
 	}
 	rows, err := h.ListAccountProfileOverrides(ctx, q)

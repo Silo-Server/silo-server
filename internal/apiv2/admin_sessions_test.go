@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
-	"github.com/Silo-Server/silo-server/internal/nodesessions"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtelemetry"
 )
@@ -26,7 +25,7 @@ func (f *fakeAdminPlaybackSessions) ReadAdminPlaybackSessions(_ context.Context,
 	f.lastLimit = limit
 	at := time.Date(2026, 1, 2, 3, 4, 5, 123456789, time.FixedZone("offset", 3600))
 	rows := []handlers.AdminPlaybackSessionView{
-		{SessionID: "b", UserID: 7, ProfileID: "child", MediaFileID: 42, RequestedMediaFileID: 41, StartedAt: at, UpdatedAt: at, RoutingExecutionNodeID: new(9), RoutingNetworkProvider: new("tailscale"), TargetAudioChannels: new(2), SourceAudioChannels: new(8), EffectivePlayMethod: "transcode", IsJellyfinClient: true, HasPlaybackControl: true},
+		{SessionID: "b", UserID: 7, ProfileID: "child", MediaFileID: 42, RequestedMediaFileID: 41, StartedAt: at, UpdatedAt: at, PositionUpdatedAt: new(at), RoutingExecutionNodeID: new(9), RoutingNetworkProvider: new("tailscale"), TargetAudioChannels: new(2), SourceAudioChannels: new(8), EffectivePlayMethod: "transcode", IsJellyfinClient: true, HasPlaybackControl: true},
 		{SessionID: "a", UserID: 7, ProfileID: "primary", MediaFileID: 44, RequestedMediaFileID: 44, ClientIP: "127.0.0.1", StartedAt: at, UpdatedAt: at,
 			Subtitle: &playback.SessionSubtitle{TrackID: "file:44:subtitle:2", Language: "en", Codec: "subrip", Format: "vtt", Source: "external", Delivery: "sidecar", HearingImpaired: true}},
 	}
@@ -51,18 +50,6 @@ func (f *fakeAdminPlaybackSessions) ReadAdminPlaybackSummary(ctx context.Context
 		rows[i].ProfileName = "Private profile"
 	}
 	return rows[:min(len(rows), limit)], len(rows), err
-}
-
-type fakeAdminNodeSessions struct{ calls, node int }
-
-func (*fakeAdminNodeSessions) Available() bool { return true }
-func (f *fakeAdminNodeSessions) Read(_ context.Context, node int) (nodesessions.ListResult, error) {
-	f.calls++
-	f.node = node
-	return nodesessions.ListResult{Undecodable: 1, Sessions: []nodesessions.SessionInfo{
-		{NodeURL: "https://node.invalid", SessionID: "second", AuthUserID: 7, MediaFileID: 42},
-		{NodeURL: "https://node.invalid", SessionID: "first", AuthUserID: 7, MediaFileID: 42},
-	}}, nil
 }
 
 func adminSessionFixtureCases() []fixtureCase {

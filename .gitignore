@@ -1,6 +1,7 @@
 # Binary
 /silo
 /silo-darwin-arm64
+/dist/
 *.exe
 
 # IDE

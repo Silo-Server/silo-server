@@ -82,12 +82,7 @@ func TestOtherConnectionsCountsOnlyOtherClientsDB(t *testing.T) {
 		t.Cleanup(func() { _ = conn.Close(context.Background()) })
 	}
 	// The pool closed above was a client like any other; start from none.
-	for deadline := time.Now().Add(30 * time.Second); count(restore) != 0; {
-		if time.Now().After(deadline) {
-			t.Fatalf("%d clients of the closed pool are still listed", count(restore))
-		}
-		time.Sleep(10 * time.Millisecond) //nolint:forbidigo // a closed connection's backend signals nothing but its pg_stat_activity row going away
-	}
+	waitForClosedClients(t, restore, live)
 
 	own, err := WithApplicationName(dsn, restore.OwnApplicationName())
 	if err != nil {
@@ -120,5 +115,27 @@ func TestOtherConnectionsCountsOnlyOtherClientsDB(t *testing.T) {
 	t.Cleanup(func() { _ = conn.Close(context.Background()) })
 	if n := count(restore); n != 2 {
 		t.Fatalf("with a walsender connected too: count = %d, want 2", n)
+	}
+}
+
+// waitForClosedClients waits until OtherConnections on ctl counts no session
+// on live. A test closes its pools on the live database before a restore,
+// which refuses other clients, but closing a connection does not wait for its
+// backend to exit, and the server lists the backend in pg_stat_activity until
+// it has. A restore started at once can count it and refuse.
+func waitForClosedClients(t *testing.T, ctl *PGControl, live string) {
+	t.Helper()
+	for deadline := time.Now().Add(30 * time.Second); ; {
+		n, err := ctl.OtherConnections(t.Context(), live)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d clients the test closed are still listed on %s after 30 s", n, live)
+		}
+		time.Sleep(10 * time.Millisecond) //nolint:forbidigo // a closed connection's backend signals nothing but its pg_stat_activity row going away
 	}
 }

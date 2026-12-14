@@ -1265,7 +1265,7 @@ function RunSummary({ run }: { run: PersonalImportRun | null }) {
       )}
 
       {/* Metrics */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         <MetricCard label={t("web.settings.historyImport.metric.fetched")} value={run.fetched} />
         <MetricCard
           label={t("web.settings.historyImport.metric.matched")}
@@ -1295,6 +1295,11 @@ function RunSummary({ run }: { run: PersonalImportRun | null }) {
         <MetricCard
           label={t("web.settings.historyImport.metric.favorites")}
           value={run.favorites_imported}
+          accent="positive"
+        />
+        <MetricCard
+          label={t("web.settings.historyImport.metric.ratings")}
+          value={run.ratings_imported}
           accent="positive"
         />
         <MetricCard label={t("web.settings.historyImport.metric.skipped")} value={run.skipped} />

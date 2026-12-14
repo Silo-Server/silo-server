@@ -23,12 +23,15 @@ const (
 
 // imageCacheWorkerMemoryBudget is the memory reserved per concurrent image
 // job when sizing the pool against a detected memory bound. A job can hold
-// the compressed download (capped at 25 MiB in imagecache), the libvips
-// working set for the variant ladder, and — today — a full Go-heap decode of
-// the original for thumbhash, which for a large provider poster reaches the
-// low hundreds of MiB. 512 MiB per worker keeps even a burst of worst-case
-// originals from consuming the whole budget, since the baseline server also
-// lives inside it.
+// the compressed download (capped at 25 MiB in imagecache; the processor
+// holds up to about five more downloads per worker, typically a few hundred
+// kilobytes each, waiting for an encoder) and the libvips
+// working set for the variant ladder: the source decoded once, the rung being
+// made, and libwebp's copy of the picture it encodes, about 5 bytes per
+// source pixel, or some 40 MiB for a 4K backdrop. A source can be far larger
+// than provider art (imageutil accepts up to 100 megapixels), so 512 MiB per
+// worker keeps even a burst of worst-case originals from consuming the whole
+// budget, since the baseline server also lives inside it.
 const imageCacheWorkerMemoryBudget = 512 << 20
 
 // imageCacheWorkerCount sizes the image-cache worker pool for the host. Each
@@ -91,20 +94,21 @@ func cacheMetadataImagesWorkers() int {
 }
 
 // cacheMetadataImagesClaimPerWorker sizes the queue page stamped with one
-// lease up front. processClaimedJobs dispatches the page through a semaphore,
-// so a page larger than the worker count keeps the pool saturated instead of
-// waiting on every straggler in a worker-sized batch before the next page can
-// be claimed.
+// lease up front. The processor downloads a page's sources ahead of its
+// encoders, up to four per worker, and claims the next page once every job
+// of the current one has started, so a page of four jobs per worker keeps the
+// encoders fed through the stragglers at its end.
 //
 // The page must drain inside metadata.ImageCacheLeaseDuration (15 minutes) or
 // another worker reclaims the unstarted tail and duplicates it. Every job runs
 // under metadata.ImageCacheJobTimeout (2 minutes), but that context cannot
-// preempt the synchronous decode/encode segment (imageutil.Thumbhash,
-// GenerateVariants take no context) — it only stops the job at the next
-// context-aware step. That segment operates on inputs capped at 25 MiB
-// (imagecache's download limit), so its overshoot is bounded by CPU speed
-// and by two waits of imageutil's decode budget (30 seconds each), not by
-// the network; 4 jobs per worker budgets the worst chain at
+// preempt the synchronous decode/encode segment
+// (imageutil.GenerateVariantsWithThumbhash takes no context) — it only stops
+// the job at the next context-aware step. That segment operates on inputs
+// capped at 25 MiB (imagecache's download limit), so its overshoot is bounded
+// by CPU speed and by at most two waits of imageutil's decode budget (30
+// seconds each: one to rasterize an SVG, HEIF or AVIF source, one for the
+// ladder), not by the network; 4 jobs per worker budgets the worst chain at
 // 4 × (timeout + overshoot), which stays inside the lease with a generous
 // overshoot allowance of nearly two minutes per job.
 // TestImageCacheWorkerCount asserts the timeout part of this arithmetic

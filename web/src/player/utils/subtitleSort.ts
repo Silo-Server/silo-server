@@ -1,15 +1,10 @@
 import type { PlayerSubtitleInfo, PlayerSubtitleTrackSignature, SubtitleMode } from "../types";
-import { canonicalLanguageTag, normalizeLanguageCode } from "@/lib/languageTags";
-import { isBitmapCodec, subtitleNeedsBurnIn } from "./subtitleCodecs";
-
-const ORIGINAL_LANGUAGE_SENTINEL = "original";
-// playback.audio_language stores the original-language choice as this
-// private-use tag (the settings contract only holds language tags).
-const ORIGINAL_LANGUAGE_TAG = "x-silo-original";
-
-function isOriginalLanguagePreference(normalized: string): boolean {
-  return normalized === ORIGINAL_LANGUAGE_SENTINEL || normalized === ORIGINAL_LANGUAGE_TAG;
-}
+import {
+  canonicalLanguageTag,
+  isOriginalLanguagePreference,
+  normalizeLanguageCode,
+} from "@/lib/languageTags";
+import { isBitmapCodec, isDeliverableSubtitleCodec, subtitleNeedsBurnIn } from "./subtitleCodecs";
 
 const SOURCE_PRIORITY: Record<string, number> = {
   embedded: 0,
@@ -78,6 +73,18 @@ function languageMatchRank(candidate: string | undefined | null, preferred: stri
   return candidateTag.includes("-") ? 2 : 1;
 }
 
+/**
+ * The language the item page and watch route give a subtitle track that has
+ * none. It is not a language tag: playback inventory and other clients leave
+ * such a track's language empty, and a saved signature may use either.
+ */
+export const UNTAGGED_SUBTITLE_LANGUAGE = "unknown";
+
+function signatureLanguage(value: string | undefined | null): string {
+  const normalized = normalize(value);
+  return normalized === UNTAGGED_SUBTITLE_LANGUAGE ? "" : normalized;
+}
+
 function subtitleTrackMatchesSignature(
   track: PlayerSubtitleInfo,
   signature: PlayerSubtitleTrackSignature | null,
@@ -85,7 +92,7 @@ function subtitleTrackMatchesSignature(
   if (!signature) return false;
   return (
     normalize(track.source) === normalize(signature.source) &&
-    normalize(track.language) === normalize(signature.language) &&
+    signatureLanguage(track.language) === signatureLanguage(signature.language) &&
     normalize(track.codec) === normalize(signature.codec) &&
     (normalize(signature.label) === "" || normalize(track.label) === normalize(signature.label)) &&
     Boolean(track.forced) === Boolean(signature.forced) &&
@@ -96,10 +103,20 @@ function subtitleTrackMatchesSignature(
 function findExactSubtitleSignatureMatch(
   tracks: PlayerSubtitleInfo[],
   signature: PlayerSubtitleTrackSignature | null,
+  currentTrackIndex: number | null | undefined,
 ): number | null {
   if (!signature) return null;
-  const match = tracks.find((track) => subtitleTrackMatchesSignature(track, signature));
-  return match?.index ?? null;
+  // An empty label still works as a wildcard when another episode only
+  // has named tracks. Prefer an unnamed track if this file has one.
+  let first: number | null = null;
+  let unnamed: number | null = null;
+  for (const track of tracks) {
+    if (!subtitleTrackMatchesSignature(track, signature)) continue;
+    if (track.index === currentTrackIndex) return track.index;
+    first ??= track.index;
+    if (!normalize(track.label)) unnamed ??= track.index;
+  }
+  return unnamed ?? first;
 }
 
 function scoreSignatureFallback(
@@ -188,6 +205,8 @@ export interface SubtitleAutoSelectOptions {
   /** Effective subtitle language: null for none set, "" for "no subtitles". */
   preferredLanguage: string | null;
   preferredTrackSignature?: PlayerSubtitleTrackSignature | null;
+  /** The track already chosen; it wins when several match the signature. */
+  currentTrackIndex?: number | null;
   /** Language of the audio track that plays; null or und when unknown. */
   audioLanguage: string | null;
   showForcedSubtitles: boolean;
@@ -217,38 +236,49 @@ function findForcedSubtitleIndex(
  * subtitles. Unknown audio never counts as a match.
  */
 export function resolveSubtitleAutoSelect(options: SubtitleAutoSelectOptions): number | null {
-  const { mode, tracks, preferredLanguage, preferredTrackSignature, showForcedSubtitles } = options;
+  const {
+    mode,
+    tracks,
+    preferredLanguage,
+    preferredTrackSignature,
+    currentTrackIndex,
+    showForcedSubtitles,
+  } = options;
   const signature = preferredTrackSignature ?? null;
 
-  if (tracks.length === 0) return null;
+  const playable = tracks.filter((track) => track && isDeliverableSubtitleCodec(track.codec));
+  if (playable.length === 0) return null;
   const preferredSubtitleLang = normalizeConcreteLanguage(preferredLanguage);
   const audioLang = normalizeConcreteLanguage(options.audioLanguage);
   const forcedForAudio = () =>
-    showForcedSubtitles ? findForcedSubtitleIndex(tracks, audioLang) : null;
+    showForcedSubtitles ? findForcedSubtitleIndex(playable, audioLang) : null;
 
   switch (mode) {
     case "off":
       return forcedForAudio();
 
     case "always": {
-      const exactMatch = findExactSubtitleSignatureMatch(tracks, signature);
+      const exactMatch = findExactSubtitleSignatureMatch(playable, signature, currentTrackIndex);
       if (exactMatch !== null) return exactMatch;
       if (!preferredLanguage) return null;
-      const match = findPreferredSubtitleIndexWithSignature(tracks, preferredLanguage, signature);
+      const match = findPreferredSubtitleIndexWithSignature(playable, preferredLanguage, signature);
       return match >= 0 ? match : null;
     }
 
     case "auto": {
+      const exactMatch = findExactSubtitleSignatureMatch(playable, signature, currentTrackIndex);
+      if (exactMatch !== null) return exactMatch;
       if (preferredLanguage === "") return null;
       if (!preferredSubtitleLang || sameLanguageCode(audioLang, preferredSubtitleLang)) {
         return forcedForAudio();
       }
       const match = findPreferredSubtitleIndexWithSignature(
-        tracks,
+        playable,
         preferredSubtitleLang,
         signature,
       );
-      return match >= 0 ? match : null;
+      if (match >= 0) return match;
+      return forcedForAudio();
     }
 
     default:

@@ -8,7 +8,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // resumeFilteringUserData serves a fixed in-progress list and hides a chosen
@@ -167,67 +166,4 @@ func TestLoadProgressPage_HugeLimitDoesNotPreallocate(t *testing.T) {
 			}
 		})
 	}
-}
-
-// fakeDismissalStore embeds userstore.UserStore so only the methods
-// FilterResumeProgress touches need real implementations.
-type fakeDismissalStore struct {
-	userstore.UserStore
-	dismissals []userstore.HomeItemDismissal
-}
-
-func (s *fakeDismissalStore) ListHomeDismissals(_ context.Context, _ string, _ string) ([]userstore.HomeItemDismissal, error) {
-	return s.dismissals, nil
-}
-
-func (s *fakeDismissalStore) ListProgress(_ context.Context, _ string, _ string, _ int, _ int) ([]userstore.WatchProgress, error) {
-	return nil, nil
-}
-
-type fakeDismissalStoreProvider struct {
-	store userstore.UserStore
-}
-
-func (p *fakeDismissalStoreProvider) ForUser(context.Context, int) (userstore.UserStore, error) {
-	return p.store, nil
-}
-
-func (p *fakeDismissalStoreProvider) Close() error { return nil }
-
-// A ParentId must scope Resume. Moonfin for Roku resumes a series by asking
-// for one resumable item under it; ignoring ParentId answered with whatever
-// the profile played last, so Resume started the wrong title.
-// resumeSeriesEpisodeRepo lists a fixed set of episodes for each series.
-type resumeSeriesEpisodeRepo struct {
-	countingEpisodeRepo
-	bySeries map[string][]*models.Episode
-}
-
-func (r *resumeSeriesEpisodeRepo) ListIDsBySeriesIDs(_ context.Context, seriesIDs []string) (map[string][]string, error) {
-	ids := map[string][]string{}
-	for _, seriesID := range seriesIDs {
-		for _, episode := range r.bySeries[seriesID] {
-			ids[seriesID] = append(ids[seriesID], episode.ContentID)
-		}
-	}
-	return ids, nil
-}
-
-// resumableUserData answers ListResumableProgress from a fixed set of
-// in-progress entries and records the ids it was asked about.
-type resumableUserData struct {
-	mockUserDataService
-	inProgress map[string]upstreamProgress
-	asked      []string
-}
-
-func (u *resumableUserData) ListResumableProgress(_ context.Context, _ *Session, ids []string) ([]upstreamProgress, error) {
-	u.asked = append(u.asked, ids...)
-	var result []upstreamProgress
-	for _, id := range ids {
-		if entry, ok := u.inProgress[id]; ok {
-			result = append(result, entry)
-		}
-	}
-	return result, nil
 }

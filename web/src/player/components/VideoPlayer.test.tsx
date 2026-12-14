@@ -24,6 +24,7 @@ const controls = vi.hoisted(() => ({
     duration: number;
     onSeek: (seconds: number) => void;
     activeSubtitleIndex: number | null;
+    activeDynamicRange: string;
     subtitleTracks: PlayerSubtitleInfo[];
     visible: boolean;
     onSkip?: { back: () => void; forward: () => void };
@@ -51,6 +52,8 @@ const subtitleTimeline = vi.hoisted(() => ({
   streamGeneration: 0,
   cueRevision: 0,
   assCueRevision: 0,
+  assBrightness: 100,
+  renderedCues: [] as string[],
   setLoadState: null as null | ((state: string) => void),
 }));
 const toastError = vi.hoisted(() => vi.fn());
@@ -134,13 +137,14 @@ vi.mock("../hooks/useSubtitleTracks", () => ({
     subtitleTimeline.streamGeneration = args[9] as number;
     subtitleTimeline.setLoadState = args[10] as (state: string) => void;
     subtitleTimeline.cueRevision = args[11] as number;
-    return [];
+    return subtitleTimeline.renderedCues;
   },
 }));
 vi.mock("../hooks/useASSSubtitles", () => ({
   useASSSubtitles: (...args: unknown[]) => {
     subtitleTimeline.assOffsetSeconds = args[4] as number;
     subtitleTimeline.assCueRevision = args[9] as number;
+    subtitleTimeline.assBrightness = args[11] as number;
     return { isActive: false };
   },
 }));
@@ -149,6 +153,12 @@ vi.mock("../hooks/useSubtitleDelay", async () => {
   const { useState } = await import("react");
   return { useSubtitleDelay: () => useState(0) };
 });
+const subtitleBrightness = vi.hoisted(() => ({
+  value: { sdr: 100, hdr: 100, dolbyVision: 100 },
+}));
+vi.mock("@/hooks/queries/subtitleBrightness", () => ({
+  useSubtitleBrightnessSetting: () => ({ brightness: subtitleBrightness.value }),
+}));
 vi.mock("../hooks/useSubtitleAppearance", () => ({
   useSubtitleAppearance: () => ({
     settings: { position: "bottom", fontSize: "large" },
@@ -164,6 +174,7 @@ vi.mock("hls.js", () => ({
     static Events = {
       ERROR: "error",
       MANIFEST_PARSED: "manifestParsed",
+      MEDIA_ENDED: "mediaEnded",
       BUFFER_APPENDED: "bufferAppended",
       FRAG_LOADING: "fragLoading",
       FRAG_LOADED: "fragLoaded",
@@ -216,6 +227,7 @@ vi.mock("./PlayerControls", () => ({
       duration: number;
       onSeek: (seconds: number) => void;
       activeSubtitleIndex: number | null;
+      activeDynamicRange: string;
       subtitleTracks: PlayerSubtitleInfo[];
       visible: boolean;
       onSurfaceTap?: (event: React.MouseEvent<HTMLElement>) => void;
@@ -565,6 +577,50 @@ describe("VideoPlayer plan failure recovery", () => {
     expect(video.getAttribute("src")).toBe(source);
   });
 
+  it("does not send the previous file's duplicate subtitle index to a new session", () => {
+    const onSubtitleTrackChange = vi.fn();
+    const track = (index: number, language: string): PlayerSubtitleInfo => ({
+      index,
+      language,
+      label: language,
+      codec: "subrip",
+      source: "embedded",
+      url: `/stream/subtitles/${index}.vtt`,
+    });
+    const plan = (file: number, index: number) =>
+      fixturePlanV3({
+        ...directPlan,
+        effective_media_file_id: file,
+        plan_id: `plan:${file}`,
+        selected_tracks: {
+          ...directPlan.selected_tracks,
+          subtitle: { id: `file:${file}:subtitle:${index}`, index },
+        },
+      });
+    const { rerenderPlayer } = renderPlayer({
+      plan: plan(7, 1),
+      subtitleUrls: [track(0, "en"), track(1, "en")],
+      subtitleMode: "always",
+      preferredSubtitleTrackSignature: {
+        source: "embedded",
+        language: "en",
+        label: "en",
+        codec: "subrip",
+      },
+      onSubtitleTrackChange,
+    });
+    expect(controls.current?.activeSubtitleIndex).toBe(1);
+    rerenderPlayer({
+      sessionId: "session-2",
+      activeFileId: 8,
+      plan: plan(8, 0),
+      planRevision: 2,
+      subtitleUrls: [track(0, "en"), track(1, "fr")],
+    });
+    expect(controls.current?.activeSubtitleIndex).toBe(0);
+    expect(onSubtitleTrackChange).not.toHaveBeenCalled();
+  });
+
   // Deleting a stored subtitle moves the later ones down an ordinal. A pick
   // still waiting for its replan names the old ordinal, which the next plan
   // gives another track.
@@ -697,6 +753,47 @@ describe("VideoPlayer source timeline", () => {
     cleanup();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it("updates subtitle brightness when the display changes during playback", () => {
+    const mediaChange = new EventTarget();
+    let hdrOutput = true;
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("AppleWebKit/537.36 Chrome/142.0");
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      get matches() {
+        return query === "(dynamic-range: high)" && hdrOutput;
+      },
+      addEventListener: mediaChange.addEventListener.bind(mediaChange),
+      removeEventListener: mediaChange.removeEventListener.bind(mediaChange),
+    }));
+    subtitleBrightness.value = { sdr: 100, hdr: 40, dolbyVision: 70 };
+    subtitleTimeline.renderedCues = ["A subtitle cue"];
+    const plan = {
+      ...directPlan,
+      claims: { ...directPlan.claims, video: { ...directPlan.claims.video, hdr10: true } },
+    };
+
+    try {
+      const player = renderPlayer({ plan });
+      const overlay = player.getByText("A subtitle cue").parentElement!;
+      const pgs = player.container.querySelector<HTMLCanvasElement>("canvas[aria-hidden]")!;
+      expect(overlay.style.filter).toBe("brightness(0.4)");
+      expect(pgs.style.filter).toBe("brightness(0.4)");
+      expect(pgs.style.display).toBe("none");
+      expect(subtitleTimeline.assBrightness).toBe(40);
+      expect(controls.current?.activeDynamicRange).toBe("hdr");
+
+      hdrOutput = false;
+      act(() => mediaChange.dispatchEvent(new Event("change")));
+
+      expect(overlay.style.filter).toBe("");
+      expect(pgs.style.filter).toBe("");
+      expect(subtitleTimeline.assBrightness).toBe(100);
+      expect(controls.current?.activeDynamicRange).toBe("sdr");
+    } finally {
+      subtitleBrightness.value = { sdr: 100, hdr: 100, dolbyVision: 100 };
+      subtitleTimeline.renderedCues = [];
+    }
   });
 
   describe("a seek made while a quality change is fetched", () => {
@@ -1467,6 +1564,26 @@ describe("VideoPlayer lost connection", () => {
     },
   );
 
+  it("keeps the end suspended when a refused seek falls back to reconnect", async () => {
+    const onConnectionLost = vi.fn();
+    const onEnded = vi.fn();
+    const { video } = await drainingHlsStream(
+      { onConnectionLost, onEnded, onReanchorSeek: async () => false },
+      false,
+    );
+    setElementBuffer(video, {
+      currentTime: 3600,
+      bufferedEnd: 3600,
+      readyState: HTMLMediaElement.HAVE_CURRENT_DATA,
+    });
+    fireEvent.ended(video);
+    await act(async () => {
+      await controls.current?.onSeek(1_200);
+    });
+    expect(onConnectionLost).toHaveBeenCalledExactlyOnceWith(1_200, true);
+    expect(onEnded).toHaveBeenCalledOnce();
+  });
+
   it("keeps a seek back into the buffer when a draining stream's earlier reanchor fails", async () => {
     const onConnectionLost = vi.fn();
     let settleReanchor: (ok: boolean) => void = () => {};
@@ -1627,8 +1744,71 @@ describe("VideoPlayer session end", () => {
 
   afterEach(() => {
     cleanup();
+    hlsJS.supported = false;
+    hlsJS.latest = null;
     vi.restoreAllMocks();
   });
+
+  it.each(["accepted", "refused", "queued"])(
+    "suspends episode end during a seek (%s)",
+    async (outcome) => {
+      hlsJS.supported = true;
+      vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("");
+      const onEnded = vi.fn();
+      const onPlaybackStateChange = vi.fn();
+      let finishSeek!: (ok: boolean) => void;
+      const onReanchorSeek = vi.fn(
+        () =>
+          new Promise<boolean>((resolve) => {
+            finishSeek = resolve;
+          }),
+      );
+      const { container, rerenderPlayer } = renderPlayer({
+        plan: fixturePlanV3({
+          stream: { ...directPlan.stream, protocol: "hls", url: "/stream/master.m3u8" },
+          timeline: { ...directPlan.timeline, can_seek_anywhere: false },
+        }),
+        replanning: outcome === "queued",
+        onReanchorSeek,
+        onPlaybackStateChange,
+        onEnded,
+      });
+      const video = container.querySelector("video")!;
+      await waitFor(() => expect(hlsJS.latest).not.toBeNull());
+      const original = hlsJS.latest!;
+      act(() => original.emit("mediaEnded", { stalled: true }));
+      expect(onPlaybackStateChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ended: true }),
+      );
+
+      act(() => {
+        controls.current?.onSeek(30);
+      });
+      expect(onReanchorSeek).toHaveBeenCalledWith(30);
+      expect(onPlaybackStateChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ended: false }),
+      );
+      fireEvent.ended(video);
+      expect(onEnded).toHaveBeenCalledOnce();
+      await act(async () => finishSeek(outcome === "accepted"));
+      if (outcome !== "refused") {
+        // Acceptance can precede the transport switch. The old stream can
+        // still report its end through HLS or the element in that gap.
+        fireEvent.ended(video);
+        expect(onEnded).toHaveBeenCalledOnce();
+        rerenderPlayer({ replanning: false, planRevision: 2 });
+        await waitFor(() => expect(hlsJS.latest).not.toBe(original));
+        expect(onEnded).toHaveBeenCalledOnce();
+        fireEvent.ended(video);
+        expect(onEnded).toHaveBeenCalledTimes(2);
+        act(() => hlsJS.latest?.emit("mediaEnded", { stalled: true }));
+      }
+      expect(onEnded).toHaveBeenCalledTimes(2);
+      expect(onPlaybackStateChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ended: true }),
+      );
+    },
+  );
 
   // The server ends the session while a minimize is still finishing: the
   // minimized player must still leave once the minimize is done.
@@ -1736,5 +1916,84 @@ describe("VideoPlayer session end", () => {
 
     await finish();
     await waitFor(() => expect(onExit).toHaveBeenCalledOnce());
+  });
+});
+
+describe("VideoPlayer buffering summary", () => {
+  beforeEach(() => {
+    realtimeOptions.current = null;
+    controls.current = null;
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "performance", "Date"],
+    });
+    // The browser refuses an audible start in a page the viewer has not used.
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockRejectedValue(
+      new DOMException("play() is not allowed", "NotAllowedError"),
+    );
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+    vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  /** A direct play whose source loads and whose every autoplay is refused. */
+  async function refusedStart() {
+    const onBufferingSummary = vi.fn();
+    const rendered = renderPlayer({ onBufferingSummary });
+    const video = rendered.container.querySelector("video")!;
+    await advance(1_000);
+    Object.defineProperty(video, "readyState", {
+      configurable: true,
+      value: HTMLMediaElement.HAVE_ENOUGH_DATA,
+    });
+    fireEvent.loadedMetadata(video);
+    fireEvent.canPlay(video);
+    // Every retry is refused, and the player settles paused on the first frame.
+    await advance(5_000);
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
+    expect(video.paused).toBe(true);
+    return { ...rendered, video, onBufferingSummary };
+  }
+
+  function summary(onBufferingSummary: ReturnType<typeof vi.fn>) {
+    const [, last] = onBufferingSummary.mock.lastCall!;
+    return {
+      played_ms: last.played_ms,
+      stall_count: last.stall_count,
+      stall_total_ms: last.stall_total_ms,
+    };
+  }
+
+  it("does not report a refused autoplay left paused as a stall (#5930)", async () => {
+    const { unmount, onBufferingSummary } = await refusedStart();
+    await advance(600_000);
+    unmount();
+
+    expect(summary(onBufferingSummary)).toEqual({
+      played_ms: 0,
+      stall_count: 0,
+      stall_total_ms: 0,
+    });
+  });
+
+  it("does not count the paused wait when the viewer presses play later (#5930)", async () => {
+    const { unmount, video, onBufferingSummary } = await refusedStart();
+    await advance(600_000);
+    Object.defineProperty(video, "paused", { configurable: true, value: false });
+    fireEvent.play(video);
+    fireEvent.playing(video);
+    await advance(60_000);
+    unmount();
+
+    const { played_ms, ...stalls } = summary(onBufferingSummary);
+    expect(played_ms).toBeGreaterThanOrEqual(59_000);
+    expect(stalls).toEqual({ stall_count: 0, stall_total_ms: 0 });
   });
 });

@@ -188,3 +188,24 @@ describe("paused playback timeout", () => {
     );
   });
 });
+
+describe("transcode preset", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    save.mockReset();
+    save.mockResolvedValue({ values: {} });
+    settings.current = { "playback.transcode_preset": "balanced" };
+  });
+
+  it("defaults to Balanced and saves a selected preset", async () => {
+    render(page);
+    const select = screen.getByRole("combobox", { name: "Transcode preset" });
+    expect(select).toHaveTextContent("Balanced");
+
+    await userEvent.click(select);
+    await userEvent.click(screen.getByRole("option", { name: "Quality" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(save).toHaveBeenCalledWith({ "playback.transcode_preset": "quality" });
+  });
+});

@@ -24,9 +24,13 @@ type MediaFolder struct {
 	AutoTranslateMetadata    bool   // AI-translate descriptions when providers lack this language
 	ChapterThumbnailsEnabled bool
 	IntroDetectionEnabled    bool
-	// TrickplayEnabled generates seek-bar previews for the library's video
+	// TrickplayEnabled turns on seek-bar previews for the library's video
 	// files (internal/trickplay). Off by default.
 	TrickplayEnabled bool
+	// TrickplayGenerate makes previews with FFmpeg for files without a usable
+	// sidecar (a .trickplay folder or .bif file) beside them. On by default;
+	// off imports sidecars only.
+	TrickplayGenerate bool
 	// BoxSetsEnabled browses the movies TMDB lists in one collection as a
 	// single box set card once at least BoxSetMinMovies of them are in the
 	// library. BoxSetsInSearch also lists matching box sets in search.
@@ -866,49 +870,6 @@ type Season struct {
 	ImdbID        string
 	TmdbID        string
 	TvdbID        string
-}
-
-// Episode represents a row in the episodes table.
-type Episode struct {
-	ContentID               string // episode Sonyflake ID (PK)
-	SeriesID                string
-	SeasonID                string // FK to seasons.content_id
-	SeasonNumber            int
-	EpisodeNumber           int
-	Title                   string
-	DefaultMetadataLanguage string
-	Overview                string
-	AirDate                 *time.Time
-	Runtime                 int // minutes
-	RatingIMDB              *float64
-	RatingTMDB              *float64
-	ImdbID                  string
-	TmdbID                  string
-	TvdbID                  string
-	StillPath               string
-	StillSourcePath         string
-	StillThumbhash          string
-	MetadataS3Path          string
-	MetadataEtag            string
-	MetadataSource          string
-	CreatedAt               time.Time
-	UpdatedAt               time.Time
-	// MachineTranslatedFields is transient; see MediaItem.
-	MachineTranslatedFields []string `json:"-"`
-	// PendingTranslationLanguage is transient presentation metadata set by
-	// batch localization: the viewer's language this episode's description is
-	// missing, so an episode list can start on-view translation.
-	PendingTranslationLanguage string `json:"-"`
-	// LockedFields lists the fields a refresh keeps; see catalog.childLockedColumn.
-	LockedFields []int
-	// No metadata provider writes these; admin edits and seed imports do.
-	SortTitle     string
-	OriginalTitle string
-	Tagline       string
-	// ProviderSeasonNumber and ProviderEpisodeNumber are the episode's numbers in its
-	// provider's default order when the series shows another; nil means the same.
-	ProviderSeasonNumber  *int
-	ProviderEpisodeNumber *int
 }
 
 // MediaItemRoot represents a row in the media_item_roots table.

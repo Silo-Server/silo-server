@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/Silo-Server/silo-server/internal/logredact"
 
@@ -93,12 +94,42 @@ func (s *Server) authorizeGrant(w http.ResponseWriter, r *http.Request) (*playba
 		writeGrantError(w, http.StatusUnauthorized, "unauthorized", "Invalid or expired token")
 		return nil, false
 	}
-	authority, valid, err := s.loginSessions.ActiveSession(r.Context(), claims.SessionID, claims.UserID)
-	if err != nil {
+	// Overlap login-session check (Postgres), grant read (Redis), and
+	// session-id deny lookup (Redis) instead of paying three serial RTTs on
+	// every media request, while preserving exact error precedence and
+	// immediate revocation.
+	var (
+		authority       auth.SessionAuthority
+		valid           bool
+		authErr         error
+		card            *playback.RecipeCard
+		ok              bool
+		sessionIDDenied bool
+		wg              sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		authority, valid, authErr = s.loginSessions.ActiveSession(r.Context(), claims.SessionID, claims.UserID)
+	}()
+	go func() {
+		defer wg.Done()
+		card, ok = s.grants.Get(r.Context(), sessionID)
+	}()
+	if s.streamDeny != nil {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sessionIDDenied = s.streamDeny.Denied(r.Context(), sessionID)
+		}()
+	}
+	wg.Wait()
+
+	if authErr != nil {
 		// The session could not be checked, which says nothing about the
 		// credential: a retryable 503, never a 401 that signs the client out.
 		if r.Context().Err() == nil {
-			slog.WarnContext(r.Context(), "login session check failed", "component", "proxy", "error", logredact.SanitizeText(err.Error()), "playback_session_id", sessionID)
+			slog.WarnContext(r.Context(), "login session check failed", "component", "proxy", "error", logredact.SanitizeText(authErr.Error()), "playback_session_id", sessionID)
 		}
 		w.Header().Set("Retry-After", strconv.Itoa(auth.SessionCheckRetryAfterSeconds))
 		writeGrantError(w, http.StatusServiceUnavailable, "service_unavailable", "Sign-in could not be checked right now; try again shortly")
@@ -108,8 +139,6 @@ func (s *Server) authorizeGrant(w http.ResponseWriter, r *http.Request) (*playba
 		writeGrantError(w, http.StatusUnauthorized, "unauthorized", "Session is no longer valid")
 		return nil, false
 	}
-
-	card, ok := s.grants.Get(r.Context(), sessionID)
 	if !ok || card == nil {
 		writeGrantError(w, http.StatusNotFound, "playback_session_not_found", "Playback session not found")
 		return nil, false
@@ -126,7 +155,16 @@ func (s *Server) authorizeGrant(w http.ResponseWriter, r *http.Request) (*playba
 	// The grant outlives the session it describes, so the deny marker is what
 	// stops a stopped, expired, or terminated session from serving here. Keep
 	// the JSON error shape the rest of this route family answers with.
-	if grantClaims := card.ToClaims(); s.sessionDenied(r.Context(), &grantClaims) {
+	denied := sessionIDDenied
+	if !denied && s.streamDeny != nil {
+		grantClaims := card.ToClaims()
+		if grantClaims.SessionID != "" && grantClaims.SessionID != sessionID && s.streamDeny.Denied(r.Context(), grantClaims.SessionID) {
+			denied = true
+		} else if transport := transcodeTransportIDFromClaims(&grantClaims); transport != "" && transport != sessionID && transport != grantClaims.SessionID && s.streamDeny.Denied(r.Context(), transport) {
+			denied = true
+		}
+	}
+	if denied {
 		writeGrantError(w, http.StatusGone, "playback_session_ended", "Playback session ended")
 		return nil, false
 	}

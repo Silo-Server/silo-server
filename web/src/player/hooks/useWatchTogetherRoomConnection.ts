@@ -6,7 +6,7 @@ import { useOptionalAuth } from "@/hooks/useAuth";
 import { useT } from "@/i18n";
 import { mintRoomSocketTicket, roomSocketURL } from "@/api/v2/watchTogetherSocket";
 import type { SuggestionCreationDraft } from "@/api/v2/watchTogetherSuggestionCreate";
-import { V2ProblemError } from "@/api/v2/request";
+import { V2ProblemError, type V2OperationKey } from "@/api/v2/request";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   addRoomClockSample,
@@ -93,6 +93,9 @@ export interface WatchTogetherRoomConnectionResult {
 
 const reconnectDelays = [500, 1_000, 2_000, 5_000];
 
+// A 409 from the room read means the room has ended.
+const ROOM_READ: V2OperationKey = "GET /api/v2/watch-together/rooms/{room_id}";
+
 /**
  * Maps a room-fetch failure to a terminal closed reason. Returns null for
  * transient errors (network, 5xx) so the reconnect loop keeps retrying.
@@ -107,9 +110,7 @@ function closedReasonFromRoomFetchError(error: unknown): string | null {
     case 410:
       return "ended";
     case 409:
-      return error instanceof V2ProblemError && error.operationId === "getWatchTogetherRoom"
-        ? "ended"
-        : null;
+      return error instanceof V2ProblemError && error.operationId === ROOM_READ ? "ended" : null;
     case 403:
       return "forbidden";
     default:

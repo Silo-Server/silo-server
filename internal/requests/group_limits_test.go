@@ -52,6 +52,38 @@ func TestEffectivePolicyLayersAccountGroupServer(t *testing.T) {
 	}
 }
 
+// Admins are never capped by a request quota, wherever the quota comes from,
+// but an account-level block still applies to them.
+func TestAdminsHaveUnlimitedRequests(t *testing.T) {
+	groupID := int64(1)
+	cases := []struct {
+		name        string
+		limit       *UserLimit
+		wantBlocked bool
+	}{
+		{name: "server and group quota"},
+		{name: "account quota", limit: &UserLimit{UserID: 1, LimitMode: LimitModeCustom, MaxRequests: intPtr(1), WindowDays: intPtr(1)}},
+		{name: "account block", limit: &UserLimit{UserID: 1, LimitMode: LimitModeBlocked}, wantBlocked: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFakeStore()
+			store.settings.GlobalMaxRequests = 0
+			store.groupLimits = map[int64]*GroupLimit{1: {GroupID: 1, LimitMode: LimitModeCustom, MaxRequests: intPtr(1), WindowDays: intPtr(1)}}
+			store.limit = tc.limit
+			svc := groupedService(store, &models.User{ID: 1, Role: models.RoleAdmin, AccessGroupID: &groupID})
+
+			policy, err := svc.EffectivePolicy(context.Background(), 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !policy.Unlimited || policy.Blocked != tc.wantBlocked {
+				t.Fatalf("admin policy = %+v, want unlimited, blocked=%v", policy, tc.wantBlocked)
+			}
+		})
+	}
+}
+
 // Every way to block shows up the same way: a detail page that says blocked.
 func TestAccountSwitchBlocksRequestState(t *testing.T) {
 	store := newFakeStore()

@@ -30,7 +30,7 @@ func IsSessionNotFound(err error) bool {
 }
 
 // sessionColumns is the list of columns returned by all session SELECT queries.
-const sessionColumns = `id, user_id, device_name, COALESCE(device_id, '') AS device_id, COALESCE(device_platform, '') AS device_platform, COALESCE(host(ip_address), '') AS ip_address, created_at, expires_at, revoked_at, impersonator_user_id, impersonation_started_at, identity_id, provider_since, last_seen_at, purpose, COALESCE(bound_profile_id, '') AS bound_profile_id, absolute_expires_at`
+const sessionColumns = `id, user_id, device_name, COALESCE(device_id, '') AS device_id, COALESCE(device_platform, '') AS device_platform, COALESCE(host(ip_address), '') AS ip_address, created_at, expires_at, revoked_at, impersonator_user_id, impersonation_started_at, identity_id, provider_since, last_seen_at, purpose, COALESCE(bound_profile_id, '') AS bound_profile_id, absolute_expires_at, device_key_id::text AS device_key_id, COALESCE(verified_login_binding, '') AS verified_login_binding`
 
 // SessionRepository provides CRUD operations for the auth_sessions table.
 type SessionRepository struct {
@@ -63,6 +63,8 @@ func scanSession(row pgx.Row) (*models.AuthSession, error) {
 		&s.Purpose,
 		&s.BoundProfileID,
 		&s.AbsoluteExpiresAt,
+		&s.DeviceKeyID,
+		&s.VerifiedLoginBinding,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -96,6 +98,8 @@ func scanSessions(rows pgx.Rows) ([]*models.AuthSession, error) {
 			&s.Purpose,
 			&s.BoundProfileID,
 			&s.AbsoluteExpiresAt,
+			&s.DeviceKeyID,
+			&s.VerifiedLoginBinding,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("scanning session row: %w", err)
@@ -108,16 +112,45 @@ func scanSessions(rows pgx.Rows) ([]*models.AuthSession, error) {
 	return sessions, nil
 }
 
-// Create inserts a new auth session. If the session's ID is empty, a new UUID
-// is generated via crypto/rand (through github.com/google/uuid). The device a
-// sign-in transport attached to ctx (WithClientDevice) is recorded on it.
+// errSessionOriginMissing refuses a new login session that records no way it
+// was opened. A session with none is treated as one older than the record,
+// which keeps what such sessions kept (SessionOrigin.Allows), so a new
+// sign-in path that forgot its OpenedVia would hand out more than its kind
+// may have.
+var errSessionOriginMissing = errors.New("a new login session must record how it was opened")
+
+// Create inserts a new auth session as given; see insertSession. Tests and
+// fixtures call it, and only they: it also writes a session with no
+// OpenedVia, standing for one older than the record of how sessions are
+// opened. Every sign-in path opens its session with createWithQuerier, which
+// refuses that.
 func (r *SessionRepository) Create(ctx context.Context, session models.AuthSession) error {
-	return r.createWithQuerier(ctx, r.pool, session)
+	return r.insertSession(ctx, r.pool, session)
 }
 
-// createWithQuerier inserts a new auth session using the provided exec-capable
-// database handle so callers can participate in an existing transaction.
+// createWithQuerier inserts the new login session a sign-in opens, using the
+// provided exec-capable database handle so callers can participate in an
+// existing transaction (insertSession). The session must record how it was
+// opened (OpenedVia); one that does not is errSessionOriginMissing and is not
+// written.
 func (r *SessionRepository) createWithQuerier(
+	ctx context.Context,
+	db sessionExecQuerier,
+	session models.AuthSession,
+) error {
+	if session.OpenedVia == "" {
+		return errSessionOriginMissing
+	}
+	return r.insertSession(ctx, db, session)
+}
+
+// insertSession inserts a new auth session. If the session's ID is empty, a
+// new UUID is generated via crypto/rand (through github.com/google/uuid). The
+// device a sign-in transport attached to ctx (WithClientDevice) is recorded
+// on it. A session opened by an app device key carries DeviceKeyID; the
+// caller holds the account and key row locks (lockDeviceKey) in the same
+// transaction, so a concurrent revocation of the key also ends this session.
+func (r *SessionRepository) insertSession(
 	ctx context.Context,
 	db sessionExecQuerier,
 	session models.AuthSession,
@@ -139,8 +172,8 @@ func (r *SessionRepository) createWithQuerier(
 	}
 
 	query := `INSERT INTO auth_sessions
-		(id, user_id, device_name, ip_address, expires_at, impersonator_user_id, impersonation_started_at, identity_id, provider_since, device_id, device_platform, purpose, bound_profile_id, absolute_expires_at, via_device_sign_in)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''), NULLIF($11, ''), $12, NULLIF($13, ''), $14, $15)`
+		(id, user_id, device_name, ip_address, expires_at, impersonator_user_id, impersonation_started_at, identity_id, provider_since, device_id, device_platform, purpose, bound_profile_id, absolute_expires_at, device_key_id, opened_via, via_device_sign_in)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''), NULLIF($11, ''), $12, NULLIF($13, ''), $14, $15::uuid, NULLIF($16, ''), $17)`
 
 	// ip_address is a Postgres inet column; an empty string fails the
 	// inet input parser (SQLSTATE 22P02). Pass NULL when the caller
@@ -166,7 +199,11 @@ func (r *SessionRepository) createWithQuerier(
 		session.Purpose,
 		session.BoundProfileID,
 		session.AbsoluteExpiresAt,
-		session.ViaDeviceSignIn,
+		session.DeviceKeyID,
+		session.OpenedVia,
+		// via_device_sign_in is derived, never set on its own: see
+		// models.AuthSession.OpenedVia.
+		session.OpenedVia == models.SessionOpenedDeviceLogin,
 	)
 	if err != nil {
 		return fmt.Errorf("creating session: %w", err)
@@ -178,6 +215,24 @@ func (r *SessionRepository) createWithQuerier(
 func (r *SessionRepository) GetByID(ctx context.Context, id string) (*models.AuthSession, error) {
 	query := `SELECT ` + sessionColumns + ` FROM auth_sessions WHERE id = $1`
 	return scanSession(r.pool.QueryRow(ctx, query, id))
+}
+
+// OpenedByGrantedApp reports whether another app's key opened the session:
+// a device key enrolled through a grant, or one whose row is not stored,
+// failing closed as ReadSessionOrigin's GrantKey does.
+func (r *SessionRepository) OpenedByGrantedApp(ctx context.Context, session *models.AuthSession) (bool, error) {
+	if session.DeviceKeyID == nil {
+		return false, nil
+	}
+	var enrolledVia string
+	err := r.pool.QueryRow(ctx, `SELECT enrolled_via FROM auth_device_keys WHERE id = $1`, *session.DeviceKeyID).Scan(&enrolledVia)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return true, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("reading the session's device key: %w", err)
+	}
+	return enrolledVia == models.AppKeyEnrolledGrant, nil
 }
 
 // LiveSession returns the user's session when it is live: the user's own, not
@@ -221,6 +276,22 @@ func (r *SessionRepository) ListByUserPage(ctx context.Context, userID int, afte
 	defer rows.Close()
 
 	return scanSessions(rows)
+}
+
+// lockSessionsInOrder locks the sessions sessionWhere selects (a condition
+// on auth_sessions s, with args) in id order. Every path that ends or deletes
+// several sessions calls it, with the condition of its own write, before
+// that write: one statement updating many rows locks them in whatever order
+// it scans them, and two such statements over shared rows can each hold one
+// the other needs. A separate locking read with ORDER BY locks in id order
+// (the lock step runs above the sort), so every multi-session ender takes
+// shared rows in one order. Ending a session writes only its row, so the
+// session rows come before any request row a path writes afterwards.
+func lockSessionsInOrder(ctx context.Context, db sessionExecQuerier, sessionWhere string, args ...any) error {
+	if _, err := db.Exec(ctx, `SELECT s.id FROM auth_sessions s WHERE `+sessionWhere+` ORDER BY s.id FOR UPDATE`, args...); err != nil {
+		return fmt.Errorf("locking login sessions: %w", err)
+	}
+	return nil
 }
 
 // Revoke sets revoked_at to NOW() for the given session.
@@ -328,7 +399,27 @@ type SessionAuthority struct {
 	// BoundProfileID is the only profile a remote-playback session may act
 	// as; empty for an ordinary sign-in.
 	BoundProfileID string
+	// Kind is the kind of session, by how it was opened, that operations
+	// decide for apart from the person's own sessions; empty for every
+	// other session. The auth middleware copies it onto the claims.
+	Kind SessionKind
+	// GrantedAppKeyID is, for a SessionKindGrantedApp session, the device
+	// key that opened it; empty for every other session. The auth
+	// middleware copies it onto the claims beside Kind.
+	GrantedAppKeyID string
+	GrantedAppName  string
 }
+
+// SessionKind names a kind of login session, by how it was opened, that
+// each operation states its own decision for (apiv2's OriginDecisions).
+// Only a session another app's key opened is judged apart today.
+type SessionKind string
+
+// SessionKindGrantedApp is a login session a device key enrolled through a
+// grant opened: another app the person allowed. A session naming a device
+// key whose row is not stored counts too, failing closed, as in
+// SessionOrigin.GrantKey.
+const SessionKindGrantedApp SessionKind = "granted_app"
 
 // IsRemotePlayback reports whether the session is a remote-playback handoff.
 func (a SessionAuthority) IsRemotePlayback() bool {
@@ -359,11 +450,24 @@ func (a SessionAuthority) Narrow(claims *Claims) {
 // active is false, with no error, for a missing, revoked or expired session,
 // a session of another account, and a remote-playback session that names no
 // profile.
+//
+// The same lookup says whether another app's key opened the session
+// (SessionKindGrantedApp): the session's device key is joined by its primary
+// key, one more index lookup, so the gate that reads the kind costs no query
+// of its own. The rule matches ReadSessionOrigin's GrantKey. For such a
+// session the same row gives the key's id (GrantedAppKeyID), so the PIN
+// check can count the app's attempts by its key without a read of its own.
 func (r *SessionRepository) ActiveSession(ctx context.Context, id string, userID int) (authority SessionAuthority, active bool, err error) {
-	query := `SELECT u.role, s.purpose, COALESCE(s.bound_profile_id, '') FROM auth_sessions s
+	query := `SELECT u.role, s.purpose, COALESCE(s.bound_profile_id, ''),
+		s.device_key_id IS NOT NULL AND (k.id IS NULL OR k.enrolled_via = $3), COALESCE(s.device_key_id::text, ''),
+		CASE WHEN k.enrolled_via = $3 AND k.grant_name_approved THEN k.name ELSE '' END
+		FROM auth_sessions s
 		JOIN users u ON u.id = s.user_id
+		LEFT JOIN auth_device_keys k ON k.id = s.device_key_id
 		WHERE s.id = $1 AND s.user_id = $2 AND s.revoked_at IS NULL AND s.expires_at > NOW()`
-	err = r.pool.QueryRow(ctx, query, id, userID).Scan(&authority.Role, &authority.Purpose, &authority.BoundProfileID)
+	var grantedApp bool
+	var deviceKeyID string
+	err = r.pool.QueryRow(ctx, query, id, userID, models.AppKeyEnrolledGrant).Scan(&authority.Role, &authority.Purpose, &authority.BoundProfileID, &grantedApp, &deviceKeyID, &authority.GrantedAppName)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return SessionAuthority{}, false, nil
 	}
@@ -375,6 +479,13 @@ func (r *SessionRepository) ActiveSession(ctx context.Context, id string, userID
 			return SessionAuthority{}, false, nil
 		}
 		authority.Role = models.RoleUser
+	}
+	if grantedApp {
+		if authority.Role == models.RoleAdmin {
+			return SessionAuthority{}, false, nil
+		}
+		authority.Kind = SessionKindGrantedApp
+		authority.GrantedAppKeyID = deviceKeyID
 	}
 	return authority, true, nil
 }
@@ -405,58 +516,32 @@ func (r *SessionRepository) RevokeAsAdmin(ctx context.Context, actorID, userID i
 		_ = tx.Rollback(cleanupCtx)
 	}()
 	// The audit row's accounts, an impersonator included, join that id order.
-	rows, err := tx.Query(ctx, `SELECT id, role, enabled, is_owner FROM users
-		WHERE id = ANY($1) ORDER BY id FOR UPDATE`, append([]int{actorID, userID}, auditmutation.ActorIDs(ctx)...))
-	if err != nil {
+	if err := lockAdminActorAndTarget(ctx, tx, actorID, userID); err != nil {
 		return 0, err
 	}
-	var actor, target *models.User
-	for rows.Next() {
-		var user models.User
-		if err := rows.Scan(&user.ID, &user.Role, &user.Enabled, &user.IsOwner); err != nil {
-			rows.Close()
-			return 0, err
-		}
-		if user.ID == actorID {
-			actor = &user
-		}
-		if user.ID == userID {
-			target = &user
-		}
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return 0, err
-	}
-	if target == nil {
-		return 0, ErrNotFound
-	}
-	if actor == nil || actor.Role != models.RoleAdmin || !actor.Enabled {
-		return 0, ErrAdminProtected
-	}
-	if err := CheckOwnerTarget(OwnerActor{ID: actor.ID, IsOwner: actor.IsOwner}, target); err != nil {
-		return 0, err
-	}
-	// Sign out everywhere takes the account's identities, then its device
-	// sign-in approvals, then its sessions, as revokeSignInsInTransaction
-	// does (see lockIdentitiesBeforeSessions).
-	var withdrawn int64
-	if sessionID == nil {
-		if err := lockIdentitiesBeforeSessions(ctx, tx, userID, false); err != nil {
-			return 0, err
-		}
-		if withdrawn, err = withdrawDeviceSignInApprovalsInTransaction(ctx, tx, []int{userID}); err != nil {
-			return 0, err
-		}
-	}
-	query := `UPDATE auth_sessions SET revoked_at = NOW()
-		WHERE (user_id = $1 OR impersonator_user_id = $1)
-		AND revoked_at IS NULL AND expires_at > NOW()`
+	// Sign out everywhere takes the account's identities, then its sessions
+	// in id order (lockSessionsInOrder), then withdraws its device sign-in
+	// approvals and ends its sign-in links, as revokeSignInsInTransaction does.
+	var (
+		withdrawn int64
+		query     string
+	)
 	args := []any{userID}
 	// A single session reports whether this call ended it: revoking a
 	// session that was already over succeeds and records nothing.
 	var wasLive bool
-	if sessionID != nil {
+	if sessionID == nil {
+		if err := lockIdentitiesBeforeSessions(ctx, tx, userID, false); err != nil {
+			return 0, err
+		}
+		if err := lockSessionsInOrder(ctx, tx, `(s.user_id = $1 OR s.impersonator_user_id = $1)
+			AND s.revoked_at IS NULL AND s.expires_at > NOW()`, userID); err != nil {
+			return 0, err
+		}
+		query = `UPDATE auth_sessions SET revoked_at = NOW()
+			WHERE (user_id = $1 OR impersonator_user_id = $1)
+			AND revoked_at IS NULL AND expires_at > NOW()`
+	} else {
 		err := tx.QueryRow(ctx, `SELECT revoked_at IS NULL AND expires_at > NOW() FROM auth_sessions
 			WHERE user_id = $1 AND id = $2 FOR UPDATE`, userID, *sessionID).Scan(&wasLive)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -474,6 +559,14 @@ func (r *SessionRepository) RevokeAsAdmin(ctx context.Context, actorID, userID i
 	}
 	if sessionID != nil && tag.RowsAffected() == 0 {
 		return 0, ErrSessionNotFound
+	}
+	if sessionID == nil {
+		if withdrawn, err = withdrawDeviceSignInApprovalsInTransaction(ctx, tx, []int{userID}); err != nil {
+			return 0, err
+		}
+		if err := EndSignInLinksTx(ctx, tx, userID); err != nil {
+			return 0, err
+		}
 	}
 	// Sign out everywhere also ends the account's other sign-ins; ending any
 	// of them is worth a domain row, even with no login session left.
@@ -532,23 +625,26 @@ func (r *SessionRepository) ExtendExpiresAt(ctx context.Context, id string, newE
 // DeleteExpired removes all sessions whose expires_at is in the past,
 // regardless of their revocation status. Returns the number of deleted rows.
 //
-// Deleting a session clears device_login_requests.auth_session_id, so the
+// Deleting a session clears the device_login_requests rows that name it
+// (auth_session_id, the session a request produced, and
+// preapproved_session_id, the session that approved it in advance), so the
 // delete takes sessions before requests, the reverse of a plugin uninstall
 // (see lockIdentitiesBeforeSessions). It therefore never waits: it skips a
-// session or request row another transaction holds, and leaves that session
-// for the next run.
+// session another transaction holds, and a session naming a request row
+// another transaction holds, and leaves that session for the next run.
 func (r *SessionRepository) DeleteExpired(ctx context.Context) (int, error) {
 	query := `
 		WITH expired AS (
 			SELECT id FROM auth_sessions WHERE expires_at < NOW() FOR UPDATE SKIP LOCKED
 		), requests AS (
 			SELECT id FROM device_login_requests
-			WHERE auth_session_id IN (SELECT id FROM expired) FOR UPDATE SKIP LOCKED
+			WHERE auth_session_id IN (SELECT id FROM expired) OR preapproved_session_id IN (SELECT id FROM expired)
+			FOR UPDATE SKIP LOCKED
 		)
 		DELETE FROM auth_sessions s USING expired e
 		WHERE s.id = e.id AND NOT EXISTS (
 			SELECT 1 FROM device_login_requests d
-			WHERE d.auth_session_id = s.id AND d.id NOT IN (SELECT id FROM requests))`
+			WHERE (d.auth_session_id = s.id OR d.preapproved_session_id = s.id) AND d.id NOT IN (SELECT id FROM requests))`
 	tag, err := r.pool.Exec(ctx, query)
 	if err != nil {
 		return 0, fmt.Errorf("deleting expired sessions: %w", err)

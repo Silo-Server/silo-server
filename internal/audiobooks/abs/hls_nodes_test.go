@@ -59,7 +59,10 @@ func TestABSHLSStreamRunsOnATranscodeNode(t *testing.T) {
 
 	status, header, body := fx.get(t, "/hls/"+sid+"/output-1.ts")
 	if status != http.StatusOK || body != "node 2 seg_00001.ts" || header.Get("Content-Type") != hlsSegmentMimeType ||
-		header.Get("Cache-Control") != hlsCacheControl || header.Get(transcodeproxy.GenerationHeader) != "" {
+		header.Get("Cache-Control") != "private, no-store" ||
+		header.Get("CDN-Cache-Control") != "no-store" ||
+		header.Get("Surrogate-Control") != "no-store" ||
+		header.Get(transcodeproxy.GenerationHeader) != "" {
 		t.Fatalf("segment = %d %v %q", status, header, body)
 	}
 	waitFor(t, "the node to be told the segment reached the client", func() bool { return current.acked() == 1 })

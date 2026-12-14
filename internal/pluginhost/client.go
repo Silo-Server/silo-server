@@ -90,6 +90,7 @@ type NotificationChannelClient struct {
 // unless the caller set a shorter deadline.
 type IssueTrackerClient struct {
 	client       pluginv1.IssueTrackerClient
+	messages     pluginv1.IssueTrackerMessagesClient
 	capabilityID string
 	timeout      time.Duration
 }
@@ -269,7 +270,8 @@ func (c *Client) IssueTracker(capabilityID string) (*IssueTrackerClient, error) 
 	if err := c.requireCapability("issue_tracker.v1", capabilityID); err != nil {
 		return nil, err
 	}
-	return &IssueTrackerClient{client: c.rpc.IssueTracker(), capabilityID: capabilityID, timeout: DefaultIssueTrackerTimeout}, nil
+	return &IssueTrackerClient{client: c.rpc.IssueTracker(), messages: c.rpc.IssueTrackerMessages(), capabilityID: capabilityID,
+		timeout: DefaultIssueTrackerTimeout}, nil
 }
 
 func (c *Client) AuthProvider(capabilityID string) (*AuthProviderClient, error) {
@@ -546,6 +548,26 @@ func (c *IssueTrackerClient) SetIssueStatus(ctx context.Context, req *pluginv1.S
 	callCtx, cancel := ensureDeadline(ctx, c.timeout)
 	defer cancel()
 	return c.client.SetIssueStatus(callCtx, req)
+}
+
+// PostMessage relays a Silo comment to an issue filed earlier, on the
+// separate IssueTrackerMessages service. Call it only for a capability that
+// declares relays_messages.
+func (c *IssueTrackerClient) PostMessage(ctx context.Context, req *pluginv1.PostTrackerMessageRequest) (*pluginv1.PostTrackerMessageResponse, error) {
+	req.CapabilityId = c.capabilityID
+	callCtx, cancel := ensureDeadline(ctx, c.timeout)
+	defer cancel()
+	return c.messages.PostMessage(callCtx, req)
+}
+
+// GetMessages reads the tracker's messages on an issue after a cursor, on
+// IssueTrackerMessages. Call it only for a capability that declares
+// relays_messages.
+func (c *IssueTrackerClient) GetMessages(ctx context.Context, req *pluginv1.GetTrackerMessagesRequest) (*pluginv1.GetTrackerMessagesResponse, error) {
+	req.CapabilityId = c.capabilityID
+	callCtx, cancel := ensureDeadline(ctx, c.timeout)
+	defer cancel()
+	return c.messages.GetMessages(callCtx, req)
 }
 
 // TestConnection checks that the tracker answers with a connection.

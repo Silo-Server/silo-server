@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Bookmark, X } from "lucide-react";
+import { ClampedText } from "@/components/ClampedText";
 import { RatingEntry } from "@/components/ratings/RatingEntry";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -186,7 +187,11 @@ export function MovieDetailPanel({
             <p className="text-muted-foreground text-[0.6875rem] font-semibold tracking-[0.18em] uppercase">
               {t("web.watchTogether.movie.eyebrow")}
             </p>
-            <h3 className="line-clamp-2 text-base leading-tight font-semibold">{card.title}</h3>
+            <ClampedText
+              as="h3"
+              text={card.title}
+              className="line-clamp-2 text-base leading-tight font-semibold"
+            />
             {meta.length > 0 ? (
               <p className="text-muted-foreground mt-1 text-xs">{meta.join(" · ")}</p>
             ) : detail.isLoading ? (
@@ -240,9 +245,10 @@ export function MovieDetailPanel({
           </div>
         ) : item?.overview ? (
           <div>
-            <p className="text-muted-foreground line-clamp-5 text-sm leading-relaxed">
-              {item.overview}
-            </p>
+            <ClampedText
+              text={item.overview}
+              className="text-muted-foreground line-clamp-5 text-sm leading-relaxed"
+            />
             {hasMachineTranslation(item.machine_translated_fields) && (
               <MachineTranslatedLabel className="mt-1" />
             )}

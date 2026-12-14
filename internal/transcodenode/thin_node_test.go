@@ -281,7 +281,8 @@ func newThinClusterWith(t *testing.T, opts thinClusterOptions) *thinCluster {
 		t.Fatal(err)
 	}
 	c.opener = nodesource.NewOpener(c.client.OpenSource, slog.New(slog.DiscardHandler))
-	c.opener.EnableCoreAccess(nodesource.CoreAccess{Fetch: c.client.ReadSource, Mode: c.remote.SourceAccess})
+	c.opener.EnableCoreAccess(nodesource.CoreAccess{Fetch: c.client.ReadSource})
+	c.opener.SetAccess(c.remote.Access)
 	c.opener.SetRenewInterval(20 * time.Millisecond)
 	c.tracker = nodesessions.NewLocalTracker()
 	c.node = NewServer(c.remote, c.tracker)

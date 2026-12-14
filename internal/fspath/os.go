@@ -3,6 +3,7 @@ package fspath
 import (
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -10,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/Silo-Server/silo-server/internal/procgroup"
 )
@@ -50,16 +52,24 @@ func Stat(name string) (os.FileInfo, error) {
 // osStat is os.Stat; tests swap it to simulate a stat that never returns.
 var osStat = os.Stat
 
-// statCall is one in-flight stat that StatContext callers for a path share.
+// statCall is one in-flight stat that StatContext or StatOpenContext callers
+// for a path share.
 type statCall struct {
 	done chan struct{}
 	info os.FileInfo
 	err  error
 }
 
+// statCallKey names one shared call: the same path is shared separately by
+// StatContext and StatOpenContext, which can fail differently.
+type statCallKey struct {
+	name string
+	open bool
+}
+
 var (
 	statCallsMu sync.Mutex
-	statCalls   = map[string]*statCall{}
+	statCalls   = map[statCallKey]*statCall{}
 )
 
 // StatContext is Stat that returns ctx.Err() once ctx ends, even while the
@@ -68,22 +78,101 @@ var (
 // callers for the same path share it, so a wedged path holds one goroutine
 // however many requests give up on it.
 func StatContext(ctx context.Context, name string) (os.FileInfo, error) {
+	return sharedStat(ctx, statCallKey{name: name}, Stat, nil)
+}
+
+// StatOpenContext is StatContext through an open: it opens name, stats the
+// open file or directory and closes it. A path this process can see but not
+// read fails here, as it would for FFmpeg: file permissions, or on macOS a
+// network volume the user has not allowed this program to read. While macOS
+// asks the user, the open blocks, and StatOpenContext returns at the end of
+// ctx as StatContext does. The open does not wait for a FIFO's writer or on
+// a device, so either returns at once with a stat that shows it is neither a
+// regular file nor a directory.
+//
+// Only callers of one path share its call, so opens of other paths on a hung
+// mount each stay behind until the kernel answers them, each holding an OS
+// thread blocked in the kernel. A caller that may open many paths bounds how
+// many it leaves behind with an OpenLimit of its own, as a transcode node's
+// job opener and folder check do.
+func StatOpenContext(ctx context.Context, name string) (os.FileInfo, error) {
+	return sharedStat(ctx, statCallKey{name: name, open: true}, statOpen, nil)
+}
+
+// OpenLimit bounds the StatOpenContext opens that one caller starts and that
+// have not returned. Each caller holds its own, so the opens one leaves behind
+// on a hung mount never use up another's room: a transcode node's folder
+// check cannot refuse its jobs. The process's bound is the sum of its
+// callers' bounds.
+type OpenLimit struct{ slots chan struct{} }
+
+// NewOpenLimit returns a bound of n opens.
+func NewOpenLimit(n int) *OpenLimit { return &OpenLimit{slots: make(chan struct{}, n)} }
+
+// StatOpenContext is fspath.StatOpenContext holding one of l's slots from the
+// start of the open until it returns, whenever ctx ends. While every slot is
+// held it fails at once with ErrOpensBusy, except for a path with an open
+// already in flight, which it joins whoever started it, taking no slot: one
+// open holds one slot however many callers wait on it.
+func (l *OpenLimit) StatOpenContext(ctx context.Context, name string) (os.FileInfo, error) {
+	return sharedStat(ctx, statCallKey{name: name, open: true}, statOpen, l.slots)
+}
+
+// ErrOpensBusy is OpenLimit.StatOpenContext refusing to start another open
+// while every slot of its limit is held by an open that has not returned.
+var ErrOpensBusy = errors.New("earlier opens have not returned: a mount may be hung or, on a Mac, waiting for someone to allow this program to read it")
+
+// osOpenFile is os.OpenFile; tests swap it to simulate an open that never
+// returns.
+var osOpenFile = os.OpenFile
+
+func statOpen(name string) (os.FileInfo, error) {
+	if IsRelayed(name) {
+		return nil, relayedOpenError("open")
+	}
+	// Read-only and non-blocking: a FIFO opens at once instead of waiting
+	// for a writer, and so does a device. Opening a regular file or a
+	// directory does not change, and nothing is read before the close.
+	f, err := osOpenFile(Decode(name), os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	return encodedInfo(info), err
+}
+
+// sharedStat runs stat of key.name, or joins its call in flight. A new call
+// takes a slot of slots, when not nil, until stat returns, and fails with
+// ErrOpensBusy without one.
+func sharedStat(ctx context.Context, key statCallKey, stat func(string) (os.FileInfo, error), slots chan struct{}) (os.FileInfo, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if r := relayedSources(); r != nil && r.Owns(name) {
-		return r.Stat(ctx, name)
+	if r := relayedSources(); r != nil && r.Owns(key.name) {
+		return r.Stat(ctx, key.name)
 	}
 	statCallsMu.Lock()
-	call, ok := statCalls[name]
+	call, ok := statCalls[key]
 	if !ok {
+		if slots != nil {
+			select {
+			case slots <- struct{}{}:
+			default:
+				statCallsMu.Unlock()
+				return nil, ErrOpensBusy
+			}
+		}
 		call = &statCall{done: make(chan struct{})}
-		statCalls[name] = call
+		statCalls[key] = call
 		go func() {
-			call.info, call.err = Stat(name)
+			call.info, call.err = stat(key.name)
 			statCallsMu.Lock()
-			delete(statCalls, name)
+			delete(statCalls, key)
 			statCallsMu.Unlock()
+			if slots != nil {
+				<-slots
+			}
 			close(call.done)
 		}()
 	}
@@ -117,12 +206,54 @@ func ReadFile(name string) ([]byte, error) { return os.ReadFile(Decode(name)) }
 // filepath.Join(name, entry.Name()) is an encoded path.
 func ReadDir(name string) ([]os.DirEntry, error) {
 	entries, err := os.ReadDir(Decode(name))
+	encodeDirEntries(entries)
+	return entries, err
+}
+
+// ReadDirBatched returns the same sorted listing as ReadDir. Once a
+// directory has reached batch entries it calls beforeMore before reading
+// any further batches. The caller can limit concurrent large allocations
+// and stop a long read between batches.
+func ReadDirBatched(name string, batch int, beforeMore func() error) ([]os.DirEntry, error) {
+	if batch <= 0 || beforeMore == nil {
+		return nil, os.ErrInvalid
+	}
+	// Require a directory at open time even if a walk's entry has changed.
+	dir, err := Open(name + string(os.PathSeparator))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = dir.Close() }()
+	entries, err := dir.ReadDir(batch)
+	for err == nil {
+		// A short read does not establish EOF (entries may disappear
+		// between getdents and stat). Finish that batch before admitting more.
+		n := batch - len(entries)
+		if n <= 0 {
+			if err := beforeMore(); err != nil {
+				return nil, err
+			}
+			n = batch
+		}
+		var more []os.DirEntry
+		more, err = dir.ReadDir(n)
+		entries = append(entries, more...)
+	}
+	if !errors.Is(err, io.EOF) {
+		return nil, err
+	}
+	// The order of raw names determines which alias owns a directory.
+	slices.SortFunc(entries, func(a, b os.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
+	encodeDirEntries(entries)
+	return entries, nil
+}
+
+func encodeDirEntries(entries []os.DirEntry) {
 	for i, entry := range entries {
 		if raw := entry.Name(); Encode(raw) != raw {
 			entries[i] = encodedDirEntry{entry}
 		}
 	}
-	return entries, err
 }
 
 // EvalSymlinks is filepath.EvalSymlinks for an encoded path and returns the
@@ -154,17 +285,21 @@ func Readlink(name string) (string, error) {
 // Every relayed input in args is restricted here, once for every launch: it
 // gets the relay's protocol whitelist and the admitted demuxers before it
 // (RelayedSources.GuardArgs), in ffprobe's form when name is ffprobe, so
-// FFmpeg reads nothing but the relayed source's own bytes. Launch FFmpeg and
-// ffprobe on media only through here.
+// FFmpeg reads nothing but the relayed source's own bytes. Every local media
+// input without an explicit format (-f or -format_whitelist) is restricted the
+// same way, to the file protocol and the cataloged container demuxers
+// (mediacontainer.FormatWhitelist), so content sniffing cannot invoke a
+// playlist or manifest demuxer such as dash, hls, or concat to read other
+// files. Launch FFmpeg and ffprobe on media only through here.
 //
 // A launch with a relayed input also runs without the HTTP proxy variables
 // of this process, as a second guard behind the -http_proxy the restriction
 // sets: a relay URL is a loopback capability that must not reach a proxy.
 // Every other launch inherits the environment as before.
 func CommandContext(ctx context.Context, name string, args ...string) *exec.Cmd {
-	guarded := guardArgs(name, args)
+	guarded, relayed := guardArgs(name, args)
 	cmd := procgroup.CommandContext(ctx, name, DecodeAll(guarded)...)
-	if len(guarded) != len(args) {
+	if relayed {
 		cmd.Env = withoutProxy(os.Environ())
 	}
 	return cmd

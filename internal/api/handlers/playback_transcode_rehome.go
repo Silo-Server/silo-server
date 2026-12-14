@@ -286,7 +286,7 @@ func (h *PlaybackHandler) relayOrRehomeTranscode(
 	if card == nil {
 		// A live session is served without decoding its token, so the recipe the
 		// client carries has not been read yet.
-		card, _ = verifiedStreamCardFromToken(r.URL.Query().Get(streamTokenParam), session.ID, h.JWTSecret)
+		card, _ = verifiedStreamCardFromToken(streamTokenFromRequest(r), session.ID, h.JWTSecret)
 	}
 	moveErr := h.tm.RehomeTranscode(r.Context(), session.ID, func(ctx context.Context) error {
 		return h.moveTranscodeOffNodeV3(ctx, session.ID, dead, card, requestedSegment)
@@ -680,6 +680,14 @@ func (h *PlaybackHandler) moveTranscodeToNodeV3(
 		err = validateMovedKeyframePlanV3(card, response)
 	}
 	if err != nil {
+		// A node that cannot rebuild a planned resume returns 410. An
+		// older node may accept the start but omit the playlist echo.
+		// Try the next executor in both cases. Only a player already
+		// holding a plan needs a fresh session if none can serve it.
+		if (card.KeyframePlanned || card.KeyframePlanResume) &&
+			(status == http.StatusGone || errors.Is(err, transcodenode.ErrKeyframePlaylistAttestationMismatch)) {
+			err = fmt.Errorf("%w: %w", playback.ErrKeyframePlanChanged, err)
+		}
 		// A start that timed out may still have begun; stopping is harmless when
 		// it did not.
 		h.rollBackMovedStartV3(ctx, transportID, node.URL, req.StartID)
@@ -829,6 +837,7 @@ func rehomeStartRequestV3(card playback.RecipeCard, transportID, hwAccel string,
 		SourceVideoProgressive:     card.SourceVideoProgressive,
 		SourceVideoWidth:           card.SourceVideoWidth,
 		SourceVideoHeight:          card.SourceVideoHeight,
+		SourceFrameRate:            card.SourceFrameRate,
 		SourceAudioChannels:        card.SourceAudioChannels,
 		CopyFMP4RecipeVersion:      card.CopyFMP4RecipeVersion,
 		SoftwareVideoDecode:        card.SoftwareVideoDecode,
@@ -862,6 +871,7 @@ func rehomeStartRequestV3(card playback.RecipeCard, transportID, hwAccel string,
 		TargetBitrateKbps:          card.TargetBitrateKbps,
 		SegmentDuration:            card.SegmentDuration,
 		HWAccel:                    hwAccel,
+		TranscodePreset:            card.TranscodePreset,
 		AudioTrackIndex:            card.AudioTrackIndex,
 		RequireAudioTrack:          card.RequireAudioTrack,
 		SubtitleTrackIndex:         card.SubtitleTrackIndex,

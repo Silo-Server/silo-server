@@ -35,6 +35,7 @@ import { DEFAULT_FFMPEG_PATH, DEFAULT_TRANSCODE_DIR } from "./settingsPathDefaul
 import {
   IMAGE_EXECUTION_DEFAULT,
   HW_ACCEL_OPTIONS,
+  TRANSCODE_PRESET_OPTIONS,
   buildHWDeviceRows,
   imageExecutionOptions,
   describeDetection,
@@ -292,6 +293,15 @@ export default function PlaybackSettings() {
             onChange={(v) => form.setValue("playback.hw_accel", v)}
             restartRequired={restartKeys.has("playback.hw_accel")}
             managedByEnv={form.envVar("playback.hw_accel")}
+          />
+          <SettingField
+            label={t("web.admin.settings.playback.transcoding.preset")}
+            type="select"
+            options={TRANSCODE_PRESET_OPTIONS}
+            description={t("web.admin.settings.playback.transcoding.presetDescription")}
+            value={form.getValue("playback.transcode_preset") || "balanced"}
+            onChange={(v) => form.setValue("playback.transcode_preset", v)}
+            restartRequired={restartKeys.has("playback.transcode_preset")}
           />
           <SettingField
             label={t("web.admin.settings.playback.transcoding.allow4k")}

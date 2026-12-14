@@ -19,8 +19,8 @@ import (
 // state (a store beside the catalog) to the one-query-at-a-time path other
 // stores take, and checks that a watchlist title the library now has is
 // promoted before in_watchlist is reported, although the batch reads the
-// watchlist first. Skips unless SILO_TEST_DATABASE_URL names a migrated
-// database.
+// watchlist first, except on a read that opts out of promotion. Skips unless
+// SILO_TEST_DATABASE_URL names a migrated database.
 func TestItemDetailViewerStateBatchDB(t *testing.T) {
 	f := newPagingIntegrationFixture(t)
 	ctx := t.Context()
@@ -87,6 +87,19 @@ func TestItemDetailViewerStateBatchDB(t *testing.T) {
 
 	if _, ok := batched.batchedViewerState(reqCtx, viewer, &catalog.ItemDetail{ContentID: plain, Type: itemTypeMovie}); !ok {
 		t.Fatal("the Postgres store was not read in one batch")
+	}
+	// An administrator's read of the profile (another account on the
+	// context) reports the watchlist as stored and promotes nothing, on
+	// either path; the profile's own read below still promotes the title.
+	adminCtx := apimw.SetClaims(ctx, &auth.Claims{UserID: f.account + 1})
+	adminViewer := viewer
+	adminViewer.UserID, adminViewer.SkipWatchlistPromotion = f.account, true
+	for name, h := range map[string]*CatalogResourceHandler{"batched": batched, "one at a time": oneAtATime} {
+		detail := &catalog.ItemDetail{ContentID: promoted, Type: itemTypeMovie}
+		h.enrichItemDetail(adminCtx, adminViewer, detail, true)
+		if detail.UserState == nil || detail.UserState.InWatchlist {
+			t.Fatalf("%s administrator read user_state = %+v, want read but not promoted", name, detail.UserState)
+		}
 	}
 	if got := detailOf(batched, promoted); got.UserState == nil || !got.UserState.InWatchlist {
 		t.Fatalf("promoted title user_state = %+v, want in_watchlist", got.UserState)

@@ -103,7 +103,7 @@ function accentOnDark(hex: string): string {
   );
 }
 
-/** Cinema Dark's lightest surface under text, --surface-raised. */
+/** Cinema Dark's lightest surface under text and accent marks, --surface-raised. */
 const LIGHTEST_SURFACE = "#28282e";
 /** High contrast mixes 20% of its white boost into --surface-raised (app.css). */
 const LIGHTEST_SURFACE_HIGH_CONTRAST = mixToward(LIGHTEST_SURFACE, WHITE_LABEL, 0.2);
@@ -111,20 +111,21 @@ const LIGHTEST_SURFACE_HIGH_CONTRAST = mixToward(LIGHTEST_SURFACE, WHITE_LABEL, 
 const STRONGEST_TINT = 0.2;
 /** WCAG AA for normal text. */
 const MIN_TEXT_CONTRAST = 4.5;
+/** WCAG 1.4.11 for borders, rings, and other marks that show a control's state. */
+const MIN_MARK_CONTRAST = 3;
 
 /**
- * The accent as text (`text-primary`) on Cinema Dark: unchanged when it
- * already reads at 4.5:1 on `surface`, the lightest surface text sits on, and
- * on the accent's own strongest tint over it; otherwise lightened just enough.
+ * The accent on Cinema Dark at `minimum` contrast: unchanged when it already
+ * reaches it on `surface`, the lightest surface it sits on, and on the
+ * accent's own strongest tint over it; otherwise lightened just enough.
  * Darker surfaces then read at least as well.
  */
-function accentText(hex: string, surface: string): string {
+function accentReading(hex: string, surface: string, minimum: number): string {
   const tint = mixToward(surface, hex, STRONGEST_TINT);
   return lightenUntil(
     hex,
     (candidate) =>
-      contrastRatio(candidate, surface) >= MIN_TEXT_CONTRAST &&
-      contrastRatio(candidate, tint) >= MIN_TEXT_CONTRAST,
+      contrastRatio(candidate, surface) >= minimum && contrastRatio(candidate, tint) >= minimum,
   );
 }
 
@@ -157,16 +158,28 @@ export function accentDeclarations(accent: string): Record<string, string> | nul
   const hex = normalizeHex(accent);
   if (!hex) return null;
   const onDark = accentOnDark(hex);
+  const mark = accentReading(hex, LIGHTEST_SURFACE, MIN_MARK_CONTRAST);
   const declarations: Record<string, string> = {
     primary: hex,
-    ring: hex,
+    ring: mark,
     "sidebar-primary": hex,
     "accent-on-dark": onDark,
     "accent-on-dark-foreground": labelOn(onDark),
-    // app.css maps text-primary to --primary-text; BrandingProvider swaps in
-    // the high contrast value under that setting.
-    "primary-text": accentText(hex, LIGHTEST_SURFACE),
-    "primary-text-high-contrast": accentText(hex, LIGHTEST_SURFACE_HIGH_CONTRAST),
+    // app.css maps text-primary to --primary-text, and borders, rings,
+    // outlines, fills, and strokes to --primary-mark; BrandingProvider swaps
+    // in the high contrast values under that setting.
+    "primary-text": accentReading(hex, LIGHTEST_SURFACE, MIN_TEXT_CONTRAST),
+    "primary-text-high-contrast": accentReading(
+      hex,
+      LIGHTEST_SURFACE_HIGH_CONTRAST,
+      MIN_TEXT_CONTRAST,
+    ),
+    "primary-mark": mark,
+    "primary-mark-high-contrast": accentReading(
+      hex,
+      LIGHTEST_SURFACE_HIGH_CONTRAST,
+      MIN_MARK_CONTRAST,
+    ),
   };
   const label = primaryLabelOn(hex);
   if (label !== DARK_LABEL) {

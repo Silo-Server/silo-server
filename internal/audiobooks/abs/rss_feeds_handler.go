@@ -772,6 +772,7 @@ func (h *Handler) redirectToCover(w http.ResponseWriter, r *http.Request, poster
 // handlePublicFeedFile — GET /feed/{slug}/item/{episodeId}/* and Silo's
 // earlier /feed/{slug}/file/{ino}: streams one episode's audio file.
 func (h *Handler) handlePublicFeedFile(w http.ResponseWriter, r *http.Request) {
+	setABSMediaNoStore(w.Header(), absMediaCacheControl)
 	f, src, ok := h.resolvePublicFeedSource(w, r, chi.URLParam(r, "slug"), false)
 	if !ok {
 		return

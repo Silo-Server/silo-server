@@ -140,6 +140,7 @@ func probeSegmentVideoPTS(ctx context.Context, opts TranscodeOpts, outputDir str
 	}
 	cmd := procgroup.CommandContext(ctx, ffprobePathFromFFmpeg(ResolveFFmpegPath(opts.FFmpegPath)),
 		"-v", "error", "-probesize", "5000000", "-analyzeduration", "3000000",
+		ffmpegProtocolWhitelistArg, ffmpegProtocolPipe, ffmpegFormatWhitelistArg, "mov,mpegts",
 		"-select_streams", "v:0", "-read_intervals", "%+#1", "-show_entries", "packet=pts_time",
 		"-of", "json", "-i", "pipe:0")
 	cmd.Stdin = io.MultiReader(inputs...)

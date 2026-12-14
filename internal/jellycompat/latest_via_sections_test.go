@@ -59,7 +59,7 @@ func (p *completedProgressStoreProvider) Close() error { return nil }
 // Limit=0 answers an empty array without browsing (the stub's BrowseItems
 // panics).
 func TestLatestLimitZeroQueriesNothing(t *testing.T) {
-	h := NewItemsHandler(&stubContentService{}, nil, NewResourceIDCodec(), &config.Config{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	h := NewItemsHandler(&stubContentService{}, nil, NewResourceIDCodec(), &config.Config{}, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	req := httptest.NewRequest(http.MethodGet, "/Items/Latest?Limit=0&IsPlayed=false&EnableTotalRecordCount=true", nil)
 	req = req.WithContext(context.WithValue(req.Context(), compatSessionKey, &Session{Token: "token", ProfileID: "profile-1", StreamAppUserID: 1}))
 	rec := httptest.NewRecorder()

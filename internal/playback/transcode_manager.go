@@ -20,6 +20,7 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"github.com/Silo-Server/silo-server/internal/clientip"
+	"github.com/Silo-Server/silo-server/internal/clientmetadata"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
@@ -36,6 +37,7 @@ type TranscodeRuntimeConfig struct {
 	HWAccel                 string
 	HWDevice                string
 	SegmentRetentionSeconds int
+	TranscodePreset         string
 }
 
 // sessionReconstructor is the SessionManager capability used to re-register a
@@ -875,7 +877,7 @@ func (m *TranscodeManager) reconstructSession(ctx context.Context, sessionID str
 		ToneMapMode:                   toneMapMode,
 		// Client metadata survives the restart so the admin views keep the
 		// client label and Jellyfin identification for the session's lifetime.
-		ClientName:       normalizeClientMetadataValue(card.ClientName, 128),
+		ClientName:       clientmetadata.NormalizeName(card.ClientName),
 		ClientVersion:    normalizeClientMetadataValue(card.ClientVersion, 64),
 		ClientBuild:      normalizeClientMetadataValue(card.ClientBuild, 64),
 		ClientChannel:    normalizeClientMetadataValue(card.ClientChannel, 32),
@@ -1099,6 +1101,7 @@ func (m *TranscodeManager) doReconstructTranscode(ctx context.Context, sessionID
 	opts.HWAccel = cfg.HWAccel
 	opts.HWDevice = cfg.HWDevice
 	opts.SegmentRetentionSeconds = cfg.SegmentRetentionSeconds
+	opts.TranscodePreset = NormalizeTranscodePreset(opts.TranscodePreset)
 
 	// Serialize before taking a global pacing slot. A reconstruct stalled behind
 	// another start for this session must not consume capacity needed by unrelated
@@ -1479,6 +1482,7 @@ var remoteTranscodeControlClient = func() *http.Client {
 	}
 	transport := base.Clone()
 	transport.DialContext = nodepool.NodeDialContext()
+	transport.MaxIdleConnsPerHost = 32
 	return &http.Client{Transport: transport, CheckRedirect: nodepool.RefuseRedirects}
 }()
 

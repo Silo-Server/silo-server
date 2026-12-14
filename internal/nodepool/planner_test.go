@@ -41,8 +41,6 @@ func transcodeNode(id int, url string, group *string, activeJobs int) *Node {
 	return &Node{ID: id, Name: url, Type: NodeTypeTranscode, URL: url, Enabled: true, Healthy: true, Group: group, ActiveJobs: activeJobs}
 }
 
-const unchecked = "-"
-
 func TestPlanTranscodeSessionWithLocalEgressDoesNotUseProxyCapacity(t *testing.T) {
 	group := strPtr("rack-a")
 	proxy := proxyNode(1, "http://proxy-a", group)

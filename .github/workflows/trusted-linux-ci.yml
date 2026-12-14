@@ -961,7 +961,6 @@ jobs:
             /cmd/settingsgen/
             /contracts/
             /docs/design/schemas/
-            /internal/compat/zishang520-webtransport-go/
             /internal/lang/
             /internal/settingscontract/
             /internal/settingskeys/

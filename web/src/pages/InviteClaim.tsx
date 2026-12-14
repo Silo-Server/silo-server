@@ -17,15 +17,24 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { AuthBackground } from "@/components/auth/AuthBackground";
 import { AuthLanguagePicker } from "@/components/auth/AuthLanguagePicker";
-import { clearHouseholdSetupDone, setTourSuppressed } from "@/lib/onboarding";
+import { clearHouseholdSetupDone } from "@/lib/onboarding";
 import { buildInviteDeepLink, detectMobilePlatform } from "@/lib/appDeepLink";
 import { Smartphone } from "lucide-react";
 import { toast } from "sonner";
 import { invalidEmailMessage, isValidEmail } from "@/lib/email";
 import { useLinkToken } from "@/hooks/useLinkToken";
 import { usePasswordPolicy } from "@/hooks/queries/account";
-import { newPasswordPolicyProblem, newPasswordHint, passwordErrorMessage } from "@/lib/newPassword";
+import {
+  newPasswordPolicyProblem,
+  newPasswordHint,
+  passwordErrorMessage,
+  refusedPasswordMember,
+} from "@/lib/newPassword";
+import { InviteAppJoin } from "@/components/appKeys/InviteAppJoin";
 import { useT } from "@/i18n";
+
+/** How the invitee claims the invitation: through the Silo app or a password. */
+type JoinPath = "app" | "password";
 
 export default function InviteClaim() {
   const token = useLinkToken();
@@ -37,6 +46,8 @@ function ClaimForm({ token }: { token: string }) {
   const [emailError, setEmailError] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  // The policy rule a password broke on submit, shown under the field until it changes.
+  const [passwordError, setPasswordError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   // Set alongside completeLogin: the moment auth state lands, this
   // component re-renders with a user — without the flag, the signed-in
@@ -67,6 +78,8 @@ function ClaimForm({ token }: { token: string }) {
   // was created and the invitation is unspent, so the invitee can try again.
   const [refusal, setRefusal] = useState<string | null>(null);
   const [createdUsername, setCreatedUsername] = useState<string | null>(null);
+  // The path the invitee picked; null until they pick, when both are offered.
+  const [picked, setPicked] = useState<JoinPath | null>(null);
   const busy = useRef(false);
   const lifetime = useRef<AbortController | null>(null);
   useEffect(() => {
@@ -144,6 +157,18 @@ function ClaimForm({ token }: { token: string }) {
   }
 
   const invitation = lookup.data;
+  // The lookup says which paths this server offers; with local passwords off
+  // it offers neither, and the page says why.
+  const joinOff = !invitation.password_join && !invitation.app_join;
+  const path: JoinPath | "choose" =
+    picked ??
+    (invitation.app_join && invitation.password_join
+      ? "choose"
+      : invitation.app_join
+        ? "app"
+        : "password");
+  // Shown under the confirmation field while the two differ.
+  const mismatched = confirmPassword !== "" && password !== confirmPassword;
 
   // On Android, offer to continue in the native app — the app registers
   // silo://invite and has the full claim flow. A user-tapped custom-scheme
@@ -154,7 +179,7 @@ function ClaimForm({ token }: { token: string }) {
   // email address it needs, and the page cannot tell which build is installed.
   const platform = detectMobilePlatform(navigator.userAgent);
   const appLink =
-    platform === "android" && !invitation.email_required
+    platform === "android" && !invitation.email_required && path === "password" && !joinOff
       ? buildInviteDeepLink(window.location.origin, token)
       : null;
 
@@ -178,7 +203,8 @@ function ClaimForm({ token }: { token: string }) {
       case "conflict":
         return t("web.auth.invite.emailTaken");
       case "validation_failed":
-        // The rule the server refused, which a stale policy can miss.
+        // A refused password shows under its field before this runs; the
+        // first field detail names any other refusal.
         return passwordErrorMessage(error, error.message);
       default:
         return null;
@@ -191,6 +217,7 @@ function ClaimForm({ token }: { token: string }) {
       busy.current ||
       recovery ||
       localLoginDisabled ||
+      !invitation.password_join ||
       createdUsername ||
       !invitation.acceptance_available ||
       getAccessToken()
@@ -208,9 +235,11 @@ function ClaimForm({ token }: { token: string }) {
     }
     const passwordProblem = newPasswordPolicyProblem(password, passwordPolicy);
     if (passwordProblem) {
-      toast.error(passwordProblem);
+      setPasswordError(passwordProblem);
       return;
     }
+    // A policy refresh can accept a password it refused before.
+    setPasswordError("");
     const controller = lifetime.current;
     if (!controller || controller.signal.aborted) return;
     const identity = captureSessionIdentity();
@@ -235,7 +264,6 @@ function ClaimForm({ token }: { token: string }) {
       setPassword("");
       setConfirmPassword("");
       clearHouseholdSetupDone();
-      if (!invitation.show_tour) setTourSuppressed();
       navigate("/household-setup", { replace: true });
     } catch (error: unknown) {
       if (controller.signal.aborted || !isSessionIdentityCurrent(identity)) return;
@@ -257,6 +285,16 @@ function ClaimForm({ token }: { token: string }) {
           setEmailError(invalidEmailMessage());
           return;
         }
+      }
+      // A password the server's policy refused shows under its field, as a
+      // refusal before sending does.
+      if (
+        error instanceof V2ProblemError &&
+        error.problemType === "validation_failed" &&
+        refusedPasswordMember(error, "password")
+      ) {
+        setPasswordError(passwordErrorMessage(error, error.message));
+        return;
       }
       const refused = unspentRefusalMessage(error);
       if (refused) {
@@ -285,9 +323,11 @@ function ClaimForm({ token }: { token: string }) {
             {t("web.auth.invite.title", { server: invitation.server_name })}
           </CardTitle>
           <CardDescription className="mt-2 text-sm leading-6">
-            {invitation.email_required
-              ? t("web.auth.invite.descriptionEmailRequired")
-              : t("web.auth.invite.description")}
+            {invitation.app_join && path !== "password"
+              ? t("web.auth.invite.descriptionWithApp")
+              : invitation.email_required
+                ? t("web.auth.invite.descriptionEmailRequired")
+                : t("web.auth.invite.description")}
           </CardDescription>
           {invitation.note && (
             <blockquote className="border-border mt-4 border-s-2 py-1 ps-3 text-sm leading-relaxed">
@@ -320,7 +360,46 @@ function ClaimForm({ token }: { token: string }) {
               </div>
             </div>
           )}
-          {createdUsername ? (
+          {joinOff ? (
+            <p role="alert">
+              {invitation.inviter_name
+                ? t("web.auth.invite.localLoginDisabled", { inviter: invitation.inviter_name })
+                : t("web.auth.invite.localLoginDisabledNoInviter")}
+            </p>
+          ) : path === "choose" ? (
+            <div className="space-y-3">
+              <Button
+                type="button"
+                size="lg"
+                className="h-12 w-full text-base font-semibold"
+                onClick={() => setPicked("app")}
+              >
+                <Smartphone className="me-2 h-5 w-5" /> {t("web.auth.invite.joinWithApp")}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                onClick={() => setPicked("password")}
+              >
+                {t("web.auth.invite.usePassword")}
+              </Button>
+            </div>
+          ) : path === "app" ? (
+            <div className="space-y-4">
+              <InviteAppJoin token={token} invitation={invitation} />
+              {invitation.password_join && (
+                <Button
+                  type="button"
+                  variant="link"
+                  className="w-full"
+                  onClick={() => setPicked("password")}
+                >
+                  {t("web.auth.invite.usePassword")}
+                </Button>
+              )}
+            </div>
+          ) : createdUsername ? (
             <div role="status" className="space-y-4">
               <p>{t("web.auth.invite.created", { username: createdUsername })}</p>
               <Button asChild className="w-full">
@@ -391,7 +470,12 @@ function ClaimForm({ token }: { token: string }) {
                   <PasswordInput
                     id="invite-password"
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (passwordError) setPasswordError("");
+                    }}
+                    aria-invalid={passwordError ? true : undefined}
+                    aria-describedby={passwordError ? "invite-password-error" : undefined}
                     disabled={submitting}
                     autoComplete="new-password"
                     // On mobile, focusing here pops the keyboard over the
@@ -400,6 +484,11 @@ function ClaimForm({ token }: { token: string }) {
                     autoFocus={!appLink && !invitation.email_required}
                     required
                   />
+                  {passwordError && (
+                    <p id="invite-password-error" role="alert" className="text-destructive text-xs">
+                      {passwordError}
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="invite-confirm-password">{t("web.auth.confirmPassword")}</Label>
@@ -409,10 +498,12 @@ function ClaimForm({ token }: { token: string }) {
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     disabled={submitting}
                     autoComplete="new-password"
+                    aria-invalid={mismatched ? true : undefined}
+                    aria-describedby={mismatched ? "invite-confirm-password-error" : undefined}
                     required
                   />
-                  {confirmPassword && password !== confirmPassword && (
-                    <p className="text-destructive text-xs">
+                  {mismatched && (
+                    <p id="invite-confirm-password-error" className="text-destructive text-xs">
                       {t("web.auth.passwordRules.mismatch")}
                     </p>
                   )}
@@ -429,6 +520,16 @@ function ClaimForm({ token }: { token: string }) {
                     : t("web.auth.createAccount")}
                 </Button>
               </form>
+              {invitation.app_join && !submitting && (
+                <Button
+                  type="button"
+                  variant="link"
+                  className="mt-2 w-full"
+                  onClick={() => setPicked("app")}
+                >
+                  {t("web.auth.invite.joinWithAppInstead")}
+                </Button>
+              )}
             </>
           )}
           <p className="text-muted-foreground mt-4 text-center text-sm">

@@ -27,6 +27,7 @@ function RecommendationItemCard({ itemId }: { itemId: string }) {
       <div className="group/media relative">
         <ViewTransitionLink
           to={`/item/${encodeURIComponent(itemId)}`}
+          itemType={item.type}
           aria-label={item.title}
           className="group block"
         >
@@ -55,6 +56,7 @@ function RecommendationItemCard({ itemId }: { itemId: string }) {
       </div>
       <ViewTransitionLink
         to={`/item/${encodeURIComponent(itemId)}`}
+        itemType={item.type}
         dir="auto"
         className="bidi-text mt-1.5 block truncate text-sm font-medium hover:underline"
       >

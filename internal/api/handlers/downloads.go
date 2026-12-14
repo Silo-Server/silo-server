@@ -198,7 +198,8 @@ func (h *DownloadHandler) handleDirectDownload(w http.ResponseWriter, r *http.Re
 	}
 
 	filter := requestAccessFilter(r)
-	if delegate {
+	// A proxy token is independent of the session after issue. Keep app downloads on the live session path.
+	if delegate && !apimw.GetClaims(r.Context()).IsGrantedApp() {
 		if handled, redirectErr := h.redirectDirectDownload(r.Context(), w, r, userID, fileID, r.URL.Query().Get("format"), filter); redirectErr != nil {
 			h.writeDownloadError(w, redirectErr)
 			return
