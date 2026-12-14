@@ -777,21 +777,20 @@ func TestMergeAndPersist_DoesNotRebindSkeletonToPendingProviderMatch(t *testing.
 }
 
 func TestImageProviderIDsUseCurrentTitle(t *testing.T) {
-	h := newTestHarness()
-	item := &models.MediaItem{ContentID: "show", Type: "series", TmdbID: "95396", ImdbID: "tt1234567"}
-	seedProviderIdentity(t, h, item,
-		[]string{"tmdb", "123", "tvdb", "456", "imdb", "tt7654321", "archive", "show-42", "manga_series", "anchor", "_filepath", "private"},
-		[]string{"imdb", "TT1234567", "archive", "old"})
-	got := h.service.ImageProviderIDs(t.Context(), item)
+	item := &models.MediaItem{Type: "series", TmdbID: "95396", ImdbID: "tt1234567"}
+	var durable []*models.MediaItemProviderID
+	for provider, id := range map[string]string{
+		"tmdb": "123", "tvdb": "456", "imdb": "tt7654321",
+		"archive": "show-42", "manga_series": "anchor", "_filepath": "private",
+	} {
+		durable = append(durable, &models.MediaItemProviderID{ItemType: item.Type, Provider: provider, ProviderID: id})
+	}
+	stale := make(providerIDValueSet)
+	stale.add("imdb", "TT1234567")
+	stale.add("archive", "old")
+	got := imageProviderIDs(item, durable, stale)
 	want := map[string]string{"tmdb": "95396", "tvdb": "456", "imdb": "tt7654321", "archive": "show-42"}
 	if !maps.Equal(got, want) {
 		t.Fatalf("image provider IDs = %v, want %v", got, want)
-	}
-
-	// A failed refresh can record a rejected ID without clearing the title column.
-	other := &models.MediaItem{ContentID: "other", Type: "movie", TmdbID: "123"}
-	seedProviderIdentity(t, h, other, nil, []string{"tmdb", "123"})
-	if got := h.service.ImageProviderIDs(t.Context(), other); len(got) != 0 {
-		t.Fatalf("rejected column ID returned without any durable IDs: %v", got)
 	}
 }

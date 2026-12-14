@@ -11895,35 +11895,67 @@ func primaryProviderID(ids map[string]string) string {
 }
 
 // ImageProviderIDs builds an artwork lookup for a title or the series that
-// owns a season or episode. Populated columns take precedence over durable IDs.
+// owns a season or episode. Identify can replace a show without changing its
+// content ID, so read all IDs from one snapshot, including the title fields.
 func (s *MetadataService) ImageProviderIDs(ctx context.Context, item *models.MediaItem) map[string]string {
-	columns := storedIdentityProviderIDs(item)
-	for key, value := range columns {
-		if id := strings.TrimSpace(value); id != "" {
-			columns[key] = id
-		} else {
-			delete(columns, key)
+	if s.dbPool != nil {
+		ids, err := s.readImageProviderIDs(ctx, item.ContentID, item.Type)
+		if err == nil {
+			return ids
+		}
+		slog.WarnContext(ctx, "metadata: load artwork provider IDs failed", "content_id", item.ContentID, "error", err)
+	}
+	// Keep the original column-only picker available on a lookup failure.
+	return imageProviderIDs(item, nil, nil)
+}
+
+func (s *MetadataService) readImageProviderIDs(ctx context.Context, contentID, itemType string) (map[string]string, error) {
+	rows, err := s.dbPool.Query(ctx, `
+		SELECT i.tmdb_id, i.tvdb_id, i.imdb_id,
+			COALESCE(id.provider, ''), COALESCE(id.provider_id, ''), COALESCE(id.rejected, false)
+		FROM media_items i
+		LEFT JOIN LATERAL (
+			SELECT provider, provider_id, false AS rejected
+			FROM media_item_provider_ids WHERE content_id = i.content_id AND item_type = i.type
+			UNION ALL
+			SELECT provider, provider_id, true FROM stale_media_ids WHERE content_id = i.content_id
+		) id ON true
+		WHERE i.content_id = $1 AND i.type = $2
+		ORDER BY lower(id.provider), id.provider_id`, contentID, itemType)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	item := &models.MediaItem{Type: itemType}
+	var durable []*models.MediaItemProviderID
+	stale := make(providerIDValueSet)
+	for rows.Next() {
+		var provider, value string
+		var rejected bool
+		if err := rows.Scan(&item.TmdbID, &item.TvdbID, &item.ImdbID, &provider, &value, &rejected); err != nil {
+			return nil, err
+		}
+		if rejected {
+			stale.add(provider, value)
+		} else if provider != "" {
+			durable = append(durable, &models.MediaItemProviderID{ItemType: itemType, Provider: provider, ProviderID: value})
 		}
 	}
-	stale, err := s.loadRecordedStaleProviderIDs(ctx, item.ContentID)
-	if err != nil {
-		// Preserve the original column-only picker when rejections are unavailable.
-		slog.WarnContext(ctx, "metadata: load rejected artwork IDs failed", "content_id", item.ContentID, "error", err)
-		return columns
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
-	// A refresh can record a rejection without clearing the corresponding column.
-	suppressProviderIDValues(columns, stale)
-	if s.providerIDRepo == nil {
-		return columns
-	}
-	rows, err := s.providerIDRepo.GetByContentID(ctx, item.ContentID)
-	if err != nil {
-		slog.WarnContext(ctx, "metadata: load artwork provider IDs failed", "content_id", item.ContentID, "error", err)
-		return columns
-	}
+	return imageProviderIDs(item, durable, stale), nil
+}
+
+func imageProviderIDs(item *models.MediaItem, rows []*models.MediaItemProviderID, stale providerIDValueSet) map[string]string {
 	ids := catalog.ExternalProviderIDs(item.Type, rows)
 	suppressProviderIDValues(ids, stale)
-	maps.Copy(ids, columns)
+	// A refresh can record a rejection without clearing the corresponding column.
+	for key, value := range storedIdentityProviderIDs(item) {
+		if id := strings.TrimSpace(value); id != "" && !stale.has(key, id) {
+			ids[key] = id
+		}
+	}
 	return ids
 }
 
