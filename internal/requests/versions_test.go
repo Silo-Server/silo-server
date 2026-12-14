@@ -307,3 +307,29 @@ func TestLockedProfileDisplayDoesNotAuthorizeOrExposeSettings(t *testing.T) {
 		t.Fatalf("locked lookup changed authority: %+v %v", refreshed, err)
 	}
 }
+
+func TestAutomaticLockedProfileOutage(t *testing.T) {
+	s, st, provider := versionsFixture()
+	st.settings.VersionPolicy = nil
+	st.integrations[1].RequestOptions = nil
+	st.routes[0].Actions[1].ExplicitOnly = false
+	st.routes[0].Actions[1].Required = true
+	s.SetEntitlementResolver(fixedCeiling{q: "2160p"})
+	v := Viewer{UserID: 1, ProfileID: "profile"}
+	out, err := s.RequesterOptions(t.Context(), v, MediaTypeMovie, 550)
+	if err != nil || len(out.Options) != 2 || len(out.Profiles) != 2 {
+		t.Fatalf("missing automatic pair: %+v %v", out, err)
+	}
+	provider.offlineConnection = st.integrations[1].ID
+	input := fightClubInput
+	input.OptionsOffer = out.Token
+	input.Options = map[string]string{out.Options[0].Key: out.Options[0].Default}
+	req, err := s.CreateRequest(t.Context(), v, input)
+	if err != nil || req.Status != StatusPending {
+		t.Fatalf("locked profile lookup invalidated selection: %+v %v", req, err)
+	}
+	review, err := s.ApproverOptions(t.Context(), Viewer{UserID: 2, IsAdmin: true}, req.ID)
+	if err != nil || len(review.Profiles) != 2 || review.Profiles[1] != (RequestProfile{Version: "uhd"}) {
+		t.Fatalf("missing server default: %+v %v", review, err)
+	}
+}

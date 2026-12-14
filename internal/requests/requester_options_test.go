@@ -15,9 +15,10 @@ import (
 )
 
 type optionPlanner struct {
-	offline bool
-	noAdmin bool
-	jobs    map[string]string
+	offlineConnection string
+	offline           bool
+	noAdmin           bool
+	jobs              map[string]string
 	samplePlanner
 	version  string
 	required bool
@@ -25,7 +26,7 @@ type optionPlanner struct {
 
 func (p *optionPlanner) DescribeConnection(ctx context.Context, in *v1.DescribeConnectionRequest, opts ...grpc.CallOption) (*v1.DescribeConnectionResponse, error) {
 	d, _ := p.samplePlanner.DescribeConnection(ctx, in, opts...)
-	if in.Action != nil && p.offline {
+	if (in.Action != nil && p.offline) || (p.offlineConnection != "" && in.Connection.GetId() == p.offlineConnection) {
 		return nil, context.DeadlineExceeded
 	}
 	profile := &v1.AdminFormField{Key: "profile_id", Label: "Quality profile", Control: v1.AdminFormControl_ADMIN_FORM_CONTROL_SELECT, Options: []*v1.AdminFormOption{{Value: "7", Label: "Balanced"}, {Value: "9", Label: "Small"}}, DefaultValue: structpb.NewStringValue("7")}

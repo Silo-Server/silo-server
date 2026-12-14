@@ -253,29 +253,27 @@ func (catalog *optionCatalog) addDestination(ctx context.Context, resolver Fulfi
 	if dest.delegate {
 		return nil
 	}
-	displayOnly := len(in.RequestOptions) == 0 && req.RequesterChoices.Intent == nil
-	if displayOnly && catalog.profiles == nil {
+	// Automatic requests never needed the locked connection to authorize
+	// settings for another copy. Defer even its capability probe so that
+	// a display outage cannot change the active fields or their tokens.
+	if len(in.RequestOptions) == 0 && req.RequesterChoices.Intent == nil {
+		if catalog.profiles != nil {
+			for _, chosen := range dest.chosen {
+				catalog.profiles[chosen.Slot] = func(ctx context.Context) string {
+					return dest.lockedProfile(ctx, resolver, req, uhd, chosen.Slot)
+				}
+			}
+		}
 		return nil
 	}
-	client, err := resolver.FulfillmentClient(ctx, *in.InstallationID, in.CapabilityID)
+	client, plan, err := dest.optionPlan(ctx, resolver, req, uhd)
 	if err != nil {
-		if displayOnly {
-			return nil
-		}
-		return ErrIntegrationUnreachable
-	}
-	plan := &v1.PlanRequest{CapabilityId: in.CapabilityID, Request: &v1.RequestDescriptor{MediaType: string(req.MediaType), IsAnime: req.IsAnime}, Source: string(req.Source)}
-	if err = dest.authorize(ctx, client, plan, uhd, true); err != nil {
-		if displayOnly {
-			return nil
-		}
-		return ErrIntegrationUnreachable
+		return err
 	}
 	for _, action := range plan.Actions {
 		if req.RequesterChoices.Intent != nil {
 			catalog.Scope = append(catalog.Scope, optionID(action, dest.offers[action.VariantId]))
 		}
-		lookup := &v1.DescribeConnectionRequest{CapabilityId: in.CapabilityID, Connection: plan.Connections[0], Action: action, Request: plan.Request, Source: plan.Source, MediaType: string(req.MediaType)}
 		slot := dest.selected[action.VariantId].Slot
 		if catalog.profiles != nil && (slot == versionUHD) != isUHDVariant(dest.offers[action.VariantId]) {
 			catalog.profiles = nil
@@ -283,16 +281,12 @@ func (catalog *optionCatalog) addDestination(ctx context.Context, resolver Fulfi
 		if len(in.RequestOptions) == 0 {
 			if catalog.profiles != nil {
 				catalog.profiles[slot] = func(ctx context.Context) string {
-					d, err := describeOptionFields(ctx, client, lookup)
-					if err != nil {
-						return ""
-					}
-					return profileDefault(in, d)
+					return lockedProfileLabel(ctx, client, plan, action, in)
 				}
 			}
 			continue
 		}
-		d, err := describeOptionFields(ctx, client, lookup)
+		d, err := describeOptionFields(ctx, client, plan, action)
 		if err != nil {
 			return err
 		}
@@ -306,7 +300,42 @@ func (catalog *optionCatalog) addDestination(ctx context.Context, resolver Fulfi
 	return nil
 }
 
-func describeOptionFields(ctx context.Context, client v1.RequestFulfillmentClient, lookup *v1.DescribeConnectionRequest) (*v1.DescribeConnectionResponse, error) {
+func (dest *destinationPlan) optionPlan(ctx context.Context, resolver FulfillmentResolver, req Request, uhd bool) (v1.RequestFulfillmentClient, *v1.PlanRequest, error) {
+	in := dest.in
+	client, err := resolver.FulfillmentClient(ctx, *in.InstallationID, in.CapabilityID)
+	if err != nil {
+		return nil, nil, ErrIntegrationUnreachable
+	}
+	plan := &v1.PlanRequest{CapabilityId: in.CapabilityID, Request: &v1.RequestDescriptor{MediaType: string(req.MediaType), IsAnime: req.IsAnime}, Source: string(req.Source)}
+	if err = dest.authorize(ctx, client, plan, uhd, true); err != nil {
+		return nil, nil, ErrIntegrationUnreachable
+	}
+	return client, plan, nil
+}
+
+func (dest *destinationPlan) lockedProfile(ctx context.Context, resolver FulfillmentResolver, req Request, uhd bool, slot string) string {
+	client, plan, err := dest.optionPlan(ctx, resolver, req, uhd)
+	if err != nil {
+		return ""
+	}
+	for _, a := range plan.Actions {
+		if dest.selected[a.VariantId].Slot == slot && (slot == versionUHD) == isUHDVariant(dest.offers[a.VariantId]) {
+			return lockedProfileLabel(ctx, client, plan, a, dest.in)
+		}
+	}
+	return ""
+}
+
+func lockedProfileLabel(ctx context.Context, client v1.RequestFulfillmentClient, plan *v1.PlanRequest, action *v1.FulfillmentAction, in Integration) string {
+	d, err := describeOptionFields(ctx, client, plan, action)
+	if err != nil {
+		return ""
+	}
+	return profileDefault(in, d)
+}
+
+func describeOptionFields(ctx context.Context, client v1.RequestFulfillmentClient, plan *v1.PlanRequest, action *v1.FulfillmentAction) (*v1.DescribeConnectionResponse, error) {
+	lookup := &v1.DescribeConnectionRequest{CapabilityId: plan.CapabilityId, Connection: plan.Connections[0], Action: action, Request: plan.Request, Source: plan.Source, MediaType: plan.Request.MediaType}
 	d, err := client.DescribeConnection(ctx, lookup)
 	if err != nil || fulfillment.ValidateDescription(d) != nil || len(d.Diagnostics) > 0 {
 		return nil, ErrIntegrationUnreachable
