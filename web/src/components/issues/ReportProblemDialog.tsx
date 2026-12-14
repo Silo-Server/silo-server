@@ -8,6 +8,7 @@ import {
   knownIssueCategory,
   type IssueCategory,
   type IssueClientObservations,
+  type IssueFeatureStatus,
   type IssueReport,
   type IssueReportCreateBody,
   type IssueTarget,
@@ -105,6 +106,17 @@ function uniqueCategories(categories: readonly string[]): IssueCategory[] {
   return out;
 }
 
+/**
+ * Whether a report goes to the outside tracker, which may take only some
+ * categories. Null while that still depends on the category being picked.
+ */
+function sentToTracker(status: IssueFeatureStatus, category: IssueCategory | null): boolean | null {
+  if (!status.shared_with_tracker) return false;
+  // No categories listed means the tracker takes every one.
+  if (status.tracker_categories.length === 0) return true;
+  return category === null ? null : status.tracker_categories.includes(category);
+}
+
 function observationsBody(observations: IssueClientObservations | undefined) {
   if (!observations) return {};
   const kept = Object.fromEntries(
@@ -180,18 +192,16 @@ function ReportProblemForm({
   // a fresh read in this opening: until then the dialog can't know. After one,
   // a background refresh (on reconnect, or when the tab comes back) keeps that
   // read's sentence instead of blanking it and announcing it again; a refresh
-  // that fails still takes it away.
+  // that fails still takes it away. With a tracker that takes only some
+  // categories, it also waits for a category, which a report can't go without.
   const included = t(
     playback ? "web.issues.report.playbackIncluded" : "web.issues.report.titleIncluded",
   );
+  const toTracker = status.isSuccess && readSinceOpen ? sentToTracker(status.data, category) : null;
   const audience =
-    status.isSuccess && readSinceOpen
-      ? t(
-          status.data.shared_with_tracker
-            ? "web.issues.report.descriptionTracker"
-            : "web.issues.report.description",
-        )
-      : null;
+    toTracker === null
+      ? null
+      : t(toTracker ? "web.issues.report.descriptionTracker" : "web.issues.report.description");
 
   function submit() {
     if (!canSubmit || category === null) return;
