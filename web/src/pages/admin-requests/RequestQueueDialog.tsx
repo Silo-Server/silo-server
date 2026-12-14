@@ -240,8 +240,8 @@ function RequestDetail({
                   </Button>
                 </Term>
               ) : null}
+              <RequestedVersion request={request} asTerm />
             </dl>
-            <RequestedVersion request={request} />
             <SavedRequestOptions choices={request.options} />
           </Section>
 

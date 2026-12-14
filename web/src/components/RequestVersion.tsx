@@ -20,8 +20,10 @@ function IncludedVersions({ versions }: { versions?: string[] }) {
 export function RequestedVersion({
   request,
   compact,
+  asTerm,
 }: {
   compact?: boolean;
+  asTerm?: boolean;
   request: Pick<RequestOptionOffer, "requested_version" | "included_versions">;
 }) {
   const text = useServerText();
@@ -34,13 +36,23 @@ export function RequestedVersion({
         <IncludedVersions versions={request.included_versions} />
       </div>
     );
+  const title = text("web.requests.versions.requested", undefined, "Requested version");
+  const value = <span className="font-medium">{label(request.requested_version)}</span>;
+  if (asTerm)
+    return (
+      <>
+        <dt className="text-muted-foreground">{title}</dt>
+        <dd className="min-w-0 space-y-1 wrap-anywhere">
+          {value}
+          <IncludedVersions versions={request.included_versions} />
+        </dd>
+      </>
+    );
   return (
     <div className="space-y-1 text-sm">
       <div className="flex flex-wrap justify-between gap-2">
-        <span className="text-muted-foreground">
-          {text("web.requests.versions.requested", undefined, "Requested version")}
-        </span>
-        <span className="font-medium">{label(request.requested_version)}</span>
+        <span className="text-muted-foreground">{title}</span>
+        {value}
       </div>
       <IncludedVersions versions={request.included_versions} />
     </div>
