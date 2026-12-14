@@ -444,10 +444,11 @@ func heldProviderIDKeys(ctx context.Context, tx pgx.Tx, contentID, itemType stri
 	rows, err := tx.Query(ctx, `
 		SELECT pid.provider FROM media_item_provider_ids pid
 		WHERE pid.content_id = $1 AND pid.item_type = $2
-		  AND (pid.provider, pid.provider_id) IN (SELECT * FROM unnest($3::text[], $4::text[]))`,
+		  AND (pid.provider, pid.provider_id) IN (SELECT * FROM unnest($3::text[], $4::text[]))
+		FOR UPDATE`,
 		contentID, itemType, providers, providerIDs)
 	if err != nil {
-		return nil, fmt.Errorf("rechecking provisional owner %s: %w", contentID, err)
+		return nil, fmt.Errorf("rechecking provisional owner: %w", err)
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
@@ -466,26 +467,22 @@ func clearProvisionalProviderIDsLocked(ctx context.Context, pool *pgxpool.Pool, 
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	if err := catalog.GuardMetadataCurationItems(ctx, tx, contentID); err != nil {
-		if errors.Is(err, catalog.ErrItemNotFound) {
-			// A provisional owner that vanished leaves nothing to clear, as
-			// the status lookup below treats it; the caller retries persist.
-			return nil, nil
-		}
-		return nil, err
-	}
-
 	var status string
 	err = tx.QueryRow(ctx, `SELECT status FROM media_items WHERE content_id = $1 FOR UPDATE`, contentID).Scan(&status)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
 		}
-		return nil, fmt.Errorf("loading status for provisional provider-id clear of %s: %w", contentID, err)
+		return nil, fmt.Errorf("loading status for provisional provider-id clear: %w", err)
 	}
 	held, err := heldProviderIDKeys(ctx, tx, contentID, itemType, entries)
 	if err != nil || len(held) == 0 || isConfirmedOwnershipStatus(status) {
 		return held, err
+	}
+	// Only a release changes this holder. Authorize it while the item and
+	// requested IDs are still locked, before deleting either kind of claim.
+	if err := catalog.GuardMetadataCurationItems(ctx, tx, contentID); err != nil {
+		return nil, err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM media_item_provider_ids WHERE content_id = $1`, contentID); err != nil {
 		return nil, fmt.Errorf("clearing provisional provider IDs from %s: %w", contentID, err)
@@ -534,9 +531,9 @@ func (r providerOwnerRequest) eligible(item *models.MediaItem, stored map[string
 	return false
 }
 
-// providerIdentitySnapshot describes the row as the merge left it. The
-// original source can win with its old IDs, and either winner can inherit
-// columns and provider rows from the other item.
+// providerIdentitySnapshot describes the source before the first write or
+// the survivor after a merge. Either winner can inherit columns and provider
+// rows from the other item. A zero snapshot means the source was absent.
 type providerIdentitySnapshot struct {
 	row struct {
 		contentID, itemType, status string
