@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLayoutEffect } from "react";
+import { hashKey, useQuery, useQueryClient } from "@tanstack/react-query";
 import { catalogItemFromV2, type CatalogCardItem } from "@/api/v2/catalog";
 import {
   type RecommendationSectionResponse,
@@ -99,19 +99,22 @@ export function useDiscover() {
     },
     staleTime: 300_000,
   });
-  // A paused read can resume with the previous error and data still attached.
-  // Retire those rows before reconnect, including the cancellation fallback.
-  useEffect(() => {
-    if (!query.isPaused || !query.data?.rows.length) return;
-    client.setQueriesData(
-      {
-        queryKey: recKeys.discover(),
-        predicate: (q) => q.state.fetchStatus === "paused" && q.state.data === query.data,
-      },
-      { rows: [] },
-      { updatedAt: 0 },
-    );
-  }, [client, query.isPaused, query.data]);
+  // Reconnect can happen before React renders the paused state. Clear rows
+  // at the cache transition so cancellation and resume cannot restore them.
+  const queryHash = hashKey(queryKey);
+  useLayoutEffect(() => {
+    const cache = client.getQueryCache();
+    const clearPaused = () => {
+      const entry = cache.get(queryHash);
+      if (entry?.state.fetchStatus === "paused" && entry.state.dataUpdatedAt > 0) {
+        client.setQueryData(entry.queryKey, { rows: [] }, { updatedAt: 0 });
+      }
+    };
+    clearPaused();
+    return cache.subscribe((event) => {
+      if (event.type === "updated" && event.query.queryHash === queryHash) clearPaused();
+    });
+  }, [client, queryHash]);
   return query;
 }
 

@@ -158,30 +158,37 @@ describe("For You load failures", () => {
     client.clear();
   });
 
-  it("keeps confirmed rows while realtime is down until a refresh pauses offline", async () => {
-    const client = await failedRefresh(false);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't refresh recommendations.");
-    expect(screen.getByText("Beacon")).toBeTruthy();
+  it.each(["immediate", "after render"])(
+    "hides paused rows through reconnect (%s)",
+    async (resume) => {
+      const client = await failedRefresh(false);
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Couldn't refresh recommendations.",
+      );
+      expect(screen.getByText("Beacon")).toBeTruthy();
 
-    let finish!: (response: Response) => void;
-    const resumed = new Promise<Response>((resolve) => {
-      finish = resolve;
-    });
-    const fetch = vi.fn(() => resumed);
-    vi.stubGlobal("fetch", fetch);
-    onlineManager.setOnline(false);
-    void client.invalidateQueries({ queryKey: recKeys.discover() });
-    await screen.findByRole("button", { name: "Retry" });
-    expect(screen.queryByText("Beacon")).toBeNull();
-    await act(async () => onlineManager.setOnline(true));
-    await waitFor(() => expect(fetch).toHaveBeenCalled());
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Retry" })).toBeNull());
-    expect(screen.queryByText("Beacon")).toBeNull();
-    finish(Response.json({ status: 403, title: "Denied" }, { status: 403 }));
-    await screen.findByRole("button", { name: "Retry" });
-    expect(screen.queryByText("Beacon")).toBeNull();
-    client.clear();
-  });
+      let finish!: (response: Response) => void;
+      const resumed = new Promise<Response>((resolve) => {
+        finish = resolve;
+      });
+      const fetch = vi.fn(() => resumed);
+      vi.stubGlobal("fetch", fetch);
+      onlineManager.setOnline(false);
+      void client.invalidateQueries({ queryKey: recKeys.discover() });
+      if (resume === "after render") {
+        await screen.findByRole("button", { name: "Retry" });
+        expect(screen.queryByText("Beacon")).toBeNull();
+      }
+      await act(async () => onlineManager.setOnline(true));
+      await waitFor(() => expect(fetch).toHaveBeenCalled());
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Retry" })).toBeNull());
+      expect(screen.queryByText("Beacon")).toBeNull();
+      finish(Response.json({ status: 403, title: "Denied" }, { status: 403 }));
+      await screen.findByRole("button", { name: "Retry" });
+      expect(screen.queryByText("Beacon")).toBeNull();
+      client.clear();
+    },
+  );
 
   afterEach(() => {
     setProfileId(null);
