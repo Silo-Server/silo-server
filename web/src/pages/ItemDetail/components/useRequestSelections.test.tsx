@@ -74,13 +74,16 @@ it("follows only the other selection and requires an explicit version before cre
   await waitFor(() => expect(writes).toEqual(["PUT /api/v2/requests/selections/17/follow"]));
   await waitFor(() => expect(screen.getByRole("radio")).toBeEnabled());
   fireEvent.click(screen.getByRole("radio"));
-  fireEvent.click(screen.getByText("Request 4K"));
+  const submit = screen.getByText("Request 4K");
+  fireEvent.click(submit);
+  fireEvent.click(submit);
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(writes).toEqual(["PUT /api/v2/requests/selections/17/follow", "POST /api/v2/requests"]);
 });
 
 it("requests only offered seasons of the chosen version with a new scoped token even on an available series", async () => {
   let body: unknown;
+  let submissions = 0;
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(
       input instanceof Request ? input.url : String(input),
@@ -108,6 +111,7 @@ it("requests only offered seasons of the chosen version with a new scoped token 
         ],
       });
     if (init?.method === "POST") {
+      submissions++;
       body = JSON.parse(String(init.body));
       return Response.json({ id: "18", targets: [] });
     }
@@ -141,12 +145,14 @@ it("requests only offered seasons of the chosen version with a new scoped token 
   await waitFor(() => expect(submit).toBeEnabled());
   expect(body).toBeUndefined();
   fireEvent.click(submit);
+  fireEvent.click(submit);
   await waitFor(() =>
     expect(body).toMatchObject({
       seasons: [2],
       intent: { selection: "uhd", offer: "second-only" },
     }),
   );
+  expect(submissions).toBe(1);
 });
 
 it("allows a profile with no version grants to cancel only their own selection", async () => {

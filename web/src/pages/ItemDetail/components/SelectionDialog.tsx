@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import {
   useCancelMediaRequest,
-  useCreateMediaRequest,
+  useRequestDialogSubmit,
   useToggleRequestFollow,
 } from "@/hooks/queries/useRequests";
 import { optionsChanged } from "@/hooks/useRequestOptionPrompt";
@@ -48,7 +48,7 @@ export function SelectionDialog({
   const t = useT();
   const text = useServerText();
   const versionLabel = useVersionLabel();
-  const create = useCreateMediaRequest();
+  const create = useRequestDialogSubmit();
   const cancel = useCancelMediaRequest("selection");
   const toggle = useToggleRequestFollow();
   const [confirm, setConfirm] = useState<RequestSelection>();

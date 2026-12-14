@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import {
   useInfiniteQuery,
   useMutation,
@@ -333,6 +334,28 @@ export function useCreateMediaRequest() {
       toast.error(err instanceof Error ? err.message : t("requests.error.create"));
     },
   });
+}
+
+// A second click can arrive before the mutation's pending state renders.
+// A dialog submits one selection at a time. Independent title cards may
+// still submit concurrently through useCreateMediaRequest.
+export function useRequestDialogSubmit() {
+  const { mutate, isPending } = useCreateMediaRequest();
+  const sending = useRef(false);
+  return {
+    isPending,
+    mutate(body: CreateMediaRequestInput, options: Parameters<typeof mutate>[1]) {
+      if (sending.current) return;
+      sending.current = true;
+      mutate(body, {
+        ...options,
+        onSettled: (...args) => {
+          sending.current = false;
+          options?.onSettled?.(...args);
+        },
+      });
+    },
+  };
 }
 
 /** Follows or unfollows a title someone else has already requested. */

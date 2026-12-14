@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import {
-  useCreateMediaRequest,
+  useRequestDialogSubmit,
   useRequestMediaDetail,
   useTitleRequestOptions,
 } from "@/hooks/queries/useRequests";
@@ -69,7 +69,7 @@ export function RequestSeasonsDialog({
   // refetch lands; don't send from it.
   const refreshing = !givenDetail && loaded.isFetching;
   const rowID = useId();
-  const createRequest = useCreateMediaRequest();
+  const createRequest = useRequestDialogSubmit();
   // null keeps the default pick, so it follows the detail as it loads.
   const [picked, setPicked] = useState<number[] | null>(null);
 
