@@ -1345,6 +1345,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		}
 		if deps.DB != nil {
 			// Drops live in Postgres whichever store holds the profile.
+			profileHandler.PartyHistoryPurger = watchtogether.NewRepository(deps.DB)
 			profileHandler.DroppedSeriesPurger = catalog.NewDroppedSeriesRepo(deps.DB)
 			profileHandler.WatchlistTitlesPurger = watchlistTitles
 			if issueSvc != nil {
@@ -1401,6 +1402,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 		profileHandler.ProfileSetWaker = deps.ProfileEditsWaker
 		profileHandler.AdminDefaults = adminDefaults
 		personalDataHandler = handlers.NewPersonalDataHandler(deps.UserStoreProvider, itemRepo)
+		if deps.DB != nil {
+			personalDataHandler.PartyHistory = watchtogether.NewRepository(deps.DB)
+		}
 		if detailSvc != nil {
 			personalDataHandler.SetDetailService(detailSvc)
 		}
@@ -1865,6 +1869,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 				watchtogether.NewProfileNameResolver(deps.UserStoreProvider),
 			)
 			watchTogetherService.SetPlaybackAttemptStore(playbackHandler.PlanStoreV3)
+			watchTogetherService.SetHistoryScopeResolver(viewerResolver)
 			if settingValuesHandler != nil {
 				watchTogetherService.SetGuestControlPreferences(settingValuesHandler.WatchPartyGuestControlPreferences())
 			}
@@ -1876,6 +1881,10 @@ func newChiRouter(deps Dependencies) chi.Router {
 				viewerResolver,
 				roomTokenService,
 			)
+			watchTogetherHandler.Playback = playbackHandler
+			playbackHandler.WatchPartyRooms = watchTogetherService
+			watchTogetherService.SetCancelPreparation(playbackHandler.CancelWatchPartyPreparations)
+			playbackHandler.StartPartyPreparationSweep(deps.AppContext)
 			if deps.UserStoreProvider != nil {
 				watchTogetherHandler.MemberState = watchtogether.NewMemberStateReader(
 					deps.UserStoreProvider,

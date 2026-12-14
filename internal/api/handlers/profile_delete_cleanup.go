@@ -67,6 +67,9 @@ func (h *ProfileHandler) afterProfileDeleted(
 	if h.DirectRevoker != nil {
 		h.DirectRevoker.RevokeProfile(ctx, userID, profileID)
 	}
+	if h.PartyHistoryPurger != nil {
+		purge("watch party history purge", func(c context.Context) error { return h.PartyHistoryPurger.PurgeProfile(c, userID, profileID) })
+	}
 	if h.DroppedSeriesPurger != nil {
 		purge("dropped-series purge", func(c context.Context) error { return h.DroppedSeriesPurger.PurgeProfile(c, userID, profileID) })
 	}

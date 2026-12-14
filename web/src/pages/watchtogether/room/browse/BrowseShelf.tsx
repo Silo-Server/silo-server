@@ -1,5 +1,8 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, useRef, useEffect } from "react";
 import { ChevronDown, ChevronUp, Search } from "lucide-react";
+import { toast } from "sonner";
+import type { WatchTogetherRoomConnectionResult } from "@/player/hooks/useWatchTogetherRoomConnection";
+import { personalPicks } from "../picker/history";
 import { Button } from "@/components/ui/button";
 import type { BrowseItem } from "@/api/types";
 import type { PickerEntry } from "@/api/v2/watchTogetherPicker";
@@ -20,6 +23,7 @@ export interface BrowseSelection {
   card: PickerCard;
   /** For a series from "continue together": the season the room is on. */
   season?: number;
+  episodeId?: string;
 }
 
 type Chip = "all" | "movies" | "series" | "together" | "watchlists" | "recent";
@@ -63,16 +67,19 @@ export function BrowseShelf({
   roomId,
   roomToken,
   members,
+  sendRoomMessage,
   selectedId,
   verb,
   collapsible = false,
   collapsedLabel,
   open,
+  focusSearch,
   onOpenChange,
   onSelect,
 }: {
   roomId: string;
   roomToken: string;
+  sendRoomMessage?: WatchTogetherRoomConnectionResult["sendRoomMessage"];
   members: WatchTogetherRoomMember[];
   /** The candidate or staged item, highlighted in the rows. */
   selectedId?: string;
@@ -81,6 +88,7 @@ export function BrowseShelf({
   collapsible?: boolean;
   collapsedLabel?: string;
   open: boolean;
+  focusSearch?: boolean;
   onOpenChange: (open: boolean) => void;
   onSelect: (selection: BrowseSelection) => void;
 }) {
@@ -89,6 +97,25 @@ export function BrowseShelf({
   const [query, setQuery] = useState("");
   const [chip, setChip] = useState<Chip>("all");
   const expanded = !collapsible || open;
+  const searchInput = useRef<HTMLInputElement>(null);
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!focusSearch || !expanded || focused.current || !searchInput.current) return;
+    focused.current = true;
+    searchInput.current.focus({ preventScroll: true });
+    searchInput.current.scrollIntoView?.({ block: "center" });
+  }, [expanded, focusSearch]);
+  type Dismissal = { type: "hide_personal" | "hide_together"; content_id: string; key: string };
+  const [dismissals, setDismissals] = useState<Dismissal[]>([]);
+  const latestDismissal = dismissals.at(-1);
+  function dismiss(item: Dismissal, hidden: boolean) {
+    if (!sendRoomMessage?.({ type: item.type, content_id: item.content_id, hidden }).ok) {
+      toast.error(t("web.watchTogether.actions.genericFailed"));
+      return;
+    }
+    if (!hidden) void rows.refetch();
+    setDismissals((prev) => (hidden ? [...prev, item] : prev.filter((d) => d !== item)));
+  }
 
   const rows = usePickerRows(roomId, roomToken, members);
   const search = usePickerSearch(query);
@@ -117,7 +144,46 @@ export function BrowseShelf({
     [chip],
   );
   const showRow = (id: Chip) => chip === "all" || chip === id;
-  const togetherEntries = rows.data?.continue_together ?? [];
+  const shared = rows.data?.shared_history;
+  const togetherEntries =
+    shared?.filter(
+      ({ item }) =>
+        !dismissals.some(
+          (d) => d.type === "hide_together" && d.key === (item.series_id ?? item.content_id),
+        ),
+    ) ??
+    rows.data?.continue_together ??
+    [];
+  const personal = personalPicks(sendRoomMessage && !rows.data ? [] : home.personal, shared ?? [], [
+    ...(rows.data?.hidden_personal ?? []),
+    ...dismissals.filter((d) => d.type === "hide_personal").map((d) => d.content_id),
+  ]).filter((item) => chip === "all" || chip === (item.type === "movie" ? "movies" : "series"));
+  const openCard = (card: PickerCard) => {
+    const sharedEpisode =
+      card.type === "series"
+        ? togetherEntries.find((entry) => entry.item.series_id === card.content_id)
+        : undefined;
+    const episode = card.type === "episode" ? card : sharedEpisode?.item;
+    if (episode?.series_id && episode.season_number != null) {
+      onSelect({
+        card: {
+          content_id: episode.series_id,
+          title: episode.series_title ?? card.title,
+          type: "series",
+          episode_labels: episode.episode_labels,
+          poster_url: episode.poster_is_episode_still === false ? episode.poster_url : undefined,
+        },
+        season: episode.season_number,
+        episodeId: episode.content_id,
+      });
+      return;
+    }
+    const next =
+      card.type === "series"
+        ? togetherEntries.find((entry) => entry.item.content_id === card.content_id)?.next_up
+        : undefined;
+    onSelect({ card, season: next?.season_number, episodeId: next?.content_id });
+  };
   const watchlistEntries = rows.data?.watchlist_union ?? [];
   const homeSections = useMemo(
     () =>
@@ -130,6 +196,7 @@ export function BrowseShelf({
   const showRecentSeries = chip === "all" || chip === "series" || chip === "recent";
   const searchItems = useMemo(() => filterChip(search.items), [filterChip, search.items]);
   const visibleCount =
+    personal.length +
     (showRow("together") ? togetherEntries.length : 0) +
     (showRow("watchlists") ? watchlistEntries.length : 0) +
     homeSections.reduce((count, section) => count + section.items.length, 0) +
@@ -175,6 +242,7 @@ export function BrowseShelf({
         <div className="relative min-w-56 flex-1">
           <Search className="text-muted-foreground pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2" />
           <input
+            ref={searchInput}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t("web.watchTogether.browse.searchPlaceholder")}
@@ -217,6 +285,19 @@ export function BrowseShelf({
         ) : null}
       </div>
 
+      {latestDismissal ? (
+        <div className="flex items-center gap-3 text-sm" role="status">
+          {t("watchParty.next.hidden")}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => dismiss(latestDismissal, false)}
+          >
+            {t("watchParty.next.undo")}
+          </Button>
+        </div>
+      ) : null}
       {search.q ? (
         <section
           className="flex flex-col gap-2"
@@ -254,7 +335,7 @@ export function BrowseShelf({
                   key={item.content_id}
                   card={cardOf(item)}
                   selected={selectedId === item.content_id}
-                  onClick={() => onSelect({ card: cardOf(item) })}
+                  onClick={() => openCard(cardOf(item))}
                 />
               ))}
             </div>
@@ -264,18 +345,64 @@ export function BrowseShelf({
         <>
           {showRow("together") ? (
             <TogetherRow
-              title={t("web.watchTogether.browse.togetherTitle")}
-              hint={t("web.watchTogether.browse.togetherHint")}
+              title={
+                shared ? t("watchParty.next.together") : t("web.watchTogether.browse.togetherTitle")
+              }
+              hint={shared ? undefined : t("web.watchTogether.browse.togetherHint")}
+              onHide={
+                shared && sendRoomMessage
+                  ? ({ item }) =>
+                      dismiss(
+                        {
+                          type: "hide_together",
+                          content_id: item.content_id,
+                          key: item.series_id ?? item.content_id,
+                        },
+                        true,
+                      )
+                  : undefined
+              }
               entries={togetherEntries}
               members={members}
               selectedId={selectedId}
-              onSelect={(entry) =>
-                onSelect({
-                  card: { ...cardOf(entry.item), library_id: undefined },
-                  season: entry.next_up?.season_number,
-                })
-              }
+              onSelect={(entry) => openCard(entry.item)}
             />
+          ) : null}
+          {personal.length > 0 ? (
+            <PickerRowSection title={t("watchParty.next.personal")}>
+              {personal.map((item) => (
+                <div className="flex shrink-0 flex-col items-start" key={item.content_id}>
+                  <PosterTile
+                    card={item}
+                    progress={
+                      item.position_seconds && item.duration_seconds
+                        ? item.position_seconds / item.duration_seconds
+                        : undefined
+                    }
+                    selected={item.content_id === selectedId}
+                    onClick={() => openCard(item)}
+                  />
+                  {sendRoomMessage ? (
+                    <button
+                      type="button"
+                      className="text-muted-foreground hover:text-foreground flex min-h-9 items-center text-xs underline underline-offset-2"
+                      onClick={() =>
+                        dismiss(
+                          {
+                            type: "hide_personal",
+                            content_id: item.content_id,
+                            key: item.content_id,
+                          },
+                          true,
+                        )
+                      }
+                    >
+                      {t("watchParty.next.hide")}
+                    </button>
+                  ) : null}
+                </div>
+              ))}
+            </PickerRowSection>
           ) : null}
           {showRow("watchlists") ? (
             <TogetherRow
@@ -284,7 +411,7 @@ export function BrowseShelf({
               entries={watchlistEntries}
               members={members}
               selectedId={selectedId}
-              onSelect={(entry) => onSelect({ card: cardOf(entry.item) })}
+              onSelect={(entry) => openCard(entry.item)}
             />
           ) : null}
           {homeSections.map((section) => (
@@ -294,7 +421,7 @@ export function BrowseShelf({
                   key={item.content_id}
                   card={cardOf(item)}
                   selected={selectedId === item.content_id}
-                  onClick={() => onSelect({ card: cardOf(item) })}
+                  onClick={() => openCard(cardOf(item))}
                 />
               ))}
             </PickerRowSection>
@@ -309,7 +436,7 @@ export function BrowseShelf({
                   key={item.content_id}
                   card={cardOf(item)}
                   selected={selectedId === item.content_id}
-                  onClick={() => onSelect({ card: cardOf(item) })}
+                  onClick={() => openCard(cardOf(item))}
                 />
               ))}
             </PickerRowSection>
@@ -324,7 +451,7 @@ export function BrowseShelf({
                   key={item.content_id}
                   card={cardOf(item)}
                   selected={selectedId === item.content_id}
-                  onClick={() => onSelect({ card: cardOf(item) })}
+                  onClick={() => openCard(cardOf(item))}
                 />
               ))}
             </PickerRowSection>

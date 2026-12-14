@@ -163,6 +163,35 @@ A paused member that stays where its last correction found it cannot apply
 one in place (a transcode lands on segment boundaries) and is not corrected
 again until it moves.
 
+## Episode preparation
+
+The coordinator checks the next file against every viewer outside the row
+lock. It then verifies the selection revision, file and roster under the
+lock before changing the selection. A changed roster requires a new check.
+The same transaction persists a new revision, a ten second deadline, the
+transition ID and the previous playback participants including the host.
+The room stays in the playing phase with a waiting clock. Every new attempt
+must match the transition and selection. Earlier readiness expires.
+
+A timer wakes the coordinator one command lead before the deadline. Another
+server can reconcile the persisted deadline if the first goes away. Once
+the host and the participating viewers are ready, the coordinator schedules
+one Play using the usual lead. Play now shortens the deadline. Pending guests
+can delay the start for three extra seconds, then join at the live position.
+A missing host, a host who misses that deadline or a cancellation leaves
+the next selection staged. The normal buffering timeout applies outside
+this transition. Preparation defers viewing effects until actual playback.
+
+### Rollback controls
+
+Both switches default to on. Set them consistently on all API processes and
+restart together. `SILO_WATCH_PARTY_PREPARATION=false` keeps successor lookup
+and staging but requires a manual start. `SILO_WATCH_PARTY_ADVANCE=false`
+restores the old end behavior, leaving the finished selection in the lobby.
+Reconciliation cancels pending preparations when either switch is off. The
+saved profile preferences survive a rollback. Debug logs for scheduled starts
+include the ready and participant counts and the delay from the deadline.
+
 ## Buffering policy
 
 The room waits for a viewer once, then lets them catch up. One slow connection
@@ -290,8 +319,10 @@ cannot safely write alongside the new coordinator. Before enabling the new fleet
    complete stop/start; never mix coordinator generations during rollback.
 
 A single API instance follows the same stop-before-start order. A rolling update
-from the old coordinator is unsupported. Later deployments between versions of
-this shared coordinator can retain the normal rolling strategy.
+from the old coordinator is unsupported. Use this order for the first deployment
+that persists episode transitions too. Drain or cancel pending preparations
+before rollback. Check `party_upgrades` on every API instance before reopening
+rooms.
 
 Existing clients may omit readiness command IDs, but their seek position must
 still reach the destination. Updated clients send the command ID so the server

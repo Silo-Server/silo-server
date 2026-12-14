@@ -9,6 +9,7 @@ import type { WatchTogetherRoomSnapshot } from "@/lib/watchTogether";
  * carries today and expires with it (24h), so entries are pruned on read.
  */
 export const RECENT_ROOMS_KEY = "silo.watchParty.recentRooms.v1";
+export const RECENT_WINDOW_MS = 30 * 60 * 1000;
 const MAX_RECENT = 8;
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const CHANGE_EVENT = "silo:watch-party-recent-rooms";
@@ -23,6 +24,8 @@ export interface RecentRoom {
   role: "host" | "guest";
   last_seen_at: string;
   ended?: boolean;
+  left?: boolean;
+  phase?: WatchTogetherRoomSnapshot["phase"];
 }
 
 type RecentRoomIdentity = Pick<RecentRoom, "room_id" | "user_id" | "profile_id">;
@@ -62,7 +65,8 @@ function writeAll(entries: RecentRoom[]) {
 }
 
 export function rememberRecentRoom(input: {
-  room: Pick<WatchTogetherRoomSnapshot, "room_id" | "code" | "self_role">;
+  room: Pick<WatchTogetherRoomSnapshot, "room_id" | "code" | "self_role"> &
+    Partial<Pick<WatchTogetherRoomSnapshot, "phase">>;
   token: string;
   userId: number;
   profileId: string;
@@ -86,6 +90,7 @@ export function rememberRecentRoom(input: {
       user_id: input.userId,
       profile_id: input.profileId,
       role: input.room.self_role,
+      phase: input.room.phase,
       last_seen_at: now,
       ended: false,
     },
@@ -97,6 +102,29 @@ export function markRecentRoomEnded(room: RecentRoomIdentity) {
   const key = recentRoomKey(room);
   writeAll(
     readAll().map((entry) => (recentRoomKey(entry) === key ? { ...entry, ended: true } : entry)),
+  );
+}
+
+/** The most recent engagement alone can intercept Play. Leaving a room
+ * keeps Rejoin available without reviving an older room in its place. */
+export function activeRecentRoom(userId: number, profileId: string) {
+  const room = readAll().find(
+    (entry) => entry.user_id === userId && entry.profile_id === profileId,
+  );
+  if (
+    !room ||
+    room.ended ||
+    room.left ||
+    Date.now() - Date.parse(room.last_seen_at) > RECENT_WINDOW_MS
+  )
+    return null;
+  return room;
+}
+
+export function leaveRecentRoom(room: RecentRoomIdentity) {
+  const key = recentRoomKey(room);
+  writeAll(
+    readAll().map((entry) => (recentRoomKey(entry) === key ? { ...entry, left: true } : entry)),
   );
 }
 
@@ -128,5 +156,8 @@ export function useRecentRooms(): RecentRoom[] {
       window.removeEventListener("storage", refresh);
     };
   }, [select]);
+  // The profile can change a render before the subscription refreshes.
+  if (rooms.length && (rooms[0]?.user_id !== userId || rooms[0]?.profile_id !== profileId))
+    return [];
   return rooms;
 }

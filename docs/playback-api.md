@@ -283,9 +283,42 @@ The web Watch Party player requires this capability and sends `false`. When a
 source cannot be adapted, `watch_party_source_fallback_v1` allows connected
 viewers to request a shared replacement through the room's `source-fallback`
 operation (see [Realtime API](realtime-api.md#room-membership-and-buffering)).
-Every viewer then starts a new fixed-file attempt for that room selection. Ordinary
-web, Apple, Android, and Jellyfin playback keep their existing behavior; Apple
-has no active room caller and Android's room UI remains disabled.
+Every viewer then starts a new attempt pinned to that room selection.
+
+### Prepare a Watch Party episode
+
+When `party_upgrades` is available on `GET /api/v2/watch-together/capabilities`
+and a room reports `up_next`, the connected viewer can add this member to the
+normal playback start body.
+
+```json
+{
+  "watch_party_preparation": {
+    "room_id": "example-room",
+    "transition_id": "example-transition"
+  }
+}
+```
+
+Use the active room and its current transition ID, the room's selected file and
+`allow_alternate_versions: false`. The server checks the viewer, file and
+transition, pins the room's position, and admits one paused preparation per
+profile in that room. A stale transition, another pending attempt or a mismatched
+file returns `409`. Reuse the same playback attempt ID to retry the same
+request. After a conflict, refresh the room before starting the selected file.
+
+Prepare the returned stream paused and attach its session to the room. During
+the countdown, the room accepts only a preparation for this transition and
+selection revision. A slow player can still attach that session after the
+scheduled Play. New arrivals after release start an ordinary session.
+Keep the same stream when the scheduled Play runs. Send
+`{"type":"party_started","session_id":"…"}` on the room socket when the
+first frame advances. An advancing, unpaused progress report can also activate
+the session. A report received while the session is still preparing returns
+`stale_sample` without saving a resume point. A stop before activation
+discards the final position and returns no history ID. The room cancels pending
+preparations when the host cancels the transition, and the server periodically
+expires preparations older than 45 seconds.
 
 ## Progress and stop
 

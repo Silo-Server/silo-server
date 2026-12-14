@@ -599,6 +599,7 @@ export function usePlaybackSession(
   versionPicked = false,
   /** Current network tier (`unmetered`, `metered`, `low_data`) for mid-session cap replans. */
   networkTier?: PlaybackNetworkTier,
+  partyPreparation?: { room_id: string; transition_id: string },
 ): UsePlaybackSessionResult {
   const config = usePlayerConfig();
   const probe = useCodecDetection();
@@ -1173,6 +1174,8 @@ export function usePlaybackSession(
         clientPlaybackContext,
       });
 
+      if (partyPreparation) body.watch_party_preparation = partyPreparation;
+
       // The server resolves this start's tracks from the saved series
       // choices, so a pick or an Auto made just before Play has to land first.
       await settleTrackPreferenceWrites();
@@ -1180,6 +1183,7 @@ export function usePlaybackSession(
     },
     [
       allowAlternateVersions,
+      partyPreparation,
       clientCapabilities,
       clientPlaybackContext,
       config,

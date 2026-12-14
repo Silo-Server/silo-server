@@ -57,6 +57,10 @@ type ProfileHandler struct {
 	// Connections, when set, deletes the playback connection rows of the
 	// deleted profile's devices that no other profile registers.
 	Connections *connectionstore.Store
+	// PartyHistoryPurger covers profiles stored outside PostgreSQL too.
+	PartyHistoryPurger interface {
+		PurgeProfile(ctx context.Context, userID int, profileID string) error
+	}
 	// DroppedSeriesPurger removes a deleted profile's dropped series, which
 	// live in Postgres whichever store holds the profile.
 	DroppedSeriesPurger interface {

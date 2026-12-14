@@ -90,7 +90,22 @@ type MemberSummary struct {
 	LobbyReady bool `json:"lobby_ready"`
 }
 
+// UpNext is the server clock and current readiness of the room's pending
+// episode. Only a scheduled room command can start a prepared player.
+type UpNext struct {
+	TransitionID     string    `json:"transition_id"`
+	StartsAt         time.Time `json:"starts_at"`
+	ReadyCount       int       `json:"ready_count"`
+	ParticipantCount int       `json:"participant_count"`
+}
+
 type Snapshot struct {
+	SelfCanSeek           bool    `json:"self_can_seek"`
+	GuestsCanSeek         bool    `json:"guests_can_seek"`
+	AutoAdvance           bool    `json:"auto_advance"`
+	ResumePositionSeconds float64 `json:"resume_position_seconds,omitempty"`
+	UpNext                *UpNext `json:"up_next,omitempty"`
+
 	RoomID                  string             `json:"room_id"`
 	Phase                   RoomPhase          `json:"phase"`
 	PlaybackState           RoomPlaybackState  `json:"playback_state"`
@@ -145,6 +160,7 @@ type ResolvedSelection struct {
 }
 
 type TransportRequest struct {
+	Intent          string
 	Action          TransportAction
 	PositionSeconds *float64
 	IsPaused        bool

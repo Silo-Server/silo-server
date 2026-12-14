@@ -35,14 +35,17 @@ type WatchTogetherPickerNextUp struct {
 	MemberCount   int    `json:"member_count" doc:"Members whose next episode this is"`
 }
 type WatchTogetherPickerEntry struct {
-	Item    CatalogItem                 `json:"item"`
-	Members []WatchTogetherPickerMember `json:"members" doc:"Members the row applies to"`
-	NextUp  *WatchTogetherPickerNextUp  `json:"next_up,omitempty" doc:"For a series: the episode most members would play next"`
+	ResumePositionSeconds *float64                    `json:"resume_position_seconds,omitempty" doc:"Shared position on this title. An episode ready to start has no resume position."`
+	Item                  CatalogItem                 `json:"item"`
+	Members               []WatchTogetherPickerMember `json:"members" doc:"Members the row applies to"`
+	NextUp                *WatchTogetherPickerNextUp  `json:"next_up,omitempty" doc:"For a series: the episode most members would play next"`
 }
 type WatchTogetherPicker struct {
-	Members          []WatchTogetherRoomMember  `json:"members"`
-	ContinueTogether []WatchTogetherPickerEntry `json:"continue_together" doc:"Items two or more connected members are mid-way through, most shared first"`
-	WatchlistUnion   []WatchTogetherPickerEntry `json:"watchlist_union" doc:"Items on any connected member's watchlist, most shared first"`
+	HiddenPersonal   []string                    `json:"hidden_personal,omitempty" doc:"Personal Continue Watching card IDs hidden by this profile in the party picker until new progress."`
+	SharedHistory    *[]WatchTogetherPickerEntry `json:"shared_history,omitempty" doc:"Private picks from actual joint viewing, with exact episode or movie cards. Previous rosters are never included."`
+	Members          []WatchTogetherRoomMember   `json:"members"`
+	ContinueTogether []WatchTogetherPickerEntry  `json:"continue_together" doc:"Items two or more connected members are mid-way through, most shared first"`
+	WatchlistUnion   []WatchTogetherPickerEntry  `json:"watchlist_union" doc:"Items on any connected member's watchlist, most shared first"`
 }
 type WatchTogetherPickerOutput struct {
 	CacheControl string `header:"Cache-Control"`
@@ -78,6 +81,8 @@ func registerWatchTogetherPicker(reg *Registry) {
 		out := &WatchTogetherPickerOutput{CacheControl: adminLogsSocketCacheControl}
 		out.Body.Members = watchTogetherMembersOf(view.Members)
 		sel := reg.ratingSelection(ctx)
+		out.Body.HiddenPersonal = view.HiddenPersonal
+		out.Body.SharedHistory = new(watchTogetherPickerEntriesOf(view.SharedHistory, sel))
 		out.Body.ContinueTogether = watchTogetherPickerEntriesOf(view.ContinueTogether, sel)
 		out.Body.WatchlistUnion = watchTogetherPickerEntriesOf(view.WatchlistUnion, sel)
 		return out, nil
@@ -91,6 +96,14 @@ func watchTogetherPickerEntriesOf(rows []watchtogether.PickerViewEntry, sel rati
 			continue
 		}
 		entry := WatchTogetherPickerEntry{Item: withShownRatings(catalogItemCardOf(row.Item), sel), Members: make([]WatchTogetherPickerMember, 0, len(row.Members))}
+		if entry.Item.Type == themeOwnerEpisode && entry.Item.PosterURL == "" {
+			entry.Item.PosterURL, entry.Item.PosterThumbhash = entry.Item.SeriesPosterURL, entry.Item.SeriesPosterThumbhash
+			entry.Item.PosterIsEpisodeStill = new(false)
+		}
+		if row.ResumePositionSeconds != nil {
+			entry.ResumePositionSeconds = row.ResumePositionSeconds
+			entry.Item.PositionSeconds, entry.Item.DurationSeconds = row.ResumePositionSeconds, row.DurationSeconds
+		}
 		for _, m := range row.Members {
 			entry.Members = append(entry.Members, WatchTogetherPickerMember{UserID: IDFromInt(int64(m.UserID)), ProfileID: m.ProfileID, DisplayName: m.DisplayName, PositionSeconds: m.PositionSeconds, DurationSeconds: m.DurationSeconds})
 		}

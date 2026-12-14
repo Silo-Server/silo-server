@@ -596,7 +596,7 @@ The actual web code-entry and invite auto-join/retry actions copy input and capt
 
 A changed selection retains the existing service behavior: reset playback anchor to zero and paused, enter waiting with resume-on-ready, advance selection revision and generation, clear prior member playback-session/readiness/buffering/ignore-wait state, and broadcast the room snapshot across connected API servers. The writer locks the authoritative database row and compares resolved content, file and library identity before any reset. An identical current selection preserves anchor, revision, generation, member readiness, waiting timer and broadcasts. That no-op applies only while the room is playing: selecting the item a lobby has merely staged starts it, because staging is not playback. This is a current-state no-op, not a historical replay receipt: after a different intervening selection, the old request can select its content again. The operation remains non-retryable. A competing generation writer can cause the service to return its refreshed winning snapshot without replaying the failed selection. Clients must use the returned snapshot.
 
-The actual web action captures input and authority, sends once without authentication replay, and fences replaced authority, room and request run before publication. A newer held generation is retained only for the same room. Stale receipts do not clear the candidate or display completion feedback. There is no automatic read, rebase or retry after an uncertain result. Success returns the existing room snapshot and renewed room/account/profile proof; that proof is not a session-bound socket credential. A no-op refresh from another node adopts a newer selection revision locally and discards readiness belonging to the prior selection. Room coordination across API servers is described in [Watch Party synchronization](architecture/watch-party-synchronization.md). Native Watch Party UI remains inactive.
+The actual web action captures input and authority, sends once without authentication replay, and fences replaced authority, room and request run before publication. A newer held generation is retained only for the same room. Stale receipts do not clear the candidate or display completion feedback. There is no automatic read, rebase or retry after an uncertain result. Success returns the existing room snapshot and renewed room/account/profile proof; that proof is not a session-bound socket credential. A no-op refresh from another node adopts a newer selection revision locally and discards readiness belonging to the prior selection. Room coordination across API servers is described in [Watch Party synchronization](architecture/watch-party-synchronization.md).
 
 ### Stage room content without starting it
 
@@ -829,6 +829,47 @@ seconds; it is a safety net rather than the expected path. It takes effect only
 once at least one attached member is ready, so a room where nobody is ready
 keeps waiting. Past the deadline, the first `ready` resumes the room.
 
+
+### Episode countdown, controls and activity
+
+Check `party_upgrades` on `GET /api/v2/watch-together/capabilities`. Apps that
+understand these messages send `{"type":"party_features","preparation":true}`
+after every room socket connection, including a reconnect. Use false if the
+player cannot prepare paused. Keep the existing socket protocol. A client
+without preparation support sees a staged lobby during a pending transition.
+
+- `party_options` is a host message. Send `auto_advance` to change the
+  default for future episodes or send `guest_control_policy` with
+  `guests_can_seek` to change playback permissions. To grant full control,
+  send `guest_play_pause` and true together. A policy change via the old
+  HTTP route clears the seek grant. The host profile stores both choices.
+- Read `self_can_control_transport` and `self_can_seek` independently. A
+  guest uses the same `transport_request` as the host. For a manual intro or
+  recap skip, send a seek with the destination and `intent` of `skip_intro`
+  or `skip_recap`. During preparation use only host transition controls.
+- A host can send `{"type":"party_start","resume":true}` to start the
+  staged title at the offered `resume_position_seconds`. The existing start
+  endpoint plays it from the beginning. Rejoin uses the live room clock.
+- In a picker response prefer `shared_history` when present, even if empty.
+  Keep the current profile's Home resume list private and filter it with
+  `hidden_personal`. Send `hide_together` or `hide_personal` with
+  `content_id` and `hidden:true` for one row. Undo sends false.
+- A playing snapshot with `up_next` identifies the new selection. The object
+  includes `transition_id`, UTC `starts_at`, `ready_count` and
+  `participant_count`. Use the room clock for display. The host sends
+  `advance_action` with the same `transition_id` and `action` set to
+  `play_now` or `cancel`. Cancel keeps the episode staged in the lobby.
+- Start one paused playback attempt with `watch_party_preparation` containing
+  `room_id` and `transition_id`. Attach it on this socket. Report readiness
+  for this session and command once the player can advance from the target.
+  Wait for the scheduled Play command even at zero. Send `party_started`
+  with the attached `session_id` after playback advances.
+- The server sends `room_activity` to other participating clients with
+  `event_id`, `actor_name`, `action` and `position_seconds`. Actions are
+  `joined`, `left`, `play`, `pause`, `seek`, `skip_intro` and `skip_recap`.
+  Display these notices briefly. They carry no authority to move the player.
+  The server allows three seconds for a dropped connection to return before
+  announcing a departure.
 
 ### Room membership and buffering
 

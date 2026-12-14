@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { EpisodeListItem, Season } from "@/api/types";
 import { makeItemDetail } from "@/pages/ItemDetail/itemDetail.test-support";
-import { useSeriesDetailWatchTogether } from "./DetailWatchTogether";
+import { useDetailWatchTogether, useSeriesDetailWatchTogether } from "./DetailWatchTogether";
 import { StartPartySheet, type StartPartyTarget } from "./StartPartySheet";
 
 const mocks = vi.hoisted(() => ({
@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
     room_access_token: "proof",
   })),
   stage: vi.fn(async () => ({})),
+  replace: vi.fn(async () => ({})),
+  phase: null as "lobby" | "playing" | null,
   policyFetching: false,
   resolveEpisodes: null as ((value: { episodes: EpisodeListItem[] }) => void) | null,
 }));
@@ -45,7 +47,20 @@ vi.mock("@/hooks/queries/episodes", () => ({
   useSeasons: vi.fn(),
   useSeasonEpisodes: vi.fn(),
 }));
-vi.mock("./hooks/useLiveRoomPresence", () => ({ useLiveRoomPresence: () => null }));
+vi.mock("./hooks/useLiveRoomPresence", () => ({
+  useLiveRoomPresence: () =>
+    mocks.phase
+      ? {
+          room_id: "r",
+          code: "ABCD",
+          role: "host",
+          phase: mocks.phase,
+          selection_mode: "host_pick",
+          token: "proof",
+        }
+      : null,
+}));
+vi.mock("@/api/v2/watchTogetherSelection", () => ({ selectRoomItem: mocks.replace }));
 vi.mock("@/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api/client")>()),
   isCapturedProfileAuthorityActive: () => true,
@@ -58,6 +73,8 @@ vi.mock("@/api/v2/watchTogetherStage", () => ({ stageRoomItem: mocks.stage }));
 vi.mock("@/lib/watchTogetherActions", () => ({ copyWatchTogetherInvite: vi.fn(async () => {}) }));
 
 beforeEach(() => {
+  mocks.phase = null;
+  mocks.replace.mockClear();
   mocks.stage.mockClear();
   mocks.policyFetching = false;
   mocks.resolveEpisodes = null;
@@ -195,4 +212,34 @@ it("holds Create while a cached season list refreshes after the play target move
   await waitFor(() => expect(createButton()).toBeEnabled());
   fireEvent.click(createButton());
   await expectStaged(nextUpEpisode.content_id);
+});
+
+function LiveDetails() {
+  const { menu, sheet } = useDetailWatchTogether({
+    item: makeItemDetail("movie", { title: "Signal" }),
+    target: { content_id: "movie", title: "Signal" },
+  });
+  return (
+    <>
+      <button type="button" onClick={menu?.liveRoom?.onPlay}>
+        Pick
+      </button>
+      {sheet}
+    </>
+  );
+}
+it("stages a detail page selection in a lobby without starting everyone", async () => {
+  mocks.phase = "lobby";
+  render(<LiveDetails />);
+  fireEvent.click(screen.getByRole("button", { name: "Pick" }));
+  expect(mocks.stage).toHaveBeenCalledTimes(1);
+  expect(mocks.replace).not.toHaveBeenCalled();
+});
+it("requires confirmation before replacing active playback from details", async () => {
+  mocks.phase = "playing";
+  render(<LiveDetails />);
+  fireEvent.click(screen.getByRole("button", { name: "Pick" }));
+  expect(mocks.replace).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole("button", { name: "Play Signal for everyone" }));
+  expect(mocks.replace).toHaveBeenCalledTimes(1);
 });

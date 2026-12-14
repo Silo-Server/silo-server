@@ -22,6 +22,9 @@ import (
 // context, channels, log sink). Those are re-wired on reconstruct from the
 // live config and request.
 type RecipeCard struct {
+	// Read from the current attempt during recovery. This state can change
+	// after the card is issued, so never freeze it into a token or recipe.
+	PreparingParty       bool      `json:"-"`
 	SessionID            string    `json:"session_id"`
 	UserID               int       `json:"user_id"`
 	ProfileID            string    `json:"profile_id"`

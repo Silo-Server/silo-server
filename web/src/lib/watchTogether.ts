@@ -41,6 +41,21 @@ export interface WatchTogetherRoomMember {
   lobby_ready?: boolean;
 }
 
+export interface PartyTransition {
+  transition_id: string;
+  starts_at: string;
+  ready_count: number;
+  participant_count: number;
+}
+
+export interface PartyActivity {
+  event_id: string;
+  action: "joined" | "left" | "play" | "pause" | "seek" | "skip_intro" | "skip_recap";
+  actor_name: string;
+  position_seconds?: number;
+  receivedAt: number;
+}
+
 export interface WatchTogetherRoomSnapshot {
   room_id: string;
   phase: WatchTogetherRoomPhase;
@@ -61,11 +76,21 @@ export interface WatchTogetherRoomSnapshot {
   self_role: WatchTogetherRole;
   self_can_control_transport: boolean;
   self_can_manage_room: boolean;
+  self_can_seek?: boolean;
+  guests_can_seek?: boolean;
+  auto_advance?: boolean;
+  resume_position_seconds?: number;
+  up_next?: PartyTransition;
   self_ignore_wait: boolean;
   attached_session_id?: string;
   invite_path?: string;
   /** Optional additive field; absent on older servers. Host is listed first. */
   members?: WatchTogetherRoomMember[];
+}
+
+/** Older coordinators permit only the host to seek, even with guest play/pause. */
+export function canSeekInParty(room: WatchTogetherRoomSnapshot) {
+  return !room.up_next && (room.self_can_seek ?? room.self_role === "host");
 }
 
 export interface WatchTogetherTransportCommand {

@@ -449,6 +449,112 @@ describe("VideoPlayer room catch-up", () => {
     return { ...rendered, connection, video, command, onReanchorSeek, correct };
   }
 
+  it("applies the explicit guest seek grant and revocation without moving locally", async () => {
+    const { connection, video, rerenderPlayer } = setup(20);
+    const guest = {
+      ...connection.room!,
+      self_can_control_transport: true,
+      guest_control_policy: "guest_play_pause" as const,
+    };
+    const seek = (target: number, self_can_seek?: boolean) => {
+      rerenderPlayer({
+        watchTogetherConnection: { ...connection, room: { ...guest, self_can_seek } },
+      });
+      act(() => {
+        controls.current!.onSeek(target);
+      });
+    };
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    seek(21);
+    seek(22, true);
+    seek(23, false);
+    const requests = vi
+      .mocked(connection.sendRoomMessage)
+      .mock.calls.map(([m]) => m)
+      .filter((m) => m.type === "transport_request");
+    expect(requests.map((m) => m.position_seconds)).toEqual([22]);
+    expect(video.currentTime).toBe(20);
+  });
+
+  it("activates a preparation once, only on advancing playback after the room command", async () => {
+    const connection = roomConnection({
+      transportCommand: roomPlayCommand({ position_seconds: 0 }),
+    });
+    const { container } = renderPlayer({
+      watchTogetherRoomId: "room-1",
+      watchTogetherConnection: connection,
+      partyPrepared: true,
+    });
+    const video = container.querySelector("video")!;
+    markReady(video);
+    fireFrameTimeUpdate(video);
+    await act(async () => vi.advanceTimersByTimeAsync(20));
+    const activations = () =>
+      vi.mocked(connection.sendRoomMessage).mock.calls.filter(([m]) => m.type === "party_started");
+    expect(activations()).toHaveLength(0);
+    Object.defineProperty(video, "paused", { configurable: true, value: false });
+    // A late join's seek emits timeupdate before the first playing event.
+    fireEvent.seeking(video);
+    video.currentTime = 2.85;
+    fireFrameTimeUpdate(video);
+    fireEvent.seeked(video);
+    expect(activations()).toHaveLength(0);
+    fireEvent.playing(video);
+    video.currentTime = 3.1;
+    fireFrameTimeUpdate(video);
+    video.currentTime = 3.4;
+    fireFrameTimeUpdate(video);
+    expect(activations()).toEqual([[{ type: "party_started", session_id: "session-1" }]]);
+  });
+
+  it.each([0, 0.021333])(
+    "waits for a contiguous buffer from the first media sample at %ss without treating countdown expiry as Play",
+    async (sampleStart) => {
+      const { connection, video, command, rerenderPlayer } = setup(0);
+      Object.defineProperty(video, "buffered", {
+        configurable: true,
+        value: { length: 2, start: (i: number) => (i ? 10 : 0), end: (i: number) => (i ? 35 : 1) },
+      });
+      const room = {
+        ...connection.room!,
+        playback_state: "waiting" as const,
+        is_paused: true,
+        up_next: {
+          transition_id: "next",
+          starts_at: new Date(Date.now() + 10000).toISOString(),
+          ready_count: 0,
+          participant_count: 2,
+        },
+      };
+      rerenderPlayer({
+        watchTogetherConnection: {
+          ...connection,
+          room,
+          transportCommand: {
+            ...command,
+            action: "pause",
+            playback_state: "waiting",
+            position_seconds: 0,
+          },
+        },
+      });
+      await act(async () => vi.advanceTimersByTimeAsync(1800));
+      const ready = () =>
+        vi
+          .mocked(connection.sendRoomMessage)
+          .mock.calls.some(([m]) => m.type === "ready" || m.is_ready === true);
+      expect(ready()).toBe(false);
+      Object.defineProperty(video, "buffered", {
+        configurable: true,
+        value: { length: 1, start: () => sampleStart, end: () => 4 },
+      });
+      await act(async () => vi.advanceTimersByTimeAsync(600));
+      expect(ready()).toBe(true);
+      await act(async () => vi.advanceTimersByTimeAsync(9000));
+      expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    },
+  );
+
   it("starts a member whose media loads after the room's play from where the room is then", async () => {
     const { connection, video, command, rerenderPlayer } = setup(98.5, 80);
     const play = vi.mocked(HTMLMediaElement.prototype.play);
@@ -1089,13 +1195,17 @@ describe("VideoPlayer source timeline", () => {
       fireFrameTimeUpdate(video);
       fireEvent.playing(video);
       rerenderPlayer({ plan, replanning: true });
+      // The player compensates for time elapsed since the command. Freeze
+      // that clock so scheduling delays cannot change the requested position.
+      const command = roomPlayCommand({ action: "seek", position_seconds: 30 });
+      vi.spyOn(Date, "now").mockReturnValue(Date.parse(command.execute_at));
       // The room runs a seek to 30 while the replan is in flight.
       rerenderPlayer({
         plan,
         replanning: true,
         watchTogetherConnection: {
           ...connection,
-          transportCommand: roomPlayCommand({ action: "seek", position_seconds: 30 }),
+          transportCommand: command,
         },
       });
       await waitFor(() => expect(video.currentTime).toBeCloseTo(30, 1));
@@ -1121,7 +1231,7 @@ describe("VideoPlayer source timeline", () => {
         streamUrl: "/api/v1/stream/session-1?revision=2",
         watchTogetherConnection: {
           ...connection,
-          transportCommand: roomPlayCommand({ action: "seek", position_seconds: 30 }),
+          transportCommand: command,
         },
       });
 

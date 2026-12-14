@@ -70,6 +70,9 @@ func selectionPG(t *testing.T) *pgxpool.Pool {
 	if _, err = pool.Exec(t.Context(), up); err != nil {
 		t.Fatal(err)
 	}
+	if _, err = pool.Exec(t.Context(), `CREATE TABLE watch_party_host_options(user_id integer, profile_id text, auto_advance boolean, guests_can_seek boolean, PRIMARY KEY (user_id,profile_id))`); err != nil {
+		t.Fatal(err)
+	}
 	return pool
 }
 

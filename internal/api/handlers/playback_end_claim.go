@@ -120,11 +120,10 @@ func (c nativeEndClaim) leased() bool {
 	return c.store != nil
 }
 
-// ownEnd reports whether the claim finalizes the end its caller made, as
-// opposed to an earlier stop that won the row and never finished, which the
-// caller must finish with that stop's own writers (FinishOtherEnd).
+// ownEnd sends an interrupted stop or unplayed preparation through
+// finishStop, so even an expiry or abort skips the unplayed session's writers.
 func (c nativeEndClaim) ownEnd(stopID string) bool {
-	return c.store == nil || c.receipt.StopID == stopID
+	return !c.receipt.Unplayed && (c.store == nil || c.receipt.StopID == stopID)
 }
 
 // FinishOtherEnd finalizes the earlier stop a claim took over, from the
@@ -142,6 +141,9 @@ func (h *PlaybackHandler) FinishOtherEnd(ctx context.Context, claim nativeEndCla
 // applyAccepted moves a session snapshot to the final sample its attempt
 // accepted, which can be newer than the snapshot.
 func (c nativeEndClaim) applyAccepted(session *playback.Session) {
+	if c.store != nil {
+		session.PreparingParty = c.receipt.Unplayed
+	}
 	if c.store != nil && c.receipt.Accepted != nil {
 		session.Position, session.IsPaused = c.receipt.Accepted.Position, c.receipt.Accepted.IsPaused
 	}

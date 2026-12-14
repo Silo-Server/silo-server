@@ -36,6 +36,9 @@ type LocalListEventDispatcher interface {
 
 // PersonalDataHandler handles favorites, watchlist, and history endpoints.
 type PersonalDataHandler struct {
+	PartyHistory interface {
+		RemoveHistoryItems(ctx context.Context, userID int, profileID string, ids []string, at time.Time) error
+	}
 	storeProvider       userstore.UserStoreProvider
 	itemRepo            personalDataItemRepository
 	episodeRepo         *catalog.EpisodeRepository
@@ -715,7 +718,13 @@ func (h *PersonalDataHandler) RemoveHistory(ctx context.Context, userID int, pro
 	}
 	addMediaItems(watchedFileless)
 
-	if err := store.RemoveHistoryItems(ctx, profileID, mediaItemIDs, time.Now().UTC()); err != nil {
+	removedAt := time.Now().UTC()
+	if h.PartyHistory != nil && len(mediaItemIDs) > 0 {
+		if err := h.PartyHistory.RemoveHistoryItems(ctx, userID, profileID, mediaItemIDs, removedAt); err != nil {
+			return apiError(http.StatusInternalServerError, "internal_error", "Failed to remove history")
+		}
+	}
+	if err := store.RemoveHistoryItems(ctx, profileID, mediaItemIDs, removedAt); err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to remove history")
 	}
 

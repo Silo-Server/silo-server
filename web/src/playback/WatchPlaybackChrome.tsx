@@ -1,3 +1,8 @@
+import { usePartyPlaybackGuard } from "@/pages/watchtogether/hooks/usePartyPlaybackGuard";
+import {
+  LiveRoomContext,
+  useLiveRoomPresence,
+} from "@/pages/watchtogether/hooks/useLiveRoomPresence";
 import { useRootHeightProperty } from "@/hooks/useRootHeightProperty";
 import { indexOfEpisodeRow } from "@/lib/episodeRange";
 import { airDateWithTitle, episodeAirDateLabel } from "@/lib/episodeCardLabels";
@@ -556,6 +561,12 @@ export function WatchPlaybackProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const location = useLocation();
+  // Resolve the profile's current room once for all catalog menus.
+  const live = useLiveRoomPresence(
+    !state.request?.roomId && !location.pathname.startsWith("/rooms"),
+  );
+  const guard = usePartyPlaybackGuard({ startPlayback, syncRouteRequest });
   const value = useMemo<WatchPlaybackControllerValue>(
     () => ({
       state,
@@ -563,13 +574,13 @@ export function WatchPlaybackProvider({ children }: { children: ReactNode }) {
         !!state.request && state.mode !== "foreground" && state.mode !== "post-roll",
       isBackgroundBarVisible:
         !!state.request && state.mode !== "foreground" && state.mode !== "post-roll",
-      startPlayback,
+      startPlayback: guard.startPlayback,
       minimizePlayback,
       exitPlayback,
       stopPlayback,
       enterPostRoll,
       returnToWatch,
-      syncRouteRequest,
+      syncRouteRequest: guard.syncRouteRequest,
       handleRouteExit,
       setPictureInPictureActive,
       clearPendingReturnNavigation,
@@ -578,13 +589,13 @@ export function WatchPlaybackProvider({ children }: { children: ReactNode }) {
     }),
     [
       state,
-      startPlayback,
+      guard.startPlayback,
       minimizePlayback,
       exitPlayback,
       stopPlayback,
       enterPostRoll,
       returnToWatch,
-      syncRouteRequest,
+      guard.syncRouteRequest,
       handleRouteExit,
       setPictureInPictureActive,
       clearPendingReturnNavigation,
@@ -596,7 +607,8 @@ export function WatchPlaybackProvider({ children }: { children: ReactNode }) {
   return (
     <WatchPlaybackSnapshotStoreContext.Provider value={snapshotStore}>
       <WatchPlaybackControllerContext.Provider value={value}>
-        {children}
+        <LiveRoomContext.Provider value={live}>{children}</LiveRoomContext.Provider>
+        {guard.dialog}
       </WatchPlaybackControllerContext.Provider>
     </WatchPlaybackSnapshotStoreContext.Provider>
   );
@@ -879,7 +891,7 @@ function WatchPlaybackHostContent() {
   );
 
   const handleExit = useCallback(
-    async (exitState?: PlaybackExitState) => {
+    async (exitState?: PlaybackExitState, roomAction?: "changeTitle") => {
       applyExitStateToCache(exitState);
 
       if (state.mode !== "foreground" && state.mode !== "post-roll") {
@@ -904,7 +916,11 @@ function WatchPlaybackHostContent() {
         if (activeRequest.roomId && activeRequest.roomToken) {
           exitPlayback();
           const roomReturn = buildRoomReturnNavigation(activeRequest);
-          navigate(roomReturn.href, { up: true, replace: true, state: roomReturn.state });
+          navigate(roomReturn.href, {
+            up: true,
+            replace: true,
+            state: { ...roomReturn.state, openPartyPicker: roomAction === "changeTitle" },
+          });
           return;
         }
 

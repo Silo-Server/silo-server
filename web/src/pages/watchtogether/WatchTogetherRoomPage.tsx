@@ -1,3 +1,5 @@
+import { usePartyUpgrades } from "@/components/watchtogether/usePartyUpgrades";
+import { PartyOptions } from "@/components/watchtogether/PartyOptions";
 import { captureSuggestionDraft } from "@/api/v2/watchTogetherSuggestionCreate";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
@@ -19,7 +21,7 @@ import { storage } from "@/utils/storage";
 import { useWatchPlaybackController } from "@/playback/watchPlaybackContext";
 import { useWatchTogetherRoomConnection } from "@/player/hooks/useWatchTogetherRoomConnection";
 import { useActivityFeed } from "./hooks/useActivityFeed";
-import { markRecentRoomEnded, rememberRecentRoom } from "./hooks/useRecentRooms";
+import { leaveRecentRoom, markRecentRoomEnded, rememberRecentRoom } from "./hooks/useRecentRooms";
 import { useRoomActions } from "./hooks/useRoomActions";
 import { memberKey } from "./room/members";
 import { RoomRail } from "./room/RoomRail";
@@ -46,6 +48,7 @@ function describeRoomError(error: unknown, t: Translate) {
 }
 
 type WatchTogetherRoomLocationState = {
+  openPartyPicker?: boolean;
   suppressAutoStartSelection?: { contentId: string; fileId?: number; libraryId?: number };
   /** Set by the detail-page sheet in vote mode: the item becomes the first suggestion. */
   suggestFirst?: {
@@ -105,13 +108,22 @@ export default function WatchTogetherRoomPage() {
     playbackController.state.mode === "foreground" &&
     activePlaybackRequest?.roomId === roomId &&
     activePlaybackRequest?.roomToken === roomToken;
+  const partyUpgrades = usePartyUpgrades(!!roomId && !!roomToken);
   const connection = useWatchTogetherRoomConnection({
+    partyUpgrades,
     roomId: suppressRoomConnection ? null : roomId,
     roomToken: suppressRoomConnection ? null : roomToken,
   });
   const room = connection.room;
   const actions = useRoomActions(connection);
-  const entries = useActivityFeed(room, connection.suggestions, connection.connectionState);
+  const entries = useActivityFeed(
+    room,
+    connection.suggestions,
+    connection.connectionState,
+    Date.now,
+    connection.partyUpgrades,
+    connection.activities,
+  );
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
@@ -264,10 +276,21 @@ export default function WatchTogetherRoomPage() {
   // the host decides.
   const shelfCollapsible = (staged && !isVote && isHost) || isPlaying;
   const [shelfOpen, setShelfOpen] = useState(false);
+  const openPartyPicker =
+    (location.state as WatchTogetherRoomLocationState | null)?.openPartyPicker === true;
   useEffect(() => {
     if (!shelfCollapsible) setShelfOpen(false);
-  }, [shelfCollapsible]);
+    else if (openPartyPicker && !isPlaying) setShelfOpen(true);
+  }, [shelfCollapsible, openPartyPicker, isPlaying]);
+  const shelfTrigger = useRef<HTMLElement | null>(null);
+  const dismissCandidate = useCallback(() => {
+    setCandidate(null);
+    const trigger = shelfTrigger.current;
+    if (trigger?.isConnected) trigger.focus();
+  }, []);
   const selectCandidate = useCallback((selection: BrowseSelection) => {
+    shelfTrigger.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setCandidate(selection);
     // On one column the stage is above the shelf: bring the candidate up so
     // its action is never below the fold.
@@ -417,7 +440,11 @@ export default function WatchTogetherRoomPage() {
         isHost={isHost}
         canSwitchMode={!isPlaying}
         onSwitchMode={(mode) => void actions.switchMode(mode)}
-        onLeave={() => navigate("/rooms")}
+        onLeave={() => {
+          if (userId != null && profileId)
+            leaveRecentRoom({ room_id: roomId, user_id: userId, profile_id: profileId });
+          navigate("/rooms");
+        }}
         onEnd={handleEnd}
         ending={ending}
         onCopyInvite={room?.invite_path ? handleCopyInvite : undefined}
@@ -446,7 +473,7 @@ export default function WatchTogetherRoomPage() {
                       }
                       busy={actions.busy === "stage"}
                       onConfirm={(choice) => void handleConfirm(choice)}
-                      onDismiss={() => setCandidate(null)}
+                      onDismiss={dismissCandidate}
                     />
                   ) : isPlaying && room.selected_content_id ? (
                     <PlayingStage
@@ -476,6 +503,7 @@ export default function WatchTogetherRoomPage() {
                       onPromote={(id) => void actions.promote(id)}
                       onDelete={(id) => void handleDelete(id)}
                       onCopyInvite={handleCopyInvite}
+                      showLegacyControls={!connection.partyUpgrades}
                       onSetPolicy={(policy) =>
                         void setWatchTogetherGuestControl(connection.updatePolicy, policy)
                       }
@@ -487,6 +515,18 @@ export default function WatchTogetherRoomPage() {
                         isHost={isHost}
                         busy={actions.busy !== null}
                         onStart={() => void actions.start()}
+                        showLegacyControls={!connection.partyUpgrades}
+                        onResume={
+                          connection.partyUpgrades
+                            ? () => {
+                                if (
+                                  !connection.sendRoomMessage({ type: "party_start", resume: true })
+                                    .ok
+                                )
+                                  toast.error(t("web.watchTogether.actions.startFailed"));
+                              }
+                            : undefined
+                        }
                         onChange={() => setShelfOpen(true)}
                         onSetReady={(ready) => actions.setReady(ready)}
                         onCopyInvite={handleCopyInvite}
@@ -507,7 +547,20 @@ export default function WatchTogetherRoomPage() {
                     </div>
                   )}
                 </div>
+                {connection.partyUpgrades && !candidate && !room.up_next ? (
+                  <div className="surface-panel-subtle rounded-xl px-4 py-3 text-sm">
+                    <PartyOptions
+                      room={room}
+                      sendRoomMessage={connection.sendRoomMessage}
+                      disabled={connection.connectionState !== "connected"}
+                    />
+                  </div>
+                ) : null}
                 <BrowseShelf
+                  key={JSON.stringify([roomId, userId, profileId])}
+                  sendRoomMessage={
+                    connection.partyUpgrades ? connection.sendRoomMessage : undefined
+                  }
                   roomId={roomId}
                   roomToken={roomToken}
                   members={room.members ?? []}
@@ -522,6 +575,7 @@ export default function WatchTogetherRoomPage() {
                       : t("web.watchTogether.room.changeUpNext")
                   }
                   open={shelfOpen}
+                  focusSearch={openPartyPicker && !isPlaying && shelfOpen}
                   onOpenChange={setShelfOpen}
                   onSelect={selectCandidate}
                 />
@@ -541,8 +595,9 @@ export default function WatchTogetherRoomPage() {
                     host:
                       room.members?.find((m) => m.is_host)?.display_name ??
                       t("web.watchTogether.room.unknownHost"),
-                    policy:
-                      room.guest_control_policy === "guest_play_pause"
+                    policy: room.guests_can_seek
+                      ? t("watchParty.next.sharedControls")
+                      : room.guest_control_policy === "guest_play_pause"
                         ? t("web.watchTogether.common.policyGuestPlayPause")
                         : t("web.watchTogether.common.policyHostOnly"),
                   })

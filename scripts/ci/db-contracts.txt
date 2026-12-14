@@ -1632,6 +1632,7 @@
 ./internal/playback/planstore TestAttemptPlanAttributionHistoryDB
 ./internal/playback/planstore TestAttemptPlanIdentitySupersededAcrossReadoptionDB
 ./internal/playback/planstore TestProgressCommitsLifecycleStateDB
+./internal/playback/planstore TestWatchPartyPreparationDB
 ./internal/playback/planstore TestExpirePausedAttemptDB
 ./internal/playback/planstore TestExpirePausedAttemptExemptionsDB
 ./internal/playback/planstore TestExpirePausedAttemptRechecksTheSelectionDB
@@ -1766,6 +1767,17 @@
 # playback choice is saved.
 ./internal/watchtogether TestSlowGuestControlSaveDoesNotHoldTheRoomPG
 ./internal/watchtogether TestOtherAppDoesNotTakeASeatOnAnotherServerPG
+./internal/watchtogether TestStopResumeUsesSharedTimeAndSingleSelectionPG
+
+# Joint viewing, private dismissals, access, and the next episode on a ballot.
+./internal/watchtogether TestSharedHistoryTracksRealViewersAcrossRoomsPG
+./internal/watchtogether TestPartySuccessorsRespectGapsAndLibraryScopePG
+./internal/watchtogether TestPartySuccessorChoosesCommonSourcePG
+./internal/watchtogether TestStagingKeepsTheGroupsOriginalFilePG
+./internal/watchtogether TestPartyDismissalIsPrivateAndExpiresWithProgressPG
+./internal/watchtogether TestVotingRoomSuggestsSuccessorOncePG
+./internal/watchtogether TestHostOptionsStayIndependentAcrossRoomsPG
+./internal/catalog TestSharedHistoryEpisodeCardsRespectMembershipPostgres
 
 # The catalog item change outbox: what each membership and file write queues
 # (and what routine scan writes do not), key moves, coalescing, the cluster-wide

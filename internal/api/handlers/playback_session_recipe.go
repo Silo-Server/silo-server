@@ -232,6 +232,7 @@ func storedSessionRecipeV3(ctx context.Context, recipes sessionRecipeStoreV3, at
 	// The card was frozen before the transport attached its sidecar, and an
 	// executor move rewrites it from the moved transport; the plan it is bound
 	// to says what the session shows.
+	card.PreparingParty = record.PartyPreparationRevision != 0
 	card.Subtitle = playback.SessionSubtitleFromPlanV3(&record.CurrentPlan)
 	return card, nil
 }

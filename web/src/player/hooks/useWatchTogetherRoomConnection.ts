@@ -27,6 +27,7 @@ import {
   createWatchTogetherSuggestion,
   deleteWatchTogetherSuggestion,
   type GuestControlPolicy,
+  type PartyActivity,
   getWatchTogetherRoom,
   listWatchTogetherSuggestions,
   promoteWatchTogetherSuggestion,
@@ -50,6 +51,7 @@ export type WatchTogetherConnectionState = "disconnected" | "connecting" | "conn
 interface UseWatchTogetherRoomConnectionOptions {
   roomId?: string | null;
   roomToken?: string | null;
+  partyUpgrades?: boolean;
 }
 
 interface SendRoomMessageResult {
@@ -57,6 +59,8 @@ interface SendRoomMessageResult {
 }
 
 export interface WatchTogetherRoomConnectionResult {
+  partyUpgrades?: boolean;
+  activities?: PartyActivity[];
   connectionState: WatchTogetherConnectionState;
   room: WatchTogetherRoomSnapshot | null;
   suggestions: WatchTogetherSuggestion[];
@@ -121,6 +125,7 @@ function closedReasonFromRoomFetchError(error: unknown): string | null {
 export function useWatchTogetherRoomConnection({
   roomId,
   roomToken,
+  partyUpgrades = false,
 }: UseWatchTogetherRoomConnectionOptions): WatchTogetherRoomConnectionResult {
   const [connectionState, setConnectionState] =
     useState<WatchTogetherConnectionState>("disconnected");
@@ -144,6 +149,11 @@ export function useWatchTogetherRoomConnection({
     samples: [],
   });
   const socketRef = useRef<WebSocket | null>(null);
+  const [socketEpoch, setSocketEpoch] = useState(0);
+  const [activityLog, setActivityLog] = useState<{
+    scope: string;
+    entries: PartyActivity[];
+  } | null>(null);
   // Subscribe to the production AuthProvider so PIN/profile replacement can
   // rebind the socket even when room props remain unchanged.
   useOptionalAuth();
@@ -213,6 +223,14 @@ export function useWatchTogetherRoomConnection({
     socket.send(JSON.stringify(message));
     return { ok: true };
   }, []);
+
+  // Capabilities and the socket may arrive in either order. Negotiate on
+  // each new connection without replacing an already attached player.
+  useEffect(() => {
+    if (partyUpgrades && connectionState === "connected") {
+      sendRoomMessage({ type: "party_features", preparation: true });
+    }
+  }, [partyUpgrades, connectionState, sendRoomMessage, socketEpoch]);
 
   useEffect(() => {
     if (!roomId || !roomToken) {
@@ -393,6 +411,7 @@ export function useWatchTogetherRoomConnection({
         }
         attempt = 0;
         connectionSamples = 0;
+        setSocketEpoch((epoch) => epoch + 1);
         setConnectionState("connected");
         sendPing();
       });
@@ -417,6 +436,38 @@ export function useWatchTogetherRoomConnection({
                   : payload,
               );
             }
+            return;
+          }
+          case "room_activity": {
+            const { event_id, action, actor_name, position_seconds } = message;
+            if (
+              typeof event_id !== "string" ||
+              !event_id ||
+              typeof actor_name !== "string" ||
+              (action !== "joined" &&
+                action !== "left" &&
+                action !== "play" &&
+                action !== "pause" &&
+                action !== "seek" &&
+                action !== "skip_intro" &&
+                action !== "skip_recap")
+            )
+              return;
+            const entry: PartyActivity = {
+              event_id,
+              action,
+              actor_name,
+              receivedAt: Date.now(),
+              position_seconds:
+                typeof position_seconds === "number" && Number.isFinite(position_seconds)
+                  ? position_seconds
+                  : undefined,
+            };
+            setActivityLog((previous) => {
+              const entries = previous?.scope === replacementScope ? previous.entries : [];
+              if (entries.some((item) => item.event_id === entry.event_id)) return previous;
+              return { scope: replacementScope, entries: [entry, ...entries].slice(0, 50) };
+            });
             return;
           }
           case "suggestions_update": {
@@ -822,6 +873,8 @@ export function useWatchTogetherRoomConnection({
   );
 
   return {
+    partyUpgrades,
+    activities: activityLog?.scope === replacementScope ? activityLog.entries : undefined,
     connectionState,
     room,
     suggestions,

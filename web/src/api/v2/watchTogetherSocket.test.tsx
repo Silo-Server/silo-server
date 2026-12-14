@@ -811,3 +811,27 @@ it("keeps personalized HTTP votes when common socket rows change tallies or sugg
   act(() => socket.message({ type: "suggestions_update", suggestions: [] }));
   expect(view.result.current.suggestions).toEqual([]);
 });
+
+it("negotiates preparation on each socket and ignores duplicate activity after reconnect", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ticket()),
+  );
+  const view = renderHook(
+    ({ proof }) =>
+      useWatchTogetherRoomConnection({ roomId: "room", roomToken: proof, partyUpgrades: true }),
+    { initialProps: { proof: "first" } },
+  );
+  const event = { type: "room_activity", event_id: "a", action: "pause", actor_name: "Maya" };
+  for (const index of [0, 1]) {
+    if (index) view.rerender({ proof: "second" });
+    await waitFor(() => expect(RoomSocket.all.length).toBe(index + 1));
+    const socket = RoomSocket.all[index]!;
+    act(() => socket.open());
+    expect(socket.send).toHaveBeenCalledWith(
+      JSON.stringify({ type: "party_features", preparation: true }),
+    );
+    act(() => socket.message(event));
+    expect(view.result.current.activities?.map((a) => a.event_id)).toEqual(["a"]);
+  }
+});
