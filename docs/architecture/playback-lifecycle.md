@@ -238,10 +238,11 @@ each page of unheld sessions in one query.
   response has stopped sending is closed by its write timeout.
 - Progress that restarts just as the 31 minutes pass can lose to the end, until the next
   sweep saves it.
-- The 5-minute release uses each server's own copy, because admission is per process
-  (`activeCountLocked`, #305). Segments relayed, or reports received, by one server do
-  not move another's clock for it, whether or not both hold a copy. A play no server
-  holds uses no stream slot, and its reports can keep it that way after a restart.
+- Admission counts local copies (`activeCountLocked`, #305). After four minutes
+  without local progress, the sweep reads shared progress for those copies in one
+  query. This keeps the slot when another server relays the media. Missing or delayed
+  saves and failed reads can still leave a copy behind. A play no server holds uses
+  no stream slot, and its reports can keep it that way after a restart.
 - A remux that is open when its play ends is stopped. An open direct or Audiobookshelf
   response that is sending nothing is closed by its write timeout
   (`httpstream.StallWindow`), and new requests are refused.

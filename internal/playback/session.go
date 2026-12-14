@@ -2322,6 +2322,7 @@ func (m *SessionManager) cleanInactive(activeIdle, pausedIdle, startupIdle time.
 	protected := m.refreshCompatActivity(activeIdle, pausedIdle, startupIdle)
 	// Save what this server knows before any play is judged by shared progress.
 	m.saveProgress()
+	m.refreshSharedProgress()
 	over := m.expireStalled(activeIdle, pausedIdle, startupIdle, unread)
 	m.mu.Lock()
 
@@ -2378,10 +2379,8 @@ func (m *SessionManager) countsTowardLimitsLocked(s *Session, now time.Time, pau
 		return false
 	}
 	// A session without playback progress frees its stream slot even while its
-	// client keeps reporting, Jellyfin sessions included. This
-	// replica judges it from its own copy, since admission is per process
-	// (activeCountLocked counts local sessions, #305). That copy does not see
-	// progress another replica sees for the play.
+	// client keeps reporting, Jellyfin sessions included. The sweep refreshes
+	// this copy from shared progress before the slot is due for release.
 	if pausedSlotGrace > 0 && playbackStalled(s, now, NoProgressSlotGrace) {
 		return false
 	}

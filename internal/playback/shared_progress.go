@@ -55,9 +55,9 @@ type SharedProgressStore interface {
 	// If the last accepted sample was a pause, the paused timeout decides that
 	// play (see pausedLeftToTimeout).
 	ExpireStalled(ctx context.Context, sessionID, stopID string) (ended bool, err error)
-	// ProgressAge reports how long ago the play last made progress; ok is
-	// false when that is unknown.
-	ProgressAge(ctx context.Context, sessionID string) (age time.Duration, ok bool, err error)
+	// ProgressAges returns the age of the last progress on any server for
+	// each requested play with known progress.
+	ProgressAges(ctx context.Context, ids []string) (map[string]time.Duration, error)
 }
 
 // SetSharedProgress installs the store that decides whether a stalled play
@@ -239,6 +239,43 @@ func (m *SessionManager) expireStalled(activeIdle, pausedIdle, startupIdle time.
 	return over
 }
 
+// refreshSharedProgress keeps a held stream counted when a different API
+// server is delivering its media. Start a minute before slot release, leaving
+// time for the next sweep. Admission itself never waits for a database read.
+func (m *SessionManager) refreshSharedProgress() {
+	m.mu.RLock()
+	store := m.sharedProgress
+	now := time.Now()
+	var ids []string
+	if store != nil {
+		for id, s := range m.sessions {
+			if playbackStalled(s, now, NoProgressSlotGrace-SharedProgressMargin) {
+				ids = append(ids, id)
+			}
+		}
+	}
+	m.mu.RUnlock()
+	if len(ids) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), stalledClaimTimeout)
+	defer cancel()
+	ages, err := store.ProgressAges(ctx, ids)
+	if err != nil {
+		slog.Warn("could not refresh shared playback progress", "component", "playback", "error", err)
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for id, age := range ages {
+		// Never send the shared clock back as a fresh local observation.
+		at := now.Add(-max(age, 0))
+		if s := m.sessions[id]; s != nil && at.After(s.LastPlaybackAt) {
+			s.LastPlaybackAt = at
+		}
+	}
+}
+
 // SharedProgressAt is when the play last made progress on any server, on this
 // server's clock, or the zero time when that is unknown. A rebuilt copy starts
 // from it, so rebuilding a stuck play's copy does not restart its time.
@@ -251,7 +288,8 @@ func (m *SessionManager) SharedProgressAt(ctx context.Context, sessionID string)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	age, ok, err := store.ProgressAge(ctx, sessionID)
+	ages, err := store.ProgressAges(ctx, []string{sessionID})
+	age, ok := ages[sessionID]
 	if err != nil {
 		slog.WarnContext(ctx, "could not read a rebuilt playback session's progress", "component", "playback", "error", err, "session", sessionID, "playback_session_id", sessionID)
 	}

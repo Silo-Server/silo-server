@@ -37,8 +37,14 @@ func (f *fakeSharedProgress) ExpireStalled(_ context.Context, sessionID, stopID 
 	return f.ended, f.err
 }
 
-func (f *fakeSharedProgress) ProgressAge(context.Context, string) (time.Duration, bool, error) {
-	return f.age, f.age > 0, f.err
+func (f *fakeSharedProgress) ProgressAges(_ context.Context, ids []string) (map[string]time.Duration, error) {
+	ages := make(map[string]time.Duration)
+	if f.age > 0 {
+		for _, id := range ids {
+			ages[id] = f.age
+		}
+	}
+	return ages, f.err
 }
 
 func useSharedProgress(manager *SessionManager, store SharedProgressStore) {
@@ -317,6 +323,34 @@ func TestRepeatedSegmentAfterIdleReconstruction(t *testing.T) {
 		manager.CleanStale()
 		if len(store.saved) != 2 {
 			t.Fatal("new segment did not advance progress")
+		}
+	})
+}
+
+// A Jellyfin client can keep reporting to one server while another relays
+// the media without holding a copy. The holder must still count the play.
+func TestSharedMediaKeepsHeldStreamSlot(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		manager := NewSessionManager(1, 0)
+		store := &fakeSharedProgress{age: time.Minute}
+		useSharedProgress(manager, store)
+		session := startPlaybackTestSession(t, manager, 1, "profile", 1, PlayTranscode)
+		session.IsJellyfinCompat = true
+		sweep := func() {
+			time.Sleep(NoProgressSlotGrace) //nolint:forbidigo // simulated time without local delivery
+			if err := manager.TouchActivity(session.ID); err != nil {
+				t.Fatal(err)
+			}
+			manager.CleanStale()
+		}
+		sweep()
+		if got := manager.ActiveCount(1); got != 1 {
+			t.Fatalf("held streams with recent delivery on another server = %d, want 1", got)
+		}
+		store.age += NoProgressSlotGrace
+		sweep()
+		if got := manager.ActiveCount(1); got != 0 || len(store.saved) != 0 {
+			t.Fatalf("after delivery stopped: held streams = %d, echoed progress = %v", got, store.saved)
 		}
 	})
 }

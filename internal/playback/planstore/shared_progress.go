@@ -60,25 +60,36 @@ func (s *Postgres) SaveProgress(ctx context.Context, ages map[string]time.Durati
 	return saved, rows.Err()
 }
 
-// ProgressAge reads how long ago the play last made progress on any server.
-func (s *Postgres) ProgressAge(ctx context.Context, sessionID string) (time.Duration, bool, error) {
-	if !isUUID(sessionID) {
-		return 0, false, nil
+// ProgressAges reads one database snapshot for the whole sweep, omitting
+// stopped plays and plays with no progress recorded yet.
+func (s *Postgres) ProgressAges(ctx context.Context, ids []string) (map[string]time.Duration, error) {
+	valid := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if isUUID(id) {
+			valid = append(valid, id)
+		}
 	}
-	var seconds *float64
-	err := s.db.QueryRow(ctx, `
-		SELECT EXTRACT(EPOCH FROM clock_timestamp() - `+playback.SharedProgressSQL+`)::float8
-		FROM playback_session_lifecycle lc WHERE lc.session_id = $1`, sessionID).Scan(&seconds)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, false, nil
+	if len(valid) == 0 {
+		return nil, nil
 	}
+	rows, err := s.db.Query(ctx, `
+		SELECT lc.session_id::text, EXTRACT(EPOCH FROM NOW() - lc.activity_at)::float8
+		FROM playback_session_lifecycle lc
+		WHERE lc.session_id = ANY($1::uuid[]) AND `+playback.SharedProgressSQL+` IS NOT NULL`, valid)
 	if err != nil {
-		return 0, false, err
+		return nil, err
 	}
-	if seconds == nil {
-		return 0, false, nil
+	defer rows.Close()
+	ages := make(map[string]time.Duration, len(valid))
+	for rows.Next() {
+		var id string
+		var seconds float64
+		if err := rows.Scan(&id, &seconds); err != nil {
+			return nil, err
+		}
+		ages[id] = time.Duration(seconds * float64(time.Second))
 	}
-	return time.Duration(*seconds * float64(time.Second)), true, nil
+	return ages, rows.Err()
 }
 
 // A confirmed pause updates the lifecycle even before the next report.

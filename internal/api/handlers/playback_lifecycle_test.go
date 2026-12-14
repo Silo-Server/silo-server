@@ -230,8 +230,8 @@ func (endingStore) SaveProgress(context.Context, map[string]time.Duration) (map[
 	return nil, nil
 }
 
-func (endingStore) ProgressAge(context.Context, string) (time.Duration, bool, error) {
-	return 0, false, nil
+func (endingStore) ProgressAges(context.Context, []string) (map[string]time.Duration, error) {
+	return nil, nil
 }
 
 func (s endingStore) ExpireStalled(ctx context.Context, sessionID, stopID string) (bool, error) {

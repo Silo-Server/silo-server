@@ -104,14 +104,15 @@ func TestReportsAreNotSharedProgressDB(t *testing.T) {
 	ctx, pool, store, session := newLifecycleAttemptDB(t)
 	fresh := func() bool {
 		t.Helper()
-		age, ok, err := store.ProgressAge(ctx, session)
+		ages, err := store.ProgressAges(ctx, []string{session})
+		age, ok := ages[session]
 		if err != nil || !ok {
 			t.Fatalf("progress age = %v, %v, %v", age, ok, err)
 		}
 		return age < 30*time.Minute
 	}
-	if _, ok, err := store.ProgressAge(ctx, session); err != nil || ok {
-		t.Fatalf("a row without saved progress = %v, %v; want it unknown", ok, err)
+	if ages, err := store.ProgressAges(ctx, []string{session}); err != nil || len(ages) != 0 {
+		t.Fatalf("a row without saved progress = %v, %v; want it unknown", ages, err)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE playback_session_lifecycle SET activity_at = NOW() - interval '1 hour' WHERE session_id = $1`, session); err != nil {
 		t.Fatal(err)
@@ -163,8 +164,8 @@ func TestReportsAreNotSharedProgressDB(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE playback_session_lifecycle SET state = 'stopped', end_reason = 'stopped' WHERE session_id = $1`, session); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, err := store.ProgressAge(ctx, session); err != nil || ok {
-		t.Fatalf("a stopped session's progress = %v, %v; want it unknown", ok, err)
+	if ages, err := store.ProgressAges(ctx, []string{session}); err != nil || len(ages) != 0 {
+		t.Fatalf("a stopped session's progress = %v, %v; want it unknown", ages, err)
 	}
 }
 
@@ -194,7 +195,8 @@ func TestProgressSaveSkipsBusyPlayDB(t *testing.T) {
 	if saved[busy] || !saved[playing] {
 		t.Fatalf("wrong progress acknowledgements: %v", saved)
 	}
-	if _, ok, err := store.ProgressAge(ctx, playing); err != nil || !ok {
+	ages, err := store.ProgressAges(ctx, []string{busy, playing, "invalid"})
+	if _, ok := ages[playing]; err != nil || !ok {
 		t.Fatalf("other play lost its progress: known=%v err=%v", ok, err)
 	}
 }

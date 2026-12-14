@@ -569,7 +569,8 @@ func TestLifecycleSweepOffersJellyfinPlaysWithoutMediaDB(t *testing.T) {
 	if _, ok := offered[served]; ok {
 		t.Error("the play a node is sending media for was offered")
 	}
-	if age, ok, err := store.ProgressAge(ctx, served); err != nil || !ok || age > time.Minute {
+	ages, err := store.ProgressAges(ctx, []string{served})
+	if age, ok := ages[served]; err != nil || !ok || age > time.Minute {
 		t.Errorf("the served play's progress = %v, %v, %v; want its media", age, ok, err)
 	}
 }
