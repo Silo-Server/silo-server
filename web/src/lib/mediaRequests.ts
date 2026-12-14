@@ -114,12 +114,19 @@ export function canWithdrawRequest(
 
 /**
  * Whether an owner can cancel their request: the withdrawal rule above.
- * Callers must already know the viewer owns the request.
+ * Callers verify the account. Older requests may have no initiating profile.
  */
 export function canCancelOwnRequest(
-  request: Pick<MediaRequest, "status" | "outcome" | "targets" | "can_withdraw_prepared">,
+  request: Pick<
+    MediaRequest,
+    "status" | "outcome" | "targets" | "can_withdraw_prepared" | "requested_by_profile_id"
+  >,
+  profileID: string | undefined,
 ): boolean {
-  return canWithdrawRequest(request);
+  return (
+    (!request.requested_by_profile_id || request.requested_by_profile_id === profileID) &&
+    canWithdrawRequest(request)
+  );
 }
 
 /**

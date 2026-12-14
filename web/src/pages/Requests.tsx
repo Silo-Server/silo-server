@@ -1,3 +1,4 @@
+import { useVersionLabel } from "@/hooks/useVersionLabel";
 import { RequestedVersion } from "@/components/RequestVersion";
 import { useMemo, useState } from "react";
 import { Navigate, useSearchParams } from "react-router";
@@ -348,7 +349,10 @@ function YoursTab({
       },
     });
   }
-  const cancelRequest = useCancelMediaRequest();
+  const versionLabel = useVersionLabel();
+  const cancelRequest = useCancelMediaRequest(
+    status.data?.request_selections_supported ? "selection" : "request",
+  );
   const [cancelTarget, setCancelTarget] = useState<MediaRequest | null>(null);
   const cancellingID = cancelRequest.isPending ? cancelRequest.variables : undefined;
   const removeRequest = useRemoveFailedMediaRequest();
@@ -412,7 +416,9 @@ function YoursTab({
                     linkTitle={onBrowse !== undefined}
                     // Every request on this tab is the account's own.
                     onCancel={
-                      canCancelOwnRequest(request) ? () => setCancelTarget(request) : undefined
+                      canCancelOwnRequest(request, profile?.id)
+                        ? () => setCancelTarget(request)
+                        : undefined
                     }
                     onEdit={
                       editable && canEditRequestOptions(request, user?.id, profile?.id)
@@ -446,7 +452,13 @@ function YoursTab({
       {body}
       <RequestOptionsDialog {...edit} />
       <CancelRequestDialog
-        title={cancelTarget?.title ?? ""}
+        title={[
+          cancelTarget?.title,
+          cancelTarget?.requested_version && versionLabel(cancelTarget.requested_version),
+          cancelTarget?.seasons?.length ? formatSeasonList(cancelTarget.seasons) : undefined,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
         open={cancelTarget !== null}
         onOpenChange={(open) => {
           if (!open) setCancelTarget(null);

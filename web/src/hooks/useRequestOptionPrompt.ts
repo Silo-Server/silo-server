@@ -205,7 +205,7 @@ export function useRequestPicks(
     },
     fields: {
       offer,
-      automaticUnavailable: source?.automatic_unavailable,
+      automaticUnavailable: !source?.upgrade && source?.automatic_unavailable,
       versions,
       version,
       onVersion: (value: string) => {

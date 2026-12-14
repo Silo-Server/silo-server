@@ -12,6 +12,8 @@ import { v2 } from "@/api/v2/request";
 import {
   browseDiscoverV2,
   cancelMediaRequestV2,
+  cancelRequestSelectionV2,
+  followRequestSelectionV2,
   removeFailedMediaRequestV2,
   createMediaRequestV2,
   followRequestMediaV2,
@@ -290,11 +292,14 @@ export function useTitleRequestOptions(
   tmdbID: number,
   seasons: number[] | undefined,
   open: boolean,
+  purpose: "settings" | "selections" = "settings",
 ) {
   const status = useRequestFeatureStatus({ enabled: open });
   const supported =
-    status.data?.request_options_supported === true ||
-    status.data?.request_versions_supported === true;
+    purpose === "selections"
+      ? status.data?.request_selections_supported === true
+      : status.data?.request_options_supported === true ||
+        status.data?.request_versions_supported === true;
   const { profile } = useCurrentProfile();
   const options = useQuery({
     queryKey: [...requestKeys.options(mediaType, tmdbID, seasons), profile?.id],
@@ -322,6 +327,9 @@ export function useCreateMediaRequest() {
       invalidateRequestSurfaces(queryClient);
     },
     onError: (err) => {
+      // Another profile may have reserved this result while the picker was open.
+      if (err instanceof V2ProblemError && err.status === 409)
+        invalidateRequestSurfaces(queryClient);
       toast.error(err instanceof Error ? err.message : t("requests.error.create"));
     },
   });
@@ -332,18 +340,18 @@ export function useToggleRequestFollow() {
   const queryClient = useQueryClient();
   return useMutation({
     retry: false,
-    mutationFn: ({
-      mediaType,
-      tmdbID,
-      follow,
-    }: {
-      mediaType: RequestMediaType;
-      tmdbID: number;
-      follow: boolean;
-    }) =>
-      follow
-        ? followRequestMediaV2(mediaType, tmdbID).then(() => undefined)
-        : unfollowRequestMediaV2(mediaType, tmdbID),
+    mutationFn: (
+      input: { follow: boolean } & (
+        | { id: string }
+        | { mediaType: RequestMediaType; tmdbID: number }
+      ),
+    ) => {
+      if ("id" in input)
+        return followRequestSelectionV2(input.id, input.follow).then(() => undefined);
+      return input.follow
+        ? followRequestMediaV2(input.mediaType, input.tmdbID).then(() => undefined)
+        : unfollowRequestMediaV2(input.mediaType, input.tmdbID);
+    },
     onSuccess: (_data, { follow }) => {
       toast.success(
         follow
@@ -382,11 +390,12 @@ export function useUpdatePendingRequestOptions() {
   });
 }
 
-export function useCancelMediaRequest() {
+export function useCancelMediaRequest(scope: "request" | "selection" = "request") {
   const queryClient = useQueryClient();
   return useMutation({
     retry: false,
-    mutationFn: (id: string) => cancelMediaRequestV2(id),
+    mutationFn: (id: string) =>
+      scope === "selection" ? cancelRequestSelectionV2(id) : cancelMediaRequestV2(id),
     onSuccess: () => {
       toast.success(t("web.common.requests.toast.cancelled"));
     },

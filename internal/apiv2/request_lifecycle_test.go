@@ -236,9 +236,6 @@ type selectionLifecycle struct {
 	following bool
 }
 
-func (f *selectionLifecycle) RequestVersionsSupported(context.Context, mediarequests.Viewer) bool {
-	return true
-}
 func (f *selectionLifecycle) FollowSelection(_ context.Context, v mediarequests.Viewer, id string) error {
 	if v.ProfileID != "p-owner" || id != "r-2" {
 		return mediarequests.ErrForbidden

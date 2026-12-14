@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import type { RequestMediaDetail, RequestMediaSeason, RequestVersion } from "@/api/types";
 import { RequestOptionFields } from "@/components/RequestOptionFields";
@@ -36,6 +36,8 @@ import { useT, useServerText, type Translate } from "@/i18n";
 interface RequestSeasonsDialogProps {
   open: boolean;
   initialVersion?: RequestVersion;
+  /** A different version can be requested even when the title already plays. */
+  availableSeasons?: number[];
   onOpenChange: (open: boolean) => void;
   tmdbID: number;
   /** Names the series while its detail loads. */
@@ -58,6 +60,7 @@ export function RequestSeasonsDialog({
   title,
   detail: givenDetail,
   initialVersion,
+  availableSeasons,
 }: RequestSeasonsDialogProps) {
   const t = useT();
   const loaded = useRequestMediaDetail("series", tmdbID, { enabled: open && !givenDetail });
@@ -70,8 +73,13 @@ export function RequestSeasonsDialog({
   // null keeps the default pick, so it follows the detail as it loads.
   const [picked, setPicked] = useState<number[] | null>(null);
 
-  const seasons = detail?.seasons ?? [];
-  const requestable = detail?.request.requestable ?? false;
+  const regular = detail?.seasons ?? [];
+  const seasons = availableSeasons
+    ? regular
+        .filter((s) => availableSeasons.includes(s.season_number))
+        .map((s) => ({ ...s, availability: "missing" as const, requested: false }))
+    : regular;
+  const requestable = availableSeasons ? !!detail : (detail?.request.requestable ?? false);
   const choices = requestable ? seasons.filter(seasonRequestable) : [];
   const defaults = defaultRequestSeasons(choices);
   const selected = (picked ?? defaults).filter((number) =>
@@ -83,7 +91,9 @@ export function RequestSeasonsDialog({
   // series outside the library (requested whole). A series in the library
   // with only upcoming seasons left needs them picked.
   const serverChooses =
-    picked === null && (seasons.length === 0 || defaults.length > 0 || !inLibrary);
+    !availableSeasons &&
+    picked === null &&
+    (seasons.length === 0 || defaults.length > 0 || !inLibrary);
   const allPicked = choices.length > 0 && choices.every((s) => selected.includes(s.season_number));
   const latest = requestable ? latestRequestSeason(seasons) : null;
   const upcoming = upcomingRequestSeasons(choices);
@@ -100,8 +110,20 @@ export function RequestSeasonsDialog({
   const [requireVersion, setRequireVersion] = useState(false);
   if (open && settings.offer?.automatic_unavailable && !requireVersion) setRequireVersion(true);
   if (!open && requireVersion) setRequireVersion(false);
+  // This season list belongs to one version. A different version needs
+  // its own list, and a fresh token for those exact seasons.
+  const offer = useMemo(
+    () =>
+      availableSeasons && settings.offer
+        ? {
+            ...settings.offer,
+            versions: settings.offer.versions?.filter((v) => v.version === initialVersion),
+          }
+        : settings.offer,
+    [availableSeasons, settings.offer, initialVersion],
+  );
   const { fields, chosen, reset } = useRequestPicks(
-    settings.offer,
+    offer,
     stale,
     !!initialVersion || requireVersion,
     initialVersion,

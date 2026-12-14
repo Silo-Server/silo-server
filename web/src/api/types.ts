@@ -2162,6 +2162,7 @@ export interface RequestCopyProfile {
 }
 
 export interface RequestVersionOffer {
+  available_seasons?: number[];
   profiles?: RequestCopyProfile[];
   version: RequestVersion;
   offer: string;
@@ -2170,7 +2171,19 @@ export interface RequestVersionOffer {
   options: RequestOption[];
 }
 
+export interface RequestSelection {
+  id: string;
+  version: RequestVersion | "automatic";
+  status: string;
+  seasons?: number[];
+  requested_by_viewer: boolean;
+  following: boolean;
+  can_cancel: boolean;
+}
+
 export interface RequestOptionOffer {
+  upgrade?: boolean;
+  selections?: RequestSelection[];
   profiles?: RequestCopyProfile[];
   automatic_unavailable?: boolean;
   versions?: RequestVersionOffer[];

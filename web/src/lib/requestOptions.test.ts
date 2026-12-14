@@ -1,3 +1,4 @@
+import { canCancelOwnRequest } from "./mediaRequests";
 import { expect, it } from "vitest";
 import {
   canEditRequestOptions,
@@ -42,6 +43,8 @@ it("only lets the requesting profile edit a pending request before any orders ex
     requested_by_user_id: 1,
     requested_by_profile_id: "a",
   } as const;
+  expect(canCancelOwnRequest({ ...request, targets: [] }, "a")).toBe(true);
+  expect(canCancelOwnRequest({ ...request, targets: [] }, "b")).toBe(false);
   expect(canEditRequestOptions(request, 1, "a")).toBe(true);
   expect(canEditRequestOptions(request, 1, "b")).toBe(false);
   expect(canEditRequestOptions(request, 2, "a")).toBe(false);

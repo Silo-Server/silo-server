@@ -93,7 +93,19 @@ export function removeFailedMediaRequestV2(id: string): Promise<void> {
   return v2("DELETE /api/v2/requests/{id}", { path: { id } }).then(() => undefined);
 }
 
-// Following is keyed by title: a viewer asks to hear when a title someone else
+export function cancelRequestSelectionV2(id: string) {
+  return v2("POST /api/v2/requests/selections/{id}/cancel", { path: { id }, body: {} }).then(
+    mediaRequestFromV2,
+  );
+}
+
+export function followRequestSelectionV2(id: string, follow: boolean) {
+  return follow
+    ? v2("PUT /api/v2/requests/selections/{id}/follow", { path: { id } })
+    : v2("DELETE /api/v2/requests/selections/{id}/follow", { path: { id } });
+}
+
+// Legacy title follow: a viewer asks to hear when a title someone else
 // already requested becomes available.
 export function followRequestMediaV2(mediaType: RequestMediaType, tmdbID: number) {
   return v2("PUT /api/v2/requests/follows/{media_type}/{tmdb_id}", {

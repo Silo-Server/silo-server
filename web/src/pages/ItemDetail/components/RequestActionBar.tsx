@@ -29,6 +29,7 @@ import {
   useToggleRequestFollow,
 } from "@/hooks/queries/useRequests";
 import { useToggleWatchlistTitle } from "@/hooks/queries/watchlistTitles";
+import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useAuth } from "@/hooks/useAuth";
 import { useViewTransitionNavigate } from "@/hooks/useViewTransition";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
@@ -42,6 +43,7 @@ import {
 import { watchlistTitlesAvailable } from "@/lib/watchlistTitles";
 import { canChooseRequestVersion } from "@/lib/requestOptions";
 import { useT, useServerText } from "@/i18n";
+import { useRequestSelections } from "./useRequestSelections";
 import ActionBar, {
   type ActionBarLink,
   type ActionBarPrimaryAction,
@@ -95,6 +97,10 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
   const state = requestDisplayState(item.request.status, undefined, item.request.state);
   const inLibrary =
     item.availability === "available" || state === "available" || Boolean(item.library_content_id);
+  const selections = useRequestSelections(
+    { media_type: item.media_type, tmdb_id: item.tmdb_id, title: item.title, year: item.year },
+    inLibrary || state !== undefined || item.request.reason === "already_requested",
+  );
   const following = item.request.following === true;
   // Someone else's open request: the viewer can ask to hear when it lands
   // instead of requesting the title again.
@@ -110,6 +116,7 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
     item.tmdb_id,
     undefined,
     item.request.requestable &&
+      !selections.action &&
       !inLibrary &&
       (featureStatus.data?.request_versions_supported === true ||
         (movie && featureStatus.data?.request_options_supported === true)),
@@ -139,7 +146,7 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
     void createRequest.submit(item, movie && canCustomize ? "defaults" : undefined);
   }
   let primaryAction: ActionBarPrimaryAction;
-  if (item.request.requestable) {
+  if (item.request.requestable && !selections.action) {
     primaryAction = {
       label:
         item.media_type === "series"
@@ -197,9 +204,11 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
     featureStatus.data?.watchlist_requests === true &&
     !inWatchlist &&
     !inLibrary &&
-    item.request.requestable;
+    item.request.requestable &&
+    !selections.action;
 
   const secondaryActions: ActionBarSecondaryAction[] = [];
+  if (selections.action) secondaryActions.push(selections.action);
   if (watchlistSupported) {
     secondaryActions.push({
       id: "watchlist",
@@ -219,7 +228,7 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
         }),
     });
   }
-  if (ownRequest) {
+  if (ownRequest && !selections.action) {
     secondaryActions.push({
       id: "cancel",
       label: t("web.detail.request.cancelRequest"),
@@ -228,7 +237,7 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
       onClick: () => setConfirmCancel(true),
     });
   }
-  if (canFollow) {
+  if (canFollow && !selections.action) {
     secondaryActions.push({
       id: "follow",
       label: following
@@ -258,6 +267,7 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
   return (
     <>
       <ActionBar primaryAction={primaryAction} secondaryActions={secondaryActions} links={links} />
+      {selections.dialogs}
       {addAlsoRequests ? (
         <p className="text-muted-foreground mt-2.5 text-xs">
           {t("web.detail.request.watchlistAlsoRequests", {
@@ -312,6 +322,7 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
  */
 function useOwnCancellableRequest(item: RequestMediaDetail): MediaRequest | undefined {
   const { user } = useAuth();
+  const { profile } = useCurrentProfile();
   const requestID = item.request.request_id;
   const mayCancel =
     item.request.status === "pending" ||
@@ -325,7 +336,9 @@ function useOwnCancellableRequest(item: RequestMediaDetail): MediaRequest | unde
   if (!mayCancel) return undefined;
   if (requestID) {
     const request = named.data;
-    return request && request.requested_by_user_id === user?.id && canCancelOwnRequest(request)
+    return request &&
+      request.requested_by_user_id === user?.id &&
+      canCancelOwnRequest(request, profile?.id)
       ? request
       : undefined;
   }
@@ -333,6 +346,6 @@ function useOwnCancellableRequest(item: RequestMediaDetail): MediaRequest | unde
     (request) =>
       request.media_type === item.media_type &&
       request.tmdb_id === item.tmdb_id &&
-      canCancelOwnRequest(request),
+      canCancelOwnRequest(request, profile?.id),
   );
 }
