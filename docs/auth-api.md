@@ -1599,6 +1599,11 @@ A TV opens a request, shows its code and QR link, and polls; a person approves
 it where they are signed in. Rules for codes, links and lifetimes are in
 [device-login.md](architecture/device-login.md).
 
+The device polls the same base URL that issued its code. For a Sync inbox invitation
+this is the HTTPS address that approved the invitation. The server and any
+reverse proxy must serve `POST /api/v2/auth/device/poll` there without redirects,
+including on errors. This rule covers both interactive and preapproved requests.
+
 | Operation | Credential | Notes |
 | --- | --- | --- |
 | `POST /auth/device/start` (`startDeviceLogin`) | none | `user_code` is eight digits (`4821-7730`); `verification_uri_complete` is `<base>/activate?code=48217730`, where `<base>` is `server.public_url` when configured; `expires_in` is 900. Optional `binding` (43 characters of unpadded base64url; anything else, including an empty string, is 422 at `body.binding`) starts a bound request; see [Session binding](architecture/device-login.md#session-binding). |

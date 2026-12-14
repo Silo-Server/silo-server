@@ -882,6 +882,12 @@ origin with 502. The deliberate exceptions are the 307s to a media proxy on `-pr
 routes and on `getPlaybackBandwidthProbe` with `media_path=true`, which a client opts into, and the
 public browser OAuth and Discord-link handshakes.
 
+The server and any reverse proxy must answer `POST /api/v2/auth/device/poll` directly at the
+configured address, including any path prefix. This applies to every poll result and
+error, including a poll for a sign-in approved in advance. The [device sign-in](../auth-api.md#device-sign-in)
+request carries its own proof before the device has a login session. Some TVs follow
+redirects without giving the app a chance to refuse them.
+
 Exposing the server build version and contract digest before authentication is a deliberate,
 reviewed decision. An updated client must be able to tell a v2 server from a v1-only alpha server
 before it holds a credential, and version obscurity is not a control Silo relies on. That trade is
