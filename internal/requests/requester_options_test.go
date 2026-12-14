@@ -17,6 +17,7 @@ import (
 type optionPlanner struct {
 	alternateSource   bool
 	offlineConnection string
+	wholeSeriesOnly   string
 	noProfilesFor     string
 	offline           bool
 	noAdmin           bool
@@ -28,7 +29,7 @@ type optionPlanner struct {
 
 func (p *optionPlanner) DescribeConnection(ctx context.Context, in *v1.DescribeConnectionRequest, opts ...grpc.CallOption) (*v1.DescribeConnectionResponse, error) {
 	d, _ := p.samplePlanner.DescribeConnection(ctx, in, opts...)
-	d.SupportsSeasons = true
+	d.SupportsSeasons = p.wholeSeriesOnly == "" || in.Connection.GetId() != p.wholeSeriesOnly
 	if (in.Action != nil && p.offline) || (p.offlineConnection != "" && in.Connection.GetId() == p.offlineConnection) {
 		return nil, context.DeadlineExceeded
 	}
@@ -628,5 +629,33 @@ func TestApprovedChoiceWaitsForPlanningResume(t *testing.T) {
 	got, err := st.GetRequest(ctx, req.ID)
 	if err != nil || got.SubmitAttempts != 1 || len(st.targets[req.ID]) != 2 || p.jobs["private-west"] != "9" {
 		t.Fatalf("expected one submission with saved options: %+v %v %v", got, p.jobs, err)
+	}
+}
+
+func TestSeriesUpgradeRequiresExactSeasonSupport(t *testing.T) {
+	for _, name := range []string{"aired", "upcoming"} {
+		t.Run(name, func(t *testing.T) {
+			s, st, p := versionsFixture()
+			s.store.(*previewActivationStore).settings.PlanSeries = true
+			st.routes[0].MediaType = MediaTypeSeries
+			p.wholeSeriesOnly = "private-east"
+			detail := severanceDetail()
+			if name == "upcoming" {
+				detail.Seasons = detail.Seasons[3:]
+			}
+			s.tmdb = &fakeTMDBClient{detail: detail}
+			v := Viewer{UserID: 1, ProfileID: "one"}
+			first, err := s.RequesterOptions(t.Context(), v, MediaTypeSeries, 95396)
+			if err != nil || len(first.Versions) != 3 {
+				t.Fatalf("first automatic request: %+v %v", first, err)
+			}
+			st.active[MediaTypeSeries][95396] = &Request{ID: "first", MediaType: MediaTypeSeries, TMDBID: 95396, Status: StatusPending, RequesterChoices: RequesterChoices{Intent: &VersionIntent{Selection: "standard"}}}
+			for _, scope := range [][]int{{3}, nil} {
+				offer, err := s.RequesterOptions(t.Context(), v, MediaTypeSeries, 95396, scope...)
+				if err != nil || !offer.Upgrade || len(offer.Selections) != 1 || len(offer.Versions) != 0 {
+					t.Fatalf("scope %v offered an unusable upgrade: %+v %v", scope, offer, err)
+				}
+			}
+		})
 	}
 }

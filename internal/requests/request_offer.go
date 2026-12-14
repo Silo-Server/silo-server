@@ -132,11 +132,16 @@ func (s *Service) RequesterOptions(ctx context.Context, viewer Viewer, media Med
 			return RequesterOffer{}, err
 		}
 		var candidates []int
-		if input.MediaType == MediaTypeSeries && len(seasons) == 0 {
+		browseSeasons := input.MediaType == MediaTypeSeries && len(seasons) == 0
+		if browseSeasons {
 			candidates = regularSeasonNumbers(detail)
-			if len(candidates) == 0 {
-				return out, nil
-			}
+			// Upgrades always submit named seasons. Preview that capability
+			// even before the premiere, when no aired seasons were resolved.
+			req.Seasons = candidates
+			req.AutomaticSeasons = false
+		}
+		if browseSeasons && len(candidates) == 0 {
+			return out, nil
 		}
 		out.Versions = filterUpgradeOffers(req, s.versionOffers(ctx, req, fc, policy, viewer), candidates, active, files)
 		return out, nil
