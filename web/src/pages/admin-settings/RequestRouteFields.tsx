@@ -445,7 +445,7 @@ export function DestinationOverrides({
   return (
     <>
       {options.isError ? (
-        <p className="text-xs text-amber-600 dark:text-amber-400">
+        <p className="text-warning-label text-xs">
           {t("web.admin.settings.requests.destination.optionsFailed", {
             server: server.name,
             error:

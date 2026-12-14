@@ -242,10 +242,7 @@ function RowWarnings({
   return (
     <ul className="mt-1.5 flex list-none flex-col gap-1">
       {warnings.map((warning) => (
-        <li
-          key={warning.key}
-          className="flex items-start gap-2 text-xs text-amber-600 dark:text-amber-400"
-        >
+        <li key={warning.key} className="text-warning-label flex items-start gap-2 text-xs">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
             <span className="min-w-0 flex-[1_1_12rem]">{warning.text}</span>
@@ -254,7 +251,7 @@ function RowWarnings({
                 type="button"
                 size="xs"
                 variant="outline"
-                className="ms-auto h-6 border-amber-500/40 text-amber-600 dark:text-amber-300"
+                className="border-warning/40 text-warning-label ms-auto h-6"
                 disabled={busy}
                 onClick={() => onFix(warning.fix!)}
               >

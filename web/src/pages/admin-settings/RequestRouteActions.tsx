@@ -273,13 +273,15 @@ function ActionDestination({
                 )}
           </p>
           {rule ? (
-            <button
+            <Button
               type="button"
-              className="underline"
+              variant="link"
+              size="sm"
+              className="px-0"
               onClick={() => onChange({ ...action, profile_policy: {} })}
             >
               {text("web.admin.requests.profiles.clear", undefined, "Remove restriction")}
-            </button>
+            </Button>
           ) : null}
         </div>
       ) : null}

@@ -132,9 +132,7 @@ function TierLine({
       {tier.note && (tier.integration_id || !tier.route_id || tier.quality === "1080p") ? (
         <p
           className={
-            tier.integration_id
-              ? "text-xs text-amber-600 dark:text-amber-400"
-              : "text-muted-foreground text-xs"
+            tier.integration_id ? "text-warning-label text-xs" : "text-muted-foreground text-xs"
           }
         >
           {tier.note}

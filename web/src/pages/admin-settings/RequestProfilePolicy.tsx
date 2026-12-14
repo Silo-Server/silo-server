@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
@@ -75,7 +76,7 @@ export function ProfileChoices({
         </Select>
       </div>
       {stale ? (
-        <p role="alert" className="border-t p-3 text-sm text-amber-600 dark:text-amber-400">
+        <p role="alert" className="text-warning-label border-t p-3 text-sm">
           {text(
             "web.admin.requests.profiles.stale",
             undefined,
@@ -126,7 +127,7 @@ export function ProfileChoices({
             })}
           </RadioGroup>
           {!current ? (
-            <p role="alert" className="border-t p-3 text-xs text-amber-600 dark:text-amber-400">
+            <p role="alert" className="text-warning-label border-t p-3 text-xs">
               {text("web.admin.requests.profiles.choose", undefined, "Choose a default profile.")}
             </p>
           ) : null}
@@ -219,9 +220,15 @@ export function ServerProfiles({
                   )}
                 </span>
               )}
-              <button type="button" className="underline" onClick={() => change(key)}>
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                className="px-0"
+                onClick={() => change(key)}
+              >
                 {text("web.admin.requests.profiles.clear", undefined, "Remove restriction")}
-              </button>
+              </Button>
             </div>
           );
         })}

@@ -1,5 +1,5 @@
 import type { RequestIntegration } from "@/api/types";
-import { providerMonogram } from "@/lib/monogram";
+import { PluginMonogram } from "@/components/admin/plugins/PluginVisuals";
 import { cn } from "@/lib/utils";
 
 import { serverKind, serverTypeLabel, type RequestRouterInstallation } from "./requestServerModel";
@@ -19,15 +19,12 @@ export function RequestServerBadge({
   className?: string;
 }) {
   return (
-    <span
-      aria-hidden="true"
+    <PluginMonogram
+      name={serverTypeLabel(server, installations)}
       className={cn(
-        "grid size-9 shrink-0 place-items-center rounded-lg text-sm font-bold tracking-tight",
         KIND_CLASSES[serverKind(server)] ?? "bg-violet-500/20 text-violet-700 dark:text-violet-300",
         className,
       )}
-    >
-      {providerMonogram(serverTypeLabel(server, installations))}
-    </span>
+    />
   );
 }

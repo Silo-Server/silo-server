@@ -34,6 +34,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -203,9 +204,7 @@ function ServerRow({
       <div className="min-w-0 wrap-anywhere">
         <h4 className="text-sm font-medium">{server.name}</h4>
         <p className="text-muted-foreground text-xs">{[type, usage].filter(Boolean).join(" · ")}</p>
-        {failing ? (
-          <p className="text-xs text-amber-600 dark:text-amber-400">{server.last_check_error}</p>
-        ) : null}
+        {failing ? <p className="text-warning-label text-xs">{server.last_check_error}</p> : null}
       </div>
       <ProviderState
         className="col-start-2 row-start-2 whitespace-normal sm:col-auto sm:row-auto sm:max-w-44"
@@ -268,9 +267,9 @@ export function RequestServersGroup({
         >
           {t("web.admin.settings.requests.servers.label")}
           {!serversLoading && !serversError ? (
-            <span className="bg-muted text-muted-foreground rounded-md px-2 py-0.5 text-xs font-medium tabular-nums">
+            <Badge variant="secondary" className="tabular-nums">
               {numberText(servers.length)}
-            </span>
+            </Badge>
           ) : null}
         </h3>
         <Button
@@ -1039,12 +1038,13 @@ export function RequestServerEditor({
             })}
           </span>
           {description.variants.map((variant) => (
-            <span
-              className="bg-secondary text-secondary-foreground rounded-md px-2 py-1 text-xs"
+            <Badge
+              variant="secondary"
               key={variant.id}
+              className="min-w-0 shrink wrap-anywhere whitespace-normal"
             >
               {variant.label || variant.id}
-            </span>
+            </Badge>
           ))}
         </div>
       ) : null}
@@ -1106,7 +1106,7 @@ export function RequestServerEditor({
       {optionsStatus === "error" &&
       !test &&
       (probeError?.message || Object.keys(probeError?.fields ?? {}).length === 0) ? (
-        <p className="text-xs text-amber-600 dark:text-amber-400">
+        <p className="text-warning-label text-xs">
           {probeError?.message ||
             t("web.admin.settings.requests.serverEditor.optionsFailed", {
               fields: connectionFields,
@@ -1146,7 +1146,7 @@ export function RequestServerEditor({
               role="status"
               className={cn(
                 "min-w-0 text-xs",
-                test.ok ? "text-muted-foreground" : "text-amber-600 dark:text-amber-400",
+                test.ok ? "text-muted-foreground" : "text-warning-label",
               )}
             >
               {test.message}

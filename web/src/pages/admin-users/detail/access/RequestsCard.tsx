@@ -270,10 +270,10 @@ export function RequestsCard({
       <div
         role="note"
         aria-label={t("web.admin.users.detail.access.requests.legacyTitle")}
-        className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-sm"
+        className="border-warning/40 bg-warning/10 space-y-2 rounded-lg border px-3 py-2.5 text-sm"
       >
         <p className="flex items-center gap-2 font-medium">
-          <TriangleAlert aria-hidden="true" className="size-4 text-amber-500" />
+          <TriangleAlert aria-hidden="true" className="text-warning-label size-4" />
           {t("web.admin.users.detail.access.requests.legacyTitle")}
         </p>
         <p className="text-muted-foreground text-xs leading-relaxed">
