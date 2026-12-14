@@ -176,10 +176,11 @@ func (s *Service) waitingVersions(ctx context.Context, media MediaType, reqs []*
 		if intent == nil {
 			continue
 		}
-		if intent.Selection != versionUHD || len(intent.Includes) > 0 {
+		standard, uhd := intent.requiredVersions()
+		if standard {
 			checks = append(checks, deliveryCheck{req: req, key: req.ID + "/standard"})
 		}
-		if intent.Selection != legacyStandardSlot || len(intent.Includes) > 0 {
+		if uhd {
 			checks = append(checks, deliveryCheck{req: req, key: req.ID + "/uhd", attrs: &v1.FulfillmentAttributes{Height: 2160}})
 		}
 		out[req.ID] = true

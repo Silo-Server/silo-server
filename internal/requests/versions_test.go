@@ -1,6 +1,7 @@
 package requests
 
 import (
+	"errors"
 	"testing"
 
 	v1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
@@ -84,8 +85,17 @@ func TestExplicitVersionOffers(t *testing.T) {
 }
 
 func TestCreateExactVersion(t *testing.T) {
-	for i, selection := range []string{"standard", "uhd", "both"} {
-		t.Run(selection, func(t *testing.T) {
+	for i, tc := range []struct {
+		selection          string
+		approval           bool
+		orders             int
+		profileDestination string
+	}{
+		{selection: "standard", orders: 1, profileDestination: "private-west"},
+		{selection: "uhd", approval: true, orders: 1, profileDestination: "private-east"},
+		{selection: "both", approval: true, orders: 2, profileDestination: "private-west"},
+	} {
+		t.Run(tc.selection, func(t *testing.T) {
 			s, st, p := versionsFixture()
 			ctx := t.Context()
 			v := Viewer{UserID: 1, ProfileID: "profile"}
@@ -95,21 +105,21 @@ func TestCreateExactVersion(t *testing.T) {
 			}
 			o := got.Versions[i]
 			input := fightClubInput
-			input.Intent = &CreateVersionIntent{Version: 1, Selection: selection, Offer: o.Token}
+			input.Intent = &CreateVersionIntent{Version: 1, Selection: tc.selection, Offer: o.Token}
 			input.OptionsOffer = o.Token
 			input.Options = map[string]string{o.Options[0].Key: o.Options[0].Choices[1].Value}
 			st.integrations[0].Revision++
 			st.integrations[1].Revision++
-			if _, err = s.CreateRequest(ctx, v, input); err != errUnavailableVersion {
+			if _, err = s.CreateRequest(ctx, v, input); !errors.Is(err, errUnavailableVersion) {
 				t.Fatalf("stale offer: %v", err)
 			}
 			st.integrations[0].Revision--
 			st.integrations[1].Revision--
 			req, err := s.CreateRequest(ctx, v, input)
-			if err != nil || req.RequesterChoices.Intent == nil || req.RequesterChoices.Intent.Selection != selection {
+			if err != nil || req.RequesterChoices.Intent == nil || req.RequesterChoices.Intent.Selection != tc.selection {
 				t.Fatalf("create: %+v %v", req, err)
 			}
-			if i != 0 {
+			if tc.approval {
 				if req.Status != StatusPending {
 					t.Fatalf("bypassed approval: %v", req)
 				}
@@ -123,7 +133,7 @@ func TestCreateExactVersion(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if req.Status != StatusQueued || len(p.jobs) != []int{1, 1, 2}[i] || p.jobs[[]string{"private-west", "private-east", "private-west"}[i]] != "9" {
+			if req.Status != StatusQueued || len(p.jobs) != tc.orders || p.jobs[tc.profileDestination] != "9" {
 				t.Fatalf("wrong orders: %+v %v", p.jobs, req.Status)
 			}
 		})

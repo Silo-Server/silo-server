@@ -291,13 +291,15 @@ func (dest *destinationPlan) validateSettings(ctx context.Context, client v1.Req
 	return nil
 }
 
+func isUHDVariant(v *v1.FulfillmentVariant) bool { return v.Is_4K || v.Attributes.GetHeight() >= 2160 }
+
 // The compatibility path names an output slot instead of a plugin variant.
 // Exactly one offer must match before an action can select it.
 func legacyVariant(slot string, variants []*v1.FulfillmentVariant) (string, error) {
 	var id string
 	for _, v := range variants {
-		high := v.Is_4K || v.Attributes.GetHeight() >= 2160
-		if (slot == "uhd" && high) || (slot == legacyStandardSlot && !high && v.IsDefault) {
+		high := isUHDVariant(v)
+		if (slot == versionUHD && high) || (slot == legacyStandardSlot && !high && v.IsDefault) {
 			if id != "" {
 				return "", errors.New("ambiguous legacy destination")
 			}
@@ -330,7 +332,7 @@ func authorizeOffers(plan *v1.PlanRequest, conn *v1.RouterConnection, desc *v1.D
 	offers := map[string]*v1.FulfillmentVariant{}
 	for _, v := range desc.Variants {
 		q := Quality1080p
-		if v.Is_4K || v.Attributes.GetHeight() >= 2160 {
+		if isUHDVariant(v) {
 			if !allowUHD {
 				continue
 			}
@@ -379,7 +381,7 @@ func plannedTargets(req Request, byConnection map[string]*destinationPlan, jobs 
 		if v == nil {
 			return nil, errors.New("unauthorized request variant")
 		}
-		frozen := plannedJob{RoutingRevisions: dest.revisions, IntegrationRevision: in.Revision, PluginID: in.PluginID, Capability: in.CapabilityID, Address: sha256.Sum256([]byte(in.BaseURL)), Job: job, UHD: v.Is_4K || v.Attributes.GetHeight() >= 2160}
+		frozen := plannedJob{RoutingRevisions: dest.revisions, IntegrationRevision: in.Revision, PluginID: in.PluginID, Capability: in.CapabilityID, Address: sha256.Sum256([]byte(in.BaseURL)), Job: job, UHD: isUHDVariant(v)}
 		if choice, ok := selected[v.Id]; ok {
 			frozen.Optional = !choice.Required
 		}
@@ -742,13 +744,15 @@ func (s *Service) claimOrder(ctx context.Context, repo *Repository, req Request,
 		}
 	}
 	if req.RequesterChoices.Intent != nil {
-		if err := s.recheckVersion(ctx, req); err != nil {
-			if errors.Is(err, errUnavailableVersion) || errors.Is(err, ErrForbidden) {
-				return false, ErrUserBlocked
-			}
+		err := s.recheckVersion(ctx, req)
+		if errors.Is(err, errUnavailableVersion) || errors.Is(err, ErrForbidden) {
+			return false, ErrUserBlocked
+		}
+		if err != nil {
 			return false, err
 		}
-	} else if saved.UHD && !fc.settings.ForceDualQuality {
+	}
+	if req.RequesterChoices.Intent == nil && saved.UHD && !fc.settings.ForceDualQuality {
 		qs, resolved := s.allowedQualities(ctx, req, fc.settings)
 		if !resolved {
 			return false, errors.New("4K eligibility unavailable")

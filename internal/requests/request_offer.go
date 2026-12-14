@@ -121,12 +121,7 @@ func (s *Service) RequesterOptions(ctx context.Context, viewer Viewer, media Med
 			s.enrichExternalIDs(ctx, &input)
 			req.TVDBID = input.TVDBID
 		}
-		for _, selection := range []string{legacyStandardSlot, versionUHD, versionBoth} {
-			version, err := s.versionOffer(ctx, req, fc, policy, viewer, selection)
-			if err == nil {
-				out.Versions = append(out.Versions, version)
-			}
-		}
+		out.Versions = s.versionOffers(ctx, req, fc, policy, viewer)
 	}
 	if automaticErr != nil && len(out.Versions) == 0 {
 		return RequesterOffer{}, automaticErr
@@ -186,34 +181,8 @@ func (s *Service) requestCatalog(ctx context.Context, req Request, fc *fulfillCo
 	var catalog optionCatalog
 	catalog.Scope = []string{optionID(fc.routingRevisions(req.MediaType), fc.settings.Revision, req.Source, uhd)}
 	for _, dest := range destinations {
-		in := dest.in
-		catalog.Scope = append(catalog.Scope, optionID(in.ID, in.Revision, in.RequestOptions))
-		if len(in.RequestOptions) == 0 && req.RequesterChoices.Intent == nil || dest.delegate {
-			continue
-		}
-		client, err := resolver.FulfillmentClient(ctx, *in.InstallationID, in.CapabilityID)
-		if err != nil {
-			return optionCatalog{}, ErrIntegrationUnreachable
-		}
-		plan := &v1.PlanRequest{CapabilityId: in.CapabilityID, Request: &v1.RequestDescriptor{MediaType: string(req.MediaType), IsAnime: req.IsAnime}, Source: string(req.Source)}
-		if err = dest.authorize(ctx, client, plan, uhd, true); err != nil {
-			return optionCatalog{}, ErrIntegrationUnreachable
-		}
-		for _, action := range plan.Actions {
-			if req.RequesterChoices.Intent != nil {
-				catalog.Scope = append(catalog.Scope, optionID(action, dest.offers[action.VariantId]))
-				if len(in.RequestOptions) == 0 {
-					continue
-				}
-			}
-
-			d, err := client.DescribeConnection(ctx, &v1.DescribeConnectionRequest{CapabilityId: in.CapabilityID, Connection: plan.Connections[0], Action: action, Request: plan.Request, Source: plan.Source, MediaType: string(req.MediaType)})
-			if err != nil || fulfillment.ValidateDescription(d) != nil || len(d.Diagnostics) > 0 {
-				return optionCatalog{}, ErrIntegrationUnreachable
-			}
-			if err = catalog.addFields(dest, action, d); err != nil {
-				return optionCatalog{}, err
-			}
+		if err := catalog.addDestination(ctx, resolver, req, dest, uhd); err != nil {
+			return optionCatalog{}, err
 		}
 	}
 	if req.RequesterChoices.Intent != nil && req.ID == "" {
@@ -230,6 +199,39 @@ func (s *Service) requestCatalog(ctx context.Context, req Request, fc *fulfillCo
 		}
 	}
 	return catalog, nil
+}
+
+func (catalog *optionCatalog) addDestination(ctx context.Context, resolver FulfillmentResolver, req Request, dest destinationPlan, uhd bool) error {
+	in := dest.in
+	catalog.Scope = append(catalog.Scope, optionID(in.ID, in.Revision, in.RequestOptions))
+	if len(in.RequestOptions) == 0 && req.RequesterChoices.Intent == nil || dest.delegate {
+		return nil
+	}
+	client, err := resolver.FulfillmentClient(ctx, *in.InstallationID, in.CapabilityID)
+	if err != nil {
+		return ErrIntegrationUnreachable
+	}
+	plan := &v1.PlanRequest{CapabilityId: in.CapabilityID, Request: &v1.RequestDescriptor{MediaType: string(req.MediaType), IsAnime: req.IsAnime}, Source: string(req.Source)}
+	if err = dest.authorize(ctx, client, plan, uhd, true); err != nil {
+		return ErrIntegrationUnreachable
+	}
+	for _, action := range plan.Actions {
+		if req.RequesterChoices.Intent != nil {
+			catalog.Scope = append(catalog.Scope, optionID(action, dest.offers[action.VariantId]))
+			if len(in.RequestOptions) == 0 {
+				continue
+			}
+		}
+
+		d, err := client.DescribeConnection(ctx, &v1.DescribeConnectionRequest{CapabilityId: in.CapabilityID, Connection: plan.Connections[0], Action: action, Request: plan.Request, Source: plan.Source, MediaType: string(req.MediaType)})
+		if err != nil || fulfillment.ValidateDescription(d) != nil || len(d.Diagnostics) > 0 {
+			return ErrIntegrationUnreachable
+		}
+		if err = catalog.addFields(dest, action, d); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (catalog *optionCatalog) addFields(dest destinationPlan, a *v1.FulfillmentAction, d *v1.DescribeConnectionResponse) error {

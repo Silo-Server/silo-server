@@ -2104,14 +2104,16 @@ When `request_options_supported` is true on `GET /api/v2/requests/status`,
 offered to the current profile. For explicit seasons, pass the same selection
 as a comma-separated `seasons` query parameter. Read this operation for the
 selected title only. An empty requester `options` list needs no additional
-input. The values identify one field on one destination. Folder choices shown
-to a requester use aliases and never include the server's filesystem paths.
+settings unless `automatic_unavailable` is true. The values identify one field
+on one destination. Requester folder choices use aliases and never include
+the server's filesystem paths.
 
 Before approval, read `GET /api/v2/admin/requests/{id}/options` when
 `request_options_supported` is true on `GET /api/v2/admin/requests/capabilities`
-or the request already carries `options`. The latter matters when a field has
-since been locked. Display the fresh `saved` labels returned with this offer,
-not a previous queue snapshot. An empty list of editable fields can still
+or the request already carries `options` or `requested_version`. Check saved
+choices even when an administrator has since locked the field. Display
+the fresh `saved` labels returned with this offer. An empty list of editable
+fields can still
 require confirmation. When `review_required` is true, explicitly confirm
 replacing expired settings or using the current locked values. When
 `requester_reselection_required` is true, the original profile must refresh

@@ -870,29 +870,24 @@ func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input Create
 	}
 	// Auto-approval does not depend on a router: without one, an approved
 	// request waits for the title to appear in the library.
-	status := StatusPending
-	if policy.AutoApprove {
-		status = StatusApproved
-	}
 	var choices RequesterChoices
 	var review bool
 	draft := optionRequest(viewer, normalized, facts)
 	if normalized.Intent != nil {
 		choices, review, err = s.selectVersion(ctx, draft, viewer, policy, normalized)
-		if err == nil {
-			status = StatusApproved
-			if choices.Intent.RequiresApproval {
-				status = StatusPending
-			}
-		}
 	} else {
 		choices, review, err = s.selectOptions(ctx, draft, viewer, false, normalized.OptionsOffer, normalized.Options)
 	}
 	if err != nil {
 		return nil, err
 	}
-	if review {
-		status = StatusPending
+	auto := policy.AutoApprove
+	if choices.Intent != nil {
+		auto = !choices.Intent.RequiresApproval
+	}
+	status := StatusPending
+	if auto && !review {
+		status = StatusApproved
 	}
 	record := CreateRequestRecord{
 		RequesterChoices: choices, ReviewChoices: review,
@@ -1900,7 +1895,7 @@ func LayeredPolicy(settings Settings, allowed bool, group *GroupLimit, limit *Us
 	return policy
 }
 
-func (s *Service) resolvePolicy(ctx context.Context, userID int) (EffectivePolicy, error) {
+func (s *Service) requestPolicy(ctx context.Context, userID int) (EffectivePolicy, error) {
 	settings, err := s.store.GetSettings(ctx)
 	if err != nil {
 		return EffectivePolicy{}, err
@@ -1914,11 +1909,14 @@ func (s *Service) resolvePolicy(ctx context.Context, userID int) (EffectivePolic
 		return EffectivePolicy{}, err
 	}
 
-	var group *GroupLimit
-	if viewerAccess.group != nil {
-		group = viewerAccess.group
+	return LayeredPolicy(settings, viewerAccess.allowed, viewerAccess.group, limit, viewerAccess.admin), nil
+}
+
+func (s *Service) resolvePolicy(ctx context.Context, userID int) (EffectivePolicy, error) {
+	policy, err := s.requestPolicy(ctx, userID)
+	if err != nil {
+		return EffectivePolicy{}, err
 	}
-	policy := LayeredPolicy(settings, viewerAccess.allowed, group, limit, viewerAccess.admin)
 	policy.WindowStart = s.now().AddDate(0, 0, -policy.WindowDays)
 	if !policy.Unlimited {
 		used, err := s.store.CountUserRequestsSince(ctx, userID, policy.WindowStart)
@@ -2301,6 +2299,37 @@ func (s *Service) submitAfterCommit(ctx context.Context, req Request, actor View
 	return submitted
 }
 
+// seasonSubmission reports whether the router must handle missing seasons,
+// or submission must wait for the library. Explicit orders verify each version
+// independently, so ordinary season totals cannot settle them.
+func (s *Service) seasonSubmission(ctx context.Context, fc *fulfillContext, req Request) (missing, wait bool, err error) {
+	if req.RequesterChoices.Intent != nil || req.MediaType != MediaTypeSeries || len(req.Seasons) == 0 {
+		return false, false, nil
+	}
+	matches, err := s.lookupPresence(ctx, req.MediaType, []PresenceCandidate{requestPresenceCandidate(req)})
+	if err != nil {
+		return false, false, err
+	}
+	match := matches[req.TMDBID]
+	if !match.Available {
+		return false, false, nil
+	}
+
+	// On retry the library holds a delivered copy. Its seasons say nothing
+	// about the tiers being resent, which are checked after the claim.
+	retrying, err := s.deliveredSome(ctx, req.ID)
+	if err != nil || retrying {
+		return retrying, false, err
+	}
+	fulfilled, _, err := s.requestFulfilled(ctx, req, match)
+	if err != nil || fulfilled {
+		return false, fulfilled, err
+	}
+	// A router that cannot select seasons would add the whole series.
+	deliverable, err := s.missingSeasonsDeliverable(ctx, fc, req)
+	return deliverable, !deliverable, err
+}
+
 // submitApprovedRequest sends an approved request to the router plugin. Only
 // the caller that claims the submission sends it, so concurrent approvals and
 // reconcile passes on any server cannot double-submit. A failed attempt is
@@ -2338,45 +2367,12 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 			return &req, nil
 		}
 	}
-	missingSeasons := false
-	if req.RequesterChoices.Intent == nil && req.MediaType == MediaTypeSeries && len(req.Seasons) > 0 {
-		// A season request for a series already in the library goes only to
-		// a server whose plugin takes seasons; any other would add the whole
-		// series (see moreSeasonsRequestable). Otherwise it waits for the
-		// library, even when the server was set up after it was made.
-		matches, err := s.lookupPresence(ctx, req.MediaType, []PresenceCandidate{requestPresenceCandidate(req)})
-		if err != nil {
-			return nil, err
-		}
-		if match := matches[req.TMDBID]; match.Available {
-			// A retry of a request that delivered one quality resends the
-			// others. The library holds the delivered copy, so its seasons
-			// say nothing about the tiers being resent, and only the servers
-			// those tiers go to need to take seasons (checked after the claim).
-			retrying, err := s.deliveredSome(ctx, req.ID)
-			if err != nil {
-				return nil, err
-			}
-			if !retrying {
-				// Seasons that reached the library since the request was made
-				// need no download: the reconcile pass completes the request.
-				fulfilled, _, err := s.requestFulfilled(ctx, req, match)
-				if err != nil {
-					return nil, err
-				}
-				if fulfilled {
-					return &req, nil
-				}
-				deliverable, err := s.missingSeasonsDeliverable(ctx, fc, req)
-				if err != nil {
-					return nil, err
-				}
-				if !deliverable {
-					return &req, nil
-				}
-			}
-			missingSeasons = true
-		}
+	missingSeasons, wait, err := s.seasonSubmission(ctx, fc, req)
+	if err != nil {
+		return nil, err
+	}
+	if wait {
+		return &req, nil
 	}
 	claimed, ok, err := s.store.ClaimSubmission(ctx, req.ID, submitLease)
 	if err != nil {
@@ -3123,42 +3119,37 @@ func (s *Service) reconcileRequest(ctx context.Context, req Request, fc *fulfill
 		}
 		return reconcileUnchanged, nil
 	}
-	if present {
-		// The presence check is quality-agnostic (TMDB id only), so it must not
-		// force-complete a request whose targets are still in flight — that would
-		// orphan in-progress downloads. Only take the shortcut for requests with
-		// no live target (pending, failed, waiting for the library without a
-		// router, or legacy); otherwise let per-target reconcile + aggregate drive
-		// completion.
-		targets := existing
-		if !slices.ContainsFunc(targets, isLiveTarget) {
-			if req.Status == StatusCompleted {
-				return reconcileUnchanged, nil
-			}
-			_, err = s.store.MarkAvailable(ctx, req.ID, Viewer{})
-			switch {
-			case err == nil:
-				return reconcileCompleted, nil
-			case !errors.Is(err, ErrInvalidState):
-				return reconcileUnchanged, err
-			case req.Status != StatusApproved:
-				// Another actor moved it first; a later pass completes it.
-				return reconcileUnchanged, nil
-			}
-			// A retry resending a quality the library can't vouch for is
-			// settled by the submission below. Anything else was refused for
-			// a submission holding the claim; a later pass completes it.
-			if !slices.ContainsFunc(targets, isDeliveredTarget) {
-				return reconcileUnchanged, nil
-			}
-		} else {
-			updated, retired, err := s.retireStalledTargets(ctx, req, targets)
-			if err != nil {
-				return reconcileUnchanged, err
-			}
-			if retired && updated != nil && updated.Status == StatusCompleted {
-				return reconcileCompleted, nil
-			}
+	// A title-level match cannot settle an in-flight download. Let live
+	// targets reconcile individually even when another copy is present.
+	live := slices.ContainsFunc(existing, isLiveTarget)
+	if present && !live {
+		if req.Status == StatusCompleted {
+			return reconcileUnchanged, nil
+		}
+		_, err = s.store.MarkAvailable(ctx, req.ID, Viewer{})
+		switch {
+		case err == nil:
+			return reconcileCompleted, nil
+		case !errors.Is(err, ErrInvalidState):
+			return reconcileUnchanged, err
+		case req.Status != StatusApproved:
+			// Another actor moved it first; a later pass completes it.
+			return reconcileUnchanged, nil
+		}
+		// A retry resending a quality the library can't vouch for is
+		// settled by the submission below. Anything else was refused for
+		// a submission holding the claim; a later pass completes it.
+		if !slices.ContainsFunc(existing, isDeliveredTarget) {
+			return reconcileUnchanged, nil
+		}
+	}
+	if present && live {
+		updated, retired, err := s.retireStalledTargets(ctx, req, existing)
+		if err != nil {
+			return reconcileUnchanged, err
+		}
+		if retired && updated != nil && updated.Status == StatusCompleted {
+			return reconcileCompleted, nil
 		}
 	}
 

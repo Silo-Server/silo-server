@@ -52,7 +52,7 @@ type VersionOffer struct {
 }
 
 const (
-	versionUHD  = "uhd"
+	versionUHD  = fieldUHD
 	versionBoth = "both"
 )
 
@@ -67,8 +67,33 @@ func (s *Service) RequestVersionsSupported(ctx context.Context, viewer Viewer) b
 	if err != nil || (!active.PlanMovies && !active.PlanSeries) {
 		return false
 	}
-	policy, err := s.EffectivePolicy(ctx, viewer.UserID)
+	policy, err := s.requestPolicy(ctx, viewer.UserID)
 	return err == nil && (policy.Versions.Standard.Allowed || policy.Versions.UHD.Allowed)
+}
+
+// A single connection without routes can resolve its own slots by class.
+// Delegation among multiple connections would leave the exact destination open.
+func (fc *fulfillContext) versionCandidates(req Request) []chosenAction {
+	if routes := fc.routesFor(req.MediaType); len(routes) > 0 {
+		return selectActions(routes, req)
+	}
+	var id string
+	for _, in := range fc.integrations {
+		if !eligibleRouterConnection(in, req.MediaType) {
+			continue
+		}
+		if id != "" {
+			return nil
+		}
+		id = in.ID
+	}
+	if id == "" {
+		return nil
+	}
+	return []chosenAction{
+		{RouteAction: RouteAction{Slot: legacyStandardSlot, IntegrationID: id}},
+		{RouteAction: RouteAction{Slot: versionUHD, IntegrationID: id}},
+	}
 }
 
 // Slots are settled by the same ordered rules as automatic requests. Never
@@ -81,24 +106,7 @@ func (fc *fulfillContext) versionActions(req Request) ([]chosenAction, VersionIn
 	if !fc.activation.plansActive(req.MediaType) || (!standard && !uhd) {
 		return nil, intent, errUnavailableVersion
 	}
-	routes := fc.routesFor(req.MediaType)
-	picks := selectActions(routes, req)
-	if len(routes) == 0 {
-		var id string
-		for _, in := range fc.integrations {
-			if eligibleRouterConnection(in, req.MediaType) {
-				if id != "" {
-					return nil, intent, errUnavailableVersion
-				}
-				id = in.ID
-			}
-		}
-		if id != "" {
-			for _, slot := range []string{legacyStandardSlot, versionUHD} {
-				picks = append(picks, chosenAction{RouteAction: RouteAction{Slot: slot, IntegrationID: id}})
-			}
-		}
-	}
+	picks := fc.versionCandidates(req)
 	var selected []chosenAction
 	var bindings []string
 	for _, a := range picks {
@@ -115,7 +123,7 @@ func (fc *fulfillContext) versionActions(req Request) ([]chosenAction, VersionIn
 			continue
 		}
 		if !requested {
-			if !fc.settings.ForceDualQuality && !(a.Slot == versionUHD && a.Required) {
+			if !fc.settings.ForceDualQuality && (a.Slot != versionUHD || !a.Required) {
 				continue
 			}
 			intent.Includes = append(intent.Includes, a.Slot)
@@ -135,9 +143,12 @@ func (fc *fulfillContext) versionActions(req Request) ([]chosenAction, VersionIn
 	return selected, intent, nil
 }
 
-func (v versionPermissions) authorize(intent *VersionIntent) error {
-	standard := intent.Selection != versionUHD || len(intent.Includes) > 0
-	uhd := intent.Selection != legacyStandardSlot || len(intent.Includes) > 0
+func (intent *VersionIntent) requiredVersions() (standard, uhd bool) {
+	return intent.Selection != versionUHD || len(intent.Includes) > 0, intent.Selection != legacyStandardSlot || len(intent.Includes) > 0
+}
+
+func (v *versionPermissions) authorize(intent *VersionIntent) error {
+	standard, uhd := intent.requiredVersions()
 	if standard && !v.Standard.Allowed || uhd && !v.UHD.Allowed {
 		return errUnavailableVersion
 	}
@@ -145,29 +156,37 @@ func (v versionPermissions) authorize(intent *VersionIntent) error {
 	return nil
 }
 
-func (s *Service) versionOffer(ctx context.Context, req Request, fc *fulfillContext, policy EffectivePolicy, viewer Viewer, selection string) (VersionOffer, error) {
+func (s *Service) authorizedVersionCatalog(ctx context.Context, req *Request, fc *fulfillContext, policy EffectivePolicy, selection string) (optionCatalog, error) {
 	req.RequesterChoices.Intent = &VersionIntent{Selection: selection}
-	_, intent, err := fc.versionActions(req)
+	_, intent, err := fc.versionActions(*req)
 	if err != nil || policy.Versions.authorize(&intent) != nil {
-		return VersionOffer{}, errUnavailableVersion
+		return optionCatalog{}, errUnavailableVersion
 	}
 	req.RequesterChoices.Intent = &intent
-	catalog, err := s.requestCatalog(ctx, req, fc)
-	if err != nil {
-		return VersionOffer{}, err
+	return s.requestCatalog(ctx, *req, fc)
+}
+
+func (s *Service) versionOffers(ctx context.Context, req Request, fc *fulfillContext, policy EffectivePolicy, viewer Viewer) []VersionOffer {
+	var versions []VersionOffer
+	for _, selection := range []string{legacyStandardSlot, versionUHD, versionBoth} {
+		catalog, err := s.authorizedVersionCatalog(ctx, &req, fc, policy, selection)
+		if err != nil {
+			continue
+		}
+		offer := catalog.offer(req, viewer, false)
+		versions = append(versions, VersionOffer{VersionIntent: *req.RequesterChoices.Intent, Token: offer.Token, Options: offer.Options})
 	}
-	offer := catalog.offer(req, viewer, false)
-	return VersionOffer{VersionIntent: intent, Token: offer.Token, Options: offer.Options}, nil
+	return versions
 }
 
 // A route slot alone cannot assert what the provider will actually order.
-func (d destinationPlan) exactVersions() bool {
+func (d *destinationPlan) exactVersions() bool {
 	if len(d.offers) != len(d.chosen) {
 		return false
 	}
 	for id, v := range d.offers {
 		a := v.Attributes
-		if (d.selected[id].Slot == versionUHD) != (v.Is_4K || a.GetHeight() >= 2160) || a.GetDynamicRange() != "" || a.GetEdition() != "" || a.GetAudioLanguage() != "" {
+		if (d.selected[id].Slot == versionUHD) != isUHDVariant(v) || a.GetDynamicRange() != "" || a.GetEdition() != "" || a.GetAudioLanguage() != "" {
 			return false
 		}
 	}
@@ -188,13 +207,7 @@ func (s *Service) selectVersion(ctx context.Context, req Request, viewer Viewer,
 	if err != nil {
 		return RequesterChoices{}, false, err
 	}
-	req.RequesterChoices.Intent = &VersionIntent{Selection: pick.Selection}
-	_, intent, err := fc.versionActions(req)
-	if err != nil || policy.Versions.authorize(&intent) != nil {
-		return RequesterChoices{}, false, errUnavailableVersion
-	}
-	req.RequesterChoices.Intent = &intent
-	catalog, err := s.requestCatalog(ctx, req, fc)
+	catalog, err := s.authorizedVersionCatalog(ctx, &req, fc, policy, pick.Selection)
 	if err != nil {
 		return RequesterChoices{}, false, err
 	}

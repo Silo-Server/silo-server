@@ -48,7 +48,7 @@ func selectActions(routes []Route, req Request) []chosenAction {
 				actions = append(actions, RouteAction{Slot: legacyStandardSlot, IntegrationID: r.HD.IntegrationID, Required: true, Overrides: r.HD.Overrides})
 			}
 			if r.UHD.IntegrationID != "" || r.SkipUHD {
-				actions = append(actions, RouteAction{Slot: "uhd", IntegrationID: r.UHD.IntegrationID, Skip: r.SkipUHD, Overrides: r.UHD.Overrides})
+				actions = append(actions, RouteAction{Slot: versionUHD, IntegrationID: r.UHD.IntegrationID, Skip: r.SkipUHD, Overrides: r.UHD.Overrides})
 			}
 		}
 		for _, a := range actions {
@@ -63,6 +63,17 @@ func selectActions(routes []Route, req Request) []chosenAction {
 	}
 	return out
 }
+
+func (a RouteAction) slotError(seen map[string]bool) string {
+	if a.ExplicitOnly && (a.Required || a.Skip || (a.Slot != legacyStandardSlot && a.Slot != versionUHD)) {
+		return "Only optional Standard or 4K orders can be limited to explicit requests."
+	}
+	if strings.TrimSpace(a.Slot) == "" || len(a.Slot) > 100 || seen[a.Slot] {
+		return "Choose a unique slot."
+	}
+	return ""
+}
+
 func (s *Service) validateActions(ctx context.Context, r Route, integrations []Integration, fields map[string]string) error {
 	if len(r.Actions) > fulfillment.MaxJobs || r.HD.IntegrationID != "" || r.UHD.IntegrationID != "" || r.SkipUHD {
 		fields["actions"] = "Use either actions or legacy destinations."
@@ -75,12 +86,8 @@ func (s *Service) validateActions(ctx context.Context, r Route, integrations []I
 	required := false
 	for i, a := range r.Actions {
 		field := fmt.Sprintf("actions.%d", i)
-		if a.ExplicitOnly && (a.Required || a.Skip || (a.Slot != "standard" && a.Slot != "uhd")) {
-			fields[field] = "Only optional Standard or 4K orders can be limited to explicit requests."
-			continue
-		}
-		if strings.TrimSpace(a.Slot) == "" || len(a.Slot) > 100 || seen[a.Slot] {
-			fields[field] = "Choose a unique slot."
+		if problem := a.slotError(seen); problem != "" {
+			fields[field] = problem
 			continue
 		}
 		seen[a.Slot] = true
