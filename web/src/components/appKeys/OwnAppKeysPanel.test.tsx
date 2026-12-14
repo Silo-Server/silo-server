@@ -101,7 +101,7 @@ afterEach(() => {
 // record of how sessions open) gets the notice, never an error, and the page
 // doesn't ask for a list the server would refuse.
 it.each([
-  [true, "Sign in again to manage your devices"],
+  [true, "private browser window"],
   [false, "Manage your devices in the Silo app."],
 ])("shows the notice when the session can't list devices (sign in again: %s)", (again, text) => {
   state.access = { list: false, manage: false, approve: false, sign_in_again: again };
