@@ -6628,7 +6628,9 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 			if choosesVersion {
 				pass.file, pass.start, pass.audioIndex = h.lowerBufferedVersionForIntent(r, pass.start, pass.file, edition, pass.audioIndex, plannerSettings, desired)
 			}
-			if requestedEditionResolved {
+			// After a multipart resume requestedFile names the playing part.
+			// It can still offer lower qualities even if we cannot return to the original.
+			if requestedEditionResolved || isMultipartVideoV3(requestedFile) {
 				lowerVersion = h.lowerVersionV3(r.Context(), pass.start, requestedFile, plannerSettings, requestAccessFilter(r))
 			}
 		}
@@ -7716,7 +7718,7 @@ func (h *PlaybackHandler) lowerVersionV3(ctx context.Context, req playback.Start
 	}
 	for _, alternate := range alternates {
 		// A part of a multi-part version falls back only to the same part.
-		if base.PresentationPartTotal > 1 && alternate.PresentationPartIndex != base.PresentationPartIndex {
+		if (base.PresentationPartTotal > 1 && alternate.PresentationPartIndex != base.PresentationPartIndex) || multipartSeekPastEnd(alternate, req.StartPosition) {
 			continue
 		}
 		if playback.Is4KMediaFileV3(alternate) {

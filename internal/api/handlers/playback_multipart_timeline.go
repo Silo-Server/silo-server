@@ -206,6 +206,10 @@ func (h *PlaybackHandler) sessionProgressFrameErr(ctx context.Context, session *
 		if err != nil {
 			return progressFrame{}, err
 		}
+		// A remaining copy may be shorter than the one that supplied the sample.
+		if playing.MissingSince != nil {
+			return progressFrame{}, errMultipartIncomplete
+		}
 		file = playing
 	}
 	duration := float64(file.Duration)

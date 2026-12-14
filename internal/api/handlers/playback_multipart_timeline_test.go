@@ -96,8 +96,12 @@ func TestPersistStopAndHistoryMultipartItemTimeline(t *testing.T) {
 	t.Run("playing file removed before stop", func(t *testing.T) {
 		files := splitEpisodeParts()
 		files[42].MissingSince = new(time.Now())
+		// A shorter remaining copy must not turn this stop into completion.
+		shorter := *files[42]
+		shorter.ID, shorter.Duration, shorter.MissingSince = 43, 60, nil
+		files[43] = &shorter
 		_, stop := newMultipartPersistHandler(t, files)
-		if pos, _, _ := stop(115, 42); pos != -1 {
+		if pos, _, _ := stop(65, 42); pos != -1 {
 			t.Fatalf("position %v for a missing final part", pos)
 		}
 	})
@@ -271,9 +275,8 @@ func TestMultipartResumeLookupFailure(t *testing.T) {
 }
 
 func TestMultipartResumeFallback(t *testing.T) {
-	for _, scenario := range []string{"subtitle", "short", "audio only"} {
+	for _, scenario := range []string{"subtitle", "short", "audio only", "quality menu", "short menu"} {
 		t.Run(scenario, func(t *testing.T) {
-			short := scenario == "short"
 			f := newVersionChangeFixtureV3(t, func(f *versionChangeFixtureV3) {
 				for i, file := range []*models.MediaFile{f.source, f.alternate} {
 					file.PresentationKind, file.PresentationGroupKey = "multipart_movie", "movie"
@@ -283,17 +286,23 @@ func TestMultipartResumeFallback(t *testing.T) {
 				high := *f.source
 				high.ID, high.PresentationPartIndex = 70, 2
 				high.ExternalSubtitles = nil
-				if scenario == "audio only" {
-					high.AudioTracks = high.AudioTracks[:1]
+				if scenario == "quality menu" || scenario == "short menu" {
+					f.startRequest.QualityPreference = "original"
+				} else {
+					f.startRequest.BandwidthEstimateKbps = new(12000)
+				}
+				if scenario == "subtitle" {
+					f.alternate.ExternalSubtitles = append([]models.ExternalSubtitle(nil), f.source.ExternalSubtitles...)
+				} else {
 					f.startRequest.SubtitleTrackID, f.startRequest.SubtitleTrackIndex = "", nil
-				} else if short {
+				}
+				switch scenario {
+				case "audio only":
+					high.AudioTracks = high.AudioTracks[:1]
+				case "short", "short menu":
 					// Only the larger copy stretches as far as this resume point.
 					f.alternate.Duration = 30
-					f.startRequest.SubtitleTrackID, f.startRequest.SubtitleTrackIndex = "", nil
-				} else {
-					f.alternate.ExternalSubtitles = append([]models.ExternalSubtitle(nil), f.source.ExternalSubtitles...)
 				}
-				f.startRequest.BandwidthEstimateKbps = new(12000)
 				f.handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{f.source.ContentID: {f.source, &high, f.alternate}}}
 				f.handler.fileResolver = mapPlaybackFileResolver{files: map[int]*models.MediaFile{f.source.ID: f.source, high.ID: &high, f.alternate.ID: f.alternate}}
 				if err := f.store.SetProgress(t.Context(), "profile-1", f.source.ContentID, 155, 240, userstore.ProgressThresholds{}); err != nil {
@@ -306,6 +315,15 @@ func TestMultipartResumeFallback(t *testing.T) {
 			case "audio only":
 				if plan.EffectiveMediaFileID != f.alternate.ID || selectedTrackIDV3(plan.SelectedTracks.Audio) != playback.TrackIDV3(f.alternate.ID, "audio", 0) {
 					t.Fatalf("fallback selected %s, want Japanese on the lower bitrate copy", selectedTrackIDV3(plan.SelectedTracks.Audio))
+				}
+			case "quality menu":
+				next := f.replan(t, f.started, "multipart-menu", playback.ReplanOperationQualityChangeV3, "original", plan.SelectedTracks)
+				if len(next.PlaybackPlan.AvailableQualities) < 2 {
+					t.Fatal("lost the lower copy of the playing part on replan")
+				}
+			case "short menu":
+				if len(plan.AvailableQualities) > 1 {
+					t.Fatal("offered qualities from a copy too short for this resume point")
 				}
 			case "short":
 				if plan.EffectiveMediaFileID == f.alternate.ID {

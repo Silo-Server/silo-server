@@ -277,6 +277,22 @@ describe("buildWatchPageProps", () => {
     });
   });
 
+  it("keeps the selected audio description when its codec changes", () => {
+    const item = splitDetail(155, 11);
+    const description = { title: "Audio Description", language: "en", codec: "aac", channels: 2 };
+    item.versions[0]!.audio_tracks = [description];
+    item.versions[1]!.audio_tracks = [
+      { ...description, title: "Main" },
+      { ...description, codec: "ac3" },
+    ];
+    const props = buildWatchPageProps({
+      request: { ...makeRequest("fileId=11"), audioTrackIndex: 0 },
+      item,
+      currentProfile: profile,
+    });
+    expect(props).toMatchObject({ fileId: 21, explicitAudioTrackIndex: 1 });
+  });
+
   it("leaves resume to the server when the last-played part is no longer listed", () => {
     const version = (file_id: number) => ({ file_id }) as FileVersion;
     const props = buildWatchPageProps({
