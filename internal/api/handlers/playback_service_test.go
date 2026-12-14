@@ -1,13 +1,16 @@
 package handlers
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -462,7 +465,7 @@ func (m liveStopSnapshotRace) GetSession(id string) (*playback.Session, error) {
 // of the ids the server mints for its own ends: it is refused, so a client
 // cannot record its play as terminated, expired or aborted.
 func TestStopPlaybackV2RefusesServerStopIDs(t *testing.T) {
-	for _, minted := range []func(string) string{adminStopID, expiredStopID, abortStopID, pausedTimeoutStopID} {
+	for _, minted := range []func(string) string{adminStopID, expiredStopID, abortStopID, pausedTimeoutStopID, stalledStopID} {
 		f := newPlaybackServiceFixture(t)
 		_, err := f.handler.StopPlaybackV2(f.ctx, f.caller, f.session.ID, PlaybackStopCommand{StopID: minted(f.session.ID)})
 		assertPlaybackOperationError(t, err, http.StatusBadRequest, "bad_request")
@@ -1024,11 +1027,11 @@ func TestStopFinalizationRunsOnce(t *testing.T) {
 	}
 }
 
-// An attempt an administrator or the paused timeout ended answers 410 on
-// progress and replan, so the player exits: the paused timeout with its own
-// type for a client that advertised paused_timeout_v1. An expired attempt
-// keeps answering 404 so the player renews. Another profile gets 403 either
-// way.
+// An attempt an administrator, the paused timeout or the lack of playback
+// progress ended answers 410 on progress and replan, so the player exits: the
+// paused timeout with its own type for a client that advertised
+// paused_timeout_v1. An expired attempt keeps answering 404 so the player
+// renews. Another profile gets 403 either way.
 func TestStoppedAttemptAnswersGoneWhenThePlayerMustLeave(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -1036,11 +1039,14 @@ func TestStoppedAttemptAnswersGoneWhenThePlayerMustLeave(t *testing.T) {
 		features []string
 		status   int
 		code     string
+		// reason names who ended a 410 playback_session_ended.
+		reason string
 	}{
-		{"administrator", adminStopID, nil, http.StatusGone, "playback_session_ended"},
-		{"paused timeout", pausedTimeoutStopID, []string{playback.FeaturePausedTimeoutV3}, http.StatusGone, "playback_session_paused_timeout"},
-		{"paused timeout, legacy client", pausedTimeoutStopID, nil, http.StatusGone, "playback_session_ended"},
-		{"expiry", expiredStopID, []string{playback.FeaturePausedTimeoutV3}, http.StatusNotFound, "session_not_found"},
+		{"administrator", adminStopID, nil, http.StatusGone, "playback_session_ended", PlaybackEndedReasonAdmin},
+		{"paused timeout", pausedTimeoutStopID, []string{playback.FeaturePausedTimeoutV3}, http.StatusGone, "playback_session_paused_timeout", ""},
+		{"paused timeout, legacy client", pausedTimeoutStopID, nil, http.StatusGone, "playback_session_ended", ""},
+		{"no progress", stalledStopID, []string{playback.FeaturePausedTimeoutV3}, http.StatusGone, "playback_session_ended", PlaybackEndedReasonNoProgress},
+		{"expiry", expiredStopID, []string{playback.FeaturePausedTimeoutV3}, http.StatusNotFound, "session_not_found", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newPlaybackServiceFixture(t)
@@ -1048,9 +1054,11 @@ func TestStoppedAttemptAnswersGoneWhenThePlayerMustLeave(t *testing.T) {
 			stopAttemptAs(f.handler, f.session.ID, tc.stopID(f.session.ID))
 			_, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, PlaybackProgressCommand{Sequence: 1, Position: 10})
 			assertPlaybackOperationError(t, err, tc.status, tc.code)
+			requireEndedReason(t, err, tc.reason)
 			replan := PlaybackReplanCommand{Request: playback.ReplanRequestV3{ProtocolVersion: playback.ProtocolV3, PlaybackAttemptID: record.PlaybackAttemptID, ReplanRequestID: "replan-0123456789", FailedPlanID: "plan-0123456789", PlanAttemptID: "plan-attempt-0123", PlanAttemptKey: "v3:0123456789abcdef", AttemptCount: 1, QualityPreference: "auto"}, Digest: "d"}
 			_, err = f.handler.ReplanPlaybackV2(f.ctx, f.caller, f.session.ID, replan)
 			assertPlaybackOperationError(t, err, tc.status, tc.code)
+			requireEndedReason(t, err, tc.reason)
 			// Another profile is refused before it learns how the play ended.
 			other := f.caller
 			other.ProfileID = "profile-2"
@@ -1060,6 +1068,14 @@ func TestStoppedAttemptAnswersGoneWhenThePlayerMustLeave(t *testing.T) {
 			_, err = f.handler.ReplanPlaybackV2(otherCtx, other, f.session.ID, replan)
 			assertPlaybackOperationError(t, err, http.StatusForbidden, "forbidden")
 		})
+	}
+}
+
+func requireEndedReason(t *testing.T, err error, want string) {
+	t.Helper()
+	operation, ok := errors.AsType[*PlaybackOperationError](err)
+	if !ok || operation.Reason != want {
+		t.Fatalf("reason of %v = %+v, want %q", err, operation, want)
 	}
 }
 
@@ -1704,5 +1720,283 @@ func TestExpiryWithoutSampleDoesNotReportCompletion(t *testing.T) {
 	history, err := store.ListHistory(f.ctx, "profile-1", 10, 0)
 	if err != nil || len(history) != 1 || history[0].Completed || len(observer.calls) != 0 {
 		t.Fatalf("history = %+v, %v, completion notifications = %v", history, err, observer.calls)
+	}
+}
+
+// A client that has all of a single-response play reports its progress, so its
+// accepted reports count as playback progress, even on a server that does not
+// hold the session. Reports of an HLS play, and a report sent again, do not.
+func TestProgressReportsCountAsPlaybackProgressForSingleResponsePlays(t *testing.T) {
+	for delivery, want := range map[playback.DeliveryV3]bool{
+		playback.DeliveryOriginalHTTPV3:     true,
+		playback.DeliveryRemuxProgressiveV3: true,
+		playback.DeliveryRemuxHLSV3:         false,
+		playback.DeliveryTranscodeHLSV3:     false,
+	} {
+		t.Run(string(delivery), func(t *testing.T) {
+			f := newPlaybackServiceFixture(t)
+			manager := &positionReportManager{SessionManager: f.manager}
+			handler := newKeyedPlaybackHandler(manager)
+			handler.InstallationID = serviceInstallation
+			runtime := 3600.0
+			if err := handler.PlanStoreV3.SaveAttempt(context.Background(), playback.AttemptRecordV3{
+				PlaybackAttemptID: uuid.NewString(), SessionID: f.session.ID, UserID: 1, ProfileID: "profile-1",
+				RequestedMediaFileID: 100, EffectiveMediaFileID: 100, ExpiresAt: time.Now().Add(time.Hour),
+				CurrentPlan: playback.PlanV3{
+					Delivery: delivery,
+					Source:   playback.SourceDescriptorV3{DurationSeconds: &runtime},
+				},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.manager.StopSession(f.session.ID); err != nil {
+				t.Fatal(err)
+			}
+			for _, command := range []PlaybackProgressCommand{
+				{Sequence: 1, Position: 100}, {Sequence: 2, Position: 110, IsPaused: true},
+				{Sequence: 2, Position: 110, IsPaused: true}, {Sequence: 1, Position: 100},
+			} {
+				if _, err := handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, command); err != nil {
+					t.Fatalf("report %+v: %v", command, err)
+				}
+			}
+			var wantReports []playback.PositionReport
+			if want {
+				wantReports = []playback.PositionReport{
+					{Position: 100, Runtime: runtime},
+					{Position: 110, Paused: true, Runtime: runtime},
+				}
+			}
+			if !slices.Equal(manager.reports, wantReports) {
+				t.Fatalf("counted %+v, want %+v", manager.reports, wantReports)
+			}
+		})
+	}
+}
+
+// positionReportManager records what TouchPosition is told.
+type positionReportManager struct {
+	*playback.SessionManager
+	reports []playback.PositionReport
+}
+
+func (m *positionReportManager) TouchPosition(_ string, report playback.PositionReport) {
+	m.reports = append(m.reports, report)
+}
+
+// TestPlaybackMutationsV2KeepAnotherAppToItsStreams: progress, stop, replan
+// and route events check the account and profile, so a session another app opened,
+// acting as the same profile, could move or end a stream the person's other
+// device started once it knew the id. Such a caller is refused another login
+// session's stream and one with no recorded login session, and acts on the
+// stream its own session started without the rule being asked.
+func TestPlaybackMutationsV2KeepAnotherAppToItsStreams(t *testing.T) {
+	f := newPlaybackServiceFixture(t)
+	phone, err := f.manager.StartSession(1, "profile-1", 100, playback.PlayDirect, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attemptID := uuid.NewString()
+	if err := f.handler.PlanStoreV3.SaveAttempt(context.Background(), playback.AttemptRecordV3{
+		PlaybackAttemptID: attemptID, SessionID: phone.ID, UserID: 1, ProfileID: "profile-1",
+		RequestedMediaFileID: 100, EffectiveMediaFileID: 100, ExpiresAt: time.Now().Add(time.Hour), LoginSessionID: "login-phone",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	asked := 0
+	app := f.caller
+	app.LoginSessionID = "login-app"
+	app.MayReachOtherDevices = func(context.Context) error {
+		asked++
+		return auth.ErrSessionNotAllowed
+	}
+	for _, session := range []string{phone.ID, f.session.ID} {
+		_, err = f.handler.ApplyProgressV2(f.ctx, app, session, PlaybackProgressCommand{Sequence: 1, Position: 10})
+		assertPlaybackOperationError(t, err, http.StatusForbidden, "forbidden")
+		_, err = f.handler.StopPlaybackV2(f.ctx, app, session, PlaybackStopCommand{StopID: uuid.NewString()})
+		assertPlaybackOperationError(t, err, http.StatusForbidden, "forbidden")
+	}
+	// A well-formed replan: with the rule passing it gets past validation and
+	// answers 409 stale_playback_plan here (the fixture has no current plan),
+	// so the 403 is the rule's.
+	start := v3HandlerStartRequest()
+	replan := PlaybackReplanCommand{Request: playback.ReplanRequestV3{ProtocolVersion: playback.ProtocolV3, PlaybackAttemptID: attemptID, ReplanRequestID: "replan-0123456789", FailedPlanID: "plan-0123456789", PlanAttemptID: "plan-attempt-0123", PlanAttemptKey: "v3:0123456789abcdef", AttemptCount: 1, QualityPreference: "auto", Failure: playback.FailureV3{Classification: "network_error"}, Capabilities: start.Capabilities, ClientPlaybackContext: start.ClientPlaybackContext}, Digest: "d"}
+	_, err = f.handler.ReplanPlaybackV2(f.ctx, app, phone.ID, replan)
+	assertPlaybackOperationError(t, err, http.StatusForbidden, "forbidden")
+	// A route event names the stream it reports on, so it is held to the
+	// same rule.
+	routeEvent := func() PlaybackRouteEventCommand {
+		return PlaybackRouteEventCommand{EventID: uuid.NewString(), Event: playback.RouteEventV3{
+			ProtocolVersion: playback.ProtocolV3, PlaybackAttemptID: attemptID, SessionID: phone.ID, Event: "first_frame",
+			Diagnostics: map[string]string{"decoder_name": "synthetic"},
+		}}
+	}
+	assertPlaybackOperationError(t, f.handler.ReportRouteEventV2(f.ctx, app, routeEvent()), http.StatusForbidden, "forbidden")
+
+	own := app
+	own.LoginSessionID = "login-phone"
+	asked = 0
+	if _, err := f.handler.ApplyProgressV2(f.ctx, own, phone.ID, PlaybackProgressCommand{Sequence: 1, Position: 10}); err != nil {
+		t.Fatalf("progress on the caller's own stream = %v", err)
+	}
+	if err := f.handler.ReportRouteEventV2(f.ctx, own, routeEvent()); err != nil {
+		t.Fatalf("route event on the caller's own stream = %v", err)
+	}
+	if asked != 0 {
+		t.Fatalf("the rule was asked %d times for the caller's own stream", asked)
+	}
+}
+
+// failingAttemptReadPlanStoreV3 is a plan store whose attempt read fails.
+type failingAttemptReadPlanStoreV3 struct{ *playback.MemoryPlanStoreV3 }
+
+func (failingAttemptReadPlanStoreV3) GetAttempt(context.Context, string) (*playback.AttemptRecordV3, error) {
+	return nil, errors.New("store unreachable")
+}
+
+// TestReplanV2FailsClosedForAnotherApp: the replan reads the attempt to tell
+// whose stream it is; when that read fails, a caller the rule applies to is
+// refused as unavailable instead of being let through unchecked.
+func TestReplanV2FailsClosedForAnotherApp(t *testing.T) {
+	f := newPlaybackServiceFixture(t)
+	memory, ok := f.handler.PlanStoreV3.(*playback.MemoryPlanStoreV3)
+	if !ok {
+		t.Fatalf("plan store = %T", f.handler.PlanStoreV3)
+	}
+	f.handler.PlanStoreV3 = failingAttemptReadPlanStoreV3{memory}
+	app := f.caller
+	app.LoginSessionID = "login-app"
+	app.MayReachOtherDevices = func(context.Context) error { return auth.ErrSessionNotAllowed }
+	command := PlaybackReplanCommand{Request: playback.ReplanRequestV3{PlaybackAttemptID: uuid.NewString(), ReplanRequestID: uuid.NewString()}}
+	_, err := f.handler.ReplanPlaybackV2(f.ctx, app, f.session.ID, command)
+	assertPlaybackOperationError(t, err, http.StatusServiceUnavailable, "unavailable")
+}
+
+// countingSessions counts the session loads the media routes make: every
+// load or rebuild of a playback session, and so every encode a load could
+// restart, begins with GetSession. It wraps the in-memory session manager;
+// no encoder runs in this test.
+type countingSessions struct {
+	SessionManagerInterface
+	loads int
+}
+
+func (c *countingSessions) GetSession(id string) (*playback.Session, error) {
+	c.loads++
+	return c.SessionManagerInterface.GetSession(id)
+}
+
+// TestMediaRoutesKeepAnotherAppToItsStreams: the media routes check the
+// account and profile only, so a session another app's key opened that held
+// another device's playback session id could fetch that stream's bytes,
+// manifest, segments, subtitles and fonts, and loading a live session whose
+// encode died restarts it. Such a session is refused another login session's
+// stream, and one with no recorded login session, before anything is loaded:
+// the session manager is never asked, so no session is rebuilt and no encode
+// started. Its own stream gets past the tie into the load and answers what
+// the route answers when the fixture has no media behind it (404 for the
+// file or transcode). The person's own session is never refused. Catches the
+// tie going missing on a media route, or moving behind the load.
+func TestMediaRoutesKeepAnotherAppToItsStreams(t *testing.T) {
+	manager := playback.NewSessionManager(0, 0)
+	session, err := manager.StartSession(1, "profile-1", 100, playback.PlayTranscode, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The original-file route serves a direct play.
+	direct, err := manager.StartSession(1, "profile-1", 100, playback.PlayDirect, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions := &countingSessions{SessionManagerInterface: manager}
+	store := playback.NewMemoryPlanStoreV3()
+	handler := newKeyedPlaybackHandler(sessions)
+	handler.PlanStoreV3 = store
+	// A real file, so the original-file route serves the owning session.
+	media := filepath.Join(t.TempDir(), "movie.mkv")
+	if err := os.WriteFile(media, []byte("synthetic media bytes"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stream := NewStreamHandler(sessions, testPlaybackFileResolver{file: &models.MediaFile{ID: 100, FilePath: media}})
+	stream.TM = handler.TranscodeManager()
+	stream.PlanStoreV3 = store
+	// answer runs one route as the caller and reports its status and code.
+	answer := func(name, loginSession string, kind auth.SessionKind) (int, string) {
+		t.Helper()
+		id := session.ID
+		if name == "stream" {
+			id = direct.ID
+		}
+		req := playbackTestRequest(http.MethodGet, "/", nil, map[string]string{"session_id": id, "track": "0", "name": "segment0.m4s"})
+		ctx := apimw.SetClaims(req.Context(), &auth.Claims{UserID: 1, Role: "user", TokenType: auth.TokenTypeAccess, SessionID: loginSession, SessionKind: kind})
+		ctx = apimw.SetProfileID(ctx, "profile-1")
+		if name == "fonts" {
+			_, err := stream.SubtitleFonts(ctx, SubtitleFontRequest{SessionID: session.ID, Track: "0", Query: url.Values{}})
+			var apiErr *APIError
+			if !errors.As(err, &apiErr) {
+				return http.StatusOK, ""
+			}
+			return apiErr.Status, apiErr.Code + ": " + apiErr.Message
+		}
+		rr := httptest.NewRecorder()
+		map[string]http.HandlerFunc{
+			"manifest": handler.HandleGetTranscodeManifest,
+			"segment":  handler.HandleGetTranscodeSegment,
+			"stream":   stream.HandleStream,
+			"subtitle": stream.HandleSubtitle,
+		}[name](rr, req.WithContext(ctx))
+		var body struct{ Error, Message string }
+		_ = json.Unmarshal(rr.Body.Bytes(), &body)
+		return rr.Code, body.Error + ": " + body.Message
+	}
+	refusal := "forbidden: " + SessionNotAllowedDetail
+	// What the owning session gets past the tie: the original file is
+	// served; the fixture has no transcode output and no subtitle track, so
+	// those routes answer their own 404 once the session is loaded.
+	ownStatus := map[string]int{"stream": http.StatusOK}
+	ownAnswer := map[string]string{
+		"manifest": "not_found: Transcode session not found",
+		"segment":  "not_found: Transcode session not found",
+		"stream":   ": ",
+		"subtitle": "not_found: Subtitle track not found",
+		"fonts":    "not_found: Embedded subtitle track not found",
+	}
+	routes := []string{"manifest", "segment", "stream", "subtitle", "fonts"}
+	refused := func(name, why string) {
+		t.Helper()
+		before := sessions.loads
+		if status, got := answer(name, "login-app", auth.SessionKindGrantedApp); status != http.StatusForbidden || got != refusal {
+			t.Fatalf("%s, %s: %d %q", name, why, status, got)
+		}
+		if sessions.loads != before {
+			t.Fatalf("%s, %s: the refused request loaded the session %d times", name, why, sessions.loads-before)
+		}
+	}
+	for _, name := range routes {
+		refused(name, "a stream with no recorded login session")
+	}
+	for _, id := range []string{session.ID, direct.ID} {
+		if err := store.SaveAttempt(context.Background(), playback.AttemptRecordV3{
+			PlaybackAttemptID: uuid.NewString(), SessionID: id, UserID: 1, ProfileID: "profile-1",
+			RequestedMediaFileID: 100, EffectiveMediaFileID: 100, ExpiresAt: time.Now().Add(time.Hour), LoginSessionID: "login-phone",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range routes {
+		refused(name, "another device's stream")
+		for _, own := range []struct {
+			who  string
+			kind auth.SessionKind
+		}{{"login-phone", auth.SessionKindGrantedApp}, {"login-tv", ""}} {
+			before := sessions.loads
+			want := cmp.Or(ownStatus[name], http.StatusNotFound)
+			if status, got := answer(name, own.who, own.kind); status != want || got != ownAnswer[name] {
+				t.Fatalf("%s as %s: %d %q, want %d %q", name, own.who, status, got, want, ownAnswer[name])
+			}
+			if sessions.loads == before {
+				t.Fatalf("%s as %s: never reached the load", name, own.who)
+			}
+		}
 	}
 }

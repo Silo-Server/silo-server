@@ -8,12 +8,14 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // AuthHandler handles authentication-related HTTP endpoints.
@@ -25,7 +27,15 @@ type AuthHandler struct {
 	oauthRoutesAvailable bool
 	accessGroups         access.GroupPolicyProvider
 	checkPrimaryProfile  apimw.PrimaryProfileChecker
-	directRevoker        DirectRevoker
+	// appKeys signs devices in with app keys; nil until SetAppKeySignIn.
+	appKeys *auth.AppKeySignIn
+	// householdStores opens an account's profiles for the main-profile rule
+	// (ActsAsVerifiedMainProfile); nil refuses everyone.
+	householdStores userstore.UserStoreProvider
+	// profilesOutsidePostgres is set when those profiles are not Postgres
+	// rows (SetHouseholdStores).
+	profilesOutsidePostgres bool
+	directRevoker           DirectRevoker
 }
 
 // DirectRevoker withdraws the direct-connection enrollments that a sign-out, a
@@ -35,6 +45,11 @@ type DirectRevoker interface {
 	// RevokeSession withdraws every entry of the account that the login session
 	// last enrolled or renewed, whatever device ID the entry names.
 	RevokeSession(ctx context.Context, userID int, sessionID string)
+	// RevokeSessions withdraws several of the account's sessions from one
+	// read of its entries, and stops when ctx ends; unlike a RevokeSession
+	// per session it carries on past an entry that keeps changing
+	// (directconn.Coordination.RevokeSessions).
+	RevokeSessions(ctx context.Context, userID int, sessionIDs []string)
 	// RevokeProfileDevice withdraws the account's entry for one device ID when
 	// it belongs to the profile.
 	RevokeProfileDevice(ctx context.Context, userID int, deviceID, profileID string)
@@ -113,6 +128,9 @@ type UserView struct {
 	// after the access-group mask, without the admin role grant that the
 	// frozen v1 Permissions list keeps (v1AccountPermissions).
 	PolicyPermissions []string `json:"-"`
+	// CreatedAt is v2-only (TokenPair.account_created_at): when the
+	// account was made, as stored.
+	CreatedAt time.Time `json:"-"`
 }
 
 // errorResponse represents an error in JSON responses.
@@ -403,6 +421,7 @@ func buildUserResponse(user *models.User, policy accountPolicy, impersonatorUser
 		// An impersonating administrator is not restricted (auth.Service.Refresh).
 		PasswordChangeRequired: user.PasswordChangeRequired && impersonatorUserID == nil,
 		PolicyPermissions:      policy.Permissions,
+		CreatedAt:              user.CreatedAt,
 	}
 	if resp.PolicyPermissions == nil {
 		// Clients iterate permissions; never serialize it as null.

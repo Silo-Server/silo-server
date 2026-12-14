@@ -62,9 +62,10 @@ func signInWorks(ctx context.Context, db SignInQuerier) (bool, error) {
 
 // lockSignInSettings takes the server-settings lock, which the settings save
 // holds while it checks the other direction (turning passwords off). Plugin
-// writes take it after their own bindings and installation locks, and the
-// settings save takes neither of those, so the two serialize without
-// deadlock.
+// writes take it after their own bindings and installation locks. The
+// settings save never takes the bindings lock, and one that takes
+// installation rows (turning app keys off) takes them before the settings
+// lock, so the two serialize without deadlock.
 func lockSignInSettings(ctx context.Context, tx pgx.Tx) error {
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, config.ServerSettingsMutationLock); err != nil {
 		return fmt.Errorf("acquiring settings lock: %w", err)

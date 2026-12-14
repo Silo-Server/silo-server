@@ -585,18 +585,7 @@ func (h *PersonalDataHandler) AddToWatchlist(ctx context.Context, viewer Persona
 // runs: the item may have left the viewer's scope since it was added, and
 // the profile must still be able to drop it.
 func (h *PersonalDataHandler) RemoveFromWatchlist(ctx context.Context, viewer PersonalListViewer, itemID string) error {
-	store, err := h.storeProvider.ForUser(ctx, viewer.UserID)
-	if err != nil {
-		return apiError(http.StatusInternalServerError, "internal_error", "Failed to access user store")
-	}
-	removed, err := store.RemoveFromWatchlist(ctx, viewer.ProfileID, itemID)
-	if err != nil {
-		return apiError(http.StatusInternalServerError, "internal_error", "Failed to remove from watchlist")
-	}
-	if removed {
-		h.notifyListChange(ctx, watchsync.ListKindWatchlist, watchsync.ListChangeRemoved, viewer, itemID)
-	}
-	return nil
+	return h.removeWatchlistEntry(ctx, viewer, itemID, "")
 }
 
 // --- History ---
@@ -724,9 +713,11 @@ func (h *PersonalDataHandler) RemoveHistory(ctx context.Context, userID int, pro
 	if err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to remove history")
 	}
+	// Include every targeted missing episode in the party cleanup. Only
+	// episodes with personal progress or plays need a personal cutoff.
+	partyIDs := append(filelessIDs, mediaItemIDs...)
 	addMediaItems(watchedFileless)
-
-	if err := store.RemoveHistoryItems(ctx, profileID, mediaItemIDs, time.Now().UTC()); err != nil {
+	if err := store.RemoveHistoryWithBookmarks(ctx, profileID, mediaItemIDs, partyIDs, time.Now().UTC()); err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to remove history")
 	}
 

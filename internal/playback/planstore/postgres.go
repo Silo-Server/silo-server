@@ -103,8 +103,8 @@ func (s *Postgres) SaveAttempt(ctx context.Context, record playback.AttemptRecor
 			requested_media_file_id, effective_media_file_id,
 			current_plan_id, current_replan_request_id, current_plan, frozen_recipe,
 			normalized_request, start_response, request_digest, expires_at, server_bitrate_cap_kbps,
-			desired_tracks, login_session_id, plan_attribution
-		) VALUES ($1, NULLIF($2, '')::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+			desired_tracks, login_session_id, plan_attribution, party_preparation_revision
+		) VALUES ($1, NULLIF($2, '')::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, NULLIF($19::bigint, 0))
 		ON CONFLICT DO NOTHING`
 	// Fast path: brand-new attempt/session UUIDs have no conflict, so a single
 	// autocommit INSERT avoids three extra BEGIN/DELETE/COMMIT round trips.
@@ -113,7 +113,7 @@ func (s *Postgres) SaveAttempt(ctx context.Context, record playback.AttemptRecor
 		record.RequestedMediaFileID, record.EffectiveMediaFileID,
 		record.CurrentPlanID, record.CurrentReplanRequestID, planJSON, recipeJSON,
 		requestJSON, responseJSON, record.RequestDigest, record.ExpiresAt, record.ServerBitrateCapKbps,
-		desiredJSON, record.LoginSessionID, attributionJSON)
+		desiredJSON, record.LoginSessionID, attributionJSON, record.PartyPreparationRevision)
 	if err != nil {
 		return err
 	}
@@ -130,10 +130,20 @@ func (s *Postgres) SaveAttempt(ctx context.Context, record playback.AttemptRecor
 	// must not wedge a legitimate attempt-ID or session reuse into a
 	// conflict that the recovery lookup (which filters expired rows) can
 	// never resolve.
+	// A replacement preparation uses fresh IDs, but also needs the same
+	// unique slot for this room member. Never claim an unexpired slot.
+	var roomID string
+	if prep := record.NormalizedRequest.WatchPartyPreparation; prep != nil && record.PartyPreparationRevision != 0 {
+		roomID = prep.RoomID
+	}
 	if _, err := tx.Exec(ctx, `
 		DELETE FROM playback_v3_attempts
-		WHERE (playback_attempt_id = $1 OR session_id = NULLIF($2, '')::uuid) AND expires_at <= NOW()`,
-		record.PlaybackAttemptID, record.SessionID); err != nil {
+		WHERE expires_at <= NOW() AND (
+			playback_attempt_id = $1 OR session_id = NULLIF($2, '')::uuid
+			OR ($3::text <> '' AND party_preparation_revision IS NOT NULL AND stopped_at IS NULL
+				AND normalized_request #>> '{watch_party_preparation,room_id}' = $3
+				AND user_id = $4 AND profile_id = $5))`,
+		record.PlaybackAttemptID, record.SessionID, roomID, record.UserID, record.ProfileID); err != nil {
 		return err
 	}
 	result, err := tx.Exec(ctx, insertAttemptSQL,
@@ -141,7 +151,7 @@ func (s *Postgres) SaveAttempt(ctx context.Context, record playback.AttemptRecor
 		record.RequestedMediaFileID, record.EffectiveMediaFileID,
 		record.CurrentPlanID, record.CurrentReplanRequestID, planJSON, recipeJSON,
 		requestJSON, responseJSON, record.RequestDigest, record.ExpiresAt, record.ServerBitrateCapKbps,
-		desiredJSON, record.LoginSessionID, attributionJSON)
+		desiredJSON, record.LoginSessionID, attributionJSON, record.PartyPreparationRevision)
 	if err != nil {
 		return err
 	}
@@ -152,6 +162,9 @@ func (s *Postgres) SaveAttempt(ctx context.Context, record playback.AttemptRecor
 		err := tx.QueryRow(ctx, `
 			SELECT request_digest FROM playback_v3_attempts
 			WHERE playback_attempt_id = $1 AND expires_at > NOW()`, record.PlaybackAttemptID).Scan(&digest)
+		if errors.Is(err, pgx.ErrNoRows) && record.PartyPreparationRevision != 0 {
+			return playback.ErrPartyPreparationExists
+		}
 		if err == nil && digest != "" && record.RequestDigest != "" && digest != record.RequestDigest {
 			return playback.ErrIdempotencyKeyReusedV3
 		}
@@ -274,7 +287,7 @@ func (s *Postgres) getAttempt(ctx context.Context, predicate string, value any) 
 		       current_plan_id, current_replan_request_id, current_plan, frozen_recipe,
 		       normalized_request, start_response, request_digest, expires_at, server_bitrate_cap_kbps,
 		       last_sequence, last_sample, stopped_at, COALESCE(stop_receipt->>'stop_id', ''), updated_at,
-		       desired_tracks, created_at, login_session_id, plan_attribution
+		       desired_tracks, created_at, login_session_id, plan_attribution, COALESCE(party_preparation_revision, 0)
 		FROM playback_v3_attempts
 		WHERE `+predicate+` AND expires_at > NOW()`, value).Scan(
 		&record.PlaybackAttemptID, &record.SessionID, &record.UserID, &record.ProfileID,
@@ -282,7 +295,7 @@ func (s *Postgres) getAttempt(ctx context.Context, predicate string, value any) 
 		&record.CurrentPlanID, &record.CurrentReplanRequestID, &planJSON, &recipeJSON,
 		&requestJSON, &responseJSON, &record.RequestDigest, &record.ExpiresAt, &record.ServerBitrateCapKbps,
 		&record.LastSequence, &sampleJSON, &record.StoppedAt, &record.StopID, &record.LastSampleAt,
-		&desiredJSON, &record.CreatedAt, &record.LoginSessionID, &attributionJSON,
+		&desiredJSON, &record.CreatedAt, &record.LoginSessionID, &attributionJSON, &record.PartyPreparationRevision,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, playback.ErrSessionNotFound
@@ -555,7 +568,8 @@ func (s *Postgres) ApplyProgress(ctx context.Context, sessionID string, sample p
 	defer func() { _ = tx.Rollback(ctx) }()
 	result, err := tx.Exec(ctx, `
 		SELECT 1 FROM playback_v3_attempts
-		WHERE session_id = $1::uuid AND expires_at > NOW() AND stopped_at IS NULL AND last_sequence < $2
+		WHERE session_id = $1::uuid AND expires_at > NOW() AND stopped_at IS NULL
+		      AND party_preparation_revision IS NULL AND last_sequence < $2
 		FOR NO KEY UPDATE`, sessionID, sample.Sequence)
 	if err != nil {
 		return playback.ProgressReceiptV3{}, err
@@ -637,12 +651,12 @@ func (s *Postgres) StopAttempt(ctx context.Context, sessionID, stopID string, fi
 		UPDATE playback_v3_attempts
 		SET stopped_at = NOW(),
 		    stop_id = $2::uuid,
-		    last_sequence = CASE WHEN $3::bigint > last_sequence THEN $3::bigint ELSE last_sequence END,
-		    last_sample = CASE WHEN $3::bigint > last_sequence THEN $4::jsonb || jsonb_build_object('accepted_at', clock_timestamp()) ELSE last_sample END,
+		    last_sequence = CASE WHEN party_preparation_revision IS NULL AND $3::bigint > last_sequence THEN $3::bigint ELSE last_sequence END,
+		    last_sample = CASE WHEN party_preparation_revision IS NULL AND $3::bigint > last_sequence THEN $4::jsonb || jsonb_build_object('accepted_at', clock_timestamp()) ELSE last_sample END,
 		    stop_receipt = jsonb_strip_nulls(jsonb_build_object(
-		        'stop_id', $2::uuid::text,
-		        'accepted', CASE WHEN $3::bigint > last_sequence THEN $4::jsonb ELSE last_sample END,
-		        'accepted_sample_at', CASE WHEN $3::bigint > last_sequence THEN to_jsonb(clock_timestamp()) ELSE last_sample->'accepted_at' END)),
+		        'stop_id', $2::uuid::text, 'unplayed', party_preparation_revision IS NOT NULL,
+		        'accepted', CASE WHEN party_preparation_revision IS NULL AND $3::bigint > last_sequence THEN $4::jsonb ELSE last_sample END,
+		        'accepted_sample_at', CASE WHEN party_preparation_revision IS NULL AND $3::bigint > last_sequence THEN to_jsonb(clock_timestamp()) ELSE last_sample->'accepted_at' END)),
 		    updated_at = NOW()
 		WHERE session_id = $1::uuid AND expires_at > NOW() AND stopped_at IS NULL
 		RETURNING stop_receipt`, sessionID, stopID, finalSequence, finalJSON).Scan(&receiptJSON)

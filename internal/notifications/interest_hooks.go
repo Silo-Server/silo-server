@@ -388,6 +388,15 @@ func (s *interestTrackingStore) DeleteHomeDismissal(ctx context.Context, profile
 // staleness horizon; retention then removes it.
 func (s *interestTrackingStore) RemoveFromWatchlist(ctx context.Context, profileID, mediaItemID string) (bool, error) {
 	removed, err := s.UserStore.RemoveFromWatchlist(ctx, profileID, mediaItemID)
+	return s.afterWatchlistRemoval(ctx, profileID, mediaItemID, removed, err)
+}
+
+func (s *interestTrackingStore) RemoveObservedWatchlistEntry(ctx context.Context, profileID, mediaItemID, version string) (bool, error) {
+	removed, err := s.UserStore.RemoveObservedWatchlistEntry(ctx, profileID, mediaItemID, version)
+	return s.afterWatchlistRemoval(ctx, profileID, mediaItemID, removed, err)
+}
+
+func (s *interestTrackingStore) afterWatchlistRemoval(ctx context.Context, profileID, mediaItemID string, removed bool, err error) (bool, error) {
 	if err == nil && removed && s.system != nil && s.system.pool != nil {
 		if forgetErr := watchlist.ForgetPromotion(ctx, s.system.pool, s.userID, profileID, mediaItemID); forgetErr != nil {
 			slog.WarnContext(ctx, "forget watchlist promotion failed", "component", "notifications",
@@ -549,7 +558,11 @@ func (s *interestTrackingStore) AddHistoryIfMissing(ctx context.Context, entry u
 }
 
 func (s *interestTrackingStore) RemoveHistoryItems(ctx context.Context, profileID string, mediaItemIDs []string, removedAt time.Time) error {
-	err := s.UserStore.RemoveHistoryItems(ctx, profileID, mediaItemIDs, removedAt)
+	return s.RemoveHistoryWithBookmarks(ctx, profileID, mediaItemIDs, mediaItemIDs, removedAt)
+}
+
+func (s *interestTrackingStore) RemoveHistoryWithBookmarks(ctx context.Context, profileID string, mediaItemIDs, partyIDs []string, removedAt time.Time) error {
+	err := s.UserStore.RemoveHistoryWithBookmarks(ctx, profileID, mediaItemIDs, partyIDs, removedAt)
 	if err == nil {
 		for _, mediaItemID := range mediaItemIDs {
 			s.updater.QueueItemMutation(s.userID, profileID, mediaItemID)
@@ -733,6 +746,62 @@ func (s *interestTrackingStore) DeleteProfileAudited(ctx context.Context, id str
 	return collectionIDs, err
 }
 
+// RecordProfileAvatarSourceSHA256 forwards to the wrapped store; a backend
+// that keeps no avatar hashes records nothing.
+func (s *interestTrackingStore) RecordProfileAvatarSourceSHA256(ctx context.Context, id, avatar, sha string) (bool, error) {
+	recorder, ok := s.UserStore.(userstore.ProfileAvatarHashRecorder)
+	if !ok {
+		return false, nil
+	}
+	return recorder.RecordProfileAvatarSourceSHA256(ctx, id, avatar, sha)
+}
+
+// ReadProfileSet forwards to the wrapped store; a backend that cannot apply
+// a profile set answers userstore.ErrProfileSetUnsupported.
+func (s *interestTrackingStore) ReadProfileSet(ctx context.Context) (userstore.ProfileSetSnapshot, error) {
+	inner, ok := s.UserStore.(userstore.ProfileSetStore)
+	if !ok {
+		return userstore.ProfileSetSnapshot{}, userstore.ErrProfileSetUnsupported
+	}
+	return inner.ReadProfileSet(ctx)
+}
+
+// WithProfileSetTransaction forwards to the wrapped store and, once the set
+// commits, purges the notification state of every profile it removed, as
+// DeleteProfile does for one.
+func (s *interestTrackingStore) WithProfileSetTransaction(ctx context.Context, deleteIDs []string, fn func(userstore.ProfileSetWriter) error) error {
+	inner, ok := s.UserStore.(userstore.ProfileSetStore)
+	if !ok {
+		return userstore.ErrProfileSetUnsupported
+	}
+	var deleted []string
+	err := inner.WithProfileSetTransaction(ctx, deleteIDs, func(w userstore.ProfileSetWriter) error {
+		deleted = nil
+		return fn(&deletionRecordingWriter{ProfileSetWriter: w, deleted: &deleted})
+	})
+	if err != nil {
+		return err
+	}
+	for _, id := range deleted {
+		s.purgeProfile(ctx, id)
+	}
+	return nil
+}
+
+// deletionRecordingWriter records the profiles a profile set deletes.
+type deletionRecordingWriter struct {
+	userstore.ProfileSetWriter
+	deleted *[]string
+}
+
+func (w *deletionRecordingWriter) DeleteProfile(ctx context.Context, id string) ([]string, error) {
+	collections, err := w.ProfileSetWriter.DeleteProfile(ctx, id)
+	if err == nil {
+		*w.deleted = append(*w.deleted, id)
+	}
+	return collections, err
+}
+
 // Preserve the optional device settings capability without claiming support
 // on backends that cannot page or atomically clear devices. Keep the existing
 // concrete decorator so its other optional capabilities survive as well.
@@ -814,5 +883,13 @@ func (s *interestTrackingStore) ApplyJellycompatParent(ctx context.Context, prof
 	}
 	s.queueTargetMutations(profileID, edit.Targets)
 	s.updater.QueueItemMutation(s.userID, profileID, edit.MediaItemID)
+	return nil
+}
+
+// FlushPartyHistory preserves the SQLite store's private picker read barrier.
+func (s *interestTrackingStore) FlushPartyHistory(ctx context.Context, profileID string) error {
+	if flusher, ok := s.UserStore.(userstore.PartyHistoryFlusher); ok {
+		return flusher.FlushPartyHistory(ctx, profileID)
+	}
 	return nil
 }

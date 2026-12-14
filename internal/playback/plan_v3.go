@@ -27,6 +27,12 @@ type PlannerSettingsV3 struct {
 	// so another version that plays without a transcode is found and no rung
 	// the viewer cannot start is advertised.
 	ViewerTranscodeDisabled bool
+	// ViewerAudioTranscodeDisabled is set when admission would refuse an
+	// audio conversion for the viewer's account: audio transcoding and video
+	// transcoding are both off for it. The planner then passes over every
+	// route that converts audio, so a route or another version that plays the
+	// audio as it is can be found.
+	ViewerAudioTranscodeDisabled bool
 }
 
 // transcodes reports whether a video transcode may run for this viewer.

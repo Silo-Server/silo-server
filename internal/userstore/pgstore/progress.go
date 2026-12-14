@@ -1791,11 +1791,23 @@ func (s *PostgresUserStore) RemoveHistoryItems(
 	mediaItemIDs []string,
 	removedAt time.Time,
 ) error {
-	if len(compactMediaItemIDs(mediaItemIDs)) == 0 {
+	return s.RemoveHistoryWithBookmarks(ctx, profileID, mediaItemIDs, mediaItemIDs, removedAt)
+}
+
+// Personal history and party state share one transaction, including when a
+// series only has a party bookmark on an episode whose file is gone.
+func (s *PostgresUserStore) RemoveHistoryWithBookmarks(ctx context.Context, profileID string, mediaItemIDs, partyIDs []string, removedAt time.Time) error {
+	if len(mediaItemIDs) == 0 && len(partyIDs) == 0 {
 		return nil
 	}
+	if removedAt.IsZero() {
+		removedAt = time.Now().UTC()
+	}
 	return s.inHistoryCutoffTx(ctx, "remove history items", func(tx pgx.Tx) error {
-		return s.removeHistoryItems(ctx, tx, profileID, mediaItemIDs, removedAt)
+		if err := s.removeHistoryItems(ctx, tx, profileID, mediaItemIDs, removedAt); err != nil {
+			return err
+		}
+		return userstore.RemovePartyHistory(ctx, tx, s.userID, profileID, partyIDs, removedAt)
 	})
 }
 
@@ -1834,7 +1846,9 @@ func (s *PostgresUserStore) inHistoryCutoffTx(ctx context.Context, op string, fn
 func (s *PostgresUserStore) removeHistoryItems(ctx context.Context, tx pgx.Tx, profileID string, mediaItemIDs []string, removedAt time.Time) error {
 	mediaItemIDs = compactMediaItemIDs(mediaItemIDs)
 	if len(mediaItemIDs) == 0 {
-		return nil
+		// A fileless episode can have only a joint bookmark. Hold the
+		// same lock even when there are no personal cutoffs to raise.
+		return LockHistoryCutoff(ctx, tx, s.userID, profileID)
 	}
 	cutoffs, err := s.raiseHistoryCutoffs(ctx, tx, profileID, mediaItemIDs, removedAt, true)
 	if err != nil {

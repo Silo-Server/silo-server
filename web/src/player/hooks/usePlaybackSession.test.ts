@@ -5451,3 +5451,45 @@ describe("usePlaybackSession subtitle changes on the original file", () => {
     unmount();
   });
 });
+
+it("keeps the prepared room session when the command releases the countdown", async () => {
+  const fetch = sessionFetch(() => {
+    throw new Error("unexpected replan");
+  });
+  vi.stubGlobal("fetch", fetch);
+  const preparation = { room_id: "room", transition_id: "episode-5" };
+  const view = renderHook(
+    ({ pending }) =>
+      usePlaybackSession(
+        "room-5",
+        [],
+        [],
+        7,
+        0,
+        true,
+        "auto",
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        false,
+        "always",
+        false,
+        undefined,
+        pending ? preparation : undefined,
+      ),
+    { wrapper, initialProps: { pending: true } },
+  );
+  await waitFor(() => expect(view.result.current.sessionId).toBe("session-1"));
+  view.rerender({ pending: false });
+  await act(async () => Promise.resolve());
+  const starts = fetch.mock.calls.filter(([url]) => String(url).endsWith("/playback/start"));
+  expect(starts).toHaveLength(1);
+  expect(JSON.parse(String(starts[0]![1]?.body))).toMatchObject({
+    watch_party_preparation: preparation,
+    allow_alternate_versions: false,
+    start_position: 0,
+  });
+  view.unmount();
+});

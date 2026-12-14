@@ -81,7 +81,10 @@ type LifecycleChangeV3 struct {
 // StopReceiptV3 is what a stop returns, and what every later stop of the same
 // attempt replays. It is stored on the attempt row as JSON.
 type StopReceiptV3 struct {
-	StopID string `json:"stop_id"`
+	// Unplayed is fixed when the stop wins the attempt row, including when a
+	// concurrent first frame or a stop on another replica raced the caller.
+	Unplayed bool   `json:"unplayed,omitempty"`
+	StopID   string `json:"stop_id"`
 	// Accepted is the final sample the stop settled on: the stop's own final
 	// sample when it was newer than the row, otherwise the last applied
 	// progress sample; nil when the attempt never reported progress.
@@ -132,6 +135,10 @@ type ProgressStoreV3 interface {
 }
 
 type AttemptRecordV3 struct {
+	// PartyPreparationRevision is nonzero only for a Watch Party selection
+	// that is still waiting for its first advancing frame.
+	PartyPreparationRevision int64
+
 	PlaybackAttemptID      string
 	SessionID              string
 	UserID                 int
@@ -479,6 +486,9 @@ func (s *MemoryPlanStoreV3) SaveAttempt(_ context.Context, record AttemptRecordV
 		}
 	}
 	for _, existing := range s.attempts {
+		if partyPreparationConflict(existing, record) && existing.ExpiresAt.After(now) {
+			return ErrPartyPreparationExists
+		}
 		if existing.PlaybackAttemptID != record.PlaybackAttemptID && (record.SessionID == "" || existing.SessionID != record.SessionID) {
 			continue
 		}
@@ -624,6 +634,7 @@ func (s *MemoryPlanStoreV3) CompleteReplan(_ context.Context, sessionID, request
 	entry.updatedAt = now
 	s.replans[key] = entry
 	record.CreatedAt = existing.CreatedAt
+	record.PartyPreparationRevision = existing.PartyPreparationRevision
 	record.LastSequence, record.LastSample, record.StoppedAt, record.StopID = existing.LastSequence, existing.LastSample, existing.StoppedAt, existing.StopID
 	record.LastSampleAt = now
 	record.acceptedSampleAt = existing.acceptedSampleAt
@@ -786,26 +797,26 @@ func (s *MemoryPlanStoreV3) ApplyProgress(_ context.Context, sessionID string, s
 	if record.StoppedAt != nil {
 		return ProgressReceiptV3{}, ErrAttemptStoppedV3
 	}
-	if sample.Sequence > record.LastSequence {
-		now := time.Now()
-		applied := sample
-		record.LastSequence, record.LastSample = sample.Sequence, &applied
-		record.LastSampleAt = now
-		record.acceptedSampleAt = now
-		if s.pausedAt == nil {
-			s.pausedAt = make(map[string]time.Time)
-		}
-		if sample.IsPaused {
-			if _, alreadyPaused := s.pausedAt[sessionID]; !alreadyPaused {
-				s.pausedAt[sessionID] = now
-			}
-		} else {
-			delete(s.pausedAt, sessionID)
-		}
-		s.attempts[attemptID] = *record
-		return ProgressReceiptV3{Outcome: ProgressAppliedV3, Accepted: &sample, AcceptedAt: now}, nil
+	if record.PartyPreparationRevision != 0 || sample.Sequence <= record.LastSequence {
+		return ResolveUnappliedProgressV3(record.LastSequence, record.LastSample, sample, record.acceptedSampleAt)
 	}
-	return ResolveUnappliedProgressV3(record.LastSequence, record.LastSample, sample, record.acceptedSampleAt)
+	now := time.Now()
+	applied := sample
+	record.LastSequence, record.LastSample = sample.Sequence, &applied
+	record.LastSampleAt = now
+	record.acceptedSampleAt = now
+	if s.pausedAt == nil {
+		s.pausedAt = make(map[string]time.Time)
+	}
+	if sample.IsPaused {
+		if _, alreadyPaused := s.pausedAt[sessionID]; !alreadyPaused {
+			s.pausedAt[sessionID] = now
+		}
+	} else {
+		delete(s.pausedAt, sessionID)
+	}
+	s.attempts[attemptID] = *record
+	return ProgressReceiptV3{Outcome: ProgressAppliedV3, Accepted: &sample, AcceptedAt: now}, nil
 }
 
 // ResolveUnappliedProgressV3 classifies a sample the compare-and-set rejected
@@ -843,8 +854,8 @@ func (s *MemoryPlanStoreV3) StopAttempt(_ context.Context, sessionID, stopID str
 		return receipt, false, nil
 	}
 	now := time.Now()
-	receipt := StopReceiptV3{StopID: stopID, AcceptedSampleAt: record.acceptedSampleAt}
-	if final != nil && final.Sequence > record.LastSequence {
+	receipt := StopReceiptV3{StopID: stopID, Unplayed: record.PartyPreparationRevision != 0, AcceptedSampleAt: record.acceptedSampleAt}
+	if record.PartyPreparationRevision == 0 && final != nil && final.Sequence > record.LastSequence {
 		applied := *final
 		record.LastSequence, record.LastSample = final.Sequence, &applied
 		receipt.AcceptedSampleAt = now
