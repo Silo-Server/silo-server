@@ -44,6 +44,7 @@ func resolvedConnection(in Integration) (*v1.RouterConnection, error) {
 }
 
 type destinationPlan struct {
+	settings  map[string]actionSettings
 	revisions []int64
 	delegate  bool
 	in        Integration
@@ -72,7 +73,7 @@ func planGroup(ctx context.Context, client v1.RequestFulfillmentClient, req Requ
 	var omitted []PlanOmission
 	for i := range destinations {
 		dest := &destinations[i]
-		if err := dest.authorize(ctx, client, plan, allowUHD); err != nil {
+		if err := dest.authorize(ctx, client, plan, allowUHD, false); err != nil {
 			return nil, nil, err
 		}
 		omitted = append(omitted, dest.omitted...)
@@ -181,7 +182,7 @@ func recordOmissions(jobs []Target, omissions []PlanOmission) ([]Target, error) 
 	return nil, errPlanUnavailable
 }
 
-func (dest *destinationPlan) authorize(ctx context.Context, client v1.RequestFulfillmentClient, plan *v1.PlanRequest, allowUHD bool) error {
+func (dest *destinationPlan) authorize(ctx context.Context, client v1.RequestFulfillmentClient, plan *v1.PlanRequest, allowUHD, discovery bool) error {
 	in, chosen, routes := dest.in, dest.chosen, dest.routes
 	conn, err := resolvedConnection(in)
 	if err != nil {
@@ -202,7 +203,7 @@ func (dest *destinationPlan) authorize(ctx context.Context, client v1.RequestFul
 		return errors.New("destination cannot request exact seasons")
 	}
 	for _, id := range desc.RequiredIds {
-		if plan.Request.ExternalIds[id] == "" {
+		if !discovery && plan.Request.ExternalIds[id] == "" {
 			return fmt.Errorf("destination needs %s", id)
 		}
 	}
@@ -210,9 +211,27 @@ func (dest *destinationPlan) authorize(ctx context.Context, client v1.RequestFul
 	if err != nil {
 		return err
 	}
-	offers, err := authorizeOffers(ctx, client, plan, conn, desc, selected, routes, allowUHD, dest.delegate)
+	offers, err := authorizeOffers(plan, conn, desc, selected, routes, allowUHD, dest.delegate)
 	if err != nil {
 		return err
+	}
+	if !discovery {
+		for _, a := range plan.Actions[start:] {
+			if settings, ok := dest.settings[a.Id]; ok {
+				a.DescriptionRevision = settings.revision
+				a.Choices, err = structpb.NewStruct(settings.values)
+				if err != nil {
+					return errStaleOptions
+				}
+			}
+			check, err := client.ValidateDestination(ctx, &v1.ValidateDestinationRequest{CapabilityId: plan.CapabilityId, Connection: conn, Action: a, MediaType: plan.Request.MediaType})
+			if err != nil || check == nil || len(check.Diagnostics) > 0 || len(check.FieldErrors) > 0 {
+				if a.Choices != nil && err == nil && len(check.GetFieldErrors()) > 0 {
+					return errStaleOptions
+				}
+				return errors.New("destination rejected the request settings")
+			}
+		}
 	}
 	for _, a := range chosen {
 		if offers[a.VariantID] != nil {
@@ -285,7 +304,7 @@ func resolveActionVariants(chosen []chosenAction, variants []*v1.FulfillmentVari
 	return selected, nil
 }
 
-func authorizeOffers(ctx context.Context, client v1.RequestFulfillmentClient, plan *v1.PlanRequest, conn *v1.RouterConnection, desc *v1.DescribeConnectionResponse, selected map[string]chosenAction, routes map[Quality]RouteDecision, allowUHD, delegate bool) (map[string]*v1.FulfillmentVariant, error) {
+func authorizeOffers(plan *v1.PlanRequest, conn *v1.RouterConnection, desc *v1.DescribeConnectionResponse, selected map[string]chosenAction, routes map[Quality]RouteDecision, allowUHD, delegate bool) (map[string]*v1.FulfillmentVariant, error) {
 	offers := map[string]*v1.FulfillmentVariant{}
 	for _, v := range desc.Variants {
 		q := Quality1080p
@@ -319,10 +338,6 @@ func authorizeOffers(ctx context.Context, client v1.RequestFulfillmentClient, pl
 		}
 		if matched {
 			a.Required = choice.Required
-		}
-		check, err := client.ValidateDestination(ctx, &v1.ValidateDestinationRequest{CapabilityId: plan.CapabilityId, Connection: conn, Action: a, MediaType: plan.Request.MediaType})
-		if err != nil || check == nil || len(check.Diagnostics) > 0 || len(check.FieldErrors) > 0 {
-			return nil, errors.New("destination rejected the request settings")
 		}
 		plan.Actions = append(plan.Actions, a)
 		offers[v.Id] = v
@@ -419,6 +434,29 @@ func (s *Service) planOrders(ctx context.Context, req Request, fc *fulfillContex
 	if !ok {
 		return nil, false, nil
 	}
+	destinations, uhd, err := s.orderDestinations(ctx, req, fc)
+	if err != nil || len(destinations) == 0 {
+		return nil, false, err
+	}
+	if err = s.bindOptions(ctx, req, fc, destinations); err != nil {
+		return nil, true, err
+	}
+	if fc.standardOn {
+		req.Source = Source(RoutingStandard)
+	}
+	jobs, err := planByOwner(ctx, resolver, req, destinations, uhd)
+	if err != nil {
+		return nil, true, err
+	}
+	if len(jobs) == 0 || len(jobs) > fulfillment.MaxJobs {
+		return nil, true, errors.New("unavailable or invalid request destinations")
+	}
+	return jobs, true, nil
+}
+
+// Discovery and submission must resolve the same owners and actions. Discovery
+// stops before planning jobs or validating the current execution settings.
+func (s *Service) orderDestinations(ctx context.Context, req Request, fc *fulfillContext) ([]destinationPlan, bool, error) {
 	routes := fc.routesFor(req.MediaType)
 	var selected []chosenAction
 	if hasActions(routes) {
@@ -453,7 +491,7 @@ func (s *Service) planOrders(ctx context.Context, req Request, fc *fulfillContex
 		allowed = []Quality{Quality1080p}
 	}
 	if hasActions(routes) {
-		return planSelectedActions(ctx, resolver, req, eligible, selected, uhd, fc.routingRevisions(req.MediaType))
+		return selectedDestinations(eligible, selected, uhd, fc.routingRevisions(req.MediaType))
 	}
 	byID := routeDecisionsByConnection(routes, req, allowed, fc.standardOn)
 	if len(routes) > 0 && len(byID) == 0 {
@@ -468,9 +506,6 @@ func (s *Service) planOrders(ctx context.Context, req Request, fc *fulfillContex
 			}
 		}
 	}
-	if fc.standardOn {
-		req.Source = Source(RoutingStandard)
-	}
 	var destinations []destinationPlan
 	for _, in := range eligible {
 		picks := byID[in.ID]
@@ -480,14 +515,10 @@ func (s *Service) planOrders(ctx context.Context, req Request, fc *fulfillContex
 		delete(byID, in.ID)
 		destinations = append(destinations, destinationPlan{in: in, routes: picks, delegate: delegate, revisions: fc.routingRevisions(req.MediaType)})
 	}
-	jobs, err := planByOwner(ctx, resolver, req, destinations, uhd)
-	if err != nil {
-		return nil, true, err
+	if len(byID) > 0 {
+		return nil, false, errPlanUnavailable
 	}
-	if len(byID) > 0 || len(jobs) == 0 || len(jobs) > fulfillment.MaxJobs {
-		return nil, true, errors.New("unavailable or invalid request destinations")
-	}
-	return jobs, true, nil
+	return destinations, uhd, nil
 }
 
 func routeDecisionsByConnection(routes []Route, req Request, allowed []Quality, standard bool) map[string]map[Quality]RouteDecision {
@@ -541,7 +572,7 @@ func planByOwner(ctx context.Context, resolver FulfillmentResolver, req Request,
 	return recordOmissions(jobs, omissions)
 }
 
-func planSelectedActions(ctx context.Context, resolver FulfillmentResolver, req Request, eligible []Integration, picks []chosenAction, uhd bool, revisions []int64) ([]Target, bool, error) {
+func selectedDestinations(eligible []Integration, picks []chosenAction, uhd bool, revisions []int64) ([]destinationPlan, bool, error) {
 	if !slices.ContainsFunc(picks, func(a chosenAction) bool { return a.Required }) {
 		return nil, true, errors.New("no required action was selected")
 	}
@@ -558,19 +589,12 @@ func planSelectedActions(ctx context.Context, resolver FulfillmentResolver, req 
 		}
 		destinations = append(destinations, destinationPlan{in: in, chosen: selected, revisions: revisions})
 	}
-	jobs, err := planByOwner(ctx, resolver, req, destinations, uhd)
-	if err != nil {
-		return nil, true, err
-	}
 	for _, a := range picks {
-		if a.Required && !slices.ContainsFunc(jobs, func(t Target) bool { return t.IntegrationID == a.IntegrationID }) {
-			return nil, true, errPlanUnavailable
+		if a.Required && !slices.ContainsFunc(destinations, func(d destinationPlan) bool { return d.in.ID == a.IntegrationID }) {
+			return nil, false, errPlanUnavailable
 		}
 	}
-	if len(jobs) == 0 || len(jobs) > fulfillment.MaxJobs {
-		return nil, true, errPlanUnavailable
-	}
-	return jobs, true, nil
+	return destinations, uhd, nil
 }
 
 // A recorded operation stays on this path even when activation is paused.

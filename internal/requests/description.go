@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,6 +16,8 @@ import (
 // not return the plugin response directly, including its diagnostics or
 // execution settings. Suggestions are for empty fields on a draft only.
 type IntegrationDescription struct {
+	RequesterFields    []IntegrationRouteControl `json:"requester_fields,omitempty"`
+	ApproverFields     []IntegrationRouteControl `json:"approver_fields,omitempty"`
 	DisplayName        string                    `json:"display_name"`
 	MediaTypes         []string                  `json:"media_types"`
 	SupportsSeasons    bool                      `json:"supports_seasons"`
@@ -82,6 +85,8 @@ func (s *Service) DescribeIntegration(ctx context.Context, viewer Viewer, in Int
 		return nil, ErrIntegrationUnreachable
 	}
 	out := &IntegrationDescription{DisplayName: d.DisplayName, SupportsSeasons: d.SupportsSeasons, SupportsDelegation: d.SupportsDelegation, RouteFields: []string{}, SuggestedConfig: d.GetSuggestedConfig().AsMap()}
+	out.RequesterFields = policyFields(d.RequesterFields)
+	out.ApproverFields = policyFields(d.ApproverFields)
 	for _, kind := range d.MediaTypes {
 		if MediaType(kind) == MediaTypeMovie || MediaType(kind) == MediaTypeSeries {
 			out.MediaTypes = append(out.MediaTypes, kind)
@@ -152,6 +157,55 @@ func rejectCredentialEcho(credential string, out any) error {
 		key, _ := json.Marshal(credential)
 		if err != nil || bytes.Contains(data, key[1:len(key)-1]) {
 			return ErrIntegrationUnreachable
+		}
+	}
+	return nil
+}
+
+// Connection editing requires field definitions only. The dynamic values can
+// depend on the title and selected route, so they are read by requestCatalog.
+func policyFields(fields []*v1.AdminFormField) []IntegrationRouteControl {
+	out := make([]IntegrationRouteControl, 0, len(fields))
+	for _, f := range fields {
+		out = append(out, IntegrationRouteControl{Key: f.Key, Label: f.Label, Control: "SELECT", DynamicOptions: true})
+	}
+	return out
+}
+
+func (s *Service) validateOptionPolicy(ctx context.Context, in Integration) error {
+	if len(in.RequestOptions) == 0 {
+		return nil
+	}
+	bad := optionError("request_options", "Select a supported request setting and who may change it.")
+	if s.router == nil || in.InstallationID == nil {
+		return bad
+	}
+	// Credentials have already been resolved by validateViaPlugin. A newly
+	// assigned ID may not be present in the repository until the save commits.
+	in.ID = "new"
+	d, err := s.DescribeIntegration(ctx, Viewer{IsAdmin: true}, in, "")
+	if err != nil {
+		return err
+	}
+	for key, owner := range in.RequestOptions {
+		has := func(f IntegrationRouteControl) bool { return f.Key == key }
+		requester := slices.ContainsFunc(d.RequesterFields, has)
+		approver := slices.ContainsFunc(d.ApproverFields, has)
+		switch owner {
+		case "requester":
+			if !requester {
+				return bad
+			}
+		case "approver":
+			if !approver {
+				return bad
+			}
+		case "both":
+			if !requester || !approver {
+				return bad
+			}
+		default:
+			return bad
 		}
 	}
 	return nil

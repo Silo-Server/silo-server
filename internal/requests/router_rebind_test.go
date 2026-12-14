@@ -9,13 +9,13 @@ import (
 )
 
 // routerRebindRepository extends the lifecycle schema with copies of the
-// plugin tables the rebind reads and the routes a delete clears, so the shared
+// plugin tables the rebind reads, so the shared
 // database's rows stay out, and attaches the production trigger that records
 // each server's plugin.
 func routerRebindRepository(t *testing.T) (*Repository, *pgxpool.Pool) {
 	t.Helper()
 	repo, pool := lifecycleTestRepository(t)
-	for _, table := range []string{"plugin_installations", "plugin_capabilities", "request_routes"} {
+	for _, table := range []string{"plugin_installations", "plugin_capabilities"} {
 		if _, err := pool.Exec(t.Context(), `CREATE TABLE `+table+` (LIKE public.`+table+` INCLUDING ALL)`); err != nil {
 			t.Fatalf("copy %s: %v", table, err)
 		}

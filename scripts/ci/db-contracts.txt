@@ -2278,3 +2278,4 @@
 ./internal/requests TestRetryWithLiveOptionalDatabase
 ./internal/requests TestUnsafeRetryPlansDatabase
 ./internal/requests TestAutomaticRetryRoutingDatabase
+./internal/requests TestRequestChoicesDatabase

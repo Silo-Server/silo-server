@@ -263,6 +263,7 @@ type EffectivePolicy struct {
 }
 
 type Request struct {
+	RequesterChoices RequesterChoices `json:"-"`
 	// Only the orders reopened by this transaction may be dispatched on Retry.
 	retryOrderIDs        []int64
 	AutomaticSeasons     bool      `json:"-"`
@@ -527,16 +528,18 @@ type MediaDetail struct {
 }
 
 type CreateRequestInput struct {
-	AutomaticSeasons bool      `json:"-"`
-	MediaType        MediaType `json:"media_type"`
-	TMDBID           int       `json:"tmdb_id"`
-	TVDBID           *int      `json:"tvdb_id,omitempty"`
-	IMDbID           string    `json:"imdb_id,omitempty"`
-	Title            string    `json:"title"`
-	Year             *int      `json:"year,omitempty"`
-	Overview         string    `json:"overview,omitempty"`
-	PosterPath       string    `json:"poster_path,omitempty"`
-	BackdropPath     string    `json:"backdrop_path,omitempty"`
+	Options          map[string]string `json:"-"`
+	OptionsOffer     string            `json:"-"`
+	AutomaticSeasons bool              `json:"-"`
+	MediaType        MediaType         `json:"media_type"`
+	TMDBID           int               `json:"tmdb_id"`
+	TVDBID           *int              `json:"tvdb_id,omitempty"`
+	IMDbID           string            `json:"imdb_id,omitempty"`
+	Title            string            `json:"title"`
+	Year             *int              `json:"year,omitempty"`
+	Overview         string            `json:"overview,omitempty"`
+	PosterPath       string            `json:"poster_path,omitempty"`
+	BackdropPath     string            `json:"backdrop_path,omitempty"`
 	// Seasons are the season numbers a series request asks for; none means
 	// every aired season still missing. v2 only; the frozen v1 body does not
 	// carry it.
@@ -615,12 +618,13 @@ type AdminViewCounts struct {
 }
 
 type Integration struct {
-	PluginID string `json:"-"`
-	Revision int64  `json:"-"`
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Enabled  bool   `json:"enabled"`
-	BaseURL  string `json:"base_url"`
+	RequestOptions map[string]string `json:"request_options,omitempty"`
+	PluginID       string            `json:"-"`
+	Revision       int64             `json:"-"`
+	ID             string            `json:"id"`
+	Name           string            `json:"name"`
+	Enabled        bool              `json:"enabled"`
+	BaseURL        string            `json:"base_url"`
 	// BaseURLCleared marks a connection test of a saved server that sent a
 	// blank base_url on purpose, rather than leaving it out. Only then does
 	// LoadIntegrationOptions test a router that needs no URL without one;

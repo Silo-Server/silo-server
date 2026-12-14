@@ -14,7 +14,7 @@ func TestChangePlanActivationDatabase(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, table := range []string{"plugin_installations", "plugin_capabilities", "request_routes", "request_settings"} {
+	for _, table := range []string{"plugin_installations", "plugin_capabilities", "request_settings"} {
 		exec("CREATE TABLE " + table + " (LIKE public." + table + " INCLUDING ALL)")
 	}
 	exec(`ALTER TABLE request_routing ADD COLUMN IF NOT EXISTS plan_movies boolean NOT NULL DEFAULT false, ADD COLUMN IF NOT EXISTS plan_series boolean NOT NULL DEFAULT false;

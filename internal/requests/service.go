@@ -874,7 +874,15 @@ func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input Create
 	if policy.AutoApprove {
 		status = StatusApproved
 	}
+	choices, review, err := s.selectOptions(ctx, optionRequest(viewer, normalized, facts), viewer, false, normalized.OptionsOffer, normalized.Options)
+	if err != nil {
+		return nil, err
+	}
+	if review {
+		status = StatusPending
+	}
 	record := CreateRequestRecord{
+		RequesterChoices: choices, ReviewChoices: review,
 		ID:            id,
 		Input:         normalized,
 		Status:        status,
@@ -1182,15 +1190,7 @@ func (s *Service) ensureViewerMayManage(ctx context.Context, viewer Viewer, req 
 }
 
 func (s *Service) Approve(ctx context.Context, viewer Viewer, id string) (*Request, error) {
-	if !viewer.IsAdmin {
-		return nil, ErrForbidden
-	}
-	approved, err := s.store.SetStatus(ctx, strings.TrimSpace(id), guardPending, StatusApproved, viewer)
-	if err != nil {
-		return nil, err
-	}
-	s.notifyApproval(ctx, *approved, ApprovalOriginAdmin)
-	return s.withLibraryContent(ctx, s.submitAfterCommit(ctx, *approved, viewer)), nil
+	return s.ApproveWithOptions(ctx, viewer, id, "", nil)
 }
 
 // Decline rejects a request nothing has been sent for: a pending one, or an
@@ -1591,7 +1591,7 @@ func (s *Service) UpdateIntegration(ctx context.Context, viewer Viewer, in Integ
 // so the API layer can render them inline.
 func (s *Service) validateViaPlugin(ctx context.Context, in Integration) error {
 	if s.router == nil || in.InstallationID == nil {
-		return nil
+		return s.validateOptionPolicy(ctx, in)
 	}
 	// On UPDATE the client omits api_key_ref ("leave blank to keep saved key"),
 	// so we would otherwise validate against an empty credential. Mirror
@@ -1635,7 +1635,7 @@ func (s *Service) validateViaPlugin(ctx context.Context, in Integration) error {
 	if len(fe) > 0 || form != "" {
 		return &ValidationError{FieldErrors: fe, FormError: form}
 	}
-	return nil
+	return s.validateOptionPolicy(ctx, in)
 }
 
 // siblingConnections returns the other connections bound to the same plugin
@@ -2292,7 +2292,7 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 		}
 		fc = built
 	}
-	noRouter := s.router == nil || !routerConfiguredFor(fc, req.MediaType)
+	noRouter := (s.router == nil || !routerConfiguredFor(fc, req.MediaType)) && len(req.RequesterChoices.Choices) == 0
 	if noRouter {
 		// No router serves this media type: the request stays approved and
 		// the reconcile pass completes it when the title reaches the library.
@@ -2374,6 +2374,9 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 	if submitErr == nil {
 		return submitted, nil
 	}
+	if errors.Is(submitErr, errStaleOptions) {
+		return s.store.ReviewSubmission(ctx, claimed.ID, claimLease(*claimed))
+	}
 	if claimed.SubmitAttempts >= maxSubmitAttempts {
 		return s.markSubmissionFailed(ctx, *claimed, actor, submitErr)
 	}
@@ -2410,6 +2413,9 @@ func (s *Service) submitClaimed(ctx context.Context, req Request, actor Viewer, 
 		if recorded != nil || err != nil {
 			return recorded, err
 		}
+	}
+	if len(req.RequesterChoices.Choices) > 0 {
+		return nil, errStaleOptions
 	}
 	if hasActions(fc.routesFor(req.MediaType)) {
 		return nil, errPlanUnavailable

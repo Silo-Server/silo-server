@@ -1,0 +1,261 @@
+package requests
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	v1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+	"github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/fulfillment"
+	"google.golang.org/protobuf/proto"
+)
+
+// Public IDs only name one field or value within a freshly recomputed offer.
+// They never grant permission. The server resolves every pick again on write.
+func optionID(parts ...any) string {
+	raw, err := json.Marshal(parts)
+	if err != nil {
+		return ""
+	}
+	digest := sha256.Sum256(raw)
+	return fmt.Sprintf("%x", digest[:16])
+}
+
+type optionField struct {
+	Binding, Action, IntegrationID, Revision, Owner, Destination string
+	Field                                                        *v1.AdminFormField
+}
+type optionCatalog struct {
+	destinations int
+	Fields       []optionField
+	Scope        []string
+}
+
+func (s *Service) RequestOptionsSupported(ctx context.Context) bool {
+	store, ok := s.store.(RoutingModeStore)
+	if !ok || s.router == nil {
+		return false
+	}
+	activation, err := store.GetRoutingSettings(ctx)
+	if err != nil || !activation.PlanMovies && !activation.PlanSeries {
+		return false
+	}
+	servers, err := s.store.ListIntegrations(ctx)
+	return err == nil && slices.ContainsFunc(servers, func(in Integration) bool {
+		return len(in.RequestOptions) > 0 && (activation.PlanMovies && eligibleRouterConnection(in, MediaTypeMovie) || activation.PlanSeries && eligibleRouterConnection(in, MediaTypeSeries))
+	})
+}
+
+func (s *Service) RequesterOptions(ctx context.Context, viewer Viewer, media MediaType, id int, seasons ...int) (RequesterOffer, error) {
+	if err := validateViewer(viewer); err != nil {
+		return RequesterOffer{}, err
+	}
+	if err := s.ensureRequestsEnabled(ctx); err != nil {
+		return RequesterOffer{}, err
+	}
+	if err := s.ensureViewerRequestsAllowed(ctx, viewer); err != nil {
+		return RequesterOffer{}, err
+	}
+	input, err := normalizeCreateInput(CreateRequestInput{MediaType: media, TMDBID: id, Title: "Options", Seasons: seasons})
+	if err != nil {
+		return RequesterOffer{}, err
+	}
+	if err = s.ensureCreateAllowedByCeiling(ctx, viewer, input); err != nil {
+		return RequesterOffer{}, err
+	}
+	policy, err := s.EffectivePolicy(ctx, viewer.UserID)
+	if err != nil {
+		return RequesterOffer{}, err
+	}
+	if err = validateCreateAccess(policy); err != nil {
+		return RequesterOffer{}, err
+	}
+	fc, err := s.newFulfillContext(ctx)
+	if err != nil {
+		return RequesterOffer{}, err
+	}
+	if !fc.optionsEnabled(input.MediaType) {
+		return RequesterOffer{}, nil
+	}
+	detail := s.requestDetail(ctx, input.MediaType, id)
+	if input.MediaType == MediaTypeSeries {
+		matches, err := s.lookupPresence(ctx, input.MediaType, []PresenceCandidate{createPresenceCandidate(input)})
+		if err != nil {
+			return RequesterOffer{}, err
+		}
+		input.Seasons, err = s.resolveRequestedSeasons(ctx, seasons, detail, matches[id])
+		if err != nil {
+			return RequesterOffer{}, err
+		}
+		input.AutomaticSeasons = len(seasons) == 0 && !matches[id].Available
+	}
+	req := optionRequest(viewer, input, s.routingFacts(ctx, detail))
+	catalog, err := s.requestCatalog(ctx, req, fc)
+	if err != nil {
+		return RequesterOffer{}, err
+	}
+	return catalog.offer(req, viewer, false), nil
+}
+
+func optionRequest(viewer Viewer, in CreateRequestInput, facts RoutingFacts) Request {
+	return Request{MediaType: in.MediaType, TMDBID: in.TMDBID, Seasons: in.Seasons, AutomaticSeasons: in.AutomaticSeasons,
+		RequestedByUserID: viewer.UserID, RequestedByProfileID: viewer.ProfileID, RoutingFacts: facts, IsAnime: facts.Anime, Source: requestSource(in.Source)}
+}
+
+func (fc *fulfillContext) optionsEnabled(media MediaType) bool {
+	return fc.activation.plansActive(media) && slices.ContainsFunc(fc.integrations, func(i Integration) bool { return len(i.RequestOptions) > 0 && eligibleRouterConnection(i, media) })
+}
+
+func (s *Service) requestCatalog(ctx context.Context, req Request, fc *fulfillContext) (optionCatalog, error) {
+	if !fc.optionsEnabled(req.MediaType) {
+		return optionCatalog{}, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	resolver, ok := s.router.(FulfillmentResolver)
+	if !ok {
+		return optionCatalog{}, ErrIntegrationUnreachable
+	}
+	destinations, uhd, err := s.orderDestinations(ctx, req, fc)
+	if err != nil {
+		return optionCatalog{}, ErrIntegrationUnreachable
+	}
+	if fc.standardOn {
+		req.Source = Source(RoutingStandard)
+	}
+	var catalog optionCatalog
+	catalog.Scope = []string{optionID(fc.routingRevisions(req.MediaType), fc.settings.Revision, req.Source, uhd)}
+	for _, dest := range destinations {
+		in := dest.in
+		catalog.Scope = append(catalog.Scope, optionID(in.ID, in.Revision, in.RequestOptions))
+		if len(in.RequestOptions) == 0 || dest.delegate {
+			continue
+		}
+		client, err := resolver.FulfillmentClient(ctx, *in.InstallationID, in.CapabilityID)
+		if err != nil {
+			return optionCatalog{}, ErrIntegrationUnreachable
+		}
+		plan := &v1.PlanRequest{CapabilityId: in.CapabilityID, Request: &v1.RequestDescriptor{MediaType: string(req.MediaType), IsAnime: req.IsAnime}, Source: string(req.Source)}
+		if err = dest.authorize(ctx, client, plan, uhd, true); err != nil {
+			return optionCatalog{}, ErrIntegrationUnreachable
+		}
+		for _, action := range plan.Actions {
+			d, err := client.DescribeConnection(ctx, &v1.DescribeConnectionRequest{CapabilityId: in.CapabilityID, Connection: plan.Connections[0], Action: action, Request: plan.Request, Source: plan.Source, MediaType: string(req.MediaType)})
+			if err != nil || fulfillment.ValidateDescription(d) != nil || len(d.Diagnostics) > 0 {
+				return optionCatalog{}, ErrIntegrationUnreachable
+			}
+			if err = catalog.addFields(dest, action, d); err != nil {
+				return optionCatalog{}, err
+			}
+		}
+	}
+	if catalog.destinations == 1 {
+		for i := range catalog.Fields {
+			catalog.Fields[i].Destination = ""
+		}
+	}
+	return catalog, nil
+}
+
+func (catalog *optionCatalog) addFields(dest destinationPlan, a *v1.FulfillmentAction, d *v1.DescribeConnectionResponse) error {
+	in := dest.in
+	selection := dest.selected[a.VariantId]
+	binding := optionID(in.ID, in.InstallationID, in.CapabilityID, in.PluginID, in.BaseURL, a.VariantId, selection.Slot, d.Revision)
+	catalog.Scope = append(catalog.Scope, optionID(binding, a))
+	offered := map[string]*v1.AdminFormField{}
+	for _, f := range d.ApproverFields {
+		offered[f.Key] = f
+	}
+	fields := make([]*v1.AdminFormField, 0, len(in.RequestOptions))
+	for _, f := range d.RequesterFields {
+		switch in.RequestOptions[f.Key] {
+		case "requester":
+			fields = append(fields, f)
+		case "both":
+			if !proto.Equal(f, offered[f.Key]) {
+				return ErrIntegrationUnreachable
+			}
+			fields = append(fields, f)
+		}
+	}
+	for _, f := range d.ApproverFields {
+		if in.RequestOptions[f.Key] == "approver" {
+			fields = append(fields, f)
+		}
+	}
+	if len(fields) != len(in.RequestOptions) {
+		return ErrIntegrationUnreachable
+	}
+	catalog.destinations++
+	name := fmt.Sprintf("Destination %d", catalog.destinations)
+	for _, field := range fields {
+		if rejectCredentialEcho(in.APIKeyRef, field) != nil {
+			return ErrIntegrationUnreachable
+		}
+		field = proto.CloneOf(field)
+		slices.SortFunc(field.Options, func(a, b *v1.AdminFormOption) int { return strings.Compare(a.Value, b.Value) })
+		for i, value := range field.Options {
+			if strings.EqualFold(value.Label, in.Name) || value.Label == in.ID || value.Label == value.Value {
+				value.Label = fmt.Sprintf("Option %d", i+1)
+			}
+			if field.Key == "root_folder" {
+				value.Label = fmt.Sprintf("Folder %d", i+1)
+			}
+		}
+		catalog.Fields = append(catalog.Fields, optionField{Binding: binding, Action: a.Id, IntegrationID: in.ID, Revision: d.Revision, Owner: in.RequestOptions[field.Key], Destination: name, Field: field})
+	}
+	return nil
+}
+
+func (o optionField) allows(admin bool) bool {
+	return o.Owner == "both" || admin && o.Owner == "approver" || !admin && o.Owner == "requester"
+}
+
+func (o optionField) label(index int, admin bool) string {
+	v := o.Field.Options[index]
+	if o.Field.Key == "root_folder" {
+		if admin {
+			return v.Value
+		}
+		return fmt.Sprintf("Folder %d", index+1)
+	}
+	return safeOptionLabel(v.Label, fmt.Sprintf("Option %d", index+1))
+}
+
+func safeOptionLabel(label, fallback string) string {
+	if strings.TrimSpace(label) == "" || strings.ContainsAny(label, "/\\:@\r\n") || len(label) > 120 {
+		return fallback
+	}
+	return label
+}
+
+func (c optionCatalog) offer(req Request, viewer Viewer, admin bool) RequesterOffer {
+	var out RequesterOffer
+	token := optionID(viewer, admin, req.ID, req.UpdatedAt, req.MediaType, req.TMDBID, nonNilSeasons(req.Seasons), req.AutomaticSeasons, req.RequestedByUserID, req.RequestedByProfileID, req.RequesterChoices, c)
+	for _, f := range c.Fields {
+		if !f.allows(admin) {
+			continue
+		}
+		field := f.Field
+		key := optionID(token, f.Binding, field.Key)
+		option := RequesterOption{Key: key, Label: safeOptionLabel(field.Label, "Setting"), Destination: f.Destination}
+		current := field.DefaultValue.GetStringValue()
+		if pick, saved := f.saved(req); saved {
+			current = pick.Value
+		}
+		for i, v := range field.Options {
+			value := optionID(token, key, v.Value)
+			option.Choices = append(option.Choices, RouterOption{Value: value, Label: f.label(i, admin)})
+			if v.Value == current {
+				option.Default = value
+			}
+		}
+		out.Token = token
+		out.Options = append(out.Options, option)
+	}
+	return out
+}

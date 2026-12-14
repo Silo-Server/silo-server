@@ -974,7 +974,7 @@ func (f *fakeStore) CreateRequest(_ context.Context, input CreateRequestRecord) 
 	}
 	f.created = append(f.created, input)
 	req := &Request{
-		ID:                   input.ID,
+		ID: input.ID, RequesterChoices: input.RequesterChoices,
 		Provider:             "tmdb",
 		MediaType:            input.Input.MediaType,
 		TMDBID:               input.Input.TMDBID,
@@ -993,6 +993,9 @@ func (f *fakeStore) CreateRequest(_ context.Context, input CreateRequestRecord) 
 		Source:               requestSource(input.Input.Source),
 		CreatedAt:            input.Now,
 		UpdatedAt:            input.Now,
+	}
+	if input.ReviewChoices {
+		req.LastError = reviewChoices
 	}
 	f.requests[input.ID] = req
 	if f.trackActive && req.Outcome == OutcomeActive {
@@ -1229,18 +1232,24 @@ func (f *fakeStore) lookupLocked(id string) *Request {
 	return nil
 }
 
-func (f *fakeStore) SetStatus(_ context.Context, id string, from StateGuard, status Status, _ Viewer) (*Request, error) {
+func (f *fakeStore) SavePending(_ context.Context, prior Request, status Status, actor Viewer, choices RequesterChoices, review bool) (*Request, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	req := f.lookupLocked(id)
+	req := f.lookupLocked(prior.ID)
 	if req == nil {
-		req = &Request{ID: id, Outcome: OutcomeActive}
-		f.requests[id] = req
-	} else if !f.guardAccepts(from, req) {
+		return nil, ErrNotFound
+	}
+	if !f.guardAccepts(guardPending, req) || !req.UpdatedAt.Equal(prior.UpdatedAt) || len(f.targets[prior.ID]) > 0 {
 		return nil, ErrInvalidState
+	}
+	req.UpdatedAt = req.UpdatedAt.Add(time.Millisecond)
+	req.LastError = ""
+	if review {
+		req.LastError = reviewChoices
 	}
 	f.statusUpdates = append(f.statusUpdates, status)
 	req.Status = status
+	req.RequesterChoices = choices
 	if status == StatusApproved {
 		req.SubmitAttempts = 0
 		req.SubmitLeaseUntil = nil
@@ -2411,4 +2420,19 @@ func TestSubmitApprovedDedupesDuplicateQualityTargets(t *testing.T) {
 	if len(targets) != 1 {
 		t.Fatalf("targets = %d, want 1 (duplicate quality deduped)", len(targets))
 	}
+}
+
+func (f *fakeStore) ReviewSubmission(_ context.Context, id string, leaseUntil time.Time) (*Request, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	req := f.lookupLocked(id)
+	if req == nil || req.SubmitLeaseUntil == nil || !req.SubmitLeaseUntil.Equal(leaseUntil) || len(f.targets[id]) != 0 {
+		return nil, ErrInvalidState
+	}
+	req.Status = StatusPending
+	req.LastError = reviewChoices
+	req.SubmitLeaseUntil = nil
+	req.ApprovedAt = nil
+	out := *req
+	return &out, nil
 }

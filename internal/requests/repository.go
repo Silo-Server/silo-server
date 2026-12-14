@@ -396,25 +396,29 @@ func (r *Repository) insertRequest(
 		return nil, err
 	}
 	details := encodeSeasonDetails(input.SeasonDetails)
+	var reason string
+	if input.ReviewChoices {
+		reason = reviewChoices
+	}
 	row := exec.QueryRow(ctx, `
 		INSERT INTO media_requests (
 			id, provider, media_type, tmdb_id, tvdb_id, imdb_id, title, year,
 			overview, poster_path, backdrop_path, status, outcome,
 			requested_by_user_id, requested_by_profile_id, is_anime, created_at, updated_at, approved_at,
-			routing_facts, seasons, source, season_details, automatic_seasons
+			routing_facts, seasons, source, season_details, automatic_seasons, requester_choices, last_error
 		)
 		VALUES (
 			$1, 'tmdb', $2, $3, $4, $5, $6, $7,
 			$8, $9, $10, $11, $12,
 			$13, $14, $15, $16, $16, $17,
-			$18, $19, $20, $21, $22
+			$18, $19, $20, $21, $22, $23, $24
 		)
 		RETURNING `+requestColumns(), input.ID, input.Input.MediaType, input.Input.TMDBID, tvdbID,
 		strings.TrimSpace(input.Input.IMDbID), strings.TrimSpace(input.Input.Title), year,
 		strings.TrimSpace(input.Input.Overview), strings.TrimSpace(input.Input.PosterPath),
 		strings.TrimSpace(input.Input.BackdropPath), status, outcome,
 		input.Requester.UserID, input.Requester.ProfileID, input.IsAnime, now, approvedAt,
-		facts, nonNilSeasons(input.Input.Seasons), requestSource(input.Input.Source), details, input.Input.AutomaticSeasons)
+		facts, nonNilSeasons(input.Input.Seasons), requestSource(input.Input.Source), details, input.Input.AutomaticSeasons, input.RequesterChoices, reason)
 	req, err := scanRequest(row)
 	if err != nil {
 		return nil, fmt.Errorf("insert request: %w", err)
@@ -675,34 +679,42 @@ func guardMiss(ctx context.Context, exec requestExecutor, id string) error {
 	return ErrInvalidState
 }
 
-func (r *Repository) SetStatus(ctx context.Context, id string, from StateGuard, status Status, actor Viewer) (*Request, error) {
+func (r *Repository) SavePending(ctx context.Context, prior Request, status Status, actor Viewer, choices RequesterChoices, review bool) (*Request, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("begin request status transaction: %w", err)
 	}
 	defer tx.Rollback(ctx)
 
-	statuses, outcomes, unsent := guardArgs(from)
+	id := prior.ID
+	var message string
+	if review {
+		message = reviewChoices
+	}
+	event := "status_approved"
+	if status == StatusPending {
+		event = "options_updated"
+	}
 	// A fresh approval starts a fresh submission budget.
 	req, err := scanRequest(tx.QueryRow(ctx, `
 		UPDATE media_requests
-		SET status = $5,
+		SET status = $2, requester_choices = $3, last_error = $4,
 		    updated_at = now(),
-		    approved_at = CASE WHEN $5 = 'approved' AND approved_at IS NULL THEN now() ELSE approved_at END,
-		    completed_at = CASE WHEN $5 = 'completed' AND completed_at IS NULL THEN now() ELSE completed_at END,
-		    submit_attempts = CASE WHEN $5 = 'approved' THEN 0 ELSE submit_attempts END,
-		    submit_lease_until = CASE WHEN $5 = 'approved' THEN NULL ELSE submit_lease_until END,
-		    next_submit_at = CASE WHEN $5 = 'approved' THEN NULL ELSE next_submit_at END
+		    approved_at = CASE WHEN $2 = 'approved' AND approved_at IS NULL THEN now() ELSE approved_at END,
+		    submit_attempts = CASE WHEN $2 = 'approved' THEN 0 ELSE submit_attempts END,
+		    submit_lease_until = CASE WHEN $2 = 'approved' THEN NULL ELSE submit_lease_until END,
+		    next_submit_at = CASE WHEN $2 = 'approved' THEN NULL ELSE next_submit_at END
 		WHERE id = $1
-		  AND `+guardCondition+`
-		RETURNING `+requestColumns(), id, statuses, outcomes, unsent, status))
+		  AND status='pending' AND outcome='active' AND updated_at=$5
+		  AND NOT EXISTS (SELECT 1 FROM media_request_targets t WHERE t.request_id=media_requests.id)
+		RETURNING `+requestColumns(), id, status, choices, message, prior.UpdatedAt))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, guardMiss(ctx, tx, id)
 		}
 		return nil, fmt.Errorf("set request status: %w", err)
 	}
-	if err := r.recordEvent(ctx, tx, id, "status_"+string(status), actor, ""); err != nil {
+	if err := r.recordEvent(ctx, tx, id, event, actor, ""); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -1085,7 +1097,7 @@ func (r *Repository) RecomputeStatus(ctx context.Context, id string, leaseUntil 
 
 const integrationColumns = `id, name, enabled, base_url, api_key_ref,
 	last_check_at, last_check_status, last_check_error, updated_at,
-	capability_id, installation_id, supported_media_types, plugin_config, revision, plugin_id`
+	capability_id, installation_id, supported_media_types, plugin_config, revision, plugin_id, request_options`
 
 func (r *Repository) ListIntegrations(ctx context.Context) ([]Integration, error) {
 	return r.listIntegrations(ctx, r.pool)
@@ -1160,11 +1172,11 @@ func (r *Repository) insertIntegration(ctx context.Context, exec requestExecutor
 		INSERT INTO request_integrations (
 			id, name, enabled, base_url, api_key_ref,
 			capability_id, installation_id, supported_media_types,
-			plugin_config, updated_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, now())
+			plugin_config, updated_at, request_options)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, now(), COALESCE($10, '{}'::jsonb))
 		RETURNING `+integrationColumns,
 		i.ID, strings.TrimSpace(i.Name), i.Enabled, strings.TrimSpace(i.BaseURL),
-		apiKeyRef, capabilityID, i.InstallationID, supportedMediaTypes, pluginConfig)
+		apiKeyRef, capabilityID, i.InstallationID, supportedMediaTypes, pluginConfig, i.RequestOptions)
 	out, err := r.scanIntegration(row)
 	if err != nil {
 		return nil, fmt.Errorf("create request integration: %w", err)
@@ -1219,11 +1231,11 @@ func (r *Repository) updateIntegration(ctx context.Context, exec requestExecutor
 			name=$2, enabled=$3, base_url=$4,
 			api_key_ref = CASE WHEN $5 = '' THEN api_key_ref ELSE $5 END,
 			capability_id=$6, installation_id=$7,
-			supported_media_types=$8, plugin_config=$9, updated_at=now()
+			supported_media_types=$8, plugin_config=$9, updated_at=now(), request_options=COALESCE($10,request_options)
 		WHERE id=$1
 		RETURNING `+integrationColumns,
 		i.ID, strings.TrimSpace(i.Name), i.Enabled, strings.TrimSpace(i.BaseURL),
-		apiKeyRef, capabilityID, i.InstallationID, supportedMediaTypes, pluginConfig)
+		apiKeyRef, capabilityID, i.InstallationID, supportedMediaTypes, pluginConfig, i.RequestOptions)
 	out, err := r.scanIntegration(row)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -1702,7 +1714,7 @@ func requestColumns() string {
 	        overview, poster_path, backdrop_path, status, outcome,
 	        requested_by_user_id, requested_by_profile_id, is_anime,
 	        last_error, created_at, updated_at, approved_at, completed_at,
-	        submit_attempts, submit_lease_until, next_submit_at, outcome_reason, routing_facts, seasons, source, season_details, automatic_seasons`
+	        submit_attempts, submit_lease_until, next_submit_at, outcome_reason, routing_facts, seasons, source, season_details, automatic_seasons, requester_choices`
 }
 
 type requestScanner interface {
@@ -1744,7 +1756,7 @@ func scanRequest(row requestScanner) (*Request, error) {
 		&req.Seasons,
 		&req.Source,
 		&rawDetails,
-		&req.AutomaticSeasons,
+		&req.AutomaticSeasons, &req.RequesterChoices,
 	); err != nil {
 		return nil, err
 	}
@@ -1791,7 +1803,7 @@ func (r *Repository) scanIntegration(row integrationScanner) (Integration, error
 	if err := row.Scan(
 		&i.ID, &i.Name, &i.Enabled, &i.BaseURL, &i.APIKeyRef,
 		&lastCheckAt, &i.LastCheckStatus, &i.LastCheckError, &i.UpdatedAt,
-		&i.CapabilityID, &installationID, &i.SupportedMediaTypes, &pluginConfigRaw, &i.Revision, &i.PluginID,
+		&i.CapabilityID, &installationID, &i.SupportedMediaTypes, &pluginConfigRaw, &i.Revision, &i.PluginID, &i.RequestOptions,
 	); err != nil {
 		return Integration{}, err
 	}
@@ -1819,4 +1831,33 @@ func (r *Repository) scanIntegration(row integrationScanner) (Integration, error
 		i.LastCheckAt = &lastCheckAt.Time
 	}
 	return i, nil
+}
+
+// Return an unsent request to its existing approval screen. A worker that
+// lost its lease, or a request with recorded orders, cannot go back.
+func (r *Repository) ReviewSubmission(ctx context.Context, id string, leaseUntil time.Time) (*Request, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	req, err := scanRequest(tx.QueryRow(ctx, `
+ UPDATE media_requests SET status='pending',approved_at=NULL,submit_lease_until=NULL,
+ next_submit_at=NULL,last_error=$3,updated_at=now()
+ WHERE id=$1 AND submit_lease_until=$2 AND status='approved' AND outcome='active'
+ AND NOT EXISTS (SELECT 1 FROM media_request_targets WHERE request_id=$1)
+ RETURNING `+requestColumns(), id, leaseUntil, reviewChoices))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, guardMiss(ctx, tx, id)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err = r.recordEvent(ctx, tx, id, "status_pending", Viewer{}, reviewChoices); err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return req, nil
 }
