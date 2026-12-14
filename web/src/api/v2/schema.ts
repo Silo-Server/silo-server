@@ -40941,7 +40941,7 @@ export interface components {
       season_number: number;
     };
     RequestSelection: {
-      /** @description This profile can withdraw this selection. Rechecked when cancelling. */
+      /** @description This profile can withdraw this selection. Rechecked when canceling. */
       can_cancel: boolean;
       /** @description This profile requested or follows this result. */
       following: boolean;

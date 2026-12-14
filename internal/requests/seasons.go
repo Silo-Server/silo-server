@@ -273,6 +273,20 @@ func airedSeasons(detail *tmdb.MediaDetail, today time.Time) []int {
 	return out
 }
 
+// Explicit upgrades may include announced seasons that have yet to air.
+func regularSeasonNumbers(detail *tmdb.MediaDetail) []int {
+	if detail == nil {
+		return nil
+	}
+	var numbers []int
+	for _, season := range detail.Seasons {
+		if season.Number > 0 {
+			numbers = append(numbers, season.Number)
+		}
+	}
+	return numbers
+}
+
 // resolveRequestedSeasons decides which seasons a new series request asks
 // for: the ones named, or every aired season, minus the seasons already
 // complete in the library. It answers ErrAlreadyAvailable when nothing is left

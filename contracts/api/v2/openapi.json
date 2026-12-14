@@ -61107,7 +61107,7 @@
         "additionalProperties": false,
         "properties": {
           "can_cancel": {
-            "description": "This profile can withdraw this selection. Rechecked when cancelling.",
+            "description": "This profile can withdraw this selection. Rechecked when canceling.",
             "type": "boolean"
           },
           "following": {

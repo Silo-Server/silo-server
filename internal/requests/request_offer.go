@@ -133,35 +133,12 @@ func (s *Service) RequesterOptions(ctx context.Context, viewer Viewer, media Med
 		}
 		var candidates []int
 		if input.MediaType == MediaTypeSeries && len(seasons) == 0 {
-			if detail == nil {
-				return out, nil
-			}
-			for _, season := range detail.Seasons {
-				if season.Number > 0 {
-					candidates = append(candidates, season.Number)
-				}
-			}
+			candidates = regularSeasonNumbers(detail)
 			if len(candidates) == 0 {
 				return out, nil
 			}
 		}
-		for _, offer := range s.versionOffers(ctx, req, fc, policy, viewer) {
-			req.RequesterChoices.Intent = &offer.VersionIntent
-			if len(candidates) > 0 {
-				for _, n := range candidates {
-					req.Seasons = []int{n}
-					if !conflictsWith(req, active) && !files.overlaps(&req) {
-						offer.AvailableSeasons = append(offer.AvailableSeasons, n)
-					}
-				}
-				if len(offer.AvailableSeasons) == 0 {
-					continue
-				}
-			} else if conflictsWith(req, active) || files.overlaps(&req) {
-				continue
-			}
-			out.Versions = append(out.Versions, offer)
-		}
+		out.Versions = filterUpgradeOffers(req, s.versionOffers(ctx, req, fc, policy, viewer), candidates, active, files)
 		return out, nil
 	}
 	catalog, automaticErr := s.requestCatalog(ctx, req, fc)

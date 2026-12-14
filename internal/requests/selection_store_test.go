@@ -73,7 +73,7 @@ func TestLegacySelectionWritersDatabase(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer tx.Rollback(ctx)
+			defer func() { _ = tx.Rollback(ctx) }()
 			prefix := fmt.Sprintf("legacy-m8-%d", time.Now().UnixNano())
 			var owner int
 			if err := tx.QueryRow(ctx, `INSERT INTO public.users (username,role) VALUES ($1,'user') RETURNING id`, prefix).Scan(&owner); err != nil {
@@ -240,7 +240,10 @@ func TestConcurrentSelectionQuotaDatabase(t *testing.T) {
 		}()
 	}
 	a, b := <-results, <-results
-	if !(a == nil && errors.Is(b, ErrQuotaExceeded) || b == nil && errors.Is(a, ErrQuotaExceeded)) {
+	if a != nil {
+		a, b = b, a
+	}
+	if a != nil || !errors.Is(b, ErrQuotaExceeded) {
 		t.Fatalf("expected one admission and one quota denial: %v %v", a, b)
 	}
 }

@@ -51,7 +51,7 @@ type RequestSelection struct {
 	Seasons           []int  `json:"seasons,omitempty" doc:"Explicit seasons in this selection. Omitted for movies or automatic coverage."`
 	RequestedByViewer bool   `json:"requested_by_viewer" doc:"This profile initiated the selection."`
 	Following         bool   `json:"following" doc:"This profile requested or follows this result."`
-	CanCancel         bool   `json:"can_cancel" doc:"This profile can withdraw this selection. Rechecked when cancelling."`
+	CanCancel         bool   `json:"can_cancel" doc:"This profile can withdraw this selection. Rechecked when canceling."`
 }
 
 type RequestOptionList struct {

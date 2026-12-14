@@ -85,7 +85,7 @@ func (r *Repository) ListActiveSelections(ctx context.Context, media MediaType, 
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	out, err := readSelections(ctx, tx, media, ids, false)
 	if err != nil {
 		return nil, err

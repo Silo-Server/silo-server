@@ -8,6 +8,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
+const versionAutomatic = "automatic"
+
 // RequestSelection exposes only an active result and the viewer's relationship
 // to it. The lifecycle row owns the selection's stable ID, orders and events.
 type RequestSelection struct {
@@ -50,7 +52,7 @@ func selectionVersion(req *Request) string {
 				uhd = true
 			default:
 				if t.OperationKey == "" {
-					return "automatic"
+					return versionAutomatic
 				}
 				hd = true
 			}
@@ -60,7 +62,7 @@ func selectionVersion(req *Request) string {
 	if v := req.RequesterChoices.AutomaticVersion; v != "" {
 		return v
 	}
-	return "automatic"
+	return versionAutomatic
 }
 
 func versionLabel(hd, uhd bool) string {
@@ -72,7 +74,7 @@ func versionLabel(hd, uhd bool) string {
 	case uhd:
 		return versionUHD
 	default:
-		return "automatic"
+		return versionAutomatic
 	}
 }
 
@@ -144,29 +146,28 @@ func (s *Service) existingVersions(ctx context.Context, media MediaType, match P
 		return files, ErrAlreadyAvailable
 	}
 	ids := []string{match.ContentID}
-	for _, d := range []catalog.DeliveryRequirements{{Standard: true}, {Height: 2160}} {
-		if media == MediaTypeMovie {
-			movies, err := items.DeliveredMovies(ctx, ids, d)
-			if err != nil {
-				return files, err
-			}
-			if d.Standard {
-				files.standardMovie = movies[match.ContentID]
-			} else {
-				files.uhdMovie = movies[match.ContentID]
-			}
-		} else {
-			series, err := items.DeliveredSeasons(ctx, ids, d)
-			if err != nil {
-				return files, err
-			}
-			if d.Standard {
-				files.hd = series[match.ContentID]
-			} else {
-				files.uhd = series[match.ContentID]
-			}
+	standard := catalog.DeliveryRequirements{Standard: true}
+	uhd := catalog.DeliveryRequirements{Height: 2160}
+	if media == MediaTypeMovie {
+		hdMovies, err := items.DeliveredMovies(ctx, ids, standard)
+		if err != nil {
+			return files, err
 		}
+		uhdMovies, err := items.DeliveredMovies(ctx, ids, uhd)
+		if err != nil {
+			return files, err
+		}
+		return versionFiles{standardMovie: hdMovies[match.ContentID], uhdMovie: uhdMovies[match.ContentID]}, nil
 	}
+	hdSeasons, err := items.DeliveredSeasons(ctx, ids, standard)
+	if err != nil {
+		return files, err
+	}
+	uhdSeasons, err := items.DeliveredSeasons(ctx, ids, uhd)
+	if err != nil {
+		return files, err
+	}
+	files.hd, files.uhd = hdSeasons[match.ContentID], uhdSeasons[match.ContentID]
 	return files, nil
 }
 
@@ -309,4 +310,28 @@ func (s *Service) viewerRequests(ctx context.Context, viewer Viewer, media Media
 		}
 	}
 	return active, following, nil
+}
+
+// A title-wide series offer lists eligible seasons for each version.
+// With a specific scope the entire selection must be missing.
+func filterUpgradeOffers(req Request, offers []VersionOffer, candidates []int, active []*Request, files versionFiles) []VersionOffer {
+	var out []VersionOffer
+	for _, offer := range offers {
+		req.RequesterChoices.Intent = &offer.VersionIntent
+		if len(candidates) > 0 {
+			for _, n := range candidates {
+				req.Seasons = []int{n}
+				if !conflictsWith(req, active) && !files.overlaps(&req) {
+					offer.AvailableSeasons = append(offer.AvailableSeasons, n)
+				}
+			}
+			if len(offer.AvailableSeasons) == 0 {
+				continue
+			}
+		} else if conflictsWith(req, active) || files.overlaps(&req) {
+			continue
+		}
+		out = append(out, offer)
+	}
+	return out
 }
