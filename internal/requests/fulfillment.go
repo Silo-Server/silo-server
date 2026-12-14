@@ -795,10 +795,21 @@ func recordOrderResults(ctx context.Context, repo *Repository, t Target, ops []*
 		}
 		return repo.observeOperation(ctx, t, dispatchRejected, StatusFailed, r.ExternalId, message)
 	}
-	if status := Status(r.Status); status == StatusQueued || status == StatusDownloading {
-		return repo.observeOrderProgress(ctx, t, dispatchAccepted, status, r.ExternalId, "", downloadProgressFromProto(r.Progress))
+	var reuse string
+	if sending && r.Outcome == v1.FulfillmentOutcome_FULFILLMENT_OUTCOME_ALREADY_PRESENT && r.ExternalId != "" {
+		reuse = reuseExisting
+		if r.GetDiagnostic().GetCode() == "search_unconfirmed" {
+			reuse = reuseSearchUnconfirmed
+		}
 	}
-	return repo.observeOperation(ctx, t, dispatchAccepted, StatusQueued, r.ExternalId, "")
+	status := Status(r.Status)
+	var progress *DownloadProgress
+	if status == StatusQueued || status == StatusDownloading {
+		progress = downloadProgressFromProto(r.Progress)
+	} else {
+		status = StatusQueued
+	}
+	return repo.observeOrderProgress(ctx, t, dispatchAccepted, status, r.ExternalId, "", progress, reuse)
 }
 
 // A verified reinstall can resume observation of previously submitted work.

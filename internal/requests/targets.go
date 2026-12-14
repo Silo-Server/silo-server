@@ -171,6 +171,27 @@ func insertTarget(ctx context.Context, exec requestExecutor, t Target) (Target, 
 	return t, nil
 }
 
+const (
+	reuseExisting          = "existing"
+	reuseSearchUnconfirmed = "existing_search_unconfirmed"
+)
+
+// The plugin identifies reuse. Attribute it to the configured connection,
+// never to the text of an upstream diagnostic.
+func (r *Repository) recordReuse(ctx context.Context, tx pgx.Tx, target Target, reuse string) error {
+	var name string
+	if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT name FROM request_integrations WHERE id=$1),'')`, target.IntegrationID).Scan(&name); err != nil {
+		return err
+	}
+	if reuse == reuseSearchUnconfirmed {
+		if name != "" {
+			name += " · "
+		}
+		name += "Search could not be confirmed."
+	}
+	return r.recordEvent(ctx, tx, target.RequestID, "order_reused", Viewer{}, name)
+}
+
 func (r *Repository) RecordSubmission(ctx context.Context, id string, leaseUntil time.Time, targets []Target, actor Viewer) (*Request, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -209,6 +230,12 @@ func (r *Repository) RecordSubmission(ctx context.Context, id string, leaseUntil
 		t.RequestID = id
 		if _, err := insertTarget(ctx, tx, t); err != nil {
 			return nil, err
+		}
+		if t.OperationKey == "" && t.ExternalID != "" && t.Status != StatusFailed &&
+			(t.ExternalStatus == reuseExisting || t.ExternalStatus == reuseSearchUnconfirmed) {
+			if err := r.recordReuse(ctx, tx, t, t.ExternalStatus); err != nil {
+				return nil, err
+			}
 		}
 	}
 	req, err := r.recomputeAggregate(ctx, tx, id, actor)

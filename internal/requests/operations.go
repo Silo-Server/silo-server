@@ -62,10 +62,10 @@ func (r *Repository) beginDispatch(ctx context.Context, t Target) (bool, error) 
 }
 
 func (r *Repository) observeOperation(ctx context.Context, t Target, dispatch string, status Status, ref, message string) error {
-	return r.observeOrderProgress(ctx, t, dispatch, status, ref, message, nil)
+	return r.observeOrderProgress(ctx, t, dispatch, status, ref, message, nil, "")
 }
 
-func (r *Repository) observeOrderProgress(ctx context.Context, t Target, dispatch string, status Status, ref, message string, progress *DownloadProgress) error {
+func (r *Repository) observeOrderProgress(ctx context.Context, t Target, dispatch string, status Status, ref, message string, progress *DownloadProgress, reuse string) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -91,6 +91,11 @@ func (r *Repository) observeOrderProgress(ctx context.Context, t Target, dispatc
  AND ($10::timestamptz IS NULL OR updated_at=$10)`, dispatch, status, ref, message, t.ID, t.OperationKey, t.Dispatch, t.Attempt, t.Status, observedAt)
 	if err != nil || tag.RowsAffected() == 0 {
 		return err
+	}
+	if reuse != "" {
+		if err = r.recordReuse(ctx, tx, t, reuse); err != nil {
+			return err
+		}
 	}
 	if progress != nil {
 		if err = updateTargetDownload(ctx, tx, t.ID, progress); err != nil {

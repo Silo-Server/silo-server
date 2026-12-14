@@ -2278,6 +2278,7 @@
 ./internal/requests TestOptionalPlanDeliveryDatabase
 ./internal/requests TestOptionalOrderAfterRequiredFailureDatabase
 ./internal/requests TestOperationRetryDatabase
+./internal/requests TestReusedEntryDatabase
 ./internal/requests TestOrderProgressDatabase
 ./internal/requests TestLiveOrderProgressDatabase
 ./internal/requests TestUnansweredOrderDatabase

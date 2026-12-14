@@ -859,6 +859,21 @@ do not count against it (see [Who can request](#who-can-request)). Other
 accounts' failed requests are left alone as those users' history. Retrying one
 of them while the same selection is active answers `ErrAlreadyRequested`.
 
+## Reusing an existing provider entry
+
+A successful submission can reuse an existing provider ID. The planned
+protocol signals this with `ALREADY_PRESENT`, the legacy router with
+`external_status=existing`. Silo records one `order_reused` history event
+per reused target in the transaction that accepts the response. A status
+check or replay cannot add another event. The copy still needs library
+verification before it becomes available.
+
+The event message uses the configured connection name. A planned diagnostic
+code of `search_unconfirmed` or a legacy status of
+`existing_search_unconfirmed` adds a warning that Silo cannot confirm a
+search. The order remains accepted. Silo does not copy plugin diagnostic
+text into history or resubmit the order to repeat the search.
+
 ## What a requester sees
 
 The v2 request operations a profile calls (`createRequest`, `listMyRequests`,

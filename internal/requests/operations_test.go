@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	v1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 	"google.golang.org/grpc"
@@ -347,4 +348,75 @@ func TestAbandonedDispatchDatabase(t *testing.T) {
 			t.Fatalf("recovery: %v %v", jobs, err)
 		}
 	}
+}
+
+func TestReusedEntryDatabase(t *testing.T) {
+	repo, pool := lifecycleTestRepository(t)
+	ctx := t.Context()
+	if _, err := pool.Exec(ctx, "INSERT INTO request_integrations(id,name,capability_id,installation_id) VALUES ('movies','Movie shelf','library',1)"); err != nil {
+		t.Fatal(err)
+	}
+	checkHistory := func(id string, unconfirmed bool) {
+		t.Helper()
+		events, err := repo.ListEvents(ctx, id, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		count := 0
+		for _, e := range events {
+			if e.EventType == "order_reused" {
+				count++
+				if !strings.Contains(e.Message, "Movie shelf") || strings.Contains(e.Message, "/private") || strings.Contains(e.Message, "Search could not be confirmed") != unconfirmed {
+					t.Fatalf("unsafe or inaccurate reuse event: %+v", e)
+				}
+			}
+		}
+		if count != 1 {
+			t.Fatalf("want one reuse event: %+v", events)
+		}
+	}
+
+	for i, id := range []string{"reuse", "uncertain-search"} {
+		insertLifecycleRequest(t, repo, id, 1, 103+i, StatusQueued)
+		job, err := repo.CreateTarget(ctx, Target{RequestID: id, IntegrationID: "movies", Status: StatusQueued, OperationKey: id, Job: []byte("{}"), Dispatch: dispatchSending})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ops := []*v1.FulfillmentOperation{{TargetId: "order", OperationKey: job.OperationKey}}
+		results := []*v1.FulfillmentResult{{TargetId: "order", ExternalId: "123", Status: "queued", Outcome: v1.FulfillmentOutcome_FULFILLMENT_OUTCOME_ALREADY_PRESENT}}
+		if i == 1 {
+			results[0].Diagnostic = &v1.FulfillmentDiagnostic{Code: "search_unconfirmed", Message: "/private/location"}
+		}
+		// Replaying a submission response and later polling the same ID cannot
+		// create additional events or imply a file is already available in Silo.
+		for range 2 {
+			if err = recordOrderResults(ctx, repo, job, ops, results, true); err != nil {
+				t.Fatal(err)
+			}
+		}
+		rows, err := repo.ListTargets(ctx, id)
+		if err != nil || len(rows) != 1 || rows[0].ExternalID != "123" || rows[0].Status != StatusQueued || rows[0].Dispatch != dispatchAccepted {
+			t.Fatalf("reused target: %+v %v", rows, err)
+		}
+		if err = recordOrderResults(ctx, repo, rows[0], ops, results, false); err != nil {
+			t.Fatal(err)
+		}
+		checkHistory(id, i == 1)
+	}
+
+	// A legacy router can report reuse with an unconfirmed search for
+	// one copy while another copy is a fresh submission.
+	insertLifecycleRequest(t, repo, "legacy", 1, 102, StatusApproved)
+	claim, ok, err := repo.ClaimSubmission(ctx, "legacy", time.Minute)
+	if err != nil || !ok {
+		t.Fatalf("claim: %v %v", ok, err)
+	}
+	_, err = repo.RecordSubmission(ctx, "legacy", *claim.SubmitLeaseUntil, []Target{
+		{IntegrationID: "movies", Quality: Quality1080p, ExternalID: "321", Status: StatusQueued, ExternalStatus: "existing_search_unconfirmed"},
+		{Quality: Quality2160p, ExternalID: "432", Status: StatusQueued, ExternalStatus: "queued"},
+	}, Viewer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkHistory("legacy", true)
 }

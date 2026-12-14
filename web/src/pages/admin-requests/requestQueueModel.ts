@@ -124,6 +124,8 @@ export function formatRequestEventType(type: string): string {
       undefined,
       "Unable to confirm request",
     );
+  if (type === "order_reused")
+    return serverText("web.admin.requests.order.reused", undefined, "Reused existing entry");
   if (type === "order_retired")
     return serverText("web.admin.requests.order.retired", undefined, "Order retired");
   if (type === "order_rechecked")
