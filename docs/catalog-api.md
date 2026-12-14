@@ -7,7 +7,9 @@
 
 `GET /api/v2/recommendations/discover` may return an opaque
 `X-Silo-Discover-Scope` header on a successful read and on a 429 or 5xx problem
-after the server resolves the viewer’s access. The value only supports equality
+after the server resolves the viewer’s access. On a transient failure, the server
+checks access again and omits the header if the policy changed during the read
+or the second check was inconclusive. The value only supports equality
 checks for the current viewer. It grants no access. A client may keep previously
 displayed rows after a transient failure only when both responses have the same
 nonempty value and the active profile and session are unchanged. If the server

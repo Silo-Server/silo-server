@@ -14,6 +14,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	catalogsvc "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/ratingsources"
@@ -56,6 +57,8 @@ type RecommendationRowCollectionOutput struct {
 // DiscoverInput is the getDiscover request.
 type DiscoverInput struct {
 	ArtworkQuery
+	// The viewer gate already documents this header.
+	ProfileToken string `header:"X-Profile-Token" hidden:"true"`
 }
 
 // RecommendationLimitParam is the page size of a recommendation list.
@@ -412,6 +415,21 @@ func (reg *Registry) discoverScope(ctx context.Context) string {
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
+// A profile can change while Discover is loading. Only confirm cached rows
+// when a fresh resolution after the failure still matches the initial policy.
+func (reg *Registry) confirmDiscoverScope(ctx context.Context, in *DiscoverInput, initial string) bool {
+	claims := claimsFrom(ctx)
+	profileID := profileFrom(ctx)
+	if initial == "" || claims == nil || profileID == "" {
+		return false
+	}
+	current, err := reg.deps.ViewerAccess.ResolveCurrent(ctx, access.ResolveInput{
+		UserID: claims.UserID, ProfileID: profileID, SessionID: claims.SessionID,
+		ProfileToken: in.ProfileToken, SkipPINVerification: claims.SkipsProfilePIN(),
+	})
+	return err == nil && reg.discoverScope(access.SetScope(ctx, current)) == initial
+}
+
 func (reg *Registry) getDiscover(ctx context.Context, in *DiscoverInput) (*DiscoverOutput, error) {
 	scope := reg.discoverScope(ctx)
 	rows, err := reg.recommendationRows(ctx, func(svc RecommendationService, userID int, profileID string) ([]handlers.DiscoverRowView, error) {
@@ -423,7 +441,8 @@ func (reg *Registry) getDiscover(ctx context.Context, in *DiscoverInput) (*Disco
 	})
 	if err != nil {
 		var problem *Problem
-		if scope != "" && errors.As(err, &problem) && (problem.Status == http.StatusTooManyRequests || problem.Status >= 500) {
+		if errors.As(err, &problem) && (problem.Status == http.StatusTooManyRequests || problem.Status >= 500) &&
+			reg.confirmDiscoverScope(ctx, in, scope) {
 			response := *problem
 			response.headers = problem.GetHeaders().Clone()
 			response.headers.Set(discoverScopeHeader, scope)

@@ -14,6 +14,7 @@ import (
 
 // fakeRecommendations records the last call and answers the shared fake card.
 type fakeRecommendations struct {
+	onDiscover          func()
 	err                 error
 	lastItemID          string
 	lastDays, lastLimit int
@@ -78,6 +79,9 @@ func (f *fakeRecommendations) ForYouRowCards(_ context.Context, _ int, _ string,
 }
 
 func (f *fakeRecommendations) Discover(_ context.Context, _ int, _ string, _ catalogpkg.AccessFilter) (handlers.DiscoverView, error) {
+	if f.onDiscover != nil {
+		f.onDiscover()
+	}
 	if f.err != nil {
 		return handlers.DiscoverView{}, f.err
 	}
@@ -197,7 +201,11 @@ func TestDiscoverRefreshScope(t *testing.T) {
 	if first == "" || read(503) != first {
 		t.Fatal("matching access must be confirmed even when discovery is unavailable")
 	}
-	policy.MaxContentRating = "PG"
+	svc.onDiscover = func() { policy.MaxContentRating = "PG" }
+	if read(503) != "" {
+		t.Fatal("a policy change during discovery must prevent confirmation")
+	}
+	svc.onDiscover = nil
 	if read(503) == first {
 		t.Fatal("a changed rating limit must invalidate the earlier scope")
 	}
