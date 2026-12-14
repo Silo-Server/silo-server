@@ -1,3 +1,4 @@
+import type { Translate } from "@/i18n";
 import type { MediaRequest, RequestOptionOffer, RequestOptionsToSend } from "@/api/types";
 
 export type RequestOptionPicks = Record<string, string>;
@@ -56,4 +57,12 @@ export function requestOptionSummary(choices: NonNullable<MediaRequest["options"
  * still be different from the server's automatic plan. */
 export function canChooseRequestVersion(versions: RequestOptionOffer["versions"]): boolean {
   return versions?.some(({ version }) => version === "uhd" || version === "both") ?? false;
+}
+
+// Request keys are opaque. Only the built-in captions and numbered placeholders
+// have known meanings. A profile named “Folder 1” is still a profile name.
+export function requestFieldLabel(t: Translate, label: string) {
+  if (label === "Quality profile") return t("web.requests.options.qualityProfile");
+  if (label === "Library folder") return t("requests.plan.libraryFolder");
+  return label;
 }

@@ -1,3 +1,4 @@
+import { requestFieldLabel } from "@/lib/requestOptions";
 import { RequestVersionPicker } from "./RequestVersion";
 import { useId } from "react";
 import { LockKeyhole } from "lucide-react";
@@ -12,14 +13,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-
-// Request keys are opaque. Only the built-in captions and numbered placeholders
-// have known meanings. A profile named “Folder 1” is still a profile name.
-function fieldLabel(t: Translate, label: string) {
-  if (label === "Quality profile") return t("web.requests.options.qualityProfile");
-  if (label === "Library folder") return t("requests.plan.libraryFolder");
-  return label;
-}
 
 function choiceLabel(t: Translate, field: string, value: string) {
   if (field !== "Library folder") return value;
@@ -67,7 +60,7 @@ export function RequestOptionFields({
               : "min-w-0 text-sm font-medium wrap-anywhere"
           }
         >
-          {fieldLabel(t, option.label)}
+          {requestFieldLabel(t, option.label)}
           {!grouped && option.destination ? (
             <span className="text-muted-foreground mt-0.5 block text-xs font-normal">
               {destinationLabel(t, option.destination)}
@@ -199,7 +192,7 @@ export function SavedRequestOptions({
       {saved.map((choice, index) => (
         <div key={index} className="flex flex-wrap justify-between gap-x-3 gap-y-1 wrap-anywhere">
           <dt className="text-muted-foreground">
-            {fieldLabel(t, choice.label)}
+            {requestFieldLabel(t, choice.label)}
             <span className="block text-xs">
               {[
                 choice.version
