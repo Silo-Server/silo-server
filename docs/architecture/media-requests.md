@@ -624,9 +624,11 @@ Removing the title from the watchlist calls `WithdrawWatchlistRequest`. It
 cancels the viewer's open request only when that request's source is
 `watchlist` and nothing has been sent for it yet (`guardWithdrawable`, pending,
 or approved with no target sent, checked under the row lock), with the outcome
-reason "Removed from the watchlist". It then removes the profile's follows on
-the title. A request someone made directly, or one already sent to a download
-server, is left alone.
+reason "Removed from the watchlist". It clears the profile's follow only
+when there is at most one active selection and a single follow to remove.
+If several follows remain, including ones waiting for a scan or retry,
+removal succeeds and keeps those subscriptions. Direct requests and
+orders already sent to a download server stay in place.
 
 `WatchlistRequestStates` gives the watchlist page each title's request state
 from the stored IDs, without a TMDB call, and the download progress of the

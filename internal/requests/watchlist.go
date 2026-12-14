@@ -454,7 +454,14 @@ func (s *Service) WithdrawWatchlistRequest(ctx context.Context, viewer Viewer, m
 	if len(active) > 1 {
 		return nil
 	}
-	return s.store.UnfollowTitle(ctx, mediaType, tmdbID, viewer)
+	// Failed and completed requests may still have followers. If the
+	// store cannot identify one follow, leave them intact and let the
+	// independent watchlist removal proceed.
+	err = s.store.UnfollowTitle(ctx, mediaType, tmdbID, viewer)
+	if errors.Is(err, ErrInvalidState) {
+		return nil
+	}
+	return err
 }
 
 // WithdrawProfileWatchlistRequests cancels the requests a profile's watchlist
