@@ -85,6 +85,12 @@ func TestPlannedPresenceDatabase(t *testing.T) {
 	seed(`UPDATE episodes SET air_date='2020-01-01' WHERE season_number=1 AND episode_number<4`)
 	check(uhd, true)
 
+	checkBatchPresence(t, repo, svc, uhd)
+}
+
+func checkBatchPresence(t *testing.T, repo *Repository, svc *Service, uhd *v1.FulfillmentAttributes) {
+	t.Helper()
+	ctx, pool := t.Context(), repo.pool
 	// One title lookup per media type, then one file query per distinct
 	// requirement. Two requests for the same series have different scopes.
 	store := newFakeStore()

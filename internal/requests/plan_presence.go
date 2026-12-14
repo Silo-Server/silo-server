@@ -148,12 +148,11 @@ func checkMatchedDeliveries(ctx context.Context, items *catalog.ItemRepository, 
 func deliveredSeasons(req *Request, rows map[int]catalog.SeasonAvailability) bool {
 	if len(req.Seasons) == 0 {
 		for n, row := range rows {
-			if req.AutomaticSeasons {
-				if catalogSeasonCounts(row).hasPremieredEpisode(n) {
-					return true
-				}
-			} else if row.Have > 0 {
-				// Legacy whole-series orders accepted any matching episode.
+			// Legacy whole-series orders accepted any matching episode.
+			if !req.AutomaticSeasons && row.Have > 0 {
+				return true
+			}
+			if req.AutomaticSeasons && catalogSeasonCounts(row).hasPremieredEpisode(n) {
 				return true
 			}
 		}
