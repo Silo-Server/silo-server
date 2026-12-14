@@ -26298,6 +26298,8 @@ export interface components {
       discover_layout: boolean;
       /** @description Whether an mdblist Discover row takes list.order. Send it only when true */
       discover_list_order: boolean;
+      /** @description Whether this caller can filter on all, queued and available and request fulfillment counts. */
+      fulfillment_views: boolean;
       guarded_configuration: boolean;
       /** @description Whether administrators can inspect request integrations using describeRequestIntegration. */
       integration_descriptions: boolean;
@@ -40717,6 +40719,8 @@ export interface components {
       is_anime: boolean;
       /** @description Admins only, and left out of the admin request list for API keys with scopes: why the download server failed this target */
       last_error?: string;
+      /** @description Unscoped admin reads of multi-copy legacy requests. Silo found a matching file or complete season coverage at this resolution. */
+      library_verified?: boolean;
       /** @description Unscoped admins only. This extra order does not delay delivery of the required copies. */
       optional?: boolean;
       /**

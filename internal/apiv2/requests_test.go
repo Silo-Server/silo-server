@@ -264,6 +264,7 @@ func withSubmissionErrors(r *mediarequests.Request) {
 		r.Targets[i].LastError = `Post "http://radarr.lan:7878/api/v3/movie": connection refused`
 		r.Targets[i].Dispatch = "uncertain"
 		r.Targets[i].Optional = true
+		r.Targets[i].LibraryVerified = new(bool)
 	}
 }
 

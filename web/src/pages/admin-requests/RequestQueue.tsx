@@ -19,6 +19,7 @@ import {
 import { useAdminUsers } from "@/hooks/queries/admin/users";
 import {
   useAdminCancelMediaRequest,
+  useAdminRequestCapabilities,
   useAdminRequestCounts,
   useAdminRequestQueue,
   useApproveMediaRequest,
@@ -46,6 +47,7 @@ import {
 import {
   ADMIN_VIEWS,
   DELIVERY_VIEWS,
+  singleCopyAvailable,
   parseRequestQueueUser,
   parseRequestQueueView,
   targetServerName,
@@ -79,11 +81,13 @@ type BulkDone = (failedIds: string[]) => void;
 export function RequestQueue() {
   const t = useT();
   const [searchParams, setSearchParams] = useSearchParams();
-  const urlView = parseRequestQueueView(searchParams.get("view")) ?? "all";
+  const capabilities = useAdminRequestCapabilities();
+  const fulfillmentViews = capabilities.data?.fulfillment_views === true;
+  const urlView = parseRequestQueueView(searchParams.get("view"), fulfillmentViews);
   const adminView = ADMIN_VIEWS.find((view) => view.value === urlView);
   const text = useServerText();
   const userId = parseRequestQueueUser(searchParams.get("user"));
-  const counts = useAdminRequestCounts({ fulfillment: true });
+  const counts = useAdminRequestCounts({ fulfillment: fulfillmentViews });
   const refresh = useRefreshRequestQueue();
 
   const [search, setSearch] = useState("");
@@ -95,12 +99,15 @@ export function RequestQueue() {
     [users.data],
   );
 
-  const queue = useAdminRequestQueue({
-    view: urlView,
-    q,
-    mediaType: mediaType === "all" ? undefined : mediaType,
-    requestedByUserId: userId,
-  });
+  const queue = useAdminRequestQueue(
+    {
+      view: urlView,
+      q,
+      mediaType: mediaType === "all" ? undefined : mediaType,
+      requestedByUserId: userId,
+    },
+    { enabled: !capabilities.isPending },
+  );
   const rows = useMemo(() => queue.data?.pages.flatMap((page) => page.items) ?? [], [queue.data]);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const expandable = rows.filter((row) => row.targets?.length);
@@ -214,7 +221,7 @@ export function RequestQueue() {
           aria-label={t("web.admin.requests.queue.viewsLabel")}
           className="bg-muted flex max-w-full flex-wrap gap-1 rounded-lg p-1"
         >
-          {DELIVERY_VIEWS.map((view) => (
+          {DELIVERY_VIEWS.filter((view) => fulfillmentViews || view.value === "all").map((view) => (
             <button
               type="button"
               key={view.value}
@@ -799,7 +806,7 @@ function QueueRow({
       {expandable ? (
         <div id={panelId} hidden={!expanded}>
           {expanded ? (
-            <RequestCopies targets={targets} libraryAvailable={request.state === "available"} />
+            <RequestCopies targets={targets} singleAvailable={singleCopyAvailable(request)} />
           ) : null}
         </div>
       ) : null}

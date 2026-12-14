@@ -97,6 +97,10 @@ func (s *Service) checkDeliveries(ctx context.Context, media MediaType, checks [
 	if err != nil {
 		return err
 	}
+	return checkMatchedDeliveries(ctx, items, media, checks, matches, out)
+}
+
+func checkMatchedDeliveries(ctx context.Context, items *catalog.ItemRepository, media MediaType, checks []deliveryCheck, matches map[int]PresenceMatch, out map[string]bool) error {
 	groups := map[catalog.DeliveryRequirements]map[string][]deliveryCheck{}
 	for _, c := range checks {
 		attrs := c.attrs

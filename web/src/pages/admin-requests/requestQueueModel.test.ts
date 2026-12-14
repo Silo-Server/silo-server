@@ -1,5 +1,10 @@
 import { expect, it } from "vitest";
-import { fulfillmentSummary, rejectionAttempt, targetFulfillment } from "./requestQueueModel";
+import {
+  parseRequestQueueView,
+  fulfillmentSummary,
+  rejectionAttempt,
+  targetFulfillment,
+} from "./requestQueueModel";
 
 it("keeps an unconfirmed submission out of the queued and available totals", () => {
   for (const dispatch of ["prepared", "uncertain", "sending", "rejected"]) {
@@ -57,6 +62,15 @@ it("waits for library evidence on legacy orders and never mislabels closed or un
     available: 1,
     total: 1,
   });
+  // Season scans can finish while the provider still reports queued.
+  expect(
+    fulfillmentSummary({
+      ...request,
+      state: "available",
+      status: "queued",
+      targets: [{ ...target, status: "queued" }],
+    }),
+  ).toEqual({ status: "available", available: 1, total: 1 });
   expect(fulfillmentSummary({ ...request, outcome: "cancelled" }).status).toBeUndefined();
   expect(
     fulfillmentSummary({ ...request, status: "approved", targets: [] }).status,
@@ -71,4 +85,32 @@ it("ignores an old request-level external ID without a live, accepted target", (
     targets: [],
   } as const;
   expect(fulfillmentSummary(prior).status).toBeUndefined();
+});
+
+it("requires a matching scan for each legacy copy, even when the title already exists", () => {
+  const request = { status: "completed", outcome: "active", state: "available" } as const;
+  const hd = { status: "completed", external_id: "42", library_verified: true } as const;
+  const uhd = { status: "completed", external_id: "48", library_verified: false } as const;
+  expect(fulfillmentSummary({ ...request, targets: [hd, uhd] })).toEqual({
+    status: "queued",
+    available: 1,
+    total: 2,
+  });
+  expect(
+    fulfillmentSummary({
+      ...request,
+      targets: [hd, { ...uhd, status: "queued", library_verified: true }],
+    }),
+  ).toEqual({ status: "available", available: 2, total: 2 });
+  const old = { status: "completed", external_id: "42" } as const;
+  expect(fulfillmentSummary({ ...request, targets: [old, { ...old, external_id: "48" }] })).toEqual(
+    { status: "queued", available: 0, total: 2 },
+  );
+});
+
+it("falls back to the unfiltered queue for fulfillment links on older servers", () => {
+  expect(parseRequestQueueView("queued", false)).toBe("all");
+  expect(parseRequestQueueView("available", false)).toBe("all");
+  expect(parseRequestQueueView("needs_approval", false)).toBe("needs_approval");
+  expect(parseRequestQueueView("queued", true)).toBe("queued");
 });

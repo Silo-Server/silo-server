@@ -10,7 +10,7 @@ import (
 )
 
 func TestPlannedPresenceDatabase(t *testing.T) {
-	_, pool := lifecycleTestRepository(t)
+	repo, pool := lifecycleTestRepository(t)
 	ctx := t.Context()
 	seed := func(sql string) {
 		t.Helper()
@@ -24,7 +24,7 @@ func TestPlannedPresenceDatabase(t *testing.T) {
 	seed(`INSERT INTO media_folders(id,type,name,enabled) VALUES (1,'movies','Main',true),(2,'movies','Other',false);
  INSERT INTO media_items(content_id,type,title,tmdb_id) VALUES ('movie','movie','Film','123');
  INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES ('movie',1),('movie',2)`)
-	svc := NewService(nil, nil, NewCatalogPresence(catalog.NewItemRepository(pool)))
+	svc := NewService(repo, nil, NewCatalogPresence(catalog.NewItemRepository(pool)))
 	req := Request{MediaType: MediaTypeMovie, TMDBID: 123}
 	check := func(attrs *v1.FulfillmentAttributes, want bool) {
 		t.Helper()
@@ -41,9 +41,11 @@ func TestPlannedPresenceDatabase(t *testing.T) {
 	check(nil, true)
 	check(&v1.FulfillmentAttributes{Height: 2160}, false)
 	check(&v1.FulfillmentAttributes{Height: 1080, AudioLanguage: "fr"}, true)
+	checkMixedMovie(t, repo, svc, seed)
 	seed(`INSERT INTO media_files(id,media_folder_id,file_path,content_id,resolution,audio_tracks) VALUES
  (4,1,'new','movie','2160p','[{"language":"eng"}]')`)
 	check(&v1.FulfillmentAttributes{Height: 2160}, true)
+	checkMixedDelivery(t, svc, 2)
 	check(&v1.FulfillmentAttributes{Height: 2160, AudioLanguage: "fr"}, false)
 	check(&v1.FulfillmentAttributes{Edition: "Extended"}, false)
 
@@ -60,7 +62,7 @@ func TestPlannedPresenceDatabase(t *testing.T) {
 	check(nil, true)
 	uhd := &v1.FulfillmentAttributes{Height: 2160}
 	check(uhd, false)
-	seed(`UPDATE media_files SET resolution='2160p' WHERE id=6`)
+	checkMixedSeries(t, svc, seed)
 	check(uhd, true)
 	req.Seasons = []int{0, 1}
 	check(uhd, false)
@@ -108,5 +110,67 @@ func TestPlannedPresenceDatabase(t *testing.T) {
 	}
 	if queries := pool.Stat().AcquireCount() - before; queries != 5 {
 		t.Fatalf("catalog acquisitions %d, want 5", queries)
+	}
+}
+
+func checkMixedSeries(t *testing.T, svc *Service, seed func(string)) {
+	t.Helper()
+	// The catalog has the entire season, but neither copy has all three
+	// aired episodes at the requested resolution.
+	seed(`UPDATE media_requests SET media_type='series',tmdb_id=234,seasons=ARRAY[1] WHERE id='legacy'`)
+	checkMixedDelivery(t, svc, 0)
+	seed(`UPDATE media_files SET resolution='2160p' WHERE id=6`)
+	checkMixedDelivery(t, svc, 1)
+}
+
+func checkMixedMovie(t *testing.T, repo *Repository, svc *Service, seed func(string)) {
+	t.Helper()
+	ctx := t.Context()
+	insertLifecycleRequest(t, repo, "legacy", 1, 123, StatusQueued)
+	for _, q := range []Quality{Quality1080p, Quality2160p} {
+		status := StatusCompleted
+		if q == Quality2160p {
+			status = StatusQueued
+		}
+		if _, err := repo.CreateTarget(ctx, Target{RequestID: "legacy", Quality: q, Status: status, ExternalID: "remote"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkMixedDelivery(t, svc, 1)
+	seed(`UPDATE media_requests SET status='completed';UPDATE media_request_targets SET status='completed'`)
+	checkMixedDelivery(t, svc, 1)
+}
+
+func checkMixedDelivery(t *testing.T, svc *Service, want int) {
+	t.Helper()
+	ctx, admin := t.Context(), Viewer{IsAdmin: true}
+	queued, available := 1, 0
+	if want == 2 {
+		queued, available = 0, 1
+	}
+	counts, err := svc.CountAdminViews(ctx, admin, true)
+	if err != nil || counts.Queued != queued || counts.Available != available {
+		t.Fatalf("for %d copies, totals %+v err=%v", want, counts, err)
+	}
+	for view, n := range map[AdminView]int{AdminViewQueued: queued, AdminViewAvailable: available, AdminViewAll: 1} {
+		rows, err := svc.ListAdmin(ctx, admin, ListFilter{View: view})
+		if err != nil || len(rows) != n {
+			t.Fatalf("%s: %d rows, %v", view, len(rows), err)
+		}
+		if n == 0 {
+			continue
+		}
+		got := 0
+		for _, target := range rows[0].Targets {
+			if target.LibraryVerified == nil {
+				t.Fatal("missing legacy copy evidence")
+			}
+			if *target.LibraryVerified {
+				got++
+			}
+		}
+		if got != want {
+			t.Fatalf("%s: %d copies verified, want %d", view, got, want)
+		}
 	}
 }

@@ -38,8 +38,12 @@ export const ADMIN_VIEWS: readonly {
   },
 ];
 
-export function parseRequestQueueView(value: string | null): AdminRequestQueueView | undefined {
-  return [...DELIVERY_VIEWS, ...ADMIN_VIEWS].find((view) => view.value === value)?.value;
+export function parseRequestQueueView(
+  value: string | null,
+  fulfillmentViews: boolean,
+): AdminRequestQueueView {
+  if (fulfillmentViews && (value === "queued" || value === "available")) return value;
+  return ADMIN_VIEWS.find((view) => view.value === value)?.value ?? "all";
 }
 
 /**
@@ -154,16 +158,27 @@ export function rejectionAttempt(
 }
 
 type Fulfillment = "available" | "queued";
-type Copy = Pick<RequestTarget, "status" | "dispatch" | "external_id" | "optional">;
+type Copy = Pick<
+  RequestTarget,
+  "status" | "dispatch" | "external_id" | "optional" | "library_verified"
+>;
 
-export function targetFulfillment(target: Copy, libraryAvailable = false): Fulfillment | undefined {
-  if (target.dispatch === "verified") return "available";
+/** Only a single-copy legacy request may use the title-level catalog match. */
+export function singleCopyAvailable(
+  request: Pick<MediaRequest, "state"> & { targets?: readonly Copy[] },
+) {
+  return request.targets?.length === 1 && request.state === "available";
+}
+
+export function targetFulfillment(target: Copy, singleAvailable = false): Fulfillment | undefined {
+  if (
+    target.dispatch === "verified" ||
+    (!target.dispatch && (target.library_verified || singleAvailable))
+  )
+    return "available";
   if (target.status === "failed") return undefined;
   if (target.dispatch === "accepted") return "queued";
-  if (!target.dispatch) {
-    if (libraryAvailable && target.status === "completed") return "available";
-    if (target.external_id) return "queued";
-  }
+  if (!target.dispatch && target.external_id) return "queued";
 }
 
 /** A provider's completion alone doesn't establish that Silo found the file. */
@@ -173,21 +188,21 @@ export function fulfillmentSummary(
   },
 ) {
   const targets = request.targets ?? [];
-  const libraryAvailable = request.state === "available";
+  const singleAvailable = singleCopyAvailable(request);
   const available = targets.filter(
-    (target) => targetFulfillment(target, libraryAvailable) === "available",
+    (target) => targetFulfillment(target, singleAvailable) === "available",
   ).length;
   const required = targets.filter((target) => !target.optional);
   let status: Fulfillment | undefined;
   if (request.outcome === "active" && request.status !== "pending") {
     const planned = targets.some((target) => target.dispatch);
-    if (
-      planned
-        ? request.status === "completed" && targets.some((target) => target.dispatch === "verified")
-        : libraryAvailable
-    )
+    const legacyAvailable =
+      targets.length > 1 ? available === targets.length : request.state === "available";
+    if (planned ? request.status === "completed" && available > 0 : legacyAvailable) {
       status = "available";
-    else if (required.some((target) => targetFulfillment(target) === "queued")) status = "queued";
+    } else if (required.some((target) => targetFulfillment(target, singleAvailable) === "queued")) {
+      status = "queued";
+    }
   }
   return { status, available, total: targets.length };
 }

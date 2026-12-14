@@ -158,12 +158,12 @@ export function TargetVersion({ target }: { target: Pick<RequestTarget, "quality
 
 export function TargetStatusBadge({
   target,
-  libraryAvailable,
+  singleAvailable,
 }: {
   target: RequestTarget;
-  libraryAvailable: boolean;
+  singleAvailable: boolean;
 }) {
-  const delivery = targetFulfillment(target, libraryAvailable);
+  const delivery = targetFulfillment(target, singleAvailable);
   return delivery ? (
     <DeliveryLabel status={delivery} />
   ) : (

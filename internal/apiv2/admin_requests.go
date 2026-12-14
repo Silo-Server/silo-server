@@ -176,6 +176,7 @@ type AdminRequestCapabilitiesOutput struct {
 }
 
 type AdminRequestCapabilitiesOutputBody struct {
+	FulfillmentViews        bool `json:"fulfillment_views" doc:"Whether this caller can filter on all, queued and available and request fulfillment counts."`
 	OrderRecovery           bool `json:"order_recovery,omitempty" doc:"An unscoped administrator can recheck one planned order or confirm its rejection."`
 	IntegrationDescriptions bool `json:"integration_descriptions" doc:"Whether administrators can inspect request integrations using describeRequestIntegration."`
 	Capability
@@ -228,6 +229,8 @@ func registerAdminRequests(reg *Registry) {
 	Register(reg, op(http.MethodGet, "/admin/requests/capabilities", opGetAdminRequestCapabilities, false), func(ctx context.Context, _ *CapabilityInput) (*AdminRequestCapabilitiesOutput, error) {
 		out := new(AdminRequestCapabilitiesOutput)
 		out.Body.Available = reg.deps.AdminRequests != nil
+		_, queue := reg.deps.AdminRequests.(adminRequestQueue)
+		out.Body.FulfillmentViews = queue && !scopedAPIKey(ctx)
 		_, recovery := reg.deps.AdminRequests.(adminOrderRecovery)
 		out.Body.OrderRecovery = recovery && !scopedAPIKey(ctx)
 		_, out.Body.IntegrationDescriptions = reg.deps.AdminRequests.(adminRequestDescriber)
@@ -300,6 +303,9 @@ func (reg *Registry) listAdminRequests(ctx context.Context, cursors *Cursors, in
 	s, p := reg.adminRequestService()
 	if p != nil {
 		return nil, p
+	}
+	if scopedAPIKey(ctx) && (in.View == string(mediarequests.AdminViewQueued) || in.View == string(mediarequests.AdminViewAvailable)) {
+		return nil, NewProblem(TypePermissionDenied, "Fulfillment views require an unscoped administrator.")
 	}
 	v := adminRequestViewer(ctx)
 	scope := CursorScope{OperationID: opListAdminRequests, Security: strconv.Itoa(v.UserID) + "/" + v.ProfileID, Filter: in.filterKey(), Sort: adminRequestSort, Tiebreaker: "id"}

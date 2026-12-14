@@ -35,10 +35,10 @@ const columns =
 
 export function RequestCopies({
   targets,
-  libraryAvailable,
+  singleAvailable,
 }: {
   targets: RequestTarget[];
-  libraryAvailable: boolean;
+  singleAvailable: boolean;
 }) {
   const t = useT();
   const text = useServerText();
@@ -77,7 +77,7 @@ export function RequestCopies({
               ) : null}
             </div>
             <div className="col-start-2 row-span-2 row-start-1 text-end sm:col-auto sm:row-auto">
-              <TargetStatusBadge target={target} libraryAvailable={libraryAvailable} />
+              <TargetStatusBadge target={target} singleAvailable={singleAvailable} />
             </div>
             {target.last_error ? (
               <p className="text-destructive col-span-full line-clamp-2">{target.last_error}</p>

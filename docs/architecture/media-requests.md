@@ -755,6 +755,10 @@ requests outside either delivery view, including work awaiting approval.
 A legacy provider's external ID identifies a submitted order. Its completion
 report can precede a library scan. The delivery views check legacy candidates
 against the same catalog and season data used by the request detail page.
+For multiple legacy copies the admin queue checks each target's resolution
+against playable files in enabled libraries, including all requested seasons.
+The title can appear in the catalog before both copies arrive. The queue
+uses per-copy evidence for this case and leaves provider status untouched.
 The server continues through candidate pages until it has enough matches for
 the requested page or reaches the end. Only counts with `fulfillment=true`
 run the additional batched catalog checks.

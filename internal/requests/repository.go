@@ -1546,7 +1546,9 @@ const (
 		(t.dispatch='accepted' AND (t.job->>'optional') IS DISTINCT FROM 'true')
 		OR (t.operation_key IS NULL AND t.external_id<>'' AND t.status<>'failed')))`
 	legacyPresenceSQL = `(outcome='active' AND status<>'pending'
-		AND (status='completed' OR cardinality(seasons)>0)
+		AND (status='completed' OR cardinality(seasons)>0 OR EXISTS (
+			SELECT 1 FROM media_request_targets t WHERE t.request_id=media_requests.id
+				AND t.operation_key IS NULL OFFSET 1))
 		AND NOT EXISTS (SELECT 1 FROM media_request_targets t
 			WHERE t.request_id=media_requests.id AND t.operation_key IS NOT NULL))`
 	adminViewLegacyPresence AdminView = "legacy_presence"

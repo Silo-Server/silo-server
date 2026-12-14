@@ -988,6 +988,9 @@ func (s *Service) adminPage(ctx context.Context, filter ListFilter) ([]*Request,
 	if err := s.attachLibraryContent(ctx, reqs...); err != nil {
 		return nil, err
 	}
+	if err := s.attachLegacyCopies(ctx, reqs...); err != nil {
+		return nil, err
+	}
 	return reqs, nil
 }
 
@@ -1136,6 +1139,11 @@ func (s *Service) GetRequest(ctx context.Context, viewer Viewer, id string) (*Re
 	}
 	if err := s.attachLibraryContent(ctx, req); err != nil {
 		return nil, err
+	}
+	if viewer.IsAdmin {
+		if err := s.attachLegacyCopies(ctx, req); err != nil {
+			return nil, err
+		}
 	}
 	return req, nil
 }

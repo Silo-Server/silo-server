@@ -106,6 +106,9 @@ func (reg *Registry) getAdminRequestCounts(ctx context.Context, in *AdminRequest
 	if p != nil {
 		return nil, p
 	}
+	if in.Fulfillment && scopedAPIKey(ctx) {
+		return nil, NewProblem(TypePermissionDenied, "Fulfillment counts require an unscoped administrator.")
+	}
 	viewer := adminRequestViewer(ctx)
 	c, err := s.CountAdminViews(ctx, viewer, in.Fulfillment)
 	if err != nil {

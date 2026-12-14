@@ -2427,7 +2427,12 @@ a title or TMDB ID search
 zero counts. These totals count titles across the queue without the list's
 search or account filters. An accepted order awaits a library scan in
 `queued`. Required copies verified by Silo move the title to `available`.
-Unscoped admin reads identify extra copies with `optional: true`.
+Unscoped admin reads identify extra copies with `optional: true` and return
+`library_verified` on each target of a legacy multi-copy request. Use
+`fulfillment_views` on `GET /admin/requests/capabilities` to detect the delivery
+filters and totals. On older servers, omitting `view` still lists all requests.
+Scoped monitoring keys cannot use the two delivery filters or opt into
+fulfillment totals.
 
 `GET /admin/requests/{id}/events` returns a request's history, newest first and
 bounded to 200 entries. An access group's request approval and limit

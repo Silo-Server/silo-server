@@ -389,7 +389,7 @@ export async function listAdminRequestQueuePageV2(
     profileContext,
     signal: options.signal,
     query: {
-      view: filter.view,
+      view: filter.view === "all" ? undefined : filter.view,
       q: q || undefined,
       media_type: filter.mediaType,
       requested_by_user_id:
@@ -408,7 +408,9 @@ export async function listAdminRequestQueuePageV2(
   };
 }
 export function getAdminRequestCountsV2(fulfillment?: boolean): Promise<AdminRequestCounts> {
-  return v2("GET /api/v2/admin/requests/counts", { query: { fulfillment } });
+  return v2("GET /api/v2/admin/requests/counts", {
+    query: { fulfillment: fulfillment || undefined },
+  });
 }
 /** A request's history, newest first. */
 export function listAdminRequestEventsV2(id: string): Promise<AdminRequestEvent[]> {

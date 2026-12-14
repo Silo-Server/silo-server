@@ -122,9 +122,11 @@ export function useAdminRequestCounts(options: { enabled?: boolean; fulfillment?
     // A server without request administration, or an admin session that lost
     // its rights, answers the same every time; any other error (a node
     // restarting) is worth asking again.
+    // Exact legacy totals require catalog checks. Refresh those on invalidation or focus only.
     refetchInterval: (query) =>
-      query.state.error instanceof V2ProblemError &&
-      ["permission_denied", "dependency_unavailable"].includes(query.state.error.problemType)
+      options.fulfillment ||
+      (query.state.error instanceof V2ProblemError &&
+        ["permission_denied", "dependency_unavailable"].includes(query.state.error.problemType))
         ? false
         : ADMIN_REQUEST_COUNTS_INTERVAL,
     retry: false,

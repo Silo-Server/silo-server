@@ -26034,6 +26034,10 @@
             "description": "Whether an mdblist Discover row takes list.order. Send it only when true",
             "type": "boolean"
           },
+          "fulfillment_views": {
+            "description": "Whether this caller can filter on all, queued and available and request fulfillment counts.",
+            "type": "boolean"
+          },
           "guarded_configuration": {
             "type": "boolean"
           },
@@ -26073,6 +26077,7 @@
           }
         },
         "required": [
+          "fulfillment_views",
           "integration_descriptions",
           "available",
           "guarded_configuration",
@@ -60719,6 +60724,10 @@
           "last_error": {
             "description": "Admins only, and left out of the admin request list for API keys with scopes: why the download server failed this target",
             "type": "string"
+          },
+          "library_verified": {
+            "description": "Unscoped admin reads of multi-copy legacy requests. Silo found a matching file or complete season coverage at this resolution.",
+            "type": "boolean"
           },
           "optional": {
             "description": "Unscoped admins only. This extra order does not delay delivery of the required copies.",

@@ -45,7 +45,12 @@ import { requestRouterInstallations } from "@/pages/admin-settings/requestServer
 import { RequestOrderRecovery } from "./RequestOrderRecovery";
 import { RequestActionButtons, type RequestQueueActionHandlers } from "./RequestActionButtons";
 import { RequestPoster, RequestStateSummary, TargetStatusBadge, TargetVersion } from "./queueParts";
-import { formatRequestEventType, requestQueueView, targetServerName } from "./requestQueueModel";
+import {
+  formatRequestEventType,
+  requestQueueView,
+  targetServerName,
+  singleCopyAvailable,
+} from "./requestQueueModel";
 
 const SEPARATOR = " · ";
 const SPACE = " ";
@@ -299,7 +304,7 @@ function TargetsTable({ request }: { request: MediaRequest }) {
             <TargetRows
               key={target.id}
               target={target}
-              libraryAvailable={request.state === "available"}
+              singleAvailable={singleCopyAvailable(request)}
               recoverable={
                 request.outcome === "active" &&
                 capabilities.data?.order_recovery === true &&
@@ -314,12 +319,12 @@ function TargetsTable({ request }: { request: MediaRequest }) {
 }
 
 function TargetRows({
-  libraryAvailable,
+  singleAvailable,
   target,
   recoverable,
 }: {
   target: NonNullable<MediaRequest["targets"]>[number];
-  libraryAvailable: boolean;
+  singleAvailable: boolean;
   recoverable: boolean;
 }) {
   return (
@@ -331,7 +336,7 @@ function TargetRows({
         <TableCell>{targetServerName(target)}</TableCell>
         <TableCell className="text-muted-foreground">{target.route_name || NO_ROUTE}</TableCell>
         <TableCell>
-          <TargetStatusBadge target={target} libraryAvailable={libraryAvailable} />
+          <TargetStatusBadge target={target} singleAvailable={singleAvailable} />
         </TableCell>
       </TableRow>
       {recoverable ? (

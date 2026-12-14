@@ -2181,6 +2181,8 @@ export interface RequestTarget {
   dispatch?: string;
   /** Delivery of this version does not block the rest of the request. */
   optional?: boolean;
+  /** Per-copy catalog match on legacy requests with more than one target. */
+  library_verified?: boolean;
   is_anime: boolean;
   external_id?: string;
   external_status?: string;

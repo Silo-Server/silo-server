@@ -53,6 +53,7 @@ const (
 // Target is one fulfillment of a request against a single instance at a single
 // quality. A request fans out to one Target per resolved quality.
 type Target struct {
+	LibraryVerified *bool     `json:"-"`
 	Optional        bool      `json:"-"`
 	OperationKey    string    `json:"-"`
 	Job             []byte    `json:"-"`
