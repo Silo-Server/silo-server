@@ -141,6 +141,15 @@ export function ServerProfiles({
     media_type === "movie" ? routing?.plan_movies : media_type === "series" && routing?.plan_series,
   );
   if (!catalogs.length && !Object.keys(policies ?? {}).length) return null;
+  function destinationLabel(catalog: Catalog) {
+    const media =
+      catalog.media_type === "movie"
+        ? t("web.admin.settings.requests.routing.movies")
+        : t("web.admin.settings.requests.routing.series");
+    const variant =
+      description.variants.find((v) => v.id === catalog.variant_id)?.label || catalog.variant_id;
+    return [media, variant].join(" · ");
+  }
   function change(key: string, value?: RequestProfilePolicy) {
     const next = { ...policies };
     if (value) next[key] = value;
@@ -161,17 +170,10 @@ export function ServerProfiles({
       </p>
       {catalogs.map((catalog) => {
         const key = profileKey(catalog);
-        const media =
-          catalog.media_type === "movie"
-            ? t("web.admin.settings.requests.routing.movies")
-            : t("web.admin.settings.requests.routing.series");
-        const variant =
-          description.variants.find((v) => v.id === catalog.variant_id)?.label ||
-          catalog.variant_id;
         return (
           <ProfileChoices
             key={key}
-            label={[media, variant].join(" · ")}
+            label={destinationLabel(catalog)}
             catalog={catalog}
             policy={policies?.[key]}
             onChange={(value) => change(key, value)}
@@ -180,20 +182,37 @@ export function ServerProfiles({
       })}
       {Object.keys(policies ?? {})
         .filter((key) => !catalogs.some((catalog) => profileKey(catalog) === key))
-        .map((key) => (
-          <div key={key} className="flex flex-wrap justify-between gap-1 text-sm">
-            <span>
-              {text(
-                "web.admin.requests.profiles.offline",
-                { destination: key },
-                `Profiles unavailable for ${key}`,
+        .map((key) => {
+          const paused =
+            routing && description.profile_catalogs?.find((catalog) => profileKey(catalog) === key);
+          return (
+            <div key={key} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              {paused ? (
+                <div>
+                  <span className="font-medium">{destinationLabel(paused)}</span>
+                  <p className="text-muted-foreground text-xs">
+                    {text(
+                      "web.admin.requests.profiles.paused",
+                      undefined,
+                      "Planning is paused. Resume it to edit these profiles.",
+                    )}
+                  </p>
+                </div>
+              ) : (
+                <span>
+                  {text(
+                    "web.admin.requests.profiles.offline",
+                    { destination: key },
+                    `Profiles unavailable for ${key}`,
+                  )}
+                </span>
               )}
-            </span>
-            <button type="button" className="underline" onClick={() => change(key)}>
-              {text("web.admin.requests.profiles.clear", undefined, "Remove restriction")}
-            </button>
-          </div>
-        ))}
+              <button type="button" className="underline" onClick={() => change(key)}>
+                {text("web.admin.requests.profiles.clear", undefined, "Remove restriction")}
+              </button>
+            </div>
+          );
+        })}
     </section>
   );
 }

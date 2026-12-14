@@ -204,7 +204,9 @@ it("only allows clearing saved restrictions for media with planning off", async 
   expect(await screen.findByRole("combobox", { name: "Movies · Standard" })).toBeEnabled();
   expect(screen.queryByRole("combobox", { name: "Series · 4K" })).toBeNull();
   expect(screen.queryByRole("radio", { name: "Default · SD" })).toBeNull();
+  expect(screen.getByText("Series · Standard")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Remove restriction" }));
+  expect(screen.queryByText("Series · Standard")).toBeNull();
   expect(screen.queryByRole("combobox", { name: "Series · Standard" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Remove restriction" })).toBeNull();
 });
