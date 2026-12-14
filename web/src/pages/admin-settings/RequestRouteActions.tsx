@@ -160,7 +160,7 @@ function ActionDestination({
               })
             }
           >
-            <SelectTrigger id={serverId} className="w-full min-w-0">
+            <SelectTrigger wrapValue id={serverId} className="w-full min-w-0">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -195,7 +195,7 @@ function ActionDestination({
               })
             }
           >
-            <SelectTrigger id={versionId} className="w-full min-w-0">
+            <SelectTrigger wrapValue id={versionId} className="w-full min-w-0">
               <SelectValue
                 placeholder={
                   selected && probe.isPending
@@ -339,8 +339,8 @@ export function RequestRouteActions({
             disabled={!scope.planning}
             className="border-border bg-muted/20 min-w-0 space-y-3 rounded-lg border p-3"
           >
-            <div className="flex items-end gap-1">
-              <label className="grid min-w-0 flex-1 gap-1 text-xs">
+            <div className="flex flex-wrap items-end justify-end gap-1">
+              <label className="grid min-w-0 flex-1 gap-1 text-xs max-sm:basis-full">
                 {t("web.admin.settings.requests.ruleEditor.name")}
                 {action.explicit_only ? (
                   <Select value={action.slot} onValueChange={(slot) => update({ ...action, slot })}>

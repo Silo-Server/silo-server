@@ -329,7 +329,12 @@ function OverrideField({
         value={current || SERVER_SETTING}
         onValueChange={(next) => onChange(next === SERVER_SETTING ? undefined : next)}
       >
-        <SelectTrigger id={controlId} className="w-full min-w-0" aria-invalid={Boolean(error)}>
+        <SelectTrigger
+          wrapValue
+          id={controlId}
+          className="w-full min-w-0"
+          aria-invalid={Boolean(error)}
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -652,6 +657,7 @@ export function RouteDestinationEditor({
       >
         <Select value={selected} onValueChange={select}>
           <SelectTrigger
+            wrapValue
             id={controlId}
             aria-labelledby={`${headingId} ${sendToId}`}
             aria-describedby={caption ? captionId : undefined}

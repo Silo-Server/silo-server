@@ -37,6 +37,7 @@ import {
 } from "@/hooks/queries/admin/requests";
 import { formatRelativeTime } from "@/lib/date";
 import { formatDateTime } from "@/lib/datetime";
+import { cn } from "@/lib/utils";
 import {
   formatMediaType,
   formatSeasonList,
@@ -157,7 +158,7 @@ function RequestDetail({
           </DialogHeader>
         </div>
 
-        <div className="space-y-6 px-6 pt-5 pb-6">
+        <div className="space-y-6 px-6 pt-5 pb-6 wrap-anywhere">
           <Section title={t("web.admin.requests.detail.section.request")}>
             <dl className="grid grid-cols-[min(8rem,36%)_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
               <Term label={t("web.admin.requests.detail.requestedBy")}>
@@ -317,9 +318,9 @@ function TargetsTable({
 }) {
   const t = useT();
   return (
-    <div className="border-border overflow-x-auto rounded-lg border">
-      <Table>
-        <TableHeader>
+    <div className="border-border rounded-lg border">
+      <Table className="w-full max-sm:block">
+        <TableHeader className="max-sm:sr-only">
           <TableRow>
             <TableHead>
               {request.targets?.some((target) => target.variant)
@@ -331,7 +332,7 @@ function TargetsTable({
             <TableHead>{t("web.admin.requests.detail.column.status")}</TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>
+        <TableBody className="max-sm:block">
           {request.targets?.map((target, _, targets) => (
             <TargetRows
               key={target.id}
@@ -367,30 +368,49 @@ function TargetRows({
   recoverable: boolean;
   closeButton: ReactNode;
 }) {
+  const t = useT();
   const warning = !target.closed && (target.dispatch === "uncertain" || target.last_error);
   const controls = recoverable || closeButton;
   return (
     <>
-      <TableRow className={warning || controls ? "border-b-0" : undefined}>
-        <TableCell className="max-w-48 min-w-24 whitespace-normal">
+      <TableRow
+        className={cn(
+          "max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-baseline max-sm:gap-x-2 max-sm:gap-y-1 max-sm:p-2 max-sm:[&>td]:p-0",
+          (warning || controls) && "border-b-0",
+        )}
+      >
+        <TableCell className="whitespace-normal sm:max-w-48 sm:min-w-24">
           <TargetVersion target={target} />
         </TableCell>
-        <TableCell>{targetServerName(target)}</TableCell>
-        <TableCell className="text-muted-foreground">{target.route_name || NO_ROUTE}</TableCell>
-        <TableCell>
+        <TableCell className="whitespace-normal max-sm:col-span-full max-sm:text-xs">
+          <span
+            aria-hidden="true"
+            className="text-muted-foreground inline-block min-w-14 pe-2 sm:hidden"
+          >
+            {t("web.admin.requests.detail.column.server")}
+          </span>
+          {targetServerName(target)}
+        </TableCell>
+        <TableCell className="text-muted-foreground whitespace-normal max-sm:col-span-full max-sm:text-xs">
+          <span aria-hidden="true" className="inline-block min-w-14 pe-2 sm:hidden">
+            {t("web.admin.requests.detail.column.route")}
+          </span>
+          {target.route_name || NO_ROUTE}
+        </TableCell>
+        <TableCell className="whitespace-normal max-sm:col-start-2 max-sm:row-start-1 max-sm:text-end">
           <TargetStatusBadge target={target} singleAvailable={singleAvailable} />
         </TableCell>
       </TableRow>
       {warning ? (
-        <TableRow className={controls ? "border-b-0" : undefined}>
-          <TableCell colSpan={4} className="pt-0 whitespace-normal">
+        <TableRow className={cn("max-sm:block", controls && "border-b-0")}>
+          <TableCell colSpan={4} className="pt-0 whitespace-normal max-sm:block">
             <TargetWarning target={target} />
           </TableCell>
         </TableRow>
       ) : null}
       {controls ? (
-        <TableRow>
-          <TableCell colSpan={4} className="pt-0 whitespace-normal">
+        <TableRow className="max-sm:block">
+          <TableCell colSpan={4} className="pt-0 whitespace-normal max-sm:block">
             {recoverable ? (
               <RequestOrderRecovery
                 // Keep an open confirmation through progress updates on this attempt.
