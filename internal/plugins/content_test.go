@@ -21,6 +21,7 @@ func (s *contentTestService) RouteDescriptors(context.Context, int) ([]*pluginv1
 	return []*pluginv1.HttpRouteDescriptor{
 		{Method: "POST", Path: "/page", Access: s.access},
 		{Method: "GET", Path: "/asset.txt", Access: s.access, StaticAsset: true},
+		{Method: "*", Path: "/assets/*", Access: s.access},
 	}, nil
 }
 func (s *contentTestService) ResolveAssetPath(context.Context, int, string) (string, error) {
@@ -167,5 +168,64 @@ func TestContentHandlerResolvesEveryRequest(t *testing.T) {
 		if *tc.counter != before+1 {
 			t.Errorf("%s %s dispatched without resolving access", tc.method, tc.path)
 		}
+	}
+}
+
+// A plugin can use a strong validator for the bytes it returns to Silo.
+// Only full web asset reads can share a weak validator across encodings.
+func TestPluginWebAssetValidators(t *testing.T) {
+	const strong, weak = `"build"`, `W/"build"`
+	for _, tc := range []struct {
+		name, method, file, media string
+		status                    int32
+		cache, byteRange, wantTag string
+	}{
+		{"module", "GET", "app.wasm", "application/wasm", 200, "", "", weak},
+		{"script metadata", "HEAD", "bundle.mjs", "text/javascript; charset=utf-8", 200, "", "", weak},
+		{"stylesheet", "GET", "site.css", "text/css", 200, "", "", weak},
+		{"mutable data", "GET", "settings.js", "application/json", 200, "", "", strong},
+		{"nonasset route", "GET", "settings", "text/javascript", 200, "", "", strong},
+		{"write", "PUT", "app.wasm", "application/wasm", 200, "", "", strong},
+		{"partial", "GET", "app.wasm", "application/wasm", 206, "", "", strong},
+		{"ignored range", "GET", "app.wasm", "application/wasm", 200, "", "bytes=0-9", strong},
+		{"no transform", "GET", "app.wasm", "application/wasm", 200, "private, No-Transform", "", strong},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest(tc.method, ContentPrefix+"/plugins/1/assets/"+tc.file, nil)
+			if tc.byteRange != "" {
+				r.Header.Set("Range", tc.byteRange)
+			}
+			service := &contentTestService{access: "public"}
+			handler := NewContentHandler(NewHTTPProxy(service, profileTestInstallationStore{}), nil, nil)
+			service.response = &pluginv1.HandleHTTPResponse{
+				StatusCode: tc.status, Headers: map[string]string{
+					"ETag": strong, "Content-Type": tc.media, "Cache-Control": tc.cache,
+				},
+			}
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, r)
+			h := rec.Result().Header
+			if h.Get("ETag") != tc.wantTag {
+				t.Errorf("ETag = %q, want %q", h.Get("ETag"), tc.wantTag)
+			}
+			if tc.method != "GET" || tc.status != http.StatusOK || tc.byteRange != "" {
+				return
+			}
+			// A 304 can omit the type. The suffix alone must not turn a
+			// previously strong JSON validator into a weak asset validator.
+			r.Header.Set("If-None-Match", h.Get("ETag"))
+			rec = httptest.NewRecorder()
+			service.response = &pluginv1.HandleHTTPResponse{
+				StatusCode: http.StatusNotModified, Headers: map[string]string{"ETag": strong, "Cache-Control": tc.cache},
+			}
+			handler.ServeHTTP(rec, r)
+			if got := service.request.Headers["If-None-Match"]; got != tc.wantTag {
+				t.Errorf("forwarded If-None-Match = %q, want %q", got, tc.wantTag)
+			}
+			h = rec.Result().Header
+			if h.Get("ETag") != tc.wantTag || (h.Get("Vary") == "Accept-Encoding") != (tc.wantTag == weak) {
+				t.Errorf("304 ETag = %q, Vary = %q", h.Get("ETag"), h.Values("Vary"))
+			}
+		})
 	}
 }
