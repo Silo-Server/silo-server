@@ -8,7 +8,9 @@ import (
 	"net/http"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -438,5 +440,89 @@ func TestGrantRevokesDownloadWorkDB(t *testing.T) {
 	}
 	if _, err := env.pool.Exec(ctx, "INSERT INTO downloads (id,user_id,profile_id,device_id,media_file_id,content_id,status) VALUES ($1,$2,'one',$3,$4,'new','queued')", uuid.NewString(), user.ID, "silo-app-"+first.DeviceID, file); err == nil {
 		t.Error("stale registration accepted after revocation")
+	}
+}
+
+func TestGrantSettlementDB(t *testing.T) {
+	for _, beforeClaim := range []bool{true, false} {
+		name := "listing waits for claimed enrollment"
+		if beforeClaim {
+			name = "expiry while waiting for account lock"
+		}
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			env := newKeyEnv(t, "grantsettle")
+			user := env.localAccount(t, "grantsettle-user", models.RoleUser)
+			person, _, enrolled := env.enroll(t, user)
+			app := newTestKey(t)
+			exp := env.now.Unix() + 1
+			grant := env.grantEnvelope(t, person, user.ID, app, map[string]any{"exp": exp})
+			req := env.request(t, message{purpose: appkeys.PurposeGrantRedeem, signer: app, fields: map[string]any{"grant": grant}})
+			var clock atomic.Int64
+			clock.Store(env.now.Unix())
+			env.signIn.now = func() time.Time { return time.Unix(clock.Load(), 0) }
+			hold, err := env.pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var wg sync.WaitGroup
+			defer wg.Wait()
+			defer func() { _ = hold.Rollback(ctx) }()
+			if beforeClaim {
+				_, err = lockUser(ctx, hold, user.ID)
+			} else {
+				// Stop enrollment after it checks expiry with the account locked.
+				_, err = hold.Exec(ctx, "LOCK TABLE auth_grant_uses IN SHARE MODE")
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			redeem := make(chan error, 1)
+			wg.Go(func() {
+				_, err := env.signIn.RedeemGrant(ctx, req)
+				redeem <- err
+			})
+			waitForLockWaitersWhile(t, env.pool, 1, redeem)
+			clock.Store(exp)
+			var listed OwnAppKeys
+			read := make(chan error, 1)
+			if !beforeClaim {
+				wg.Go(func() {
+					var err error
+					listed, err = env.signIn.ListOwnKeys(ctx, claimsOf(enrolled))
+					read <- err
+				})
+				waitForLockWaitersWhile(t, env.pool, 2, read)
+			}
+			if err := hold.Rollback(ctx); err != nil {
+				t.Fatal(err)
+			}
+			err = <-redeem
+			if beforeClaim {
+				if appkeys.CodeOf(err) != appkeys.CodeGrantExpired {
+					t.Fatalf("expired enrollment returned %v", err)
+				}
+				listed, err = env.signIn.ListOwnKeys(ctx, claimsOf(enrolled))
+			} else {
+				if err != nil {
+					t.Fatal(err)
+				}
+				err = <-read
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, key := range listed.Devices {
+				if key.KeyID == app.pub.KeyID() {
+					if beforeClaim {
+						t.Fatal("expired grant was enrolled")
+					}
+					return
+				}
+			}
+			if !beforeClaim {
+				t.Fatal("final listing missed the enrolled player")
+			}
+		})
 	}
 }

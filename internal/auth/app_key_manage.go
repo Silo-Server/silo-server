@@ -39,11 +39,19 @@ func (a *AppKeySignIn) ListOwnKeys(ctx context.Context, claims *Claims) (OwnAppK
 	if err := SessionAllows(ctx, a.pool, claims, ActionReadKeys); err != nil {
 		return OwnAppKeys{}, err
 	}
+	// A disconnected player may be finishing enrollment. Wait for any
+	// redemption that checked expiry under the account's FOR UPDATE lock.
+	// Read the keys in a subsequent statement so its snapshot includes that
+	// commit. Redemptions taking the lock later must check expiry anew.
+	var out OwnAppKeys
+	if err := a.pool.QueryRow(ctx, `SELECT COALESCE(username, '') FROM users WHERE id = $1 FOR KEY SHARE`, claims.UserID).Scan(&out.AllowedBy); err != nil {
+		return OwnAppKeys{}, fmt.Errorf("reading account name: %w", err)
+	}
 	keys, err := a.keys.ListAccountKeys(ctx, claims.UserID)
 	if err != nil {
 		return OwnAppKeys{}, err
 	}
-	out := OwnAppKeys{Person: keys.Person}
+	out.Person = keys.Person
 	for _, key := range keys.Devices {
 		// A denied key, and a waiting key past its lifetime (sign-in answers
 		// it key_denied), are left out. Either can still be revoked by ID.
@@ -51,11 +59,6 @@ func (a *AppKeySignIn) ListOwnKeys(ctx context.Context, claims *Claims) (OwnAppK
 		if key.Status != models.DeviceKeyStatusDenied && !expired {
 			out.Devices = append(out.Devices, key)
 		}
-	}
-	// A grant's person key is always the account's own: the reference to
-	// it includes the account.
-	if err := a.pool.QueryRow(ctx, `SELECT COALESCE(username, '') FROM users WHERE id = $1`, claims.UserID).Scan(&out.AllowedBy); err != nil {
-		return OwnAppKeys{}, fmt.Errorf("reading account name: %w", err)
 	}
 	return out, nil
 }

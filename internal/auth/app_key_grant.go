@@ -134,6 +134,11 @@ func (a *AppKeySignIn) RedeemGrant(ctx context.Context, req KeyRequest) (*KeySig
 		if !(KeyBinding{IdentityID: locked.IdentityID, ProviderBound: locked.ProviderBound}).same(binding) {
 			return errKeyBindingChanged
 		}
+		// Provider checks and lock waits can outlast the grant. A final key
+		// listing waits for this account lock before checking for enrollment.
+		if a.now().Unix() >= grant.ExpiresAt {
+			return &appkeys.Error{Code: appkeys.CodeGrantExpired}
+		}
 		if err := claimGrantTx(ctx, tx, user.ID, grant); err != nil {
 			return err
 		}
