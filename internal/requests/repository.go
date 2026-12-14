@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -716,13 +715,24 @@ func guardMiss(ctx context.Context, exec requestExecutor, id string) error {
 	return ErrInvalidState
 }
 
+// Manual approval can tighten the approval requirement, but cannot change
+// the viewer's selected version, required companions or destination.
+func sameVersionForReview(prior, next *VersionIntent, approving bool) bool {
+	if prior == nil || next == nil {
+		return prior == next
+	}
+	return prior.Selection == next.Selection && prior.Binding == next.Binding &&
+		slices.Equal(prior.Includes, next.Includes) &&
+		(prior.RequiresApproval == next.RequiresApproval || approving && next.RequiresApproval)
+}
+
 func (r *Repository) SavePending(ctx context.Context, prior Request, status Status, actor Viewer, choices RequesterChoices, review bool) (*Request, error) {
-	// An explicit selection and its required companions belong to the viewer.
-	if !reflect.DeepEqual(prior.RequesterChoices.Intent, choices.Intent) {
+	approving := status == StatusApproved && actor.IsAdmin
+	if !sameVersionForReview(prior.RequesterChoices.Intent, choices.Intent, approving) {
 		return nil, ErrInvalidState
 	}
 	reserved := prior.RequesterChoices.AutomaticVersion
-	if status != StatusApproved || !actor.IsAdmin || reserved == "" || choices.Intent != nil {
+	if !approving || reserved == "" || choices.Intent != nil {
 		choices.AutomaticVersion = reserved
 	}
 	tx, err := r.pool.Begin(ctx)

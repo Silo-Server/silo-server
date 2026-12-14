@@ -67,4 +67,28 @@ func TestRequestChoicesDatabase(t *testing.T) {
 	if err != nil || approved.RequesterChoices.AutomaticVersion != "" || approved.Status != StatusApproved {
 		t.Fatalf("approval did not release obsolete reservation: %+v %v", approved, err)
 	}
+
+	// Automatic approval can be revoked while the selected outcome stays fixed.
+	explicit := newSelectionRecord("review", versionUHD, 1, 300)
+	explicit.RequesterChoices.Intent.Binding = "original"
+	explicit.RequesterChoices.Intent.Includes = []string{legacyStandardSlot}
+	pending, err := repo.CreateRequest(ctx, explicit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	intent := *pending.RequesterChoices.Intent
+	intent.RequiresApproval = true
+	confirmed := RequesterChoices{Intent: &intent}
+	intent.Binding = "different"
+	if _, err := repo.SavePending(ctx, *pending, StatusApproved, actor, confirmed, false); !errors.Is(err, ErrInvalidState) {
+		t.Fatalf("changed destination during review: %v", err)
+	}
+	intent.Binding = "original"
+	if _, err := repo.SavePending(ctx, *pending, StatusPending, explicit.Requester, confirmed, false); !errors.Is(err, ErrInvalidState) {
+		t.Fatalf("changed approval on owner edit: %v", err)
+	}
+	reviewed, err := repo.SavePending(ctx, *pending, StatusApproved, actor, confirmed, false)
+	if err != nil || reviewed.Status != StatusApproved || !reviewed.RequesterChoices.Intent.RequiresApproval {
+		t.Fatalf("manual approval of the same version: %+v %v", reviewed, err)
+	}
 }
