@@ -44,6 +44,11 @@ type PlaybackCaller struct {
 	// profile's device registry. It is separate from DeviceID, the playback
 	// device named by the v2 X-Device-ID header.
 	DeclaredDevice DeviceMetadata
+	// LoginSessionID is the caller's login session ("" for an API key);
+	// MayReachOtherDevices is asked before it acts on a stream another
+	// login session started (mayActOnAttempt). Nil allows that.
+	LoginSessionID       string
+	MayReachOtherDevices func(context.Context) error
 }
 
 // PlaybackCapabilitiesView is the v2 capabilities body. State is always
@@ -71,6 +76,11 @@ type PlaybackOperationError struct {
 	// RetryAfter is the retry hint in seconds the v2 adapter sends as
 	// Retry-After; zero sends none.
 	RetryAfter int
+	// Reason says who ended a 410 playback_session_ended, for a player that
+	// tells the two apart (PlaybackEndedReasonAdmin,
+	// PlaybackEndedReasonNoProgress); empty when it is not one of them. The v2
+	// adapter sends it as the problem's reason.
+	Reason string
 }
 
 func (e *PlaybackOperationError) Error() string { return e.Message }
@@ -367,7 +377,7 @@ func (h *PlaybackHandler) ApplyProgressV2(ctx context.Context, caller PlaybackCa
 	case err != nil:
 		return PlaybackMutationView{}, playbackStoreOperationError()
 	}
-	h.publishSequencedPause(ctx, sessionID, receipt.Lifecycle)
+	h.noteProgressReceipt(ctx, record, sample, receipt)
 	view := PlaybackMutationView{Outcome: receipt.Outcome, Accepted: acceptedProgressV2(receipt.Accepted)}
 	// An applied sample persists. A replayed one (the exact latest sample
 	// again) persists too: the client retried because the first reply was
@@ -644,7 +654,7 @@ func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.Attem
 		position, paused = accepted.Position, accepted.IsPaused
 	}
 	if session, err := h.sessionMgr.GetSession(sessionID); err == nil && session != nil {
-		result, err := h.stopPlaybackSessionWithResult(ctx, session, reason, accepted)
+		result, err := h.stopPlaybackSessionWithResult(ctx, session, reason, &receipt)
 		if err == nil {
 			return result.HistoryID, result.WatchStateErr
 		}
@@ -722,22 +732,6 @@ func (h *PlaybackHandler) attemptSessionV2(ctx context.Context, record *playback
 	return session
 }
 
-// ownedAttemptV2 loads the live attempt row for sessionID and checks it
-// belongs to the caller.
-func (h *PlaybackHandler) ownedAttemptV2(ctx context.Context, caller PlaybackCaller, sessionID string) (*playback.AttemptRecordV3, error) {
-	record, err := h.PlanStoreV3.GetAttempt(ctx, sessionID)
-	if err != nil {
-		if errors.Is(err, playback.ErrSessionNotFound) {
-			return nil, playbackSessionNotFoundOperationError()
-		}
-		return nil, playbackStoreOperationError()
-	}
-	if !attemptOwnedBy(record, caller) {
-		return nil, playbackOperationError(http.StatusForbidden, "forbidden", "Session belongs to another profile")
-	}
-	return record, nil
-}
-
 // attemptOwnedBy reports whether the attempt belongs to the caller's profile.
 func attemptOwnedBy(record *playback.AttemptRecordV3, caller PlaybackCaller) bool {
 	return record != nil && record.UserID == caller.UserID && record.ProfileID == caller.ProfileID
@@ -771,7 +765,11 @@ func (h *PlaybackHandler) ReplanPlaybackV2(ctx context.Context, caller PlaybackC
 	// refuse to serve. The store's commit predicate refuses stopped rows too.
 	// Only the attempt's owner learns how it ended; anyone else gets the 403
 	// the replan itself answers.
-	if record, err := h.PlanStoreV3.GetAttempt(ctx, sessionID); err == nil && record != nil && record.StoppedAt != nil {
+	record, err := h.PlanStoreV3.GetAttempt(ctx, sessionID)
+	if refused := refuseOtherStream(ctx, caller, record, err); refused != nil {
+		return playback.DecisionResponseV3{}, refused
+	}
+	if err == nil && record != nil && record.StoppedAt != nil {
 		if !attemptOwnedBy(record, caller) {
 			return playback.DecisionResponseV3{}, playbackOperationError(http.StatusForbidden, "forbidden", "Session belongs to another profile")
 		}
@@ -781,8 +779,9 @@ func (h *PlaybackHandler) ReplanPlaybackV2(ctx context.Context, caller PlaybackC
 	if err != nil {
 		// A stop that lands after the check above reaches the replan as a
 		// missing live session or a refused commit, both reported as not
-		// found. Re-read the attempt so an administrator stop or the paused
-		// timeout still answers 410 instead of the 404 the player renews from.
+		// found. Re-read the attempt so an administrator stop, the paused
+		// timeout or a stalled end still answers 410 instead of the 404 the
+		// player renews from.
 		var opErr *PlaybackOperationError
 		if errors.Is(err, playback.ErrAttemptStoppedV3) || (errors.As(err, &opErr) && opErr.Status == http.StatusNotFound) {
 			if record, getErr := h.PlanStoreV3.GetAttempt(ctx, sessionID); getErr == nil && attemptOwnedBy(record, caller) {
@@ -843,6 +842,11 @@ func (h *PlaybackHandler) ReportRouteEventV2(ctx context.Context, caller Playbac
 		(event.SessionID != "" && identity.PlaybackAttemptID != event.PlaybackAttemptID) ||
 		(identity.SessionID == "" && !terminalStartRouteEventV3(event)) {
 		return playbackOperationError(http.StatusForbidden, "forbidden", "Route event does not belong to this profile")
+	}
+	// A session another app opened reports only on attempts its own login
+	// session started, as it acts only on those.
+	if err := mayActOnAttempt(ctx, identity.LoginSessionID, caller); err != nil {
+		return err
 	}
 	event.Diagnostics = sanitizeDiagnosticsV3(event.Diagnostics)
 	// OutcomeSessionID is the session of the identity read above, not the

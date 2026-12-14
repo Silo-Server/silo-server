@@ -262,6 +262,7 @@ var restoredFlagColumns = map[string]string{
 	"playback_plan_outcomes.first_frame":                      whyHistory,
 	"playback_plan_outcomes.route_conflict":                   whyHistory,
 	"profile_series_interest.next_up_candidate":               whyDerived,
+	"profile_set_edits.replaced_owner":                        "a record that the person ended an owner's override; it grants nothing",
 	"request_routes.is_fallback":                              whyRouting,
 	"request_routes.skip_uhd":                                 whyRouting,
 	"request_routing.id":                                      whyKey,

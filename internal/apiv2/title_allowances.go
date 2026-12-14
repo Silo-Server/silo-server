@@ -167,51 +167,51 @@ const opListAllowedTitles = "listAllowedTitles"
 
 func registerTitleAllowances(reg *Registry) {
 	cursors := NewCursors(reg.deps.CursorSecret)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/capabilities/title-allowances", "getTitleAllowanceCapability", "profiles",
-		"Whether the household's primary profile can allow limited profiles specific titles above their rating limits.")), reg.getTitleAllowanceCapability)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/capabilities/title-allowances", "getTitleAllowanceCapability", "profiles",
+		"Whether the household's primary profile can allow limited profiles specific titles above their rating limits.")), grantedCapability), reg.getTitleAllowanceCapability)
 
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/profiles/{id}/allowed-titles", opListAllowedTitles, "profiles",
-		"List the movies and series allowed for a profile above its limits, as catalog cards, newest first, paged by cursor. Titles allowed only through a collection are not listed, and titles the acting profile may not see are omitted, so a page can hold fewer cards than its limit. Household managers only.")),
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/profiles/{id}/allowed-titles", opListAllowedTitles, "profiles",
+		"List the movies and series allowed for a profile above its limits, as catalog cards, newest first, paged by cursor. Titles allowed only through a collection are not listed, and titles the acting profile may not see are omitted, so a page can hold fewer cards than its limit. Household managers only.")), grantedRefusedOtherProfiles),
 		func(ctx context.Context, in *AllowedTitlesInput) (*AllowedTitleCollectionOutput, error) {
 			return reg.listAllowedTitles(ctx, cursors, in)
 		})
-	Register(reg, allowanceMutation(humaOp(http.MethodPut, Prefix+"/profiles/{id}/allowed-titles/{item_id}", "allowTitle", "profiles",
-		"Allow a profile a movie or series above its rating or advisory-age limit. A series allowance covers its seasons and episodes. The profile must have a limit and reach the title's library, and the item must be a movie or series; otherwise it answers 422 validation_failed with field code no_maturity_limits (at path.id), no_library_access or not_a_title (at path.item_id). A profile sees at most 10,000 of its allowed titles; the rest stay hidden. Allowing an allowed title succeeds and changes nothing. Household managers only.")),
+	Register(reg, withOrigins(allowanceMutation(humaOp(http.MethodPut, Prefix+"/profiles/{id}/allowed-titles/{item_id}", "allowTitle", "profiles",
+		"Allow a profile a movie or series above its rating or advisory-age limit. A series allowance covers its seasons and episodes. The profile must have a limit and reach the title's library, and the item must be a movie or series; otherwise it answers 422 validation_failed with field code no_maturity_limits (at path.id), no_library_access or not_a_title (at path.item_id). A profile sees at most 10,000 of its allowed titles; the rest stay hidden. Allowing an allowed title succeeds and changes nothing. Household managers only.")), grantedRefusedHousehold),
 		func(ctx context.Context, in *AllowedTitleInput) (*struct{}, error) {
 			return reg.setTitleAllowance(ctx, in, true)
 		})
-	Register(reg, allowanceMutation(humaOp(http.MethodDelete, Prefix+"/profiles/{id}/allowed-titles/{item_id}", "disallowTitle", "profiles",
-		"Remove a profile's allowance for a title. An absent allowance succeeds and changes nothing. A title an allowed collection holds stays allowed. Household managers only.")),
+	Register(reg, withOrigins(allowanceMutation(humaOp(http.MethodDelete, Prefix+"/profiles/{id}/allowed-titles/{item_id}", "disallowTitle", "profiles",
+		"Remove a profile's allowance for a title. An absent allowance succeeds and changes nothing. A title an allowed collection holds stays allowed. Household managers only.")), grantedRefusedHousehold),
 		func(ctx context.Context, in *AllowedTitleInput) (*struct{}, error) {
 			return reg.setTitleAllowance(ctx, in, false)
 		})
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/title-allowances", "listTitleAllowanceProfiles", "profiles",
-		"For a movie or series, the standing of every other profile on the account: within its limits, allowed, or above its limits and allowable. An episode or season answers 422 validation_failed with field code not_a_title at path.id. Household managers only.")),
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/title-allowances", "listTitleAllowanceProfiles", "profiles",
+		"For a movie or series, the standing of every other profile on the account: within its limits, allowed, or above its limits and allowable. An episode or season answers 422 validation_failed with field code not_a_title at path.id. Household managers only.")), grantedRefusedOtherProfiles),
 		reg.listTitleAllowanceProfiles)
 
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/profiles/{id}/allowed-collections", "listAllowedCollections", "profiles",
-		"List the personal collections allowed for a profile, newest first. Household managers only.")),
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/profiles/{id}/allowed-collections", "listAllowedCollections", "profiles",
+		"List the personal collections allowed for a profile, newest first. Household managers only.")), grantedRefusedOtherProfiles),
 		reg.listAllowedCollections)
-	Register(reg, allowanceMutation(humaOp(http.MethodPut, Prefix+"/profiles/{id}/allowed-collections/{collection_id}", "allowCollection", "profiles",
-		"Allow a profile every title in a personal collection, including titles added later. The profile must have a limit (422 validation_failed, field code no_maturity_limits at path.id), and only a manual collection the acting primary profile created can be allowed (field code collection_not_live at path.collection_id); copy other collections' titles with allowCollectionTitles. A profile sees at most 10,000 of its allowed titles, from its own allowances and its live collections together, and at most 50,000 entries of its live collections together are read; the rest stay hidden. Household managers only.")),
+	Register(reg, withOrigins(allowanceMutation(humaOp(http.MethodPut, Prefix+"/profiles/{id}/allowed-collections/{collection_id}", "allowCollection", "profiles",
+		"Allow a profile every title in a personal collection, including titles added later. The profile must have a limit (422 validation_failed, field code no_maturity_limits at path.id), and only a manual collection the acting primary profile created can be allowed (field code collection_not_live at path.collection_id); copy other collections' titles with allowCollectionTitles. A profile sees at most 10,000 of its allowed titles, from its own allowances and its live collections together, and at most 50,000 entries of its live collections together are read; the rest stay hidden. Household managers only.")), grantedRefusedHousehold),
 		func(ctx context.Context, in *AllowedCollectionInput) (*struct{}, error) {
 			return reg.setCollectionAllowance(ctx, in, true)
 		})
-	Register(reg, allowanceMutation(humaOp(http.MethodDelete, Prefix+"/profiles/{id}/allowed-collections/{collection_id}", "disallowCollection", "profiles",
-		"Stop allowing a profile a personal collection. An absent allowance succeeds and changes nothing. Household managers only.")),
+	Register(reg, withOrigins(allowanceMutation(humaOp(http.MethodDelete, Prefix+"/profiles/{id}/allowed-collections/{collection_id}", "disallowCollection", "profiles",
+		"Stop allowing a profile a personal collection. An absent allowance succeeds and changes nothing. Household managers only.")), grantedRefusedHousehold),
 		func(ctx context.Context, in *AllowedCollectionInput) (*struct{}, error) {
 			return reg.setCollectionAllowance(ctx, in, false)
 		})
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/profiles/{id}/allowed-server-collections", "listAllowedServerCollections", "profiles",
-		"List the server collections allowed for a profile, newest first. Household managers only.")),
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/profiles/{id}/allowed-server-collections", "listAllowedServerCollections", "profiles",
+		"List the server collections allowed for a profile, newest first. Household managers only.")), grantedRefusedOtherProfiles),
 		reg.listAllowedServerCollections)
-	Register(reg, allowanceMutation(humaOp(http.MethodPut, Prefix+"/profiles/{id}/allowed-server-collections/{collection_id}", "allowServerCollection", "profiles",
-		"Allow a profile every movie and series in a visible server collection the account can access, within the profile's permitted libraries, including updates as the collection changes (manual edits, list syncs, and smart-collection refreshes). Library restrictions still apply ahead of allowances. The profile must have a limit (422 validation_failed, field code no_maturity_limits at path.id). A profile sees at most 10,000 of its allowed titles, from its own allowances and its live collections together, and at most 50,000 entries of its live collections together are read; the rest stay hidden. Household managers only.")),
+	Register(reg, withOrigins(allowanceMutation(humaOp(http.MethodPut, Prefix+"/profiles/{id}/allowed-server-collections/{collection_id}", "allowServerCollection", "profiles",
+		"Allow a profile every movie and series in a visible server collection the account can access, within the profile's permitted libraries, including updates as the collection changes (manual edits, list syncs, and smart-collection refreshes). Library restrictions still apply ahead of allowances. The profile must have a limit (422 validation_failed, field code no_maturity_limits at path.id). A profile sees at most 10,000 of its allowed titles, from its own allowances and its live collections together, and at most 50,000 entries of its live collections together are read; the rest stay hidden. Household managers only.")), grantedRefusedHousehold),
 		func(ctx context.Context, in *AllowedServerCollectionInput) (*struct{}, error) {
 			return reg.setServerCollectionAllowance(ctx, in, true)
 		})
-	Register(reg, allowanceMutation(humaOp(http.MethodDelete, Prefix+"/profiles/{id}/allowed-server-collections/{collection_id}", "disallowServerCollection", "profiles",
-		"Stop allowing a profile a server collection. An absent allowance succeeds and changes nothing. Household managers only.")),
+	Register(reg, withOrigins(allowanceMutation(humaOp(http.MethodDelete, Prefix+"/profiles/{id}/allowed-server-collections/{collection_id}", "disallowServerCollection", "profiles",
+		"Stop allowing a profile a server collection. An absent allowance succeeds and changes nothing. Household managers only.")), grantedRefusedHousehold),
 		func(ctx context.Context, in *AllowedServerCollectionInput) (*struct{}, error) {
 			return reg.setServerCollectionAllowance(ctx, in, false)
 		})
@@ -226,6 +226,7 @@ func registerTitleAllowances(reg *Registry) {
 		RetrySafety:   RetrySafetyNonRetryable,
 		ServiceBacked: true,
 		Audited:       true,
+		Origins:       grantedRefusedHousehold,
 	}, reg.allowCollectionTitles)
 }
 

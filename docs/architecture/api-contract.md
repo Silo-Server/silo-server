@@ -227,8 +227,9 @@ The foundation is `internal/apiv2`. These facts about it are not derivable from 
 - **Operation classes.** Every v2 operation declares one class at registration — `public`,
   `authenticated`, `profile_scoped`, `acting_admin`, or `permission_gated` (the last with the
   policy permission it needs) — and the listener composes the existing `internal/api/middleware`
-  gates onto it per class, in the order the v1 authenticated group ran them: auth, then demo
-  mode for operations marked demo-restricted, then the rate limiter, then viewer access for
+  gates onto it per class, in the order the v1 authenticated group ran them: auth, then the
+  origin gate (v2 only; below), then demo mode for operations marked demo-restricted, then the
+  rate limiter, then viewer access for
   every class that resolves a profile (`profile_scoped`, `acting_admin`, `permission_gated`),
   then the profile, acting-admin, or permission gate. The shared gates still write the legacy
   JSON error body v1 answered with; v2 re-renders a denial as the matching Problem Details
@@ -248,6 +249,20 @@ The foundation is `internal/apiv2`. These facts about it are not derivable from 
   claims with a positive account ID after the auth gate; public operations and helpers
   called outside that gate must check explicitly. A resolved profile remains a separate
   invariant of the profile-aware classes.
+- **Origin decisions.** Every operation of class `authenticated`, `profile_scoped` or
+  `permission_gated` states what a login session opened a given way may do with it
+  (`Operation.Origins`); today the one kind judged is a session another app's key opened
+  ([app keys](app-keys.md#what-a-granted-app-can-do)). The document carries the decision as
+  `x-silo-origin-decisions`: an object keyed by kind (`granted_app`), each value
+  `{verdict, reason, check?}` with `verdict` one of `allowed`, `own_only` or `refused`, and
+  `check` naming the handler check on `own_only`. The origin gate refuses a `refused`
+  operation to such a session with `403 permission_denied` before anything else is judged;
+  `allowed` and `own_only` pass, and an own-only limit is the handler's. `Register` refuses a
+  decision without its reason and one on `public` or `acting_admin`, and
+  `TestEveryOperationDecidesForGrantedApps` fails on an operation with none. Whatever such a
+  session reads about what it may do describes that session, never the account: booleans, lists
+  of named powers and capability reads
+  ([app keys](app-keys.md#what-a-granted-app-can-do)).
 - **The delegation row.** The API listener hands the `/api/v2/` subtree to the sealed
   `apiv2` handler with one wildcard registration, built in the registration itself. The route
   inventory records that as a delegation row per method (`delegates_to: api_v2`, namespace
@@ -503,6 +518,9 @@ internal node URLs, credentials, tokens, private media data, and other implement
 never returned to the client. Problem responses default to `Cache-Control: no-store` unless a
 specific public problem is reviewed as cacheable. Clients translate a problem by its type and
 field codes, not its text; see [interface translation](i18n.md#problem-details).
+
+On progress and replan, a `410 playback_session_ended` problem can include a `reason`
+of `admin` or `no_progress`. See [Playback API](../playback-api.md#progress-and-stop).
 
 Server logs remain useful to the self-hosting administrator. They use the existing structured
 logger and `logredact` key-based secret filtering rather than a v2-specific redaction framework.
@@ -867,6 +885,12 @@ origin with 502. The deliberate exceptions are the 307s to a media proxy on `-pr
 routes and on `getPlaybackBandwidthProbe` with `media_path=true`, which a client opts into, and the
 public browser OAuth and Discord-link handshakes.
 
+The server and any reverse proxy must answer `POST /api/v2/auth/device/poll` directly at the
+configured address, including any path prefix. This applies to every poll result and
+error, including a poll for a sign-in approved in advance. The [device sign-in](../auth-api.md#device-sign-in)
+request carries its own proof before the device has a login session. Some TVs follow
+redirects without giving the app a chance to refuse them.
+
 Exposing the server build version and contract digest before authentication is a deliberate,
 reviewed decision. An updated client must be able to tell a v2 server from a v1-only alpha server
 before it holds a credential, and version obscurity is not a control Silo relies on. That trade is
@@ -877,6 +901,54 @@ should not see.
 Clients use capability documents to decide whether a feature exists. The server version and
 contract digest are for diagnostics, support, cache identity, and last-resort compatibility
 messages; they are not substitutes for feature detection.
+
+A permission member of a response (a boolean named `allowed`, ending in `_allowed`, or starting
+`can_` or `self_can_`, at any depth) never reports as allowed an action whose operations are all
+refused to the session asking. Every such member of a response a judged kind of session may read has
+a row in one table (`capabilityMembers`, `internal/apiv2/origin_decisions.go`): either it governs,
+naming the operations it answers for, or it is exempt with a reason that says what the app would do
+if it believed it. A member that says what the caller may do under another name (a flag such as
+`imports`, or a list such as `import_sources`) has a row too. A capability read's top-level
+`allowed` is applied by the shared capability adapter (`prepareCapabilityOperation`, published as
+`x-silo-capability-for`); a member deeper in a response, or a finer member of a capability read, by
+its handler. For a session of a kind the per-operation decisions judge
+(`x-silo-origin-decisions`), a governed member is false, or an empty list, when every operation it
+names is refused to that kind; every other caller gets the member's own answer.
+
+Two capability reads answer member by member for a session another app's key opened, because some
+of what they describe is open to it and some is not:
+
+- `getCollectionCapabilities`: `allowed` stays true (listing and reading collections are open to
+  it). Every collection write is refused to it, so `imports`, `sync_schedule_editable`,
+  `item_reorder`, `create_description`, `artwork` and `collection_sort_preferences` are false and
+  `import_sources` and `sort_preference_kinds` are empty. `mdblist_search`, `contains_item` and
+  `preview_posters` name reads it may make and stay as they are; `login_sharing`,
+  `poster_collages`, `collection_default_sort`, `effective_collection_sort`, the display filter
+  vocabulary, `schedule_time_zone` and `groups` (always false) describe the server and stay.
+- `getWatchTogetherCapabilities`: `allowed` stays true (joining a room is open to it). The host
+  flags `staged_selection`, `selection_mode_switch`, `vote_host_override` and `stop_playback` are
+  false, since creating a room and every host operation are refused to it. The member features
+  (`lobby_ready`, `member_state`, `picker`, `max_member_state_ids`, `connection_replaced`,
+  `socket_protocol`) stay.
+
+The person's own session reads both as before. `TestCapabilityReadsAnswerForTheSession` checks
+every member of both reads for both kinds of session.
+
+`TestPermissionMembersStateTheirCase` fails by name on a member with no row. A live check, run over
+fakes that report each service available and against Postgres, fails on a true member with no row,
+or a governed one that is true when its operations are all refused. The governed members its harness
+cannot make true for the person's own session have tests of their own: the top-level `allowed` of
+`getApplePushRegistrationCapabilities`, `getPushRegistrationCapabilities`,
+`getDiagnosticsCapabilities`, `getHistoryImportCapability`, `getOnboardingCapabilities`,
+`getProfileExportCapability`, `getTitleAllowanceCapability`, `getTrailersCapability` and
+`getMetadataAICapability` (`TestRefusedCapabilitiesTellAnotherAppNotAllowed`), and the room read's
+and join's `self_can_manage_room` and `self_can_control_transport`
+(`TestRoomReadLeavesOutAnotherDevicesStream`). Every other governed member names an operation open to
+such a session, so the rule never makes it false. The exempt members are documents that describe
+server behavior (`getImageCapabilities`, `getNetworkAccessCapabilities`, `getPolicyCapability`,
+`getServerConnections`), whose only action is reading them, the playback plan's
+`can_seek_anywhere`, which describes the stream's timeline, not a permission, and the finer members
+of the two reads above that describe the server.
 
 `links.identity` points at `GET /api/v2/system/identity`, the one public per-deployment value:
 a stable `server_id` every API process answers at every address. It is self-asserted and

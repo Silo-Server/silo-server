@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -282,5 +283,35 @@ func TestListMyRequestsOmitsZeroDownloadEstimate(t *testing.T) {
 	}
 	if len(body.Items[0].Targets) != 1 || body.Items[0].Targets[0].Download == nil || body.Items[0].Targets[0].Download.EstimatedCompletionAt != nil {
 		t.Fatalf("targets = %+v, want progress without estimated_completion_at", body.Items[0].Targets)
+	}
+}
+
+func TestGrantedAppRequestAttribution(t *testing.T) {
+	service := fixtureRequests()
+	deps := requestDeps(service)
+	lifecycle := new(fakeLifecycle)
+	deps.RequestLifecycle = lifecycle
+	h := newTestHandler(t, deps)
+	app := with(with(bearer(grantedAppToken), "X-Profile-Id", "p-owner"), "X-Silo-Client", "Fake Name")
+	rec := do(t, h, http.MethodPost, Prefix+"/requests", `{"media_type":"movie","tmdb_id":952,"title":"Example"}`, app)
+	viewer := service.lastViewer
+	if rec.Code != http.StatusCreated || viewer.GrantedAppKeyID == "" || viewer.GrantedAppName != "Example Player" || viewer.ProfileID != "p-owner" {
+		t.Fatalf("create: %d, viewer %+v", rec.Code, viewer)
+	}
+	service.requests[0].GrantedAppName = viewer.GrantedAppName
+	service.requests[0].GrantedAppKeyID = viewer.GrantedAppKeyID
+	rec = do(t, h, http.MethodGet, Prefix+"/requests/r-1", "", with(bearer(memberToken), "X-Profile-Id", "p-owner"))
+	var request MediaRequest
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &request) != nil || request.RequestedByApp != "Example Player" || strings.Contains(rec.Body.String(), viewer.GrantedAppKeyID) {
+		t.Fatalf("account view: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = do(t, h, http.MethodGet, Prefix+"/requests/status", "", app)
+	var status FeatureStatus
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &status) != nil || status.Allowed == nil || !*status.Allowed || status.FollowSupported || status.RemoveFailedSupported || status.WatchlistRequests {
+		t.Fatalf("app status: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = do(t, h, http.MethodPost, Prefix+"/requests/r-1/cancel", "{}", app)
+	if rec.Code != http.StatusOK || lifecycle.viewer != viewer {
+		t.Fatalf("cancel: %d, viewer %+v", rec.Code, lifecycle.viewer)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/auth"
@@ -63,10 +64,27 @@ type TokenPair struct {
 	RefreshToken string  `json:"refresh_token" doc:"Refresh token for POST /auth/refresh" example:"eyJhbGciOi..."`
 	ExpiresIn    int     `json:"expires_in" doc:"Access token lifetime in seconds" example:"3600"`
 	User         Account `json:"user" doc:"The account the tokens authenticate"`
+	// AccountCreatedAt is not an Instant: Instant truncates to
+	// milliseconds, and this value must come back exactly as stored.
+	AccountCreatedAt *time.Time `json:"account_created_at,omitempty" doc:"When the account was made: RFC 3339 in UTC at the stored microsecond precision, with trailing zeros of the fraction left out. Nothing rewrites it after the account is made, and a full restore brings it back exactly. Compare it as an instant, never as text. Left out of an answer to another app's key, one enrolled through a grant" example:"2026-03-14T09:26:53.589793Z"`
 }
 
+// tokenPairFromView is the token pair every answer carrying one gives;
+// account_created_at is set here, so no path can leave it out.
+// A sealed reply to another app's key removes it (sealAppKeyAnswer).
 func tokenPairFromView(v handlers.TokenPairView) TokenPair {
-	return TokenPair{AccessToken: v.AccessToken, RefreshToken: v.RefreshToken, ExpiresIn: v.ExpiresIn, User: accountFromView(v.User)}
+	return TokenPair{AccessToken: v.AccessToken, RefreshToken: v.RefreshToken, ExpiresIn: v.ExpiresIn, User: accountFromView(v.User),
+		AccountCreatedAt: accountCreatedAt(v.User.CreatedAt)}
+}
+
+// accountCreatedAt is account_created_at for a stored creation time, in
+// UTC; nil when there is none to give.
+func accountCreatedAt(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	utc := t.UTC()
+	return &utc
 }
 
 // DeviceLoginCapability is the device-pairing capability document.
@@ -78,6 +96,7 @@ type DeviceLoginCapability struct {
 	Cancel                bool  `json:"cancel" doc:"Whether a device can withdraw its own request with cancelDeviceLogin" example:"true"`
 	OpenedSignal          bool  `json:"opened_signal" doc:"Whether pollDeviceLogin reports opened once an approver has looked the request up, and lookups hold the code while it is being approved" example:"true"`
 	SessionBinding        bool  `json:"session_binding" doc:"Whether startDeviceLogin accepts binding, getDeviceLogin reports it, and pollDeviceLogin requires the matching binding_secret for a bound request" example:"true"`
+	Preapprove            bool  `json:"preapprove" doc:"Whether a signed-in session can approve a device sign-in in advance with preapproveDeviceLogin, list and revoke those approvals, and the device can redeem one with pollDeviceLogin" example:"true"`
 }
 
 // DeviceLoginCapabilityOutput is the getDeviceLoginCapability response.
@@ -259,6 +278,7 @@ func registerDeviceLogin(reg *Registry) {
 	Register(reg, Operation{
 		Operation: approve, RetrySafety: RetrySafetyDomainIdentity,
 		Class: ClassAuthenticated, ServiceBacked: true, RateLimitBucket: bucketDeviceLookup,
+		Origins: grantedRefusedSignIn,
 	}, reg.approveDeviceLogin)
 	handoff := humaOp(http.MethodPost, Prefix+"/auth/device/approve-handoff", "approveDeviceHandoff", "device-login",
 		"Approve a pairing request for the caller's verified profile: a remote-playback handoff or a Jellyfin Quick Connect request.")
@@ -267,6 +287,7 @@ func registerDeviceLogin(reg *Registry) {
 	Register(reg, Operation{
 		Operation: handoff, RetrySafety: RetrySafetyDomainIdentity,
 		Class: ClassProfileScoped, ServiceBacked: true, RateLimitBucket: bucketDeviceLookup,
+		Origins: grantedRefusedSignIn,
 	}, reg.approveDeviceHandoff)
 	Register(reg, Operation{
 		Operation: humaOp(http.MethodGet, Prefix+"/auth/device/capability", "getDeviceLoginCapability", "device-login",
@@ -280,11 +301,13 @@ func registerDeviceLogin(reg *Registry) {
 	Register(reg, Operation{
 		Operation: deny, RetrySafety: RetrySafetyDomainIdentity,
 		Class: ClassAuthenticated, ServiceBacked: true, RateLimitBucket: bucketDeviceLookup,
+		Origins: grantedRefusedAccountSetup,
 	}, reg.denyDeviceLogin)
 	poll := humaOp(http.MethodPost, Prefix+"/auth/device/poll", "pollDeviceLogin", "device-login",
 		"Poll a pairing request from the device and collect its tokens once approved.")
 	poll.Description = "A request started with binding is polled only with its binding_secret: a poll without it, or with another secret, is 403 device_binding_mismatch and leaves the request unchanged."
-	poll.Errors = []int{http.StatusForbidden, http.StatusNotFound}
+	poll.Description += " A request approved in advance answers 429 rate_limited to a wrong secret after too many wrong secrets for its device code (the right secret is never refused by that budget), and 503 provider_unavailable while the sign-in provider it was approved through is disabled. A request whose approving account was disabled or deleted answers status denied."
+	poll.Errors = []int{http.StatusForbidden, http.StatusNotFound, http.StatusTooManyRequests, http.StatusServiceUnavailable}
 	Register(reg, Operation{
 		Operation: poll, RetrySafety: RetrySafetyNonRetryable,
 		Class: ClassPublic, ServiceBacked: true, RateLimitBucket: bucketDevicePoll,
@@ -305,11 +328,14 @@ func registerDeviceLogin(reg *Registry) {
 	}, reg.startDeviceLogin)
 }
 
-func (reg *Registry) getDeviceLoginCapability(_ context.Context, _ *CapabilityInput) (*DeviceLoginCapabilityOutput, error) {
+func (reg *Registry) getDeviceLoginCapability(ctx context.Context, _ *CapabilityInput) (*DeviceLoginCapabilityOutput, error) {
 	state := StateNotConfigured
 	if reg.deps.Devices != nil && reg.deps.Devices.DeviceLoginConfigured() {
 		state = StateAvailable
 	}
+	// An unreadable demo setting reports no pre-approval, as demo mode does.
+	demo, err := demoMode(ctx, reg.deps.DemoSettings)
+	demoKnown := err == nil
 	return &DeviceLoginCapabilityOutput{
 		CacheControl: cachePrivateNoCache,
 		Body: DeviceLoginCapability{
@@ -320,6 +346,10 @@ func (reg *Registry) getDeviceLoginCapability(_ context.Context, _ *CapabilityIn
 			Cancel:                true,
 			OpenedSignal:          true,
 			SessionBinding:        true,
+			// A demo server's visitors share one account: none of them
+			// leaves a 30-day sign-in on it (preapproveDeviceLogin is
+			// demo-restricted).
+			Preapprove: demoKnown && !demo,
 		},
 	}, nil
 }
@@ -406,8 +436,15 @@ func (reg *Registry) getDeviceLogin(ctx context.Context, in *GetDeviceLoginInput
 		return nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
 			WithErrors(ProblemError{Location: "query.code", Code: codeRequired, Detail: "Either token or code is required."})
 	}
-	input := auth.DeviceLoginLookupInput{BrowserCode: in.Token, UserCode: in.Code, MarkOpened: true}
 	claims := claimsFrom(ctx)
+	// The operation is public, so the origin gate does not run: a session
+	// another app's key opened is refused here. It may neither approve nor
+	// deny a device sign-in, and with its session attached it would look up
+	// the account's Quick Connect codes and mark requests opened.
+	if grantedAppSession(claims) {
+		return nil, NewProblem(TypePermissionDenied, handlers.SessionNotAllowedDetail)
+	}
+	input := auth.DeviceLoginLookupInput{BrowserCode: in.Token, UserCode: in.Code, MarkOpened: true}
 	if claims.IsOwnLoginSession() {
 		input.AccountID = claims.UserID
 	}

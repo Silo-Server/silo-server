@@ -130,22 +130,22 @@ type CollectionCapabilities struct {
 	Capability
 	Groups                    bool                           `json:"groups" doc:"Always false: personal collection groups are no longer supported"`
 	LoginSharing              bool                           `json:"login_sharing" doc:"is_shared shows a collection to every profile on the login, listCollections includes other profiles' shared collections, and only a collection's creator changes or orders it"`
-	Imports                   bool                           `json:"imports" doc:"The acting account supports imported collections"`
-	ImportSources             []string                       `json:"import_sources" enum:"mdblist,tmdb,tmdb_list" doc:"Import sources the acting account can create a collection from; empty when imports is false" example:"[\"mdblist\",\"tmdb\",\"tmdb_list\"]"`
-	Artwork                   bool                           `json:"artwork" doc:"The acting account supports collection artwork"`
-	ItemReorder               bool                           `json:"item_reorder" doc:"The acting account supports reordering collection items"`
+	Imports                   bool                           `json:"imports" doc:"The caller may import collections: the acting account supports them and the session may make the import operations (false for a session another app's key opened)"`
+	ImportSources             []string                       `json:"import_sources" enum:"mdblist,tmdb,tmdb_list" doc:"Import sources the caller may create a collection from; empty when imports is false" example:"[\"mdblist\",\"tmdb\",\"tmdb_list\"]"`
+	Artwork                   bool                           `json:"artwork" doc:"The caller may upload and remove collection artwork: the acting account supports it and the session may make those operations (false for a session another app's key opened)"`
+	ItemReorder               bool                           `json:"item_reorder" doc:"The caller may reorder collection items: the acting account supports it and the session may make that operation (false for a session another app's key opened)"`
 	DisplayFilterFields       []string                       `json:"display_filter_fields" doc:"Catalog query fields a display filter may use" example:"[\"type\",\"watched\"]"`
 	DisplayFilterPresets      CollectionDisplayFilterPresets `json:"display_filter_presets"`
 	CollectionDefaultSort     bool                           `json:"collection_default_sort" example:"true"`
-	CollectionSortPreferences bool                           `json:"collection_sort_preferences" example:"true"`
+	CollectionSortPreferences bool                           `json:"collection_sort_preferences" doc:"The caller may set and clear collection sort preferences; false for a session another app's key opened" example:"true"`
 	EffectiveCollectionSort   bool                           `json:"effective_collection_sort" example:"true"`
-	SortPreferenceKinds       []string                       `json:"sort_preference_kinds" doc:"collection_kind values the sort-preference operations accept" example:"[\"library\",\"user\",\"watchlist\",\"favorites\"]"`
-	CreateDescription         bool                           `json:"create_description" doc:"createCollection stores a description for the acting account" example:"true"`
+	SortPreferenceKinds       []string                       `json:"sort_preference_kinds" doc:"collection_kind values the sort-preference operations accept; empty when the caller may not use them" example:"[\"library\",\"user\",\"watchlist\",\"favorites\"]"`
+	CreateDescription         bool                           `json:"create_description" doc:"The caller may create a collection, and createCollection stores its description; false for a session another app's key opened, which may not create one" example:"true"`
 	MDBListSearch             bool                           `json:"mdblist_search" doc:"searchMDBListLists and listTopMDBListLists return lists; false when the server has no MDBList API key" example:"true"`
 	MDBListAccountLists       bool                           `json:"mdblist_account_lists" doc:"listMyMDBListLists returns the lists of the acting profile's own MDBList account, and the profile's collections sync that account's private lists; false when the profile has no MDBList watch provider connection or the installed plugin can't read lists" example:"true"`
 	MDBListConnectable        bool                           `json:"mdblist_account_lists_connectable" doc:"The acting profile has no MDBList watch provider connection, and connecting MDBList in Settings › Watch providers would make mdblist_account_lists true; false when mdblist_account_lists is true or the server can't read MDBList lists for any profile" example:"false"`
 	ScheduleTimeZone          CollectionScheduleTimeZone     `json:"schedule_time_zone"`
-	SyncScheduleEditable      bool                           `json:"sync_schedule_editable" doc:"updateCollection accepts sync_schedule on a synced list; false when imports is false" example:"true"`
+	SyncScheduleEditable      bool                           `json:"sync_schedule_editable" doc:"The caller may set sync_schedule on a synced list with updateCollection; false when imports is false" example:"true"`
 	ContainsItem              bool                           `json:"contains_item" doc:"listCollections accepts contains_item and marks the acting profile's own manual collections with contains" example:"true"`
 	PreviewPosters            bool                           `json:"preview_posters" doc:"previewCollection items carry poster_url when the title has a poster" example:"true"`
 	PosterCollages            bool                           `json:"poster_collages" doc:"A collection with no uploaded or imported poster shows a collage of its first titles the acting profile can see in poster_url, marked by poster_is_collage, on listCollections, getLibraryCollections and listLibraryUserCollections, once the server has built it. False when the server has no artwork storage or the acting account's store keeps no artwork" example:"true"`
@@ -437,8 +437,8 @@ func registerPersonalCollections(reg *Registry) {
 		return Operation{Operation: op, Class: ClassProfileScoped, DemoRestricted: isMutatingMethod(op.Method), ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable, Guarded: op.OperationID == opReorderCollections || op.OperationID == opReorderCollectionGroups || op.OperationID == opUpdateCollectionGroup || op.OperationID == opDeleteCollectionGroup}
 	}
 
-	Register(reg, read(humaOp(http.MethodGet, Prefix+"/collections", "listCollections", "collections",
-		"List the acting profile's own collections in its order, then the collections other profiles on the login share, grouped by creator and each in its creator's order.")), reg.listCollections)
+	Register(reg, withOrigins(read(humaOp(http.MethodGet, Prefix+"/collections", "listCollections", "collections",
+		"List the acting profile's own collections in its order, then the collections other profiles on the login share, grouped by creator and each in its creator's order.")), grantedCollectionRead), reg.listCollections)
 
 	create := humaOp(http.MethodPost, Prefix+"/collections", "createCollection", "collections",
 		"Create a manual or smart collection for the acting profile. Not idempotent: a retry after a lost response creates a second collection.")
@@ -446,15 +446,15 @@ func registerPersonalCollections(reg *Registry) {
 	createOp := write(create)
 	// A description or poster the acting account's store cannot keep.
 	createOp.Errors = append(createOp.Errors, http.StatusNotImplemented)
-	Register(reg, createOp, reg.createCollection)
+	Register(reg, withOrigins(createOp, grantedCollectionWrite), reg.createCollection)
 
-	Register(reg, read(humaOp(http.MethodGet, Prefix+"/collections/capabilities", "getCollectionCapabilities", "collections",
-		"The collection features this server supports.")), reg.getCollectionCapabilities)
+	Register(reg, withOrigins(read(humaOp(http.MethodGet, Prefix+"/collections/capabilities", "getCollectionCapabilities", "collections",
+		"The collection features this server supports.")), grantedCapability), reg.getCollectionCapabilities)
 
 	order := humaOp(http.MethodPut, Prefix+"/collections/order", opReorderCollections, "collections",
 		"Replace the order of the acting profile's own collections. Retries are not safe after an intervening mutation.")
 	order.DefaultStatus = http.StatusOK
-	Register(reg, write(order), reg.reorderCollections)
+	Register(reg, withOrigins(write(order), grantedCollectionWrite), reg.reorderCollections)
 
 	groupOp := func(op huma.Operation) Operation {
 		o := write(op)
@@ -464,20 +464,20 @@ func registerPersonalCollections(reg *Registry) {
 	createGroup := humaOp(http.MethodPost, Prefix+"/collections/groups", "createCollectionGroup", "collections",
 		groupsRemovedSummary)
 	createGroup.DefaultStatus = http.StatusCreated
-	Register(reg, groupOp(createGroup), reg.createCollectionGroup)
+	Register(reg, withOrigins(groupOp(createGroup), grantedCollectionWrite), reg.createCollectionGroup)
 
 	groupOrder := humaOp(http.MethodPut, Prefix+"/collections/groups/order", opReorderCollectionGroups, "collections",
 		groupsRemovedSummary)
 	groupOrder.DefaultStatus = http.StatusOK
-	Register(reg, groupOp(groupOrder), reg.reorderCollectionGroups)
+	Register(reg, withOrigins(groupOp(groupOrder), grantedCollectionWrite), reg.reorderCollectionGroups)
 
-	Register(reg, groupOp(humaOp(http.MethodPatch, Prefix+"/collections/groups/{id}", opUpdateCollectionGroup, "collections",
-		groupsRemovedSummary)), reg.updateCollectionGroup)
+	Register(reg, withOrigins(groupOp(humaOp(http.MethodPatch, Prefix+"/collections/groups/{id}", opUpdateCollectionGroup, "collections",
+		groupsRemovedSummary)), grantedCollectionWrite), reg.updateCollectionGroup)
 
 	deleteGroup := humaOp(http.MethodDelete, Prefix+"/collections/groups/{id}", opDeleteCollectionGroup, "collections",
 		groupsRemovedSummary)
 	deleteGroup.DefaultStatus = http.StatusNoContent
-	Register(reg, groupOp(deleteGroup), reg.deleteCollectionGroup)
+	Register(reg, withOrigins(groupOp(deleteGroup), grantedCollectionWrite), reg.deleteCollectionGroup)
 
 	importOp := func(path, id, summary string) huma.Operation {
 		op := humaOp(http.MethodPost, Prefix+path, id, "collections",
@@ -485,19 +485,19 @@ func registerPersonalCollections(reg *Registry) {
 		op.DefaultStatus = http.StatusCreated
 		return op
 	}
-	Register(reg, write(importOp("/collections/import/mdblist", "importMDBListCollection",
-		"Import an MDBList list as a synced collection.")), reg.importMDBListCollection)
-	Register(reg, write(importOp("/collections/import/tmdb", "importTMDBCollection",
-		"Import a TMDB preset as a synced collection.")), reg.importTMDBCollection)
-	Register(reg, write(importOp("/collections/import/tmdb-list", "importTMDBListCollection",
-		"Import a public TMDB list as a synced collection.")), reg.importTMDBListCollection)
+	Register(reg, withOrigins(write(importOp("/collections/import/mdblist", "importMDBListCollection",
+		"Import an MDBList list as a synced collection.")), grantedCollectionWrite), reg.importMDBListCollection)
+	Register(reg, withOrigins(write(importOp("/collections/import/tmdb", "importTMDBCollection",
+		"Import a TMDB preset as a synced collection.")), grantedCollectionWrite), reg.importTMDBCollection)
+	Register(reg, withOrigins(write(importOp("/collections/import/tmdb-list", "importTMDBListCollection",
+		"Import a public TMDB list as a synced collection.")), grantedCollectionWrite), reg.importTMDBListCollection)
 
-	Register(reg, read(humaOp(http.MethodGet, Prefix+"/collections/import/mdblist/search", "searchMDBListLists", "collections",
-		"Search MDBList for lists to import.")), reg.searchMDBListLists)
-	Register(reg, read(humaOp(http.MethodGet, Prefix+"/collections/import/mdblist/top", "listTopMDBListLists", "collections",
-		"MDBList's most-liked lists.")), reg.listTopMDBListLists)
-	Register(reg, read(humaOp(http.MethodGet, Prefix+"/collections/import/mdblist/mine", "listMyMDBListLists", "collections",
-		"List the lists of the acting profile's own MDBList account, private ones included, read with its MDBList connection.")), reg.listMyMDBListLists)
+	Register(reg, withOrigins(read(humaOp(http.MethodGet, Prefix+"/collections/import/mdblist/search", "searchMDBListLists", "collections",
+		"Search MDBList for lists to import.")), grantedCollectionRead), reg.searchMDBListLists)
+	Register(reg, withOrigins(read(humaOp(http.MethodGet, Prefix+"/collections/import/mdblist/top", "listTopMDBListLists", "collections",
+		"MDBList's most-liked lists.")), grantedCollectionRead), reg.listTopMDBListLists)
+	Register(reg, withOrigins(read(humaOp(http.MethodGet, Prefix+"/collections/import/mdblist/mine", "listMyMDBListLists", "collections",
+		"List the lists of the acting profile's own MDBList account, private ones included, read with its MDBList connection.")), grantedRefusedExternalReads), reg.listMyMDBListLists)
 }
 
 func (reg *Registry) personalCollections() (PersonalCollectionService, *Problem) {
@@ -667,7 +667,7 @@ func (reg *Registry) getCollectionCapabilities(ctx context.Context, _ *Capabilit
 		}
 	}
 	mdblistAccountLists, mdblistConnectable := reg.profileMDBListAccountListsState(ctx)
-	return &CollectionCapabilitiesOutput{Body: CollectionCapabilities{
+	body := CollectionCapabilities{
 		Groups: features.Groups, LoginSharing: true, Imports: features.Imports, Artwork: features.Artwork, ItemReorder: features.ItemReorder,
 		ImportSources:       collectionImportSources(features.Imports),
 		DisplayFilterFields: NonNil(v.DisplayFilterFields),
@@ -687,7 +687,9 @@ func (reg *Registry) getCollectionCapabilities(ctx context.Context, _ *Capabilit
 		ContainsItem:              true,
 		PreviewPosters:            true,
 		PosterCollages:            v.PosterCollages && features.Artwork,
-	}}, nil
+	}
+	reg.collectionWritesForSession(ctx, &body)
+	return &CollectionCapabilitiesOutput{Body: body}, nil
 }
 
 // createCollection is the JSON form of v1 POST /collections. The v1

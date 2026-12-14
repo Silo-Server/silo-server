@@ -197,6 +197,12 @@
       "value": "Poskusi znova"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Epizod ni bilo mogoče naložiti."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,
@@ -669,6 +675,12 @@
     {
       "type": 0,
       "value": "Preveč zahtev. Počakajte trenutek in poskusite znova."
+    }
+  ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Znova se prijavite in nato takoj poskusite znova."
     }
   ],
   "error.request_timeout": [
@@ -2778,7 +2790,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Izberite, kateri govorjeni jezik naj ima Silo na prvem mestu."
+      "value": "Izberite, kateri govorjeni jezik naj Silo predvaja na prvem mestu. Možnost „Izvirni jezik“ izbere jezik, v katerem je bil posnet posamezni naslov."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2790,7 +2802,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Brez prednostne izbire"
+      "value": "Izvirni jezik"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -3001,6 +3013,18 @@
     {
       "type": 0,
       "value": "Največja bitna hitrost"
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.description": [
+    {
+      "type": 0,
+      "value": "Proti koncu epizode prikaži kartico z naslednjo epizodo."
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.label": [
+    {
+      "type": 0,
+      "value": "Prikaži naslednjo epizodo"
     }
   ],
   "settingsManifest.playback.next_up_prompt_seconds.description": [
@@ -3735,6 +3759,18 @@
       "value": "Hitra dejanja na karticah omogočena"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Na plakatu serije ali sezone prikaži, koliko epizod ima, preden jo začnete gledati."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Število epizod pri nezačetih serijah"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -4157,6 +4193,80 @@
       "value": "Ustavi naključno predvajanje"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " se pridruži Watch Party"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " zapusti Watch Party"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " začasno ustavi predvajanje"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " nadaljuje predvajanje"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " preskoči na "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " preskoči uvod"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " preskoči povzetek"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4179,6 +4289,168 @@
     {
       "type": 0,
       "value": "Končaj Watch Party"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "Po epizodi"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Samodejno predvajaj naslednjo epizodo"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Prekliči"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Upravljanje predvajanja"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "Predvajanje čez "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " s"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Vsi"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Skrito v vaših izbirah za Watch Party"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Skrij zame"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Samo gostitelj"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Gostje lahko predvajajo in začasno ustavijo"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Previjati lahko samo gostitelj"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Nadaljuj z ogledom"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Predvajaj zdaj"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "Pripravljanje naslednje epizode …"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 0,
+      "value": "Pripravljeni: "
+    },
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": " od "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Začni od začetka"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Nadaljuj pri "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Vsi lahko predvajajo, začasno ustavijo, previjajo in preskočijo uvode"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "Začenjanje …"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "Sledi za vse"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Nadaljuj skupaj"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Razveljavi"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Počakaj na gostitelja"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -10624,7 +10896,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Datoteke za prezrtje v knjižnici izključujejo to datoteko, zato ni bila pregledana."
+      "value": "Pregledi preskočijo to pot, ker je datoteka ali mapa skrita ali pa jo izključuje pravilo za prezrtje v knjižnici."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -86213,6 +86485,18 @@
       "value": "Splošno"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
+    {
+      "type": 0,
+      "value": "Strani naslovov prikazujejo epizode in sezone, ki so bile že predvajane, a jih ni v knjižnici, ter tiste, ki še niso bile predvajane."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.label": [
+    {
+      "type": 0,
+      "value": "Prikaži manjkajoče in prihajajoče epizode"
+    }
+  ],
   "web.admin.settings.libraryMetadata.maturity.description": [
     {
       "type": 0,
@@ -86729,6 +87013,12 @@
     {
       "type": 0,
       "value": "Nastavi"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Samo deljenje"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
@@ -90909,6 +91199,18 @@
     {
       "type": 0,
       "value": "Shrani v knjižnico"
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Izberite, kako so videti podnapisi in kdaj se prikažejo. Obstoječi profili ohranijo svoje nastavitve."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Podnapisi za nove profile"
     }
   ],
   "web.admin.settings.playback.pausedPlayback.group": [
@@ -98965,6 +99267,18 @@
       "value": "Zahteve za plakate"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Prijava z aplikacijo Silo: izziv"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Prijava z aplikacijo Silo: prijava in dodajanje naprav"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -98981,6 +99295,12 @@
     {
       "type": 0,
       "value": "Sprememba gesla"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Aplikacija Silo: spremembe profilov"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -99173,6 +99493,444 @@
     {
       "type": 0,
       "value": "Varnost"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "Ustvari povezavo za prijavo za uporabnika "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "Uporabniki se z aplikacijo Silo prijavljajo brez gesla v napravah, ki so jih dodali, sprememba tukaj pa začne veljati takoj, ko jo potrdite."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Aplikacija Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Prijava z aplikacijo Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Preden ustvarite povezavo za prijavo, nastavite javni URL strežnika."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Povezava za prijavo je pripravljena do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "Za ta račun ne morete ustvariti povezave za prijavo. Preglejte njegove nastavitve prijave."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "Prijava z geslom je izklopljena, zato ta račun ne more uporabiti povezave za prijavo. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Povežite račun ponudnika prijave"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " zanj ali znova vklopite prijavo z geslom in mu nastavite geslo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče preveriti, kdo še potrebuje način za prijavo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "Preverjanje, kdo še potrebuje način za prijavo …"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Ustvari novo povezavo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "Ustvari novo povezavo za prijavo za uporabnika "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Ni veljavne povezave za prijavo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Ni gesla ali računa ponudnika prijave"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "Povezava deluje enkrat, 24 ur. Kdor ne nastavi gesla, preden poteče, potrebuje od vas novo povezavo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "Prijava enega od uporabnikov se je medtem spremenila: povezava je bila uporabljena ali je potekla ali pa se nekdo nov zdaj prijavlja samo z aplikacijo Silo. Seznam je znova posodobljen: ustvarite povezavo, kjer manjka."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Izklopi"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Če to izklopite, bodo odjavljene vse naprave, prijavljene z aplikacijo Silo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "Gumb Izklopi bo na voljo, ko bo imel vsak zgornji račun povezavo za prijavo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Gumb Izklopi bo na voljo, ko bo imel vsak zgornji račun povezavo za prijavo ali račun ponudnika prijave."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče preveriti, kateri računi se prijavljajo samo z aplikacijo Silo, zato te prijave še ni mogoče izklopiti."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Preverjanje, kateri računi se prijavljajo samo z aplikacijo Silo …"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "Vsak račun ima drug način prijave."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Naprave, ki so jih ti uporabniki odobrili iz naprave z aplikacijo Silo, ohranijo svoje seje: televizor, aplikacija Jellyfin, seznanjena prek Quick Connect, ali predaja oddaljenega predvajanja. Če jih želite odjaviti, v razdelku Uporabniki "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "končajte seje tega računa"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "Tukaj ste prijavljeni z aplikacijo Silo, zato vas izklop odjavi tudi s te strani. Za ponovno prijavo boste potrebovali geslo ali ponudnika prijave."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "Lastnik strežnika je trenutno prijavljen z aplikacijo Silo. Izklop bi ga odjavil, zato lahko to prijavo, dokler je prijavljen, izklopi samo lastnik."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " račun se prijavlja samo z aplikacijo Silo."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " računa se prijavljata samo z aplikacijo Silo."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " računi se prijavljajo samo z aplikacijo Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " računov se prijavlja samo z aplikacijo Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Za vsakega ustvarite povezavo za prijavo, s katero bo mogoče nastaviti geslo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " račun se prijavlja samo z aplikacijo Silo."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " računa se prijavljata samo z aplikacijo Silo."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " računi se prijavljajo samo z aplikacijo Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " računov se prijavlja samo z aplikacijo Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Prijava z geslom je izklopljena, zato lahko povezavo za prijavo uporabi samo skrbnik za nujni dostop. Vsi drugi potrebujejo račun ponudnika prijave."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Želite izklopiti prijavo z aplikacijo Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "Izklapljanje …"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Vklopi"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Naprave s ključem aplikacije Silo se samodejno znova prijavijo. Nikomur ni treba storiti ničesar."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Želite vklopiti prijavo z aplikacijo Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "Vklapljanje …"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "Te nastavitve ni bilo mogoče spremeniti. Poskusite znova."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "Nastavitve so se od nalaganja te strani spremenile drugje. Stran zdaj prikazuje najnovejše nastavitve. Če imate na tej strani neshranjene spremembe, jih najprej zavrzite, nato poskusite znova."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "Ti računi so se prijavljali samo z aplikacijo Silo. Vsak potrebuje geslo, ki ga lahko uporabnik nastavi s povezavo za prijavo, ali račun ponudnika prijave."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Ti računi so se prijavljali samo z aplikacijo Silo. Prijava z geslom je izklopljena, zato vsak potrebuje račun ponudnika prijave; povezavo za prijavo za nastavitev gesla lahko uporabi samo skrbnik za nujni dostop."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " oseba se še ni znova prijavila"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " osebi se še nista znova prijavili"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " osebe se še niso znova prijavile"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " oseb se še ni znova prijavilo"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Prijava z aplikacijo Silo je izklopljena. Naprave, ki so jo uporabljale, so odjavljene."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Prijava z aplikacijo Silo je vklopljena."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -100479,6 +101237,74 @@
       "value": "Dovoli uporabnikom ustvarjanje ključev API"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "Prijave z geslom ni mogoče izklopiti, dokler so na seznamu ti računi. Vsakega na njegovi strani v razdelku Uporabniki povežite z računom ponudnika "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " ali skrbniku za nujni dostop nastavite geslo."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " račun bi ostal samo s ključi aplikacije Silo ali brez možnosti prijave"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " računa bi ostala samo s ključi aplikacije Silo ali brez možnosti prijave"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " računi bi ostali samo s ključi aplikacije Silo ali brez možnosti prijave"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " računov bi ostalo samo s ključi aplikacije Silo ali brez možnosti prijave"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -100497,6 +101323,20 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Dokler je prijava z geslom izklopljena, se lahko z geslom prijavijo samo skrbniki za nujni dostop. Za druge račune lahko še vedno nastavite geslo, vendar ga bodo lahko uporabili šele, ko znova vklopite prijavo z geslom. Preden nadaljujete, vsak račun povežite z računom ponudnika "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ". Če bi preklicali njegove ključe aplikacij, bi ostal brez možnosti prijave."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -100579,6 +101419,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Poveži račun ponudnika"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "Poveži račun ponudnika za uporabnika "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -100727,6 +101583,55 @@
       "value": "Vsi računi se bodo lahko še naprej prijavljali."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Če "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " oseba ni skrbnik za nujni dostop, se ne bo mogla prijaviti z geslom, dokler je prijava z geslom izklopljena."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dokler je prijava z geslom izklopljena, se bodo z geslom lahko prijavili samo skrbniki za nujni dostop."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dokler je prijava z geslom izklopljena, se bodo z geslom lahko prijavili samo skrbniki za nujni dostop."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dokler je prijava z geslom izklopljena, se bodo z geslom lahko prijavili samo skrbniki za nujni dostop."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -100739,10 +101644,22 @@
       "value": "Ujemanje e-pošte je izklopljeno"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Prijavili bi ga lahko samo ključi aplikacij"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "Brez e-pošte"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "Prijava sploh ne bi bila mogoča"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -103647,6 +104564,150 @@
     {
       "type": 0,
       "value": "ID uporabnika"
+    }
+  ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "Samodejno"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "Prepis in prevod"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "Prekliči posel podnapisov za "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče preklicati posla podnapisov."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "Dokončano"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "Zadnjih 24 ur"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "V tem obdobju ni dokončanih ali neuspešnih poslov."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "Neuspešno"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "Datoteka "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče naložiti zgodovine poslov podnapisov."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "Najpogostejši jeziki po dokončanih poslih"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče naložiti poslov podnapisov."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "Zadnjih 30 dni"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "Prikaži več poslov"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "Časovno obdobje"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "Nedavni posli"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "Zahtevo je poslal uporabnik "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "Posli podnapisov z UI"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "Prepis"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "Prevod"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "Neznan uporabnik"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "Zadnjih 7 dni"
     }
   ],
   "web.admin.subtitles.page.loadFailed": [
@@ -113837,7 +114898,7 @@
     },
     {
       "type": 0,
-      "value": " se lahko vrne ob naslednji sinhronizaciji aplikacije uporabnika, če ga njeni profili še vključujejo. Telefonu uporabnika "
+      "value": " se lahko vrne ob naslednji sinhronizaciji aplikacije uporabnika, če ga njeni profili še vključujejo. Napravi uporabnika "
     },
     {
       "type": 1,
@@ -113865,7 +114926,7 @@
   "web.admin.users.detail.profiles.setEdits.noticeWoken": [
     {
       "type": 0,
-      "value": "Počiščeno. Telefonu uporabnika "
+      "value": "Počiščeno. Napravi uporabnika "
     },
     {
       "type": 1,
@@ -117751,6 +118812,20 @@
       "value": "Odobri prijavo"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " na strežniku "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -117793,6 +118868,12 @@
       "value": "Pritisnite „Odpri Silo“, da nadaljujete v aplikaciji Silo v tej napravi. Če aplikacija ni nameščena, jo namestite, se vrnite na ta zavihek in znova pritisnite „Odpri Silo“."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Ročno vnesi kodo"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -117803,6 +118884,12 @@
     {
       "type": 0,
       "value": "Odpri Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Raje skeniraj ali vnesi kodo"
     }
   ],
   "web.auth.appCode.renew": [
@@ -117827,6 +118914,18 @@
     {
       "type": 0,
       "value": "To kodo skenirajte s skenerjem v aplikaciji Silo ali pa spodnji naslov strežnika in kodo vnesite ročno oziroma ju kopirajte."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Skenirajte z aplikacijo Silo, da ustvarite račun. Kdor koli ima to kodo, se lahko pridruži namesto vas. Ne delite je z nikomer."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Skenirajte z aplikacijo Silo, da se prijavite. Kdor koli ima to kodo, se lahko prijavi v ta račun. Ne delite je z nikomer."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -140939,6 +142038,342 @@
       "value": "Da"
     }
   ],
+  "web.detail.missing.aired": [
+    {
+      "type": 0,
+      "value": "Predvajano "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", manjka, predvajano "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.fold": [
+    {
+      "type": 0,
+      "value": "Strni"
+    }
+  ],
+  "web.detail.missing.notifyHint": [
+    {
+      "type": 0,
+      "value": "Že zahtevano: "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ". Prejmite obvestilo, ko bo zahteva izpolnjena"
+    }
+  ],
+  "web.detail.missing.notifyMe": [
+    {
+      "type": 0,
+      "value": "Obvesti me"
+    }
+  ],
+  "web.detail.missing.notifying": [
+    {
+      "type": 0,
+      "value": "Obveščanje vklopljeno"
+    }
+  ],
+  "web.detail.missing.request": [
+    {
+      "type": 0,
+      "value": "Zahtevaj"
+    }
+  ],
+  "web.detail.missing.requestHint": [
+    {
+      "type": 0,
+      "value": "Pošlje zahtevo za manjkajoče epizode: "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    }
+  ],
+  "web.detail.missing.requested": [
+    {
+      "type": 0,
+      "value": "Zahtevano"
+    }
+  ],
+  "web.detail.missing.requesting": [
+    {
+      "type": 0,
+      "value": "Pošiljanje zahteve …"
+    }
+  ],
+  "web.detail.missing.showAll": [
+    {
+      "type": 0,
+      "value": "Prikaži vse"
+    }
+  ],
+  "web.detail.missing.stackAired": [
+    {
+      "type": 0,
+      "value": "Predvajano "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " manjkajoča epizoda"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " manjkajoči epizodi"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " manjkajoče epizode"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " manjkajočih epizod"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " manjkajoča epizoda"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " manjkajoči epizodi"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " manjkajoče epizode"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " manjkajočih epizod"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", od "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " do "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ". Prikaži vse."
+    }
+  ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " manjkajoča epizoda"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " manjkajoči epizodi"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " manjkajoče epizode"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " manjkajočih epizod"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ". Prikaži vse."
+    }
+  ],
+  "web.detail.missing.stopNotifyHint": [
+    {
+      "type": 0,
+      "value": "Že zahtevano: "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ". Izklopite obvestila za celotno zahtevo"
+    }
+  ],
+  "web.detail.missing.tag": [
+    {
+      "type": 0,
+      "value": "Manjka"
+    }
+  ],
   "web.detail.overview.byAuthors": [
     {
       "type": 0,
@@ -141561,6 +142996,306 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.seasons.missingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", manjka. "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizoda je bila predvajana"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodi sta bili predvajani"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizode so bile predvajane"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizod je bilo predvajanih"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.missingMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " predvajana epizoda"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " predvajani epizodi"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " predvajane epizode"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " predvajanih epizod"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRun": [
+    {
+      "type": 0,
+      "value": "Manjkajo sezone "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.seasons.missingRunCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezona"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezoni"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezone"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezon"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRunFold": [
+    {
+      "type": 0,
+      "value": "Strni"
+    }
+  ],
+  "web.detail.seasons.missingRunLabel": [
+    {
+      "type": 0,
+      "value": "Sezone od "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " do "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " manjkajo, "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezona"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezoni"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezone"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezon"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". Prikaži vse."
+    }
+  ],
+  "web.detail.seasons.missingRunTitle": [
+    {
+      "type": 0,
+      "value": "Sezone "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.seasons.missingTag": [
+    {
+      "type": 0,
+      "value": "Manjka"
+    }
+  ],
   "web.detail.seasons.navigationRegion": [
     {
       "type": 0,
@@ -141615,6 +143350,30 @@
     {
       "type": 1,
       "value": "count"
+    }
+  ],
+  "web.detail.seasons.upcomingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", prihaja. Premiera: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.upcomingTag": [
+    {
+      "type": 0,
+      "value": "Prihaja"
     }
   ],
   "web.detail.seasons.watchedCount": [
@@ -142183,6 +143942,118 @@
     {
       "type": 0,
       "value": "Prevajanje …"
+    }
+  ],
+  "web.detail.upcoming.airs": [
+    {
+      "type": 0,
+      "value": "Na sporedu – "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.airsToday": [
+    {
+      "type": 0,
+      "value": "Na sporedu danes"
+    }
+  ],
+  "web.detail.upcoming.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", na sporedu "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.inDays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "čez "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dan"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "čez "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dni"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "čez "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dni"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "čez "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dni"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.upcoming.tag": [
+    {
+      "type": 0,
+      "value": "Prihaja"
+    }
+  ],
+  "web.detail.upcoming.tomorrow": [
+    {
+      "type": 0,
+      "value": "jutri"
     }
   ],
   "web.detail.versions.editionButton": [
@@ -159740,6 +161611,36 @@
       "value": "Te osebe ni bilo mogoče naložiti"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "Zunaj knjižnice ni naslovov za prikaz."
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "Naslovov zunaj knjižnice ni mogoče naložiti."
+    }
+  ],
+  "web.person.missingRequestStatusFailed": [
+    {
+      "type": 0,
+      "value": "Ni mogoče preveriti, ali so zahteve vklopljene, zato teh naslovov trenutno ni mogoče zahtevati."
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "Zahteve so na tem strežniku izklopljene, zato teh naslovov ni mogoče zahtevati."
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "Ta oseba ni povezana s storitvijo TMDB, zato naslovov zunaj knjižnice ni mogoče prikazati."
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -159798,6 +161699,18 @@
     {
       "type": 0,
       "value": "Ta oseba ni na voljo"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "V knjižnici"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "Ni v knjižnici"
     }
   ],
   "web.player.audioMenu.defaultBadge": [
@@ -162342,6 +164255,12 @@
       "value": "Skrbnik je končal to sejo predvajanja."
     }
   ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "Predvajanje se je ustavilo, ker je predolgo obstalo."
+    }
+  ],
   "web.player.session.endedPausedTimeout": [
     {
       "type": 0,
@@ -164130,6 +166049,12 @@
     {
       "type": 0,
       "value": "Shranjevanje …"
+    }
+  ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Nastavite avatar, ime in pravila dostopa. Sinhronizirano PIN-kodo lahko spremeni samo imetnik računa."
     }
   ],
   "web.profiles.editor.titleEdit": [
@@ -168284,6 +170209,30 @@
       "value": "Dostopnost"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Nastavi geslo"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "Ta račun še nima gesla. Nastavite ga, da se boste lahko prijavili na spletnem mestu tega strežnika in v aplikacijah, ki zahtevajo geslo."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Geslo je nastavljeno. Zdaj se lahko prijavite z njim."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "Nastavljanje …"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -168324,6 +170273,18 @@
     {
       "type": 0,
       "value": "Skupno geslo računa lahko spremeni samo glavni profil. Potrebno je vaše trenutno geslo."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Gesla ni bilo mogoče nastaviti."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "Ta račun že ima geslo. Spremenite ga lahko na tej strani."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -169560,6 +171521,20 @@
       "value": "Odstrani napravo"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "Odstranitev aplikacije "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " jo odjavi in ustavi prihodnje prenose. Že shranjene datoteke lahko ostanejo v napravi. Če želite to aplikacijo znova uporabljati, jo dovolite v Silo Sync."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -169815,7 +171790,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "Druga aplikacija"
+      "value": "Zunanja aplikacija"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -170066,6 +172041,12 @@
       "value": "Ni bilo mogoče ponastaviti bližnjic"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče shraniti te nastavitve"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -170156,6 +172137,12 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče naložiti te nastavitve. Osvežite stran, da poskusite znova."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
@@ -175598,6 +177585,12 @@
       "value": "Za pridobitev kode za aplikacijo Silo vnesite PIN glavnega profila."
     }
   ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Na tem spletnem mestu se prijavite prek ponudnika, nato znova poskusite „Odpri v aplikaciji Silo“."
+    }
+  ],
   "web.settings.openInSilo.title": [
     {
       "type": 0,
@@ -179009,7 +181002,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Za upravljanje svojih naprav se znova prijavite"
+      "value": "Če želite tukaj nadaljevati gledanje, upravljajte svoje naprave v aplikaciji Silo ali se v zasebnem oknu brskalnika prijavite v ta strežnik."
     }
   ],
   "web.settings.signInAgain.useApp": [
