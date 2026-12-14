@@ -38,6 +38,7 @@ func (s *Service) preparePlannedPresence(ctx context.Context, fc *fulfillContext
 			continue
 		}
 		fc.plannedTargets[req.ID] = rows
+		req.Targets = rows
 		for _, t := range rows {
 			if t.Dispatch != "accepted" || t.Status == StatusCompleted || t.Status == StatusFailed {
 				continue
@@ -111,7 +112,7 @@ func checkMatchedDeliveries(ctx context.Context, items *catalog.ItemRepository, 
 		if !m.Available || m.ContentID == "" {
 			continue
 		}
-		d := catalog.DeliveryRequirements{Height: attrs.GetHeight(), AudioLanguage: attrs.GetAudioLanguage()}
+		d := catalog.DeliveryRequirements{Standard: attrs.GetHeight() == 0 && (c.req.RequesterChoices.Intent != nil || slices.ContainsFunc(c.req.Targets, func(t Target) bool { return t.Quality == Quality2160p })), Height: attrs.GetHeight(), AudioLanguage: attrs.GetAudioLanguage()}
 		if groups[d] == nil {
 			groups[d] = map[string][]deliveryCheck{}
 		}
@@ -164,4 +165,36 @@ func deliveredSeasons(req *Request, rows map[int]catalog.SeasonAvailability) boo
 		}
 	}
 	return true
+}
+
+// Before a plan exists, pending requests can still be satisfied by a scan.
+// Check each required version independently, just as recorded orders do.
+func (s *Service) waitingVersions(ctx context.Context, media MediaType, reqs []*Request, out map[string]bool) error {
+	var checks []deliveryCheck
+	for _, req := range reqs {
+		intent := req.RequesterChoices.Intent
+		if intent == nil {
+			continue
+		}
+		if intent.Selection != versionUHD || len(intent.Includes) > 0 {
+			checks = append(checks, deliveryCheck{req: req, key: req.ID + "/standard"})
+		}
+		if intent.Selection != legacyStandardSlot || len(intent.Includes) > 0 {
+			checks = append(checks, deliveryCheck{req: req, key: req.ID + "/uhd", attrs: &v1.FulfillmentAttributes{Height: 2160}})
+		}
+		out[req.ID] = true
+	}
+	if len(checks) == 0 {
+		return nil
+	}
+	results := map[string]bool{}
+	if err := s.checkDeliveries(ctx, media, checks, results); err != nil {
+		return err
+	}
+	for _, check := range checks {
+		if !results[check.key] {
+			out[check.req.ID] = false
+		}
+	}
+	return nil
 }

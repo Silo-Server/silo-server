@@ -263,6 +263,31 @@ servers of a kind, or an Everything else with overrides, a 4K server, an HD
 server other than the media type's one Radarr or Sonarr, or no 4K server while
 one marked 4K exists) and everyone else on Standard.
 
+## Explicit versions on new titles
+
+An exact selection uses the same quota reservation and approval as a single
+title request. Account, group and server grants apply in that order. Playback
+limits do not grant or revoke explicit acquisition. The ordinary automatic
+plan keeps its previous behavior. Request blocking, rating restrictions and
+the account quota apply to both paths.
+
+The planner resolves the first matching action for each slot, including
+skips. A 4K-only choice replaces the primary Standard action. A required
+UHD companion or forced dual policy must be disclosed, permitted and
+approved with the rest of the selection. Only optional actions can be
+reserved for explicit selection. Destinations with unrelated mandatory
+slots do not advertise these choices. The provider plans the complete
+selection before the server offers it, so incompatible jobs can be refused
+without submitting orders.
+
+Saved intent lives next to the selected settings in `requester_choices`.
+An approval, submission or retry cannot silently replace a bound destination
+or remove an explicitly selected order. A pause holds these requests until
+planning resumes. An explicit Standard selection or the Standard half of
+a dual plan requires evidence below UHD when the provider gives no exact
+resolution. A 4K file alone cannot prove both copies. Each required season
+must independently meet the same file criteria.
+
 ## Per-request settings
 
 The plugin describes the fields an administrator may delegate in

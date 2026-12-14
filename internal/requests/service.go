@@ -800,7 +800,7 @@ func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input Create
 	}
 	match := matches[normalized.TMDBID]
 	if match.Available {
-		if normalized.MediaType == MediaTypeMovie || normalized.WholeSeries {
+		if normalized.Intent != nil || normalized.MediaType == MediaTypeMovie || normalized.WholeSeries {
 			return nil, ErrAlreadyAvailable
 		}
 		more, err := s.moreSeasonsRequestable(ctx)
@@ -874,7 +874,20 @@ func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input Create
 	if policy.AutoApprove {
 		status = StatusApproved
 	}
-	choices, review, err := s.selectOptions(ctx, optionRequest(viewer, normalized, facts), viewer, false, normalized.OptionsOffer, normalized.Options)
+	var choices RequesterChoices
+	var review bool
+	draft := optionRequest(viewer, normalized, facts)
+	if normalized.Intent != nil {
+		choices, review, err = s.selectVersion(ctx, draft, viewer, policy, normalized)
+		if err == nil {
+			status = StatusApproved
+			if choices.Intent.RequiresApproval {
+				status = StatusPending
+			}
+		}
+	} else {
+		choices, review, err = s.selectOptions(ctx, draft, viewer, false, normalized.OptionsOffer, normalized.Options)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -1840,7 +1853,7 @@ func LayeredPolicy(settings Settings, allowed bool, group *GroupLimit, limit *Us
 	approval := ApprovalModeInherit
 	layers := []*UserLimit{}
 	if g := group; g != nil {
-		layers = append(layers, &UserLimit{LimitMode: g.LimitMode, MaxRequests: g.MaxRequests, WindowDays: g.WindowDays, ApprovalMode: g.ApprovalMode})
+		layers = append(layers, &UserLimit{VersionPolicy: g.VersionPolicy, LimitMode: g.LimitMode, MaxRequests: g.MaxRequests, WindowDays: g.WindowDays, ApprovalMode: g.ApprovalMode})
 	}
 	if limit != nil {
 		layers = append(layers, limit)
@@ -1876,6 +1889,12 @@ func LayeredPolicy(settings Settings, allowed bool, group *GroupLimit, limit *Us
 	}
 	if admin {
 		policy.Unlimited = true
+	}
+	policy.Versions.Standard.RequireApproval = !policy.AutoApprove
+	policy.Versions.UHD.RequireApproval = !policy.AutoApprove
+	policy.Versions.apply(settings.VersionPolicy)
+	for _, layer := range layers {
+		policy.Versions.apply(layer.VersionPolicy)
 	}
 
 	return policy
@@ -2300,10 +2319,10 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 	}
 	// The legacy protocol cannot carry saved choices. A pause is temporary,
 	// so leave the approval and submission budget intact until planning resumes.
-	if len(req.RequesterChoices.Choices) > 0 && !fc.activation.plansActive(req.MediaType) {
+	if req.RequesterChoices.bound() && !fc.activation.plansActive(req.MediaType) {
 		return &req, nil
 	}
-	noRouter := (s.router == nil || !routerConfiguredFor(fc, req.MediaType)) && len(req.RequesterChoices.Choices) == 0
+	noRouter := (s.router == nil || !routerConfiguredFor(fc, req.MediaType)) && !req.RequesterChoices.bound()
 	if noRouter {
 		// No router serves this media type: the request stays approved and
 		// the reconcile pass completes it when the title reaches the library.
@@ -2320,7 +2339,7 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 		}
 	}
 	missingSeasons := false
-	if req.MediaType == MediaTypeSeries && len(req.Seasons) > 0 {
+	if req.RequesterChoices.Intent == nil && req.MediaType == MediaTypeSeries && len(req.Seasons) > 0 {
 		// A season request for a series already in the library goes only to
 		// a server whose plugin takes seasons; any other would add the whole
 		// series (see moreSeasonsRequestable). Otherwise it waits for the
@@ -2385,7 +2404,7 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 	if submitErr == nil {
 		return submitted, nil
 	}
-	if errors.Is(submitErr, errStaleOptions) {
+	if errors.Is(submitErr, errStaleOptions) || errors.Is(submitErr, errUnavailableVersion) {
 		return s.store.ReviewSubmission(ctx, claimed.ID, claimLease(*claimed))
 	}
 	if claimed.SubmitAttempts >= maxSubmitAttempts {
@@ -2425,7 +2444,7 @@ func (s *Service) submitClaimed(ctx context.Context, req Request, actor Viewer, 
 			return recorded, err
 		}
 	}
-	if len(req.RequesterChoices.Choices) > 0 {
+	if req.RequesterChoices.bound() {
 		return nil, errStaleOptions
 	}
 	if hasActions(fc.routesFor(req.MediaType)) {
@@ -3029,6 +3048,13 @@ func (s *Service) presentRequests(ctx context.Context, reqs []*Request) (map[str
 	// Season requests whose series is in the library, by series content ID.
 	seasonRequests := map[string][]*Request{}
 	for mediaType, group := range byType {
+		if err := s.waitingVersions(ctx, mediaType, group, out); err != nil {
+			return nil, err
+		}
+		group = slices.DeleteFunc(group, func(r *Request) bool { return r.RequesterChoices.Intent != nil })
+		if len(group) == 0 {
+			continue
+		}
 		candidates := make([]PresenceCandidate, 0, len(group))
 		for _, req := range group {
 			candidates = append(candidates, requestPresenceCandidate(*req))

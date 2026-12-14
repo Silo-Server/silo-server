@@ -2082,6 +2082,23 @@ prevents concurrent active requests for the same media, but terminal requests no
 longer hold that uniqueness key. Safe automatic retries require a durable client
 request identity across terminal states. The web mutation disables retries.
 
+When `request_versions_supported` is true on `GET /api/v2/requests/status`,
+read `versions` from `GET /api/v2/requests/options/{media_type}/{tmdb_id}` for
+a new title. Pass the same seasons that creation will use. Each version has
+its own `offer`, `options`, `requires_approval` and any required extras in
+`includes`. Send `intent` on create with `version: 1`, the chosen `selection`
+(`standard`, `uhd` or `both`) and that entry's `offer`. Use the same token
+for `options_offer` when sending its settings. On a `body.intent` error, reload
+the offers and ask the requester to choose again. A request to change an
+existing title or add to an active request is outside this contract.
+
+Omit `intent` for the automatic plan and use only the top-level options.
+If `automatic_unavailable` is true, the default plan could not be loaded.
+Only proceed with an explicit choice the requester confirmed. The owner
+and administrators see `requested_version` and any `included_versions` on
+the request and in a new approval offer. A saved selection can still need
+review when there are no editable fields.
+
 When `request_options_supported` is true on `GET /api/v2/requests/status`,
 `GET /api/v2/requests/options/{media_type}/{tmdb_id}` returns the settings
 offered to the current profile. For explicit seasons, pass the same selection
@@ -2511,6 +2528,14 @@ recreated integration from its deleted predecessor. A missing settings or accoun
 limit row has a version-zero default representation; a nonexistent target account
 returns 404. Row locks and conditional upserts arbitrate concurrent writers. Explicit
 wildcards overwrite atomically; first-party clients never supply them automatically.
+
+Request settings, account limits and group limits expose `version_policy`.
+An omitted policy preserves all overrides on write. An empty object clears
+them. Each of `standard` and `uhd` independently inherits `allowed` and
+`require_approval`. Without a grant the client can use only automatic
+routing. Without an approval override the usual approval policy applies.
+An optional `standard` or `uhd` routing action with `explicit_only: true`
+reserves its slot without sending an extra copy on ordinary requests.
 
 The v2 request settings add `watchlist_requests` (default on): whether a
 watchlist add of a title outside the library requests it. An update that omits

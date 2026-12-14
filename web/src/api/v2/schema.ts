@@ -26486,6 +26486,8 @@ export interface components {
        * @example 10
        */
       max_requests: number | null;
+      /** @description Explicit version permissions independent of playback. Omit to preserve the saved policy or send an empty object to clear it. */
+      version_policy?: components["schemas"]["RequestVersionPolicy"];
       /**
        * Format: int64
        * @example 7
@@ -26499,6 +26501,8 @@ export interface components {
       limit_mode: "inherit" | "custom" | "unlimited";
       /** Format: int64 */
       max_requests: number | null;
+      /** @description Explicit version permissions independent of playback. Omit to preserve the saved policy or send an empty object to clear it. */
+      version_policy?: components["schemas"]["RequestVersionPolicy"];
       /** Format: int64 */
       window_days: number | null;
     };
@@ -26569,6 +26573,8 @@ export interface components {
       limit_mode: "inherit" | "custom" | "unlimited" | "blocked";
       /** Format: int64 */
       max_requests: number | null;
+      /** @description Explicit version permissions independent of playback. Omit to preserve the saved policy or send an empty object to clear it. */
+      version_policy?: components["schemas"]["RequestVersionPolicy"];
       /** Format: int64 */
       window_days: number | null;
     };
@@ -26869,6 +26875,8 @@ export interface components {
       /** Format: int64 */
       global_window_days: number;
       requests_enabled: boolean;
+      /** @description Explicit version permissions independent of playback. Omit to preserve the saved policy or send an empty object to clear it. */
+      version_policy?: components["schemas"]["RequestVersionPolicy"];
       /**
        * @description Adding a title that is not in the library to a watchlist also requests it; absent on update keeps the stored value
        * @example true
@@ -26895,6 +26903,8 @@ export interface components {
        * @example 1
        */
       user_id: string;
+      /** @description Explicit version permissions independent of playback. Omit to preserve the saved policy or send an empty object to clear it. */
+      version_policy?: components["schemas"]["RequestVersionPolicy"];
       /** Format: int64 */
       window_days: number | null;
     };
@@ -33846,6 +33856,8 @@ export interface components {
       remove_failed_supported: boolean;
       /** @description Whether this viewer can load request settings. Look up choices only for the selected title. */
       request_options_supported?: boolean;
+      /** @description List the versions available to this viewer for a new title through listRequestOptions. */
+      request_versions_supported?: boolean;
       requests_enabled: boolean;
       /** @description Opaque revision of this document */
       revision: string;
@@ -36269,6 +36281,8 @@ export interface components {
       id: string;
       /** @example tt0113277 */
       imdb_id?: string;
+      /** @description Additional versions required by server policy. */
+      included_versions?: string[];
       /**
        * @description Admins only: the download server's kind
        * @example radarr
@@ -36314,6 +36328,11 @@ export interface components {
        * @example 1
        */
       requested_by_user_id?: string;
+      /**
+       * @description Explicit version requested. Absent for automatic routing.
+       * @enum {string}
+       */
+      requested_version?: "standard" | "uhd" | "both";
       /** @description Series season requests: each requested season's episodes, once the series is in the library; empty otherwise */
       season_progress: components["schemas"]["RequestSeasonProgress"][];
       /** @description Series: the requested season numbers; empty means the whole series (requests made through v1 or before season requests) */
@@ -36371,6 +36390,8 @@ export interface components {
       backdrop_path?: string;
       /** @example tt0113277 */
       imdb_id?: string;
+      /** @description Choose one offered version or set on a new title. Omit for automatic routing. An expired offer returns validation_failed. */
+      intent?: components["schemas"]["RequestVersionIntent"];
       /**
        * @example movie
        * @enum {string}
@@ -40776,16 +40797,27 @@ export interface components {
       value_label: string;
     };
     RequestOptionList: {
+      /** @description Automatic settings could not be loaded. Only submit an explicit selection the requester has confirmed. */
+      automatic_unavailable?: boolean;
+      /** @description Additional versions required by server policy. */
+      included_versions?: string[];
       /** @description Send as options_offer with the selections. For a read-only review, send an empty options object and the returned offer. */
       offer: string;
       /** @description Fields the current viewer may choose for this title. */
       options: components["schemas"]["RequestOption"][];
+      /**
+       * @description Explicit version requested. Absent for automatic routing.
+       * @enum {string}
+       */
+      requested_version?: "standard" | "uhd" | "both";
       /** @description The requester must update a setting before this request can be approved. */
       requester_reselection_required?: boolean;
       /** @description Saved settings have expired. Confirm the current offer and any required replacement choices before approving. Removed fields use the current locked settings. */
       review_required?: boolean;
       /** @description Last saved selection labels for this approval, read with the offer. A saved choice may require reselection. */
       saved?: components["schemas"]["RequestOptionChoice"][];
+      /** @description Supported, permitted explicit selections for a new title. The top-level options remain the automatic plan. */
+      versions?: components["schemas"]["RequestVersionOffer"][];
     };
     RequestOptionValue: {
       label: string;
@@ -40876,6 +40908,42 @@ export interface components {
        */
       variant?: string;
     };
+    RequestVersionIntent: {
+      /** @description Scoped offer for this version, including any mandatory extra copy. */
+      offer: string;
+      /**
+       * @description The exact version or set returned by listRequestOptions.
+       * @enum {string}
+       */
+      selection: "standard" | "uhd" | "both";
+      /**
+       * Format: int64
+       * @description Intent format version. Use 1.
+       */
+      version: number;
+    };
+    RequestVersionOffer: {
+      /** @description Additional versions required by the server, beyond the requested selection. */
+      includes?: string[];
+      /** @description Send in intent.offer and as options_offer when selecting settings. */
+      offer: string;
+      /** @description Only these fields and opaque choice references apply to this version. */
+      options: components["schemas"]["RequestOption"][];
+      /** @description The entire selection requires approval. A missing setting can also require manual review. */
+      requires_approval: boolean;
+      /** @enum {string} */
+      version: "standard" | "uhd" | "both";
+    };
+    RequestVersionPolicy: {
+      standard?: components["schemas"]["RequestVersionRule"];
+      uhd?: components["schemas"]["RequestVersionRule"];
+    };
+    RequestVersionRule: {
+      /** @description Allow this explicit version. Omit to inherit. Without a grant only the automatic plan is available. */
+      allowed?: boolean;
+      /** @description Require approval for this version. Omit to inherit the ordinary approval policy. */
+      require_approval?: boolean;
+    };
     RootOverride: {
       /** @example tt0113277 */
       forced_imdb_id?: string;
@@ -40925,6 +40993,8 @@ export interface components {
       webhook_url: string;
     };
     RouteAction: {
+      /** @description Offer this optional action only on explicit version requests. */
+      explicit_only?: boolean;
       integration_id?: string;
       overrides?: {
         [key: string]: unknown;

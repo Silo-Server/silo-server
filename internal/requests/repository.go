@@ -43,10 +43,10 @@ func (r *Repository) GetSettings(ctx context.Context) (Settings, error) {
 	var s Settings
 	err := r.pool.QueryRow(ctx, `
 		SELECT requests_enabled, global_max_requests, global_window_days,
-		       global_auto_approval_enabled, force_dual_quality, watchlist_requests, updated_at, revision
+		       global_auto_approval_enabled, force_dual_quality, watchlist_requests, updated_at, revision, version_policy
 		FROM request_settings
 		WHERE id = true
-	`).Scan(&s.RequestsEnabled, &s.GlobalMaxRequests, &s.GlobalWindowDays, &s.GlobalAutoApprovalEnabled, &s.ForceDualQuality, &s.WatchlistRequests, &s.UpdatedAt, &s.Revision)
+	`).Scan(&s.RequestsEnabled, &s.GlobalMaxRequests, &s.GlobalWindowDays, &s.GlobalAutoApprovalEnabled, &s.ForceDualQuality, &s.WatchlistRequests, &s.UpdatedAt, &s.Revision, &s.VersionPolicy)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Settings{
@@ -83,22 +83,23 @@ func (r *Repository) updateSettings(ctx context.Context, exec requestExecutor, s
 	err := exec.QueryRow(ctx, `
 		INSERT INTO request_settings (
 			id, requests_enabled, global_max_requests, global_window_days,
-			global_auto_approval_enabled, force_dual_quality, watchlist_requests, updated_at
+			global_auto_approval_enabled, force_dual_quality, watchlist_requests, updated_at, version_policy
 		)
-		VALUES (true, $1, $2, $3, $4, $5, COALESCE($7::boolean, true), now())
+		VALUES (true, $1, $2, $3, $4, $5, COALESCE($7::boolean, true), now(), COALESCE($8::jsonb,'{}'))
 		ON CONFLICT (id) DO UPDATE SET
 			requests_enabled = EXCLUDED.requests_enabled,
 			global_max_requests = EXCLUDED.global_max_requests,
 			global_window_days = EXCLUDED.global_window_days,
 			global_auto_approval_enabled = EXCLUDED.global_auto_approval_enabled,
 			force_dual_quality = EXCLUDED.force_dual_quality,
-			watchlist_requests = COALESCE($7::boolean, request_settings.watchlist_requests),
+			version_policy = COALESCE($8::jsonb, request_settings.version_policy),
+            watchlist_requests = COALESCE($7::boolean, request_settings.watchlist_requests),
 			updated_at = now()
 		WHERE $6::bigint = -1 OR request_settings.revision = $6
 		RETURNING requests_enabled, global_max_requests, global_window_days,
-		          global_auto_approval_enabled, force_dual_quality, watchlist_requests, updated_at, revision
-	`, settings.RequestsEnabled, settings.GlobalMaxRequests, settings.GlobalWindowDays, settings.GlobalAutoApprovalEnabled, settings.ForceDualQuality, expected, watchlist).
-		Scan(&s.RequestsEnabled, &s.GlobalMaxRequests, &s.GlobalWindowDays, &s.GlobalAutoApprovalEnabled, &s.ForceDualQuality, &s.WatchlistRequests, &s.UpdatedAt, &s.Revision)
+		          global_auto_approval_enabled, force_dual_quality, watchlist_requests, updated_at, revision, version_policy
+	`, settings.RequestsEnabled, settings.GlobalMaxRequests, settings.GlobalWindowDays, settings.GlobalAutoApprovalEnabled, settings.ForceDualQuality, expected, watchlist, settings.VersionPolicy).
+		Scan(&s.RequestsEnabled, &s.GlobalMaxRequests, &s.GlobalWindowDays, &s.GlobalAutoApprovalEnabled, &s.ForceDualQuality, &s.WatchlistRequests, &s.UpdatedAt, &s.Revision, &s.VersionPolicy)
 	if err != nil {
 		return Settings{}, fmt.Errorf("update request settings: %w", err)
 	}
@@ -109,10 +110,10 @@ func (r *Repository) GetUserLimit(ctx context.Context, userID int) (*UserLimit, 
 	var row UserLimit
 	var max, window sql.NullInt64
 	err := r.pool.QueryRow(ctx, `
-		SELECT user_id, limit_mode, max_requests, window_days, approval_mode, updated_at, revision
+		SELECT user_id, limit_mode, max_requests, window_days, approval_mode, updated_at, revision, version_policy
 		FROM request_user_limits
 		WHERE user_id = $1
-	`, userID).Scan(&row.UserID, &row.LimitMode, &max, &window, &row.ApprovalMode, &row.UpdatedAt, &row.Revision)
+	`, userID).Scan(&row.UserID, &row.LimitMode, &max, &window, &row.ApprovalMode, &row.UpdatedAt, &row.Revision, &row.VersionPolicy)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
@@ -146,19 +147,20 @@ func (r *Repository) upsertUserLimit(ctx context.Context, exec requestExecutor, 
 	var scannedMax, scannedWindow sql.NullInt64
 	err := exec.QueryRow(ctx, `
 		INSERT INTO request_user_limits (
-			user_id, limit_mode, max_requests, window_days, approval_mode, updated_at
+			user_id, limit_mode, max_requests, window_days, approval_mode, updated_at, version_policy
 		)
-		VALUES ($1, $2, $3, $4, $5, now())
+		VALUES ($1, $2, $3, $4, $5, now(), COALESCE($7::jsonb,'{}'))
 		ON CONFLICT (user_id) DO UPDATE SET
 			limit_mode = EXCLUDED.limit_mode,
 			max_requests = EXCLUDED.max_requests,
 			window_days = EXCLUDED.window_days,
 			approval_mode = EXCLUDED.approval_mode,
+            version_policy = COALESCE($7::jsonb, request_user_limits.version_policy),
 			updated_at = now()
 		WHERE $6::bigint = -1 OR request_user_limits.revision = $6
-		RETURNING user_id, limit_mode, max_requests, window_days, approval_mode, updated_at, revision
-	`, limit.UserID, limit.LimitMode, max, window, limit.ApprovalMode, expected).
-		Scan(&row.UserID, &row.LimitMode, &scannedMax, &scannedWindow, &row.ApprovalMode, &row.UpdatedAt, &row.Revision)
+		RETURNING user_id, limit_mode, max_requests, window_days, approval_mode, updated_at, revision, version_policy
+	`, limit.UserID, limit.LimitMode, max, window, limit.ApprovalMode, expected, limit.VersionPolicy).
+		Scan(&row.UserID, &row.LimitMode, &scannedMax, &scannedWindow, &row.ApprovalMode, &row.UpdatedAt, &row.Revision, &row.VersionPolicy)
 	if err != nil {
 		return nil, fmt.Errorf("upsert request user limit: %w", err)
 	}

@@ -213,6 +213,9 @@ type RequestTarget struct {
 
 // MediaRequest is one media request.
 type MediaRequest struct {
+	RequestedVersion string   `json:"requested_version,omitempty" enum:"standard,uhd,both" doc:"Explicit version requested. Absent for automatic routing."`
+	IncludedVersions []string `json:"included_versions,omitempty" doc:"Additional versions required by server policy."`
+
 	Options              []RequestOptionChoice   `json:"options,omitempty" doc:"Saved setting labels visible to the requester and administrators. No provider values are included."`
 	CanWithdrawPrepared  bool                    `json:"can_withdraw_prepared,omitempty" doc:"The requester or administrator can cancel this plan because no order has been sent yet."`
 	CanRetryRequired     bool                    `json:"can_retry_required,omitempty" doc:"An unscoped administrator can retry failed required orders while extra copies remain in progress."`
@@ -264,18 +267,19 @@ type MediaRequestCollection struct {
 // MediaRequestCreate is the createRequest body: the media as the client saw
 // it on a discovery or search card.
 type MediaRequestCreate struct {
-	Options      map[string]string `json:"options,omitempty" maxProperties:"128" doc:"Opaque field references mapped to selected values from listRequestOptions."`
-	OptionsOffer string            `json:"options_offer,omitempty" maxLength:"64" doc:"The offer returned by listRequestOptions. A stale selection returns validation_failed. Refresh and reselect."`
-	MediaType    string            `json:"media_type" enum:"movie,series" example:"movie"`
-	TMDBID       int               `json:"tmdb_id" minimum:"1" doc:"TMDB identifier (external, not a Silo ID)" example:"949"`
-	TVDBID       *int              `json:"tvdb_id,omitempty" minimum:"1" doc:"TVDB identifier (external, not a Silo ID)"`
-	IMDbID       string            `json:"imdb_id,omitempty" example:"tt0113277"`
-	Title        string            `json:"title" minLength:"1" example:"Heat"`
-	Year         *int              `json:"year,omitempty" example:"1995"`
-	Overview     string            `json:"overview,omitempty"`
-	PosterPath   string            `json:"poster_path,omitempty" doc:"TMDB image path"`
-	BackdropPath string            `json:"backdrop_path,omitempty" doc:"TMDB image path"`
-	Seasons      []int             `json:"seasons,omitempty" maxItems:"200" doc:"Series only: the season numbers to request, starting at 1 (a season below 1 is refused). Omitted: every aired season not yet complete in the library" example:"[2,3]"`
+	Intent       *RequestVersionIntent `json:"intent,omitempty" doc:"Choose one offered version or set on a new title. Omit for automatic routing. An expired offer returns validation_failed."`
+	Options      map[string]string     `json:"options,omitempty" maxProperties:"128" doc:"Opaque field references mapped to selected values from listRequestOptions."`
+	OptionsOffer string                `json:"options_offer,omitempty" maxLength:"64" doc:"The offer returned by listRequestOptions. A stale selection returns validation_failed. Refresh and reselect."`
+	MediaType    string                `json:"media_type" enum:"movie,series" example:"movie"`
+	TMDBID       int                   `json:"tmdb_id" minimum:"1" doc:"TMDB identifier (external, not a Silo ID)" example:"949"`
+	TVDBID       *int                  `json:"tvdb_id,omitempty" minimum:"1" doc:"TVDB identifier (external, not a Silo ID)"`
+	IMDbID       string                `json:"imdb_id,omitempty" example:"tt0113277"`
+	Title        string                `json:"title" minLength:"1" example:"Heat"`
+	Year         *int                  `json:"year,omitempty" example:"1995"`
+	Overview     string                `json:"overview,omitempty"`
+	PosterPath   string                `json:"poster_path,omitempty" doc:"TMDB image path"`
+	BackdropPath string                `json:"backdrop_path,omitempty" doc:"TMDB image path"`
+	Seasons      []int                 `json:"seasons,omitempty" maxItems:"200" doc:"Series only: the season numbers to request, starting at 1 (a season below 1 is refused). Omitted: every aired season not yet complete in the library" example:"[2,3]"`
 }
 
 // MediaRequestCreateInput is the createRequest request.
@@ -532,11 +536,11 @@ func (reg *Registry) createRequest(ctx context.Context, in *MediaRequestCreateIn
 	if p != nil {
 		return nil, p
 	}
-	if scopedAPIKey(ctx) && (in.Body.Options != nil || in.Body.OptionsOffer != "") {
+	if scopedAPIKey(ctx) && (in.Body.Intent != nil || in.Body.Options != nil || in.Body.OptionsOffer != "") {
 		return nil, NewProblem(TypePermissionDenied, "Request settings require an unscoped account.")
 	}
 	req, err := svc.CreateRequest(ctx, viewer, mediarequests.CreateRequestInput{
-		Options:      in.Body.Options,
+		Intent: in.Body.Intent.domain(), Options: in.Body.Options,
 		OptionsOffer: in.Body.OptionsOffer,
 		MediaType:    mediarequests.MediaType(in.Body.MediaType),
 		TMDBID:       in.Body.TMDBID,
@@ -883,6 +887,10 @@ func mediaRequestOf(ctx context.Context, r *mediarequests.Request, viewer mediar
 	}
 	mayManage := viewer.IsAdmin || viewer.UserID != 0 && viewer.UserID == r.RequestedByUserID
 	if mayManage && !scopedAPIKey(ctx) {
+		if intent := r.RequesterChoices.Intent; intent != nil {
+			out.RequestedVersion = intent.Selection
+			out.IncludedVersions = intent.Includes
+		}
 		out.Options = requestOptionChoicesOf(r.RequesterChoices, viewer)
 	}
 	out.CanWithdrawPrepared = mayManage && r.CanWithdrawPrepared()

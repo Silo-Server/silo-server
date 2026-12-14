@@ -12,6 +12,7 @@ import (
 // RequesterChoices is private storage. A value can be an upstream ID or a
 // folder. Clients receive only labels and opaque, scoped offer references.
 type RequesterChoices struct {
+	Intent        *VersionIntent    `json:"intent,omitempty"`
 	Version       int               `json:"version,omitempty"`
 	IntegrationID string            `json:"integration_id,omitempty"` // single-destination representation
 	Choices       []RequesterChoice `json:"choices,omitempty"`
@@ -31,6 +32,8 @@ type RequesterChoice struct {
 }
 
 type RequesterOffer struct {
+	AutomaticUnavailable         bool
+	Versions                     []VersionOffer
 	Saved                        RequesterChoices
 	ReviewRequired               bool
 	RequesterReselectionRequired bool
@@ -105,7 +108,7 @@ func (s *Service) ApproveWithOptions(ctx context.Context, viewer Viewer, id, off
 // clients) may use a valid saved default. Never pick the first list entry.
 func (s *Service) selectOptions(ctx context.Context, req Request, viewer Viewer, admin bool, token string, picks map[string]string) (RequesterChoices, bool, error) {
 	supplied := token != "" || len(picks) > 0
-	if _, ok := s.store.(RoutingModeStore); !ok && !supplied && len(req.RequesterChoices.Choices) == 0 {
+	if _, ok := s.store.(RoutingModeStore); !ok && !supplied && !req.RequesterChoices.bound() {
 		return RequesterChoices{}, false, nil
 	}
 	fc, err := s.newFulfillContext(ctx)
@@ -117,7 +120,7 @@ func (s *Service) selectOptions(ctx context.Context, req Request, viewer Viewer,
 		// With no selections to authorize, a temporary outage can use the
 		// normal submission backoff. bindOptions checks all required defaults
 		// before any plan is recorded and returns missing choices to review.
-		if !supplied && len(req.RequesterChoices.Choices) == 0 && errors.Is(err, ErrIntegrationUnreachable) {
+		if !supplied && !req.RequesterChoices.bound() && errors.Is(err, ErrIntegrationUnreachable) {
 			return RequesterChoices{}, false, nil
 		}
 		return RequesterChoices{}, false, err
@@ -185,7 +188,12 @@ func (c *optionCatalog) selectValues(req Request, viewer Viewer, admin bool, tok
 	if token != offer.Token && (token != "" || len(picks) > 0) {
 		return RequesterChoices{}, false, errStaleOptions
 	}
-	var result RequesterChoices
+	result := RequesterChoices{Intent: req.RequesterChoices.Intent}
+	if admin && result.Intent != nil {
+		approved := *result.Intent
+		approved.RequiresApproval = true
+		result.Intent = &approved
+	}
 	var found int
 	var review bool
 	matched := make(map[int]bool)
@@ -253,7 +261,7 @@ type actionSettings struct {
 }
 
 func (s *Service) bindOptions(ctx context.Context, req Request, fc *fulfillContext, destinations []destinationPlan) error {
-	if !fc.optionsEnabled(req.MediaType) && len(req.RequesterChoices.Choices) == 0 {
+	if !fc.optionsEnabled(req.MediaType) && !req.RequesterChoices.bound() {
 		return nil
 	}
 	catalog, err := s.requestCatalog(ctx, req, fc)
@@ -348,3 +356,5 @@ func (s *Service) UpdatePendingOptions(ctx context.Context, viewer Viewer, id, o
 	}
 	return s.withLibraryContent(ctx, updated), nil
 }
+
+func (r RequesterChoices) bound() bool { return r.Intent != nil || len(r.Choices) > 0 }

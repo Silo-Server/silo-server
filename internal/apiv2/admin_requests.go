@@ -50,11 +50,12 @@ type guardedAdminRequests interface {
 }
 
 type AdminRequestSettings struct {
-	RequestsEnabled           bool `json:"requests_enabled"`
-	GlobalMaxRequests         int  `json:"global_max_requests" minimum:"0"`
-	GlobalWindowDays          int  `json:"global_window_days" minimum:"1"`
-	GlobalAutoApprovalEnabled bool `json:"global_auto_approval_enabled"`
-	ForceDualQuality          bool `json:"force_dual_quality"`
+	VersionPolicy             *RequestVersionPolicy `json:"version_policy,omitempty" doc:"Explicit version permissions independent of playback. Omit to preserve the saved policy or send an empty object to clear it."`
+	RequestsEnabled           bool                  `json:"requests_enabled"`
+	GlobalMaxRequests         int                   `json:"global_max_requests" minimum:"0"`
+	GlobalWindowDays          int                   `json:"global_window_days" minimum:"1"`
+	GlobalAutoApprovalEnabled bool                  `json:"global_auto_approval_enabled"`
+	ForceDualQuality          bool                  `json:"force_dual_quality"`
 	// WatchlistRequests is optional on update so a client that predates it
 	// keeps the stored value; responses always carry it.
 	WatchlistRequests *bool `json:"watchlist_requests,omitempty" doc:"Adding a title that is not in the library to a watchlist also requests it; absent on update keeps the stored value" example:"true"`
@@ -70,17 +71,19 @@ type AdminRequestSettingsInput struct {
 }
 
 type AdminRequestUserLimit struct {
-	UserID       ID     `json:"user_id"`
-	LimitMode    string `json:"limit_mode" enum:"inherit,custom,unlimited,blocked"`
-	MaxRequests  *int   `json:"max_requests" nullable:"true" minimum:"0"`
-	WindowDays   *int   `json:"window_days" nullable:"true" minimum:"1"`
-	ApprovalMode string `json:"approval_mode" enum:"inherit,manual,auto,blocked"`
+	VersionPolicy *RequestVersionPolicy `json:"version_policy,omitempty" doc:"Explicit version permissions independent of playback. Omit to preserve the saved policy or send an empty object to clear it."`
+	UserID        ID                    `json:"user_id"`
+	LimitMode     string                `json:"limit_mode" enum:"inherit,custom,unlimited,blocked"`
+	MaxRequests   *int                  `json:"max_requests" nullable:"true" minimum:"0"`
+	WindowDays    *int                  `json:"window_days" nullable:"true" minimum:"1"`
+	ApprovalMode  string                `json:"approval_mode" enum:"inherit,manual,auto,blocked"`
 }
 type AdminRequestLimitBody struct {
-	LimitMode    string `json:"limit_mode" enum:"inherit,custom,unlimited,blocked"`
-	MaxRequests  *int   `json:"max_requests" nullable:"true" minimum:"0"`
-	WindowDays   *int   `json:"window_days" nullable:"true" minimum:"1"`
-	ApprovalMode string `json:"approval_mode" enum:"inherit,manual,auto,blocked"`
+	VersionPolicy *RequestVersionPolicy `json:"version_policy,omitempty" doc:"Explicit version permissions independent of playback. Omit to preserve the saved policy or send an empty object to clear it."`
+	LimitMode     string                `json:"limit_mode" enum:"inherit,custom,unlimited,blocked"`
+	MaxRequests   *int                  `json:"max_requests" nullable:"true" minimum:"0"`
+	WindowDays    *int                  `json:"window_days" nullable:"true" minimum:"1"`
+	ApprovalMode  string                `json:"approval_mode" enum:"inherit,manual,auto,blocked"`
 }
 type AdminRequestUserInput struct {
 	UserID ID `path:"user_id" pattern:"^[1-9][0-9]*$"`
@@ -371,6 +374,7 @@ func (reg *Registry) listAdminRequests(ctx context.Context, cursors *Cursors, in
 func adminSettingsOf(s mediarequests.Settings) AdminRequestSettings {
 	watchlist := s.WatchlistRequests
 	return AdminRequestSettings{
+		VersionPolicy:             versionPolicyOf(s.VersionPolicy),
 		RequestsEnabled:           s.RequestsEnabled,
 		GlobalMaxRequests:         s.GlobalMaxRequests,
 		GlobalWindowDays:          s.GlobalWindowDays,
@@ -386,7 +390,7 @@ func (b AdminRequestSettings) domain(current mediarequests.Settings) mediareques
 	if b.WatchlistRequests != nil {
 		watchlist = *b.WatchlistRequests
 	}
-	return mediarequests.Settings{RequestsEnabled: b.RequestsEnabled, GlobalMaxRequests: b.GlobalMaxRequests, GlobalWindowDays: b.GlobalWindowDays, GlobalAutoApprovalEnabled: b.GlobalAutoApprovalEnabled, ForceDualQuality: b.ForceDualQuality, WatchlistRequests: watchlist}
+	return mediarequests.Settings{VersionPolicy: b.VersionPolicy.domain(), RequestsEnabled: b.RequestsEnabled, GlobalMaxRequests: b.GlobalMaxRequests, GlobalWindowDays: b.GlobalWindowDays, GlobalAutoApprovalEnabled: b.GlobalAutoApprovalEnabled, ForceDualQuality: b.ForceDualQuality, WatchlistRequests: watchlist}
 }
 func (reg *Registry) getAdminRequestSettings(ctx context.Context, _ *struct{}) (*AdminRequestSettingsOutput, error) {
 	s, p := reg.adminRequestService()
@@ -431,7 +435,7 @@ func (reg *Registry) updateAdminRequestSettings(ctx context.Context, in *AdminRe
 	return &AdminRequestSettingsOutput{ETag: adminRequestTag(ctx, "settings", "global", r.Revision).String(), Body: adminSettingsOf(r)}, nil
 }
 func adminLimitOf(r *mediarequests.UserLimit) AdminRequestUserLimit {
-	return AdminRequestUserLimit{ID(strconv.Itoa(r.UserID)), string(r.LimitMode), r.MaxRequests, r.WindowDays, string(r.ApprovalMode)}
+	return AdminRequestUserLimit{versionPolicyOf(r.VersionPolicy), ID(strconv.Itoa(r.UserID)), string(r.LimitMode), r.MaxRequests, r.WindowDays, string(r.ApprovalMode)}
 }
 func (reg *Registry) getAdminRequestUserLimit(ctx context.Context, in *AdminRequestUserInput) (*AdminRequestLimitOutput, error) {
 	s, p := reg.adminRequestService()
@@ -471,7 +475,7 @@ func (reg *Registry) updateAdminRequestUserLimit(ctx context.Context, in *AdminR
 		return nil, p
 	}
 	b := in.Body
-	r, err = g.UpsertUserLimitConditional(ctx, v, mediarequests.UserLimit{UserID: id, LimitMode: mediarequests.LimitMode(b.LimitMode), MaxRequests: b.MaxRequests, WindowDays: b.WindowDays, ApprovalMode: mediarequests.ApprovalMode(b.ApprovalMode)}, rev)
+	r, err = g.UpsertUserLimitConditional(ctx, v, mediarequests.UserLimit{UserID: id, LimitMode: mediarequests.LimitMode(b.LimitMode), MaxRequests: b.MaxRequests, WindowDays: b.WindowDays, ApprovalMode: mediarequests.ApprovalMode(b.ApprovalMode), VersionPolicy: b.VersionPolicy.domain()}, rev)
 	if errors.Is(err, mediarequests.ErrStaleRevision) {
 		current, e := reg.getAdminRequestUserLimit(ctx, &in.AdminRequestUserInput)
 		if e != nil {

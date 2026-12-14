@@ -106,6 +106,7 @@ type AdminRequestRouteDestination struct {
 }
 
 type RouteAction struct {
+	ExplicitOnly  bool           `json:"explicit_only,omitempty" doc:"Offer this optional action only on explicit version requests."`
 	Slot          string         `json:"slot"`
 	IntegrationID string         `json:"integration_id,omitempty"`
 	VariantID     string         `json:"variant_id,omitempty"`

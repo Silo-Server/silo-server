@@ -450,3 +450,16 @@ func TestRequestOptionCreate(t *testing.T) {
 		requireProblem(t, do(t, h, "POST", Prefix+"/requests", bad, requestOwner), TypeValidationFailed)
 	}
 }
+
+func TestRequestVersionIntent(t *testing.T) {
+	f := fixtureRequests()
+	h := NewHandler(requestDeps(f))
+	const valid = `{"media_type":"movie","tmdb_id":123,"title":"Film","intent":{"version":1,"selection":"both","offer":"scoped"}}`
+	res := do(t, h, "POST", Prefix+"/requests", valid, requestOwner)
+	if res.Code != http.StatusCreated || f.lastCreate.Intent == nil || f.lastCreate.Intent.Selection != "both" || f.lastCreate.Intent.Offer != "scoped" {
+		t.Fatal(res.Code, res.Body.String())
+	}
+	for _, bad := range []string{strings.Replace(valid, "both", "bad", 1), strings.Replace(valid, "scoped", "", 1), strings.Replace(valid, `"version":1`, `"version":2`, 1)} {
+		requireProblem(t, do(t, h, "POST", Prefix+"/requests", bad, requestOwner), TypeValidationFailed)
+	}
+}

@@ -46,6 +46,27 @@ func TestPlannedPresenceDatabase(t *testing.T) {
  (4,1,'new','movie','2160p','[{"language":"eng"}]')`)
 	check(&v1.FulfillmentAttributes{Height: 2160}, true)
 	checkMixedDelivery(t, svc, 2)
+	req.RequesterChoices.Intent = &VersionIntent{Selection: versionBoth}
+	seed(`UPDATE media_files SET resolution='2160p' WHERE id=1`)
+	check(nil, false)
+	check(&v1.FulfillmentAttributes{Height: 2160}, true)
+	present, err := svc.presentRequests(ctx, []*Request{&req})
+	if err != nil || present[req.ID] {
+		t.Fatalf("UHD alone satisfied both before approval: %v %v", present, err)
+	}
+	automatic := req
+	automatic.RequesterChoices = RequesterChoices{}
+	automatic.Targets = []Target{{Quality: ""}, {Quality: Quality2160p}}
+	if ok, err := svc.plannedPresence(ctx, automatic, nil); err != nil || ok {
+		t.Fatalf("UHD alone satisfied automatic standard sibling: %t %v", ok, err)
+	}
+	automatic.Targets = automatic.Targets[:1]
+	if ok, err := svc.plannedPresence(ctx, automatic, nil); err != nil || !ok {
+		t.Fatalf("unconstrained standalone delivery: %t %v", ok, err)
+	}
+	seed(`UPDATE media_files SET resolution='1080p' WHERE id=1`)
+	check(nil, true)
+	req.RequesterChoices.Intent = nil
 	check(&v1.FulfillmentAttributes{Height: 2160, AudioLanguage: "fr"}, false)
 	check(&v1.FulfillmentAttributes{Edition: "Extended"}, false)
 
@@ -78,7 +99,7 @@ func TestPlannedPresenceDatabase(t *testing.T) {
 	check(uhd, false)
 	legacy := req
 	legacy.ID, legacy.AutomaticSeasons = "old", false
-	present, err := svc.presentRequests(ctx, []*Request{&req, &legacy})
+	present, err = svc.presentRequests(ctx, []*Request{&req, &legacy})
 	if err != nil || present[req.ID] || !present[legacy.ID] {
 		t.Fatalf("pre-premiere presence: %v, %v", present, err)
 	}

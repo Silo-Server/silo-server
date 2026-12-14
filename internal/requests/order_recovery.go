@@ -63,6 +63,10 @@ func (s *Service) RecheckOrder(ctx context.Context, viewer Viewer, requestID str
 	if lookupErr == nil {
 		fc := &fulfillContext{integrations: []Integration{*in}}
 		s.populateRequesterIdentity(lookup, req)
+		req.Targets, err = repo.ListTargets(lookup, req.ID)
+		if err != nil {
+			return nil, err
+		}
 		lookupErr = s.processOrder(lookup, repo, *req, fc, *t)
 	}
 	if t.Dispatch == dispatchSending {

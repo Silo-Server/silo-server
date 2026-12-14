@@ -10,6 +10,7 @@ import (
 // accept lower resolutions and unknown metadata, neither of which proves
 // that the requested version was delivered.
 type DeliveryRequirements struct {
+	Standard      bool // Explicit standard version. An unknown resolution or a UHD file proves nothing.
 	Height        int32
 	AudioLanguage string
 }
@@ -18,6 +19,9 @@ func (d DeliveryRequirements) conditions(bind func(any) int) []string {
 	var conditions []string
 	if d.Height != 0 {
 		conditions = append(conditions, fmt.Sprintf("lower(btrim(mf.resolution, %s)) = $%d", SQLTrimSpaceChars, bind(fmt.Sprintf("%dp", d.Height))))
+	}
+	if d.Standard {
+		conditions = append(conditions, fmt.Sprintf("lower(btrim(mf.resolution, %s)) ~ '^(240|360|480|540|576|720|1080|1440)p$'", SQLTrimSpaceChars))
 	}
 	if d.AudioLanguage != "" {
 		conditions = append(conditions, fmt.Sprintf("mf.audio_language_codes && $%d::text[]", bind(languageFilterCodes([]string{d.AudioLanguage}))))

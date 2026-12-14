@@ -26297,6 +26297,10 @@
               "null"
             ]
           },
+          "version_policy": {
+            "$ref": "#/components/schemas/RequestVersionPolicy",
+            "description": "Explicit version permissions independent of playback. Omit to preserve the saved policy or send an empty object to clear it."
+          },
           "window_days": {
             "examples": [
               7
@@ -26344,6 +26348,10 @@
               "integer",
               "null"
             ]
+          },
+          "version_policy": {
+            "$ref": "#/components/schemas/RequestVersionPolicy",
+            "description": "Explicit version permissions independent of playback. Omit to preserve the saved policy or send an empty object to clear it."
           },
           "window_days": {
             "format": "int64",
@@ -26548,6 +26556,10 @@
               "integer",
               "null"
             ]
+          },
+          "version_policy": {
+            "$ref": "#/components/schemas/RequestVersionPolicy",
+            "description": "Explicit version permissions independent of playback. Omit to preserve the saved policy or send an empty object to clear it."
           },
           "window_days": {
             "format": "int64",
@@ -27395,6 +27407,10 @@
           "requests_enabled": {
             "type": "boolean"
           },
+          "version_policy": {
+            "$ref": "#/components/schemas/RequestVersionPolicy",
+            "description": "Explicit version permissions independent of playback. Omit to preserve the saved policy or send an empty object to clear it."
+          },
           "watchlist_requests": {
             "description": "Adding a title that is not in the library to a watchlist also requests it; absent on update keeps the stored value",
             "examples": [
@@ -27472,6 +27488,10 @@
             ],
             "minLength": 1,
             "type": "string"
+          },
+          "version_policy": {
+            "$ref": "#/components/schemas/RequestVersionPolicy",
+            "description": "Explicit version permissions independent of playback. Omit to preserve the saved policy or send an empty object to clear it."
           },
           "window_days": {
             "format": "int64",
@@ -44806,6 +44826,10 @@
             "description": "Whether this viewer can load request settings. Look up choices only for the selected title.",
             "type": "boolean"
           },
+          "request_versions_supported": {
+            "description": "List the versions available to this viewer for a new title through listRequestOptions.",
+            "type": "boolean"
+          },
           "requests_enabled": {
             "type": "boolean"
           },
@@ -50244,6 +50268,13 @@
             ],
             "type": "string"
           },
+          "included_versions": {
+            "description": "Additional versions required by server policy.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "integration_kind": {
             "description": "Admins only: the download server's kind",
             "examples": [
@@ -50322,6 +50353,15 @@
               "1"
             ],
             "minLength": 1,
+            "type": "string"
+          },
+          "requested_version": {
+            "description": "Explicit version requested. Absent for automatic routing.",
+            "enum": [
+              "standard",
+              "uhd",
+              "both"
+            ],
             "type": "string"
           },
           "season_progress": {
@@ -50455,6 +50495,10 @@
               "tt0113277"
             ],
             "type": "string"
+          },
+          "intent": {
+            "$ref": "#/components/schemas/RequestVersionIntent",
+            "description": "Choose one offered version or set on a new title. Omit for automatic routing. An expired offer returns validation_failed."
           },
           "media_type": {
             "enum": [
@@ -60790,6 +60834,17 @@
       "RequestOptionList": {
         "additionalProperties": false,
         "properties": {
+          "automatic_unavailable": {
+            "description": "Automatic settings could not be loaded. Only submit an explicit selection the requester has confirmed.",
+            "type": "boolean"
+          },
+          "included_versions": {
+            "description": "Additional versions required by server policy.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "offer": {
             "description": "Send as options_offer with the selections. For a read-only review, send an empty options object and the returned offer.",
             "type": "string"
@@ -60800,6 +60855,15 @@
               "$ref": "#/components/schemas/RequestOption"
             },
             "type": "array"
+          },
+          "requested_version": {
+            "description": "Explicit version requested. Absent for automatic routing.",
+            "enum": [
+              "standard",
+              "uhd",
+              "both"
+            ],
+            "type": "string"
           },
           "requester_reselection_required": {
             "description": "The requester must update a setting before this request can be approved.",
@@ -60813,6 +60877,13 @@
             "description": "Last saved selection labels for this approval, read with the offer. A saved choice may require reselection.",
             "items": {
               "$ref": "#/components/schemas/RequestOptionChoice"
+            },
+            "type": "array"
+          },
+          "versions": {
+            "description": "Supported, permitted explicit selections for a new title. The top-level options remain the automatic plan.",
+            "items": {
+              "$ref": "#/components/schemas/RequestVersionOffer"
             },
             "type": "array"
           }
@@ -60998,6 +61069,107 @@
         ],
         "type": "object"
       },
+      "RequestVersionIntent": {
+        "additionalProperties": false,
+        "properties": {
+          "offer": {
+            "description": "Scoped offer for this version, including any mandatory extra copy.",
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "selection": {
+            "description": "The exact version or set returned by listRequestOptions.",
+            "enum": [
+              "standard",
+              "uhd",
+              "both"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "description": "Intent format version. Use 1.",
+            "format": "int64",
+            "maximum": 1,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "selection",
+          "offer"
+        ],
+        "type": "object"
+      },
+      "RequestVersionOffer": {
+        "additionalProperties": false,
+        "properties": {
+          "includes": {
+            "description": "Additional versions required by the server, beyond the requested selection.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "offer": {
+            "description": "Send in intent.offer and as options_offer when selecting settings.",
+            "type": "string"
+          },
+          "options": {
+            "description": "Only these fields and opaque choice references apply to this version.",
+            "items": {
+              "$ref": "#/components/schemas/RequestOption"
+            },
+            "type": "array"
+          },
+          "requires_approval": {
+            "description": "The entire selection requires approval. A missing setting can also require manual review.",
+            "type": "boolean"
+          },
+          "version": {
+            "enum": [
+              "standard",
+              "uhd",
+              "both"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "offer",
+          "options",
+          "requires_approval"
+        ],
+        "type": "object"
+      },
+      "RequestVersionPolicy": {
+        "additionalProperties": false,
+        "properties": {
+          "standard": {
+            "$ref": "#/components/schemas/RequestVersionRule"
+          },
+          "uhd": {
+            "$ref": "#/components/schemas/RequestVersionRule"
+          }
+        },
+        "type": "object"
+      },
+      "RequestVersionRule": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed": {
+            "description": "Allow this explicit version. Omit to inherit. Without a grant only the automatic plan is available.",
+            "type": "boolean"
+          },
+          "require_approval": {
+            "description": "Require approval for this version. Omit to inherit the ordinary approval policy.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "RootOverride": {
         "additionalProperties": false,
         "properties": {
@@ -61120,6 +61292,10 @@
       "RouteAction": {
         "additionalProperties": false,
         "properties": {
+          "explicit_only": {
+            "description": "Offer this optional action only on explicit version requests.",
+            "type": "boolean"
+          },
           "integration_id": {
             "type": "string"
           },

@@ -16,6 +16,7 @@ import (
 const legacyStandardSlot = "standard"
 
 type RouteAction struct {
+	ExplicitOnly  bool           `json:"explicit_only,omitempty" doc:"Offer this optional action only on explicit version requests."`
 	Slot          string         `json:"slot"`
 	IntegrationID string         `json:"integration_id,omitempty"`
 	VariantID     string         `json:"variant_id,omitempty"`
@@ -55,7 +56,7 @@ func selectActions(routes []Route, req Request) []chosenAction {
 				continue
 			}
 			seen[a.Slot] = true
-			if !a.Skip {
+			if !a.Skip && (!a.ExplicitOnly || req.RequesterChoices.Intent != nil) {
 				out = append(out, chosenAction{a, r.ID, r.Name, r.Revision})
 			}
 		}
@@ -74,6 +75,10 @@ func (s *Service) validateActions(ctx context.Context, r Route, integrations []I
 	required := false
 	for i, a := range r.Actions {
 		field := fmt.Sprintf("actions.%d", i)
+		if a.ExplicitOnly && (a.Required || a.Skip || (a.Slot != "standard" && a.Slot != "uhd")) {
+			fields[field] = "Only optional Standard or 4K orders can be limited to explicit requests."
+			continue
+		}
 		if strings.TrimSpace(a.Slot) == "" || len(a.Slot) > 100 || seen[a.Slot] {
 			fields[field] = "Choose a unique slot."
 			continue

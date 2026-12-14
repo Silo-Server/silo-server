@@ -335,3 +335,19 @@ func TestRequestOptionIntegrationPolicy(t *testing.T) {
 		}
 	}
 }
+
+func TestRequestVersionPolicy(t *testing.T) {
+	f := fixtureAdminRequests()
+	h := adminRequestsHandler(f)
+	path := Prefix + "/admin/request-settings"
+	get := do(t, h, "GET", path, "", actingRequestAdmin)
+	if !strings.Contains(get.Body.String(), `"version_policy":{}`) {
+		t.Fatal(get.Code, get.Body.String())
+	}
+	body := `{"requests_enabled":true,"global_max_requests":5,"global_window_days":7,"global_auto_approval_enabled":true,"force_dual_quality":false,"version_policy":{"standard":{"allowed":true},"uhd":{"allowed":true,"require_approval":false}}}`
+	r := do(t, h, "PUT", path, body, with(actingRequestAdmin, "If-Match", "*"))
+	if r.Code != 200 || !strings.Contains(r.Body.String(), `"require_approval":false`) {
+		t.Fatal(r.Code, r.Body.String())
+	}
+	requireProblem(t, do(t, h, "PUT", path, strings.Replace(body, "uhd", "invalid", 1), with(actingRequestAdmin, "If-Match", "*")), TypeValidationFailed)
+}

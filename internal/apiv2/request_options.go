@@ -26,6 +26,11 @@ type RequestOptionValue struct {
 }
 
 type RequestOptionList struct {
+	AutomaticUnavailable bool                  `json:"automatic_unavailable,omitempty" doc:"Automatic settings could not be loaded. Only submit an explicit selection the requester has confirmed."`
+	RequestedVersion     string                `json:"requested_version,omitempty" enum:"standard,uhd,both" doc:"Explicit version requested. Absent for automatic routing."`
+	IncludedVersions     []string              `json:"included_versions,omitempty" doc:"Additional versions required by server policy."`
+	Versions             []RequestVersionOffer `json:"versions,omitempty" doc:"Supported, permitted explicit selections for a new title. The top-level options remain the automatic plan."`
+
 	Saved                        []RequestOptionChoice `json:"saved,omitempty" doc:"Last saved selection labels for this approval, read with the offer. A saved choice may require reselection."`
 	ReviewRequired               bool                  `json:"review_required,omitempty" doc:"Saved settings have expired. Confirm the current offer and any required replacement choices before approving. Removed fields use the current locked settings."`
 	RequesterReselectionRequired bool                  `json:"requester_reselection_required,omitempty" doc:"The requester must update a setting before this request can be approved."`
@@ -66,15 +71,27 @@ func requestOptionListOf(offer mediarequests.RequesterOffer, err error) (*Reques
 	if err != nil {
 		return nil, requestProblem(err)
 	}
-	out := RequestOptionList{Offer: offer.Token, Options: make([]RequestOption, 0, len(offer.Options))}
-	for _, option := range offer.Options {
+	out := RequestOptionList{AutomaticUnavailable: offer.AutomaticUnavailable, Offer: offer.Token, Options: requestOptionFields(offer.Options)}
+	if intent := offer.Saved.Intent; intent != nil {
+		out.RequestedVersion = intent.Selection
+		out.IncludedVersions = intent.Includes
+	}
+	for _, v := range offer.Versions {
+		out.Versions = append(out.Versions, RequestVersionOffer{Version: v.Selection, Offer: v.Token, Options: requestOptionFields(v.Options), RequiresApproval: v.RequiresApproval, Includes: v.Includes})
+	}
+	return &RequestOptionListOutput{Body: out}, nil
+}
+
+func requestOptionFields(options []mediarequests.RequesterOption) []RequestOption {
+	fields := make([]RequestOption, 0, len(options))
+	for _, option := range options {
 		values := make([]RequestOptionValue, 0, len(option.Choices))
 		for _, choice := range option.Choices {
 			values = append(values, RequestOptionValue{Value: choice.Value, Label: choice.Label})
 		}
-		out.Options = append(out.Options, RequestOption{Key: option.Key, Label: option.Label, Destination: option.Destination, Default: option.Default, Choices: values})
+		fields = append(fields, RequestOption{Key: option.Key, Label: option.Label, Destination: option.Destination, Default: option.Default, Choices: values})
 	}
-	return &RequestOptionListOutput{Body: out}, nil
+	return fields
 }
 
 // RequestOptionChoice contains display text only. Stored choices include

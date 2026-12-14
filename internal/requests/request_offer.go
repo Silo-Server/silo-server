@@ -86,31 +86,57 @@ func (s *Service) RequesterOptions(ctx context.Context, viewer Viewer, media Med
 	if err != nil {
 		return RequesterOffer{}, err
 	}
-	if !fc.optionsEnabled(input.MediaType) {
+	versions := fc.activation.plansActive(input.MediaType) && (policy.Versions.Standard.Allowed || policy.Versions.UHD.Allowed)
+	if !versions && !fc.optionsEnabled(input.MediaType) {
 		return RequesterOffer{}, nil
 	}
 	detail := s.requestDetail(ctx, input.MediaType, id)
-	if input.MediaType == MediaTypeSeries {
+	var match PresenceMatch
+	if versions || input.MediaType == MediaTypeSeries {
 		matches, err := s.lookupPresence(ctx, input.MediaType, []PresenceCandidate{createPresenceCandidate(input)})
 		if err != nil {
 			return RequesterOffer{}, err
 		}
-		input.Seasons, err = s.resolveRequestedSeasons(ctx, seasons, detail, matches[id])
+		match = matches[id]
+	}
+	if input.MediaType == MediaTypeSeries {
+		input.Seasons, err = s.resolveRequestedSeasons(ctx, seasons, detail, match)
 		if err != nil {
 			return RequesterOffer{}, err
 		}
-		input.AutomaticSeasons = len(seasons) == 0 && !matches[id].Available
+		input.AutomaticSeasons = len(seasons) == 0 && !match.Available
 	}
 	req := optionRequest(viewer, input, s.routingFacts(ctx, detail))
-	catalog, err := s.requestCatalog(ctx, req, fc)
-	if err != nil {
-		return RequesterOffer{}, err
+	catalog, automaticErr := s.requestCatalog(ctx, req, fc)
+	out := catalog.offer(req, viewer, false)
+	if versions && !match.Available {
+		active, err := s.store.ListActiveByTMDB(ctx, input.MediaType, []int{id})
+		if err != nil {
+			return RequesterOffer{}, err
+		}
+		if active[id] != nil {
+			return out, automaticErr
+		}
+		if input.MediaType == MediaTypeSeries {
+			s.enrichExternalIDs(ctx, &input)
+			req.TVDBID = input.TVDBID
+		}
+		for _, selection := range []string{legacyStandardSlot, versionUHD, versionBoth} {
+			version, err := s.versionOffer(ctx, req, fc, policy, viewer, selection)
+			if err == nil {
+				out.Versions = append(out.Versions, version)
+			}
+		}
 	}
-	return catalog.offer(req, viewer, false), nil
+	if automaticErr != nil && len(out.Versions) == 0 {
+		return RequesterOffer{}, automaticErr
+	}
+	out.AutomaticUnavailable = automaticErr != nil
+	return out, nil
 }
 
 func optionRequest(viewer Viewer, in CreateRequestInput, facts RoutingFacts) Request {
-	return Request{MediaType: in.MediaType, TMDBID: in.TMDBID, Seasons: in.Seasons, AutomaticSeasons: in.AutomaticSeasons,
+	return Request{MediaType: in.MediaType, TMDBID: in.TMDBID, TVDBID: in.TVDBID, Seasons: in.Seasons, AutomaticSeasons: in.AutomaticSeasons,
 		RequestedByUserID: viewer.UserID, RequestedByProfileID: viewer.ProfileID, RoutingFacts: facts, IsAnime: facts.Anime, Source: requestSource(in.Source)}
 }
 
@@ -119,10 +145,15 @@ func (fc *fulfillContext) optionsEnabled(media MediaType) bool {
 }
 
 func (s *Service) requestCatalog(ctx context.Context, req Request, fc *fulfillContext) (optionCatalog, error) {
-	if !fc.activation.plansActive(req.MediaType) && len(req.RequesterChoices.Choices) > 0 {
+	if req.RequesterChoices.Intent != nil && req.ID != "" {
+		if err := s.recheckVersion(ctx, req); err != nil {
+			return optionCatalog{}, err
+		}
+	}
+	if !fc.activation.plansActive(req.MediaType) && req.RequesterChoices.bound() {
 		return optionCatalog{}, &InvalidStateError{Detail: "Request planning is paused. Resume planning to review the saved choices."}
 	}
-	if !fc.optionsEnabled(req.MediaType) {
+	if !fc.optionsEnabled(req.MediaType) && req.RequesterChoices.Intent == nil {
 		var locked optionCatalog
 		// After the last field is relocked, an explicit review of the
 		// configured defaults still belongs to one routing snapshot.
@@ -143,7 +174,10 @@ func (s *Service) requestCatalog(ctx context.Context, req Request, fc *fulfillCo
 		return optionCatalog{}, ErrIntegrationUnreachable
 	}
 	destinations, uhd, err := s.orderDestinations(ctx, req, fc)
-	if err != nil {
+	if err != nil || len(destinations) == 0 && req.RequesterChoices.Intent != nil {
+		if req.RequesterChoices.Intent != nil {
+			return optionCatalog{}, errUnavailableVersion
+		}
 		return optionCatalog{}, ErrIntegrationUnreachable
 	}
 	if fc.standardOn {
@@ -154,7 +188,7 @@ func (s *Service) requestCatalog(ctx context.Context, req Request, fc *fulfillCo
 	for _, dest := range destinations {
 		in := dest.in
 		catalog.Scope = append(catalog.Scope, optionID(in.ID, in.Revision, in.RequestOptions))
-		if len(in.RequestOptions) == 0 || dest.delegate {
+		if len(in.RequestOptions) == 0 && req.RequesterChoices.Intent == nil || dest.delegate {
 			continue
 		}
 		client, err := resolver.FulfillmentClient(ctx, *in.InstallationID, in.CapabilityID)
@@ -166,6 +200,13 @@ func (s *Service) requestCatalog(ctx context.Context, req Request, fc *fulfillCo
 			return optionCatalog{}, ErrIntegrationUnreachable
 		}
 		for _, action := range plan.Actions {
+			if req.RequesterChoices.Intent != nil {
+				catalog.Scope = append(catalog.Scope, optionID(action, dest.offers[action.VariantId]))
+				if len(in.RequestOptions) == 0 {
+					continue
+				}
+			}
+
 			d, err := client.DescribeConnection(ctx, &v1.DescribeConnectionRequest{CapabilityId: in.CapabilityID, Connection: plan.Connections[0], Action: action, Request: plan.Request, Source: plan.Source, MediaType: string(req.MediaType)})
 			if err != nil || fulfillment.ValidateDescription(d) != nil || len(d.Diagnostics) > 0 {
 				return optionCatalog{}, ErrIntegrationUnreachable
@@ -173,6 +214,14 @@ func (s *Service) requestCatalog(ctx context.Context, req Request, fc *fulfillCo
 			if err = catalog.addFields(dest, action, d); err != nil {
 				return optionCatalog{}, err
 			}
+		}
+	}
+	if req.RequesterChoices.Intent != nil && req.ID == "" {
+		// A descriptor alone cannot prove that two connections do not
+		// point at the same backend. Ask each provider to plan the whole set.
+		req.ID = "preview"
+		if _, err := planByOwner(ctx, resolver, req, destinations, uhd); err != nil {
+			return optionCatalog{}, errUnavailableVersion
 		}
 	}
 	if catalog.destinations == 1 {
@@ -264,7 +313,7 @@ func (c *optionCatalog) offer(req Request, viewer Viewer, admin bool) RequesterO
 	token := optionID(viewer, admin, req.ID, req.UpdatedAt, req.MediaType, req.TMDBID, nonNilSeasons(req.Seasons), req.AutomaticSeasons, req.RequestedByUserID, req.RequestedByProfileID, req.RequesterChoices, c)
 	// Even a read-only approval must confirm the same version the
 	// administrator reviewed, including owner edits during an open dialog.
-	if admin && (len(req.RequesterChoices.Choices) > 0 || len(c.Fields) > 0) {
+	if req.RequesterChoices.Intent != nil || admin && (len(req.RequesterChoices.Choices) > 0 || len(c.Fields) > 0) {
 		out.Saved = req.RequesterChoices
 		out.Token = token
 	}

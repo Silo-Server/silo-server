@@ -206,12 +206,13 @@ type Viewer struct {
 }
 
 type Settings struct {
-	Revision                  int64 `json:"-"`
-	RequestsEnabled           bool  `json:"requests_enabled"`
-	GlobalMaxRequests         int   `json:"global_max_requests"`
-	GlobalWindowDays          int   `json:"global_window_days"`
-	GlobalAutoApprovalEnabled bool  `json:"global_auto_approval_enabled"`
-	ForceDualQuality          bool  `json:"force_dual_quality"`
+	VersionPolicy             *VersionPolicy `json:"-"`
+	Revision                  int64          `json:"-"`
+	RequestsEnabled           bool           `json:"requests_enabled"`
+	GlobalMaxRequests         int            `json:"global_max_requests"`
+	GlobalWindowDays          int            `json:"global_window_days"`
+	GlobalAutoApprovalEnabled bool           `json:"global_auto_approval_enabled"`
+	ForceDualQuality          bool           `json:"force_dual_quality"`
 	// WatchlistRequests lets adding a title that is not in the library to a
 	// watchlist request it too. v2 only; the frozen v1 shape does not carry
 	// it, and a v1 settings write keeps the stored value.
@@ -241,16 +242,18 @@ type FeatureStatus struct {
 }
 
 type UserLimit struct {
-	Revision     int64        `json:"-"`
-	UserID       int          `json:"user_id"`
-	LimitMode    LimitMode    `json:"limit_mode"`
-	MaxRequests  *int         `json:"max_requests,omitempty"`
-	WindowDays   *int         `json:"window_days,omitempty"`
-	ApprovalMode ApprovalMode `json:"approval_mode"`
-	UpdatedAt    time.Time    `json:"updated_at"`
+	VersionPolicy *VersionPolicy `json:"-"`
+	Revision      int64          `json:"-"`
+	UserID        int            `json:"user_id"`
+	LimitMode     LimitMode      `json:"limit_mode"`
+	MaxRequests   *int           `json:"max_requests,omitempty"`
+	WindowDays    *int           `json:"window_days,omitempty"`
+	ApprovalMode  ApprovalMode   `json:"approval_mode"`
+	UpdatedAt     time.Time      `json:"updated_at"`
 }
 
 type EffectivePolicy struct {
+	Versions        versionPermissions
 	RequestsEnabled bool
 	MaxRequests     int
 	WindowDays      int
@@ -400,7 +403,9 @@ func (r *Request) State() State {
 		return StatePending
 	}
 	if len(r.SeasonProgress) > 0 {
-		if seasonsDelivered(r.SeasonProgress, r.Status == StatusCompleted) {
+		// Ordinary counts combine resolutions. Until every exact order is verified,
+		// a complete season can still be missing its second requested version.
+		if (r.RequesterChoices.Intent == nil || r.Status == StatusCompleted) && seasonsDelivered(r.SeasonProgress, r.Status == StatusCompleted) {
 			return StateAvailable
 		}
 		for _, p := range r.SeasonProgress {
@@ -528,18 +533,19 @@ type MediaDetail struct {
 }
 
 type CreateRequestInput struct {
-	Options          map[string]string `json:"-"`
-	OptionsOffer     string            `json:"-"`
-	AutomaticSeasons bool              `json:"-"`
-	MediaType        MediaType         `json:"media_type"`
-	TMDBID           int               `json:"tmdb_id"`
-	TVDBID           *int              `json:"tvdb_id,omitempty"`
-	IMDbID           string            `json:"imdb_id,omitempty"`
-	Title            string            `json:"title"`
-	Year             *int              `json:"year,omitempty"`
-	Overview         string            `json:"overview,omitempty"`
-	PosterPath       string            `json:"poster_path,omitempty"`
-	BackdropPath     string            `json:"backdrop_path,omitempty"`
+	Intent           *CreateVersionIntent `json:"-"`
+	Options          map[string]string    `json:"-"`
+	OptionsOffer     string               `json:"-"`
+	AutomaticSeasons bool                 `json:"-"`
+	MediaType        MediaType            `json:"media_type"`
+	TMDBID           int                  `json:"tmdb_id"`
+	TVDBID           *int                 `json:"tvdb_id,omitempty"`
+	IMDbID           string               `json:"imdb_id,omitempty"`
+	Title            string               `json:"title"`
+	Year             *int                 `json:"year,omitempty"`
+	Overview         string               `json:"overview,omitempty"`
+	PosterPath       string               `json:"poster_path,omitempty"`
+	BackdropPath     string               `json:"backdrop_path,omitempty"`
 	// Seasons are the season numbers a series request asks for; none means
 	// every aired season still missing. v2 only; the frozen v1 body does not
 	// carry it.

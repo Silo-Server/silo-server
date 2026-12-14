@@ -81,6 +81,13 @@ func planGroup(ctx context.Context, client v1.RequestFulfillmentClient, req Requ
 			byConnection[dest.in.ID] = dest
 		}
 	}
+	if req.RequesterChoices.Intent != nil {
+		for i := range destinations {
+			if !destinations[i].exactVersions() {
+				return nil, nil, errUnavailableVersion
+			}
+		}
+	}
 	if len(plan.Actions) == 0 {
 		return nil, omitted, nil
 	}
@@ -474,7 +481,14 @@ func (s *Service) planOrders(ctx context.Context, req Request, fc *fulfillContex
 func (s *Service) orderDestinations(ctx context.Context, req Request, fc *fulfillContext) ([]destinationPlan, bool, error) {
 	routes := fc.routesFor(req.MediaType)
 	var selected []chosenAction
-	if hasActions(routes) {
+	intent := req.RequesterChoices.Intent
+	if intent != nil {
+		picks, current, err := fc.versionActions(req)
+		if err != nil || current.Binding != intent.Binding {
+			return nil, false, errUnavailableVersion
+		}
+		selected = picks
+	} else if hasActions(routes) {
 		selected = selectActions(routes, req)
 	}
 	var eligible []Integration
@@ -499,6 +513,9 @@ func (s *Service) orderDestinations(ctx context.Context, req Request, fc *fulfil
 	}
 	if len(eligible) == 0 {
 		return nil, false, nil
+	}
+	if intent != nil {
+		return selectedDestinations(eligible, selected, true, fc.routingRevisions(req.MediaType))
 	}
 	allowed, resolved := s.allowedQualities(ctx, req, fc.settings)
 	uhd := slices.Contains(allowed, Quality2160p) && (resolved || fc.settings.ForceDualQuality)
@@ -614,6 +631,7 @@ func selectedDestinations(eligible []Integration, picks []chosenAction, uhd bool
 
 // A recorded operation stays on this path even when activation is paused.
 func (s *Service) processOrders(ctx context.Context, req Request, fc *fulfillContext, targets []Target) (*Request, error) {
+	req.Targets = targets
 	repo, ok := s.store.(*Repository)
 	if !ok {
 		return nil, errors.New("request operations require durable storage")
@@ -723,7 +741,14 @@ func (s *Service) claimOrder(ctx context.Context, repo *Repository, req Request,
 			return false, ErrStaleRevision
 		}
 	}
-	if saved.UHD && !fc.settings.ForceDualQuality {
+	if req.RequesterChoices.Intent != nil {
+		if err := s.recheckVersion(ctx, req); err != nil {
+			if errors.Is(err, errUnavailableVersion) || errors.Is(err, ErrForbidden) {
+				return false, ErrUserBlocked
+			}
+			return false, err
+		}
+	} else if saved.UHD && !fc.settings.ForceDualQuality {
 		qs, resolved := s.allowedQualities(ctx, req, fc.settings)
 		if !resolved {
 			return false, errors.New("4K eligibility unavailable")
