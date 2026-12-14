@@ -464,7 +464,7 @@ func TestArtworkLookupAfterIdentifyKeepsContentID(t *testing.T) {
 	if got := f.identifyChoosing(t, id, map[string]string{"tvdb": right}, map[string]string{"tvdb": right, "archive": "gallery-" + right}); got != id {
 		t.Fatalf("Identify moved the series to %q", got)
 	}
-	if ids := f.service.ImageProviderIDs(t.Context(), parent); ids["tvdb"] != right || ids["archive"] != "gallery-"+right {
+	if ids := f.service.ImageProviderIDs(t.Context(), parent, nil, nil); ids["tvdb"] != right || ids["archive"] != "gallery-"+right {
 		t.Fatalf("artwork IDs = %v, want the corrected show's IDs for %s", ids, right)
 	}
 
@@ -472,13 +472,13 @@ func TestArtworkLookupAfterIdentifyKeepsContentID(t *testing.T) {
 	if err := f.providerIDs.ReplaceByContentID(t.Context(), id, nil); err != nil {
 		t.Fatal(err)
 	}
-	if ids := f.service.ImageProviderIDs(t.Context(), parent); len(ids) != 1 || ids["tvdb"] != right {
+	if ids := f.service.ImageProviderIDs(t.Context(), parent, nil, nil); len(ids) != 1 || ids["tvdb"] != right {
 		t.Fatalf("artwork IDs without durable rows = %v, want only TVDB %s", ids, right)
 	}
 	if err := f.service.staleIDRepo.Upsert(t.Context(), id, "tvdb", right); err != nil {
 		t.Fatal(err)
 	}
-	if ids := f.service.ImageProviderIDs(t.Context(), parent); ids == nil || len(ids) != 0 {
+	if ids := f.service.ImageProviderIDs(t.Context(), parent, nil, nil); ids == nil || len(ids) != 0 {
 		t.Fatalf("lookup with only a rejected ID = %#v, want an empty map", ids)
 	}
 	// Losing the snapshot must not bring back a rejected column value.
@@ -488,7 +488,7 @@ func TestArtworkLookupAfterIdentifyKeepsContentID(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if ids := f.service.ImageProviderIDs(ctx, parent); ids != nil {
+	if ids := f.service.ImageProviderIDs(ctx, parent, nil, nil); ids != nil {
 		t.Fatalf("failed lookup = %#v, want nil", ids)
 	}
 }

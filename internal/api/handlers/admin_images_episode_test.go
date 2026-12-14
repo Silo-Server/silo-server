@@ -44,7 +44,7 @@ func (episodeItems) GetByID(_ context.Context, id string) (*models.MediaItem, er
 	return nil, catalog.ErrItemNotFound
 }
 
-func (s *episodeImageService) ImageProviderIDs(_ context.Context, item *models.MediaItem) map[string]string {
+func (s *episodeImageService) ImageProviderIDs(_ context.Context, item *models.MediaItem, _ *models.Season, _ *models.Episode) map[string]string {
 	if item.ContentID != "series-1" {
 		return nil
 	}
@@ -143,7 +143,7 @@ type seriesImageService struct {
 	ids map[string]string
 }
 
-func (s *seriesImageService) ImageProviderIDs(context.Context, *models.MediaItem) map[string]string {
+func (s *seriesImageService) ImageProviderIDs(context.Context, *models.MediaItem, *models.Season, *models.Episode) map[string]string {
 	return s.ids
 }
 

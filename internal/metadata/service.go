@@ -11897,10 +11897,11 @@ func primaryProviderID(ids map[string]string) string {
 // ImageProviderIDs builds an artwork lookup for a title or the series that
 // owns a season or episode. Identify can replace a show without changing its
 // content ID, so read all IDs from one snapshot, including the title fields.
-// A failed read returns nil. A title with no eligible IDs returns an empty map.
-func (s *MetadataService) ImageProviderIDs(ctx context.Context, item *models.MediaItem) map[string]string {
+// A failed read or changed child returns nil. A title with no eligible IDs
+// returns an empty map.
+func (s *MetadataService) ImageProviderIDs(ctx context.Context, item *models.MediaItem, season *models.Season, episode *models.Episode) map[string]string {
 	if s.dbPool != nil {
-		ids, err := s.readImageProviderIDs(ctx, item.ContentID, item.Type)
+		ids, err := s.readImageProviderIDs(ctx, item.ContentID, item.Type, season, episode)
 		if err == nil {
 			return ids
 		}
@@ -11911,8 +11912,8 @@ func (s *MetadataService) ImageProviderIDs(ctx context.Context, item *models.Med
 	return nil
 }
 
-func (s *MetadataService) readImageProviderIDs(ctx context.Context, contentID, itemType string) (map[string]string, error) {
-	rows, err := s.dbPool.Query(ctx, `
+func (s *MetadataService) readImageProviderIDs(ctx context.Context, contentID, itemType string, season *models.Season, episode *models.Episode) (map[string]string, error) {
+	query := `
 		SELECT i.tmdb_id, i.tvdb_id, i.imdb_id,
 			COALESCE(id.provider, ''), COALESCE(id.provider_id, ''), COALESCE(id.rejected, false)
 		FROM media_items i
@@ -11922,8 +11923,24 @@ func (s *MetadataService) readImageProviderIDs(ctx context.Context, contentID, i
 			UNION ALL
 			SELECT provider, provider_id, true FROM stale_media_ids WHERE content_id = i.content_id
 		) id ON true
-		WHERE i.content_id = $1 AND i.type = $2
-		ORDER BY lower(id.provider), id.provider_id`, contentID, itemType)
+		WHERE i.content_id = $1 AND i.type = $2`
+	args := []any{contentID, itemType}
+	// The picker resolved the child earlier. Check that its provider inputs
+	// still belong to this show in the same snapshot as the series IDs.
+	if season != nil {
+		query += ` AND EXISTS (
+			SELECT 1 FROM seasons WHERE content_id = $3 AND series_id = i.content_id AND season_number = $4)`
+		args = append(args, season.ContentID, season.SeasonNumber)
+	} else if episode != nil {
+		query += ` AND EXISTS (
+			SELECT 1 FROM episodes WHERE content_id = $3 AND series_id = i.content_id
+			AND season_number = $4 AND episode_number = $5
+			AND provider_season_number IS NOT DISTINCT FROM $6 AND provider_episode_number IS NOT DISTINCT FROM $7
+			AND tmdb_id = $8 AND tvdb_id = $9 AND imdb_id = $10)`
+		args = append(args, episode.ContentID, episode.SeasonNumber, episode.EpisodeNumber,
+			episode.ProviderSeasonNumber, episode.ProviderEpisodeNumber, episode.TmdbID, episode.TvdbID, episode.ImdbID)
+	}
+	rows, err := s.dbPool.Query(ctx, query+` ORDER BY lower(id.provider), id.provider_id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -11945,6 +11962,10 @@ func (s *MetadataService) readImageProviderIDs(ctx context.Context, contentID, i
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
+	}
+	// The left join returns one row even for a title without stored IDs.
+	if rows.CommandTag().RowsAffected() == 0 {
+		return nil, pgx.ErrNoRows
 	}
 	return imageProviderIDs(item, durable, stale), nil
 }
