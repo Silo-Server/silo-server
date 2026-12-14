@@ -2746,6 +2746,8 @@ clear, return 204. Import timestamps do not affect the editor tag.
 Mapping lists, details and write responses include the destination account and
 profile names (`silo_username` and `silo_profile_name`) when available. Renaming
 either changes the tag without changing the IDs or redirecting a queued import.
+Updates and deletes check both names and the mapping revision under the same
+transaction locks as the write.
 The web editor changes only the profile within the mapped account.
 
 Lists return `items` and `page`; follow the opaque `next_cursor`. Limits default to 50
@@ -2759,6 +2761,14 @@ and run timestamps are UTC instants.
 The web history-import page displays mapping loads and failures explicitly. A
 failed list request is not an empty mapping set: the page offers a retry and
 withholds mapping controls until the list succeeds.
+
+When `guarded_runs` is available, the web app sends the displayed mapping tags
+in `mapping_etags` on both run endpoints. Send one strong tag for a single run
+or up to 200 tags for a bulk run. The server checks each destination under lock
+before queuing it. A changed destination returns 409 for a single run. Bulk
+reports `failed` for changed or newly added mappings and continues with the
+others. Refresh the list and review the destinations before retrying.
+Clients that omit `mapping_etags` continue to start the latest mapping versions.
 
 Starting a mapping run returns 202 only after durable dispatch intent is stored. Poll
 its `Location`, respecting `Retry-After`, until `terminal` is true. Polling supports

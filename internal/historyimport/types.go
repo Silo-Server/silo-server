@@ -174,8 +174,14 @@ type Run struct {
 	PlayedSince *time.Time `json:"-"`
 }
 
+// MappingGuard checks the mapping and both display names while the storage
+// transaction holds their rows. It must not perform I/O.
+type MappingGuard func(*UserMapping) error
+
 // AdminRunOptions shapes an admin-queued run. The zero value is a full import.
 type AdminRunOptions struct {
+	// Guard is optional for callers that start the latest mapping by ID.
+	Guard MappingGuard
 	// PlayedSince limits the played-history read to items last played at or
 	// after it. Only Jellyfin sources support it.
 	PlayedSince *time.Time

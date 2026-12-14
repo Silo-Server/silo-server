@@ -30,17 +30,15 @@ type AdminHistoryImportMappingUpdateInput struct {
 	}
 }
 
-func (reg *Registry) adminHistoryMappingVersion(ctx context.Context, id int, match, none string) (int64, *Problem) {
-	s, p := reg.adminHistoryImports()
-	if p != nil {
-		return 0, p
+func adminHistoryMappingGuard(ctx context.Context, match, none string) historyimport.MappingGuard {
+	return func(m *historyimport.UserMapping) error {
+		if p := EvaluateGuardedPreconditions(match, none, adminHistoryMappingTag(ctx, m)); p != nil {
+			return p
+		}
+		return nil
 	}
-	row, err := s.GetMapping(ctx, id)
-	if err != nil {
-		return 0, adminHistoryProblem(err)
-	}
-	return adminHistoryGuard(match, none, adminHistoryMappingTag(ctx, row), row.Revision)
 }
+
 func (reg *Registry) adminHistoryMappingWriteResult(ctx context.Context, id int, row *historyimport.UserMapping, err error) (*AdminHistoryImportMappingOutput, error) {
 	if errors.Is(err, historyimport.ErrStaleRevision) {
 		current, e := reg.getAdminHistoryMapping(ctx, &AdminHistoryImportIDInput{ID: ID(strconv.Itoa(id))})
@@ -94,10 +92,7 @@ func registerAdminHistoryImportMappings(reg *Registry, op func(string, string, s
 		if p != nil {
 			return nil, p
 		}
-		expected, p := reg.adminHistoryMappingVersion(ctx, id, in.IfMatch, in.IfNoneMatch)
-		if p != nil {
-			return nil, p
-		}
+		guard := adminHistoryMappingGuard(ctx, in.IfMatch, in.IfNoneMatch)
 		input := historyimport.UpdateMappingInput{}
 		if in.Body.SiloUserID != nil {
 			user, p := adminHistoryID(*in.Body.SiloUserID)
@@ -109,7 +104,7 @@ func registerAdminHistoryImportMappings(reg *Registry, op func(string, string, s
 		if in.Body.SiloProfileID != nil {
 			input.SiloProfileID = new(string(*in.Body.SiloProfileID))
 		}
-		row, err := s.UpdateMappingConditional(ctx, id, input, expected)
+		row, err := s.UpdateMappingConditional(ctx, id, input, guard)
 		return reg.adminHistoryMappingWriteResult(ctx, id, row, err)
 	})
 	Register(reg, op(http.MethodDelete, "/admin/history-imports/mappings/{id}", "deleteAdminHistoryImportMapping", true), func(ctx context.Context, in *AdminHistoryImportGuardedInput) (*struct{}, error) {
@@ -121,11 +116,8 @@ func registerAdminHistoryImportMappings(reg *Registry, op func(string, string, s
 		if p != nil {
 			return nil, p
 		}
-		expected, p := reg.adminHistoryMappingVersion(ctx, id, in.IfMatch, in.IfNoneMatch)
-		if p != nil {
-			return nil, p
-		}
-		if err := s.DeleteMappingConditional(ctx, id, expected); err != nil {
+		guard := adminHistoryMappingGuard(ctx, in.IfMatch, in.IfNoneMatch)
+		if err := s.DeleteMappingConditional(ctx, id, guard); err != nil {
 			if errors.Is(err, historyimport.ErrStaleRevision) {
 				_, err = reg.adminHistoryMappingWriteResult(ctx, id, nil, err)
 				return nil, err

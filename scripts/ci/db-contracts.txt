@@ -1586,6 +1586,9 @@
 # its delivery-log row, and the connection's last error still updates.
 ./internal/webhooksync TestWebhookSyncStoresTextPostgresRefusesDB
 
+# Admin edits and runs use the reviewed destination.
+./internal/apiv2 TestAdminImportDestinationGuardsDB
+
 # A history import run stays within its source limits from the queue to
 # Postgres: large Jellyfin, Emby and Plex sources import completely with paged
 # listings and chunked lookups, and a listing that decodes into millions of

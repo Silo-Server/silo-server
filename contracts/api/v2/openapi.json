@@ -12526,6 +12526,10 @@
           "guarded_configuration": {
             "type": "boolean"
           },
+          "guarded_runs": {
+            "description": "Run and bulk-run accept mapping_etags to check each destination before queueing.",
+            "type": "boolean"
+          },
           "max_bulk_mappings": {
             "format": "int64",
             "type": "integer"
@@ -12944,6 +12948,15 @@
               "integer",
               "null"
             ]
+          },
+          "mapping_etags": {
+            "description": "Strong tags of reviewed mapping rows. Only matching versions can start. A mismatch returns 409 for one run or a failed bulk outcome. Omit to use the latest mappings.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "type": "array"
           }
         },
         "type": "object"

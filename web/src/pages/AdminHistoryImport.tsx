@@ -1348,7 +1348,15 @@ function MappingsSection({
             <Button
               size="sm"
               variant="outline"
-              onClick={() => bulkRun.mutate({ id: source.id, lookbackHours })}
+              onClick={() =>
+                bulkRun.mutate({
+                  id: source.id,
+                  lookbackHours,
+                  mappingEtags: capabilities?.guarded_runs
+                    ? mappings.map((m) => m.etag ?? "")
+                    : undefined,
+                })
+              }
               disabled={bulkRun.isPending || mappings.length > 200}
             >
               {bulkRun.isPending ? (
@@ -1451,7 +1459,13 @@ function MappingsSection({
                       <Button
                         size="icon-sm"
                         variant="ghost"
-                        onClick={() => createRun.mutate({ id: m.id, lookbackHours })}
+                        onClick={() =>
+                          createRun.mutate({
+                            id: m.id,
+                            lookbackHours,
+                            mappingEtags: capabilities?.guarded_runs ? [m.etag ?? ""] : undefined,
+                          })
+                        }
                         disabled={createRun.isPending}
                         title={runImportLabel}
                         aria-label={runImportLabel}

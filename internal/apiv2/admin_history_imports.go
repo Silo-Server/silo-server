@@ -25,8 +25,8 @@ type AdminHistoryImportService interface {
 	ListMappings(context.Context, *int) ([]historyimport.UserMapping, error)
 	GetMapping(context.Context, int) (*historyimport.UserMapping, error)
 	CreateMapping(context.Context, historyimport.CreateMappingInput) (*historyimport.UserMapping, error)
-	UpdateMappingConditional(context.Context, int, historyimport.UpdateMappingInput, int64) (*historyimport.UserMapping, error)
-	DeleteMappingConditional(context.Context, int, int64) error
+	UpdateMappingConditional(context.Context, int, historyimport.UpdateMappingInput, historyimport.MappingGuard) (*historyimport.UserMapping, error)
+	DeleteMappingConditional(context.Context, int, historyimport.MappingGuard) error
 	DiscoverExternalUsers(context.Context, int) ([]historyimport.ExternalUser, error)
 	AuthenticatePlex(context.Context, string, string) (string, error)
 	CreateAdminRun(context.Context, int, historyimport.AdminRunOptions) (*historyimport.Run, error)
@@ -161,9 +161,14 @@ func adminHistoryUpstreamError(err error) error {
 }
 
 func adminHistoryProblem(err error) *Problem {
+	if p, ok := errors.AsType[*Problem](err); ok {
+		return p
+	}
 	switch {
 	case errors.Is(err, historyimport.ErrSourceNotFound), errors.Is(err, historyimport.ErrMappingNotFound), errors.Is(err, historyimport.ErrRunNotFound):
 		return NewProblem(TypeNotFound, "The history import resource was not found.")
+	case errors.Is(err, historyimport.ErrRunConfigurationChanged):
+		return NewProblem(TypeConflict, "The mapping changed. Review its destination before starting the import.")
 	case errors.Is(err, historyimport.ErrStaleRevision):
 		return NewProblem(TypePreconditionFailed, "The configuration changed; reload before saving.")
 	case errors.Is(err, historyimport.ErrCredentialScopeChanged):
@@ -224,6 +229,7 @@ type AdminHistoryImportCapabilitiesOutputBody struct {
 	Available            bool `json:"available"`
 	GuardedConfiguration bool `json:"guarded_configuration"`
 	DurableRuns          bool `json:"durable_runs"`
+	GuardedRuns          bool `json:"guarded_runs,omitempty" doc:"Run and bulk-run accept mapping_etags to check each destination before queueing."`
 	MaxBulkMappings      int  `json:"max_bulk_mappings"`
 	PlayedLookback       bool `json:"played_lookback" doc:"Run and bulk-run accept lookback_hours for Jellyfin sources."`
 	MaxLookbackHours     int  `json:"max_lookback_hours" doc:"Largest accepted lookback_hours."`
@@ -354,6 +360,7 @@ func registerAdminHistoryImports(reg *Registry) {
 		out.Body.Available = available
 		out.Body.GuardedConfiguration = available
 		out.Body.DurableRuns = available
+		out.Body.GuardedRuns = available
 		out.Body.MaxBulkMappings = 200
 		out.Body.PlayedLookback = available
 		out.Body.MaxLookbackHours = adminHistoryMaxLookbackHours

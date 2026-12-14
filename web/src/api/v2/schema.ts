@@ -21554,6 +21554,8 @@ export interface components {
       available: boolean;
       durable_runs: boolean;
       guarded_configuration: boolean;
+      /** @description Run and bulk-run accept mapping_etags to check each destination before queueing. */
+      guarded_runs?: boolean;
       /** Format: int64 */
       max_bulk_mappings: number;
       /**
@@ -21758,6 +21760,8 @@ export interface components {
        * @example 72
        */
       lookback_hours?: number | null;
+      /** @description Strong tags of reviewed mapping rows. Only matching versions can start. A mismatch returns 409 for one run or a failed bulk outcome. Omit to use the latest mappings. */
+      mapping_etags?: string[];
     };
     AdminHistoryImportSource: {
       /** Format: uri-reference */

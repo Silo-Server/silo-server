@@ -156,9 +156,12 @@ describe("durable admin import runs", () => {
     });
     const { result } = renderHook(() => useAdminBulkRun(), { wrapper: wrapper(client) });
     await act(async () => {
-      await result.current.mutateAsync({ id: 2 });
+      await result.current.mutateAsync({ id: 2, mappingEtags: ['"first"', '"second"'] });
     });
     expect(client.getQueryData(key)).toMatchObject({ status: "completed" });
+    expect(vi.mocked(v2).mock.calls[0]?.[1]?.body).toEqual({
+      mapping_etags: ['"first"', '"second"'],
+    });
   });
 
   it("keeps a completion that arrives before the cancel response", async () => {
@@ -179,11 +182,17 @@ describe("durable admin import runs", () => {
     vi.mocked(v2).mockRejectedValue(new Error("connection closed"));
     const { result } = renderHook(() => useCreateAdminRunForMapping(), { wrapper: wrapper() });
     await act(async () => {
-      await expect(result.current.mutateAsync({ id: 2 })).rejects.toThrow("connection closed");
+      await expect(
+        result.current.mutateAsync({ id: 2, lookbackHours: 24, mappingEtags: ['"shown"'] }),
+      ).rejects.toThrow("connection closed");
     });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10000);
     });
     expect(v2).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(v2).mock.calls[0]?.[1]?.body).toEqual({
+      lookback_hours: 24,
+      mapping_etags: ['"shown"'],
+    });
   });
 });

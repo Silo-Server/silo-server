@@ -154,6 +154,25 @@ func lockMappingTarget(ctx context.Context, tx pgx.Tx, userID int, profileID str
 	}
 	return err
 }
+
+// Read the labels after locking the mapping. A rename does not change its
+// revision, so hold both labels through the write as well.
+func checkMappingGuard(ctx context.Context, tx pgx.Tx, m *UserMapping, guard MappingGuard) error {
+	if guard == nil {
+		return ErrStaleRevision
+	}
+	err := tx.QueryRow(ctx, `SELECT COALESCE(u.username,''),p.name FROM users u
+		JOIN user_profiles p ON p.user_id=u.id WHERE u.id=$1 AND p.id=$2
+		FOR SHARE OF u,p`, m.SiloUserID, m.SiloProfileID).Scan(&m.SiloUsername, &m.SiloProfileName)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrProfileNotFound
+	}
+	if err != nil {
+		return err
+	}
+	return guard(m)
+}
+
 func lockMappingSource(ctx context.Context, tx pgx.Tx, id int) error {
 	var source int
 	err := tx.QueryRow(ctx, `SELECT id FROM history_import_sources WHERE id=$1 FOR KEY SHARE`, id).Scan(&source)
@@ -235,7 +254,7 @@ func (r *Repository) lockMappingEditor(ctx context.Context, tx pgx.Tx, id int) (
 	}
 	return current, nil
 }
-func (r *Repository) UpdateMappingConditional(ctx context.Context, id int, in UpdateMappingInput, expected int64) (*UserMapping, error) {
+func (r *Repository) UpdateMappingConditional(ctx context.Context, id int, in UpdateMappingInput, guard MappingGuard) (*UserMapping, error) {
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return nil, err
@@ -245,7 +264,7 @@ func (r *Repository) UpdateMappingConditional(ctx context.Context, id int, in Up
 	if err != nil {
 		return nil, err
 	}
-	if err = checkEditorRevision(current.Revision, expected); err != nil {
+	if err = checkMappingGuard(ctx, tx, current, guard); err != nil {
 		return nil, err
 	}
 	if in.SiloUserID != nil {
@@ -270,7 +289,7 @@ func (r *Repository) UpdateMappingConditional(ctx context.Context, id int, in Up
 	}
 	return out, nil
 }
-func (r *Repository) DeleteMappingConditional(ctx context.Context, id int, expected int64) error {
+func (r *Repository) DeleteMappingConditional(ctx context.Context, id int, guard MappingGuard) error {
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return err
@@ -280,7 +299,7 @@ func (r *Repository) DeleteMappingConditional(ctx context.Context, id int, expec
 	if err != nil {
 		return err
 	}
-	if err = checkEditorRevision(current.Revision, expected); err != nil {
+	if err = checkMappingGuard(ctx, tx, current, guard); err != nil {
 		return err
 	}
 	if _, err = tx.Exec(ctx, `DELETE FROM history_import_user_mappings WHERE id=$1`, id); err != nil {
@@ -304,9 +323,9 @@ func (s *Service) SetSourceAdminTokenConditional(ctx context.Context, id int, to
 func (s *Service) ClearSourceAdminTokenConditional(ctx context.Context, id int, expected int64) (*Source, error) {
 	return s.repo.ClearSourceAdminTokenConditional(ctx, id, expected)
 }
-func (s *Service) UpdateMappingConditional(ctx context.Context, id int, in UpdateMappingInput, expected int64) (*UserMapping, error) {
-	return s.repo.UpdateMappingConditional(ctx, id, in, expected)
+func (s *Service) UpdateMappingConditional(ctx context.Context, id int, in UpdateMappingInput, guard MappingGuard) (*UserMapping, error) {
+	return s.repo.UpdateMappingConditional(ctx, id, in, guard)
 }
-func (s *Service) DeleteMappingConditional(ctx context.Context, id int, expected int64) error {
-	return s.repo.DeleteMappingConditional(ctx, id, expected)
+func (s *Service) DeleteMappingConditional(ctx context.Context, id int, guard MappingGuard) error {
+	return s.repo.DeleteMappingConditional(ctx, id, guard)
 }

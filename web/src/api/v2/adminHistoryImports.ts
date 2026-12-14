@@ -284,17 +284,19 @@ export async function getAdminImportRun(
     location: location ?? `/api/v2/admin/history-imports/runs/${encodeURIComponent(id)}`,
   };
 }
-/** The run body: a lookback window in hours, or none for a full import. */
-const runBody = (lookbackHours?: number) =>
-  lookbackHours ? { lookback_hours: lookbackHours } : undefined;
+function runBody(lookbackHours?: number, mappingEtags?: string[]) {
+  if (!lookbackHours && !mappingEtags) return undefined;
+  return { lookback_hours: lookbackHours, mapping_etags: mappingEtags?.map(tag) };
+}
 export async function createAdminImportRun(
   id: number,
   lookbackHours?: number,
+  mappingEtags?: string[],
 ): Promise<AdminImportRun> {
   const h = headers();
   const body = await v2("POST /api/v2/admin/history-imports/mappings/{id}/run", {
     path: { id: String(id) },
-    body: runBody(lookbackHours),
+    body: runBody(lookbackHours, mappingEtags),
     profileContext: importAuthority(),
     onResponse: h.onResponse,
   });
@@ -330,10 +332,14 @@ export async function cancelAdminImportRun(id: string) {
   });
   return { ...adminRunOf(body), ...h.run() };
 }
-export async function bulkAdminImportRuns(id: number, lookbackHours?: number) {
+export async function bulkAdminImportRuns(
+  id: number,
+  lookbackHours?: number,
+  mappingEtags?: string[],
+) {
   const result = await v2("POST /api/v2/admin/history-imports/sources/{id}/bulk-run", {
     path: { id: String(id) },
-    body: runBody(lookbackHours),
+    body: runBody(lookbackHours, mappingEtags),
     profileContext: importAuthority(),
   });
   return {
