@@ -146,6 +146,12 @@ type SessionManagerInterface interface {
 	SetTranscodeNodeURL(sessionID, url string) error
 	BeginTransport(sessionID string) error
 	EndTransport(sessionID string) error
+	// TouchPlayback records media that reached the client, which is playback
+	// progress (see playback.SessionManager.TouchPlayback).
+	TouchPlayback(sessionID string, segment int)
+	// TouchPosition records a report that shows playback moving, for a client
+	// that already has all its media (see playback.SessionManager.TouchPosition).
+	TouchPosition(sessionID string, report playback.PositionReport)
 }
 
 // playbackLimitsReader reads the account limits session admission enforces.
@@ -2321,6 +2327,9 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 		// Record the decode path the node executed so a reconstruct keeps
 		// it; an older node omits the field.
 		SoftwareVideoDecode: reqBody.SoftwareVideoDecode || nodeResponse.SoftwareVideoDecode,
+	}
+	if nodeResponse.KeyframePlanned {
+		opts.KeyframePlanTimeline = nodeResponse.KeyframePlanTimeline
 	}
 	toneMapRecipe.apply(&opts)
 	opts.HWAccel = strings.TrimSpace(nodeResponse.HWAccel)

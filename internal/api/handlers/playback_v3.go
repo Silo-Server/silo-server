@@ -5301,6 +5301,13 @@ func remoteTranscodeRecipeCardV3(session *playback.Session, file *models.MediaFi
 	card.ToneMapDVConfigPresent = req.ToneMapDVConfigPresent
 	card.CopyVideoMPEGTS = req.CopyVideoMPEGTS
 	card.CopyAudioCodec = req.CopyAudioCodec
+	// Whether the node serves the keyframe plan, and on which timeline: a
+	// move to another node must serve the same playlist and line its
+	// segments up with the ones the player has.
+	card.KeyframePlanned = nodeResp.KeyframePlanned
+	if nodeResp.KeyframePlanned {
+		card.KeyframePlanTimeline = nodeResp.KeyframePlanTimeline
+	}
 	if encoderHWAccel := strings.TrimSpace(nodeResp.EncoderHWAccel); encoderHWAccel != "" {
 		card.EncoderHWAccel = encoderHWAccel
 	}
@@ -8930,7 +8937,7 @@ func recoveryEndBoundV3(planIdentity *playback.AttemptPlanIdentityV3, planID str
 		return time.Time{}, false
 	}
 	if planIdentity.Stopped && planIdentity.SessionID != "" &&
-		(planIdentity.StopID == expiredStopID(planIdentity.SessionID) || planIdentity.StopID == pausedTimeoutStopID(planIdentity.SessionID)) {
+		endReasonForStop(planIdentity.SessionID, planIdentity.StopID) == PlaybackEndExpired {
 		return time.Time{}, false
 	}
 	var endAt time.Time
