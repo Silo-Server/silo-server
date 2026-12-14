@@ -20,6 +20,12 @@ func CreateProfileWithSubtitles(ctx context.Context, tx PreferenceSettingsWriter
 	if err != nil {
 		return nil, fmt.Errorf("reading new profile subtitles: %w", err)
 	}
+	return CreateProfileWithSubtitleSnapshot(ctx, tx, p, raw, explicit)
+}
+
+// CreateProfileWithSubtitleSnapshot lets a caller that already holds an
+// account transaction supply the defaults it read on that connection.
+func CreateProfileWithSubtitleSnapshot(ctx context.Context, tx PreferenceSettingsWriter, p Profile, raw string, explicit func(string) bool) ([]string, error) {
 	values, err := settingscontract.NewProfileSubtitles(raw)
 	if err != nil {
 		// An older node can save an unknown setting without validating it.
