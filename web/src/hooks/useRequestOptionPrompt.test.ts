@@ -89,7 +89,9 @@ it("allows retry after a transient failure approving a default-only offer", asyn
 });
 
 it("never reuses an exact selection when a season scope changes even with matching offers", () => {
-  const versions = [{ version: "uhd", offer: "token", requires_approval: true, options: [] }];
+  const versions = [
+    { version: "uhd" as const, offer: "token", requires_approval: true, options: [] },
+  ];
   const { result, rerender } = renderHook((offer) => useRequestPicks(offer, false, true), {
     initialProps: { offer: "auto", options: [], versions },
   });

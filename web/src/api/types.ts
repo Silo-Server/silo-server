@@ -2152,8 +2152,10 @@ export interface DiscoverBrowseResponse {
   results: RequestMediaResult[];
 }
 
+export type RequestVersion = "standard" | "uhd" | "both";
+
 export interface RequestVersionOffer {
-  version: string;
+  version: RequestVersion;
   offer: string;
   requires_approval: boolean;
   includes?: string[];
@@ -2162,7 +2164,7 @@ export interface RequestVersionOffer {
 
 export interface RequestOptionOffer {
   versions?: RequestVersionOffer[];
-  requested_version?: string;
+  requested_version?: RequestVersion;
   included_versions?: string[];
   /** Snapshot the approver is confirming, including read-only selections. */
   saved?: RequestOptionChoice[];
@@ -2182,7 +2184,7 @@ export interface RequestOption {
 }
 
 export interface RequestOptionsToSend {
-  intent?: { version: 1; selection: string; offer: string };
+  intent?: { version: 1; selection: RequestVersion; offer: string };
   options: Record<string, string>;
   options_offer: string;
 }
@@ -2237,7 +2239,7 @@ export interface RequestTarget {
 
 /** integration_kind, external_id, external_status and last_error reach admins only. */
 export interface MediaRequest {
-  requested_version?: string;
+  requested_version?: RequestVersion;
   included_versions?: string[];
   options?: RequestOptionChoice[];
   can_withdraw_prepared?: boolean;

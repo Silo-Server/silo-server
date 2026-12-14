@@ -50,8 +50,13 @@ it("only lets the requesting profile edit a pending request before any orders ex
 });
 
 it("keeps a standalone 4K option reachable alongside the usual request", () => {
-  const standard = { version: "standard", offer: "first", options: [], requires_approval: false };
-  const uhd = { ...standard, version: "uhd", offer: "second" };
+  const standard = {
+    version: "standard" as const,
+    offer: "first",
+    options: [],
+    requires_approval: false,
+  };
+  const uhd = { ...standard, version: "uhd" as const, offer: "second" };
   expect(canChooseRequestVersion(undefined)).toBe(false);
   expect(canChooseRequestVersion([standard])).toBe(false);
   expect(canChooseRequestVersion([uhd])).toBe(true);

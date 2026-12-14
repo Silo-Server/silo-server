@@ -1,4 +1,6 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useTitleRequestOptions } from "@/hooks/queries/useRequests";
+import { fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import type { RequestOptionOffer, RequestOptionsToSend } from "@/api/types";
 import { V2ProblemError } from "@/api/v2/request";
@@ -95,10 +97,16 @@ it("requires a deliberate version choice and sends only the selected destination
     offer: "automatic",
     options: [],
     versions: [
-      { version: "standard", offer: "standard-only", requires_approval: false, options: [] },
       {
-        version: "uhd",
+        version: "standard" as const,
+        offer: "standard-only",
+        requires_approval: false,
+        options: [],
+      },
+      {
+        version: "uhd" as const,
         offer: "uhd-only",
+        includes: ["standard"],
         requires_approval: true,
         options: [
           {
@@ -109,7 +117,7 @@ it("requires a deliberate version choice and sends only the selected destination
           },
         ],
       },
-      { version: "both", offer: "two", requires_approval: true, options: [] },
+      { version: "both" as const, offer: "two", requires_approval: true, options: [] },
     ],
   });
   function Movie() {
@@ -129,9 +137,11 @@ it("requires a deliberate version choice and sends only the selected destination
   fireEvent.click(screen.getByText("Pick"));
   fireEvent.click(await screen.findByRole("radio", { name: "4K" }));
   expect(screen.getByText("Ultra")).toBeVisible();
+  expect(screen.getByText(/Also included/)).toHaveTextContent("Standard");
   expect(send).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("radio", { name: "Standard + 4K" }));
   expect(screen.queryByText("Ultra")).toBeNull();
+  expect(screen.queryByText(/Also included/)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Request both versions" }));
   await waitFor(() =>
     expect(send).toHaveBeenCalledExactlyOnceWith({
@@ -148,7 +158,7 @@ it("does not submit the automatic plan when a stale exact version disappears", a
     .mockResolvedValueOnce({
       offer: "automatic",
       options: [],
-      versions: [{ version: "uhd", offer: "old", options: [], requires_approval: true }],
+      versions: [{ version: "uhd" as const, offer: "old", options: [], requires_approval: true }],
     })
     .mockResolvedValueOnce({ offer: "automatic", options: [] });
   const send = vi.fn().mockRejectedValue(
@@ -187,7 +197,7 @@ it("shows an exact choice for approval even when the provider has no editable fi
   const load = async () => ({
     offer: "token",
     options: [],
-    requested_version: "uhd",
+    requested_version: "uhd" as const,
     included_versions: ["standard"],
   });
   const send = vi.fn();
@@ -196,4 +206,42 @@ it("shows an exact choice for approval even when the provider has no editable fi
   expect(await screen.findByText("4K")).toBeVisible();
   expect(screen.getByText(/Also included/)).toHaveTextContent("Standard");
   expect(send).not.toHaveBeenCalled();
+});
+
+it("offers 4K when version choice is enabled and all profile and folder settings are locked", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+    const path = new URL(
+      input instanceof Request ? input.url : String(input),
+      "http://example.test",
+    ).pathname;
+    return Response.json(
+      path.endsWith("/status")
+        ? { request_versions_supported: true, request_options_supported: false }
+        : {
+            offer: "",
+            options: [],
+            versions: [
+              {
+                version: "uhd",
+                offer: "only",
+                options: [],
+                requires_approval: true,
+                includes: ["standard"],
+              },
+            ],
+          },
+    );
+  });
+  try {
+    const { result } = renderHook(() => useTitleRequestOptions("movie", 42, undefined, true), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+    await waitFor(() => expect(result.current.offer?.versions?.[0]?.version).toBe("uhd"));
+  } finally {
+    vi.unstubAllGlobals();
+    client.clear();
+  }
 });

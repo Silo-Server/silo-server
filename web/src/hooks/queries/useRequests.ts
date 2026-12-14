@@ -292,7 +292,9 @@ export function useTitleRequestOptions(
   open: boolean,
 ) {
   const status = useRequestFeatureStatus({ enabled: open });
-  const supported = status.data?.request_options_supported === true;
+  const supported =
+    status.data?.request_options_supported === true ||
+    status.data?.request_versions_supported === true;
   const { profile } = useCurrentProfile();
   const options = useQuery({
     queryKey: [...requestKeys.options(mediaType, tmdbID, seasons), profile?.id],
