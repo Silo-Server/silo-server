@@ -572,3 +572,46 @@ func TestPendingEditKeepsExpiredLegacyLabelsPrivate(t *testing.T) {
 		}
 	}
 }
+
+func TestApprovedChoiceWaitsForPlanningResume(t *testing.T) {
+	s, st, p := optionFixture()
+	ctx := t.Context()
+	owner := Viewer{UserID: 1, ProfileID: "profile"}
+	offer, err := s.RequesterOptions(ctx, owner, MediaTypeMovie, 550)
+	if err != nil || len(offer.Options) == 0 {
+		t.Fatal(err)
+	}
+	input := fightClubInput
+	input.OptionsOffer = offer.Token
+	input.Options = map[string]string{offer.Options[0].Key: offer.Options[0].Choices[1].Value}
+	req, err := s.CreateRequest(ctx, owner, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Pause after the approval commits, before a worker can submit.
+	approved, err := st.SavePending(ctx, *req, StatusApproved, Viewer{UserID: 2, IsAdmin: true}, req.RequesterChoices, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	activation := s.store.(*previewActivationStore)
+	activation.settings.PlanMovies = false
+	if change, err := s.reconcileRequest(ctx, *approved, nil, false); err != nil || change != reconcileSkipped {
+		t.Fatalf("paused: %v %v", change, err)
+	}
+	held, err := st.GetRequest(ctx, req.ID)
+	if err != nil || held.Status != StatusApproved || held.SubmitAttempts != 0 || held.SubmitLeaseUntil != nil || p.jobs != nil {
+		t.Fatalf("approval lost or attempt spent during pause: %+v %v", held, err)
+	}
+	activation.settings.PlanMovies = true
+	if change, err := s.reconcileRequest(ctx, *held, nil, false); err != nil || change != reconcileSubmitted {
+		t.Fatalf("resumed: %v %v", change, err)
+	}
+	// A second worker may have read the same approved candidate before the first ran.
+	if _, err = s.submitApprovedRequest(ctx, *held, Viewer{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.GetRequest(ctx, req.ID)
+	if err != nil || got.SubmitAttempts != 1 || len(st.targets[req.ID]) != 2 || p.jobs["private-west"] != "9" {
+		t.Fatalf("expected one submission with saved options: %+v %v %v", got, p.jobs, err)
+	}
+}

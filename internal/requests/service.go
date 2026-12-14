@@ -2298,6 +2298,11 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 		}
 		fc = built
 	}
+	// The legacy protocol cannot carry saved choices. A pause is temporary,
+	// so leave the approval and submission budget intact until planning resumes.
+	if len(req.RequesterChoices.Choices) > 0 && !fc.activation.plansActive(req.MediaType) {
+		return &req, nil
+	}
 	noRouter := (s.router == nil || !routerConfiguredFor(fc, req.MediaType)) && len(req.RequesterChoices.Choices) == 0
 	if noRouter {
 		// No router serves this media type: the request stays approved and
