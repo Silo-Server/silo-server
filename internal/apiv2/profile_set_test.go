@@ -64,7 +64,7 @@ func (k *profileSetKeys) VerifyProfileSet(context.Context, auth.KeyRequest) (*au
 	if k.signed != nil {
 		return k.signed, nil
 	}
-	return &auth.ProfileSetAuthority{UserID: 1, Set: []byte(testSet)}, nil
+	return &auth.ProfileSetAuthority{UserID: 1, PersonKeyID: "verified-kid", Set: []byte(testSet)}, nil
 }
 
 func (k *profileSetKeys) SessionMayManageKeys(context.Context, *auth.Claims) error {
@@ -161,7 +161,11 @@ func TestPutProfileSetAuthority(t *testing.T) {
 				}
 				return
 			}
-			if rec.Code != http.StatusOK || sets.calls != 1 || sets.cmd.Signed != tc.signed {
+			wantKey := ""
+			if tc.signed {
+				wantKey = "verified-kid"
+			}
+			if rec.Code != http.StatusOK || sets.calls != 1 || sets.cmd.PersonKeyID != wantKey {
 				t.Fatalf("status %d, calls %d, cmd %+v: %s", rec.Code, sets.calls, sets.cmd, rec.Body.String())
 			}
 		})
@@ -206,7 +210,7 @@ func TestProfileSetFormsValidateAlike(t *testing.T) {
 			members := map[string]any{"set": tc.set}
 			// What a verified envelope hands the route: the payload's members
 			// as sent, and edits_seen as a string when it is one.
-			authority := &auth.ProfileSetAuthority{UserID: 1, Set: setJSON}
+			authority := &auth.ProfileSetAuthority{UserID: 1, PersonKeyID: "verified-kid", Set: setJSON}
 			if tc.pairs != nil {
 				members["pairs"] = tc.pairs
 				authority.Pairs, _ = json.Marshal(tc.pairs)

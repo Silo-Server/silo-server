@@ -34,6 +34,8 @@ type ProfileSetState struct {
 	// transaction can re-check them under its lock.
 	Role    string
 	Enabled bool
+	// LivePersonKeyID identifies the account’s current signer, if any.
+	LivePersonKeyID string
 	// Compare the policy read before resolving the limit with the locked
 	// account, including changes to the account's access group.
 	PolicyRevision int64

@@ -94,8 +94,9 @@ func readProfileSetState(ctx context.Context, tx pgx.Tx, userID int, lock string
 	var version *int64
 	var acceptedAt *time.Time
 	err := tx.QueryRow(ctx, `
-		SELECT profile_set_version, profile_set_sha256, profile_set_accepted_at, role, enabled, access_policy_revision, COALESCE(max_profiles, -1)
-		FROM users WHERE id = $1 `+lock, userID).Scan(&version, &st.SHA256, &acceptedAt, &st.Role, &st.Enabled, &st.PolicyRevision, &st.AccountLimit)
+		SELECT profile_set_version, profile_set_sha256, profile_set_accepted_at, role, enabled, access_policy_revision, COALESCE(max_profiles, -1),
+		       COALESCE((SELECT key_id FROM auth_person_keys WHERE user_id = users.id AND revoked_at IS NULL), '')
+		FROM users WHERE id = $1 `+lock, userID).Scan(&version, &st.SHA256, &acceptedAt, &st.Role, &st.Enabled, &st.PolicyRevision, &st.AccountLimit, &st.LivePersonKeyID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return st, fmt.Errorf("account %d: %w", userID, userstore.ErrProfileSetAccountGone)
 	}

@@ -414,7 +414,7 @@ func (reg *Registry) signedProfileSet(ctx context.Context, raw []byte) (handlers
 		return handlers.ProfileSetCommand{}, p
 	}
 	return handlers.ProfileSetCommand{UserID: authority.UserID, Set: authority.Set, Pairs: authority.Pairs,
-		EditsSeen: authority.EditsSeen, Signed: true}, nil
+		EditsSeen: authority.EditsSeen, PersonKeyID: authority.PersonKeyID}, nil
 }
 
 // validateSignedProfileSet holds a verified signed set to what the session

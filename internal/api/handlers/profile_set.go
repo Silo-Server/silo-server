@@ -67,10 +67,10 @@ type ProfileSetCommand struct {
 	Pairs json.RawMessage
 	// EditsSeen is the edits token the sender read; "" when it sent none.
 	EditsSeen string
-	// Signed marks a set the person key signed. An unsigned set comes from a
+	// PersonKeyID names the verified signer. An empty ID comes from a
 	// login session acting as ActiveProfileID, which must be the
 	// household's main profile, verified by VerifyProfile.
-	Signed          bool
+	PersonKeyID     string
 	ActiveProfileID string
 	VerifyProfile   func(*userstore.Profile) error
 }

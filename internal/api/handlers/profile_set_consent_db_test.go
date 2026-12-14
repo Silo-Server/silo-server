@@ -88,7 +88,7 @@ func TestProfileSetConsentDB(t *testing.T) {
 	}
 	requireDetachedHousehold(t, f, local.ID, detached)
 	pairs, _ := json.Marshal([]map[string]string{{"sync_id": other.syncID(), "local_id": local.ID}})
-	_, err = f.handler.ApplyProfileSet(ctx, ProfileSetCommand{UserID: f.userID, Signed: true, Set: selectedSet(t, "join", 3, 8, []setItem{main, other}), Pairs: pairs})
+	_, err = f.handler.ApplyProfileSet(ctx, ProfileSetCommand{UserID: f.userID, PersonKeyID: f.keyID, Set: selectedSet(t, "join", 3, 8, []setItem{main, other}), Pairs: pairs})
 	if err != nil || f.profileBySyncID(t, other.syncID()).ID != local.ID {
 		t.Fatalf("rejoin: %v", err)
 	}
@@ -161,7 +161,7 @@ func TestProfileSetDetachedOverridesDB(t *testing.T) {
 	pair := func(version int, intent string, item setItem, localID string) {
 		t.Helper()
 		pairs, _ := json.Marshal([]map[string]string{{"sync_id": item.syncID(), "local_id": localID}})
-		_, err := f.handler.ApplyProfileSet(ctx, ProfileSetCommand{UserID: f.userID, Signed: true, Set: selectedSet(t, intent, version-1, version, []setItem{main, item}), Pairs: pairs})
+		_, err := f.handler.ApplyProfileSet(ctx, ProfileSetCommand{UserID: f.userID, PersonKeyID: f.keyID, Set: selectedSet(t, intent, version-1, version, []setItem{main, item}), Pairs: pairs})
 		if err != nil {
 			t.Fatal(err)
 		}

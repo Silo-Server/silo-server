@@ -2,6 +2,7 @@ package apiv2
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -78,6 +79,7 @@ func TestProfileSetNameConflictOnTheWireDB(t *testing.T) {
 	service := handlers.NewProfileHandler(provider)
 	service.ProfileSetAvailable = true
 	sessionID := uuid.NewString()
+	kid := enrollSetSigner(t, pool, userID)
 	keys := &profileSetKeys{fakeAppKeys: &fakeAppKeys{enabled: true}}
 	deps := appKeyDeps(&fakeAppKeys{enabled: true})
 	deps.AppKeys = keys
@@ -90,7 +92,7 @@ func TestProfileSetNameConflictOnTheWireDB(t *testing.T) {
 	h := NewHandler(deps)
 	send := func(form string, set json.RawMessage) *problemAnswer {
 		if form == "signed" {
-			keys.signed = &auth.ProfileSetAuthority{UserID: userID, Set: set}
+			keys.signed = &auth.ProfileSetAuthority{UserID: userID, PersonKeyID: kid, Set: set}
 			return readProblemAnswer(t, do(t, h, http.MethodPut, Prefix+"/profiles/set", testEnvelope, nil))
 		}
 		sessionBody, _ := json.Marshal(map[string]json.RawMessage{"set": set})
@@ -119,7 +121,7 @@ func TestProfileSetNameConflictOnTheWireDB(t *testing.T) {
 		t.Fatalf("a refused set changed the household: %+v, %v", profiles, err)
 	}
 	// The household holds version 2 now; version 1 with two Sams is stale.
-	if _, err := service.ApplyProfileSet(ctx, handlers.ProfileSetCommand{UserID: userID, Set: setOf(2, "Parent", "Sam"), Signed: true}); err != nil {
+	if _, err := service.ApplyProfileSet(ctx, handlers.ProfileSetCommand{UserID: userID, Set: setOf(2, "Parent", "Sam"), PersonKeyID: kid}); err != nil {
 		t.Fatal(err)
 	}
 	for _, form := range forms {
@@ -143,7 +145,7 @@ func TestClearOverrideNameConflictOnTheWireDB(t *testing.T) {
 	ctx := t.Context()
 	syncID := uuid.NewString()
 	set, _ := json.Marshal(map[string]any{"version": 1, "intent": "join", "base_version": 0, "selected": []any{setDBItem(uuid.NewString(), "Parent"), setDBItem(syncID, "Kid")}})
-	held, err := service.ApplyProfileSet(ctx, handlers.ProfileSetCommand{UserID: userID, Set: set, Signed: true})
+	held, err := service.ApplyProfileSet(ctx, handlers.ProfileSetCommand{UserID: userID, Set: set, PersonKeyID: enrollSetSigner(t, pool, userID)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,6 +187,20 @@ func TestClearOverrideNameConflictOnTheWireDB(t *testing.T) {
 	if err != nil || len(after.Overrides) != 1 || after.Overrides[0].Field != "name" || after.Items[1].Name != "Kiddo" {
 		t.Fatalf("after a refused clear: %+v, %v", after, err)
 	}
+}
+
+func enrollSetSigner(t *testing.T, pool *pgxpool.Pool, userID int) string {
+	t.Helper()
+	kid := uuid.NewString()
+	public := make([]byte, 65)
+	if _, err := rand.Read(public); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO auth_person_keys (id, user_id, public_key, key_id, enrolled_via)
+		VALUES (gen_random_uuid(), $1, $2, $3, 'session')`, userID, public, kid); err != nil {
+		t.Fatal(err)
+	}
+	return kid
 }
 
 // newSetAccountDB is a user account on the test database, deleted with its
@@ -262,6 +278,7 @@ func readProblemAnswer(t *testing.T, rec interface {
 // overrideClearRig is an account on the test database whose profiles came
 // from a set, served by the real profile service behind the admin routes.
 type overrideClearRig struct {
+	keyID   string
 	t       *testing.T
 	pool    *pgxpool.Pool
 	userID  int
@@ -277,7 +294,7 @@ func newOverrideClearRig(t *testing.T) *overrideClearRig {
 	service := handlers.NewProfileHandler(pgstore.NewPostgresProvider(pool))
 	service.ProfileSetAvailable = true
 	service.UserRepo = ownerRepo{2: {ID: 2, Role: models.RoleAdmin, IsOwner: true}, userID: {ID: userID, Role: "user"}}
-	r := &overrideClearRig{t: t, pool: pool, userID: userID, service: service, main: setDBItem(uuid.NewString(), "Parent"), woke: true}
+	r := &overrideClearRig{t: t, keyID: enrollSetSigner(t, pool, userID), pool: pool, userID: userID, service: service, main: setDBItem(uuid.NewString(), "Parent"), woke: true}
 	service.ProfileSetWaker = func(context.Context, int) bool { return r.woke }
 	deps := requestDeps(fixtureRequests())
 	deps.AdminAccounts = fixtureAdminAccounts()
@@ -313,7 +330,7 @@ func (r *overrideClearRig) apply(kid map[string]any) {
 		intent = "join"
 	}
 	set, _ := json.Marshal(map[string]any{"version": r.version, "intent": intent, "base_version": r.version - 1, "selected": []any{r.main, kid}})
-	if _, err := r.service.ApplyProfileSet(r.t.Context(), handlers.ProfileSetCommand{UserID: r.userID, Set: set, Signed: true}); err != nil {
+	if _, err := r.service.ApplyProfileSet(r.t.Context(), handlers.ProfileSetCommand{UserID: r.userID, Set: set, PersonKeyID: r.keyID}); err != nil {
 		r.t.Fatal(err)
 	}
 }

@@ -341,7 +341,7 @@ func TestAccountRenameLockOrderDB(t *testing.T) {
 		{name: "a set apply", run: func(t *testing.T, r *renameRig, a *actor) func() error {
 			set := setDoc(t, 1, newSetItem(r.old))
 			return func() error {
-				_, err := a.handler.ApplyProfileSet(context.Background(), ProfileSetCommand{UserID: a.userID, Set: set, Signed: true})
+				_, err := a.handler.ApplyProfileSet(context.Background(), ProfileSetCommand{UserID: a.userID, Set: set, PersonKeyID: r.f.keyID})
 				return err
 			}
 		}},

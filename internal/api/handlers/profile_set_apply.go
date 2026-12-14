@@ -105,10 +105,12 @@ func (r *profileSetRun) attempt(ctx context.Context) error {
 		return err
 	}
 	var active *userstore.Profile
-	if !r.cmd.Signed {
+	if r.cmd.PersonKeyID == "" {
 		if active, err = requireSetPrimary(snap.Rows, r.cmd.ActiveProfileID, r.cmd.VerifyProfile); err != nil {
 			return err
 		}
+	} else if r.cmd.PersonKeyID != snap.State.LivePersonKeyID {
+		return auth.ErrKeySignatureInvalid
 	}
 	// Refusals come in one order, here and under the locks: a set that is
 	// older, other content at the held version, or newer without the
@@ -333,8 +335,15 @@ func (r *profileSetRun) apply(ctx context.Context, w userstore.ProfileSetWriter,
 	if !snap.State.Enabled {
 		return auth.ErrUserDisabled
 	}
-	if r.cmd.Signed && snap.State.Role == models.RoleAdmin {
-		return auth.ErrProfileSetAdminAccount
+	if r.cmd.PersonKeyID != "" {
+		// Revocation and rotation take this same account lock. The signer
+		// verified before planning must still be the account's live key.
+		if r.cmd.PersonKeyID != snap.State.LivePersonKeyID {
+			return auth.ErrKeySignatureInvalid
+		}
+		if snap.State.Role == models.RoleAdmin {
+			return auth.ErrProfileSetAdminAccount
+		}
 	}
 	if err := checkHouseholdPINRevision(ctx, w, active); err != nil {
 		return err

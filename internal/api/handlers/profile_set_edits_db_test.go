@@ -112,7 +112,7 @@ func (f *editsFixture) mustPutSetting(t *testing.T, ctx context.Context, id user
 // applySeen sends a signed set carrying edits_seen.
 func (f *editsFixture) applySeen(t *testing.T, set json.RawMessage, seen string) (ProfileSetResult, error) {
 	t.Helper()
-	return f.handler.ApplyProfileSet(t.Context(), ProfileSetCommand{UserID: f.userID, Set: set, Signed: true, EditsSeen: seen})
+	return f.handler.ApplyProfileSet(t.Context(), ProfileSetCommand{UserID: f.userID, Set: set, PersonKeyID: f.keyID, EditsSeen: seen})
 }
 
 func changedFields(held ProfileSetHeld, syncID string) []string {
@@ -313,7 +313,7 @@ func recorderCases(f *editsFixture, main, kid setItem, kidID, localID string) []
 			}
 		}, []string{fmt.Sprintf("account:picture:%d", f.userID)}},
 		{"a set's own apply records nothing", func(t *testing.T) {
-			if _, err := f.handler.ApplyProfileSet(f.account(), ProfileSetCommand{UserID: f.userID, Signed: true,
+			if _, err := f.handler.ApplyProfileSet(f.account(), ProfileSetCommand{UserID: f.userID, PersonKeyID: f.keyID,
 				Set: setDoc(t, 2, main, kid.with("name", "Set name").with("settings", map[string]any{settingskeys.PlaybackAudioLanguage: "de"}))}); err != nil {
 				t.Fatal(err)
 			}

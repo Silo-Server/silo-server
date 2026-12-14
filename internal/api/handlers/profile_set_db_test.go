@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +15,8 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
 	"github.com/Silo-Server/silo-server/internal/settingskeys"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -52,11 +55,13 @@ func setDoc(t *testing.T, version int, items ...setItem) json.RawMessage {
 
 type profileSetDBFixture struct {
 	*profileLimitDBFixture
+	keyID string
 }
 
 func newProfileSetDBFixture(t *testing.T, maxProfiles int) *profileSetDBFixture {
 	t.Helper()
-	f := &profileSetDBFixture{newProfileLimitDBFixture(t, maxProfiles)}
+	f := &profileSetDBFixture{newProfileLimitDBFixture(t, maxProfiles), uuid.NewString()}
+	f.enroll(t, f.keyID)
 	f.handler.ProfileSetAvailable = true
 	return f
 }
@@ -64,7 +69,7 @@ func newProfileSetDBFixture(t *testing.T, maxProfiles int) *profileSetDBFixture 
 // apply sends a signed set.
 func (f *profileSetDBFixture) apply(t *testing.T, set json.RawMessage) (ProfileSetResult, error) {
 	t.Helper()
-	return f.handler.ApplyProfileSet(t.Context(), ProfileSetCommand{UserID: f.userID, Set: set, Signed: true})
+	return f.handler.ApplyProfileSet(t.Context(), ProfileSetCommand{UserID: f.userID, Set: set, PersonKeyID: f.keyID})
 }
 
 func (f *profileSetDBFixture) mustApply(t *testing.T, set json.RawMessage) ProfileSetResult {
@@ -214,7 +219,7 @@ func TestProfileSetVersionRuleDB(t *testing.T) {
 	}
 	t.Run("same version, same content, same PIN", func(t *testing.T) {
 		withEdits, err := f.handler.ApplyProfileSet(t.Context(), ProfileSetCommand{
-			UserID: f.userID, Set: selectedSet(t, "join", 0, 5, []setItem{main, other}), Signed: true, EditsSeen: "anything",
+			UserID: f.userID, Set: selectedSet(t, "join", 0, 5, []setItem{main, other}), PersonKeyID: f.keyID, EditsSeen: "anything",
 		})
 		if err != nil || withEdits.Version != 5 {
 			t.Fatalf("repeat = %+v, %v", withEdits, err)
@@ -232,7 +237,7 @@ func TestProfileSetVersionRuleDB(t *testing.T) {
 	})
 	t.Run("edits_seen with no edits on the server", func(t *testing.T) {
 		if _, err := f.handler.ApplyProfileSet(t.Context(), ProfileSetCommand{
-			UserID: f.userID, Set: setDoc(t, 7, main.with("pin", map[string]any{"keep": true}), other), Signed: true, EditsSeen: "stale-token",
+			UserID: f.userID, Set: setDoc(t, 7, main.with("pin", map[string]any{"keep": true}), other), PersonKeyID: f.keyID, EditsSeen: "stale-token",
 		}); err != nil {
 			t.Fatalf("apply with edits_seen: %v", err)
 		}
@@ -409,7 +414,7 @@ func TestProfileSetPairsKeepHistoryDB(t *testing.T) {
 	guestBefore := profileStateLine(f.state(t), ids["Guest"])
 	sam := newSetItem("Sam")
 	pairs, _ := json.Marshal([]map[string]string{{"sync_id": sam.syncID(), "local_id": ids["Sam"]}})
-	if _, err := f.handler.ApplyProfileSet(ctx, ProfileSetCommand{UserID: f.userID, Set: setDoc(t, 1, newSetItem("Parent"), sam), Pairs: pairs, Signed: true}); err != nil {
+	if _, err := f.handler.ApplyProfileSet(ctx, ProfileSetCommand{UserID: f.userID, Set: setDoc(t, 1, newSetItem("Parent"), sam), Pairs: pairs, PersonKeyID: f.keyID}); err != nil {
 		t.Fatal(err)
 	}
 	paired := f.profileBySyncID(t, sam.syncID())
@@ -710,4 +715,46 @@ func TestProfileSetRepeatCountsPINGuessesDB(t *testing.T) {
 			t.Fatalf("guess %s while locked: err = %v, want 429 with Retry-After either way", pin, err)
 		}
 	}
+}
+
+func (f *profileSetDBFixture) enroll(t *testing.T, kid string) {
+	t.Helper()
+	public := make([]byte, 65)
+	if _, err := rand.Read(public); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(t.Context(), `INSERT INTO auth_person_keys (id, user_id, public_key, key_id, enrolled_via)
+		VALUES (gen_random_uuid(), $1, $2, $3, 'session')`, f.userID, public, kid); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestProfileSetRejectsRevokedSignerDB(t *testing.T) {
+	f := newProfileSetDBFixture(t, 4)
+	set := setDoc(t, 1, newSetItem("Parent"), newSetItem("Sam"))
+	before := f.state(t)
+	// Rotate after the initial snapshot, while planning still runs outside
+	// the account lock. A check only during planning would miss this.
+	f.handler.UserRepo = rotateSignerOnRead{UserRepository: auth.NewUserRepository(f.pool), rotate: func() {
+		if err := auth.NewAppKeyRepository(f.pool).RevokePersonKey(t.Context(), f.userID); err != nil {
+			t.Fatal(err)
+		}
+		f.enroll(t, uuid.NewString())
+	}}
+	if _, err := f.apply(t, set); !errors.Is(err, auth.ErrKeySignatureInvalid) {
+		t.Fatalf("revoked signer: %v", err)
+	}
+	if f.state(t) != before {
+		t.Fatal("revoked signer changed the household")
+	}
+}
+
+type rotateSignerOnRead struct {
+	*auth.UserRepository
+	rotate func()
+}
+
+func (r rotateSignerOnRead) GetByID(ctx context.Context, id int) (*models.User, error) {
+	r.rotate()
+	return r.UserRepository.GetByID(ctx, id)
 }
