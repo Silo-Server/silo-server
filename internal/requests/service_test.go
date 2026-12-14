@@ -1016,6 +1016,15 @@ func (f *fakeStore) GetRequest(_ context.Context, id string) (*Request, error) {
 	return &copy, nil
 }
 
+func (f *fakeStore) GetRequestDetail(ctx context.Context, id string) (*Request, error) {
+	req, err := f.GetRequest(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	req.Targets, err = f.ListTargets(ctx, id)
+	return req, err
+}
+
 func (f *fakeStore) ListReconciliationCandidates(context.Context, int) ([]*Request, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

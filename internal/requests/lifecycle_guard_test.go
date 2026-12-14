@@ -1139,3 +1139,67 @@ func TestWithdrawPreparedDatabase(t *testing.T) {
 		}
 	}
 }
+
+// Hold the target read while a worker commits the last accepted copy and
+// the parent status together. A detail response must see one side of that
+// transaction, even if a worker finishes between the two SELECTs.
+func TestRequestDetailSnapshotDatabase(t *testing.T) {
+	repo, pool := lifecycleTestRepository(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	req := insertLifecycleRequest(t, repo, "snapshot", 1, 101, StatusQueued)
+	for i, q := range []Quality{Quality1080p, Quality2160p} {
+		_, err := repo.CreateTarget(ctx, Target{RequestID: req.ID, Quality: q, Status: StatusQueued, OperationKey: fmt.Sprintf("op-%d", i), Job: []byte("{}"), Dispatch: "accepted"})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	svc := NewService(requestsOnStore{repo}, nil, nil)
+	owner := Viewer{UserID: 1, ProfileID: "profile"}
+	if _, err := svc.GetRequest(ctx, Viewer{UserID: 2, ProfileID: "other"}, req.ID); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("unrelated account: %v", err)
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err = tx.Exec(ctx, `LOCK TABLE media_request_targets IN ACCESS EXCLUSIVE MODE;
+ UPDATE media_request_targets SET status='completed',dispatch='verified';
+ UPDATE media_requests SET status='completed',completed_at=now()`); err != nil {
+		t.Fatal(err)
+	}
+	type result struct {
+		req *Request
+		err error
+	}
+	done := make(chan result, 1)
+	go func() { r, err := svc.GetRequest(ctx, owner, req.ID); done <- result{r, err} }()
+	for blocked := false; !blocked; {
+		select {
+		case early := <-done:
+			t.Fatalf("target read did not block: %v", early.err)
+		default:
+		}
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_locks WHERE relation='media_request_targets'::regclass AND NOT granted)`).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		runtime.Gosched()
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	read := <-done
+	if read.err != nil || len(read.req.Targets) != 2 {
+		t.Fatalf("detail: %+v", read)
+	}
+	for _, target := range read.req.Targets {
+		if read.req.Status != target.Status {
+			t.Fatalf("request %s, target %s", read.req.Status, target.Status)
+		}
+	}
+	latest, err := svc.GetRequest(ctx, owner, req.ID)
+	if err != nil || latest.Status != StatusCompleted {
+		t.Fatalf("after commit: %+v %v", latest, err)
+	}
+}

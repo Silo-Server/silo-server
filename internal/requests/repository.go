@@ -429,7 +429,34 @@ func (r *Repository) insertRequest(
 }
 
 func (r *Repository) GetRequest(ctx context.Context, id string) (*Request, error) {
-	req, err := scanRequest(r.pool.QueryRow(ctx, requestSelectSQL()+`
+	return getRequest(ctx, r.pool, id)
+}
+
+// A worker updates orders and their aggregate atomically. Use a single
+// snapshot for the detail read too, so it cannot mix opposite sides of a
+// commit. Release the connection before permission and library lookups.
+func (r *Repository) GetRequestDetail(ctx context.Context, id string) (*Request, error) {
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	req, err := getRequest(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	req.Targets, err = listTargets(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return req, nil
+}
+
+func getRequest(ctx context.Context, exec requestExecutor, id string) (*Request, error) {
+	req, err := scanRequest(exec.QueryRow(ctx, requestSelectSQL()+`
 		WHERE id = $1
 	`, id))
 	if err != nil {

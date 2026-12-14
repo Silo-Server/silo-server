@@ -20,6 +20,8 @@ type Store interface {
 	ListProfileWatchlistRequests(ctx context.Context, userID int, profileID string) ([]*Request, error)
 	CreateRequest(ctx context.Context, input CreateRequestRecord) (*Request, error)
 	GetRequest(ctx context.Context, id string) (*Request, error)
+	// GetRequestDetail reads the status and its targets from a single snapshot.
+	GetRequestDetail(ctx context.Context, id string) (*Request, error)
 	// ListReconciliationCandidates returns in-flight requests (approved,
 	// queued, downloading); ListLibraryWaitCandidates returns the pending and
 	// recently failed ones only the library can complete. Both rotate by

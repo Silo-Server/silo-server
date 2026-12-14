@@ -2257,6 +2257,7 @@
 # first; a newer id only breaks ties.
 ./internal/catalog TestClaimRefreshCandidatesRanksProminenceBeforeIDDB
 ./internal/requests TestPlannedTargetsDatabase
+./internal/requests TestRequestDetailSnapshotDatabase
 ./internal/requests TestPlanRecoveryDatabase
 ./internal/requests TestPlannedPresenceDatabase
 ./internal/requests TestPlanActivationDatabase

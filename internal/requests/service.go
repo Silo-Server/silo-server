@@ -1153,14 +1153,11 @@ func (s *Service) GetRequest(ctx context.Context, viewer Viewer, id string) (*Re
 	if err := s.ensureRequestsEnabled(ctx); err != nil {
 		return nil, err
 	}
-	req, err := s.store.GetRequest(ctx, strings.TrimSpace(id))
+	req, err := s.store.GetRequestDetail(ctx, strings.TrimSpace(id))
 	if err != nil {
 		return nil, err
 	}
 	if err := s.ensureViewerMayManage(ctx, viewer, req); err != nil {
-		return nil, err
-	}
-	if err := s.attachTargets(ctx, req); err != nil {
 		return nil, err
 	}
 	if err := s.attachLibraryContent(ctx, req); err != nil {
