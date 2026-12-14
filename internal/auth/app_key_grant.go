@@ -66,6 +66,9 @@ func (s *grantSigner) lookup(ctx context.Context, keys *AppKeyRepository) appkey
 // rule applies to the app as to the person's own devices. A grant works
 // once: its ID is recorded in the transaction that enrolls the key.
 func (a *AppKeySignIn) RedeemGrant(ctx context.Context, req KeyRequest) (*KeySignInResult, error) {
+	if !a.AppKeyEnrollmentEnabled() {
+		return nil, ErrAppKeySignInDisabled
+	}
 	signer := &grantSigner{}
 	payload, grant, err := appkeys.VerifyGrantRedeem(req.Envelope, req.ServerID, a.now(), signer.lookup(ctx, a.keys))
 	if payload == nil {

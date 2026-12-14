@@ -29,9 +29,10 @@ import (
 // the replacement with err when set, otherwise answer. A grant redemption
 // answers grantErr first when set.
 type fakeAppKeys struct {
-	enabled  bool
-	err      error
-	grantErr error
+	existingOnly bool
+	enabled      bool
+	err          error
+	grantErr     error
 	// credentialErr answers SessionMayIssueCredential.
 	credentialErr error
 	answer        *handlers.AppKeyAnswer
@@ -79,6 +80,8 @@ func (f *fakeAppKeys) DenyPendingAppKey(context.Context, *auth.Claims, string) e
 	f.calls++
 	return f.pendingErr
 }
+
+func (f *fakeAppKeys) AppKeyEnrollmentEnabled() bool { return !f.existingOnly }
 
 func (f *fakeAppKeys) AppKeySignInEnabled(context.Context) (bool, error) { return f.enabled, nil }
 

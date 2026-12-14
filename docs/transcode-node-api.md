@@ -84,6 +84,10 @@ different candidate refused the plan. The API tries up to eight executors
 per move. If another candidate remains, the segment request gets a retryable
 502. If every candidate refused the plan, it gets `410 playback_session_ended`.
 
+The start response also reports the planned playlist's length in seconds as
+`keyframe_plan_seconds`. The API publishes a planned copy as seekable only
+when the node reports it ([protocol v3](architecture/playback-protocol-v3.md)).
+
 `playback.copy_keyframe_playlist` covers copies packaged as fMP4. A native copy
 remux packaged as MPEG-TS (`copy_video_mpegts: true`), which only Roku players
 request, carries `keyframe_playlist: true` whatever the setting. Only H.264 and

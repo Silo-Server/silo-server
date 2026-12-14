@@ -287,9 +287,7 @@ function DeviceLists({
               <div className="flex flex-wrap items-center gap-3 py-2">
                 <KeyRound className="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
                 <p className="min-w-0 flex-1 basis-60 text-sm">
-                  {t(`${P}.personKey.description`, {
-                    date: formatDateTime(data.person_key.enrolled_at, { seconds: false }),
-                  })}
+                  {formatDateTime(data.person_key.enrolled_at, { seconds: false })}
                   {data.person_key.enrolled_ip_address && (
                     <span className="text-muted-foreground block text-xs">
                       {t("web.settings.appKeys.row.enrolledFrom", {
@@ -300,9 +298,6 @@ function DeviceLists({
                 </p>
               </div>
             </SettingsGroup>
-          )}
-          {!data.person_key && (
-            <p className="text-muted-foreground text-sm">{t(`${P}.personKey.none`)}</p>
           )}
           {waiting.length > 0 && (
             <SettingsGroup

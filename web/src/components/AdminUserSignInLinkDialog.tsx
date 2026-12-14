@@ -23,7 +23,7 @@ import {
 
 /**
  * Makes a single-use sign-in link for a person who lost every device: its
- * page hands the Silo app a code, or lets the person choose a password. The
+ * page lets the person choose a password. The
  * link is always shown to copy; with mail set up and an address on the
  * account it can also be emailed.
  */
@@ -55,7 +55,7 @@ export function AdminUserSignInLinkDialog({
     } catch (err) {
       setError(
         err instanceof V2ProblemError && err.problemType === "provider_sign_in_required"
-          ? t("web.admin.users.signInLinkDialog.providerRequired", { username: user.username })
+          ? t("web.auth.signInLink.providerRequired")
           : err instanceof Error
             ? err.message
             : t("web.admin.users.signInLinkDialog.failed"),
@@ -90,9 +90,7 @@ export function AdminUserSignInLinkDialog({
           <DialogTitle>
             {t("web.admin.users.signInLinkDialog.title", { username: user.username })}
           </DialogTitle>
-          <DialogDescription>
-            {t("web.admin.users.signInLinkDialog.description", { username: user.username })}
-          </DialogDescription>
+          <DialogDescription>{t("web.admin.users.signInLinkDialog.actionHint")}</DialogDescription>
         </DialogHeader>
 
         {error && (
