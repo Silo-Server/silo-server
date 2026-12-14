@@ -97,6 +97,8 @@ export interface WatchRouteRequest {
   /** The shuffle this playback belongs to; the post-roll plays its next pick. */
   shuffleId?: string;
   restart: boolean;
+  /** Applies only to this handoff. The URL and request key must survive reload. */
+  startNextPart?: boolean;
   audioTrackIndex?: number;
   prePlaySubtitleMode?: "auto" | "off" | "explicit";
   prePlaySubtitleSelection?: PrePlaySubtitleSelection | null;
@@ -114,6 +116,7 @@ export interface WatchPlaybackStartInput {
   roomToken?: string;
   shuffleId?: string;
   restart?: boolean;
+  startNextPart?: boolean;
   audioTrackIndex?: number;
   prePlaySubtitleMode?: "auto" | "off" | "explicit";
   prePlaySubtitleSelection?: PrePlaySubtitleSelection | null;
@@ -164,6 +167,7 @@ export function createWatchRouteRequest({
   roomToken,
   shuffleId,
   restart = false,
+  startNextPart,
   audioTrackIndex,
   prePlaySubtitleMode,
   prePlaySubtitleSelection,
@@ -178,6 +182,7 @@ export function createWatchRouteRequest({
     roomToken,
     shuffleId,
     restart,
+    startNextPart,
     audioTrackIndex,
     prePlaySubtitleMode,
     prePlaySubtitleSelection,
@@ -439,7 +444,8 @@ export function buildWatchPageProps({
         : preferredSubtitleTrackSignature;
   // Watched items store position 0, so any nonzero position is a live resume
   // point — including a rewatch in flight (played stays true).
-  const savedPosition = request.restart ? 0 : (item.user_data?.position_seconds ?? 0);
+  const startAtZero = request.restart || request.startNextPart === true;
+  const savedPosition = startAtZero ? 0 : (item.user_data?.position_seconds ?? 0);
   // A multipart item saves one position across its parts; resume opens the
   // part it falls in, at the position inside that part.
   const resumeFromFileId = request.fileId ?? multipartResumeFallbackFileId(item);
@@ -528,7 +534,7 @@ export function buildWatchPageProps({
     // A mapped part position is sent even when it is zero: left out, the
     // server would resume from the saved position and could pick an earlier
     // part than the one starting.
-    forceInitialPosition: request.restart || partResume != null,
+    forceInitialPosition: startAtZero || partResume != null,
     qualityPreference,
     explicitAudioTrackIndex: explicitAudioTrackIndex ?? null,
     initialSubtitleTrackIndexByFileId: initialSubtitleTrackIndexes.start,

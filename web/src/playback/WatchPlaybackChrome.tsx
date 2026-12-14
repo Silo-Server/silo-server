@@ -1074,8 +1074,8 @@ function WatchPlaybackHostContent() {
           {
             contentId: activeRequest.contentId,
             fileId: nextPartFileId,
-            // Never let a stale item resume move an automatic handoff back.
-            restart: true,
+            // Force zero for this handoff without making reload restart the part.
+            startNextPart: true,
             // The next part of a version the viewer picked, before Play or
             // in the player, is still the viewer's pick.
             versionPicked: activeRequest.versionPicked || exitState?.versionPinned,

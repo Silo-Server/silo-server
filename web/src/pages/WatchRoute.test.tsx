@@ -7,6 +7,7 @@ import pseudo from "@/locales/en-XA.json";
 import {
   createWatchRouteRequest,
   buildWatchHref,
+  parseWatchHref,
   buildWatchPageProps,
   buildWatchRouteRequest,
 } from "./watchRouteHelpers";
@@ -262,6 +263,25 @@ describe("buildWatchPageProps", () => {
       expect(props).toMatchObject({ fileId, initialPosition, forceInitialPosition: true });
     },
   );
+
+  it("starts the next part at zero only on handoff and resumes it after reload", () => {
+    const input = { contentId: "movie-1", fileId: 21, startNextPart: true };
+    const request = createWatchRouteRequest(input);
+    const item = splitDetail(155, 21);
+    expect(buildWatchPageProps({ request, item, currentProfile: profile })).toMatchObject({
+      fileId: 21,
+      initialPosition: 0,
+      forceInitialPosition: true,
+    });
+    const reloaded = parseWatchHref(buildWatchHref(request))!;
+    expect(reloaded.requestKey).toBe(request.requestKey);
+    expect(buildWatchPageProps({ request: reloaded, item, currentProfile: profile })).toMatchObject(
+      {
+        fileId: 21,
+        initialPosition: 35,
+      },
+    );
+  });
 
   it("resumes in the next part with the chosen commentary even when its title changes", () => {
     const props = buildWatchPageProps({
