@@ -20,6 +20,7 @@ import {
 import { useAdminUsers } from "@/hooks/queries/admin/users";
 import {
   useAdminCancelMediaRequest,
+  useCloseQueuedRequest,
   useAdminRequestCapabilities,
   useAdminRequestCounts,
   useAdminRequestQueue,
@@ -148,12 +149,15 @@ export function RequestQueue() {
     : null;
   if (opened !== null && openRequest === null) setOpened(null);
   const [prompt, setPrompt] = useState<ReasonPrompt | null>(null);
-  const [busy, setBusy] = useState<ReadonlyMap<string, RequestQueueAction>>(() => new Map());
+  const [busy, setBusy] = useState<ReadonlyMap<string, RequestQueueAction | "close">>(
+    () => new Map(),
+  );
   const approve = useApproveMediaRequest();
   const approval = useRequestOptionPrompt();
   const decline = useDeclineMediaRequest();
   const retry = useRetryMediaRequest();
   const cancel = useAdminCancelMediaRequest();
+  const closeQueued = useCloseQueuedRequest();
   const bulk = useBulkRequestAction();
 
   function updateParams(change: (params: URLSearchParams) => void) {
@@ -165,7 +169,7 @@ export function RequestQueue() {
   /** Runs one request's action, keeping its buttons busy until the server answers. */
   function track(
     request: MediaRequest,
-    action: RequestQueueAction,
+    action: RequestQueueAction | "close",
     send: () => Promise<MediaRequest>,
   ) {
     setBusy((current) => new Map(current).set(request.id, action));
@@ -189,6 +193,8 @@ export function RequestQueue() {
   const handlers: RequestQueueActionHandlers = {
     locked: bulk.isRunning || approval.busy,
     busyAction: (id) => busy.get(id),
+    close: (request, target) =>
+      track(request, "close", () => closeQueued.mutateAsync({ id: request.id, target })),
     run: (action: RequestQueueAction, request: MediaRequest) => {
       switch (action) {
         case "approve":

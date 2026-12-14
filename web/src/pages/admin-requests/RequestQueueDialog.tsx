@@ -44,6 +44,7 @@ import {
 } from "@/lib/mediaRequests";
 import { RoutePreviewResult } from "@/pages/admin-settings/RequestRoutePreview";
 import { requestRouterInstallations } from "@/pages/admin-settings/requestServerModel";
+import { CloseQueuedButton } from "./CloseQueuedButton";
 import { RequestOrderRecovery } from "./RequestOrderRecovery";
 import { RequestActionButtons, type RequestQueueActionHandlers } from "./RequestActionButtons";
 import {
@@ -101,6 +102,8 @@ function RequestDetail({
   handlers: RequestQueueActionHandlers;
 }) {
   const t = useT();
+  const capabilities = useAdminRequestCapabilities();
+  const canClose = capabilities.data?.close_queued === true;
   const backdrop = tmdbImageURL(request.backdrop_path, "w780");
   const view = requestQueueView(request);
   const requester =
@@ -248,7 +251,12 @@ function RequestDetail({
 
           {request.targets?.length ? (
             <Section title={t("web.admin.requests.detail.section.servers")}>
-              <TargetsTable request={request} />
+              <TargetsTable
+                request={request}
+                handlers={handlers}
+                recovery={capabilities.data?.order_recovery === true}
+                allowClose={canClose}
+              />
             </Section>
           ) : null}
 
@@ -266,6 +274,9 @@ function RequestDetail({
 
       <DialogFooter className="border-border shrink-0 flex-row flex-wrap items-center gap-2 border-t px-6 py-3 empty:hidden sm:justify-start">
         <RequestActionButtons request={request} handlers={handlers} />
+        {canClose && request.can_close ? (
+          <CloseQueuedButton request={request} handlers={handlers} />
+        ) : null}
       </DialogFooter>
     </>
   );
@@ -291,8 +302,17 @@ function Term({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function TargetsTable({ request }: { request: MediaRequest }) {
-  const capabilities = useAdminRequestCapabilities();
+function TargetsTable({
+  request,
+  handlers,
+  recovery,
+  allowClose,
+}: {
+  request: MediaRequest;
+  handlers: RequestQueueActionHandlers;
+  recovery: boolean;
+  allowClose: boolean;
+}) {
   const t = useT();
   return (
     <div className="border-border overflow-x-auto rounded-lg border">
@@ -310,14 +330,20 @@ function TargetsTable({ request }: { request: MediaRequest }) {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {request.targets?.map((target) => (
+          {request.targets?.map((target, _, targets) => (
             <TargetRows
               key={target.id}
               target={target}
               singleAvailable={singleCopyAvailable(request)}
+              closeButton={
+                allowClose && targets.length > 1 && target.can_close ? (
+                  <CloseQueuedButton request={request} handlers={handlers} target={target} />
+                ) : null
+              }
               recoverable={
                 request.outcome === "active" &&
-                capabilities.data?.order_recovery === true &&
+                !target.closed &&
+                recovery &&
                 ["sending", "uncertain", "accepted"].includes(target.dispatch ?? "")
               }
             />
@@ -332,15 +358,18 @@ function TargetRows({
   singleAvailable,
   target,
   recoverable,
+  closeButton,
 }: {
   target: NonNullable<MediaRequest["targets"]>[number];
   singleAvailable: boolean;
   recoverable: boolean;
+  closeButton: ReactNode;
 }) {
-  const warning = target.dispatch === "uncertain" || target.last_error;
+  const warning = !target.closed && (target.dispatch === "uncertain" || target.last_error);
+  const controls = recoverable || closeButton;
   return (
     <>
-      <TableRow className={warning || recoverable ? "border-b-0" : undefined}>
+      <TableRow className={warning || controls ? "border-b-0" : undefined}>
         <TableCell className="max-w-48 min-w-24 whitespace-normal">
           <TargetVersion target={target} />
         </TableCell>
@@ -351,16 +380,25 @@ function TargetRows({
         </TableCell>
       </TableRow>
       {warning ? (
-        <TableRow className={recoverable ? "border-b-0" : undefined}>
+        <TableRow className={controls ? "border-b-0" : undefined}>
           <TableCell colSpan={4} className="pt-0 whitespace-normal">
             <TargetWarning target={target} />
           </TableCell>
         </TableRow>
       ) : null}
-      {recoverable ? (
+      {controls ? (
         <TableRow>
           <TableCell colSpan={4} className="pt-0 whitespace-normal">
-            <RequestOrderRecovery key={target.updated_at} target={target} />
+            {recoverable ? (
+              <RequestOrderRecovery
+                // Keep an open confirmation through progress updates on this attempt.
+                key={target.dispatch === "accepted" ? target.attempt : target.updated_at}
+                target={target}
+                closeButton={closeButton}
+              />
+            ) : (
+              closeButton
+            )}
           </TableCell>
         </TableRow>
       ) : null}

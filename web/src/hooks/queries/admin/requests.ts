@@ -19,6 +19,7 @@ import {
   listAdminRequestEventsV2,
   approveAdminRequestV2,
   cancelAdminRequestV2,
+  closeAdminQueuedRequestV2,
   declineAdminRequestV2,
   retryAdminRequestV2,
   loadAdminRequestIntegrationOptionsV2,
@@ -44,6 +45,7 @@ import type {
   LoadRequestIntegrationOptionsRequest,
   RequestOptionsToSend,
   MediaRequest,
+  RequestTarget,
   RequestIntegration,
 } from "@/api/types";
 import { adminKeys, requestKeys, sectionKeys } from "../keys";
@@ -247,6 +249,17 @@ export function useAdminCancelMediaRequest() {
     onError: (err) => {
       toast.error(err instanceof Error ? err.message : t("web.admin.requests.toast.cancelFailed"));
     },
+  });
+}
+
+export function useCloseQueuedRequest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    retry: false,
+    mutationFn: ({ id, target }: { id: string; target?: RequestTarget }) =>
+      closeAdminQueuedRequestV2(id, target),
+    onError: (error) => toast.error(error.message),
+    onSettled: () => invalidateRequestSurfaces(queryClient),
   });
 }
 

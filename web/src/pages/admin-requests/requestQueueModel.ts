@@ -112,6 +112,10 @@ const EVENT_LABELS: Record<string, MessageKey> = {
 
 /** A history entry's type in plain words; a type this client doesn't know shows as it is. */
 export function formatRequestEventType(type: string): string {
+  if (type === "request_closed")
+    return serverText("web.admin.requests.event.requestClosed", undefined, "Request closed");
+  if (type === "copy_closed")
+    return serverText("web.admin.requests.event.copyClosed", undefined, "Copy closed");
   if (type === "options_updated")
     return serverText("web.admin.requests.options.updated", undefined, "Request options updated");
   if (type === "order_unconfirmed")
@@ -193,7 +197,7 @@ export function rejectionAttempt(
 type Fulfillment = "available" | "queued";
 type Copy = Pick<
   RequestTarget,
-  "status" | "dispatch" | "external_id" | "optional" | "library_verified"
+  "status" | "dispatch" | "external_id" | "optional" | "library_verified" | "closed"
 >;
 
 /** Only a single-copy legacy request may use the title-level catalog match. */
@@ -204,6 +208,7 @@ export function singleCopyAvailable(
 }
 
 export function targetFulfillment(target: Copy, singleAvailable = false): Fulfillment | undefined {
+  if (target.closed) return undefined;
   if (
     target.dispatch === "verified" ||
     (!target.dispatch && (target.library_verified || singleAvailable))
@@ -220,7 +225,7 @@ export function fulfillmentSummary(
     targets?: readonly Copy[];
   },
 ) {
-  const targets = request.targets ?? [];
+  const targets = request.targets?.filter((target) => !target.closed) ?? [];
   const singleAvailable = singleCopyAvailable(request);
   const available = targets.filter(
     (target) => targetFulfillment(target, singleAvailable) === "available",
@@ -230,7 +235,9 @@ export function fulfillmentSummary(
   if (request.outcome === "active" && request.status !== "pending") {
     const planned = targets.some((target) => target.dispatch);
     const legacyAvailable =
-      targets.length > 1 ? available === targets.length : request.state === "available";
+      (request.targets?.length ?? 0) > 1
+        ? targets.length > 0 && available === targets.length
+        : request.state === "available";
     if (planned ? request.status === "completed" && available > 0 : legacyAvailable) {
       status = "available";
     } else if (required.some((target) => targetFulfillment(target, singleAvailable) === "queued")) {

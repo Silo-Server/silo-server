@@ -12,6 +12,7 @@ import type {
   RequestOptionsToSend,
   RequestOptionOffer,
   RequestSettings,
+  RequestTarget,
   RequestUserLimit,
 } from "@/api/types";
 import { v2, type V2Body, type V2Query, problemFieldDetail, V2ProblemError } from "./request";
@@ -428,6 +429,14 @@ export function cancelAdminRequestV2(id: string, reason?: string) {
   return v2("POST /api/v2/admin/requests/{id}/cancel", { path: { id }, body: { reason } }).then(
     mediaRequestFromV2,
   );
+}
+export function closeAdminQueuedRequestV2(id: string, target?: RequestTarget) {
+  return v2("POST /api/v2/admin/requests/{id}/close", {
+    path: { id },
+    body: target
+      ? { confirm: true, scope: "copy", target_id: String(target.id), attempt: target.attempt ?? 0 }
+      : { confirm: true, scope: "request" },
+  }).then(mediaRequestFromV2);
 }
 export function listAdminRequestOptionsV2(
   id: string,

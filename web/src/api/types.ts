@@ -2239,6 +2239,9 @@ export interface CreateMediaRequestInput extends Partial<RequestOptionsToSend> {
 
 /** The download server details (integration_*, instance_name, route_name, external_*, last_error) reach admins only. */
 export interface RequestTarget {
+  can_close?: boolean;
+  attempt?: number;
+  closed?: boolean;
   id: number;
   request_id: string;
   integration_id?: string;
@@ -2271,6 +2274,7 @@ export interface MediaRequest {
   options?: RequestOptionChoice[];
   can_withdraw_prepared?: boolean;
   can_retry_required?: boolean;
+  can_close?: boolean;
   id: string;
   provider: string;
   media_type: RequestMediaType;

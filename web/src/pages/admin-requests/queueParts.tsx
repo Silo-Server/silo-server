@@ -103,16 +103,21 @@ export function RequestStateSummary({ request }: { request: MediaRequest }) {
   const problem = requestProblemText(request);
   const attention = request.targets?.some(
     (target) =>
-      target.dispatch === "uncertain" ||
-      target.dispatch === "sending" ||
-      target.status === "failed" ||
-      target.last_error,
+      !target.closed &&
+      (target.dispatch === "uncertain" ||
+        target.dispatch === "sending" ||
+        target.status === "failed" ||
+        target.last_error),
   );
   return (
     <>
       {status ? <DeliveryLabel status={status} /> : null}
       {!status && request.outcome !== "active" ? (
-        <span className="text-muted-foreground">{formatRequestOutcome(request.outcome)}</span>
+        <span className="text-muted-foreground">
+          {request.outcome === "cancelled" && request.targets?.some((target) => target.closed)
+            ? text("web.admin.requests.target.closed", undefined, "Closed")
+            : formatRequestOutcome(request.outcome)}
+        </span>
       ) : attention ? (
         <span className="text-destructive text-xs">{t("web.requests.hub.needsAttention")}</span>
       ) : !status ? (
@@ -196,6 +201,13 @@ export function TargetStatusBadge({
   target: RequestTarget;
   singleAvailable: boolean;
 }) {
+  const text = useServerText();
+  if (target.closed)
+    return (
+      <span className="text-muted-foreground text-xs">
+        {text("web.admin.requests.target.closed", undefined, "Closed")}
+      </span>
+    );
   const delivery = targetFulfillment(target, singleAvailable);
   return delivery ? (
     <DeliveryLabel status={delivery} />

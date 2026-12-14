@@ -140,3 +140,19 @@ it("falls back to the unfiltered queue for fulfillment links on older servers", 
   expect(parseRequestQueueView("needs_approval", false)).toBe("needs_approval");
   expect(parseRequestQueueView("queued", true)).toBe("queued");
 });
+
+it("counts only copies still tracked after an admin closes a legacy order", () => {
+  const request = { status: "completed", outcome: "active", state: "available" } as const;
+  const hd = { status: "completed", external_id: "42", library_verified: true } as const;
+  const closed = { status: "failed", external_id: "48", closed: true } as const;
+  expect(fulfillmentSummary({ ...request, targets: [hd, closed] })).toEqual({
+    status: "available",
+    available: 1,
+    total: 1,
+  });
+  // A title-level library hit cannot verify the remaining copy.
+  expect(
+    fulfillmentSummary({ ...request, targets: [{ ...hd, library_verified: false }, closed] })
+      .status,
+  ).toBe("queued");
+});

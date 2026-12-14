@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import type { RequestTarget } from "@/api/types";
@@ -9,7 +9,13 @@ import { invalidateRequestSurfaces } from "@/hooks/queries/useRequests";
 import { useServerText } from "@/i18n";
 import { formatTargetStatus, rejectionAttempt } from "./requestQueueModel";
 
-export function RequestOrderRecovery({ target }: { target: RequestTarget }) {
+export function RequestOrderRecovery({
+  target,
+  closeButton,
+}: {
+  target: RequestTarget;
+  closeButton: ReactNode;
+}) {
   const text = useServerText();
   const [confirmed, setConfirmed] = useState(false);
   const queryClient = useQueryClient();
@@ -24,19 +30,22 @@ export function RequestOrderRecovery({ target }: { target: RequestTarget }) {
   const attempt = rejectionAttempt(target.dispatch, action.data);
   return (
     <div className="max-w-[calc(100vw-6rem)] space-y-2 text-xs wrap-anywhere whitespace-normal">
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        disabled={action.isPending}
-        onClick={() => {
-          setConfirmed(false);
-          action.mutate(undefined);
-        }}
-      >
-        <RefreshCw className={action.isPending ? "animate-spin" : ""} aria-hidden="true" />
-        {text("web.admin.requests.order.check", undefined, "Check order")}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={action.isPending}
+          onClick={() => {
+            setConfirmed(false);
+            action.mutate(undefined);
+          }}
+        >
+          <RefreshCw className={action.isPending ? "animate-spin" : ""} aria-hidden="true" />
+          {text("web.admin.requests.order.check", undefined, "Check order")}
+        </Button>
+        {closeButton}
+      </div>
       <div role="status" className="text-muted-foreground">
         {action.error
           ? action.error.message
