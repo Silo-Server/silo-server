@@ -1,7 +1,15 @@
 import { RequestVersionDropdown } from "./RequestVersionDropdown";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useTitleRequestOptions } from "@/hooks/queries/useRequests";
-import { fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import type { RequestOptionOffer, RequestOptionsToSend } from "@/api/types";
 import { V2ProblemError } from "@/api/v2/request";
@@ -159,12 +167,13 @@ it("requires a deliberate version choice and sends only the selected destination
   expect(send).not.toHaveBeenCalled();
   const picker = within(screen.getByRole("radiogroup", { name: "Choose a version" }));
   const current = picker.getByRole("radio", { name: "4K" });
-  current.focus();
+  act(() => current.focus());
   fireEvent.keyDown(current, { key: "ArrowDown" });
   const both = picker.getByRole("radio", { name: "Standard + 4K" });
-  await waitFor(() => expect(both).toBeChecked());
-  fireEvent.keyUp(both, { key: "ArrowDown" });
-  expect(both).toHaveFocus();
+  // A fast key release can precede roving focus. Selection must follow focus either way.
+  fireEvent.keyUp(current, { key: "ArrowDown" });
+  await waitFor(() => expect(both).toHaveFocus());
+  expect(both).toBeChecked();
   expect(send).not.toHaveBeenCalled();
   expect(screen.queryByText("Ultra")).toBeNull();
   expect(screen.queryByText(/Also included/)).toBeNull();

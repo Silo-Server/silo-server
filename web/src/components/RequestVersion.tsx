@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type KeyboardEvent } from "react";
 import { RadioCardItem, RadioGroup } from "@/components/ui/radio-group";
 import type { RequestOptionOffer, RequestVersionOffer } from "@/api/types";
 import { useVersionLabel } from "@/hooks/useVersionLabel";
@@ -45,6 +45,33 @@ export function RequestedVersion({
       <IncludedVersions versions={request.included_versions} />
     </div>
   );
+}
+
+// Radix defers arrow focus and selects only while the key is held. A quick
+// tap can otherwise focus one version while the request still orders another.
+function moveVersion(event: KeyboardEvent<HTMLDivElement>) {
+  const { key, currentTarget, target } = event;
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (
+    !(target instanceof HTMLButtonElement) ||
+    !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(key)
+  )
+    return;
+  const cards = Array.from(
+    currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]:enabled'),
+  );
+  const index = cards.indexOf(target);
+  if (index < 0) return;
+  // Own this key press before the roving focus and document handlers see it.
+  event.preventDefault();
+  event.stopPropagation();
+  const rtl = getComputedStyle(currentTarget).direction === "rtl";
+  const forward = key === "ArrowDown" || key === (rtl ? "ArrowLeft" : "ArrowRight");
+  const next = cards[(index + (forward ? 1 : -1) + cards.length) % cards.length];
+  if (next && next !== target) {
+    next.focus();
+    next.click();
+  }
 }
 
 export function RequestVersionPicker({
@@ -94,6 +121,7 @@ export function RequestVersionPicker({
         aria-labelledby={groupId}
         value={selected?.version ?? ""}
         onValueChange={onVersion}
+        onKeyDownCapture={moveVersion}
         disabled={disabled}
         className="gap-2"
       >
