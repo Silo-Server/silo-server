@@ -336,6 +336,8 @@ type Favorite struct {
 
 // WatchlistEntry represents a watchlist item.
 type WatchlistEntry struct {
+	// Version identifies the row for a conditional delete. Only GetWatchlistEntry fills it.
+	Version     string `json:"-"`
 	ProfileID   string
 	MediaItemID string
 	AddedAt     string

@@ -214,6 +214,8 @@ type UserStore interface {
 	GetFavorite(ctx context.Context, profileID, mediaItemID string) (*Favorite, error)
 	AddToWatchlist(ctx context.Context, profileID, mediaItemID string) (bool, error)
 	AddToWatchlistAt(ctx context.Context, profileID, mediaItemID string, addedAt time.Time) (bool, error)
+	AddPromotedWatchlistEntry(ctx context.Context, profileID, mediaItemID string, addedAt time.Time, source string) (bool, error)
+	RemoveObservedWatchlistEntry(ctx context.Context, profileID, mediaItemID, version string) (bool, error)
 	RemoveFromWatchlist(ctx context.Context, profileID, mediaItemID string) (bool, error)
 	// ReplaceWatchlistOrder mirrors a provider's watchlist order: the given ids
 	// get sort_index 0..N-1 in order; all other rows reset to added_at ordering.

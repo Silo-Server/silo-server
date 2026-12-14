@@ -338,7 +338,7 @@ func createTitle(ctx context.Context, tx pgx.Tx, snap Snapshot, now time.Time) (
 // call removed the entry, the move is recorded in watchlist_title_promotions
 // in the same transaction, so the watchlist arrival notice finds the profile
 // whichever user store holds its library watchlist (see Arrivals).
-func (r *titlesRepo) promoteEntry(ctx context.Context, userID int, profileID string, titleID int64, contentID string, add func(ctx context.Context, entryAddedAt time.Time) (bool, error)) (moved, newToUser bool, err error) {
+func (r *titlesRepo) promoteEntry(ctx context.Context, userID int, profileID string, titleID int64, contentID string, add func(ctx context.Context, entryAddedAt time.Time, version string) (bool, error)) (moved, newToUser bool, err error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return false, false, fmt.Errorf("beginning watchlist title promotion: %w", err)
@@ -353,16 +353,17 @@ func (r *titlesRepo) promoteEntry(ctx context.Context, userID int, profileID str
 	// (when add writes it under this lock) and the promotion record must
 	// carry the time of the entry that is moved.
 	var currentAddedAt time.Time
+	var version string
 	err = tx.QueryRow(ctx, `
-		SELECT added_at FROM user_watchlist_titles
-		WHERE user_id = $1 AND profile_id = $2 AND title_id = $3`, userID, profileID, titleID).Scan(&currentAddedAt)
+		SELECT added_at, xmin::text FROM user_watchlist_titles
+		WHERE user_id = $1 AND profile_id = $2 AND title_id = $3`, userID, profileID, titleID).Scan(&currentAddedAt, &version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, false, nil
 	}
 	if err != nil {
 		return false, false, fmt.Errorf("reading promoted watchlist title entry: %w", err)
 	}
-	newToUser, err = add(ctx, currentAddedAt)
+	newToUser, err = add(ctx, currentAddedAt, version)
 	if err != nil {
 		return false, false, err
 	}
@@ -385,16 +386,15 @@ func (r *titlesRepo) promoteEntry(ctx context.Context, userID int, profileID str
 	return removed, newToUser, nil
 }
 
-// entryExists reports whether the profile still has an entry on the title.
-func (r *titlesRepo) entryExists(ctx context.Context, userID int, profileID string, titleID int64) (bool, error) {
-	var present bool
-	if err := r.pool.QueryRow(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM user_watchlist_titles
-			WHERE user_id = $1 AND profile_id = $2 AND title_id = $3)`, userID, profileID, titleID).Scan(&present); err != nil {
-		return false, fmt.Errorf("reading watchlist title entry: %w", err)
+// entryVersion reads the source before promotion on a single connection pool.
+func (r *titlesRepo) entryVersion(ctx context.Context, userID int, profileID string, titleID int64) (string, error) {
+	var version string
+	err := r.pool.QueryRow(ctx, `SELECT xmin::text FROM user_watchlist_titles
+        WHERE user_id = $1 AND profile_id = $2 AND title_id = $3`, userID, profileID, titleID).Scan(&version)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
 	}
-	return present, nil
+	return version, err
 }
 
 // keepSyncTitleIDsLocked adds the title's IDs to the profile's watch

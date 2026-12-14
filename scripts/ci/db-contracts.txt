@@ -2018,6 +2018,7 @@
 ./internal/backup TestUploadPartWriteDeadlineDB
 ./internal/watchlist TestPrepareCreatesAndLocksTitlesDB
 ./internal/watchlist TestRemoveObservedTitleKeepsReplacementDB
+./internal/api/handlers TestWatchlistTitleLibraryRemovalDB
 ./internal/watchlist TestExportLeavesOutTitlesAboveTheCeilingDB
 ./internal/watchstate TestHistoryHideMergeDB
 ./internal/watchstate TestProgressMergeKeepsHeartbeatDB

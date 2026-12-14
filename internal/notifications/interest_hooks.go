@@ -388,6 +388,15 @@ func (s *interestTrackingStore) DeleteHomeDismissal(ctx context.Context, profile
 // staleness horizon; retention then removes it.
 func (s *interestTrackingStore) RemoveFromWatchlist(ctx context.Context, profileID, mediaItemID string) (bool, error) {
 	removed, err := s.UserStore.RemoveFromWatchlist(ctx, profileID, mediaItemID)
+	return s.afterWatchlistRemoval(ctx, profileID, mediaItemID, removed, err)
+}
+
+func (s *interestTrackingStore) RemoveObservedWatchlistEntry(ctx context.Context, profileID, mediaItemID, version string) (bool, error) {
+	removed, err := s.UserStore.RemoveObservedWatchlistEntry(ctx, profileID, mediaItemID, version)
+	return s.afterWatchlistRemoval(ctx, profileID, mediaItemID, removed, err)
+}
+
+func (s *interestTrackingStore) afterWatchlistRemoval(ctx context.Context, profileID, mediaItemID string, removed bool, err error) (bool, error) {
 	if err == nil && removed && s.system != nil && s.system.pool != nil {
 		if forgetErr := watchlist.ForgetPromotion(ctx, s.system.pool, s.userID, profileID, mediaItemID); forgetErr != nil {
 			slog.WarnContext(ctx, "forget watchlist promotion failed", "component", "notifications",

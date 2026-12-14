@@ -151,10 +151,10 @@ func (s *PostgresUserStore) GetWatchlistEntry(ctx context.Context, profileID, me
 	var e userstore.WatchlistEntry
 	var addedAt time.Time
 	err := s.pool.QueryRow(ctx,
-		`SELECT profile_id, media_item_id, added_at FROM user_watchlist
+		`SELECT profile_id, media_item_id, added_at, COALESCE(promotion_source, xmin::text) FROM user_watchlist
 		 WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`,
 		s.userID, profileID, mediaItemID,
-	).Scan(&e.ProfileID, &e.MediaItemID, &addedAt)
+	).Scan(&e.ProfileID, &e.MediaItemID, &addedAt, &e.Version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -199,16 +199,27 @@ func (s *PostgresUserStore) AddToWatchlist(ctx context.Context, profileID, media
 }
 
 func (s *PostgresUserStore) AddToWatchlistAt(ctx context.Context, profileID, mediaItemID string, addedAt time.Time) (bool, error) {
+	return s.AddPromotedWatchlistEntry(ctx, profileID, mediaItemID, addedAt, "")
+}
+
+func (s *PostgresUserStore) AddPromotedWatchlistEntry(ctx context.Context, profileID, mediaItemID string, addedAt time.Time, source string) (bool, error) {
 	tag, err := s.pool.Exec(ctx,
-		`INSERT INTO user_watchlist (user_id, profile_id, media_item_id, added_at)
-		 VALUES ($1, $2, $3, $4)
+		`INSERT INTO user_watchlist (user_id, profile_id, media_item_id, added_at, promotion_source)
+		 VALUES ($1, $2, $3, $4, NULLIF($5, ''))
 		 ON CONFLICT DO NOTHING`,
-		s.userID, profileID, mediaItemID, addedAt.UTC(),
+		s.userID, profileID, mediaItemID, addedAt.UTC(), source,
 	)
 	if err != nil {
 		return false, err
 	}
 	return tag.RowsAffected() > 0, nil
+}
+
+func (s *PostgresUserStore) RemoveObservedWatchlistEntry(ctx context.Context, profileID, mediaItemID, version string) (bool, error) {
+	tag, err := s.pool.Exec(ctx, `DELETE FROM user_watchlist
+        WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3
+          AND COALESCE(promotion_source, xmin::text)=$4`, s.userID, profileID, mediaItemID, version)
+	return tag.RowsAffected() > 0, err
 }
 
 func (s *PostgresUserStore) RemoveFromWatchlist(ctx context.Context, profileID, mediaItemID string) (bool, error) {

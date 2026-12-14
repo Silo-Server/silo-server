@@ -199,7 +199,7 @@ type TitleTMDB interface {
 // Pass the notification-wrapped provider so a promoted series queues an
 // interest recompute.
 type promotionStore interface {
-	AddToWatchlistAt(ctx context.Context, profileID, mediaItemID string, addedAt time.Time) (bool, error)
+	AddPromotedWatchlistEntry(ctx context.Context, profileID, mediaItemID string, addedAt time.Time, source string) (bool, error)
 	GetWatchlistEntry(ctx context.Context, profileID, mediaItemID string) (*userstore.WatchlistEntry, error)
 	ListWatchlistByMediaItems(ctx context.Context, profileID string, mediaItemIDs []string) (map[string]bool, error)
 }
@@ -330,8 +330,20 @@ func (s *Titles) Remove(ctx context.Context, v Viewer, mediaType string, tmdbID 
 // EntryVersion is empty when only other profiles have the title. It is
 // valid only for the duration of the current removal request.
 type Observation struct {
-	Title        Title
-	EntryVersion string
+	Title          Title
+	EntryVersion   string
+	LibraryItemID  string
+	LibraryVersion string
+}
+
+// PromotionSource identifies the library entry created from this exact title
+// entry, even if a replacement import preserves the same added_at.
+func (o *Observation) PromotionSource() string {
+	return promotionSource(o.Title.ID, o.EntryVersion)
+}
+
+func promotionSource(titleID int64, version string) string {
+	return fmt.Sprintf("title:%d:%s", titleID, version)
 }
 
 // Observe returns nil when no watchlist tracks this title.
@@ -562,8 +574,8 @@ func (s *Titles) promoteOne(ctx context.Context, store promotionStore, v Viewer,
 	defer func() { <-s.promoteSlots }()
 	// addedAt is the moved entry's time: the caller's read before the title
 	// lock, or the entry as it is under the lock.
-	addToLibrary := func(ctx context.Context, addedAt time.Time) (bool, error) {
-		inserted, err := store.AddToWatchlistAt(ctx, v.ProfileID, contentID, addedAt)
+	addToLibrary := func(ctx context.Context, addedAt time.Time, version string) (bool, error) {
+		inserted, err := store.AddPromotedWatchlistEntry(ctx, v.ProfileID, contentID, addedAt, promotionSource(titleID, version))
 		if err != nil {
 			return false, fmt.Errorf("adding promoted watchlist item: %w", err)
 		}
@@ -579,14 +591,15 @@ func (s *Titles) promoteOne(ctx context.Context, store promotionStore, v Viewer,
 	if !s.addUnderLock {
 		// Skip an entry a remove already took, so the window in which a
 		// remove can race the write shrinks to the moments before the lock.
-		if present, err := s.repo.entryExists(ctx, v.UserID, v.ProfileID, titleID); err != nil || !present {
+		version, err := s.repo.entryVersion(ctx, v.UserID, v.ProfileID, titleID)
+		if err != nil || version == "" {
 			return false, false, err
 		}
-		added, err := addToLibrary(ctx, entryAddedAt)
+		added, err := addToLibrary(ctx, entryAddedAt, version)
 		if err != nil {
 			return false, false, err
 		}
-		return s.repo.promoteEntry(ctx, v.UserID, v.ProfileID, titleID, contentID, func(context.Context, time.Time) (bool, error) { return added, nil })
+		return s.repo.promoteEntry(ctx, v.UserID, v.ProfileID, titleID, contentID, func(context.Context, time.Time, string) (bool, error) { return added, nil })
 	}
 	return s.repo.promoteEntry(ctx, v.UserID, v.ProfileID, titleID, contentID, addToLibrary)
 }
