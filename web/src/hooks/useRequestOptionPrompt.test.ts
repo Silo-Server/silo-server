@@ -116,3 +116,28 @@ it("stops an automatic request if only explicit versions remain available", asyn
   expect(send).not.toHaveBeenCalled();
   expect(result.current.prompt?.chooseVersion).toBe(true);
 });
+
+it("carries only the version into a fresh season offer and stops if that version expires", () => {
+  const versions = [
+    { version: "uhd" as const, offer: "season-one", requires_approval: true, options: [] },
+  ];
+  const initialProps = { offer: { offer: "auto", versions, options: [] }, stale: false };
+  const { result, rerender } = renderHook(
+    ({ offer, stale }) => useRequestPicks(offer, stale, true, "uhd"),
+    { initialProps },
+  );
+  expect(result.current.chosen?.intent).toEqual({
+    version: 1,
+    selection: "uhd",
+    offer: "season-one",
+  });
+  rerender({
+    offer: { ...initialProps.offer, versions: [{ ...versions[0]!, offer: "season-two" }] },
+    stale: false,
+  });
+  expect(result.current.chosen?.intent?.offer).toBe("season-two");
+  rerender({ offer: { ...initialProps.offer, versions: [] }, stale: false });
+  expect(result.current.chosen).toBeNull();
+  rerender({ ...initialProps, stale: true });
+  expect(result.current.chosen).toBeNull();
+});

@@ -1,3 +1,4 @@
+import { RequestVersionDropdown } from "./RequestVersionDropdown";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useTitleRequestOptions } from "@/hooks/queries/useRequests";
 import { fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
@@ -129,7 +130,7 @@ it("requires a deliberate version choice and sends only the selected destination
         >
           Pick
         </button>
-        <RequestOptionsDialog {...prompt} />
+        <RequestVersionDropdown {...prompt} />
       </>
     );
   }
@@ -180,14 +181,14 @@ it("does not submit the automatic plan when a stale exact version disappears", a
         >
           Pick
         </button>
-        <RequestOptionsDialog {...prompt} />
+        <RequestVersionDropdown {...prompt} />
       </>
     );
   }
   render(<Movie />);
   fireEvent.click(screen.getByText("Pick"));
   fireEvent.click(await screen.findByRole("radio", { name: "4K" }));
-  fireEvent.click(screen.getByRole("button", { name: "Request" }));
+  fireEvent.click(screen.getByRole("button", { name: "Request 4K" }));
   expect(await screen.findByRole("alert")).toBeVisible();
   expect(screen.getByRole("button", { name: "Request" })).toBeDisabled();
   expect(send).toHaveBeenCalledTimes(1);
@@ -244,4 +245,37 @@ it("offers 4K when version choice is enabled and all profile and folder settings
     vi.unstubAllGlobals();
     client.clear();
   }
+});
+
+it("hands only the version to the season picker without sending an unscoped request", () => {
+  const submit = vi.fn();
+  const onSeasons = vi.fn();
+  const prompt = {
+    submit,
+    title: "Series",
+    stale: false,
+    offer: {
+      offer: "auto",
+      options: [],
+      versions: [
+        {
+          version: "uhd" as const,
+          offer: "all-seasons",
+          requires_approval: true,
+          options: [
+            { key: "profile", label: "Profile", choices: [{ value: "4", label: "Ultra" }] },
+          ],
+        },
+      ],
+    },
+  };
+  render(<RequestVersionDropdown prompt={prompt} busy={false} onSeasons={onSeasons} />);
+  const next = screen.getByRole("button", { name: "Choose seasons" });
+  expect(next).toBeDisabled();
+  fireEvent.click(screen.getByRole("radio", { name: "4K" }));
+  expect(screen.queryByRole("combobox")).toBeNull();
+  expect(onSeasons).not.toHaveBeenCalled();
+  fireEvent.click(next);
+  expect(onSeasons).toHaveBeenCalledExactlyOnceWith("uhd");
+  expect(submit).not.toHaveBeenCalled();
 });

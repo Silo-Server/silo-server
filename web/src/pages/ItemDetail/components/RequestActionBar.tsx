@@ -13,9 +13,10 @@ import {
   Plus,
   X,
 } from "lucide-react";
-import type { MediaRequest, RequestMediaDetail } from "@/api/types";
+import type { MediaRequest, RequestMediaDetail, RequestVersion } from "@/api/types";
 import { CancelRequestDialog } from "@/components/CancelRequestDialog";
 import { RequestDownloadProgress } from "@/components/RequestDownloadProgress";
+import { RequestVersionDropdown } from "@/components/RequestVersionDropdown";
 import { RequestOptionsDialog } from "@/components/RequestOptionsDialog";
 import { useSubmitMediaRequest } from "@/hooks/useSubmitMediaRequest";
 import { RequestSeasonsDialog } from "@/components/RequestSeasonsDialog";
@@ -86,7 +87,8 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
   const featureStatus = useRequestFeatureStatus();
   const ownRequest = useOwnCancellableRequest(item);
   const [confirmCancel, setConfirmCancel] = useState(false);
-  const [pickSeasons, setPickSeasons] = useState<"default" | "version" | null>(null);
+  const [pickSeasons, setPickSeasons] = useState<"default" | RequestVersion | null>(null);
+  const [dropdown, setDropdown] = useState(false);
   // A series TMDB lists seasons for is requested season by season.
   const seasonPicker = item.media_type === "series" && (item.seasons?.length ?? 0) > 0;
 
@@ -110,9 +112,21 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
       !inLibrary &&
       featureStatus.data?.request_versions_supported === true,
   );
-  function request(chooseVersion: boolean) {
-    if (seasonPicker) setPickSeasons(chooseVersion ? "version" : "default");
-    else void createRequest.submit(item, chooseVersion);
+  const { options } = createRequest;
+  function changeDropdown(open: boolean) {
+    if (!open && options.prompt && options.busy) return;
+    setDropdown(open);
+    if (open) void createRequest.submit(item, true);
+    else options.close();
+  }
+  function chooseSeasons(version: RequestVersion) {
+    changeDropdown(false);
+    setPickSeasons(version);
+  }
+  function request() {
+    setDropdown(false);
+    if (seasonPicker) setPickSeasons("default");
+    else void createRequest.submit(item);
   }
   let primaryAction: ActionBarPrimaryAction;
   if (item.request.requestable) {
@@ -123,12 +137,20 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
           : t("web.detail.request.requestMovie"),
       icon: Plus,
       pending: createRequest.isSubmitting(item),
-      onClick: () => request(false),
+      onClick: request,
       alternative:
         !versions.failed && canChooseRequestVersion(versions.offer?.versions)
           ? {
               label: text("web.requests.versions.choose", undefined, "Choose a version"),
-              onClick: () => request(true),
+              open: dropdown && (options.busy || !!options.prompt),
+              onOpenChange: changeDropdown,
+              content: (
+                <RequestVersionDropdown
+                  prompt={options.prompt}
+                  busy={options.busy}
+                  onSeasons={seasonPicker ? chooseSeasons : undefined}
+                />
+              ),
             }
           : undefined,
     };
@@ -248,11 +270,11 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
           isPending={cancelRequest.isPending}
         />
       ) : null}
-      <RequestOptionsDialog {...createRequest.options} />
+      {!dropdown && <RequestOptionsDialog {...options} />}
       {seasonPicker ? (
         <RequestSeasonsDialog
           open={pickSeasons !== null}
-          chooseVersion={pickSeasons === "version"}
+          initialVersion={pickSeasons && pickSeasons !== "default" ? pickSeasons : undefined}
           onOpenChange={(open) => {
             if (!open) setPickSeasons(null);
           }}

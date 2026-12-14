@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
-import type { RequestMediaDetail, RequestMediaSeason } from "@/api/types";
+import type { RequestMediaDetail, RequestMediaSeason, RequestVersion } from "@/api/types";
 import { RequestOptionFields } from "@/components/RequestOptionFields";
 import { optionsChanged, useRequestPicks } from "@/hooks/useRequestOptionPrompt";
 import { LineTitle, TitleLineParts } from "@/components/TitleLine";
@@ -35,7 +35,7 @@ import { useT, useServerText, type Translate } from "@/i18n";
 
 interface RequestSeasonsDialogProps {
   open: boolean;
-  chooseVersion?: boolean;
+  initialVersion?: RequestVersion;
   onOpenChange: (open: boolean) => void;
   tmdbID: number;
   /** Names the series while its detail loads. */
@@ -57,7 +57,7 @@ export function RequestSeasonsDialog({
   tmdbID,
   title,
   detail: givenDetail,
-  chooseVersion,
+  initialVersion,
 }: RequestSeasonsDialogProps) {
   const t = useT();
   const loaded = useRequestMediaDetail("series", tmdbID, { enabled: open && !givenDetail });
@@ -103,7 +103,8 @@ export function RequestSeasonsDialog({
   const { fields, chosen, reset } = useRequestPicks(
     settings.offer,
     stale,
-    chooseVersion || requireVersion,
+    !!initialVersion || requireVersion,
+    initialVersion,
   );
 
   const close = (next: boolean) => {

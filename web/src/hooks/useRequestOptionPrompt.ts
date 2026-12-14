@@ -2,7 +2,7 @@ import { requestOptionsToSend, type RequestOptionPicks } from "@/lib/requestOpti
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { captureProfileRequestContext, isCapturedProfileAuthorityActive } from "@/api/client";
-import type { RequestOptionOffer, RequestOptionsToSend } from "@/api/types";
+import type { RequestOptionOffer, RequestOptionsToSend, RequestVersion } from "@/api/types";
 import { V2ProblemError } from "@/api/v2/request";
 import { serverText } from "@/i18n";
 
@@ -147,12 +147,23 @@ export function useRequestOptionPrompt() {
 }
 
 /** No labels or IDs from an old offer can choose a value in a new one. */
-export function useRequestPicks(source?: RequestOptionOffer, stale = false, chooseVersion = false) {
+export function useRequestPicks(
+  source?: RequestOptionOffer,
+  stale = false,
+  chooseVersion = false,
+  initialVersion?: RequestVersion,
+) {
   const [selected, setSelected] = useState<{ source: RequestOptionOffer; version: string }>();
   const versions = chooseVersion ? (source?.versions ?? []) : undefined;
-  const version = versions?.find(
-    (v) => selected?.source === source && v.version === selected?.version,
-  );
+  // Only the requested version travels from the dropdown to the season
+  // picker. Its token and settings must come from the current season scope.
+  const selection =
+    initialVersion && !stale
+      ? (selected?.version ?? initialVersion)
+      : selected?.source === source
+        ? selected?.version
+        : undefined;
+  const version = versions?.find((v) => v.version === selection);
   const offer = chooseVersion ? version : source;
   const [picked, setPicked] = useState<{
     offer?: RequestOptionOffer;

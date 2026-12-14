@@ -51,6 +51,7 @@ import { cn } from "@/lib/utils";
 import { numberText, type Translate, useT } from "@/i18n";
 import AddToCollectionDialog from "@/components/AddToCollectionDialog";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Dialog,
   DialogContent,
@@ -179,22 +180,37 @@ function PrimaryActionButton({ action }: { action: ActionBarPrimaryAction }) {
       {action.label}
     </Button>
   );
-  if (!action.alternative) return primary;
+  const alternative = action.alternative;
+  if (!alternative) return primary;
   return (
-    <div className="inline-flex max-w-full rounded-full shadow-md">
-      {primary}
-      <Button
-        variant={variant}
-        className="border-primary-foreground/30 h-11 w-11 rounded-s-none rounded-e-full border-s"
-        disabled={inert}
-        aria-haspopup="dialog"
-        aria-label={action.alternative.label}
-        title={action.alternative.label}
-        onClick={action.alternative.onClick}
+    <Popover open={alternative.open} onOpenChange={alternative.onOpenChange}>
+      <PopoverAnchor asChild>
+        <div className="inline-flex max-w-full rounded-full shadow-md">
+          {primary}
+          <PopoverTrigger asChild>
+            <Button
+              variant={variant}
+              className="border-primary-foreground/30 h-11 w-11 rounded-s-none rounded-e-full border-s"
+              disabled={inert && !alternative.open}
+              aria-label={alternative.label}
+              title={alternative.label}
+            >
+              <ChevronDown
+                aria-hidden="true"
+                className={alternative.open ? "rotate-180" : undefined}
+              />
+            </Button>
+          </PopoverTrigger>
+        </div>
+      </PopoverAnchor>
+      <PopoverContent
+        aria-label={alternative.label}
+        collisionPadding={12}
+        className="w-[min(22rem,calc(100vw-1.5rem))] overscroll-contain shadow-xl"
       >
-        <ChevronDown aria-hidden="true" />
-      </Button>
-    </div>
+        {alternative.content}
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -211,7 +227,12 @@ export interface ActionBarWatchTogether {
  * "In the library") is a disabled primary action rather than a badge.
  */
 export interface ActionBarPrimaryAction {
-  alternative?: { label: string; onClick: () => void };
+  alternative?: {
+    label: string;
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    content: ReactNode;
+  };
   label: string;
   icon?: LucideIcon;
   onClick?: () => void;
