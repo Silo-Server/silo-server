@@ -53,26 +53,45 @@ it("shows new subtitle kinds and outcomes without offering cancellation", async 
   expect(screen.queryByRole("button")).toBeNull();
 });
 
-it("withdraws cached activity when the subtitle capability state becomes unknown", async () => {
-  let state = "available";
+it("keeps the current page through a temporary failure but drops it when access changes", async () => {
+  const grant = { state: "available", available: true, allowed: true };
+  let capability = () => jsonResponse(grant);
   vi.stubGlobal("fetch", async (url: string) =>
     url.endsWith("/capabilities")
-      ? jsonResponse({ state, available: true, allowed: true })
-      : jsonResponse({ items: [job], total: 1, page: { has_more: false } }),
+      ? capability()
+      : jsonResponse({ items: [job], total: 11, page: { has_more: false } }),
   );
-  const client = new QueryClient();
-  const { result } = renderHook(() => useAdminSubtitleJobs(), {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { result, rerender } = renderHook(() => useAdminSubtitleJobs("page-two"), {
     wrapper: ({ children }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     ),
   });
-  await waitFor(() => expect(result.current.total).toBe(1));
-  state = "degraded";
-  await act(async () => {
-    await client.invalidateQueries({
-      predicate: (query) => query.queryKey.includes("capabilities"),
+  async function refresh(response: () => Response) {
+    capability = response;
+    await act(async () => {
+      await client.invalidateQueries({
+        predicate: (query) => query.queryKey.includes("capabilities"),
+      });
     });
-  });
+  }
+  const outage = () => jsonResponse({ type: "busy", title: "Busy", status: 503 }, 503);
+  await waitFor(() => expect(result.current.total).toBe(11));
+  await refresh(outage);
+  await waitFor(() => expect(result.current.capabilityError).toBe(true));
+  expect(result.current.total).toBe(11);
+  expect(result.current.jobs).toEqual([job]);
+
+  await refresh(() => jsonResponse({ type: "forbidden", title: "Forbidden", status: 403 }, 403));
+  await waitFor(() => expect(result.current.available).toBe(false));
+  await refresh(outage);
+  rerender();
+  expect(result.current.jobs).toEqual([]);
+  expect(result.current.total).toBe(0);
+
+  await refresh(() => jsonResponse(grant));
+  await waitFor(() => expect(result.current.total).toBe(11));
+  await refresh(() => jsonResponse({ ...grant, state: "degraded" }));
   await waitFor(() => expect(result.current.available).toBe(false));
   expect(result.current.total).toBe(0);
   expect(result.current.jobs).toEqual([]);

@@ -2,7 +2,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { captureProfileRequestContext, StaleApiRequestContextError } from "@/api/client";
 import { adminAuthorityScope, requireAdminAuthority } from "@/api/v2/adminAuthority";
-import { v2, V2ProblemError, type V2Result, type V2Query } from "@/api/v2/request";
+import {
+  isNotFoundProblem,
+  isTransientV2Error,
+  v2,
+  V2ProblemError,
+  V2TransportError,
+  type V2Result,
+  type V2Query,
+} from "@/api/v2/request";
 import { usePageActivity } from "@/hooks/usePageActivity";
 import { t } from "@/i18n";
 
@@ -24,25 +32,34 @@ export function useAdminSubtitleJobs(cursor?: string) {
   const capability = useQuery({
     queryKey: [...key, "capabilities"],
     enabled: !!profileContext,
-    queryFn: () =>
-      v2("GET /api/v2/admin/subtitle-jobs/capabilities", {
-        profileContext: profileContext ?? undefined,
-      }),
-    staleTime: 5 * 60_000,
-    refetchInterval: ({ state }) => {
-      if (!canApplyRealtimeUpdates || !state.error) return false;
-      if (state.error instanceof V2ProblemError && [401, 403, 404].includes(state.error.status))
-        return false;
-      return 30_000;
+    queryFn: async () => {
+      try {
+        const result = await v2("GET /api/v2/admin/subtitle-jobs/capabilities", {
+          profileContext: profileContext ?? undefined,
+        });
+        return result.state === "available" && result.available === true && result.allowed === true
+          ? "available"
+          : "unavailable";
+      } catch (error) {
+        // Replace the cached grant on a refusal. A later outage must not
+        // restore jobs from before access changed.
+        if (isNotFoundProblem(error)) return "unsupported";
+        if (
+          (error instanceof V2ProblemError || error instanceof V2TransportError) &&
+          (error.status === 401 || error.status === 403)
+        )
+          return "denied";
+        throw error;
+      }
     },
+    staleTime: ({ state }) =>
+      state.data === "denied" || state.data === "unsupported" ? 0 : 5 * 60_000,
+    refetchInterval: ({ state }) => (canApplyRealtimeUpdates && state.error ? 30_000 : false),
   });
   const available =
     !!profileContext &&
-    capability.isSuccess &&
-    capability.data.state === "available" &&
-    capability.data.available === true &&
-    capability.data.allowed === true;
-  const unsupported = capability.error instanceof V2ProblemError && capability.error.status === 404;
+    capability.data === "available" &&
+    (!capability.isError || isTransientV2Error(capability.error));
   const query = useQuery({
     queryKey: [...key, "active", cursor],
     enabled: available,
@@ -61,7 +78,7 @@ export function useAdminSubtitleJobs(cursor?: string) {
   return {
     data,
     available,
-    capabilityError: capability.isError && !unsupported,
+    capabilityError: capability.isError || capability.data === "denied",
     isError: query.isError,
     total: data?.total ?? 0,
     jobs: data?.items ?? [],
