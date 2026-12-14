@@ -66,9 +66,10 @@ export function useSubtitleJobCapability() {
         const result = await v2("GET /api/v2/admin/subtitle-jobs/capabilities", {
           profileContext: profileContext ?? undefined,
         });
-        return result.state === "available" && result.available === true && result.allowed === true
-          ? "available"
-          : "unavailable";
+        if (result.state === "available" && result.available === true && result.allowed === true)
+          return "available";
+        clearPages();
+        return "unavailable";
       } catch (error) {
         // Replace the cached grant on a refusal. A later outage must not
         // restore jobs from before access changed.

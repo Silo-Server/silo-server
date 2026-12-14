@@ -136,3 +136,36 @@ it.each(["active", "history"])(
     expect(screen.queryByRole("button", { name: /cancel/i })).toBeNull();
   },
 );
+
+it("reloads the queue and history when the server restores monitoring", async () => {
+  let allowed = true;
+  let requester = "Sam";
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (url.endsWith("/capabilities"))
+      return jsonResponse({ state: "available", available: true, allowed });
+    if (url.includes("/history"))
+      return jsonResponse({
+        recent: [{ ...job, id: "2", requester, status: "completed" }],
+        languages: [],
+        completed: 1,
+        failed: 0,
+      });
+    return jsonResponse({ items: [{ ...job, requester }], total: 1, page: { has_more: false } });
+  });
+  const { client } = renderWithPolicyProviders(<AdminSubtitleJobs />);
+  async function setAllowed(value: boolean) {
+    allowed = value;
+    await act(async () => {
+      await client.invalidateQueries({
+        predicate: (query) => query.queryKey.includes("capabilities"),
+      });
+    });
+  }
+
+  await waitFor(() => expect(screen.getAllByText(/Requested by Sam/)).toHaveLength(2));
+  await setAllowed(false);
+  await screen.findByRole("alert");
+  requester = "Kari";
+  await setAllowed(true);
+  await waitFor(() => expect(screen.getAllByText(/Requested by Kari/)).toHaveLength(2));
+});
