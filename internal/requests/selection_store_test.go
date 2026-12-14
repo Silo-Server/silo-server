@@ -157,6 +157,29 @@ func TestSelectionFollowersDatabase(t *testing.T) {
 			t.Fatalf("wrong recipients of %s: %v %v", id, recipients, err)
 		}
 	}
+
+	// A follower of an automatically planned Standard order did not ask
+	// for the optional 4K copy. The Standard replacement owns the follow.
+	if _, err := repo.CreateRequest(ctx, newSelectionRecord("auto", "", 1, 101)); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.FollowSelection(ctx, "auto", follower); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE media_requests SET outcome='failed' WHERE id='auto';
+        INSERT INTO media_request_targets(request_id,quality,status,job,operation_key,dispatch)
+        VALUES ('auto','1080p','failed','{}','primary','rejected'),
+               ('auto','2160p','failed','{"optional":true}','extra','rejected')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.CreateRequest(ctx, newSelectionRecord("standard-replacement", legacyStandardSlot, 1, 101)); err != nil {
+		t.Fatal(err)
+	}
+	followed, err := repo.FollowedRequests(ctx, []string{"auto", "standard-replacement"}, follower)
+	if err != nil || !followed["standard-replacement"] || followed["auto"] {
+		t.Fatalf("automatic follow not adopted: %v %v", followed, err)
+	}
+
 }
 
 func TestRetrySelectionDatabase(t *testing.T) {

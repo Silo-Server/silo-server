@@ -104,7 +104,7 @@ func checkSelection(ctx context.Context, tx pgx.Tx, candidate *Request, automati
 			continue
 		}
 		if other.Outcome == OutcomeFailed {
-			if selectionVersion(other) == selectionVersion(candidate) &&
+			if requestVersion(other, false) == requestVersion(candidate, false) &&
 				slices.Equal(normalizeSeasons(other.Seasons), normalizeSeasons(candidate.Seasons)) {
 				failed = append(failed, other.ID)
 			}

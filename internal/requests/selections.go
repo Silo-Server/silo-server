@@ -35,7 +35,13 @@ func (s *Service) activeSelections(ctx context.Context, media MediaType, id int)
 	return nil, err
 }
 
+// Reserve every live copy against duplicate orders. Only required copies
+// determine the result a follower waits for and the files that must arrive.
 func selectionVersion(req *Request) string {
+	return requestVersion(req, true)
+}
+
+func requestVersion(req *Request, includeOptional bool) string {
 	if intent := req.RequesterChoices.Intent; intent != nil {
 		if len(intent.Includes) != 0 {
 			return versionBoth
@@ -45,6 +51,9 @@ func selectionVersion(req *Request) string {
 	if len(req.Targets) > 0 {
 		var hd, uhd bool
 		for _, t := range req.Targets {
+			if t.Optional && !includeOptional {
+				continue
+			}
 			switch t.Quality {
 			case Quality1080p:
 				hd = true
@@ -106,7 +115,7 @@ func (s *Service) selectionSummaries(ctx context.Context, viewer Viewer, rows []
 			continue
 		}
 		own := r.requestedBy(viewer)
-		out = append(out, RequestSelection{ID: r.ID, Version: selectionVersion(r), Status: r.Status, Seasons: r.Seasons, RequestedByViewer: own, Following: own || follows[r.ID], CanCancel: own && (r.Status == StatusPending || r.Status == StatusApproved && (r.SubmitLeaseUntil == nil || !r.SubmitLeaseUntil.After(s.now())) || r.CanWithdrawPrepared())})
+		out = append(out, RequestSelection{ID: r.ID, Version: requestVersion(r, false), Status: r.Status, Seasons: r.Seasons, RequestedByViewer: own, Following: own || follows[r.ID], CanCancel: own && (r.Status == StatusPending || r.Status == StatusApproved && (r.SubmitLeaseUntil == nil || !r.SubmitLeaseUntil.After(s.now())) || r.CanWithdrawPrepared())})
 	}
 	return out, nil
 }
@@ -334,4 +343,17 @@ func filterUpgradeOffers(req Request, offers []VersionOffer, candidates []int, a
 		out = append(out, offer)
 	}
 	return out
+}
+
+// Earlier automatic selections have no saved intent. Their orders are
+// authoritative once available. A legacy order of unknown quality retains
+// its original title-level delivery rule.
+func (r *Request) requiredIntent() *VersionIntent {
+	if intent := r.RequesterChoices.deliveryIntent(); intent != nil {
+		return intent
+	}
+	if v := requestVersion(r, false); v != versionAutomatic {
+		return &VersionIntent{Selection: v}
+	}
+	return nil
 }

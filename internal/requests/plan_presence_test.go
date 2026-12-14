@@ -64,6 +64,10 @@ func TestPlannedPresenceDatabase(t *testing.T) {
 	if ok, err := svc.plannedPresence(ctx, automatic, nil); err != nil || !ok {
 		t.Fatalf("unconstrained standalone delivery: %t %v", ok, err)
 	}
+	automatic.Targets[0].OperationKey = "before-upgrade"
+	if ok, err := svc.plannedPresence(ctx, automatic, nil); err != nil || ok {
+		t.Fatalf("UHD alone satisfied a planned Standard order: %t %v", ok, err)
+	}
 	seed(`UPDATE media_files SET resolution='1080p' WHERE id=1`)
 	check(nil, true)
 	req.RequesterChoices.Intent = nil

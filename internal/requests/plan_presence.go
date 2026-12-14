@@ -108,7 +108,12 @@ func checkMatchedDeliveries(ctx context.Context, items deliveryLookup, media Med
 		if !m.Available || m.ContentID == "" {
 			continue
 		}
-		d := catalog.DeliveryRequirements{Standard: attrs.GetHeight() == 0 && (c.req.RequesterChoices.deliveryIntent() != nil || slices.ContainsFunc(c.req.Targets, func(t Target) bool { return t.Quality == Quality2160p })), Height: attrs.GetHeight(), AudioLanguage: attrs.GetAudioLanguage()}
+		// A zero-height job is Standard when its tier can be inferred.
+		// Leave older unconstrained requests alone. A UHD companion still
+		// requires a distinct Standard file even if the primary lacks a tier.
+		standard := attrs.GetHeight() == 0 && (c.req.requiredIntent() != nil ||
+			slices.ContainsFunc(c.req.Targets, func(t Target) bool { return t.OperationKey != "" || t.Quality == Quality2160p }))
+		d := catalog.DeliveryRequirements{Standard: standard, Height: attrs.GetHeight(), AudioLanguage: attrs.GetAudioLanguage()}
 		if groups[d] == nil {
 			groups[d] = map[string][]deliveryCheck{}
 		}
@@ -172,7 +177,7 @@ func (s *Service) waitingVersions(ctx context.Context, media MediaType, reqs []*
 func (s *Service) matchedVersions(ctx context.Context, media MediaType, reqs []*Request, matches map[int]PresenceMatch, out map[string]bool) error {
 	var checks []deliveryCheck
 	for _, req := range reqs {
-		intent := req.RequesterChoices.deliveryIntent()
+		intent := req.requiredIntent()
 		if intent == nil {
 			continue
 		}

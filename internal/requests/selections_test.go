@@ -45,6 +45,9 @@ type selectionCatalog struct {
 }
 
 func (c *selectionCatalog) DeliveredMovies(_ context.Context, _ []string, d catalog.DeliveryRequirements) (map[string]bool, error) {
+	if d.Height == 0 && !d.Standard {
+		return map[string]bool{"movie": c.hd || c.uhd}, nil
+	}
 	return map[string]bool{"movie": d.Standard && c.hd || d.Height == 2160 && c.uhd}, nil
 }
 func (c *selectionCatalog) DeliveredSeasons(_ context.Context, _ []string, d catalog.DeliveryRequirements) (map[string]map[int]catalog.SeasonAvailability, error) {
@@ -204,5 +207,67 @@ func TestWatchlistShowsOwnSelectionFirst(t *testing.T) {
 	}
 	if err = s.WithdrawWatchlistRequest(t.Context(), v, MediaTypeMovie, 550); err != nil || mine.Outcome != OutcomeCancelled || first.Outcome != OutcomeActive {
 		t.Fatalf("watchlist withdrawal: %v %v %v", mine.Outcome, first.Outcome, err)
+	}
+}
+
+func TestPlannedStandardOrderRequiresStandardFile(t *testing.T) {
+	s, _, _ := versionsFixture()
+	files := &selectionCatalog{uhd: true}
+	files.rows = []catalog.ExternalIDMatchRow{{QueryTMDBID: "550", MediaID: "movie", LibraryID: "1", MatchedProvider: "tmdb"}}
+	s.presence = &CatalogPresence{items: files}
+	req := Request{MediaType: MediaTypeMovie, TMDBID: 550, Targets: []Target{{OperationKey: "before-upgrade"}}}
+	if ok, err := s.plannedPresence(t.Context(), req, nil); err != nil || ok {
+		t.Fatalf("4K sibling delivered Standard order: %t %v", ok, err)
+	}
+	files.hd = true
+	if ok, err := s.plannedPresence(t.Context(), req, nil); err != nil || !ok {
+		t.Fatalf("Standard file ignored: %t %v", ok, err)
+	}
+}
+
+func TestOnlyRequiredCopiesDetermineSelectionDelivery(t *testing.T) {
+	s, st, _ := versionsFixture()
+	files := &selectionCatalog{uhd: true}
+	files.rows = []catalog.ExternalIDMatchRow{{QueryTMDBID: "550", MediaID: "movie", LibraryID: "1", MatchedProvider: "tmdb"}}
+	s.presence = &CatalogPresence{items: files}
+	notifier := &fakeNotifier{}
+	s.SetFulfillmentNotifier(notifier)
+	required := Target{OperationKey: "standard", Status: StatusCompleted}
+	optional := Target{OperationKey: "extra", Quality: Quality2160p, Optional: true, Status: StatusQueued}
+	st.targets = map[string][]Target{
+		"standard": {required},
+		"olderHD":  {{Quality: Quality1080p, Status: StatusCompleted}},
+		"pair":     {required, optional},
+		"uhd":      {{OperationKey: "4k", Quality: Quality2160p, Status: StatusCompleted}},
+		"unknown":  {{Status: StatusCompleted}},
+	}
+	active := activeRequestFor(st, 550)
+	active.Targets = st.targets["pair"]
+	active.Status = StatusQueued
+	offer, err := s.RequesterOptions(t.Context(), Viewer{UserID: 1, ProfileID: "tester"}, MediaTypeMovie, 550)
+	if err != nil || len(offer.Selections) != 1 || offer.Selections[0].Version != "standard" || len(offer.Versions) != 0 {
+		t.Fatalf("required version or live reservation incorrect: %+v %v", offer, err)
+	}
+	st.unnotified = []string{"standard", "pair", "uhd", "unknown", "olderHD"}
+	for _, id := range st.unnotified {
+		st.requests[id] = completedRequestFixture(id, 550)
+	}
+	s.notifyFulfilledPending(t.Context())
+	if !slices.Equal(notifier.requestIDs, []string{"uhd", "unknown"}) {
+		t.Errorf("4K file notified: %v", notifier.requestIDs)
+	}
+	for _, id := range []string{"standard", "pair"} {
+		req, err := s.GetRequest(t.Context(), Viewer{UserID: 1, IsAdmin: true}, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if req.State() == StateAvailable {
+			t.Errorf("missing %s available", id)
+		}
+	}
+	files.uhd, files.hd = false, true
+	s.notifyFulfilledPending(t.Context())
+	if !slices.Equal(notifier.requestIDs, []string{"uhd", "unknown", "standard", "pair", "olderHD"}) {
+		t.Fatalf("Standard file notified: %v", notifier.requestIDs)
 	}
 }
