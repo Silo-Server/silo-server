@@ -82,8 +82,9 @@ type DevicePreapprovalResult struct {
 }
 
 // DevicePreapproval is a waiting pre-approved sign-in as its account lists
-// it. It never carries the device code or the binding.
+// it. Only the public fingerprint is returned to the approving account.
 type DevicePreapproval struct {
+	Binding        string
 	ID             string
 	DeviceName     string
 	DevicePlatform string
@@ -242,7 +243,7 @@ func (s *DeviceLoginService) ListPreapprovals(ctx context.Context, userID int) (
 // first, with no check on the caller.
 func (s *DeviceLoginService) listPreapprovals(ctx context.Context, userID int) ([]DevicePreapproval, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, device_name, device_platform, created_at, expires_at FROM device_login_requests r
+		SELECT id, device_name, device_platform, created_at, expires_at, COALESCE(binding_hash, '') FROM device_login_requests r
 		WHERE approved_by_user_id = $1 AND preapproved_at IS NOT NULL AND status = $2 AND expires_at > $3
 			AND `+preapprovalLiveSQL+`
 		ORDER BY created_at DESC, id`, userID, DeviceLoginStatusApproved, s.now().UTC())
@@ -253,7 +254,7 @@ func (s *DeviceLoginService) listPreapprovals(ctx context.Context, userID int) (
 	out := []DevicePreapproval{}
 	for rows.Next() {
 		var p DevicePreapproval
-		if err := rows.Scan(&p.ID, &p.DeviceName, &p.DevicePlatform, &p.CreatedAt, &p.ExpiresAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.DeviceName, &p.DevicePlatform, &p.CreatedAt, &p.ExpiresAt, &p.Binding); err != nil {
 			return nil, fmt.Errorf("scan device pre-approval: %w", err)
 		}
 		out = append(out, p)

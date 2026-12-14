@@ -3558,7 +3558,7 @@
       "scenario": "A field with no override, such as one the person has since changed themselves.",
       "request": {
         "method": "PATCH",
-        "path": "/api/v2/admin/users/7/profiles/p-kid/overrides/pin",
+        "path": "/api/v2/admin/users/7/profiles/p-kid/overrides/picture",
         "headers": {
           "Authorization": "Bearer tok-admin",
           "If-Match": "\"pso1-fixture\"",
@@ -7418,7 +7418,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"e2e01de15cdba2013d76201b10bd996441f7cf79d72118a646f55f8be3f3c6db\""
+        "ETag": "W/\"c26238dd0ee64af95976beba9420032b2f00f6f4efeee29f71efeb6b272de8e5\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AppKeyCapability",
@@ -9320,7 +9320,7 @@
       "response_headers": {
         "Cache-Control": "no-store",
         "Content-Type": "application/json",
-        "ETag": "\"ps1-_M9WJq6Xx-YUTTtawZM2tN\""
+        "ETag": "\"ps1-uJjkNKRuRQPv5vHqTgXkoS\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/ProfileSetHeld",
@@ -9341,7 +9341,7 @@
       "response_headers": {
         "Cache-Control": "no-store",
         "Content-Type": "application/json",
-        "ETag": "\"ps1-Eo7sotJWvFsxchKND5F9J4\""
+        "ETag": "\"ps1-MrXxJNA63WCKd7i1gD2AAN\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/ProfileSetHeld",
@@ -15073,7 +15073,7 @@
           "Authorization": "Bearer tok-member",
           "X-Profile-Id": "p-owner"
         },
-        "body": "{\"set\":{\"version\":1,\"items\":[{\"sync_id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\",\"name\":\"Sam\",\"picture\":\"\",\"pin\":{\"keep\":true},\"is_child\":false,\"max_content_rating\":\"\",\"max_advisory_age\":null,\"require_advisory_age\":false,\"requests_blocked\":false,\"settings\":{},\"a_newer_member\":1}]}}"
+        "body": "{\"set\":{\"version\":1,\"base_version\":0,\"intent\":\"join\",\"selected\":[{\"sync_id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\",\"name\":\"Sam\",\"picture\":\"\",\"pin\":{\"keep\":true},\"is_child\":false,\"max_content_rating\":\"\",\"max_advisory_age\":null,\"require_advisory_age\":false,\"requests_blocked\":false,\"settings\":{},\"a_newer_member\":1}]}}"
       },
       "expected_status": 200,
       "response_headers": {
@@ -15095,7 +15095,7 @@
           "Authorization": "Bearer tok-member",
           "X-Profile-Id": "p-owner"
         },
-        "body": "{\"set\":{\"version\":0,\"items\":[{\"sync_id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\",\"name\":\"Sam\",\"picture\":\"\",\"pin\":{\"keep\":true},\"is_child\":false,\"max_content_rating\":\"\",\"max_advisory_age\":null,\"require_advisory_age\":false,\"requests_blocked\":false,\"settings\":{},\"a_newer_member\":1}]}}"
+        "body": "{\"set\":{\"version\":2,\"base_version\":0,\"intent\":\"join\",\"selected\":[{\"sync_id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\",\"name\":\"Sam\",\"picture\":\"\",\"pin\":{\"keep\":true},\"is_child\":false,\"max_content_rating\":\"\",\"max_advisory_age\":null,\"require_advisory_age\":false,\"requests_blocked\":false,\"settings\":{},\"a_newer_member\":1}]}}"
       },
       "expected_status": 409,
       "response_headers": {

@@ -72,13 +72,13 @@ func (k *profileSetKeys) SessionMayManageKeys(context.Context, *auth.Claims) err
 }
 
 // testSet is a well-formed set with a member a newer app might add.
-const testSet = `{"version":1,"items":[{"sync_id":"0f8fad5b-d9cb-469f-a165-70867728950e","name":"Sam","picture":"","pin":{"keep":true},"is_child":false,"max_content_rating":"","max_advisory_age":null,"require_advisory_age":false,"requests_blocked":false,"settings":{},"a_newer_member":1}]}`
+const testSet = `{"version":1,"base_version":0,"intent":"join","selected":[{"sync_id":"0f8fad5b-d9cb-469f-a165-70867728950e","name":"Sam","picture":"","pin":{"keep":true},"is_child":false,"max_content_rating":"","max_advisory_age":null,"require_advisory_age":false,"requests_blocked":false,"settings":{},"a_newer_member":1}]}`
 
 const testSessionSet = `{"set":` + testSet + `}`
 
 // testOpenSessionSet carries members a newer app might add to the set and
 // to a PIN, and a 64-character name padded with spaces.
-var testOpenSessionSet = `{"set":{"version":1,"future":true,"items":[{"sync_id":"0f8fad5b-d9cb-469f-a165-70867728950e","name":"  ` +
+var testOpenSessionSet = `{"set":{"version":1,"base_version":0,"intent":"join","future":true,"selected":[{"sync_id":"0f8fad5b-d9cb-469f-a165-70867728950e","name":"  ` +
 	strings.Repeat("n", 64) + `  ","picture":"","pin":{"keep":true,"future":1},"is_child":false,"max_content_rating":"","max_advisory_age":null,"require_advisory_age":false,"requests_blocked":false,"settings":{}}]}}`
 
 // TestProfileSetProblems: refusals the service reports reach the client as
@@ -139,7 +139,7 @@ func TestPutProfileSetAuthority(t *testing.T) {
 		{name: "session form not as the main profile", body: testSessionSet, headers: map[string]string{"Authorization": "Bearer " + memberToken, profileHeader: "p-owner"},
 			sets: fakeProfileSets{applyErr: handlers.ErrProfileSetNotMainProfile}, want: TypeMainProfileRequired},
 		{name: "main profile PIN not proven", body: testSessionSet, headers: map[string]string{"Authorization": "Bearer " + householdToken, profileHeader: "p-primary-locked"}, want: TypeProfileVerificationRequired},
-		{name: "both forms", body: `{"kid":"zT321tSgcB7emUH9k0B0oA","payload":"eyJ9","sig":"c2ln","set":{"version":1,"items":[]}}`, enabled: true, want: TypeValidationFailed},
+		{name: "both forms", body: `{"kid":"zT321tSgcB7emUH9k0B0oA","payload":"eyJ9","sig":"c2ln","set":{"version":1,"base_version":0,"intent":"join","selected":[]}}`, enabled: true, want: TypeValidationFailed},
 		{name: "neither form", body: `{}`, enabled: true, want: TypeValidationFailed},
 		{name: "SQLite user store", body: testSessionSet, sets: fakeProfileSets{unsupported: true}, want: TypeCapabilityUnsupported},
 		{name: "signed with a stale profile header", body: testEnvelope, enabled: true, signed: true,
@@ -284,10 +284,18 @@ func profileSetFormCases() []profileSetFormCase {
 		item[member] = value
 		return item
 	}
-	set := func(items ...any) map[string]any { return map[string]any{"version": 1, "items": items} }
+	set := func(items ...any) map[string]any {
+		return map[string]any{"version": 1, "base_version": 0, "intent": "join", "selected": items}
+	}
 	second := with("sync_id", "7c9e6679-7425-40de-944b-e07fc1f90ae7")
 	second["name"] = "Alex"
 	cases := []profileSetFormCase{
+		{name: "legacy selection", set: map[string]any{"version": 1, "items": []any{whole()}}},
+		{name: "mixed generations", set: with2(set(whole()), "items", []any{whole()})},
+		{name: "missing consent intent", set: map[string]any{"version": 1, "base_version": 0, "selected": []any{whole()}}},
+		{name: "base equals version", set: with2(set(whole()), "base_version", 1)},
+		{name: "detached account", set: map[string]any{"version": 2, "base_version": 1, "intent": "detach", "selected": []any{}}, ok: true},
+		{name: "cannot delete on detach", set: map[string]any{"version": 2, "base_version": 1, "intent": "detach", "selected": []any{}, "delete_ids": []any{"0f8fad5b-d9cb-469f-a165-70867728950e"}}},
 		{name: "a whole item", set: set(whole()), ok: true},
 		{name: "settings and a reset", set: set(with("settings", map[string]any{"playback.subtitle_mode": "always"}), with2(second, "settings_reset", []string{"playback.audio_language"})), ok: true},
 		{name: "a pair", set: set(whole()), pairs: []any{map[string]any{"sync_id": "0f8fad5b-d9cb-469f-a165-70867728950e", "local_id": "p-owner"}}, ok: true},
@@ -313,13 +321,13 @@ func profileSetFormCases() []profileSetFormCase {
 		{name: "settings_reset a string", set: set(with("settings_reset", "x"))},
 		{name: "a key set and reset", set: set(with2(with("settings", map[string]any{"playback.subtitle_mode": "always"}), "settings_reset", []string{"playback.subtitle_mode"}))},
 		{name: "no items", set: set()},
-		{name: "items not an array", set: map[string]any{"version": 1, "items": "x"}},
+		{name: "items not an array", set: map[string]any{"version": 1, "base_version": 0, "intent": "join", "selected": "x"}},
 		{name: "an item not an object", set: set(5)},
-		{name: "version negative", set: map[string]any{"version": -1, "items": []any{whole()}}},
-		{name: "version a fraction", set: map[string]any{"version": 1.5, "items": []any{whole()}}},
-		{name: "version a string", set: map[string]any{"version": "1", "items": []any{whole()}}},
-		{name: "version missing", set: map[string]any{"items": []any{whole()}}},
-		{name: "two items with one sync_id", set: set(whole(), with("name", "Alex")), wantAt: "body.set.items[1].sync_id", wantCode: codeInvalid},
+		{name: "version negative", set: map[string]any{"version": -1, "base_version": 0, "intent": "join", "selected": []any{whole()}}},
+		{name: "version a fraction", set: map[string]any{"version": 1.5, "base_version": 0, "intent": "join", "selected": []any{whole()}}},
+		{name: "version a string", set: map[string]any{"version": "1", "base_version": 0, "intent": "join", "selected": []any{whole()}}},
+		{name: "version missing", set: map[string]any{"base_version": 0, "intent": "join", "selected": []any{whole()}}},
+		{name: "two items with one sync_id", set: set(whole(), with("name", "Alex")), wantAt: "body.set.selected[1].sync_id", wantCode: codeInvalid},
 		// Two items of one name are well formed: whether two names are the
 		// same is the server's to judge, after the version, so a stale set
 		// with such a pair is told it is stale.
@@ -334,8 +342,8 @@ func profileSetFormCases() []profileSetFormCase {
 		{name: "edits_seen a number", set: set(whole()), editsSeen: 5},
 		{name: "edits_seen with a control character", set: set(whole()), editsSeen: "e1.\x00"},
 		{name: "edits_seen as the server gave it", set: set(whole()), editsSeen: "", ok: true},
-		{name: "items null", set: map[string]any{"version": 1, "items": nil}},
-		{name: "version 2^53", set: map[string]any{"version": float64(1 << 53), "items": []any{whole()}}},
+		{name: "items null", set: map[string]any{"version": 1, "base_version": 0, "intent": "join", "selected": nil}},
+		{name: "version 2^53", set: map[string]any{"version": float64(1 << 53), "base_version": 0, "intent": "join", "selected": []any{whole()}}},
 		{name: "a pair not an object", set: set(whole()), pairs: []any{5}},
 	}
 	for member := range whole() {
@@ -415,12 +423,16 @@ func TestPutProfileSetSpendsTheAccountBudget(t *testing.T) {
 // 304 while it is unchanged.
 func TestGetProfileSetETag(t *testing.T) {
 	deps := appKeyDeps(&fakeAppKeys{})
-	deps.ProfileSet = &fakeProfileSets{held: handlers.ProfileSetHeld{Version: 3, Items: []handlers.ProfileSetHeldItem{{SyncID: "0f8fad5b-d9cb-469f-a165-70867728950e", ID: "12", Name: "Sam"}}}}
+	deps.ProfileSet = &fakeProfileSets{held: handlers.ProfileSetHeld{Version: 3, Participating: true, MaxProfiles: 4, Items: []handlers.ProfileSetHeldItem{{SyncID: "0f8fad5b-d9cb-469f-a165-70867728950e", ID: "12", Name: "Sam"}}}}
 	h := NewHandler(deps)
 	first := do(t, h, http.MethodGet, Prefix+"/profiles/set", "", bearer(memberToken))
 	tag := first.Header().Get("ETag")
 	if first.Code != http.StatusOK || tag == "" {
 		t.Fatalf("first read = %d, ETag %q", first.Code, tag)
+	}
+	var body ProfileSetHeld
+	if err := json.Unmarshal(first.Body.Bytes(), &body); err != nil || !body.Participating || body.MaxProfiles != 4 {
+		t.Fatalf("profile capacity: %s", first.Body)
 	}
 	if again := do(t, h, http.MethodGet, Prefix+"/profiles/set", "", map[string]string{"Authorization": "Bearer " + memberToken, "If-None-Match": tag}); again.Code != http.StatusNotModified {
 		t.Fatalf("matching If-None-Match = %d, want 304", again.Code)

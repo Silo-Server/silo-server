@@ -76,24 +76,17 @@ func (e profileSetEdits) settingOverridden(syncID, key string) bool {
 	return ok && e.overridden(syncID, profileedits.FieldSettingsPrefix+mirror)
 }
 
-// itemEdits is the edits as each item of a set sees them. An item that
-// lands on an existing profile reads the edits recorded under that profile's
-// sync ID, not the one the item names: the main profile takes item 0's
-// sync_id whatever it is, and an owner's override follows the profile, not
-// an ID a set claims for it.
+// itemEdits indexes owner changes by each selected profile's sync ID.
 type itemEdits struct {
 	profileSetEdits
 	// ids holds, per item, the sync ID its profile's edits are under.
 	ids []string
 }
 
-func (e profileSetEdits) forItems(doc *profileSetDoc, plan *profileSetPlan) itemEdits {
+func (e profileSetEdits) forItems(doc *profileSetDoc) itemEdits {
 	out := itemEdits{profileSetEdits: e, ids: make([]string, len(doc.Items))}
 	for i, item := range doc.Items {
 		out.ids[i] = item.SyncID
-		if row, mapped := plan.rowOf[i]; mapped && row.SyncID != "" {
-			out.ids[i] = row.SyncID
-		}
 	}
 	return out
 }
@@ -101,17 +94,6 @@ func (e profileSetEdits) forItems(doc *profileSetDoc, plan *profileSetPlan) item
 // itemOverridden reports whether the owner set field on item i's profile.
 func (e itemEdits) itemOverridden(i int, field string) bool {
 	return e.overridden(e.ids[i], field)
-}
-
-// pinOverridden lists the items whose profile has its PIN set by the owner.
-func (e itemEdits) pinOverridden() []int {
-	var out []int
-	for i := range e.ids {
-		if e.itemOverridden(i, profileedits.FieldPIN) {
-			out = append(out, i)
-		}
-	}
-	return out
 }
 
 // finalNames is the name each item's profile will have: the item's, or the

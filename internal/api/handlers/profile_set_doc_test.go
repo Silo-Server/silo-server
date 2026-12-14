@@ -22,10 +22,10 @@ func TestParseProfileSetMembers(t *testing.T) {
 		name, set string
 		ok        bool
 	}{
-		{"unknown set member", `{"version":1,"future":1,"items":[` + item("Sam", `{"keep":true}`) + `]}`, true},
-		{"unknown pin member", `{"version":1,"items":[` + item("Sam", `{"keep":true,"future":1}`) + `]}`, true},
-		{"64 characters once trimmed", `{"version":1,"items":[` + item("  "+strings.Repeat("n", 64)+"  ", `{"keep":true}`) + `]}`, true},
-		{"65 characters once trimmed", `{"version":1,"items":[` + item(strings.Repeat("n", 65), `{"keep":true}`) + `]}`, false},
+		{"unknown set member", `{"version":1,"base_version":0,"intent":"join","future":1,"selected":[` + item("Sam", `{"keep":true}`) + `]}`, true},
+		{"unknown pin member", `{"version":1,"base_version":0,"intent":"join","selected":[` + item("Sam", `{"keep":true,"future":1}`) + `]}`, true},
+		{"64 characters once trimmed", `{"version":1,"base_version":0,"intent":"join","selected":[` + item("  "+strings.Repeat("n", 64)+"  ", `{"keep":true}`) + `]}`, true},
+		{"65 characters once trimmed", `{"version":1,"base_version":0,"intent":"join","selected":[` + item(strings.Repeat("n", 65), `{"keep":true}`) + `]}`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := parseProfileSet(json.RawMessage(tc.set), nil, "")
@@ -51,11 +51,11 @@ func TestParseProfileSetMembers(t *testing.T) {
 					partial[k] = v
 				}
 			}
-			body, _ := json.Marshal(map[string]any{"version": 1, "items": []any{partial}})
+			body, _ := json.Marshal(map[string]any{"version": 1, "base_version": 0, "intent": "join", "selected": []any{partial}})
 			_, err := parseProfileSet(body, nil, "")
 			var field *ProfileSetFieldError
-			if !errors.As(err, &field) || field.Location != "set.items[0]."+member || field.Code != "required" {
-				t.Fatalf("err = %+v, want a required error at set.items[0].%s", err, member)
+			if !errors.As(err, &field) || field.Location != "set.selected[0]."+member || field.Code != "required" {
+				t.Fatalf("err = %+v, want a required error at set.selected[0].%s", err, member)
 			}
 		})
 	}

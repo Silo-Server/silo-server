@@ -6852,7 +6852,7 @@ export interface paths {
     post?: never;
     /**
      * Let a profile the owner removed come back from the account's app.
-     * @description Clears the owner's removal, and creates nothing: the profile is not recreated here. A newer set from the person's app creates it, as a new profile with no history here, only if that set has an item with this sync_id and the household has room for another profile; otherwise the item is in the set's left_off, or not in the set at all, and nothing comes back. A newer set that has the item can still be refused as a whole (for example, its name is now another profile's on the account), and then nothing is written. If that set pairs the sync_id with a profile on the account with no sync_id, that profile takes the sync_id and keeps its history instead of a new profile being created, and needs no room in the household, since the profile limit applies only to new profiles. Then the server tries to wake the person's apps: wake_queued says only that this call queued a push, not that the profile returned. 404 not_found when the owner removed no profile with that sync_id. 409 conflict when the household kept changing while the clear ran: nothing was written; read the list again and retry. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise). 501 capability_unsupported where profiles are not kept in PostgreSQL.
+     * @description Clears the owner's removal, and creates nothing: the profile is not recreated here. A newer set from the person's app creates it, as a new profile with no history here, only if that set has an item with this sync_id and the household has room for another profile; an addition exceeding capacity returns profile_limit. A newer set that has the item can still be refused as a whole (for example, its name is now another profile's on the account), and then nothing is written. If that set pairs the sync_id with a profile on the account with no sync_id, that profile takes the sync_id and keeps its history instead of a new profile being created, and needs no room in the household, since the profile limit applies only to new profiles. Then the server tries to wake the person's apps: wake_queued says only that this call queued a push, not that the profile returned. 404 not_found when the owner removed no profile with that sync_id. 409 conflict when the household kept changing while the clear ran: nothing was written; read the list again and retry. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise). 501 capability_unsupported where profiles are not kept in PostgreSQL.
      */
     delete: operations["clearAdminUserHiddenProfile"];
     options?: never;
@@ -6904,7 +6904,7 @@ export interface paths {
     head?: never;
     /**
      * Update one profile of an account; omitted members are unchanged.
-     * @description Takes the updateProfile body, every member included. "pin": null removes the profile's PIN and a new value replaces it; either ends the profile tokens issued for the old PIN and clears its wrong-attempt lockout. A name another profile on the account uses is 409 conflict. Only an update that changes avatar takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, the update changes nothing and answers 503 dependency_unavailable with Retry-After: 30; repeat it then. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise): a primary profile's PIN guards that account's admin access.
+     * @description Takes the updateProfile body. Only the account can change a synced PIN. Supplying pin for a synced profile returns 403 permission_denied. For a local profile, "pin": null removes the profile's PIN and a new value replaces it; either ends the profile tokens issued for the old PIN and clears its wrong-attempt lockout. A name another profile on the account uses is 409 conflict. Only an update that changes avatar takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, the update changes nothing and answers 503 dependency_unavailable with Retry-After: 30; repeat it then. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise): a primary profile's PIN guards that account's admin access.
      */
     patch: operations["updateAdminUserProfile"];
     trace?: never;
@@ -7692,7 +7692,7 @@ export interface paths {
     head?: never;
     /**
      * Clear the owner's override of one field of a profile from the account's app.
-     * @description Takes {"state": "cleared"}, the only state an override can be put in: this operation ends an override and does nothing else, and a different change to the override would be a new state added on purpose. Requires If-Match with the override's etag from listAdminUserProfileSetEdits, so the clear does what the owner was shown: a missing If-Match is 428 precondition_required, and an etag that no longer matches (the person's app sent a newer set that changes what the clear would write or whether it can, or the override was edited since) is 412 precondition_failed with the current ETag. Either way nothing is written and the override stays. The precondition exists so that a clear does what the confirmation the owner read said it would. If-Match: * is the convention's deliberate overwrite: a caller that sends it has been shown no confirmation and says outright that it takes whatever the person's set holds at that moment. First-party clients never send it; the web card always sends the etag of the record it showed. The etag is compared inside the clear's transaction, on the profile rows it has locked, so a set can't land between the check and the write. Refusals come in this order: 404 not_found when the profile has no override of the field (including one the person has since replaced), then 428 and 412, then 409 for a name. Puts the value of the person's last accepted set back at once, in one transaction, and the set applies to the field again from then on; nothing it writes counts as an edit here. A PIN the set sent as digits, or kept, can't be put back (this server never stores digits): the PIN stays as the owner set it until the person's app sends a newer set. When the set has no PIN for the profile, clearing removes the owner's PIN at once. A picture this server doesn't hold waits for its upload. For a setting the settings contract mirrors in another key, both keys' overrides are cleared. Putting back a name another profile on the account now has (compared trimmed and without case) is refused with 409 conflict, as the owner's own rename to it is, and nothing is written; the override stays. Answers a receipt: applied, whether the set's value was written now, and wake_queued, whether this call queued a push telling the person's apps after the clear committed. The clears of a hidden profile and of a settled record restore no value, so they stay unguarded DELETEs. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise). 501 capability_unsupported where profiles are not kept in PostgreSQL.
+     * @description Takes {"state": "cleared"}, the only state an override can be put in: this operation ends an override and does nothing else, and a different change to the override would be a new state added on purpose. Requires If-Match with the override's etag from listAdminUserProfileSetEdits, so the clear does what the owner was shown: a missing If-Match is 428 precondition_required, and an etag that no longer matches (the person's app sent a newer set that changes what the clear would write or whether it can, or the override was edited since) is 412 precondition_failed with the current ETag. Either way nothing is written and the override stays. The precondition exists so that a clear does what the confirmation the owner read said it would. If-Match: * is the convention's deliberate overwrite: a caller that sends it has been shown no confirmation and says outright that it takes whatever the person's set holds at that moment. First-party clients never send it; the web card always sends the etag of the record it showed. The etag is compared inside the clear's transaction, on the profile rows it has locked, so a set can't land between the check and the write. Refusals come in this order: 404 not_found when the profile has no override of the field (including one the person has since replaced), then 428 and 412, then 409 for a name. Puts the value of the person's last accepted set back at once, in one transaction, and the set applies to the field again from then on; nothing it writes counts as an edit here. A shared PIN has no owner override. A picture this server doesn't hold waits for its upload. For a setting the settings contract mirrors in another key, both keys' overrides are cleared. Putting back a name another profile on the account now has (compared trimmed and without case) is refused with 409 conflict, as the owner's own rename to it is, and nothing is written; the override stays. Answers a receipt: applied, whether the set's value was written now, and wake_queued, whether this call queued a push telling the person's apps after the clear committed. The clears of a hidden profile and of a settled record restore no value, so they stay unguarded DELETEs. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise). 501 capability_unsupported where profiles are not kept in PostgreSQL.
      */
     patch: operations["clearAdminUserProfileOverride"];
     trace?: never;
@@ -8611,7 +8611,7 @@ export interface paths {
     put?: never;
     /**
      * Enroll another app's key with a grant the person signed and open the app's login session.
-     * @description The body is a grant-redeem envelope signed with the app's own key, the app_key the grant inside it names, with no device_sig. The grant is a grant envelope signed by the account's person key away from this server: good for at most five minutes, for this server_id, and once. origin must be one of the grant's origins. The app's key is enrolled as kind app, enrolled_by grant, named device_name or else the grant's app_name, and takes the provider identity of the person key that signed the grant. A session it opens cannot enroll keys, replace the person key, approve a device sign-in or revoke any key but its own. 403 app_grant_invalid is about the grant itself: it was already used, is for another server or address, does not verify by the account's live person key, or names an administrator's or disabled account. 403 app_grant_expired: the grant's own exp has passed. 401 signature_invalid: the redeemer does not hold the grant's app_key (the outer signature does not verify under it, or the envelope's kid is not that key's ID), or the grant-redeem envelope is outside its own iat and exp. A public key already enrolled on this server is 409 conflict. Spends the per-address key_sign_in rate-limit budget. A body over 16 KiB is 413 payload_too_large. The response is a sealed reply: the answer encrypted to the payload's reply_key, salted with its challenge, so only the device that signed can read it. Its plaintext is {status: signed_in, device_id, account_id, tokens, local_route}, where tokens is the login token pair and local_route the pinned local route as getServerConnections gives it (left out when the listener has no TLS identity); a reply to another app's key, one enrolled through a grant, has no person_key_id member and tokens has no account_created_at; tokens.user is the account as getCurrentUser gives that session: email the empty string, download_allowed false and permissions empty while every operation they gate is refused to it. The app is not one of the person's devices, so it does not learn which person key the account holds (a key ID that changes would tell it the person replaced their key), nor the person's email. Refusals are not sealed: 401 signature_invalid (bad signature, unknown or revoked key, wrong purpose or server_id, outside iat and exp), 401 challenge_invalid (unknown, used or expired challenge), 403 origin_mismatch (a signed origin this server knows is wrong for the address the request arrived on), 422 validation_failed (the envelope or a payload field is malformed), 409 capability_disabled while auth.app_key_sign_in is off, and 429 rate_limited. A key enrolled through the server's sign-in provider can also get 409 provider_sign_in_required (the person signs in with the provider once, then the key works again), 503 provider_unavailable (try again later) or 403 not_permitted (the provider refused the person).
+     * @description The body is a grant-redeem envelope signed with the app's own key, the app_key the grant inside it names, with no device_sig. The grant is a grant envelope signed by the account's person key away from this server: good for at most five minutes, for this server_id, and once. origin must be one of the grant's origins. The app's key is enrolled as kind app, enrolled_by grant, named only by the grant's signed app_name, and takes the provider identity of the person key that signed the grant. A session it opens cannot enroll keys, replace the person key, approve a device sign-in or revoke any key but its own. 403 app_grant_invalid is about the grant itself: it was already used, is for another server or address, does not verify by the account's live person key, or names an administrator's or disabled account. 403 app_grant_expired: the grant's own exp has passed. 401 signature_invalid: the redeemer does not hold the grant's app_key (the outer signature does not verify under it, or the envelope's kid is not that key's ID), or the grant-redeem envelope is outside its own iat and exp. A public key already enrolled on this server is 409 conflict. Spends the per-address key_sign_in rate-limit budget. A body over 16 KiB is 413 payload_too_large. The response is a sealed reply: the answer encrypted to the payload's reply_key, salted with its challenge, so only the device that signed can read it. Its plaintext is {status: signed_in, device_id, account_id, tokens, local_route}, where tokens is the login token pair and local_route the pinned local route as getServerConnections gives it (left out when the listener has no TLS identity); a reply to another app's key, one enrolled through a grant, has no person_key_id member and tokens has no account_created_at; tokens.user is the account as getCurrentUser gives that session: email the empty string, download_allowed under normal account policy and permissions limited to operations open to the session. The app is not one of the person's devices, so it does not learn which person key the account holds (a key ID that changes would tell it the person replaced their key), nor the person's email. Refusals are not sealed: 401 signature_invalid (bad signature, unknown or revoked key, wrong purpose or server_id, outside iat and exp), 401 challenge_invalid (unknown, used or expired challenge), 403 origin_mismatch (a signed origin this server knows is wrong for the address the request arrived on), 422 validation_failed (the envelope or a payload field is malformed), 409 capability_disabled while auth.app_key_sign_in is off, and 429 rate_limited. A key enrolled through the server's sign-in provider can also get 409 provider_sign_in_required (the person signs in with the provider once, then the key works again), 503 provider_unavailable (try again later) or 403 not_permitted (the provider refused the person).
      */
     post: operations["redeemAppKeyGrant"];
     delete?: never;
@@ -8868,7 +8868,7 @@ export interface paths {
     put?: never;
     /**
      * Open a login session with an enrolled device key.
-     * @description The body is a sign-in envelope signed with the device key, with no device_sig. A key waiting for an administrator's approval answers approval_required, sealed, at most once every five seconds (sooner is 429 rate_limited with Retry-After) and for 24 hours; after that, or once denied, it is 403 key_denied. A device waiting for approval asks again each time with a fresh challenge and a newly signed envelope: resending the same envelope after a 429 answers 401 challenge_invalid, because its challenge was spent. A key whose provider binding changed during the request also answers 429 with a one-second Retry-After: wait, get a fresh challenge and sign a new envelope. That attempt goes through every sign-in check again, so it can still be refused (for example 409 provider_sign_in_required or 503). Spends the per-address key_sign_in rate-limit budget. A body over 16 KiB is 413 payload_too_large. The response is a sealed reply: the answer encrypted to the payload's reply_key, salted with its challenge, so only the device that signed can read it. Its plaintext is {status: signed_in, device_id, account_id, tokens, person_key_id, local_route}, where tokens is the login token pair and local_route the pinned local route as getServerConnections gives it (left out when the listener has no TLS identity); person_key_id is the key ID (kid) of the account's live person key as the session opens, or null when the account has none: none was enrolled, it was revoked, or it is bound to a sign-in provider identity that is gone from the account (the key list leaves such a key out too). A device that knows a newer person key than the one named, or gets null, learns that this server holds an older person key or none. The member is absent only from a server that does not report it, and from the answers that never carry it: approval_required, and every answer to another app's key enrolled through a grant; for an administrator's account that needs approval it is {status: approval_required, device_id, account_id}, with no tokens and no person_key_id; a reply to another app's key, one enrolled through a grant, has no person_key_id member and tokens has no account_created_at; tokens.user is the account as getCurrentUser gives that session: email the empty string, download_allowed false and permissions empty while every operation they gate is refused to it. The app is not one of the person's devices, so it does not learn which person key the account holds (a key ID that changes would tell it the person replaced their key), nor the person's email. Refusals are not sealed: 401 signature_invalid (bad signature, unknown or revoked key, wrong purpose or server_id, outside iat and exp), 401 challenge_invalid (unknown, used or expired challenge), 403 origin_mismatch (a signed origin this server knows is wrong for the address the request arrived on), 422 validation_failed (the envelope or a payload field is malformed), 409 capability_disabled while auth.app_key_sign_in is off, and 429 rate_limited. A key enrolled through the server's sign-in provider can also get 409 provider_sign_in_required (the person signs in with the provider once, then the key works again), 503 provider_unavailable (try again later) or 403 not_permitted (the provider refused the person).
+     * @description The body is a sign-in envelope signed with the device key, with no device_sig. A key waiting for an administrator's approval answers approval_required, sealed, at most once every five seconds (sooner is 429 rate_limited with Retry-After) and for 24 hours; after that, or once denied, it is 403 key_denied. A device waiting for approval asks again each time with a fresh challenge and a newly signed envelope: resending the same envelope after a 429 answers 401 challenge_invalid, because its challenge was spent. A key whose provider binding changed during the request also answers 429 with a one-second Retry-After: wait, get a fresh challenge and sign a new envelope. That attempt goes through every sign-in check again, so it can still be refused (for example 409 provider_sign_in_required or 503). Spends the per-address key_sign_in rate-limit budget. A body over 16 KiB is 413 payload_too_large. The response is a sealed reply: the answer encrypted to the payload's reply_key, salted with its challenge, so only the device that signed can read it. Its plaintext is {status: signed_in, device_id, account_id, tokens, person_key_id, local_route}, where tokens is the login token pair and local_route the pinned local route as getServerConnections gives it (left out when the listener has no TLS identity); person_key_id is the key ID (kid) of the account's live person key as the session opens, or null when the account has none: none was enrolled, it was revoked, or it is bound to a sign-in provider identity that is gone from the account (the key list leaves such a key out too). A device that knows a newer person key than the one named, or gets null, learns that this server holds an older person key or none. The member is absent only from a server that does not report it, and from the answers that never carry it: approval_required, and every answer to another app's key enrolled through a grant; for an administrator's account that needs approval it is {status: approval_required, device_id, account_id}, with no tokens and no person_key_id; a reply to another app's key, one enrolled through a grant, has no person_key_id member and tokens has no account_created_at; tokens.user is the account as getCurrentUser gives that session: email the empty string, download_allowed under normal account policy and permissions limited to operations open to the session. The app is not one of the person's devices, so it does not learn which person key the account holds (a key ID that changes would tell it the person replaced their key), nor the person's email. Refusals are not sealed: 401 signature_invalid (bad signature, unknown or revoked key, wrong purpose or server_id, outside iat and exp), 401 challenge_invalid (unknown, used or expired challenge), 403 origin_mismatch (a signed origin this server knows is wrong for the address the request arrived on), 422 validation_failed (the envelope or a payload field is malformed), 409 capability_disabled while auth.app_key_sign_in is off, and 429 rate_limited. A key enrolled through the server's sign-in provider can also get 409 provider_sign_in_required (the person signs in with the provider once, then the key works again), 503 provider_unavailable (try again later) or 403 not_permitted (the provider refused the person).
      */
     post: operations["signInWithAppKey"];
     delete?: never;
@@ -14015,7 +14015,7 @@ export interface paths {
     get: operations["getProfileSet"];
     /**
      * Make the account's household profiles match a versioned profile set.
-     * @description Makes the account's household profiles match a versioned set, in one transaction. The body is either a signed profile-set envelope ({kid, payload, sig}, signed by the account's person key on a challenge from createAppKeyChallenge; with or without a login session), or {set, pairs?, edits_seen?} over the account's own login session acting as its main profile (X-Profile-Id), with X-Profile-Token when that profile has a PIN. The signed form is refused for an administrator's account (403 permission_denied) and while auth.app_key_sign_in is off (409 capability_disabled); the session form takes neither rule. A session form that is not acting as the main profile is 403 main_profile_required. Sessions opened by device sign-in, by another app's key, or by an administrator acting as the account, remote-playback handoffs, and sessions older than the record of how sessions open are 403 permission_denied; the session form without a login session is 401 authentication_required, and so is an API key, which carries none; a session that must change its temporary password is 403 password_change_required. In demo mode a non-administrator is 403 permission_denied in both forms. The first item is the main profile; items match profiles by sync_id, then by pairs, and are otherwise created in set order up to the household's profile limit (the rest are left_off; nothing is deleted to fit). A profile holding a sync_id the set no longer has is deleted with everything that belongs to it; a profile with no sync_id that pairs does not name is left alone. Only a newer version changes anything: an older version, the same version with other content, the same version whose PINs differ from the stored ones (a PIN the owner set here is not compared), and a newer set whose edits_seen is not getProfileSet's current edits_token while that token is not empty are 409 profile_set_stale, with nothing written; the same version and content again answers 200 and writes nothing. A field the owner set on this server is left as it is and listed in overrides; an item the owner removed here is not created or paired and is listed in hidden_by_owner. An accepted newer set settles the account's edits its edits_seen named. A set that changes the main profile's PIN ends every X-Profile-Token minted for its old PIN, the caller's included. Refusals come in this order: a malformed set (422), then a stale one (409 profile_set_stale), then a set the household can't map (pairs), then the held version again (a no-op, never refused for what only a write would do), then what a set that will write would do (422 name_conflict for two items of the set with one name, then item 0 taking a sync_id the owner removed, then 422 name_conflict for a name another profile here would share). A malformed member is 422 validation_failed at its member, the same location, code and detail in both forms (a signed set's members are reported at body.set, as the session form's are); a set that would put one name on two profiles is 422 with code name_conflict at an item's name: two items of the set with one name (every item counts, one left off or hidden included; the later item is named), a new item named like a profile outside the set, or an item named like a name the owner gave another of the set's profiles. The server decides whether two names are the same; an app does not reproduce the comparison, and goes by the code and the location. Limited per account by the profile_set rate-limit budget (the session's account, or the one a verified signature names), with a per-address budget ten times that spent first; 429 rate_limited with Retry-After from either. The signed form also spends its challenge, and has spent it when a 422 or the account's limit refuses the set: the next try needs a new challenge and a newly signed envelope. A body over 256 KiB is 413 payload_too_large. 501 capability_unsupported where profiles are not kept in PostgreSQL.
+     * @description Makes the account's household profiles match a versioned set, in one transaction. The body is either a signed profile-set envelope ({kid, payload, sig}, signed by the account's person key on a challenge from createAppKeyChallenge; with or without a login session), or {set, pairs?, edits_seen?} over the account's own login session acting as its main profile (X-Profile-Id), with X-Profile-Token when that profile has a PIN. The signed form is refused for an administrator's account (403 permission_denied) and while auth.app_key_sign_in is off (409 capability_disabled); the session form takes neither rule. A session form that is not acting as the main profile is 403 main_profile_required. Sessions opened by device sign-in, by another app's key, or by an administrator acting as the account, remote-playback handoffs, and sessions older than the record of how sessions open are 403 permission_denied; the session form without a login session is 401 authentication_required, and so is an API key, which carries none; a session that must change its temporary password is 403 password_change_required. In demo mode a non-administrator is 403 permission_denied in both forms. Requires profile_set_v2. Send intent join after consent on an inactive account, update while participating, or detach with selected empty to disconnect. Use the last version read as base_version. An incompatible intent or outdated base returns 409 profile_set_stale. Select the main profile first and keep its sync_id. Other profiles match by sync_id or by confirmed pairs. A selection exceeding available places returns 422 profile_limit. Omission and detach keep local profiles and all their data. Only update with explicit confirmed delete_ids permanently deletes those participating profiles. The main profile cannot be deleted. Only a newer version changes anything: an older version, the same version with other content, the same version whose PINs differ from the stored ones, and a newer set whose edits_seen is not getProfileSet's current edits_token while that token is not empty are 409 profile_set_stale, with nothing written; the same version and content again answers 200 and writes nothing. A field the owner set on this server is left as it is and listed in overrides; an item the owner removed here is not created or paired and is listed in hidden_by_owner. An accepted newer set settles the account's edits its edits_seen named. A set that changes the main profile's PIN ends every X-Profile-Token minted for its old PIN, the caller's included. Refusals come in this order: a malformed set (422), then a stale one (409 profile_set_stale), then a set the household can't map (pairs), then the held version again (a no-op, never refused for what only a write would do), then what a set that will write would do (422 name_conflict for two items of the set with one name, then item 0 taking a sync_id the owner removed, then 422 name_conflict for a name another profile here would share). A malformed member is 422 validation_failed at its member, the same location, code and detail in both forms (a signed set's members are reported at body.set, as the session form's are); a set that would put one name on two profiles is 422 with code name_conflict at an item's name: two items of the set with one name (every item counts, hidden items included; the later item is named), a new item named like a profile outside the set, or an item named like a name the owner gave another of the set's profiles. The server decides whether two names are the same; an app does not reproduce the comparison, and goes by the code and the location. Limited per account by the profile_set rate-limit budget (the session's account, or the one a verified signature names), with a per-address budget ten times that spent first; 429 rate_limited with Retry-After from either. The signed form also spends its challenge, and has spent it when a 422 or the account's limit refuses the set: the next try needs a new challenge and a newly signed envelope. A body over 256 KiB is 413 payload_too_large. 501 capability_unsupported where profiles are not kept in PostgreSQL.
      */
     put: operations["putProfileSet"];
     post?: never;
@@ -16902,7 +16902,7 @@ export interface components {
       profile_libraries: boolean;
       /** @description Whether access groups and account policy overrides take max_profiles, the household profile limit; null on an account inherits its group's limit */
       profile_limits: boolean;
-      /** @description Whether getAdminUserProfile, createAdminUserProfile, updateAdminUserProfile and deleteAdminUserProfile can read and change an account's profiles, including setting or removing a profile's PIN, and whether listAdminUserProfiles reports has_pin, is_primary and is_child */
+      /** @description Whether getAdminUserProfile, createAdminUserProfile, updateAdminUserProfile and deleteAdminUserProfile can read and change an account's profiles, including setting or removing a local profile's PIN, and whether listAdminUserProfiles reports has_pin, is_primary and is_child */
       profile_management: boolean;
       /** @description Whether getAdminUserProfileSectionBaseline answers one profile's pre-override section baseline, with tokens bound to that profile; false when layout baseline signing is not configured */
       profile_section_baseline: boolean;
@@ -17434,7 +17434,7 @@ export interface components {
        */
       last_used_at: string | null;
       /**
-       * @description The name the device gave itself
+       * @description For a grant, the signed app_name approved by the account holder, empty for a legacy grant without a verifiable name. Otherwise the name the device gave itself
        * @example Sam's iPhone
        */
       name: string;
@@ -26824,7 +26824,7 @@ export interface components {
        */
       by: "account" | "owner";
       /**
-       * @description For an override: clearing it puts the set's value back at once. False for a PIN the set sent as digits or kept (this server never stores digits; the owner's PIN stays until the person's app sends a newer set), for a picture this server doesn't hold, and for a field the set never carried
+       * @description For an override: clearing it puts the set's value back at once. False for a picture this server doesn't hold, and for a field the set never carried
        * @example true
        */
       clear_applies: boolean;
@@ -30014,7 +30014,7 @@ export interface components {
        */
       last_used_at: string | null;
       /**
-       * @description The name the device gave itself
+       * @description For a grant, the signed app_name approved by the account holder, empty for a legacy grant without a verifiable name. Otherwise the name the device gave itself
        * @example Sam's iPhone
        */
       name: string;
@@ -30054,10 +30054,15 @@ export interface components {
        */
       introduce: boolean;
       /**
-       * @description Whether the account's profiles can be read and written as one versioned document
+       * @description Whether the account's profile set is available. Check profile_set_v2 before writing
        * @example false
        */
       profile_set: boolean;
+      /**
+       * @description Supports explicit profile selection, consent, detachment and deletion
+       * @example true
+       */
+      profile_set_v2: boolean;
       /**
        * @description The app key protocol this server speaks
        * @example silo-sync-v1
@@ -33325,6 +33330,8 @@ export interface components {
       verification_uri_complete: string;
     };
     DevicePreapproval: {
+      /** @description Public fingerprint of the waiting sign-in. Only returned to the approving account. */
+      binding?: string;
       /**
        * Format: date-time
        * @description When it was approved
@@ -36982,6 +36989,8 @@ export interface components {
       username: string;
     };
     LoginSession: {
+      /** @description Public fingerprint verified at device sign-in. Use it to identify the pairing when ending a session. Absent for unbound sign-ins or when withheld. */
+      binding?: string;
       /**
        * Format: date-time
        * @description When the session was opened. On another session's item, a session limited to itself or a demo visitor sees its own created_at
@@ -37002,7 +37011,7 @@ export interface components {
        */
       device_key_id: string | null;
       /**
-       * @description Device name the client sent in X-Silo-Device-Name when it signed in, else its User-Agent; empty when it sent neither. A device-code sign-in falls back to the name the device started with, then its User-Agent, then This device. Empty on another session's item for a session limited to itself or a demo visitor
+       * @description For a connected app, the server label and approved name. Otherwise the device name the client sent in X-Silo-Device-Name when it signed in, else its User-Agent; empty when it sent neither. A device-code sign-in falls back to the name the device started with, then its User-Agent, then This device. Empty on another session's item for a session limited to itself or a demo visitor
        * @example Living Room Apple TV
        */
       device_name: string;
@@ -37055,6 +37064,8 @@ export interface components {
     LoginSessionCollection: {
       /** @description The caller's live session, even when it falls outside this page; null for API-key callers or another account's admin listing */
       current_session: {
+        /** @description Public fingerprint verified at device sign-in. Use it to identify the pairing when ending a session. Absent for unbound sign-ins or when withheld. */
+        binding?: string;
         /**
          * Format: date-time
          * @description When the session was opened. On another session's item, a session limited to itself or a demo visitor sees its own created_at
@@ -37075,7 +37086,7 @@ export interface components {
          */
         device_key_id: string | null;
         /**
-         * @description Device name the client sent in X-Silo-Device-Name when it signed in, else its User-Agent; empty when it sent neither. A device-code sign-in falls back to the name the device started with, then its User-Agent, then This device. Empty on another session's item for a session limited to itself or a demo visitor
+         * @description For a connected app, the server label and approved name. Otherwise the device name the client sent in X-Silo-Device-Name when it signed in, else its User-Agent; empty when it sent neither. A device-code sign-in falls back to the name the device started with, then its User-Agent, then This device. Empty on another session's item for a session limited to itself or a demo visitor
          * @example Living Room Apple TV
          */
         device_name: string;
@@ -37498,6 +37509,8 @@ export interface components {
       poster_url?: string;
       /** @example tmdb */
       provider: string;
+      /** @description The approved name of the third-party app that requested this title. Present only for connected app requests. The name does not identify a verified developer. */
+      requested_by_app?: string;
       /**
        * @description Opaque identifier
        * @example p-owner
@@ -41081,7 +41094,7 @@ export interface components {
        * @example true
        */
       jellyfin_bare_name_sign_in?: boolean;
-      /** @description Items not applied because of the household's profile limit, in set order */
+      /** @description Selected items no longer held on a retry, excluding those hidden by the owner */
       left_off: string[];
       /** @description Values the owner set on this server for the set's profiles; the set left them as they are */
       overrides: components["schemas"]["ProfileSetOverride"][];
@@ -41149,8 +41162,19 @@ export interface components {
       jellyfin_bare_name_sign_in?: boolean;
       /** @description Profiles on this account that are not part of the set */
       local_only: components["schemas"]["ProfileSetLocal"][];
+      /**
+       * Format: int64
+       * @description Total household capacity including local profiles. Zero means unlimited.
+       * @example 5
+       */
+      max_profiles: number;
       /** @description Values the owner set on this server; a set leaves them as they are */
       overrides: components["schemas"]["ProfileSetOverride"][];
+      /**
+       * @description Whether this account currently syncs profiles
+       * @example true
+       */
+      participating: boolean;
       /**
        * Format: int64
        * @description The version of the last set this server accepted; 0 when it never took one
@@ -41212,6 +41236,11 @@ export interface components {
        * @example 15
        */
       id: string;
+      /**
+       * @description The main profile on this account
+       * @example true
+       */
+      is_primary: boolean;
       /** @example Guest */
       name: string;
     };
@@ -41238,7 +41267,7 @@ export interface components {
        * @example 0f8fad5b-d9cb-469f-a165-70867728950e
        */
       sync_id: string;
-      /** @description The value this server holds, as a set item encodes it. pin is "set" or "clear", never a PIN. Absent for a setting the owner reset, which has no profile value here, and in the putProfileSet answer for a picture naming an upload this server kept no hash for */
+      /** @description The value this server holds, as a set item encodes it. Absent for a setting the owner reset, which has no profile value here, and in the putProfileSet answer for a picture naming an upload this server kept no hash for */
       value?: unknown;
     };
     ProfileSetPair: {
@@ -41274,8 +41303,22 @@ export interface components {
       payload?: string;
       /** @description Session form: the set */
       set?: {
-        /** @description The main profile first, then the rest in the order the person chose */
-        items: ({
+        /**
+         * Format: int64
+         * @description The version read from this account
+         * @example 6
+         */
+        base_version: number;
+        /** @description Confirmed deletions by sync ID on update only. Never include the main profile or selected profiles. */
+        delete_ids?: string[];
+        /**
+         * @description Join after consent, update the current selection or disconnect this account
+         * @example update
+         * @enum {string}
+         */
+        intent: "join" | "update" | "detach";
+        /** @description Main profile first, then the profiles the person selected. Empty only for detach. */
+        selected: ({
           /** @example false */
           is_child: boolean;
           /**
@@ -41345,7 +41388,7 @@ export interface components {
         })[];
         /**
          * Format: int64
-         * @description Goes up with every change. A whole number; 7.0 is 7
+         * @description Must exceed base_version
          * @example 7
          */
         version: number;

@@ -53,8 +53,11 @@ func (f fakeSessions) ActiveSession(_ context.Context, id string, _ int) (auth.S
 	if id == remotePlaybackSession {
 		return auth.SessionAuthority{Role: "user", Purpose: models.SessionPurposeRemotePlayback, BoundProfileID: "p-owner"}, true, nil
 	}
-	if id == grantedAppSessionID {
+	if id == "s-granted-app-without-key" {
 		return auth.SessionAuthority{Role: "user", Purpose: models.SessionPurposeAccount, Kind: auth.SessionKindGrantedApp}, true, nil
+	}
+	if id == grantedAppSessionID {
+		return auth.SessionAuthority{Role: "user", Purpose: models.SessionPurposeAccount, Kind: auth.SessionKindGrantedApp, GrantedAppKeyID: "c4204763-b629-4e49-82b3-e7a472ad4f78", GrantedAppName: "Example Player"}, true, nil
 	}
 	role, ok := f.roles[id]
 	return auth.SessionAuthority{Role: role, Purpose: models.SessionPurposeAccount}, ok, nil
@@ -147,6 +150,7 @@ const (
 	remotePlaybackToken = "tok-remote-playback"
 	// grantedAppToken is member 1's session another app's key opened.
 	grantedAppToken = "tok-granted-app"
+	keylessAppToken = "tok-granted-app-without-key"
 	// liveMemberToken and liveGrantedAppToken are memberToken's and
 	// grantedAppToken's sessions with an access expiry, which a capability
 	// read that answers for the login session (capabilityLoginAllowed) needs.
@@ -223,6 +227,7 @@ func fakeAuth(users map[int]*models.User) *apimw.AuthMiddleware {
 		demotedToken:           {UserID: 1, Role: "admin", SessionID: "s1", TokenType: auth.TokenTypeAccess},
 		householdToken:         {UserID: householdUserID, Role: "user", SessionID: "s5", TokenType: auth.TokenTypeAccess},
 		storeDownToken:         {UserID: 1, Role: "user", SessionID: storeDownSession, TokenType: auth.TokenTypeAccess},
+		keylessAppToken:        {UserID: 1, Role: "user", SessionID: "s-granted-app-without-key", TokenType: auth.TokenTypeAccess},
 		grantedAppToken:        {UserID: 1, Role: "user", SessionID: grantedAppSessionID, TokenType: auth.TokenTypeAccess},
 		liveGrantedAppToken:    {UserID: 1, Role: "user", SessionID: grantedAppSessionID, TokenType: auth.TokenTypeAccess, RegisteredClaims: jwt.RegisteredClaims{ExpiresAt: jwt.NewNumericDate(time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC))}},
 		deviceLoginToken:       {UserID: 1, Role: "user", SessionID: "s6", TokenType: auth.TokenTypeAccess},

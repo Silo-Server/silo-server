@@ -179,17 +179,20 @@ func appKeyDeps(keys *fakeAppKeys) Dependencies {
 // sign for.
 func TestAppKeyCapabilityFollowsSetting(t *testing.T) {
 	for _, tc := range []struct {
-		name    string
-		enabled bool
-		demo    bool
-		state   string
+		name     string
+		enabled  bool
+		demo     bool
+		profiles bool
+		state    string
 	}{
-		{name: "setting on", enabled: true, state: StateAvailable},
-		{name: "setting off", state: StateDisabled},
-		{name: "setting on, demo mode", enabled: true, demo: true, state: StateDisabled},
+		{name: "setting on", enabled: true, profiles: true, state: StateAvailable},
+		{name: "setting off", profiles: true, state: StateDisabled},
+		{name: "setting on, demo mode", enabled: true, demo: true, profiles: true, state: StateDisabled},
+		{name: "unsupported store", enabled: true, state: StateAvailable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			deps := appKeyDeps(&fakeAppKeys{enabled: tc.enabled})
+			deps.ProfileSet = &fakeProfileSets{unsupported: !tc.profiles}
 			deps.DemoSettings = fakeSettings{demo: tc.demo}
 			rec := do(t, NewHandler(deps), http.MethodGet, Prefix+"/auth/keys/capability", "", nil)
 			if rec.Code != http.StatusOK {
@@ -199,7 +202,7 @@ func TestAppKeyCapabilityFollowsSetting(t *testing.T) {
 			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 				t.Fatal(err)
 			}
-			if body.State != tc.state || !body.SignIn || !body.Introduce || !body.Enroll || !body.Grants || body.Protocol != appkeys.Protocol || body.ServerID != fixtureServerID {
+			if body.ProfileSetV2 != tc.profiles || body.ProfileSetV2 != body.ProfileSet || body.State != tc.state || !body.SignIn || !body.Introduce || !body.Enroll || !body.Grants || body.Protocol != appkeys.Protocol || body.ServerID != fixtureServerID {
 				t.Fatalf("body = %s", rec.Body.String())
 			}
 		})
@@ -287,7 +290,7 @@ func TestAppKeySealedReply(t *testing.T) {
 	const (
 		deviceID = "0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11"
 		ownUser  = `"user":{"id":"4","username":"sam","email":"sam@example.test","role":"user","permissions":["marker_edit","metadata_curation"],"download_allowed":true,"password_change_required":false},"account_created_at":"2025-03-14T09:26:53.589793Z"}`
-		appUser  = `"user":{"id":"4","username":"sam","email":"","role":"user","permissions":[],"download_allowed":false,"password_change_required":false}}`
+		appUser  = `"user":{"id":"4","username":"sam","email":"","role":"user","permissions":[],"download_allowed":true,"password_change_required":false}}`
 		pair     = `"tokens":{"access_token":"access","refresh_token":"refresh","expires_in":28800,`
 		route    = `"local_route":{"spki_sha256":"n4bQgYhMfWWaL+qgxVrQFaO/TxsrC4Is0V1sFbDwCgg=","url":"http://192.168.1.20:8080"}}`
 		signedIn = `{"status":"signed_in","device_id":"` + deviceID + `","account_id":"4",`
@@ -375,11 +378,11 @@ func openSealedAnswer(t *testing.T, path string, result auth.KeySignInResult, to
 // A session another app's key opened reads one account object, wherever it
 // reads it: the current-user read and tokens.user in its redeem's and its
 // sign-ins' sealed replies are built by one function, so the email is the
-// empty string, download_allowed false and permissions empty (every action
+// empty string, download_allowed as on the account and permissions empty (every action
 // they stand for is refused to it) in all of them, while the person's own
 // device key and password session read the real values.
 // Catches the sealed reply drifting from the current-user read, which once
-// carried the email and the account's download permission to such an app.
+// carried the account email to such an app.
 func TestGrantedAppReadsOneAccount(t *testing.T) {
 	deps := appKeyDeps(&fakeAppKeys{enabled: true})
 	view := deps.Accounts.(fakeAccounts).users[1]
@@ -392,7 +395,7 @@ func TestGrantedAppReadsOneAccount(t *testing.T) {
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &me) != nil {
 		t.Fatalf("current user: %d %s", rec.Code, rec.Body.String())
 	}
-	if me.Email != "" || me.DownloadAllowed || me.Permissions == nil || len(me.Permissions) != 0 || me.Username != view.Username {
+	if me.Email != "" || !me.DownloadAllowed || me.Permissions == nil || len(me.Permissions) != 0 || me.Username != view.Username {
 		t.Fatalf("current user for another app = %+v", me)
 	}
 	rec = do(t, newTestHandler(t, deps), http.MethodGet, Prefix+"/account/me", "", bearer(memberToken))

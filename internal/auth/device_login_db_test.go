@@ -314,6 +314,9 @@ func TestDeviceLoginSessionBindingDB(t *testing.T) {
 		t.Fatalf("poll with the secret = %+v, %v", poll, err)
 	}
 	requireBindingMismatch(t, svc, "consumed", tv.DeviceCode, "")
+	if session, err := svc.sessions.GetByID(ctx, poll.TokenPair.SessionID); err != nil || session.VerifiedLoginBinding != binding {
+		t.Fatalf("session missing the verified pairing fingerprint: %v", err)
+	}
 }
 
 // TestDeviceLoginCopiedBindingDB: a request that copies another device's

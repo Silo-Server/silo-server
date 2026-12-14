@@ -446,7 +446,7 @@ func TestDevicePreapprovalOperations(t *testing.T) {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
 	rec = do(t, h, http.MethodGet, "/api/v2/auth/device/preapprovals", "", bearer(memberToken))
-	if rec.Code != http.StatusOK || contains(rec.Body.String(), "device_code") || contains(rec.Body.String(), "binding") {
+	if rec.Code != http.StatusOK || contains(rec.Body.String(), "device_code") || !contains(rec.Body.String(), `"binding":"`+fakeBinding+`"`) {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
 	if rec := do(t, h, http.MethodDelete, "/api/v2/auth/device/preapprovals/"+fakePreapprovalID, "", bearer(memberToken)); rec.Code != http.StatusNoContent {

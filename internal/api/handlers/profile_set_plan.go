@@ -11,20 +11,19 @@ import (
 )
 
 // profileSetPlan is how a set lands on a household: which profile each item
-// becomes, which items are created and which are left off for the limit,
-// and which profiles the set removes or leaves alone.
+// becomes, which profiles are created and which detach or are deleted.
 type profileSetPlan struct {
 	// rowOf maps an item's index to the row it updates; an item not in it
-	// is created or left off.
+	// is created or hidden.
 	rowOf map[int]*userstore.ProfileSetRow
-	// create, leftOff and hidden are item indexes, in set order. A hidden
+	// create and hidden are item indexes, in set order. A hidden
 	// item names a profile the owner removed on this server: it is neither
 	// created nor paired, and does not count against the limit.
-	create  []int
-	leftOff []int
-	hidden  []int
+	create []int
+	hidden []int
 	// removed is the rows the set removes, in ID order.
-	removed []*userstore.ProfileSetRow
+	removed  []*userstore.ProfileSetRow
+	detached []*userstore.ProfileSetRow
 	// localOnly is the rows outside the set, in creation order.
 	localOnly []*userstore.ProfileSetRow
 	// refusal is why the set can't be applied to this household as it
@@ -39,8 +38,8 @@ type profileSetPlan struct {
 var ErrProfileSetNoPrimary = errors.New("the household has profiles but no primary profile")
 
 // checkProfileSetItemNames refuses a set two of whose items have one name,
-// judged on the names the set gives, over all its items: an item left off
-// for the limit or hidden by the owner counts, and so does one whose
+// judged on the names the set gives. An item hidden by the owner
+// counts, and so does one whose
 // profile keeps a name the owner gave it here, since clearing that name
 // would bring the clash back with nobody sending anything. The later item is
 // the one refused.
@@ -48,7 +47,7 @@ func checkProfileSetItemNames(doc *profileSetDoc) error {
 	for i, item := range doc.Items {
 		for _, earlier := range doc.Items[:i] {
 			if sameProfileName(earlier.Name, item.Name) {
-				return &ProfileSetFieldError{Location: fmt.Sprintf("set.items[%d].name", i), Code: "name_conflict",
+				return &ProfileSetFieldError{Location: fmt.Sprintf("set.selected[%d].name", i), Code: "name_conflict",
 					Message: "Two items of the set have this name; rename one."}
 			}
 		}
@@ -56,18 +55,9 @@ func checkProfileSetItemNames(doc *profileSetDoc) error {
 	return nil
 }
 
-// planProfileSet maps the set onto rows, pure. The first item is always the
-// primary profile; the rest match a row by sync ID, then by pairs, and are
-// otherwise new. Rows holding a sync ID the set no longer has are removed,
-// the primary never. New items are created in set order while the household
-// is under limit (0 = none); the rest are left off, and nothing is deleted
-// to fit. Names are judged on the household as the set leaves it, names
-// the owner set here kept, and a clash goes in plan.refusal rather than
-// failing the plan. Of the refusals, two items of the set named alike
-// comes first, being about the set alone; then the main profile taking a
-// sync ID the owner removed; then a clash with the household. An item after the first whose sync ID the owner
-// removed here, and that no profile here holds, is hidden: its pair, if
-// any, is ignored.
+// planProfileSet matches the main profile first and the others by sync ID
+// or confirmed pairs. Unselected profiles keep their place in the household
+// unless the update explicitly names them for deletion.
 func planProfileSet(doc *profileSetDoc, rows []userstore.ProfileSetRow, limit int, edits profileSetEdits) (*profileSetPlan, error) {
 	hidden := edits.hidden
 	plan := &profileSetPlan{rowOf: map[int]*userstore.ProfileSetRow{}}
@@ -91,9 +81,13 @@ func planProfileSet(doc *profileSetDoc, rows []userstore.ProfileSetRow, limit in
 	for j, pair := range doc.Pairs {
 		pairOf[pair.SyncID] = j
 	}
-	inSet := map[string]bool{}
-	for _, item := range doc.Items {
-		inSet[item.SyncID] = true
+	deleting := map[string]bool{}
+	for i, id := range doc.DeleteIDs {
+		row := bySyncID[id]
+		if row == nil || row.IsPrimary {
+			return nil, profileSetFieldError(fmt.Sprintf("set.delete_ids[%d]", i), "Only a participating profile other than the main profile can be deleted.")
+		}
+		deleting[id] = true
 	}
 	claimed := map[string]bool{}
 	isHidden := func(i int) bool { return i > 0 && hidden[doc.Items[i].SyncID] && bySyncID[doc.Items[i].SyncID] == nil }
@@ -101,8 +95,8 @@ func planProfileSet(doc *profileSetDoc, rows []userstore.ProfileSetRow, limit in
 	plan.refusal = checkProfileSetItemNames(doc)
 	// The main profile can't take a sync ID the owner removed here: the
 	// removal would stop hiding it, and a later set could bring it back.
-	if first := doc.Items[0].SyncID; plan.refusal == nil && hidden[first] && bySyncID[first] == nil {
-		plan.refusal = profileSetFieldError("set.items[0].sync_id", "The owner of this server removed the profile with this sync_id here; the main profile can't take it.")
+	if plan.refusal == nil && len(doc.Items) > 0 && hidden[doc.Items[0].SyncID] && bySyncID[doc.Items[0].SyncID] == nil {
+		plan.refusal = profileSetFieldError("set.selected[0].sync_id", "The owner of this server removed the profile with this sync_id here; the main profile can't take it.")
 	}
 	for i, item := range doc.Items {
 		if isHidden(i) {
@@ -122,10 +116,13 @@ func planProfileSet(doc *profileSetDoc, rows []userstore.ProfileSetRow, limit in
 		row := &rows[i]
 		switch {
 		case claimed[row.ID]:
-		case row.SyncID != "" && !inSet[row.SyncID] && !row.IsPrimary:
+		case deleting[row.SyncID]:
 			plan.removed = append(plan.removed, row)
 		default:
 			plan.localOnly = append(plan.localOnly, row)
+			if row.SyncID != "" {
+				plan.detached = append(plan.detached, row)
+			}
 		}
 	}
 	slices.SortFunc(plan.removed, func(a, b *userstore.ProfileSetRow) int { return strings.Compare(a.ID, b.ID) })
@@ -137,12 +134,13 @@ func planProfileSet(doc *profileSetDoc, rows []userstore.ProfileSetRow, limit in
 		if limit < 1 || occupied < limit || (i == 0 && primary == nil) {
 			plan.create = append(plan.create, i)
 			occupied++
-		} else {
-			plan.leftOff = append(plan.leftOff, i)
+		} else if plan.refusal == nil {
+			plan.refusal = &ProfileSetFieldError{Location: "set.selected", Code: "profile_limit",
+				Message: "The selected profiles exceed this account's profile limit. Choose fewer profiles."}
 		}
 	}
 	if plan.refusal == nil {
-		plan.refusal = checkProfileSetNames(doc, plan, edits.forItems(doc, plan).finalNames(doc, plan))
+		plan.refusal = checkProfileSetNames(doc, plan, edits.forItems(doc).finalNames(doc, plan))
 	}
 	return plan, nil
 }
@@ -152,11 +150,14 @@ func planProfileSetRow(
 	doc *profileSetDoc, i int, item profileSetItem, primary *userstore.ProfileSetRow,
 	bySyncID, byID map[string]*userstore.ProfileSetRow, pairOf map[string]int,
 ) (*userstore.ProfileSetRow, error) {
-	syncAt := fmt.Sprintf("set.items[%d].sync_id", i)
+	syncAt := fmt.Sprintf("set.selected[%d].sync_id", i)
 	holder := bySyncID[item.SyncID]
 	j, paired := pairOf[item.SyncID]
 	pairAt := fmt.Sprintf("pairs[%d].local_id", j)
 	if i == 0 {
+		if primary != nil && primary.SyncID != "" && primary.SyncID != item.SyncID {
+			return nil, profileSetFieldError(syncAt, "The main profile must keep its sync_id.")
+		}
 		if holder != nil && !holder.IsPrimary {
 			return nil, profileSetFieldError(syncAt, "The first item is the main profile, and another profile here holds its sync_id.")
 		}
@@ -198,7 +199,7 @@ func checkProfileSetNames(doc *profileSetDoc, plan *profileSetPlan, final []stri
 	held := slices.Concat(slices.Collect(maps.Keys(plan.rowOf)), plan.create)
 	slices.Sort(held)
 	clash := func(i int, message string) error {
-		return &ProfileSetFieldError{Location: fmt.Sprintf("set.items[%d].name", i), Code: "name_conflict", Message: message}
+		return &ProfileSetFieldError{Location: fmt.Sprintf("set.selected[%d].name", i), Code: "name_conflict", Message: message}
 	}
 	fromSet := func(i int) bool { return sameProfileName(final[i], doc.Items[i].Name) }
 	for n, i := range held {

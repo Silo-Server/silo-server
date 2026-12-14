@@ -30,7 +30,7 @@ func IsSessionNotFound(err error) bool {
 }
 
 // sessionColumns is the list of columns returned by all session SELECT queries.
-const sessionColumns = `id, user_id, device_name, COALESCE(device_id, '') AS device_id, COALESCE(device_platform, '') AS device_platform, COALESCE(host(ip_address), '') AS ip_address, created_at, expires_at, revoked_at, impersonator_user_id, impersonation_started_at, identity_id, provider_since, last_seen_at, purpose, COALESCE(bound_profile_id, '') AS bound_profile_id, absolute_expires_at, device_key_id::text AS device_key_id`
+const sessionColumns = `id, user_id, device_name, COALESCE(device_id, '') AS device_id, COALESCE(device_platform, '') AS device_platform, COALESCE(host(ip_address), '') AS ip_address, created_at, expires_at, revoked_at, impersonator_user_id, impersonation_started_at, identity_id, provider_since, last_seen_at, purpose, COALESCE(bound_profile_id, '') AS bound_profile_id, absolute_expires_at, device_key_id::text AS device_key_id, COALESCE(verified_login_binding, '') AS verified_login_binding`
 
 // SessionRepository provides CRUD operations for the auth_sessions table.
 type SessionRepository struct {
@@ -64,6 +64,7 @@ func scanSession(row pgx.Row) (*models.AuthSession, error) {
 		&s.BoundProfileID,
 		&s.AbsoluteExpiresAt,
 		&s.DeviceKeyID,
+		&s.VerifiedLoginBinding,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -98,6 +99,7 @@ func scanSessions(rows pgx.Rows) ([]*models.AuthSession, error) {
 			&s.BoundProfileID,
 			&s.AbsoluteExpiresAt,
 			&s.DeviceKeyID,
+			&s.VerifiedLoginBinding,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("scanning session row: %w", err)
@@ -405,6 +407,7 @@ type SessionAuthority struct {
 	// key that opened it; empty for every other session. The auth
 	// middleware copies it onto the claims beside Kind.
 	GrantedAppKeyID string
+	GrantedAppName  string
 }
 
 // SessionKind names a kind of login session, by how it was opened, that
@@ -456,14 +459,15 @@ func (a SessionAuthority) Narrow(claims *Claims) {
 // check can count the app's attempts by its key without a read of its own.
 func (r *SessionRepository) ActiveSession(ctx context.Context, id string, userID int) (authority SessionAuthority, active bool, err error) {
 	query := `SELECT u.role, s.purpose, COALESCE(s.bound_profile_id, ''),
-		s.device_key_id IS NOT NULL AND (k.id IS NULL OR k.enrolled_via = $3), COALESCE(s.device_key_id::text, '')
+		s.device_key_id IS NOT NULL AND (k.id IS NULL OR k.enrolled_via = $3), COALESCE(s.device_key_id::text, ''),
+		CASE WHEN k.enrolled_via = $3 AND k.grant_name_approved THEN k.name ELSE '' END
 		FROM auth_sessions s
 		JOIN users u ON u.id = s.user_id
 		LEFT JOIN auth_device_keys k ON k.id = s.device_key_id
 		WHERE s.id = $1 AND s.user_id = $2 AND s.revoked_at IS NULL AND s.expires_at > NOW()`
 	var grantedApp bool
 	var deviceKeyID string
-	err = r.pool.QueryRow(ctx, query, id, userID, models.AppKeyEnrolledGrant).Scan(&authority.Role, &authority.Purpose, &authority.BoundProfileID, &grantedApp, &deviceKeyID)
+	err = r.pool.QueryRow(ctx, query, id, userID, models.AppKeyEnrolledGrant).Scan(&authority.Role, &authority.Purpose, &authority.BoundProfileID, &grantedApp, &deviceKeyID, &authority.GrantedAppName)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return SessionAuthority{}, false, nil
 	}
@@ -477,6 +481,9 @@ func (r *SessionRepository) ActiveSession(ctx context.Context, id string, userID
 		authority.Role = models.RoleUser
 	}
 	if grantedApp {
+		if authority.Role == models.RoleAdmin {
+			return SessionAuthority{}, false, nil
+		}
 		authority.Kind = SessionKindGrantedApp
 		authority.GrantedAppKeyID = deviceKeyID
 	}

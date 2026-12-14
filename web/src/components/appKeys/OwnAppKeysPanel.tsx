@@ -471,7 +471,10 @@ function dialogText(
   const device = <Name>{name}</Name>;
   return {
     title: t(`${P}.confirm.${selection.kind}Title`, { device }),
-    description: t(`${P}.confirm.${selection.kind}Description`, { device }),
+    description:
+      selection.kind === "remove" && selection.key.kind === "app"
+        ? t(`${P}.confirm.removeAppDescription`, { device })
+        : t(`${P}.confirm.${selection.kind}Description`, { device }),
     confirm: t(`${P}.confirm.${selection.kind}`),
   };
 }

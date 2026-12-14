@@ -37,7 +37,7 @@ func TestGrantedAppWithoutKeyIDIsRefusedPINCheck(t *testing.T) {
 	deps.Profiles = profiles
 	h := newTestHandler(t, deps)
 
-	rec := do(t, h, http.MethodPost, Prefix+"/profiles/p-owner/verify-pin", `{"pin":"1234"}`, bearer(grantedAppToken))
+	rec := do(t, h, http.MethodPost, Prefix+"/profiles/p-owner/verify-pin", `{"pin":"1234"}`, bearer(keylessAppToken))
 	if p := requireProblem(t, rec, TypePermissionDenied); p.Detail != handlers.SessionNotAllowedDetail {
 		t.Fatalf("detail = %q, want the gate's own for such a session", p.Detail)
 	}

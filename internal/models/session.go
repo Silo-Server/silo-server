@@ -29,6 +29,7 @@ const (
 
 // AuthSession represents a row in the auth_sessions table.
 type AuthSession struct {
+	VerifiedLoginBinding   string     `json:"-"` // Public fingerprint verified at device login.
 	ID                     string     // UUID session ID (included in JWT claims)
 	UserID                 int        // FK to users.id
 	DeviceName             string     // human-readable device name: the reported one, else the User-Agent

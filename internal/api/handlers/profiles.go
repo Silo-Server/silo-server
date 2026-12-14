@@ -711,6 +711,13 @@ func (h *ProfileHandler) UpdateProfile(ctx context.Context, cmd ProfileUpdateCom
 		}
 	}
 
+	if req.PIN != nil && currentProfile.SyncID != "" {
+		actor, _ := profileedits.ActorFor(ctx, userID)
+		if cmd.AccountAdmin || actor.By == profileedits.ByOwner {
+			return none, apiError(http.StatusForbidden, "forbidden", userstore.ErrSharedProfilePIN.Error())
+		}
+	}
+
 	if currentProfile.IsPrimary {
 		var allowed []int
 		if req.AllowedLibraryIDs != nil {
@@ -800,6 +807,9 @@ func (h *ProfileHandler) UpdateProfile(ctx context.Context, cmd ProfileUpdateCom
 		h.publishProfileSettingsEvents(ctx, userID, profileID, changedKeys)
 	}
 	if syncErr != nil {
+		if errors.Is(syncErr, userstore.ErrSharedProfilePIN) {
+			return none, apiError(http.StatusForbidden, "forbidden", userstore.ErrSharedProfilePIN.Error())
+		}
 		if errors.Is(syncErr, errProfileNameConflict) {
 			return none, profileNameConflictError()
 		}

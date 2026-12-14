@@ -3,10 +3,11 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import type { AdminUser } from "@/api/types";
+import type { AdminUser, Profile } from "@/api/types";
 import { V2ProblemError } from "@/api/v2/request";
 import type { AdminProfileSetEdit } from "@/hooks/queries/admin/userProfiles";
 
+import { ProfileEditorDialog } from "@/components/profiles/ProfileEditorDialog";
 import { ProfileSetEditsCard } from "./ProfileSetEditsCard";
 import { ProfilesTab } from "./ProfilesTab";
 
@@ -16,6 +17,7 @@ type MutateOptions = { onSuccess?: (r: unknown) => void; onError?: (e: unknown) 
 const mocks = vi.hoisted(() => ({
   edits: [] as AdminProfileSetEdit[],
   pending: false,
+  impersonating: false,
   capabilities: { profile_management: true, profile_set_edits: true } as Record<string, boolean>,
   editsEnabled: [] as boolean[],
   outcome: { wake_queued: false, applied: true } as Outcome,
@@ -71,6 +73,7 @@ vi.mock("@/hooks/queries/admin/userActivity", () => ({
       },
       {
         id: "p-kid",
+        sync_id: "0f8fad5b-d9cb-469f-a165-70867728950e",
         name: "Kiddo",
         is_primary: false,
         is_child: true,
@@ -82,7 +85,17 @@ vi.mock("@/hooks/queries/admin/userActivity", () => ({
   useAdminUserLiveSessions: () => ({ data: [] }),
 }));
 vi.mock("@/hooks/queries/admin/libraries", () => ({ useAdminLibraries: () => ({ data: [] }) }));
-vi.mock("@/hooks/queries/profiles", () => ({ useProfiles: () => ({ data: [] }) }));
+vi.mock("@/hooks/queries/profiles", () => ({
+  useProfiles: () => ({ data: [] }),
+  useCreateProfile: () => ({}),
+  useUpdateProfile: () => ({}),
+  useUploadProfileAvatar: () => ({}),
+  useDeleteProfileAvatar: () => ({}),
+}));
+vi.mock("@/hooks/queries/titleAllowances", () => ({ useCanManageTitleAllowances: () => false }));
+vi.mock("@/hooks/useAuth", () => ({
+  useOptionalAuth: () => ({ isImpersonating: mocks.impersonating }),
+}));
 
 const user = {
   id: 2,
@@ -114,38 +127,71 @@ function edit(extra: Partial<AdminProfileSetEdit>): AdminProfileSetEdit {
 beforeEach(() => {
   mocks.edits = [];
   mocks.pending = false;
+  mocks.impersonating = false;
   mocks.capabilities = { profile_management: true, profile_set_edits: true };
   mocks.editsEnabled = [];
   mocks.outcome = { wake_queued: false, applied: true };
   mocks.cleared = [];
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 async function openClear(name: RegExp) {
   await userEvent.click(screen.getByRole("button", { name }));
   return screen.getByRole("alertdialog");
 }
 
-// The PIN's confirmation follows what the server said clearing does: when
-// the person's app has no PIN for the profile, clearing takes the owner's
-// PIN off now, and the dialog must say so rather than promise it stays.
-it("warns that clearing removes the PIN when the app has none", async () => {
-  mocks.edits = [edit({ field: "pin", value: "set", set_value: "clear", clear_applies: true })];
-  render(<ProfileSetEditsCard user={user} manage />);
-  const dialog = await openClear(/Clear the change to PIN on Kiddo/);
-  expect(within(dialog).getByText(/clearing removes the PIN you set, now/)).toBeInTheDocument();
-  expect(within(dialog).getByRole("button", { name: "Clear and remove PIN" })).toBeInTheDocument();
-  expect(within(dialog).queryByText(/keeps the PIN you set/)).toBeNull();
+it("shows shared PIN fields only for a household editing its own profiles", () => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  const profile = {
+    id: "p-kid",
+    name: "Kiddo",
+    has_pin: true,
+    sync_id: "0f8fad5b-d9cb-469f-a165-70867728950e",
+  } as Profile;
+  const save = { create: vi.fn(), update: vi.fn(), pending: false };
+  const editor = (admin: boolean) => (
+    <ProfileEditorDialog
+      open
+      profile={profile}
+      libraries={[]}
+      save={admin ? save : undefined}
+      onOpenChange={() => {}}
+    />
+  );
+  const { rerender } = render(editor(true));
+  expect(screen.queryByLabelText(/PIN/)).toBeNull();
+  mocks.impersonating = true;
+  rerender(editor(false));
+  expect(screen.queryByLabelText(/PIN/)).toBeNull();
+  mocks.impersonating = false;
+  rerender(editor(false));
+  expect(screen.getByLabelText(/PIN/)).toBeInTheDocument();
 });
 
-it("says the PIN stays when the app sent its PIN as digits", async () => {
-  mocks.edits = [edit({ field: "pin", value: "set", set_value: "set", clear_applies: false })];
+it("keeps PIN controls available only on local profiles", async () => {
+  render(<ProfilesTab user={user} manageable />);
+  await userEvent.click(screen.getByRole("button", { name: "Actions for Kiddo" }));
+  expect(screen.getByRole("menuitem", { name: "Edit profile" })).toBeInTheDocument();
+  expect(screen.queryByRole("menuitem", { name: /PIN/ })).toBeNull();
+  await userEvent.keyboard("{Escape}");
+  await userEvent.click(screen.getByRole("button", { name: "Actions for sam" }));
+  expect(screen.getByRole("menuitem", { name: "Set PIN" })).toBeInTheDocument();
+});
+
+it("does not offer to clear an old owner PIN override", () => {
+  mocks.edits = [edit({ field: "pin", value: "set", set_value: "clear", clear_applies: true })];
   render(<ProfileSetEditsCard user={user} manage />);
-  const dialog = await openClear(/Clear the change to PIN on Kiddo/);
-  expect(
-    within(dialog).getByText(/keeps the PIN you set until their app next sends one/),
-  ).toBeInTheDocument();
-  expect(within(dialog).getByRole("button", { name: "Clear" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Clear the change to PIN/ })).toBeNull();
 });
 
 it("names the value that comes back for a field the server can restore", async () => {
@@ -178,9 +224,9 @@ it("sends the etag of the record the dialog showed", async () => {
   mocks.edits = [
     edit({ etag: '"pso1-shown"' } as never),
     edit({
-      field: "pin",
-      value: "set",
-      set_value: "set",
+      field: "name",
+      value: "Kiddo",
+      set_value: "Other",
       clear_applies: false,
       etag: '"pso1-other"',
     } as never),
@@ -215,7 +261,7 @@ it("says the change was updated when the server refuses a stale clear", async ()
 it("offers no Clear for an override without an etag", () => {
   mocks.edits = [
     edit({ etag: undefined } as never),
-    edit({ field: "pin", value: "set", etag: "" } as never),
+    edit({ field: "name", value: "Kiddo", etag: "" } as never),
   ];
   render(<ProfileSetEditsCard user={user} manage />);
   expect(screen.queryByRole("button", { name: /Clear the change/ })).toBeNull();

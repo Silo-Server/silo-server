@@ -1,4 +1,6 @@
 {
+  "participating": false,
+  "max_profiles": 5,
   "version": 0,
   "items": [],
   "deleted_here": [],
@@ -6,6 +8,7 @@
   "hidden_by_owner": [],
   "local_only": [
     {
+      "is_primary": true,
       "id": "p-admin",
       "name": "Ada",
       "has_pin": false

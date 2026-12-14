@@ -1154,8 +1154,33 @@ the PostgreSQL user store: elsewhere they answer 501
   session, with `X-Profile-Id` naming the household's main profile and
   `X-Profile-Token` when that profile has a PIN.
 
-`set` is `{ "version", "items" }`. `version` is a whole number from 0 to
-2^53 - 1 (`7.0` is 7). `items` holds 1 to 64 items, the main profile first:
+Require `profile_set_v2: true` from `getAppKeyCapability` before writing.
+A server without this flag may delete a previously shared profile on omission.
+A server supporting this contract rejects a write containing the old `items`
+member. Keep the local data until both sides can use `selected`.
+
+Send `set` with `intent`, `base_version`, `version` and `selected`.
+Read `base_version` from this account's last GET. Use a strictly higher
+`version` up to 2^53 − 1. Both are whole numbers. A stale base or changed
+participation returns 409 `profile_set_stale`. Repeating the accepted content
+and version writes nothing.
+
+| Intent | Selection |
+| --- | --- |
+| `join` | Ask for consent on this inactive account. Confirm local matches in `pairs`. Select the main profile first. |
+| `update` | Keep the same main profile first and send the selected profiles for this participating account. An omitted member becomes local and keeps all its data. |
+| `detach` | Send `selected: []` without pairs or deletions. Disconnect this account and retain every local profile, PIN, picture, setting and history entry. Rejoining requires fresh consent. |
+
+Only `update` accepts `delete_ids`. Confirm each permanent deletion and
+its affected accounts with the person before sending this array of unique
+participating sync IDs. Each ID must be outside the selection. The main
+profile can never be deleted. A deletion already made on this server is
+acknowledged through `edits_seen` alone.
+
+For join and update, `selected` holds 1 to 64 items. Count the existing
+local profiles against `max_profiles` before adding new ones. If the selection
+exceeds capacity, 422 `profile_limit` at `body.set.selected` leaves the
+household untouched. Ask the person to choose which profiles to include.
 
 | Member | Type | Meaning |
 | --- | --- | --- |
@@ -1188,7 +1213,7 @@ is the `edits_token` the app read from `getProfileSet` when it built the set,
 at most 64 characters; absent means `""`.
 
 A malformed member is 422 `validation_failed` at the member
-(`body.set.items[2].name`, `body.pairs[0].local_id`, `body.edits_seen`). Both
+(`body.set.selected[2].name`, `body.pairs[0].local_id`, `body.edits_seen`). Both
 forms are held to the same rules and answer the same `errors[]` for the same
 set: the same `location`, `code` and `detail`. In the signed form the set
 travels inside `payload`, and its members are still reported at the locations
@@ -1209,7 +1234,7 @@ is stale first:
 
 - Two items of the set with one name: the entry is at the later item, with the
   detail "Two items of the set have this name; rename one." Every item counts,
-  one left off for the limit or removed by the owner included, and so does an
+  one hidden by the owner included, and so does an
   item whose profile keeps a name the owner gave it here.
 - A new item named like a profile outside the set.
 - An item whose name the owner already gave another of the set's profiles on
@@ -1218,7 +1243,7 @@ is stale first:
   both do.
 
 An item 0 whose `sync_id` the owner removed on this server (see
-`hidden_by_owner`) is 422 at `body.set.items[0].sync_id`.
+`hidden_by_owner`) is 422 at `body.set.selected[0].sync_id`.
 
 **Answer.**
 
@@ -1238,8 +1263,8 @@ An item 0 whose `sync_id` the owner removed on this server (see
 
 - `profiles`: this server's ID for each profile it holds from the set, in set
   order.
-- `left_off`: items not applied because of the household's profile limit, in
-  set order.
+- `left_off` lists selected profiles missing on a retry, excluding profiles
+  hidden by the owner. Capacity errors reject the entire write.
 - `awaiting_libraries`: child profiles with library limits on and no
   libraries, waiting for someone to pick them on this server.
 - `awaiting_pictures`: items whose picture this server doesn't have, a
@@ -1279,7 +1304,7 @@ removed, then a name another profile here would share (`name_conflict`).
 
 | Problem | When |
 | --- | --- |
-| 409 `profile_set_stale` | The version is older than the one the server holds; the same version with other content; the same version whose `set` PIN differs from the stored PIN, or whose `clear` finds a PIN (a PIN the owner set on this server is not compared); or a newer version while the server holds the person's own edits and `edits_seen` is not its current `edits_token`. Nothing is written. |
+| 409 `profile_set_stale` | The version is older than the one the server holds; the same version with other content; the same version whose `set` PIN differs from the stored PIN, or whose `clear` finds a PIN; or a newer version while the server holds the person's own edits and `edits_seen` is not its current `edits_token`. Nothing is written. |
 | 409 `capability_disabled` | The signed form while `auth.app_key_sign_in` is off. The session form works with app keys off. |
 | 409 `conflict` | The household kept changing while the set was applied; or the account has profiles but no main profile, which a set can't apply to. Send the set again a few times, waiting longer each time, then stop and report it: the second case doesn't clear by itself. |
 | 401 `signature_invalid`, `challenge_invalid` | The signed form, as on the other signed routes. A payload naming another account is `signature_invalid`. A replayed envelope is `challenge_invalid`. |
@@ -1312,6 +1337,8 @@ it, with or without a profile header; it needs no PIN.
 ```json
 {
   "version": 7,
+  "participating": true,
+  "max_profiles": 5,
   "items": [{
     "sync_id": "0f8fad5b-d9cb-469f-a165-70867728950e", "id": "12", "position": 0,
     "name": "Sam", "picture": "preset:avatar-3", "has_pin": true, "is_child": false,
@@ -1325,13 +1352,17 @@ it, with or without a profile header; it needs no PIN.
   "deleted_here": [{ "sync_id": "6c9a2f2e-4f3b-4c55-9d43-1f0e2b7a8c11", "at": "2026-11-25T03:51:00.000Z", "by": "owner" }],
   "overrides": [{ "sync_id": "0f8fad5b-d9cb-469f-a165-70867728950e", "field": "settings.playback.subtitle_language" }],
   "hidden_by_owner": ["6c9a2f2e-4f3b-4c55-9d43-1f0e2b7a8c11"],
-  "local_only": [{ "id": "15", "name": "Guest", "has_pin": false }],
+  "local_only": [{ "id": "15", "name": "Guest", "has_pin": false, "is_primary": false }],
   "jellyfin_bare_name_sign_in": true,
   "edits_token": "e1.mFzDq0dX7eTsc3m6SfN0Lw1o2s0kHqgV"
 }
 ```
 
-`items` are the profiles holding a `sync_id`, in set order. `settings` is the
+`participating` is true when this account syncs profiles. A detached
+account keeps its last version. `max_profiles` is the total household limit
+including local profiles, with zero for unlimited. Identify a local main
+profile by `is_primary`. The `items` array lists profiles holding a `sync_id`
+in set order. `settings` is the
 profile's own stored values for the keys a set carries; a key not set on the
 profile is absent. `local_only` lists the profiles outside the set, in
 creation order, with `has_pin`, so an app can work out
@@ -1355,9 +1386,10 @@ and when:
   or a deletion.
 - `by: "owner"` (an override): an administrator on an admin route, or an
   administrator signed in as the account. A set leaves the field as it is and
-  reports it in `overrides`. An override belongs to the profile, not to its
-  `sync_id`: when a set gives the main profile a new `sync_id`, its overrides
-  and marks move with it.
+  reports it in `overrides`. The primary profile keeps its `sync_id`
+  while participating. Administrators cannot change a shared PIN, including
+  while impersonating the person. Existing owner PIN changes stay protected
+  and become pending account edits for reconciliation.
 
 The later edit of a field wins, whoever makes it: an administrator's edit of a
 field the person changed makes it an override, and the person's edit of an
@@ -1412,8 +1444,8 @@ In `GET /profiles/set`:
   ignores, or carries through unchanged, a `field` it doesn't know.
 - `deleted_here`: profiles of the set deleted here, `{ sync_id, at, by }`.
 - `overrides`: `{ sync_id, field, value }` for each owner's field. `value` is
-  what the profile holds now, encoded as a set item encodes it: `pin` is
-  `"set"` or `"clear"`, never a PIN; `max_advisory_age` is a number or
+  what the profile holds now. A shared PIN has no owner override.
+  The `max_advisory_age` field is a number or
   `null`; a setting the owner reset has no `value` member, because the
   profile has no value of its own (`null` is a value). A `picture` naming an
   upload this server kept no hash for has no `value` member in the `PUT`
@@ -1447,16 +1479,14 @@ An administrator sees these records and clears them from the admin routes in
 [admin-users-api.md](admin-users-api.md#profiles-from-the-persons-app).
 Clearing an override (a guarded `PATCH` that must name, in `If-Match`, the
 `etag` the administrator was shown) puts the field back to the value of the
-last accepted set at once, with three exceptions. A PIN the set sent as digits,
-or kept (`{"keep": true}`), stays as the owner set it until a newer set. A
-picture this server doesn't hold waits for its upload. A setting the last set
+last accepted set at once, with two exceptions. A picture this server doesn't hold waits for its upload. A setting the last set
 neither names nor resets has no value from the set: the clear writes nothing,
 and the profile keeps the owner's value until a set names or resets the key.
 The field leaves `overrides` and the next newer set applies to it. Clearing a
 hidden profile takes it out of `hidden_by_owner` and creates nothing. A newer
 set creates the profile only if it has an item with that `sync_id` and the
-household has room for another profile; otherwise the item is in `left_off`,
-or not in the set, and nothing comes back. A set that has the item can
+household has room for another profile. A selection exceeding capacity
+returns `profile_limit`. A set that has the item can
 still be refused as a whole (for example, its name is now another profile's on
 the account), and then nothing is written. If it pairs the `sync_id` with a
 profile on the account with no `sync_id`, that profile takes the `sync_id` and
@@ -1670,7 +1700,7 @@ from the server and never sent by its signer. Its payload has the common
 key) and `app_name` (up to 128 characters); no challenge. A `grant-redeem`
 payload has `challenge`, `origin` (one of the grant's `origins`), `reply_key`,
 `grant` (the grant envelope as an object, `{ "kid", "payload", "sig" }`), and
-optional `device_name` (defaults to the grant's `app_name`) and
+optional `device_name` (ignored for attribution) and
 `device_platform`. The server checks the outer signature against the grant's
 `app_key`, then the grant's against the live person key of `account_id`. A
 grant works once: its `grant_id` is recorded when the app's key is enrolled.
@@ -1683,7 +1713,13 @@ It is also refused (403 `permission_denied`) on creating a personal API key
 account. It is kept off the other devices' playback, web push and native push
 registrations, and may not host or drive a Watch Together room
 ([Other devices' playback and web push](#other-devices-playback-and-web-push)). The
-settings device registry (`/devices`) does not limit it yet.
+settings device registry (`/devices`) and other devices are inaccessible.
+Only downloads use the server assigned installation ID. Revoking the key
+ends its sessions and download access. Files already saved can remain on
+the device. The server retains the signed `app_name` alongside a Third-party
+label. The key list shows the approving account in `allowed_by`. Each
+account needs a separate grant and an app key unique on that server.
+See [granted app permissions](architecture/app-keys.md#what-a-granted-app-can-do).
 
 | Refusal | Problem |
 | --- | --- |
@@ -1742,7 +1778,7 @@ key, so its answers leave the member out.
 An answer to another app's key carries the same account object as
 `getCurrentUser` gives that session: `tokens.user.email` is the empty string
 (the person's address is not that app's to read) and
-`tokens.user.download_allowed` is false (downloads are refused to it), and
+`tokens.user.download_allowed` follows the effective account policy, and
 `tokens.user.permissions` lists only permissions one of whose operations is
 open to it, which today leaves it empty; the
 name, role and the rest are the account's. It carries no

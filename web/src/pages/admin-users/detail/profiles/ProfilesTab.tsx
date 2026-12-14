@@ -55,8 +55,7 @@ type Editing = { mode: "create" } | { mode: "edit"; id: string };
 
 /**
  * The account's household profiles, managed by the administrator: add,
- * edit, and delete profiles, and set or remove a profile's PIN (how a
- * forgotten PIN, the primary profile's included, is reset). `manageable` is
+ * edit, and delete profiles, and manage PINs on local profiles. `manageable` is
  * the Owner rule the server applies to these writes: only the Owner changes
  * the Owner's or another admin's profiles; anyone else sees them read-only.
  */
@@ -80,7 +79,9 @@ export function ProfilesTab({ user, manageable }: { user: AdminUser; manageable:
   const setEditsServed = capabilities?.profile_set_edits === true;
   const setEdits = useAdminUserProfileSetEdits(user.id, setEditsServed);
   const changedHere = new Set(
-    (setEdits.data ?? []).filter((e) => e.kind === "override").map((e) => e.profile_id),
+    (setEdits.data ?? [])
+      .filter((e) => e.kind === "override" && e.field !== "pin")
+      .map((e) => e.profile_id),
   );
 
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -264,15 +265,19 @@ function ProfileRow({
             <DropdownMenuItem onSelect={onEdit}>
               {t("web.admin.users.detail.profiles.editProfile")}
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={onSetPin}>
-              {profile.has_pin
-                ? t("web.admin.users.detail.profiles.changePin")
-                : t("web.admin.users.detail.profiles.setPin")}
-            </DropdownMenuItem>
-            {profile.has_pin ? (
-              <DropdownMenuItem onSelect={onRemovePin}>
-                {t("web.admin.users.detail.profiles.removePin")}
-              </DropdownMenuItem>
+            {!profile.sync_id ? (
+              <>
+                <DropdownMenuItem onSelect={onSetPin}>
+                  {profile.has_pin
+                    ? t("web.admin.users.detail.profiles.changePin")
+                    : t("web.admin.users.detail.profiles.setPin")}
+                </DropdownMenuItem>
+                {profile.has_pin ? (
+                  <DropdownMenuItem onSelect={onRemovePin}>
+                    {t("web.admin.users.detail.profiles.removePin")}
+                  </DropdownMenuItem>
+                ) : null}
+              </>
             ) : null}
             {profile.is_primary ? null : (
               <>

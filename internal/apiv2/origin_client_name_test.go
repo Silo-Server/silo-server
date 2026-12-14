@@ -14,7 +14,7 @@ import (
 // TestGrantedAppPlaysUnderTheServersClientName: the client name a playback
 // start hands the playback service is what its session, its history row and
 // the household streams read carry. A session another app's key opened is
-// named playback.GrantedAppClientName whatever it declares, in either header
+// named with the approved app label whatever it declares, in either header
 // family or none, and keeps a version-shaped version; the person's own
 // session keeps its name; any other session that declares the reserved name
 // itself (any case, spacing or invisible characters) is recorded with no name
@@ -40,9 +40,10 @@ func TestGrantedAppPlaysUnderTheServersClientName(t *testing.T) {
 		headers               map[string]string
 		wantName, wantVersion string
 	}{
-		{"app naming a first-party app", grantedAppToken, map[string]string{"X-Silo-Client": "Silo Web", "X-Silo-Client-Version": "2.4.0"}, playback.GrantedAppClientName, "2.4.0"},
-		{"app naming one in the declared header", grantedAppToken, map[string]string{"X-Client-Name": "Silo Android TV", "X-Client-Version": "3.1.0", "X-Silo-Client": "Silo Web"}, playback.GrantedAppClientName, "3.1.0"},
-		{"app naming none", grantedAppToken, map[string]string{}, playback.GrantedAppClientName, ""},
+		{"app naming a first-party app", grantedAppToken, map[string]string{"X-Silo-Client": "Silo Web", "X-Silo-Client-Version": "2.4.0"}, "Third-party · Example Player", "2.4.0"},
+		{"app naming one in the declared header", grantedAppToken, map[string]string{"X-Client-Name": "Silo Android TV", "X-Client-Version": "3.1.0", "X-Silo-Client": "Silo Web"}, "Third-party · Example Player", "3.1.0"},
+		{"app naming none", grantedAppToken, map[string]string{}, "Third-party · Example Player", ""},
+		{"own session declaring an approved name", memberToken, map[string]string{"X-Silo-Client": "Third-party · Example Player"}, "", ""},
 		{"own session", memberToken, map[string]string{"X-Silo-Client": "Silo Web", "X-Silo-Client-Version": "2.4.0"}, "Silo Web", "2.4.0"},
 		{"own session in the declared header", memberToken, map[string]string{"X-Client-Name": "Silo Android TV", "X-Client-Version": "3.1.0"}, "Silo Android TV", "3.1.0"},
 		{"own session declaring the reserved name", memberToken, map[string]string{"X-Silo-Client": playback.GrantedAppClientName, "X-Silo-Client-Version": "2.4.0"}, "", ""},
@@ -55,11 +56,11 @@ func TestGrantedAppPlaysUnderTheServersClientName(t *testing.T) {
 		{"own session declaring a look-alike letter, kept on purpose", memberToken, map[string]string{"X-Silo-Client": "Gr\u0430nted App"}, "Gr\u0430nted App", ""},
 		{"own session hiding a Hangul filler in the name", memberToken, map[string]string{"X-Silo-Client": "Granted\u3164App"}, "", ""},
 		{"own session declaring punctuation, kept on purpose", memberToken, map[string]string{"X-Silo-Client": "Granted-App"}, "Granted-App", ""},
-		{"app carrying a name in a version-shaped word", grantedAppToken, map[string]string{"X-Silo-Client": "Silo Web", "X-Silo-Client-Version": "Silo-for-Apple-TV", "X-Silo-Client-Channel": "Silo-for-Apple-TV"}, playback.GrantedAppClientName, ""},
+		{"app carrying a name in a version-shaped word", grantedAppToken, map[string]string{"X-Silo-Client": "Silo Web", "X-Silo-Client-Version": "Silo-for-Apple-TV", "X-Silo-Client-Channel": "Silo-for-Apple-TV"}, "Third-party · Example Player", ""},
 		// The label is the name and version (build and channel in the full
 		// label), so a version that carries a name would read "Granted App
 		// (Silo for Apple TV)"; it is dropped and the label is "Granted App".
-		{"app carrying a name in its version", grantedAppToken, map[string]string{"X-Silo-Client": "Silo Web", "X-Silo-Client-Version": "(Silo for Apple TV)", "X-Silo-Client-Build": "Silo for Apple TV", "X-Silo-Client-Channel": "release"}, playback.GrantedAppClientName, ""},
+		{"app carrying a name in its version", grantedAppToken, map[string]string{"X-Silo-Client": "Silo Web", "X-Silo-Client-Version": "(Silo for Apple TV)", "X-Silo-Client-Build": "Silo for Apple TV", "X-Silo-Client-Channel": "release"}, "Third-party · Example Player", ""},
 		{"own session carrying the same version", memberToken, map[string]string{"X-Silo-Client": "Silo Web", "X-Silo-Client-Version": "(Silo for Apple TV)"}, "Silo Web", "(Silo for Apple TV)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

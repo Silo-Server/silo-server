@@ -18,6 +18,10 @@ var ErrProfileSetUnsupported = errors.New("this user store cannot apply a profil
 // or while the set was applied.
 var ErrProfileSetAccountGone = errors.New("the account no longer exists")
 
+// ErrSharedProfilePIN refuses an administrator editing another account's
+// shared PIN, including while acting as that account.
+var ErrSharedProfilePIN = errors.New("only the account can change a synced profile PIN")
+
 // ProfileSetState is the account's profile set as stored: the version and
 // content hash of the last set it accepted.
 type ProfileSetState struct {
@@ -30,6 +34,10 @@ type ProfileSetState struct {
 	// transaction can re-check them under its lock.
 	Role    string
 	Enabled bool
+	// Compare the policy read before resolving the limit with the locked
+	// account, including changes to the account's access group.
+	PolicyRevision int64
+	AccountLimit   int
 }
 
 // ProfileSetRow is a household profile with its place in the set.
@@ -61,11 +69,9 @@ type ProfileSetStore interface { //nolint:iface // implemented by pgstore and it
 	// consistent view of the database.
 	ReadProfileSet(ctx context.Context) (ProfileSetSnapshot, error)
 	// WithProfileSetTransaction runs fn holding every lock a profile set
-	// needs. inSet is the set's sync IDs: the profiles that hold a sync ID
-	// outside it (other than the primary) are the ones the set removes, and
-	// their collections are locked before any profile row. The account row
-	// is locked before both.
-	WithProfileSetTransaction(ctx context.Context, inSet []string, fn func(ProfileSetWriter) error) error
+	// needs. deleteIDs are the local IDs explicitly selected for deletion.
+	// Their collections are locked before any profile row.
+	WithProfileSetTransaction(ctx context.Context, deleteIDs []string, fn func(ProfileSetWriter) error) error
 }
 
 // ProfileSetWriter is the profile set's transaction.
@@ -75,7 +81,7 @@ type ProfileSetWriter interface {
 	// Snapshot reads the snapshot under the transaction's locks.
 	Snapshot(ctx context.Context) (ProfileSetSnapshot, error)
 	// Removable is the profiles the transaction locked for removal: those
-	// holding a sync ID outside the set, other than the primary, in ID order.
+	// named for deletion, participating and nonprimary, in ID order.
 	Removable() []string
 	// PutSettingValueIfChanged writes value unless the stored value equals
 	// it, and reports whether it wrote.
@@ -86,6 +92,8 @@ type ProfileSetWriter interface {
 	// SetSyncApplied writes the profile's applied document when it differs,
 	// and reports whether it wrote. It leaves updated_at alone.
 	SetSyncApplied(ctx context.Context, profileID string, doc json.RawMessage) (bool, error)
+	// DetachProfile clears membership while retaining all local profile data.
+	DetachProfile(ctx context.Context, profileID string) error
 	// DeleteProfile deletes one profile and its rows as a profile delete
 	// does, returning its deleted collections' IDs. The profile must be one
 	// of Removable.
@@ -97,10 +105,6 @@ type ProfileSetWriter interface {
 	// by revision) and drops the field rows of the profiles it removed,
 	// by sync ID (profileedits.Settle). It locks edit rows, so it runs last.
 	SettleEdits(ctx context.Context, seen []profileedits.Edit, removed []string) error
-	// MoveEdits moves the edit rows of the profile with sync ID from to the
-	// ID to the set gave it (profileedits.Move). It locks edit rows, so it
-	// runs last.
-	MoveEdits(ctx context.Context, from, to string) error
 	// ClearOwnerEdits deletes the owner's rows of fields on the profile with
 	// syncID and reports how many it deleted (profileedits.ClearOwner). It
 	// locks edit rows, so it runs last.

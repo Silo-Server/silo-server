@@ -25,7 +25,7 @@ func adminProfileSetEditFixtureCases() []fixtureCase {
 			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AdminProfileSetCleared"},
 		{name: "admin_profile_override_clear_not_found", operationID: "clearAdminUserProfileOverride",
 			scenario: "A field with no override, such as one the person has since changed themselves.",
-			method:   http.MethodPatch, path: base + "/profiles/p-kid/overrides/pin", body: `{"state":"cleared"}`, headers: with(actingRequestAdmin, "If-Match", `"pso1-fixture"`),
+			method:   http.MethodPatch, path: base + "/profiles/p-kid/overrides/picture", body: `{"state":"cleared"}`, headers: with(actingRequestAdmin, "If-Match", `"pso1-fixture"`),
 			status: http.StatusNotFound, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/Problem"},
 		{name: "admin_profile_hidden_clear_ok", operationID: "clearAdminUserHiddenProfile",
 			scenario: "The owner clears a removed profile's hidden mark; it can return with the person's next set if that set still has it, and a push to their phone was queued.",

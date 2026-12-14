@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Silo-Server/silo-server/internal/clientmetadata"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -231,6 +232,15 @@ func (s *Service) openKeySessionTx(ctx context.Context, tx pgx.Tx, user *models.
 		ProviderSince:  providerSince,
 		DeviceKeyID:    &keyID,
 		OpenedVia:      models.SessionOpenedAppKey,
+	}
+	if key.EnrolledVia == models.AppKeyEnrolledGrant {
+		if user.Role == models.RoleAdmin {
+			return nil, ErrGrantInvalid
+		}
+		// Never let a redeemer or a later sign-in relabel this session.
+		ctx = context.WithValue(ctx, clientDeviceKey{}, ClientDevice{})
+		session.DeviceName = clientmetadata.GrantedAppLabel(key.Name)
+		session.DevicePlatform = ""
 	}
 	if err := s.sessions.createWithQuerier(ctx, tx, session); err != nil {
 		return nil, fmt.Errorf("creating key session: %w", err)

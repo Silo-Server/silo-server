@@ -215,6 +215,7 @@ func (am *AuthMiddleware) RequireAuth(next http.Handler) http.Handler {
 			// same lookup, for the gates that decide by it.
 			claims.SessionKind = authority.Kind
 			claims.GrantedAppKeyID = authority.GrantedAppKeyID
+			claims.GrantedAppName = authority.GrantedAppName
 			am.sessionLastSeen.Touch(claims.SessionID)
 		}
 
@@ -301,6 +302,7 @@ func (am *AuthMiddleware) sessionClaims(r *http.Request) (claims *auth.Claims, m
 	}
 	claims.SessionKind = authority.Kind
 	claims.GrantedAppKeyID = authority.GrantedAppKeyID
+	claims.GrantedAppName = authority.GrantedAppName
 	am.sessionLastSeen.Touch(claims.SessionID)
 	return claims, false
 }

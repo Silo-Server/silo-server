@@ -70,9 +70,7 @@ type ProfileSetEditView struct {
 	SetValue  json.RawMessage
 	SetResets bool
 	// ClearApplies, on an override, is whether clearing it puts the set's
-	// value back at once. A PIN the set sent as digits, or kept, waits for
-	// the person's app to send a newer set; so does a picture this server
-	// doesn't hold and a field the set never carried.
+	// value back at once. A missing picture waits for its upload.
 	ClearApplies bool
 	// ReplacedOwner, on an unmerged edit, marks one that replaced a value
 	// the owner had set.
@@ -329,12 +327,11 @@ func (r restoredRecord) value(field string) (value json.RawMessage, resets bool)
 
 // applies reports whether clearing the owner's field writes the set's
 // value now: the set asks something of it (for a setting, either half of a
-// mirrored pair it sent counts), and it is not a PIN the set sent as digits
-// or kept (this server never stores digits), nor a picture it can't show.
+// mirrored pair it sent counts) and the server holds the picture.
 func (r restoredRecord) applies(row *userstore.Profile, field string) bool {
 	switch field {
 	case profileedits.FieldPIN:
-		return r.applied.PIN == profileSetPINClear
+		return false
 	case profileedits.FieldPicture:
 		_, _, available := heldPicture(row, r.applied.Picture)
 		return available
@@ -428,9 +425,7 @@ func clearedFields(edits profileSetEdits, syncID, field string) []string {
 // the set's value back at once, from the record of what the account's last
 // accepted set asked of the profile, with the set's own per-field apply and
 // in a transaction holding the set's locks. Nothing it writes is recorded as
-// an edit. A PIN the set sent as digits can't be put back (the server never
-// stores them): the PIN stays until the person's app sends a newer set. Then
-// the person's apps are woken.
+// an edit. Then the person's apps are woken.
 func (h *ProfileHandler) ClearProfileSetOverride(ctx context.Context, cmd ProfileSetClearCommand) (ProfileSetClearResult, error) {
 	var out ProfileSetClearResult
 	run, err := h.ownerClearRun(ctx, cmd.UserID)
@@ -539,27 +534,12 @@ func (h *ProfileHandler) ownerClearRun(ctx context.Context, userID int) (*profil
 	return &profileSetRun{h: h, cmd: ProfileSetCommand{UserID: userID}, store: store, setStore: setStore, contract: contract}, nil
 }
 
-// inSetTransaction runs fn in the profile set's transaction, with the set's
-// locks in the set's order and every profile of the set named, so it
-// removes none. It starts over when a profile joined the set in between.
+// inSetTransaction takes the profile set's locks without requesting deletion.
 func (r *profileSetRun) inSetTransaction(ctx context.Context, fn func(userstore.ProfileSetWriter, userstore.ProfileSetSnapshot) error) error {
 	for range profileSetAttempts {
-		snap, err := r.setStore.ReadProfileSet(ctx)
-		if err != nil {
-			return err
-		}
-		inSet := []string{}
-		for _, row := range snap.Rows {
-			if row.SyncID != "" {
-				inSet = append(inSet, row.SyncID)
-			}
-		}
 		// What an attempt that rolled back left to do goes with it.
 		r.audits, r.changed, r.signals, r.pinResets, r.avatars = nil, nil, nil, nil, nil
-		err = r.setStore.WithProfileSetTransaction(ctx, inSet, func(w userstore.ProfileSetWriter) error {
-			if len(w.Removable()) > 0 {
-				return errProfileSetRetry
-			}
+		err := r.setStore.WithProfileSetTransaction(ctx, nil, func(w userstore.ProfileSetWriter) error {
 			locked, err := w.Snapshot(ctx)
 			if err != nil {
 				return err
@@ -634,7 +614,6 @@ func (r *profileSetRun) applyRecordFields(ctx context.Context, w userstore.Profi
 	for _, field := range fields {
 		r.only[field] = true
 	}
-	r.moves, r.newPINs = map[string]string{}, map[int]string{}
 	audited, recording := profileAuditWriter(ctx, w)
 	return r.updateProfile(ctx, w, audited, recording, 0, row)
 }

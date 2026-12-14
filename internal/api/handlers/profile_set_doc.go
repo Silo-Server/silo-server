@@ -40,7 +40,7 @@ var (
 )
 
 // ProfileSetFieldError refuses a malformed profile set. Location is the
-// member it names, relative to the request body (set.items[2].name,
+// member it names, relative to the request body (set.selected[2].name,
 // pairs[0].local_id); a signed set reports it at the signed payload instead.
 type ProfileSetFieldError struct {
 	Location string
@@ -96,27 +96,23 @@ type profileSetPair struct {
 	LocalID string
 }
 
-// profileSetDoc is a parsed profile set with its content hash.
+const (
+	profileSetJoin   = "join"
+	profileSetUpdate = "update"
+	profileSetDetach = "detach"
+)
+
 type profileSetDoc struct {
-	Version   int64
-	Items     []profileSetItem
-	Pairs     []profileSetPair
-	EditsSeen string
-	Hash      []byte
+	Intent      string
+	BaseVersion int64
+	DeleteIDs   []string
+	Version     int64
+	Items       []profileSetItem
+	Pairs       []profileSetPair
+	EditsSeen   string
+	Hash        []byte
 }
 
-// syncIDs lists the set's sync IDs in order.
-func (d *profileSetDoc) syncIDs() []string {
-	out := make([]string, len(d.Items))
-	for i, item := range d.Items {
-		out[i] = item.SyncID
-	}
-	return out
-}
-
-// parseProfileSet reads a set and its optional pairs, the same for the
-// signed and the session form. It refuses a malformed member and ignores an
-// item member it does not know.
 // CheckProfileSet reports whether a set, its pairs and its edits_seen are
 // well formed, with the *ProfileSetFieldError that applying them would
 // answer. The route runs it for both forms of the request before it spends
@@ -135,28 +131,52 @@ func parseProfileSet(set, pairs json.RawMessage, editsSeen string) (*profileSetD
 	if err != nil {
 		return nil, profileSetFieldError("set.version", "The version must be a whole number from 0 to 2^53 - 1.")
 	}
+	// A legacy writer treats an absent profile as a permanent deletion.
+	// A distinct required member also prevents an older server accepting v2.
+	if _, legacy := top["items"]; legacy {
+		return nil, profileSetFieldError("set.items", "Update the app to choose profiles using selected and intent.")
+	}
+	doc := &profileSetDoc{Version: version, EditsSeen: editsSeen}
+	if !decodeStrict(top["intent"], &doc.Intent) || (doc.Intent != profileSetJoin && doc.Intent != profileSetUpdate && doc.Intent != profileSetDetach) {
+		return nil, profileSetFieldError("set.intent", "Choose join, update or detach.")
+	}
+	if doc.BaseVersion, err = appkeys.WholeNumber(top["base_version"]); err != nil || version <= doc.BaseVersion {
+		return nil, profileSetFieldError("set.base_version", "Use the last version read from this account and a strictly newer version.")
+	}
 	var rawItems []json.RawMessage
-	if err := json.Unmarshal(top["items"], &rawItems); err != nil || len(rawItems) == 0 || len(rawItems) > maxProfileSetItems {
-		return nil, profileSetFieldError("set.items", fmt.Sprintf("The set must hold 1 to %d items.", maxProfileSetItems))
+	if !decodeStrict(top["selected"], &rawItems) || len(rawItems) > maxProfileSetItems || (len(rawItems) == 0) != (doc.Intent == profileSetDetach) {
+		return nil, profileSetFieldError("set.selected", fmt.Sprintf("Select 1 to %d profiles, or an empty array to detach.", maxProfileSetItems))
 	}
 	if utf8.RuneCountInString(editsSeen) > appkeys.MaxEditsSeenLength || hasControlCharacter(editsSeen) {
 		return nil, profileSetFieldError("edits_seen", "edits_seen is at most 64 characters, with no control characters.")
 	}
-	doc := &profileSetDoc{Version: version, EditsSeen: editsSeen}
 	syncIDs := map[string]bool{}
 	for i, raw := range rawItems {
-		item, err := parseProfileSetItem(raw, fmt.Sprintf("set.items[%d]", i))
+		item, err := parseProfileSetItem(raw, fmt.Sprintf("set.selected[%d]", i))
 		if err != nil {
 			return nil, err
 		}
 		if syncIDs[item.SyncID] {
-			return nil, profileSetFieldError(fmt.Sprintf("set.items[%d].sync_id", i), "Two items have this sync_id.")
+			return nil, profileSetFieldError(fmt.Sprintf("set.selected[%d].sync_id", i), "Two items have this sync_id.")
 		}
 		syncIDs[item.SyncID] = true
 		doc.Items = append(doc.Items, item)
 	}
 	if doc.Pairs, err = parseProfileSetPairs(pairs, syncIDs); err != nil {
 		return nil, err
+	}
+	if raw, ok := top["delete_ids"]; ok {
+		if !decodeStrict(raw, &doc.DeleteIDs) || len(doc.DeleteIDs) > maxProfileSetItems || doc.Intent != profileSetUpdate {
+			return nil, profileSetFieldError("set.delete_ids", "Only an update can delete profiles. Supply an array of sync IDs.")
+		}
+		seen := map[string]bool{}
+		for i, id := range doc.DeleteIDs {
+			parsed, err := uuid.Parse(id)
+			if err != nil || parsed.String() != id || seen[id] || syncIDs[id] {
+				return nil, profileSetFieldError(fmt.Sprintf("set.delete_ids[%d]", i), "Supply a unique lower-case UUID outside the selection.")
+			}
+			seen[id] = true
+		}
 	}
 	if doc.Hash, err = profileSetContentHash(doc); err != nil {
 		return nil, err
@@ -367,9 +387,10 @@ func sameProfileName(a, b string) bool {
 }
 
 // profileSetContentHash names a set's content without its PIN digits: the
-// SHA-256 of a canonical JSON document holding the version and each item as
-// sent, members the server does not know included, with keys sorted, numbers
-// read as doubles, and pin reduced to its kind. Two sets that differ only in
+// SHA-256 of a canonical JSON document holding both versions, intent,
+// explicit deletions and each selected item including unknown fields. Keys
+// are sorted, numbers read as doubles and pin reduced to its kind.
+// Two sets that differ only in
 // a PIN's digits get the same hash; a plain hash of a one-profile set would
 // give a four-digit PIN up faster than its bcrypt hash would. pairs and
 // edits_seen are not content: they describe how the set is sent.
@@ -386,9 +407,12 @@ func profileSetContentHash(doc *profileSetDoc) ([]byte, error) {
 		items[i] = canonical
 	}
 	encoded, err := json.Marshal(struct {
-		Version int64 `json:"version"`
-		Items   []any `json:"items"`
-	}{doc.Version, items})
+		Version     int64    `json:"version"`
+		BaseVersion int64    `json:"base_version"`
+		Intent      string   `json:"intent"`
+		Items       []any    `json:"selected"`
+		DeleteIDs   []string `json:"delete_ids,omitempty"`
+	}{doc.Version, doc.BaseVersion, doc.Intent, items, doc.DeleteIDs})
 	if err != nil {
 		return nil, fmt.Errorf("encoding the set's content: %w", err)
 	}

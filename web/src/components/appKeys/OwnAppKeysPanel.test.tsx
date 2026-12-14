@@ -270,3 +270,25 @@ it.each([
   // Each row lists something, the person key alone included, so none is empty.
   expect(screen.queryByText("No devices use the Silo app on your account.")).toBeNull();
 });
+
+it("explains what happens to saved downloads before a connected app is removed", () => {
+  const data = keysResult(false);
+  state.useOwnAppKeys.mockReturnValue({
+    ...data,
+    keys: {
+      ...data.keys,
+      data: {
+        person_key: null,
+        devices: [
+          { ...waitingPhone, kind: "app", status: "active", enrolled_by: "grant", name: "Player" },
+        ],
+      },
+    },
+  });
+  mount();
+  fireEvent.click(screen.getByRole("button", { name: "Remove Player" }));
+  expect(screen.getByRole("alertdialog")).toHaveTextContent(
+    "Removing Player signs it out and stops future downloads. Files already saved may remain on the device.",
+  );
+  expect(mutation.mutateAsync).not.toHaveBeenCalled();
+});

@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"strconv"
 	"sync"
 	"testing"
@@ -46,7 +47,7 @@ func (e *keyEnv) grantEnvelope(t *testing.T, person testKey, userID int, app tes
 func (e *keyEnv) redeem(t *testing.T, signer testKey, grant map[string]any) (*KeySignInResult, error) {
 	t.Helper()
 	return e.signIn.RedeemGrant(t.Context(), e.request(t, message{purpose: appkeys.PurposeGrantRedeem, signer: signer,
-		fields: map[string]any{"grant": grant, "device_platform": "android"}}))
+		fields: map[string]any{"grant": grant, "device_platform": "android", "device_name": "Unapproved name"}}))
 }
 
 func claimsOf(result *KeySignInResult) *Claims {
@@ -104,12 +105,29 @@ func TestGrantRedeemDB(t *testing.T) {
 		t.Fatalf("listed = %+v, allowed by %q", listed, own.AllowedBy)
 	}
 
+	ctx = WithClientDevice(ctx, http.Header{ClientDeviceNameHeader: {"Living room TV"}, ClientDeviceIDHeader: {"different-installation"}})
 	again, err := env.signIn.SignIn(ctx, env.request(t, message{purpose: appkeys.PurposeSignIn, signer: app}))
 	if err != nil || again.DeviceID != result.DeviceID {
 		t.Fatalf("the app's own sign-in = %+v, %v", again, err)
 	}
+	for _, id := range []string{result.Pair.SessionID, again.Pair.SessionID} {
+		authority, active, err := env.svc.sessions.ActiveSession(ctx, id, env.user.ID)
+		if err != nil || !active || authority.GrantedAppName != "Example Player" || authority.GrantedAppKeyID != result.DeviceID {
+			t.Fatalf("session authority %+v, active %v, error %v", authority, active, err)
+		}
+		session, err := env.svc.sessions.GetByID(ctx, id)
+		if err != nil || session.DeviceName != "Third-party · Example Player" || session.DeviceID != "" {
+			t.Fatalf("app session attribution %+v, error %v", session, err)
+		}
+	}
 	if err := env.signIn.RevokeOwnDeviceKey(ctx, claimsOf(result), result.DeviceID); err != nil {
 		t.Fatalf("the app revoking its own key = %v", err)
+	}
+	if _, err := env.svc.Refresh(ctx, again.Pair.RefreshToken); !errors.Is(err, ErrSessionRevoked) {
+		t.Fatalf("revoked app refresh: %v", err)
+	}
+	if _, err := env.signIn.SignIn(ctx, env.request(t, message{purpose: appkeys.PurposeSignIn, signer: app})); !errors.Is(err, ErrKeySignatureInvalid) {
+		t.Fatalf("revoked app sign-in: %v", err)
 	}
 	for _, id := range []string{result.Pair.SessionID, again.Pair.SessionID} {
 		if env.sessionLive(t, id, env.user.ID) {
@@ -351,5 +369,60 @@ func TestGrantSessionCannotManageKeysDB(t *testing.T) {
 	}
 	if err := env.signIn.RevokeOwnDeviceKey(ctx, session, result.DeviceID); err != nil {
 		t.Fatalf("revoking its own key = %v", err)
+	}
+}
+
+// Revocation affects every profile and future registrations for this key,
+// even if work was queued before the grant ended.
+func TestGrantRevokesDownloadWorkDB(t *testing.T) {
+	env := newKeyEnv(t, "grantdl")
+	ctx := t.Context()
+	user := env.localAccount(t, "grantdl-user", models.RoleUser)
+	person, _, _ := env.enroll(t, user)
+	var folder, file int
+	if err := env.pool.QueryRow(ctx, "INSERT INTO media_folders (type, name) VALUES ('movies',$1) RETURNING id", uuid.NewString()).Scan(&folder); err != nil {
+		t.Fatal(err)
+	}
+	defer env.pool.Exec(ctx, "DELETE FROM media_folders WHERE id=$1", folder)
+	if err := env.pool.QueryRow(ctx, "INSERT INTO media_files (media_folder_id, file_path) VALUES ($1,$2) RETURNING id", folder, "/tmp/"+uuid.NewString()+".mp4").Scan(&file); err != nil {
+		t.Fatal(err)
+	}
+	defer env.pool.Exec(ctx, "DELETE FROM media_files WHERE id=$1", file)
+	register := func() *KeySignInResult {
+		app := newTestKey(t)
+		grant, err := env.redeem(t, app, env.grantEnvelope(t, person, user.ID, app, nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		device := "silo-app-" + grant.DeviceID
+		if _, err := env.pool.Exec(ctx, "INSERT INTO user_devices (user_id,profile_id,device_id) VALUES ($1,'one',$2),($1,'two',$2)", user.ID, device); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := env.pool.Exec(ctx, "INSERT INTO downloads (id,user_id,profile_id,device_id,media_file_id,content_id,status) VALUES ($1,$2,'one',$1,$3,'movie','preparing')", device, user.ID, file); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := env.pool.Exec(ctx, "INSERT INTO download_subscriptions (id,user_id,profile_id,device_id,series_id,mode) VALUES ($1,$2,'two',$1,'series','all')", device, user.ID); err != nil {
+			t.Fatal(err)
+		}
+		return grant
+	}
+	first, second := register(), register()
+	if err := env.signIn.RevokeOwnDeviceKey(ctx, claimsOf(first), first.DeviceID); err != nil {
+		t.Fatal(err)
+	}
+	if !env.sessionLive(t, second.Pair.SessionID, user.ID) {
+		t.Fatal("revoking the first installation ended the second session")
+	}
+	for _, grant := range []*KeySignInResult{first, second} {
+		var revoked, active bool
+		if err := env.pool.QueryRow(ctx, "SELECT d.status='revoked',s.active FROM downloads d JOIN download_subscriptions s USING (id) WHERE d.id=$1", "silo-app-"+grant.DeviceID).Scan(&revoked, &active); err != nil {
+			t.Fatal(err)
+		}
+		if revoked != (grant == first) || active != (grant == second) {
+			t.Errorf("revoked=%t active=%t for revoked key=%t", revoked, active, grant == first)
+		}
+	}
+	if _, err := env.pool.Exec(ctx, "INSERT INTO downloads (id,user_id,profile_id,device_id,media_file_id,content_id,status) VALUES ($1,$2,'one',$3,$4,'new','queued')", uuid.NewString(), user.ID, "silo-app-"+first.DeviceID, file); err == nil {
+		t.Error("stale registration accepted after revocation")
 	}
 }

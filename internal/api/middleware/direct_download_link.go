@@ -63,6 +63,7 @@ func (am *AuthMiddleware) RequireDirectDownloadAuth(next http.Handler) http.Hand
 		claims.Role = authority.Role
 		claims.SessionKind = authority.Kind
 		claims.GrantedAppKeyID = authority.GrantedAppKeyID
+		claims.GrantedAppName = authority.GrantedAppName
 		if lc := activitylog.GetLogContext(r.Context()); lc != nil {
 			uid := claims.UserID
 			lc.UserID = &uid

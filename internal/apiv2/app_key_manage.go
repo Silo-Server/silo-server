@@ -20,7 +20,7 @@ type AppDeviceKey struct {
 	ID                string   `json:"id" format:"uuid" doc:"The server's ID for the device key" example:"0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11"`
 	KeyID             string   `json:"kid" doc:"The device key's ID" example:"zT321tSgcB7emUH9k0B0oA"`
 	Kind              string   `json:"kind" enum:"device,app" doc:"device: an install of the person's own app; app: another app the person allowed" example:"device"`
-	Name              string   `json:"name" doc:"The name the device gave itself" example:"Sam's iPhone"`
+	Name              string   `json:"name" doc:"For a grant, the signed app_name approved by the account holder, empty for a legacy grant without a verifiable name. Otherwise the name the device gave itself" example:"Sam's iPhone"`
 	Platform          string   `json:"platform" doc:"The platform the device named; empty when it named none" example:"ios"`
 	Status            string   `json:"status" enum:"active,pending" doc:"active, or pending while an administrator's device waits for approval. A waiting key older than 24 hours is left out of the list without anyone denying or revoking it" example:"active"`
 	EnrolledBy        string   `json:"enrolled_by" enum:"introduce,session,app-code,grant" doc:"How the key was enrolled: introduced by the person key, from a signed-in session, with an app code, or through a grant" example:"introduce"`

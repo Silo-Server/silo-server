@@ -124,6 +124,9 @@ func TestDevicePreapprovalRedeemDB(t *testing.T) {
 		t.Fatalf("after wrong secret and cancel: status %s", got)
 	}
 
+	if list, err := svc.ListPreapprovals(ctx, userID); err != nil || len(list) != 1 || list[0].Binding != binding {
+		t.Fatalf("preapproval missing pairing fingerprint: %v", err)
+	}
 	pollCtx := clientip.SetContext(t.Context(), "203.0.113.9")
 	poll, err := svc.Poll(pollCtx, created.DeviceCode, secret)
 	if err != nil || poll.TokenPair == nil || poll.User.ID != userID {
@@ -132,6 +135,9 @@ func TestDevicePreapprovalRedeemDB(t *testing.T) {
 	session, err := svc.sessions.GetByID(t.Context(), poll.TokenPair.SessionID)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if session.VerifiedLoginBinding != binding {
+		t.Fatal("redeemed session lost the pairing fingerprint")
 	}
 	if session.IPAddress != "203.0.113.9" || session.DeviceName != name("tv") {
 		t.Fatalf("device session ip %q name %q", session.IPAddress, session.DeviceName)

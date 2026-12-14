@@ -8,26 +8,20 @@ import (
 	"github.com/Silo-Server/silo-server/internal/clientmetadata"
 )
 
-// GrantedAppClientName is the client name the server records for every
-// request of a login session another app's key opened, whatever name the app
-// declares: such an app could otherwise name its plays after the person's own
-// apps in the lists that show who played what. It says that another app made
-// the play, not which app. The name in those lists is what a client says
-// about itself, except for a granted app's, which the server sets; a client
-// that is not a granted app can still choose a name that looks like this one,
-// so the lists are not proof of which app played.
+// GrantedAppClientName is retained for legacy plays and request logging,
+// which deliberately omits the approved application name.
 const GrantedAppClientName = "Granted App"
 
-// grantedAppClientKey is GrantedAppClientName's comparison key.
-var grantedAppClientKey = clientNameKey(GrantedAppClientName)
+var (
+	grantedAppClientKey = clientNameKey(GrantedAppClientName)
+	grantedAppPrefixKey = clientNameKey(clientmetadata.GrantedAppPrefix)
+)
 
-// IsGrantedAppClientName reports whether a declared client name is the
-// reserved name itself, as it would be stored: its key (clientNameKey of the
-// name as clientmetadata.Normalize leaves it) equals the reserved name's key.
-// Nothing else is reserved: a different letter, symbol or punctuation mark is
-// a different name, however it looks.
+// IsGrantedAppClientName reserves the historical name and the server's
+// attribution prefix, including visually empty spacing and format characters.
 func IsGrantedAppClientName(name string) bool {
-	return clientNameKey(clientmetadata.Normalize(name, clientmetadata.Name)) == grantedAppClientKey
+	key := clientNameKey(clientmetadata.Normalize(name, clientmetadata.Name))
+	return key == grantedAppClientKey || key == "third-party" || strings.HasPrefix(key, grantedAppPrefixKey)
 }
 
 // WithoutGrantedAppClientName is name, or "" when it is the reserved name: a

@@ -668,6 +668,11 @@ var jellyfinClientTokens = []string{
 // matches a known Jellyfin-ecosystem client. This heuristic remains a fallback
 // for rows created before compat-origin identity was persisted.
 func isJellyfinEcosystemClient(clientName, userAgent string) bool {
+	// An approved name or user agent can contain a Jellyfin client name.
+	// The server knows the play came from a grant.
+	if playback.IsGrantedAppClientName(clientName) {
+		return false
+	}
 	for _, value := range []string{clientName, userAgent} {
 		value = strings.ToLower(strings.TrimSpace(value))
 		if value == "" {

@@ -36,7 +36,8 @@ func touchesRecordedFields(u userstore.UpdateProfileInput) bool {
 // u writes one of them. It answers nil when nothing is to be recorded: no
 // recording actor, no such field in u, or a profile outside any set.
 func readRecordedFields(ctx context.Context, exec preferenceSettingsExecutor, userID int, id string, u userstore.UpdateProfileInput) (*recordedProfileFields, error) {
-	if _, ok := profileedits.ActorFor(ctx, userID); !ok || !touchesRecordedFields(u) {
+	actor, ok := profileedits.ActorFor(ctx, userID)
+	if !ok || !touchesRecordedFields(u) {
 		return nil, nil
 	}
 	var synced bool
@@ -55,6 +56,9 @@ func readRecordedFields(ctx context.Context, exec preferenceSettingsExecutor, us
 	}
 	if !synced {
 		return nil, nil
+	}
+	if u.PINHash != nil && actor.By == profileedits.ByOwner {
+		return nil, userstore.ErrSharedProfilePIN
 	}
 	return &f, nil
 }

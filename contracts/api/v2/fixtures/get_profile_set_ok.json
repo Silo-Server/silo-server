@@ -1,4 +1,6 @@
 {
+  "participating": true,
+  "max_profiles": 5,
   "version": 7,
   "items": [
     {
@@ -58,6 +60,7 @@
   ],
   "local_only": [
     {
+      "is_primary": false,
       "id": "p-guest",
       "name": "Guest",
       "has_pin": false

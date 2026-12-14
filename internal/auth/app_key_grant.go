@@ -103,10 +103,8 @@ func (a *AppKeySignIn) RedeemGrant(ctx context.Context, req KeyRequest) (*KeySig
 	if err != nil && !errors.Is(err, errKeyIdentityGone) {
 		return nil, err
 	}
-	name := payload.DeviceName
-	if name == "" {
-		name = grant.AppName
-	}
+	// Only the person-key signature covers the name approved at consent.
+	name := grant.AppName
 	gone := false
 	var audit *auditmutation.Entry
 	out := &KeySignInResult{ReplyKey: *payload.ReplyKey, Challenge: payload.Challenge}

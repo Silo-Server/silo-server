@@ -405,8 +405,11 @@ and the primary profile's PIN is the one that guards household management.
 
 These run the same validation and writes as the household's own `/api/v2/profiles`
 operations. The acting-admin check replaces the household-manager check, so no
-primary profile or `X-Profile-Token` for the target account is needed. That is how
-a forgotten PIN is reset: `PATCH` with `"pin": null` removes it, and a new value
+primary profile or `X-Profile-Token` for the target account is needed.
+Only the account holder can change a synced PIN. An administrator supplying
+`pin` for a synced profile, including through impersonation, receives 403
+`permission_denied`. For a local profile, `PATCH` with `"pin": null` removes
+the PIN and a new value
 replaces it. Either change advances the profile's PIN revision, which ends its
 outstanding profile tokens, and clears its wrong-PIN lockout. The account's profile
 limit and the per-account name check still apply (409), and the primary profile
@@ -479,10 +482,8 @@ this order: 404 when there is no override of the field, then 428 or 412, then
 
 Clearing an override puts the set's value back at once, in one transaction that
 takes the set's locks, and the set applies to the field again from then on.
-Nothing it writes counts as an edit. A PIN the set sent as digits, or kept, can't
-be put back, because the server never stores digits: the owner's PIN stays until
-the person's app sends a newer set. When the set has no PIN for the profile,
-clearing removes the owner's PIN at once. A picture this server doesn't hold waits for
+Nothing it writes counts as an edit. Synced PINs have no administrator
+override. A picture this server doesn't hold waits for
 its upload. A setting the last set neither names nor resets has no value from
 the set: the clear writes nothing, and the profile keeps the owner's value
 until a set names or resets the key. `clear_applies` on the record and `applied` in the answer say which
@@ -493,7 +494,7 @@ refused with 409 `conflict`, as the owner's own rename to it is: nothing is
 written and the override stays until that profile is renamed. Clearing a hidden profile creates nothing. A newer set
 creates the profile, as a new profile with no history here, only if it has an
 item with that `sync_id` and the household has room for another profile;
-otherwise the item is in `left_off`, or not in the set, and nothing comes back.
+an addition exceeding capacity returns `profile_limit`.
 A set that has the item can still be refused as a whole (for example, its name
 is now another profile's on the account), and then nothing is written. If it
 pairs the `sync_id` with a profile on the account with no `sync_id`, that

@@ -135,13 +135,16 @@ type ProfileSetHeldItem struct {
 
 // ProfileSetLocal is a profile on the account outside the set.
 type ProfileSetLocal struct {
-	ID     string
-	Name   string
-	HasPIN bool
+	IsPrimary bool
+	ID        string
+	Name      string
+	HasPIN    bool
 }
 
 // ProfileSetHeld is the set as this server holds it.
 type ProfileSetHeld struct {
+	Participating bool
+	MaxProfiles   int
 	Version       int64
 	Items         []ProfileSetHeldItem
 	LocalOnly     []ProfileSetLocal
@@ -190,7 +193,11 @@ func (h *ProfileHandler) HeldProfileSet(ctx context.Context, userID int) (Profil
 		return ProfileSetHeld{}, err
 	}
 	edits := newProfileSetEdits(snap.Edits)
-	held := ProfileSetHeld{Version: snap.State.Version, EditsToken: profileSetEditsToken(snap),
+	limit, limitErr := h.householdProfileLimit(ctx, userID)
+	if limitErr != nil {
+		return ProfileSetHeld{}, limitErr
+	}
+	held := ProfileSetHeld{Participating: profileSetParticipating(snap), MaxProfiles: limit, Version: snap.State.Version, EditsToken: profileSetEditsToken(snap),
 		DeletedHere: edits.deletedHere(), HiddenByOwner: edits.hiddenByOwner()}
 	rows := slices.Clone(snap.Rows)
 	slices.SortStableFunc(rows, func(a, b userstore.ProfileSetRow) int { return a.SyncPosition - b.SyncPosition })
@@ -209,7 +216,7 @@ func (h *ProfileHandler) HeldProfileSet(ctx context.Context, userID int) (Profil
 	held.Overrides = edits.overridesOf(held.Items)
 	for _, row := range snap.Rows {
 		if row.SyncID == "" {
-			held.LocalOnly = append(held.LocalOnly, ProfileSetLocal{ID: row.ID, Name: row.Name, HasPIN: row.PINHash != ""})
+			held.LocalOnly = append(held.LocalOnly, ProfileSetLocal{IsPrimary: row.IsPrimary, ID: row.ID, Name: row.Name, HasPIN: row.PINHash != ""})
 		}
 	}
 	held.JellyfinBareNameSignIn = h.jellyfinBareNameSignIn(ctx, userID, snap.Rows)
@@ -338,11 +345,7 @@ func (h *ProfileHandler) ApplyProfileSet(ctx context.Context, cmd ProfileSetComm
 			return ProfileSetResult{}, err
 		}
 	}
-	limit, limitErr := h.householdProfileLimit(ctx, cmd.UserID)
-	if limitErr != nil {
-		return ProfileSetResult{}, limitErr
-	}
-	run := &profileSetRun{h: h, cmd: cmd, doc: doc, store: store, setStore: setStore, contract: contract, settings: settings, limit: limit}
+	run := &profileSetRun{h: h, cmd: cmd, doc: doc, store: store, setStore: setStore, contract: contract, settings: settings}
 	for range profileSetAttempts {
 		if err := run.attempt(ctx); !profileSetRetryable(err) {
 			if err != nil {

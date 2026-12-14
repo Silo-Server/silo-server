@@ -2670,7 +2670,7 @@ func devicePreapprovalFixtureCases() []fixtureCase {
 // profileSetFixtureCases are the profile set shapes the phone apps decode.
 func profileSetFixtureCases() []fixtureCase {
 	problem := "#/components/schemas/Problem"
-	staleSet := strings.Replace(testSessionSet, `"version":1`, `"version":0`, 1)
+	staleSet := strings.Replace(testSessionSet, `"version":1`, `"version":2`, 1)
 	return []fixtureCase{
 		{name: "put_profile_set_ok", operationID: "putProfileSet",
 			scenario: "The main profile sends the household's set over its login session; the server answers each profile's ID here and what still waits for the person.",
@@ -2691,14 +2691,14 @@ func profileSetFixtureCases() []fixtureCase {
 	}
 }
 
-// fixtureProfileSets answers the profile set fixtures: a set of version 0 is
+// fixtureProfileSets answers the profile set fixtures: a set of version 2 is
 // stale, and account 2 never took a set.
 type fixtureProfileSets struct{}
 
 func (fixtureProfileSets) ProfileSetSupported() bool { return true }
 
 func (fixtureProfileSets) ApplyProfileSet(_ context.Context, cmd handlers.ProfileSetCommand) (handlers.ProfileSetResult, error) {
-	if strings.Contains(string(cmd.Set), `"version":0`) {
+	if strings.Contains(string(cmd.Set), `"version":2`) {
 		return handlers.ProfileSetResult{}, handlers.ErrProfileSetStale
 	}
 	sam := "0f8fad5b-d9cb-469f-a165-70867728950e"
@@ -2711,10 +2711,10 @@ func (fixtureProfileSets) ApplyProfileSet(_ context.Context, cmd handlers.Profil
 
 func (fixtureProfileSets) HeldProfileSet(_ context.Context, userID int) (handlers.ProfileSetHeld, error) {
 	if userID == 2 {
-		return handlers.ProfileSetHeld{LocalOnly: []handlers.ProfileSetLocal{{ID: "p-admin", Name: "Ada"}}}, nil
+		return handlers.ProfileSetHeld{MaxProfiles: 5, LocalOnly: []handlers.ProfileSetLocal{{ID: "p-admin", Name: "Ada", IsPrimary: true}}}, nil
 	}
 	sam, at := "0f8fad5b-d9cb-469f-a165-70867728950e", time.Date(2026, 11, 25, 3, 50, 0, 0, time.UTC)
-	return handlers.ProfileSetHeld{Version: 7, LocalOnly: []handlers.ProfileSetLocal{{ID: "p-guest", Name: "Guest"}}, JellyfinBareNameSignIn: new(false),
+	return handlers.ProfileSetHeld{Version: 7, Participating: true, MaxProfiles: 5, LocalOnly: []handlers.ProfileSetLocal{{ID: "p-guest", Name: "Guest"}}, JellyfinBareNameSignIn: new(false),
 		Items: []handlers.ProfileSetHeldItem{{SyncID: sam, ID: "p-owner", Name: "Sam",
 			Picture: "preset:avatar-3", HasPIN: true, MaxContentRating: "PG", MaxAdvisoryAge: 12,
 			Settings: map[string]json.RawMessage{"playback.audio_language": json.RawMessage(`"en"`)},

@@ -756,13 +756,13 @@ func (s *interestTrackingStore) ReadProfileSet(ctx context.Context) (userstore.P
 // WithProfileSetTransaction forwards to the wrapped store and, once the set
 // commits, purges the notification state of every profile it removed, as
 // DeleteProfile does for one.
-func (s *interestTrackingStore) WithProfileSetTransaction(ctx context.Context, inSet []string, fn func(userstore.ProfileSetWriter) error) error {
+func (s *interestTrackingStore) WithProfileSetTransaction(ctx context.Context, deleteIDs []string, fn func(userstore.ProfileSetWriter) error) error {
 	inner, ok := s.UserStore.(userstore.ProfileSetStore)
 	if !ok {
 		return userstore.ErrProfileSetUnsupported
 	}
 	var deleted []string
-	err := inner.WithProfileSetTransaction(ctx, inSet, func(w userstore.ProfileSetWriter) error {
+	err := inner.WithProfileSetTransaction(ctx, deleteIDs, func(w userstore.ProfileSetWriter) error {
 		deleted = nil
 		return fn(&deletionRecordingWriter{ProfileSetWriter: w, deleted: &deleted})
 	})

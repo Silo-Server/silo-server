@@ -25,7 +25,7 @@ import (
 
 // TestProfileSetNameConflictOnTheWireDB: a set that would put one name on
 // two profiles is refused, through the real service, as clients receive it
-// in both forms: validation_failed with one entry at body.set.items[n].name
+// in both forms: validation_failed with one entry at body.set.selected[n].name
 // and the code name_conflict. That covers a new item named like a profile
 // outside the set and two items of the set named alike, byte for byte or
 // only once trimmed and folded; the later item is the one named. Clients
@@ -71,7 +71,7 @@ func TestProfileSetNameConflictOnTheWireDB(t *testing.T) {
 		for i, n := range names {
 			items[i] = setDBItem(uuid.NewString(), n)
 		}
-		set, _ := json.Marshal(map[string]any{"version": version, "items": items})
+		set, _ := json.Marshal(map[string]any{"version": version, "intent": "join", "base_version": 0, "selected": items})
 		return set
 	}
 
@@ -103,9 +103,9 @@ func TestProfileSetNameConflictOnTheWireDB(t *testing.T) {
 		set  json.RawMessage
 		at   string
 	}{
-		{"a new item named like a profile outside the set", setOf(1, "Parent", "Sam", "alex"), "body.set.items[2].name"},
-		{"two items with one name", setOf(1, "Parent", "Sam", "Sam"), "body.set.items[2].name"},
-		{"two items with one name once folded", setOf(1, "Parent", "Sam", "sam"), "body.set.items[2].name"},
+		{"a new item named like a profile outside the set", setOf(1, "Parent", "Sam", "alex"), "body.set.selected[2].name"},
+		{"two items with one name", setOf(1, "Parent", "Sam", "Sam"), "body.set.selected[2].name"},
+		{"two items with one name once folded", setOf(1, "Parent", "Sam", "sam"), "body.set.selected[2].name"},
 	} {
 		for _, form := range forms {
 			got := send(form, tc.set)
@@ -142,7 +142,7 @@ func TestClearOverrideNameConflictOnTheWireDB(t *testing.T) {
 	service.UserRepo = ownerRepo{2: {ID: 2, Role: models.RoleAdmin, IsOwner: true}, userID: {ID: userID, Role: "user"}}
 	ctx := t.Context()
 	syncID := uuid.NewString()
-	set, _ := json.Marshal(map[string]any{"version": 1, "items": []any{setDBItem(uuid.NewString(), "Parent"), setDBItem(syncID, "Kid")}})
+	set, _ := json.Marshal(map[string]any{"version": 1, "intent": "join", "base_version": 0, "selected": []any{setDBItem(uuid.NewString(), "Parent"), setDBItem(syncID, "Kid")}})
 	held, err := service.ApplyProfileSet(ctx, handlers.ProfileSetCommand{UserID: userID, Set: set, Signed: true})
 	if err != nil {
 		t.Fatal(err)
@@ -308,7 +308,11 @@ func (r *overrideClearRig) ownerEdit(profileID string, req handlers.ProfileUpdat
 func (r *overrideClearRig) apply(kid map[string]any) {
 	r.t.Helper()
 	r.version++
-	set, _ := json.Marshal(map[string]any{"version": r.version, "items": []any{r.main, kid}})
+	intent := "update"
+	if r.version == 1 {
+		intent = "join"
+	}
+	set, _ := json.Marshal(map[string]any{"version": r.version, "intent": intent, "base_version": r.version - 1, "selected": []any{r.main, kid}})
 	if _, err := r.service.ApplyProfileSet(r.t.Context(), handlers.ProfileSetCommand{UserID: r.userID, Set: set, Signed: true}); err != nil {
 		r.t.Fatal(err)
 	}
@@ -376,14 +380,10 @@ func (r *overrideClearRig) clear(profileID, field, body, ifMatch string) *proble
 const clearedBody = `{"state":"cleared"}`
 
 // TestClearOverridePreconditionDB: a clear does what the owner was shown,
-// or nothing. The case it is for: the list says clearing keeps the owner's
-// PIN; the person's app then sends the profile with no PIN; a clear with
-// the etag the owner saw is refused and the PIN stays, and only a clear
-// with the current etag removes it. It catches a clear applying a set the
-// owner never saw, a clear without a precondition at all, and refusals
-// answered in another order than the documented one.
+// or nothing. It catches a clear restoring a value the owner never saw,
+// a clear without a precondition, and refusals in the wrong order.
 func TestClearOverridePreconditionDB(t *testing.T) {
-	t.Run("a PIN the owner was told stays is not removed by a stale clear", clearStalePIN)
+	t.Run("a shared PIN has no override to clear", sharedPINHasNoOverride)
 	t.Run("a value that changed since the owner saw it is not restored by a stale clear", clearStaleValue)
 	t.Run("a mirrored setting whose other half changed is not restored by a stale clear", clearStaleMirror)
 	t.Run("no If-Match, or a body that is not the cleared state, is refused and writes nothing", clearRefusesBadRequests)
@@ -394,34 +394,17 @@ func TestClearOverridePreconditionDB(t *testing.T) {
 	}
 }
 
-func clearStalePIN(t *testing.T) {
+func sharedPINHasNoOverride(t *testing.T) {
 	r := newOverrideClearRig(t)
 	kid := setDBItem(uuid.NewString(), "Kid")
 	kid["pin"] = map[string]any{"set": "1111"}
 	r.apply(kid)
 	p := r.kid(kid["sync_id"].(string))
-	r.ownerEdit(p.ID, handlers.ProfileUpdateRequest{PIN: new("2222")})
-	shown := r.listed("pin")
-	if shown == nil || shown.ClearApplies || shown.ETag == "" {
-		t.Fatalf("list before = %+v; want a PIN the clear keeps, with an etag", shown)
+	if got := r.clear(p.ID, "pin", clearedBody, "*"); got.status != http.StatusUnprocessableEntity && got.status != http.StatusNotFound {
+		t.Fatalf("PIN override clear answered %d", got.status)
 	}
-	kid["pin"] = map[string]any{"clear": true}
-	r.apply(kid)
-	if got := r.clear(p.ID, "pin", clearedBody, shown.ETag); got.status != http.StatusPreconditionFailed {
-		t.Fatalf("stale clear answered %d %+v", got.status, got.problem)
-	}
-	if r.kid(kid["sync_id"].(string)).PINHash == "" || r.listed("pin") == nil {
-		t.Fatal("a refused clear removed the PIN or the override")
-	}
-	current := r.listed("pin")
-	if !current.ClearApplies || current.ETag == shown.ETag {
-		t.Fatalf("list after the newer set = %+v", current)
-	}
-	if got := r.clear(p.ID, "pin", clearedBody, current.ETag); got.status != http.StatusOK {
-		t.Fatalf("current clear answered %d %+v", got.status, got.problem)
-	}
-	if r.kid(kid["sync_id"].(string)).PINHash != "" {
-		t.Fatal("the clear the owner confirmed did not remove the PIN")
+	if r.listed("pin") != nil || r.kid(kid["sync_id"].(string)).PINHash != p.PINHash {
+		t.Fatal("a PIN override was exposed or the shared PIN changed")
 	}
 }
 
@@ -518,10 +501,10 @@ func clearRefusalOrder(t *testing.T) {
 	if got := r.clear(p.ID, "name", clearedBody, current); got.status != http.StatusConflict {
 		t.Fatalf("current etag and a taken name answered %d, want 409", got.status)
 	}
-	if got := r.clear(p.ID, "pin", clearedBody, ""); got.status != http.StatusNotFound {
+	if got := r.clear(p.ID, "picture", clearedBody, ""); got.status != http.StatusNotFound {
 		t.Fatalf("no override and no If-Match answered %d, want 404 first", got.status)
 	}
-	if got := r.clear(p.ID, "pin", clearedBody, current); got.status != http.StatusNotFound {
+	if got := r.clear(p.ID, "picture", clearedBody, current); got.status != http.StatusNotFound {
 		t.Fatalf("no override and a stale etag answered %d, want 404 first", got.status)
 	}
 }

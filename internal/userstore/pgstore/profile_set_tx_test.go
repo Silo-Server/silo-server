@@ -55,7 +55,7 @@ func TestPostgresProfileSetConcurrentWithDeleteAndReorderDB(t *testing.T) {
 		var wg sync.WaitGroup
 		var setErr, deleteErr, reorderErr error
 		wg.Go(func() {
-			setErr = newStore(pool, userID).WithProfileSetTransaction(ctx, []string{keptSyncID}, func(w userstore.ProfileSetWriter) error {
+			setErr = newStore(pool, userID).WithProfileSetTransaction(ctx, []string{"p"}, func(w userstore.ProfileSetWriter) error {
 				for _, id := range w.Removable() {
 					if _, err := w.DeleteProfile(ctx, id); err != nil {
 						return err

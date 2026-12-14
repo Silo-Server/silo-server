@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"golang.org/x/crypto/bcrypt"
 
@@ -351,8 +352,7 @@ func writeMirroredPair(t *testing.T, f *editsFixture, kidID string) {
 
 // TestProfileSetOwnerOverridesDB: the owner's edits on this server outlast
 // the person's sets until the person edits the field here. It catches owner
-// choices undone by the person's other server, retries stuck stale on a PIN
-// the owner set, a profile the owner removed coming back, and an ended
+// choices undone by the person's other server, a profile the owner removed coming back, and an ended
 // override leaving no record of who ended it.
 func TestProfileSetOwnerOverridesDB(t *testing.T) {
 	f := newEditsFixture(t)
@@ -362,14 +362,14 @@ func TestProfileSetOwnerOverridesDB(t *testing.T) {
 	guest := newSetItem("Guest")
 	f.mustApply(t, setDoc(t, 1, main, kid, guest))
 	kidID := f.profileBySyncID(t, kid.syncID()).ID
-	f.update(t, f.admin(), kidID, ProfileUpdateRequest{MaxContentRating: new("G"), PIN: new("2222")}, true)
+	f.update(t, f.admin(), kidID, ProfileUpdateRequest{MaxContentRating: new("G")}, true)
 	if _, err := f.store.UpsertSettingValue(f.admin(), userstore.SettingIdentity{
 		Key: settingskeys.PlaybackAudioLanguage, Scope: "profile", ProfileID: kidID,
 	}, json.RawMessage(`"fr"`)); err != nil {
 		t.Fatal(err)
 	}
 
-	t.Run("a repeat of the held version is accepted while the owner set the PIN", func(t *testing.T) {
+	t.Run("a repeat of the held version keeps owner limits", func(t *testing.T) {
 		if _, err := f.apply(t, setDoc(t, 1, main, kid, guest)); err != nil {
 			t.Fatalf("repeat: %v", err)
 		}
@@ -378,12 +378,11 @@ func TestProfileSetOwnerOverridesDB(t *testing.T) {
 		res := f.mustApply(t, setDoc(t, 2, main, kid.with("max_content_rating", "R").
 			with("settings", map[string]any{settingskeys.PlaybackAudioLanguage: "de"}), guest))
 		p := f.profileBySyncID(t, kid.syncID())
-		if p.MaxContentRating != "G" || !pinMatches(p.PINHash, "2222") {
+		if p.MaxContentRating != "G" || !pinMatches(p.PINHash, "1111") {
 			t.Fatalf("profile after the set = %+v", p)
 		}
 		want := []ProfileSetOverride{
 			{SyncID: kid.syncID(), Field: "max_content_rating", Value: json.RawMessage(`"G"`)},
-			{SyncID: kid.syncID(), Field: "pin", Value: json.RawMessage(`"set"`)},
 			{SyncID: kid.syncID(), Field: "settings." + settingskeys.PlaybackAudioLanguage, Value: json.RawMessage(`"fr"`)},
 		}
 		if !sameOverrides(res.Overrides, want) || !sameOverrides(f.held(t).Overrides, want) {
@@ -444,10 +443,10 @@ func TestProfileSetOwnerEditsFollowTheProfileDB(t *testing.T) {
 	t.Run("a name the owner gave one profile refuses another item with that name", func(t *testing.T) {
 		f.update(t, f.admin(), kidID, ProfileUpdateRequest{Name: new("Buddy")}, true)
 		before := f.state(t)
-		_, err := f.applySeen(t, setDoc(t, 5, main, kid, guest, newSetItem("Buddy")), f.held(t).EditsToken)
+		_, err := f.applySeen(t, setDoc(t, 2, main, kid, guest, newSetItem("Buddy")), f.held(t).EditsToken)
 		var field *ProfileSetFieldError
-		if !errors.As(err, &field) || field.Location != "set.items[3].name" || field.Code != "name_conflict" {
-			t.Fatalf("err = %v, want name_conflict at set.items[3].name", err)
+		if !errors.As(err, &field) || field.Location != "set.selected[3].name" || field.Code != "name_conflict" {
+			t.Fatalf("err = %v, want name_conflict at set.selected[3].name", err)
 		}
 		if f.state(t) != before {
 			t.Fatal("a refused set wrote")
@@ -456,42 +455,24 @@ func TestProfileSetOwnerEditsFollowTheProfileDB(t *testing.T) {
 		// name stays on the later item whatever the set calls it.
 		buddy := maps.Clone(main)
 		buddy["name"] = "Buddy"
-		_, err = f.applySeen(t, setDoc(t, 5, buddy, kid, guest), f.held(t).EditsToken)
-		if !errors.As(err, &field) || field.Location != "set.items[0].name" || field.Code != "name_conflict" {
-			t.Fatalf("err = %v, want name_conflict at set.items[0].name", err)
+		_, err = f.applySeen(t, setDoc(t, 2, buddy, kid, guest), f.held(t).EditsToken)
+		if !errors.As(err, &field) || field.Location != "set.selected[0].name" || field.Code != "name_conflict" {
+			t.Fatalf("err = %v, want name_conflict at set.selected[0].name", err)
 		}
 	})
-	t.Run("a new sync_id on the main profile keeps the owner's values", func(t *testing.T) {
-		f.update(t, f.admin(), f.primary, ProfileUpdateRequest{PIN: new("4321"), MaxContentRating: new("PG")}, true)
-		renamed := main.with("sync_id", uuid.NewString()).with("pin", map[string]any{"clear": true})
-		res, err := f.applySeen(t, setDoc(t, 6, renamed, kid, guest), f.held(t).EditsToken)
-		if err != nil {
-			t.Fatal(err)
-		}
-		p, err := f.store.GetProfile(t.Context(), f.primary)
-		if err != nil || p.SyncID != renamed.syncID() || !pinMatches(p.PINHash, "4321") || p.MaxContentRating != "PG" {
-			t.Fatalf("main profile after the set = %+v, %v", p, err)
-		}
-		want := []ProfileSetOverride{
-			{SyncID: renamed.syncID(), Field: "max_content_rating", Value: json.RawMessage(`"PG"`)},
-			{SyncID: renamed.syncID(), Field: "pin", Value: json.RawMessage(`"set"`)},
-		}
-		mine := func(all []ProfileSetOverride) []ProfileSetOverride {
-			return slices.DeleteFunc(slices.Clone(all), func(o ProfileSetOverride) bool { return o.SyncID != renamed.syncID() })
-		}
-		if !sameOverrides(mine(res.Overrides), want) || !sameOverrides(mine(f.held(t).Overrides), want) {
-			t.Fatalf("overrides: PUT %+v, GET %+v", res.Overrides, f.held(t).Overrides)
-		}
-		for _, e := range f.edits(t) {
-			if e.SyncID == main.syncID() {
-				t.Fatalf("an edit row stayed under the old sync_id: %+v", e)
-			}
+	t.Run("a set cannot reassign the main profile or drop its limits", func(t *testing.T) {
+		f.update(t, f.admin(), f.primary, ProfileUpdateRequest{MaxContentRating: new("PG")}, true)
+		before := f.state(t)
+		_, err := f.applySeen(t, setDoc(t, 2, main.with("sync_id", uuid.NewString()), kid, guest), f.held(t).EditsToken)
+		assertSetField(t, err, "set.selected[0].sync_id")
+		if f.state(t) != before || f.profileBySyncID(t, main.syncID()).MaxContentRating != "PG" {
+			t.Fatal("reassigned the primary or lost its local rating limit")
 		}
 	})
 	t.Run("the main profile can't take a sync_id the owner removed", func(t *testing.T) {
 		before := f.state(t)
-		_, err := f.applySeen(t, setDoc(t, 7, main.with("sync_id", guest.syncID()), kid), f.held(t).EditsToken)
-		assertSetField(t, err, "set.items[0].sync_id")
+		_, err := f.applySeen(t, setDoc(t, 2, main.with("sync_id", guest.syncID()), kid), f.held(t).EditsToken)
+		assertSetField(t, err, "set.selected[0].sync_id")
 		if f.state(t) != before || !slices.Equal(f.held(t).HiddenByOwner, []string{guest.syncID()}) {
 			t.Fatal("the refused set wrote, or the profile is no longer hidden")
 		}
@@ -630,7 +611,7 @@ func raceRacers(t *testing.T, f *editsFixture, main, kid setItem, kidID, extraID
 			if err != nil {
 				return err
 			}
-			_, err = f.applySeen(t, setDoc(t, nextVersion(), main, kid), held.EditsToken)
+			_, err = f.applySeen(t, selectedSet(t, "update", int(held.Version), nextVersion(), []setItem{main, kid}), held.EditsToken)
 			return err
 		},
 		"web edit": func(i int) error {
@@ -804,7 +785,7 @@ func TestProfileSetNamesWithOwnerRenamesDB(t *testing.T) {
 	t.Run("two items of one name, one of them keeping the owner's name", func(t *testing.T) {
 		before := f.state(t)
 		_, err := f.apply(t, setDoc(t, 2, main, kid.with("name", "Pal"), newSetItem("pal")))
-		assertSetNameConflict(t, err, "set.items[2].name")
+		assertSetNameConflict(t, err, "set.selected[2].name")
 		if f.state(t) != before {
 			t.Fatal("a refused set wrote")
 		}
@@ -825,8 +806,8 @@ func TestProfileSetNamesWithOwnerRenamesDB(t *testing.T) {
 		before := f.state(t)
 		_, err := f.apply(t, setDoc(t, 3, main, kid))
 		var field *ProfileSetFieldError
-		if !errors.As(err, &field) || field.Location != "set.items[1].name" || field.Code != "name_conflict" {
-			t.Fatalf("err = %v, want name_conflict at set.items[1].name", err)
+		if !errors.As(err, &field) || field.Location != "set.selected[1].name" || field.Code != "name_conflict" {
+			t.Fatalf("err = %v, want name_conflict at set.selected[1].name", err)
 		}
 		if f.state(t) != before {
 			t.Fatal("a refused set wrote")
@@ -839,10 +820,10 @@ func TestProfileSetNamesWithOwnerRenamesDB(t *testing.T) {
 			t.Fatal(err)
 		}
 		before := f.state(t)
-		_, err := f.apply(t, setDoc(t, 4, main.with("name", "Sam"), kid.with("name", "Other")))
+		_, err := f.apply(t, setDoc(t, 3, main.with("name", "Sam"), kid.with("name", "Other")))
 		var field *ProfileSetFieldError
-		if !errors.As(err, &field) || field.Location != "set.items[0].name" || field.Code != "name_conflict" {
-			t.Fatalf("err = %v, want name_conflict at set.items[0].name", err)
+		if !errors.As(err, &field) || field.Location != "set.selected[0].name" || field.Code != "name_conflict" {
+			t.Fatalf("err = %v, want name_conflict at set.selected[0].name", err)
 		}
 		if f.state(t) != before {
 			t.Fatal("a refused set wrote")
@@ -1037,6 +1018,49 @@ func TestProfileSetLockedTokenRecheckDB(t *testing.T) {
 	main, kid := newSetItem("Parent"), newSetItem("Kid")
 	f.mustApply(t, setDoc(t, 1, main, kid))
 	kidID := f.profileBySyncID(t, kid.syncID()).ID
+	err := f.applyWhileLocked(t, setDoc(t, 2, main, kid), func(ctx context.Context, editing pgx.Tx) {
+		// The person's rename, recorded, commits before the set's locked read.
+		if _, err := editing.Exec(ctx, `UPDATE user_profiles SET name = 'Renamed' WHERE user_id = $1 AND id = $2`, f.userID, kidID); err != nil {
+			t.Fatal(err)
+		}
+		if err := profileedits.RecordFields(f.account(), editing, f.userID, kidID, []string{profileedits.FieldName}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if !isStale(err) {
+		t.Fatalf("err = %v, want profile_set_stale", err)
+	}
+	if p := f.profileBySyncID(t, kid.syncID()); p.Name != "Renamed" {
+		t.Fatalf("name = %q, want the rename kept", p.Name)
+	}
+	if got := changedFields(f.held(t), kid.syncID()); !slices.Equal(got, []string{"account:name"}) {
+		t.Fatalf("changed_here = %v, want the rename's mark", got)
+	}
+}
+
+func TestProfileSetLockedLimitRecheckDB(t *testing.T) {
+	f := newEditsFixture(t)
+	main := newSetItem("Parent")
+	f.mustApply(t, setDoc(t, 1, main))
+	err := f.applyWhileLocked(t, setDoc(t, 2, main, newSetItem("Extra")), func(ctx context.Context, editing pgx.Tx) {
+		if _, err := editing.Exec(ctx, `UPDATE users SET max_profiles=1 WHERE id=$1`, f.userID); err != nil {
+			t.Fatal(err)
+		}
+	})
+	var field *ProfileSetFieldError
+	if !errors.As(err, &field) || field.Code != "profile_limit" {
+		t.Fatalf("changed limit: %v", err)
+	}
+	held := f.held(t)
+	if held.MaxProfiles != 1 || held.Version != 1 || len(held.Items) != 1 {
+		t.Fatal("selection used an outdated limit")
+	}
+}
+
+// applyWhileLocked commits a competing change between the set's snapshot
+// and the transaction that rechecks it under the account lock.
+func (f *editsFixture) applyWhileLocked(t *testing.T, set json.RawMessage, change func(context.Context, pgx.Tx)) error {
+	t.Helper()
 	ctx := t.Context()
 
 	editing, err := f.pool.Begin(ctx)
@@ -1054,7 +1078,7 @@ func TestProfileSetLockedTokenRecheckDB(t *testing.T) {
 
 	applied := make(chan error, 1)
 	go func() {
-		_, err := f.applySeen(t, setDoc(t, 2, main, kid), "")
+		_, err := f.applySeen(t, set, "")
 		applied <- err
 	}()
 	// The set has read no edits and waits for the account lock.
@@ -1074,25 +1098,11 @@ func TestProfileSetLockedTokenRecheckDB(t *testing.T) {
 			}
 		}
 	}
-	// The person's rename, recorded, commits before the set's locked read.
-	if _, err := editing.Exec(ctx, `UPDATE user_profiles SET name = 'Renamed' WHERE user_id = $1 AND id = $2`, f.userID, kidID); err != nil {
-		t.Fatal(err)
-	}
-	if err := profileedits.RecordFields(f.account(), editing, f.userID, kidID, []string{profileedits.FieldName}); err != nil {
-		t.Fatal(err)
-	}
+	change(ctx, editing)
 	if err := editing.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := <-applied; !isStale(err) {
-		t.Fatalf("err = %v, want profile_set_stale", err)
-	}
-	if p := f.profileBySyncID(t, kid.syncID()); p.Name != "Renamed" {
-		t.Fatalf("name = %q, want the rename kept", p.Name)
-	}
-	if got := changedFields(f.held(t), kid.syncID()); !slices.Equal(got, []string{"account:name"}) {
-		t.Fatalf("changed_here = %v, want the rename's mark", got)
-	}
+	return <-applied
 }
 
 // staticAdminDefaults answers administrator defaults from a map of server

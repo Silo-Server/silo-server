@@ -53,6 +53,7 @@ const ICONS = { tv: Tv, phone: Smartphone, desktop: Monitor, unknown: HelpCircle
  */
 function DeviceRow({
   anchorId,
+  approvedApp,
   name,
   platform,
   badges,
@@ -60,6 +61,7 @@ function DeviceRow({
   actions = [],
 }: {
   anchorId?: string;
+  approvedApp?: boolean;
   name: string;
   platform: string;
   badges?: ReactNode;
@@ -77,7 +79,7 @@ function DeviceRow({
         <div className="min-w-0 flex-1 basis-40">
           <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
             <span dir="auto" className="max-w-full min-w-0 wrap-anywhere">
-              {device.name}
+              {approvedApp && name ? name : device.name}
             </span>
             {badges}
           </div>
@@ -163,6 +165,7 @@ export function AppKeyRow({
   return (
     <DeviceRow
       anchorId={deviceAnchor(appKey.id)}
+      approvedApp={appKey.kind === "app"}
       name={appKey.name}
       platform={appKey.platform}
       badges={

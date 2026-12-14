@@ -1185,7 +1185,8 @@ func (s *DeviceLoginService) poll(ctx context.Context, deviceCode, bindingSecret
 	}
 	// The session keeps whether its approver may manage the account's keys;
 	// the request that records it can be deleted while the session lives.
-	if _, err := tx.Exec(ctx, `UPDATE auth_sessions s SET device_approver_manages_keys = r.approver_manages_keys
+	if _, err := tx.Exec(ctx, `UPDATE auth_sessions s SET device_approver_manages_keys = r.approver_manages_keys,
+		verified_login_binding = r.binding_hash
 		FROM device_login_requests r WHERE r.id = $1 AND s.id = $2`, record.ID, sessionID); err != nil {
 		return nil, fmt.Errorf("record the device sign-in's approver: %w", err)
 	}

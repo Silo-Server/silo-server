@@ -959,6 +959,22 @@
     },
     {
       "type": "allow-link",
+      "name": "multiple account keys",
+      "valid": true,
+      "page_origin": "https://sync.siloserver.org",
+      "string": "https://sync.siloserver.org/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJrZXlzIjpbIkJDV3IxRFN3Y3c1NlNGa1FhMjU4WHJRbmphQzhhMTBDV0F3bUZtcEFhMWhZT3I5UkJha3lZdEdVTy1nN1V3dFVJdS00ajRreFVvc1Y4cGE3YS1qUXJlTSJdLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8vc2lsby1ncmFudHMifQ",
+      "request_json": "{\"name\":\"Example Player\",\"key\":\"BENo1hDSgZqxAymcAvFkbSX8AGX6i0mfvhyOz749Dw80E-nLNAeHfItCEqtjpp9ASEdB_NXZd20PrmhR6NgOba8\",\"keys\":[\"BCWr1DSwcw56SFkQa258XrQnjaC8a10CWAwmFmpAa1hYOr9RBakyYtGUO-g7UwtUIu-4j4kxUosV8pa7a-jQreM\"],\"return\":\"exampleplayer://silo-grants\"}",
+      "request": {
+        "name": "Example Player",
+        "key": "BENo1hDSgZqxAymcAvFkbSX8AGX6i0mfvhyOz749Dw80E-nLNAeHfItCEqtjpp9ASEdB_NXZd20PrmhR6NgOba8",
+        "keys": [
+          "BCWr1DSwcw56SFkQa258XrQnjaC8a10CWAwmFmpAa1hYOr9RBakyYtGUO-g7UwtUIu-4j4kxUosV8pa7a-jQreM"
+        ],
+        "return": "exampleplayer://silo-grants"
+      }
+    },
+    {
+      "type": "allow-link",
       "name": "relay form",
       "valid": true,
       "page_origin": "https://sync.siloserver.org",
@@ -1036,6 +1052,24 @@
       "error": "answer",
       "page_origin": "https://sync.siloserver.org",
       "string": "https://sync.siloserver.org/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8vc2lsby1ncmFudHMiLCJyZWxheSI6eyJzZXNzaW9uIjoiRzFlUEo5TVc5QVZUcmlTYmhMcUlRZyIsImtleSI6Ikx2T19LMk9aOGE5TlNRdGpZT1hMLURLdjlwRmZmTlMyWTZ4eVpmaUFDVDgifX0"
+    },
+    {
+      "type": "allow-link",
+      "name": "refuse repeated account key",
+      "valid": false,
+      "reason": "repeated account key",
+      "error": "key",
+      "page_origin": "https://sync.siloserver.org",
+      "string": "https://sync.siloserver.org/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJrZXlzIjpbIkJFTm8xaERTZ1pxeEF5bWNBdkZrYlNYOEFHWDZpMG1mdmh5T3o3NDlEdzgwRS1uTE5BZUhmSXRDRXF0anBwOUFTRWRCX05YWmQyMFBybWhSNk5nT2JhOCJdLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8veCJ9"
+    },
+    {
+      "type": "allow-link",
+      "name": "refuse malformed additional key",
+      "valid": false,
+      "reason": "malformed additional key",
+      "error": "key",
+      "page_origin": "https://sync.siloserver.org",
+      "string": "https://sync.siloserver.org/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJrZXlzIjpbImZha2UiXSwicmV0dXJuIjoiZXhhbXBsZXBsYXllcjovL3gifQ"
     },
     {
       "type": "allow-link",

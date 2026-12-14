@@ -42,8 +42,6 @@ type profileSetRun struct {
 	pinMatches map[int]bool
 	newPINs    map[int]string
 	devices    map[string]profileDevicesRead
-	// pinOverrides is the items whose PIN the owner set, on that read.
-	pinOverrides []int
 	// only is set when the run clears an owner's override instead of
 	// applying a set: the fields it puts back, every other field left as it
 	// is (clearOverride).
@@ -53,9 +51,6 @@ type profileSetRun struct {
 	// them: from the unlocked read, then from the read under the
 	// transaction's locks.
 	edits itemEdits
-	// moves maps a profile's sync ID to the one its item gives it, for each
-	// profile whose ID the set changes; its edit rows move with it.
-	moves map[string]string
 	// final is the household as the committed transaction left it, read
 	// inside it, so the answer needs no read after the commit.
 	final *userstore.ProfileSetSnapshot
@@ -104,7 +99,7 @@ type profileSetApplied struct {
 // changed in between.
 func (r *profileSetRun) attempt(ctx context.Context) error {
 	*r = profileSetRun{h: r.h, cmd: r.cmd, doc: r.doc, store: r.store, setStore: r.setStore,
-		contract: r.contract, settings: r.settings, limit: r.limit}
+		contract: r.contract, settings: r.settings}
 	snap, err := r.setStore.ReadProfileSet(ctx)
 	if err != nil {
 		return err
@@ -124,14 +119,18 @@ func (r *profileSetRun) attempt(ctx context.Context) error {
 	if err := r.checkStale(snap); err != nil {
 		return err
 	}
+	limit, limitErr := r.h.householdProfileLimit(ctx, r.cmd.UserID)
+	if limitErr != nil {
+		return limitErr
+	}
+	r.limit = limit
 	r.repeat = r.isRepeat(snap.State)
 	edits := newProfileSetEdits(snap.Edits)
 	plan, err := planProfileSet(r.planDoc(), snap.Rows, r.limit, edits)
 	if err != nil {
 		return err
 	}
-	r.edits = edits.forItems(r.doc, plan)
-	r.pinOverrides = r.edits.pinOverridden()
+	r.edits = edits.forItems(r.doc)
 	if r.pinMatches, err = r.comparePINs(ctx, plan, r.repeat); err != nil {
 		return err
 	}
@@ -163,8 +162,12 @@ func (r *profileSetRun) attempt(ctx context.Context) error {
 		registry, devices := r.h.profileDevices(ctx, r.store, r.cmd.UserID, row.ID)
 		r.devices[row.ID] = profileDevicesRead{registry: registry, devices: devices}
 	}
-	return r.setStore.WithProfileSetTransaction(ctx, r.doc.syncIDs(), func(w userstore.ProfileSetWriter) error {
-		return r.apply(ctx, w, plan, active)
+	deleteIDs := make([]string, len(plan.removed))
+	for i, row := range plan.removed {
+		deleteIDs[i] = row.ID
+	}
+	return r.setStore.WithProfileSetTransaction(ctx, deleteIDs, func(w userstore.ProfileSetWriter) error {
+		return r.apply(ctx, w, plan, active, snap.State)
 	})
 }
 
@@ -180,7 +183,7 @@ func (r *profileSetRun) comparePINs(ctx context.Context, plan *profileSetPlan, r
 	for i := range r.doc.Items {
 		row, mapped := plan.rowOf[i]
 		item := r.doc.Items[i]
-		if !mapped || item.PIN.kind != profileSetPINSet || row.PINHash == "" || r.edits.itemOverridden(i, profileedits.FieldPIN) {
+		if !mapped || item.PIN.kind != profileSetPINSet || row.PINHash == "" {
 			continue
 		}
 		attemptKey := ratelimit.ProfilePINKey(r.cmd.UserID, row.ID)
@@ -205,8 +208,7 @@ func (r *profileSetRun) comparePINs(ctx context.Context, plan *profileSetPlan, r
 // held version again is never applied: other content is stale, and so is
 // a PIN that differs from the stored one (a set PIN that doesn't match, a
 // clear that finds a PIN); otherwise it changes nothing (noop). A PIN
-// changes only with a newer version. A PIN the owner set on this server is
-// not the set's, so it is not compared.
+// changes only with a newer version.
 func (r *profileSetRun) checkVersion(state userstore.ProfileSetState, plan *profileSetPlan) (noop bool, err error) {
 	if !state.Held || r.doc.Version > state.Version {
 		return false, nil
@@ -215,9 +217,6 @@ func (r *profileSetRun) checkVersion(state userstore.ProfileSetState, plan *prof
 		return false, ErrProfileSetStale
 	}
 	for i, row := range plan.rowOf {
-		if r.edits.itemOverridden(i, profileedits.FieldPIN) {
-			continue
-		}
 		switch r.doc.Items[i].PIN.kind {
 		case profileSetPINSet:
 			if !r.pinMatches[i] {
@@ -232,6 +231,17 @@ func (r *profileSetRun) checkVersion(state userstore.ProfileSetState, plan *prof
 	return true, nil
 }
 
+// The main profile participates in every active selection. Detaching clears
+// its membership and keeps the accepted version as a barrier to late writes.
+func profileSetParticipating(snap userstore.ProfileSetSnapshot) bool {
+	for _, row := range snap.Rows {
+		if row.IsPrimary {
+			return row.SyncID != ""
+		}
+	}
+	return false
+}
+
 // checkStale refuses, before anything is judged against the household, a
 // set that is older than the held one, other content at the held version,
 // or newer while the server holds the person's edits and edits_seen is not
@@ -241,6 +251,10 @@ func (r *profileSetRun) checkStale(snap userstore.ProfileSetSnapshot) error {
 	state := snap.State
 	newer := !state.Held || r.doc.Version > state.Version
 	if !newer && (r.doc.Version < state.Version || !sameHash(r.doc.Hash, state.SHA256)) {
+		return ErrProfileSetStale
+	}
+	expectsActive := r.doc.Intent != profileSetJoin
+	if newer && (r.doc.BaseVersion != state.Version || expectsActive != profileSetParticipating(snap)) {
 		return ErrProfileSetStale
 	}
 	if token := profileSetEditsToken(snap); newer && token != "" && r.doc.EditsSeen != token {
@@ -258,6 +272,7 @@ func (r *profileSetRun) planDoc() *profileSetDoc {
 	}
 	doc := *r.doc
 	doc.Pairs = nil
+	doc.DeleteIDs = nil
 	return &doc
 }
 
@@ -271,7 +286,7 @@ func (r *profileSetRun) isRepeat(state userstore.ProfileSetState) bool {
 func (r *profileSetRun) hashPINs(ctx context.Context, plan *profileSetPlan) error {
 	r.newPINs = map[int]string{}
 	for i, item := range r.doc.Items {
-		if item.PIN.kind != profileSetPINSet || r.pinMatches[i] || r.edits.itemOverridden(i, profileedits.FieldPIN) {
+		if item.PIN.kind != profileSetPINSet || r.pinMatches[i] {
 			continue
 		}
 		if _, mapped := plan.rowOf[i]; !mapped && !slices.Contains(plan.create, i) {
@@ -293,8 +308,11 @@ func (r *profileSetRun) hashPINs(ctx context.Context, plan *profileSetPlan) erro
 // same household as the one made before: the same profile for each item,
 // with the same PIN and picture label, and the same removals and creations.
 func samePlanBasis(before, after *profileSetPlan) bool {
-	if len(before.rowOf) != len(after.rowOf) || !slices.Equal(before.create, after.create) || len(before.removed) != len(after.removed) ||
-		!slices.Equal(before.hidden, after.hidden) {
+	sameMember := func(a, b *userstore.ProfileSetRow) bool { return a.ID == b.ID && a.SyncID == b.SyncID }
+	if !slices.EqualFunc(before.detached, after.detached, sameMember) ||
+		!slices.EqualFunc(before.removed, after.removed, sameMember) ||
+		len(before.rowOf) != len(after.rowOf) ||
+		!slices.Equal(before.create, after.create) || !slices.Equal(before.hidden, after.hidden) {
 		return false
 	}
 	for i, a := range before.rowOf {
@@ -303,16 +321,11 @@ func samePlanBasis(before, after *profileSetPlan) bool {
 			return false
 		}
 	}
-	for i := range before.removed {
-		if before.removed[i].ID != after.removed[i].ID {
-			return false
-		}
-	}
 	return true
 }
 
 // apply is the set's transaction body.
-func (r *profileSetRun) apply(ctx context.Context, w userstore.ProfileSetWriter, pre *profileSetPlan, active *userstore.Profile) error {
+func (r *profileSetRun) apply(ctx context.Context, w userstore.ProfileSetWriter, pre *profileSetPlan, active *userstore.Profile, basis userstore.ProfileSetState) error {
 	snap, err := w.Snapshot(ctx)
 	if err != nil {
 		return err
@@ -330,19 +343,22 @@ func (r *profileSetRun) apply(ctx context.Context, w userstore.ProfileSetWriter,
 	if err := r.checkStale(snap); err != nil {
 		return err
 	}
+	// Another device may have finished the same work while this attempt
+	// waited for the lock. Retry before looking up deleted members, since
+	// their rows no longer exist. Repeated PIN comparisons spend attempts.
+	if r.isRepeat(snap.State) || snap.State.PolicyRevision != basis.PolicyRevision ||
+		snap.State.AccountLimit != basis.AccountLimit {
+		return errProfileSetRetry
+	}
 	edits := newProfileSetEdits(snap.Edits)
 	plan, err := planProfileSet(r.planDoc(), snap.Rows, r.limit, edits)
 	if err != nil {
 		return err
 	}
-	locked := edits.forItems(r.doc, plan)
-	// A set that became a repeat of the held version since the first read
-	// starts over, so its PIN comparisons count as guesses (comparePINs), and
-	// so does one whose PIN overrides changed, which decide what was hashed.
-	if !samePlanBasis(pre, plan) || (r.isRepeat(snap.State) && !r.repeat) || !slices.Equal(r.pinOverrides, locked.pinOverridden()) {
+	if !samePlanBasis(pre, plan) {
 		return errProfileSetRetry
 	}
-	r.edits, r.moves = locked, map[string]string{}
+	r.edits = edits.forItems(r.doc)
 	if r.noop, err = r.checkVersion(snap.State, plan); err != nil || r.noop {
 		return err
 	}
@@ -355,6 +371,11 @@ func (r *profileSetRun) apply(ctx context.Context, w userstore.ProfileSetWriter,
 	audited, recording := profileAuditWriter(ctx, w)
 	for _, row := range plan.removed {
 		if err := r.removeProfile(ctx, w, audited, recording, row); err != nil {
+			return err
+		}
+	}
+	for _, row := range plan.detached {
+		if err := w.DetachProfile(ctx, row.ID); err != nil {
 			return err
 		}
 	}
@@ -377,19 +398,15 @@ func (r *profileSetRun) apply(ctx context.Context, w userstore.ProfileSetWriter,
 	}
 	// Last, as in every transaction that writes them: the edit rows. The
 	// marks the token covered are settled, and a removed profile's go.
-	removed := make([]string, len(plan.removed))
-	for i, row := range plan.removed {
-		removed[i] = row.SyncID
+	removed := make([]string, 0, len(plan.removed)+len(plan.detached))
+	for _, row := range plan.removed {
+		removed = append(removed, row.SyncID)
+	}
+	for _, row := range plan.detached {
+		removed = append(removed, row.SyncID)
 	}
 	if err := w.SettleEdits(ctx, snap.Edits, removed); err != nil {
 		return err
-	}
-	// A profile whose sync ID the set changed keeps its edits, the owner's
-	// overrides included, under its new ID.
-	for _, from := range slices.Sorted(maps.Keys(r.moves)) {
-		if err := w.MoveEdits(ctx, from, r.moves[from]); err != nil {
-			return err
-		}
 	}
 	// The answer's read, inside the transaction: once the set commits,
 	// nothing the answer needs can fail.
@@ -444,9 +461,6 @@ func (r *profileSetRun) removeProfile(ctx context.Context, w userstore.ProfileSe
 func (r *profileSetRun) updateProfile(ctx context.Context, w userstore.ProfileSetWriter, audited userstore.AuditedProfileWriter, recording bool, i int, row *userstore.ProfileSetRow) error {
 	item := r.doc.Items[i]
 	owner := func(field string) bool { return r.leaves(i, field) }
-	if row.SyncID != "" && row.SyncID != item.SyncID {
-		r.moves[row.SyncID] = item.SyncID
-	}
 	var input userstore.UpdateProfileInput
 	changed, access := false, false
 	if row.Name != item.Name && !owner(profileedits.FieldName) {
@@ -474,7 +488,7 @@ func (r *profileSetRun) updateProfile(ctx context.Context, w userstore.ProfileSe
 	}
 	finalPIN := row.PINHash
 	pinKind := item.PIN.kind
-	if owner(profileedits.FieldPIN) {
+	if r.only != nil {
 		pinKind = profileSetPINKeep
 	}
 	switch pinKind {

@@ -94,8 +94,8 @@ func readProfileSetState(ctx context.Context, tx pgx.Tx, userID int, lock string
 	var version *int64
 	var acceptedAt *time.Time
 	err := tx.QueryRow(ctx, `
-		SELECT profile_set_version, profile_set_sha256, profile_set_accepted_at, role, enabled
-		FROM users WHERE id = $1 `+lock, userID).Scan(&version, &st.SHA256, &acceptedAt, &st.Role, &st.Enabled)
+		SELECT profile_set_version, profile_set_sha256, profile_set_accepted_at, role, enabled, access_policy_revision, COALESCE(max_profiles, -1)
+		FROM users WHERE id = $1 `+lock, userID).Scan(&version, &st.SHA256, &acceptedAt, &st.Role, &st.Enabled, &st.PolicyRevision, &st.AccountLimit)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return st, fmt.Errorf("account %d: %w", userID, userstore.ErrProfileSetAccountGone)
 	}
@@ -151,7 +151,7 @@ func readProfileScopeSettings(ctx context.Context, tx pgx.Tx, userID int) (map[s
 // profile; creating an API key share-locks the account row and then the
 // profile. Recording an avatar hash writes one profile row and no account
 // row.
-func (s *PostgresUserStore) WithProfileSetTransaction(ctx context.Context, inSet []string, fn func(userstore.ProfileSetWriter) error) error {
+func (s *PostgresUserStore) WithProfileSetTransaction(ctx context.Context, deleteIDs []string, fn func(userstore.ProfileSetWriter) error) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("beginning profile set transaction: %w", err)
@@ -170,15 +170,15 @@ func (s *PostgresUserStore) WithProfileSetTransaction(ctx context.Context, inSet
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE`, s.userID); err != nil {
 		return fmt.Errorf("locking the account: %w", err)
 	}
-	if inSet == nil {
-		inSet = []string{}
+	if deleteIDs == nil {
+		deleteIDs = []string{}
 	}
 	// Every writer of sync_id holds the preference-settings lock, so this
 	// list is stable for the rest of the transaction.
 	rows, err := tx.Query(ctx, `
 		SELECT id FROM user_profiles
-		WHERE user_id = $1 AND sync_id IS NOT NULL AND NOT is_primary AND NOT (sync_id::text = ANY($2))
-		ORDER BY id`, s.userID, inSet)
+		WHERE user_id = $1 AND sync_id IS NOT NULL AND NOT is_primary AND id = ANY($2)
+		ORDER BY id`, s.userID, deleteIDs)
 	if err != nil {
 		return fmt.Errorf("finding the profiles the set removes: %w", err)
 	}
@@ -251,6 +251,15 @@ func (w *profileSetTx) SetSyncApplied(ctx context.Context, profileID string, doc
 	return tag.RowsAffected() > 0, nil
 }
 
+func (w *profileSetTx) DetachProfile(ctx context.Context, profileID string) error {
+	if _, err := w.tx.Exec(ctx, `
+        UPDATE user_profiles SET sync_id=NULL,sync_position=NULL,sync_applied=NULL
+        WHERE user_id=$1 AND id=$2 AND sync_id IS NOT NULL`, w.userID, profileID); err != nil {
+		return fmt.Errorf("detaching profile %s: %w", profileID, err)
+	}
+	return nil
+}
+
 func (w *profileSetTx) DeleteProfile(ctx context.Context, profileID string) ([]string, error) {
 	if !slices.Contains(w.removable, profileID) {
 		return nil, fmt.Errorf("profile %s was not locked for removal", profileID)
@@ -261,10 +270,6 @@ func (w *profileSetTx) DeleteProfile(ctx context.Context, profileID string) ([]s
 
 func (w *profileSetTx) SettleEdits(ctx context.Context, seen []profileedits.Edit, removed []string) error {
 	return profileedits.Settle(ctx, w.tx, w.userID, seen, removed)
-}
-
-func (w *profileSetTx) MoveEdits(ctx context.Context, from, to string) error {
-	return profileedits.Move(ctx, w.tx, w.userID, from, to)
 }
 
 func (w *profileSetTx) ClearOwnerEdits(ctx context.Context, syncID string, fields []string) (int64, error) {

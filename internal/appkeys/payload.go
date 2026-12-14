@@ -253,8 +253,34 @@ func (p *Payload) checkProfileSetContent() error {
 		return err
 	}
 	var items []json.RawMessage
-	if err := json.Unmarshal(set["items"], &items); err != nil || items == nil {
-		return fail(CodeFieldInvalid)
+	// Legacy signatures remain verifiable. Only the revised selection
+	// document is accepted by the profile write endpoint.
+	if raw, legacy := set["items"]; legacy {
+		if set["selected"] != nil || set["intent"] != nil || set["base_version"] != nil || set["delete_ids"] != nil ||
+			json.Unmarshal(raw, &items) != nil || items == nil {
+			return fail(CodeFieldInvalid)
+		}
+	} else {
+		base, err := WholeNumber(set["base_version"])
+		var intent string
+		var deleteIDs []string
+		if err != nil || base >= p.SetVersion || !decodeJSONString(set["intent"], &intent) ||
+			(intent != "join" && intent != "update" && intent != "detach") ||
+			json.Unmarshal(set["selected"], &items) != nil || items == nil || len(items) > 64 || (len(items) == 0) != (intent == "detach") {
+			return fail(CodeFieldInvalid)
+		}
+		if raw, ok := set["delete_ids"]; ok {
+			if intent != "update" || json.Unmarshal(raw, &deleteIDs) != nil || deleteIDs == nil || len(deleteIDs) > 64 {
+				return fail(CodeFieldInvalid)
+			}
+			seen := map[string]bool{}
+			for _, id := range deleteIDs {
+				if id == "" || seen[id] {
+					return fail(CodeFieldInvalid)
+				}
+				seen[id] = true
+			}
+		}
 	}
 	if p.Pairs != nil {
 		var pairs []json.RawMessage

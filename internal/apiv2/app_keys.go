@@ -141,7 +141,8 @@ type AppKeyCapability struct {
 	AppCodes          bool     `json:"app_codes" doc:"Whether this server issues and redeems one-time app codes" example:"false"`
 	Grants            bool     `json:"grants" doc:"Whether another app can enroll its own key with a grant signed by the person key" example:"false"`
 	SignInLinks       bool     `json:"sign_in_links" doc:"Whether an administrator can make single-use sign-in links on this server (createAdminUserSignInLink, redeemSignInLink): the server has a public URL to build them on. Whether one can be made for a given account is that account's too: it must pass password sign-in's server-and-account-state rule (a break-glass account always; any other while the server-wide switch is on and no network sign-in provider refuses it), the admin account view's local_password_allowed; otherwise the refusal is 409 provider_sign_in_required (the switch off) or 403 not_permitted (a network provider's refusal)" example:"true"`
-	ProfileSet        bool     `json:"profile_set" doc:"Whether the account's profiles can be read and written as one versioned document" example:"false"`
+	ProfileSet        bool     `json:"profile_set" doc:"Whether the account's profile set is available. Check profile_set_v2 before writing" example:"false"`
+	ProfileSetV2      bool     `json:"profile_set_v2" doc:"Supports explicit profile selection, consent, detachment and deletion" example:"true"`
 	SignatureSuites   []string `json:"signature_suites" doc:"Signature suites signed requests may use" example:"[\"ES256\"]"`
 	SealedReplySuites []string `json:"sealed_reply_suites" doc:"Suites a sealed reply may use" example:"[\"P256-HKDF-SHA256-AES256GCM\"]"`
 }
@@ -186,6 +187,7 @@ func (reg *Registry) getAppKeyCapability(ctx context.Context, _ *CapabilityInput
 		}
 		signInLinks = caps.Links
 	}
+	profiles := reg.deps.ProfileSet != nil && reg.deps.ProfileSet.ProfileSetSupported()
 	return &AppKeyCapabilityOutput{
 		Body: AppKeyCapability{
 			Capability:        Capability{State: state},
@@ -197,7 +199,8 @@ func (reg *Registry) getAppKeyCapability(ctx context.Context, _ *CapabilityInput
 			AppCodes:          true,
 			Grants:            true,
 			SignInLinks:       signInLinks,
-			ProfileSet:        reg.deps.ProfileSet != nil && reg.deps.ProfileSet.ProfileSetSupported(),
+			ProfileSet:        profiles,
+			ProfileSetV2:      profiles,
 			SignatureSuites:   []string{appKeySignatureSuite},
 			SealedReplySuites: []string{appKeySealedReplySuite},
 		},

@@ -321,7 +321,7 @@ type ClientInfo struct {
 // identity, so clamping only at session creation would let a client's oversized
 // header through to both.
 func (c ClientInfo) Normalized() ClientInfo {
-	c.Name = normalizeClientMetadataValue(c.Name, clientmetadata.Name)
+	c.Name = clientmetadata.NormalizeName(c.Name)
 	c.Version = normalizeClientMetadataValue(c.Version, clientmetadata.Version)
 	c.Build = normalizeClientMetadataValue(c.Build, clientmetadata.Build)
 	c.Channel = normalizeClientMetadataValue(c.Channel, clientmetadata.Channel)
@@ -1305,7 +1305,7 @@ func applySessionStreamStateLocked(s *Session, state SessionStreamState) {
 		s.RemuxDVMode = state.RemuxDVMode
 	}
 	s.ClientIP = state.ClientIP
-	if value := normalizeClientMetadataValue(state.ClientName, 128); value != "" {
+	if value := clientmetadata.NormalizeName(state.ClientName); value != "" {
 		s.ClientName = value
 	}
 	if value := normalizeClientMetadataValue(state.ClientVersion, 64); value != "" {

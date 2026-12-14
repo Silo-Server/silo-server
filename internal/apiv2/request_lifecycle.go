@@ -8,6 +8,7 @@ import (
 	"math"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
@@ -214,7 +215,7 @@ func registerRequestLifecycle(reg *Registry, requests RequestLifecycleService, p
 		}
 		return o
 	}
-	Register(reg, withOrigins(op(http.MethodGet, "/requests/status", "getRequestStatus", "Get request capabilities for the current viewer."), grantedRefusedRequestFlow), func(ctx context.Context, _ *CapabilityInput) (*RequestFeatureStatusOutput, error) {
+	Register(reg, withOrigins(op(http.MethodGet, "/requests/status", "getRequestStatus", "Get request capabilities for the current viewer."), grantedRequests), func(ctx context.Context, _ *CapabilityInput) (*RequestFeatureStatusOutput, error) {
 		if requests == nil {
 			return &RequestFeatureStatusOutput{Body: FeatureStatus{Capability: Capability{State: StateNotConfigured}}}, nil
 		}
@@ -233,10 +234,21 @@ func registerRequestLifecycle(reg *Registry, requests RequestLifecycleService, p
 				return nil, requestProblem(err)
 			}
 		}
-		return &RequestFeatureStatusOutput{Body: FeatureStatus{Capability: Capability{State: enabledCapabilityState(status.RequestsEnabled), Allowed: &allowed}, RequestsEnabled: status.RequestsEnabled, RatingRestrictionsEnforced: status.RatingRestrictionsEnforced, FollowSupported: true, SeasonRequestsSupported: true, MissingSeasonsRequestable: status.MissingSeasonsRequestable, DownloadProgressSupported: true, DiscoverRowsSupported: true, RemoveFailedSupported: true,
-			WatchlistTitlesSupported: status.RequestsEnabled && !status.ProfileRequestsBlocked && reg.deps.WatchlistTitles != nil && reg.deps.WatchlistRequests != nil, WatchlistRequests: status.WatchlistRequests && allowed}}, nil
+		return &RequestFeatureStatusOutput{Body: FeatureStatus{
+			Capability:                 Capability{State: enabledCapabilityState(status.RequestsEnabled), Allowed: &allowed},
+			RequestsEnabled:            status.RequestsEnabled,
+			RatingRestrictionsEnforced: status.RatingRestrictionsEnforced,
+			FollowSupported:            reg.memberPermitted(ctx, "getRequestStatus follow_supported"),
+			SeasonRequestsSupported:    true,
+			MissingSeasonsRequestable:  status.MissingSeasonsRequestable,
+			DownloadProgressSupported:  true,
+			DiscoverRowsSupported:      true,
+			RemoveFailedSupported:      reg.memberPermitted(ctx, "getRequestStatus remove_failed_supported"),
+			WatchlistTitlesSupported:   status.RequestsEnabled && !status.ProfileRequestsBlocked && reg.deps.WatchlistTitles != nil && reg.deps.WatchlistRequests != nil,
+			WatchlistRequests:          status.WatchlistRequests && allowed && viewer.GrantedAppKeyID == "",
+		}}, nil
 	})
-	Register(reg, withOrigins(op(http.MethodPost, "/requests/{id}/cancel", "cancelRequest", "Cancel an accessible request."), grantedRefusedRequestFlow), func(ctx context.Context, in *RequestCancelInput) (*MediaRequestOutput, error) {
+	Register(reg, withOrigins(op(http.MethodPost, "/requests/{id}/cancel", "cancelRequest", "Cancel an accessible request."), grantedOwnRequest), func(ctx context.Context, in *RequestCancelInput) (*MediaRequestOutput, error) {
 		if requests == nil {
 			return nil, unavailable("requests")
 		}
@@ -455,7 +467,15 @@ func lifecycleViewer(ctx context.Context) (mediarequests.Viewer, *Problem) {
 	if err != nil {
 		return mediarequests.Viewer{}, serviceProblem(err)
 	}
-	return mediarequests.Viewer{UserID: claimsFrom(ctx).UserID, ProfileID: profileFrom(ctx), IsAdmin: isAdmin}, nil
+	claims := claimsFrom(ctx)
+	viewer := mediarequests.Viewer{UserID: claims.UserID, ProfileID: strings.TrimSpace(profileFrom(ctx)), IsAdmin: isAdmin}
+	if claims.IsGrantedApp() {
+		if claims.GrantedAppKeyID == "" {
+			return mediarequests.Viewer{}, NewProblem(TypePermissionDenied, handlers.SessionNotAllowedDetail)
+		}
+		viewer.GrantedAppKeyID, viewer.GrantedAppName = claims.GrantedAppKeyID, claims.GrantedAppName
+	}
+	return viewer, nil
 }
 func watchProviderProblem(err error) *Problem {
 	if errors.Is(err, watchsync.ErrSettingsCleanupUnavailable) {

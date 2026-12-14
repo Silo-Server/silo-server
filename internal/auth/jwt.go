@@ -57,6 +57,7 @@ type Claims struct {
 	// opened the session, from the same session-row lookup; empty
 	// otherwise. Never serialized.
 	GrantedAppKeyID string `json:"-"`
+	GrantedAppName  string `json:"-"`
 	// SessionEndsAt, when set, caps the expiry of tokens generated from
 	// these claims at the session's absolute end. Never serialized.
 	SessionEndsAt time.Time `json:"-"`

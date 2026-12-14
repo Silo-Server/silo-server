@@ -265,7 +265,7 @@ func registerCatalogActions(reg *Registry) {
 	refresh.Errors = []int{http.StatusConflict, http.StatusTooManyRequests}
 	refreshOperation := viewerOperation(refresh)
 	refreshOperation.RetrySafety = RetrySafetyNonRetryable
-	Register(reg, withOrigins(refreshOperation, grantedRefusedRefresh), reg.refreshCatalogItemTrailers)
+	Register(reg, withOrigins(refreshOperation, grantedViewerRefresh), reg.refreshCatalogItemTrailers)
 
 	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/capabilities/metadata-ai", "getMetadataAICapability", "catalog",
 		"Whether AI metadata translation is configured and how the viewer-facing on-view translation behaves.")), grantedCapability), reg.getMetadataAICapability)
@@ -287,7 +287,7 @@ func registerCatalogActions(reg *Registry) {
 	refreshPerson.Errors = []int{http.StatusTooManyRequests}
 	refreshPersonOperation := viewerOperation(refreshPerson)
 	refreshPersonOperation.RetrySafety = RetrySafetyNonRetryable
-	Register(reg, withOrigins(refreshPersonOperation, grantedRefusedRefresh), reg.refreshPerson)
+	Register(reg, withOrigins(refreshPersonOperation, grantedViewerRefresh), reg.refreshPerson)
 
 	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/works/{work_id}", "getLiteraryWork", "catalog",
 		"A literary work with the ebook and audiobook editions the viewer can see and their progress.")), grantedCatalogRead), reg.getLiteraryWork)

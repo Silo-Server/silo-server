@@ -115,8 +115,11 @@ func (ProfileSetItem) Schema(r huma.Registry) *huma.Schema {
 
 // profileSetDocumentFields is the schema of the set object.
 type profileSetDocumentFields struct {
-	Version int64            `json:"version" minimum:"0" maximum:"9007199254740991" doc:"Goes up with every change. A whole number; 7.0 is 7" example:"7"`
-	Items   []ProfileSetItem `json:"items" minItems:"1" maxItems:"64" doc:"The main profile first, then the rest in the order the person chose"`
+	Version     int64            `json:"version" minimum:"1" maximum:"9007199254740991" doc:"Must exceed base_version" example:"7"`
+	BaseVersion int64            `json:"base_version" minimum:"0" maximum:"9007199254740990" doc:"The version read from this account" example:"6"`
+	Intent      string           `json:"intent" enum:"join,update,detach" doc:"Join after consent, update the current selection or disconnect this account" example:"update"`
+	Selected    []ProfileSetItem `json:"selected" maxItems:"64" doc:"Main profile first, then the profiles the person selected. Empty only for detach."`
+	DeleteIDs   []string         `json:"delete_ids,omitempty" maxItems:"64" doc:"Confirmed deletions by sync ID on update only. Never include the main profile or selected profiles."`
 }
 
 // ProfileSetDocument is the set in the session form. The handler reads it
@@ -166,7 +169,7 @@ type ProfileSetMember struct {
 type ProfileSetOverride struct {
 	SyncID string          `json:"sync_id" format:"uuid" example:"0f8fad5b-d9cb-469f-a165-70867728950e"`
 	Field  string          `json:"field" doc:"An item field name, or settings.<key>. An open string: new item fields and settings keys will appear, and an app ignores or carries through one it doesn't know" example:"max_content_rating"`
-	Value  ProfileSetValue `json:"value,omitempty" doc:"The value this server holds, as a set item encodes it. pin is \"set\" or \"clear\", never a PIN. Absent for a setting the owner reset, which has no profile value here, and in the putProfileSet answer for a picture naming an upload this server kept no hash for"`
+	Value  ProfileSetValue `json:"value,omitempty" doc:"The value this server holds, as a set item encodes it. Absent for a setting the owner reset, which has no profile value here, and in the putProfileSet answer for a picture naming an upload this server kept no hash for"`
 }
 
 // ProfileSetSkippedSetting is a known setting whose value this server
@@ -180,7 +183,7 @@ type ProfileSetSkippedSetting struct {
 type ProfileSetApplied struct {
 	Version                int64                      `json:"version" example:"7"`
 	Profiles               []ProfileSetMember         `json:"profiles" doc:"This server's ID for each profile it holds from the set, in set order"`
-	LeftOff                []string                   `json:"left_off" doc:"Items not applied because of the household's profile limit, in set order"`
+	LeftOff                []string                   `json:"left_off" doc:"Selected items no longer held on a retry, excluding those hidden by the owner"`
 	AwaitingLibraries      []string                   `json:"awaiting_libraries" doc:"Child profiles with library limits and no libraries yet, waiting for the person to pick them"`
 	AwaitingPictures       []string                   `json:"awaiting_pictures" doc:"Items whose picture this server doesn't have: a sha256 picture not uploaded here, or a preset it doesn't know. The profile keeps its old picture"`
 	AwaitingPins           []string                   `json:"awaiting_pins" doc:"Profiles created from keep that still have no PIN"`
@@ -229,13 +232,16 @@ type ProfileSetHeldItem struct {
 
 // ProfileSetLocal is a profile on the account that is not part of the set.
 type ProfileSetLocal struct {
-	ID     ID     `json:"id" example:"15"`
-	Name   string `json:"name" example:"Guest"`
-	HasPIN bool   `json:"has_pin" example:"false"`
+	IsPrimary bool   `json:"is_primary" doc:"The main profile on this account" example:"true"`
+	ID        ID     `json:"id" example:"15"`
+	Name      string `json:"name" example:"Guest"`
+	HasPIN    bool   `json:"has_pin" example:"false"`
 }
 
 // ProfileSetHeld is the getProfileSet answer.
 type ProfileSetHeld struct {
+	Participating          bool                 `json:"participating" doc:"Whether this account currently syncs profiles" example:"true"`
+	MaxProfiles            int                  `json:"max_profiles" minimum:"0" doc:"Total household capacity including local profiles. Zero means unlimited." example:"5"`
 	Version                int64                `json:"version" doc:"The version of the last set this server accepted; 0 when it never took one" example:"7"`
 	Items                  []ProfileSetHeldItem `json:"items"`
 	DeletedHere            []ProfileSetDeletion `json:"deleted_here" doc:"Profiles of the set deleted on this server outside a set. Every removal on record, including sync_ids the set no longer carries"`
@@ -265,13 +271,14 @@ const putProfileSetDescription = "Makes the account's household profiles match a
 	"The signed form is refused for an administrator's account (403 permission_denied) and while auth.app_key_sign_in is off (409 capability_disabled); the session form takes neither rule. " +
 	"A session form that is not acting as the main profile is 403 main_profile_required. " +
 	"Sessions opened by device sign-in, by another app's key, or by an administrator acting as the account, remote-playback handoffs, and sessions older than the record of how sessions open are 403 permission_denied; the session form without a login session is 401 authentication_required, and so is an API key, which carries none; a session that must change its temporary password is 403 password_change_required. In demo mode a non-administrator is 403 permission_denied in both forms. " +
-	"The first item is the main profile; items match profiles by sync_id, then by pairs, and are otherwise created in set order up to the household's profile limit (the rest are left_off; nothing is deleted to fit). " +
-	"A profile holding a sync_id the set no longer has is deleted with everything that belongs to it; a profile with no sync_id that pairs does not name is left alone. " +
-	"Only a newer version changes anything: an older version, the same version with other content, the same version whose PINs differ from the stored ones (a PIN the owner set here is not compared), and a newer set whose edits_seen is not getProfileSet's current edits_token while that token is not empty are 409 profile_set_stale, with nothing written; the same version and content again answers 200 and writes nothing. " +
+	"Requires profile_set_v2. Send intent join after consent on an inactive account, update while participating, or detach with selected empty to disconnect. Use the last version read as base_version. An incompatible intent or outdated base returns 409 profile_set_stale. " +
+	"Select the main profile first and keep its sync_id. Other profiles match by sync_id or by confirmed pairs. A selection exceeding available places returns 422 profile_limit. " +
+	"Omission and detach keep local profiles and all their data. Only update with explicit confirmed delete_ids permanently deletes those participating profiles. The main profile cannot be deleted. " +
+	"Only a newer version changes anything: an older version, the same version with other content, the same version whose PINs differ from the stored ones, and a newer set whose edits_seen is not getProfileSet's current edits_token while that token is not empty are 409 profile_set_stale, with nothing written; the same version and content again answers 200 and writes nothing. " +
 	"A field the owner set on this server is left as it is and listed in overrides; an item the owner removed here is not created or paired and is listed in hidden_by_owner. An accepted newer set settles the account's edits its edits_seen named. " +
 	"A set that changes the main profile's PIN ends every X-Profile-Token minted for its old PIN, the caller's included. " +
 	"Refusals come in this order: a malformed set (422), then a stale one (409 profile_set_stale), then a set the household can't map (pairs), then the held version again (a no-op, never refused for what only a write would do), then what a set that will write would do (422 name_conflict for two items of the set with one name, then item 0 taking a sync_id the owner removed, then 422 name_conflict for a name another profile here would share). " +
-	"A malformed member is 422 validation_failed at its member, the same location, code and detail in both forms (a signed set's members are reported at body.set, as the session form's are); a set that would put one name on two profiles is 422 with code name_conflict at an item's name: two items of the set with one name (every item counts, one left off or hidden included; the later item is named), a new item named like a profile outside the set, or an item named like a name the owner gave another of the set's profiles. The server decides whether two names are the same; an app does not reproduce the comparison, and goes by the code and the location. " +
+	"A malformed member is 422 validation_failed at its member, the same location, code and detail in both forms (a signed set's members are reported at body.set, as the session form's are); a set that would put one name on two profiles is 422 with code name_conflict at an item's name: two items of the set with one name (every item counts, hidden items included; the later item is named), a new item named like a profile outside the set, or an item named like a name the owner gave another of the set's profiles. The server decides whether two names are the same; an app does not reproduce the comparison, and goes by the code and the location. " +
 	"Limited per account by the profile_set rate-limit budget (the session's account, or the one a verified signature names), with a per-address budget ten times that spent first; 429 rate_limited with Retry-After from either. The signed form also spends its challenge, and has spent it when a 422 or the account's limit refuses the set: the next try needs a new challenge and a newly signed envelope. A body over 256 KiB is 413 payload_too_large. " +
 	"501 capability_unsupported where profiles are not kept in PostgreSQL."
 
@@ -408,7 +415,7 @@ func (reg *Registry) signedProfileSet(ctx context.Context, raw []byte) (handlers
 // payload are checked as the session body {set, pairs, edits_seen} they
 // would have been, by the same schema, so the two forms cannot disagree on
 // what a set may hold, and a refusal names the same member with the same
-// code in both: body.set.items[2].name, though in this form the set
+// code in both: body.set.selected[2].name, though in this form the set
 // traveled inside the payload.
 func (reg *Registry) validateSignedProfileSet(authority *auth.ProfileSetAuthority) *Problem {
 	members := map[string]json.RawMessage{"set": authority.Set}
@@ -573,7 +580,7 @@ func profileSetTag(body ProfileSetHeld) (EntityTag, error) {
 
 func profileSetHeldOf(h handlers.ProfileSetHeld) ProfileSetHeld {
 	out := ProfileSetHeld{
-		Version: h.Version, Items: make([]ProfileSetHeldItem, 0, len(h.Items)),
+		Participating: h.Participating, MaxProfiles: h.MaxProfiles, Version: h.Version, Items: make([]ProfileSetHeldItem, 0, len(h.Items)),
 		DeletedHere: make([]ProfileSetDeletion, 0, len(h.DeletedHere)), Overrides: profileSetOverridesOf(h.Overrides),
 		HiddenByOwner: NonNil(h.HiddenByOwner), LocalOnly: make([]ProfileSetLocal, 0, len(h.LocalOnly)), EditsToken: h.EditsToken,
 		JellyfinBareNameSignIn: h.JellyfinBareNameSignIn,
@@ -604,7 +611,7 @@ func profileSetHeldOf(h handlers.ProfileSetHeld) ProfileSetHeld {
 		out.DeletedHere = append(out.DeletedHere, ProfileSetDeletion{SyncID: d.SyncID, At: NewInstant(d.At), By: d.By})
 	}
 	for _, local := range h.LocalOnly {
-		out.LocalOnly = append(out.LocalOnly, ProfileSetLocal{ID: ID(local.ID), Name: local.Name, HasPIN: local.HasPIN})
+		out.LocalOnly = append(out.LocalOnly, ProfileSetLocal{IsPrimary: local.IsPrimary, ID: ID(local.ID), Name: local.Name, HasPIN: local.HasPIN})
 	}
 	return out
 }

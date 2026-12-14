@@ -82,8 +82,9 @@ type RefreshSessionOutput struct {
 
 // LoginSession is one live login session of the caller's account.
 type LoginSession struct {
+	Binding        string          `json:"binding,omitempty" pattern:"^[A-Za-z0-9_-]{43}$" doc:"Public fingerprint verified at device sign-in. Use it to identify the pairing when ending a session. Absent for unbound sign-ins or when withheld."`
 	ID             ID              `json:"id" doc:"Session identifier; the value deleteSession takes. A session limited to itself, and a demo visitor (see listSessions), sees every session's id, and of another session nothing else but current" example:"6f1c2a1e-8d3b-4f0e-9a7c-2b5d8e1f3a4c"`
-	DeviceName     string          `json:"device_name" doc:"Device name the client sent in X-Silo-Device-Name when it signed in, else its User-Agent; empty when it sent neither. A device-code sign-in falls back to the name the device started with, then its User-Agent, then This device. Empty on another session's item for a session limited to itself or a demo visitor" example:"Living Room Apple TV"`
+	DeviceName     string          `json:"device_name" doc:"For a connected app, the server label and approved name. Otherwise the device name the client sent in X-Silo-Device-Name when it signed in, else its User-Agent; empty when it sent neither. A device-code sign-in falls back to the name the device started with, then its User-Agent, then This device. Empty on another session's item for a session limited to itself or a demo visitor" example:"Living Room Apple TV"`
 	IPAddress      string          `json:"ip_address" doc:"Client address recorded at login; empty when unknown, and on another session's item for a session limited to itself or a demo visitor" example:"203.0.113.7"`
 	CreatedAt      Instant         `json:"created_at" doc:"When the session was opened. On another session's item, a session limited to itself or a demo visitor sees its own created_at" example:"2026-01-02T03:04:05.678Z"`
 	ExpiresAt      Instant         `json:"expires_at" doc:"When the session expires unless refreshed. On another session's item, a session limited to itself or a demo visitor sees its own expires_at" example:"2026-02-01T03:04:05.678Z"`
@@ -389,7 +390,7 @@ func decodeLoginSessionCursor(cursors *Cursors, scope CursorScope, cursor string
 }
 
 func loginSessionView(s *models.AuthSession, currentID string) LoginSession {
-	out := LoginSession{ID: ID(s.ID), DeviceName: s.DeviceName, IPAddress: s.IPAddress, CreatedAt: NewInstant(s.CreatedAt), ExpiresAt: NewInstant(s.ExpiresAt), DeviceID: s.DeviceID, DevicePlatform: s.DevicePlatform, Current: s.ID == currentID, DeviceKeyID: s.DeviceKeyID}
+	out := LoginSession{ID: ID(s.ID), Binding: s.VerifiedLoginBinding, DeviceName: s.DeviceName, IPAddress: s.IPAddress, CreatedAt: NewInstant(s.CreatedAt), ExpiresAt: NewInstant(s.ExpiresAt), DeviceID: s.DeviceID, DevicePlatform: s.DevicePlatform, Current: s.ID == currentID, DeviceKeyID: s.DeviceKeyID}
 	if s.LastSeenAt != nil {
 		out.LastSeenAt = NullableInstant{Valid: true, Time: NewInstant(*s.LastSeenAt)}
 	}

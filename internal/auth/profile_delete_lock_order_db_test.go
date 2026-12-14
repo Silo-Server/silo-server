@@ -344,7 +344,7 @@ func TestProfileDeleteLockOrderDB(t *testing.T) {
 		},
 		"profile set": func(ctx context.Context, t *testing.T, f *profileDeleteFixture) error {
 			sets := f.store(t, f.indexPool).(userstore.ProfileSetStore)
-			return sets.WithProfileSetTransaction(ctx, nil, func(w userstore.ProfileSetWriter) error {
+			return sets.WithProfileSetTransaction(ctx, []string{"p"}, func(w userstore.ProfileSetWriter) error {
 				if removable := w.Removable(); !slices.Equal(removable, []string{"p"}) {
 					return errors.New("the set does not remove p: " + strings.Join(removable, ","))
 				}

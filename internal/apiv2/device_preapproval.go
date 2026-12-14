@@ -37,9 +37,10 @@ type DevicePreapprovalCreatedOutput struct {
 	Body DevicePreapprovalCreated
 }
 
-// DevicePreapproval is a waiting pre-approved sign-in. It never carries the
-// device code or the fingerprint.
+// DevicePreapproval is a waiting pre-approved sign-in. Only the approving
+// account sees the public fingerprint.
 type DevicePreapproval struct {
+	Binding        string  `json:"binding,omitempty" pattern:"^[A-Za-z0-9_-]{43}$" doc:"Public fingerprint of the waiting sign-in. Only returned to the approving account."`
 	ID             string  `json:"id" doc:"Identifier of the waiting sign-in" example:"6f1c2a1e-8d3b-4f0e-9a7c-2b5d8e1f3a4c"`
 	DeviceName     string  `json:"device_name" doc:"Device name it was approved for" example:"Living room TV"`
 	DevicePlatform string  `json:"device_platform" doc:"Platform it was approved for" example:"tvos"`
@@ -158,13 +159,13 @@ func (reg *Registry) listDevicePreapprovals(ctx context.Context, _ *struct{}) (*
 	if visitor, p := demoVisitorOwnSession(ctx, reg.deps.DemoSettings); p != nil {
 		return nil, p
 	} else if visitor {
-		return devicePreapprovalPage(nil), nil
+		return devicePreapprovalPage(nil, false), nil
 	}
 	items, err := reg.deps.Devices.ListDevicePreapprovals(ctx, claims.UserID)
 	if err != nil {
 		return nil, deviceProblem(err)
 	}
-	return devicePreapprovalPage(items), nil
+	return devicePreapprovalPage(items, true), nil
 }
 
 func (reg *Registry) revokeDevicePreapproval(ctx context.Context, in *DevicePreapprovalInput) (*struct{}, error) {
@@ -193,7 +194,7 @@ func (reg *Registry) listAdminDevicePreapprovals(ctx context.Context, in *AdminL
 	if err != nil {
 		return nil, deviceProblem(err)
 	}
-	return devicePreapprovalPage(items), nil
+	return devicePreapprovalPage(items, false), nil
 }
 
 func (reg *Registry) revokeAdminDevicePreapproval(ctx context.Context, in *AdminDevicePreapprovalInput) (*struct{}, error) {
@@ -210,10 +211,14 @@ func (reg *Registry) revokeAdminDevicePreapproval(ctx context.Context, in *Admin
 	return nil, nil
 }
 
-func devicePreapprovalPage(items []auth.DevicePreapproval) *DevicePreapprovalCollectionOutput {
+func devicePreapprovalPage(items []auth.DevicePreapproval, own bool) *DevicePreapprovalCollectionOutput {
 	out := make([]DevicePreapproval, 0, len(items))
 	for _, it := range items {
-		out = append(out, DevicePreapproval{
+		binding := ""
+		if own {
+			binding = it.Binding
+		}
+		out = append(out, DevicePreapproval{Binding: binding,
 			ID: it.ID, DeviceName: it.DeviceName, DevicePlatform: it.DevicePlatform,
 			CreatedAt: NewInstant(it.CreatedAt), ExpiresAt: NewInstant(it.ExpiresAt),
 		})

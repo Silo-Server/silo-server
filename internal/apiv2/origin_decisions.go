@@ -10,6 +10,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/clientmetadata"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
@@ -17,10 +18,10 @@ import (
 // opened. The person's own sessions (a password, a sign-in provider, their
 // own device key) are governed by the class and the handler alone. A session
 // another app's key opened (auth.SessionKindGrantedApp) is judged apart: the
-// app's access ends when its key is revoked, so it may not leave anything
-// behind that outlives the key, read or change the person's other devices,
-// or change the account. Every operation a non-administrator can reach
-// states its decision for such a session (docs/architecture/app-keys.md,
+// app's access ends when its key is revoked. Personal collections and
+// request history belong to the profile and can outlive the grant. Every
+// operation a non-administrator can reach states its decision for such
+// a session (docs/architecture/app-keys.md,
 // "Grants"); TestEveryOperationDecidesForGrantedApps holds that.
 
 // Verdict is one operation's decision for a kind of session.
@@ -47,6 +48,9 @@ type SessionDecision struct {
 	// Check, on VerdictOwnOnly only, names the handler check that enforces
 	// "its own" and what "own" means there.
 	Check string `json:"check,omitempty"`
+
+	// Only the download operations may use the installation's device ID.
+	bindDownloadDevice bool
 }
 
 // OriginDecisions holds an operation's decision for each kind of session
@@ -131,7 +135,7 @@ func grantedApp(d *SessionDecision) OriginDecisions { return OriginDecisions{Gra
 // app can do).
 const (
 	reasonWhoItIs        = "who it is and which profile it acts as"
-	reasonCurrentUser    = "who it is, built by accountForSession: for such a session the email is empty, download_allowed false and permissions only those with an operation open to it"
+	reasonCurrentUser    = "who it is, built by accountForSession: for such a session the email is empty and permissions cover only operations open to this session"
 	reasonVerifyPIN      = "acting as a PIN-protected profile; its attempts count under its own allowance per profile and app key (GrantedAppPINPolicy) and never spend the household's"
 	reasonShuffle        = "playing a shuffle of the profile's; a shuffle's id is random and not listed"
 	reasonPersonRead     = "reading the catalog; reading a person can queue that person's metadata refresh when one is due"
@@ -160,20 +164,17 @@ const (
 	reasonRefusedSignIn       = "changes how the account signs in, or reads or hands out its other credentials"
 	reasonRefusedOtherDevice  = "reaches the person's other devices"
 	reasonRefusedLeaves       = "leaves something behind that outlives the app's key"
-	reasonRefusedDeviceState  = "refused by decision: device-keyed state (the device list, device settings, the connection record, downloads) stays with the person's own apps"
+	reasonRefusedDeviceState  = "refused by decision: device-keyed state (the device list, device settings, the connection record) stays with the person's own apps"
 	reasonRefusedHousehold    = "changes the household's profiles, PINs or limits"
 	reasonRefusedRoomHost     = "acts as a room's host or changes what other members play"
-	reasonRefusedRequests     = "refused for now: making media requests"
-	reasonRefusedSubtitleEdit = "refused for now: editing subtitles every account sees"
-	reasonRefusedImport       = "refused for now: importing collections, which keep syncing"
-	reasonRefusedRefresh      = "refused for now: refreshing the shared catalog"
-	reasonRefusedNotifyPrefs  = "refused for now: changing notification preferences"
-	reasonRefusedCatalogEdit  = "refused for now: catalog edits under a delegated permission"
+	reasonRefusedSubtitleEdit = "shared subtitle timing, deletion and AI processing are reserved for official clients"
+	reasonRefusedNotifyPrefs  = "changes notification preferences or delivery"
+	reasonRefusedCatalogEdit  = "edits the shared catalog under a delegated permission"
 
 	reasonRefusedOtherDevicesShow = "refused by decision: the profile's own, but it changes what the person's other devices show"
 	reasonRefusedOnboarding       = "refused by decision: onboarding is set up from the person's own apps"
 	reasonRefusedSeriesMute       = "refused by decision: muting a series changes what the person is told on every device"
-	reasonRefusedRequestFlow      = "refused by decision: media requests, and finding titles to request, stay with the person's own apps"
+	reasonRefusedRequestFlow      = "changes request follows or removes request history"
 	reasonRefusedExternalReads    = "refused by decision: reads the person's links to external accounts"
 	reasonRefusedProfileExport    = "refused by decision: exports the profile's whole data at once"
 	reasonRefusedJobReads         = "refused by decision: library and administration jobs are not a player's"
@@ -181,7 +182,6 @@ const (
 	reasonRefusedSharedWrite      = "refused by decision: writes shared catalog data"
 	reasonRefusedSnapshotSlots    = "refused by decision: the account has two progress snapshot slots, which the app could hold"
 	reasonRefusedDiagnosticsQuota = "refused by decision: a diagnostics upload spends a per-account quota"
-	reasonRefusedProviderSearch   = "refused by decision: a provider search spends the server's allowance with its subtitle providers"
 	reasonRefusedChannelReads     = "refused by decision: reads the person's email address or Discord link"
 	reasonRefusedProfileSet       = "refused: the profile set is read and sent only by a session that may manage the account's keys"
 	reasonRefusedSettingByKey     = "refused by decision: some setting keys and scopes reach beyond the profile, and none has been read for that yet"
@@ -196,12 +196,23 @@ const (
 // opened may do (allowed), its own things only (the handler check named),
 // and what it is refused.
 var (
-	grantedWhoItIs        = grantedApp(decideAllowed(reasonWhoItIs))
-	grantedCapability     = grantedApp(decideAllowed(reasonCapabilityRead))
-	grantedCatalogRead    = grantedApp(decideAllowed(reasonCatalogRead))
-	grantedHomeRead       = grantedApp(decideAllowed(reasonHomeRead))
-	grantedLibraryRead    = grantedApp(decideAllowed(reasonLibraryRead))
-	grantedCollectionRead = grantedApp(decideAllowed(reasonCollectionRead))
+	grantedWhoItIs          = grantedApp(decideAllowed(reasonWhoItIs))
+	grantedCapability       = grantedApp(decideAllowed(reasonCapabilityRead))
+	grantedCatalogRead      = grantedApp(decideAllowed(reasonCatalogRead))
+	grantedHomeRead         = grantedApp(decideAllowed(reasonHomeRead))
+	grantedLibraryRead      = grantedApp(decideAllowed(reasonLibraryRead))
+	grantedCollectionRead   = grantedApp(decideAllowed(reasonCollectionRead))
+	grantedCollectionWrite  = grantedApp(decideAllowed("managing the acting profile's personal collections, including scheduled imports"))
+	grantedSubtitleProvider = grantedApp(decideAllowed("searching for or adding subtitles under normal viewer access and provider limits"))
+	grantedViewerRefresh    = grantedApp(decideAllowed("fetching missing trailers or refreshing cast and crew under viewer limits"))
+	grantedRequests         = grantedApp(decideAllowed("finding, requesting and tracking titles under the profile's request rules"))
+	grantedOwnRequest       = grantedApp(decideOwnOnly("ownedRequest checks account, profile and enrolled app key", "withdrawing a request made by this installation"))
+	grantedOwnDownload      = grantedApp(&SessionDecision{
+		Verdict:            VerdictOwnOnly,
+		Check:              "originGate binds the enrolled key to the download device, with normal account and profile checks",
+		Reason:             "managing this installation's downloads and accessing permitted files",
+		bindDownloadDevice: true,
+	})
 	grantedRecommendRead  = grantedApp(decideAllowed(reasonRecommendRead))
 	grantedSubtitleRead   = grantedApp(decideAllowed(reasonSubtitleRead))
 	grantedSettingsRead   = grantedApp(decideAllowed(reasonSettingsRead))
@@ -247,10 +258,7 @@ var (
 	grantedRefusedDeviceState  = grantedApp(decideRefused(reasonRefusedDeviceState))
 	grantedRefusedHousehold    = grantedApp(decideRefused(reasonRefusedHousehold))
 	grantedRefusedRoomHost     = grantedApp(decideRefused(reasonRefusedRoomHost))
-	grantedRefusedRequests     = grantedApp(decideRefused(reasonRefusedRequests))
 	grantedRefusedSubtitleEdit = grantedApp(decideRefused(reasonRefusedSubtitleEdit))
-	grantedRefusedImport       = grantedApp(decideRefused(reasonRefusedImport))
-	grantedRefusedRefresh      = grantedApp(decideRefused(reasonRefusedRefresh))
 	grantedRefusedNotifyPrefs  = grantedApp(decideRefused(reasonRefusedNotifyPrefs))
 	grantedRefusedCatalogEdit  = grantedApp(decideRefused(reasonRefusedCatalogEdit))
 
@@ -265,7 +273,6 @@ var (
 	grantedRefusedSharedWrite      = grantedApp(decideRefused(reasonRefusedSharedWrite))
 	grantedRefusedSnapshotSlots    = grantedApp(decideRefused(reasonRefusedSnapshotSlots))
 	grantedRefusedDiagnosticsQuota = grantedApp(decideRefused(reasonRefusedDiagnosticsQuota))
-	grantedRefusedProviderSearch   = grantedApp(decideRefused(reasonRefusedProviderSearch))
 	grantedRefusedChannelReads     = grantedApp(decideRefused(reasonRefusedChannelReads))
 	grantedRefusedProfileSet       = grantedApp(decideRefused(reasonRefusedProfileSet))
 	grantedRefusedSettingByKey     = grantedApp(decideRefused(reasonRefusedSettingByKey))
@@ -333,15 +340,18 @@ func recordOriginDecisions(op *Operation) {
 // authentication gate put on the claims, so it costs no query. An operation
 // that states no decision for the kind refuses it: every operation a
 // non-administrator reaches states one, and one that does not has not been
-// decided. Every caller of no judged kind passes, with only the client name
-// reserved for another app's session dropped (nameDeclaredClient).
+// decided. Other callers cannot use the reserved installation ID or
+// declare a server assigned label.
 func originGate(decisions OriginDecisions) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			claims := claimsFrom(r.Context())
 			kind := judgedKind(claims)
-			nameDeclaredClient(r.Header, stripsDeclaredDevice(kind))
-			if kind == "" {
+			nameDeclaredClient(r.Header, claims)
+			// The download namespace belongs to the server. A normal device
+			// cannot claim it even if the owner knows an installation's ID.
+			reserved := strings.HasPrefix(strings.TrimSpace(r.Header.Get(auth.ClientDeviceIDHeader)), grantedDownloadPrefix)
+			if kind == "" && !reserved {
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -352,8 +362,17 @@ func originGate(decisions OriginDecisions) func(http.Handler) http.Handler {
 				}
 			}
 			if d := decisions.decisionFor(kind); d != nil && d.Verdict != VerdictRefused {
-				next.ServeHTTP(w, r)
-				return
+				if !d.bindDownloadDevice {
+					next.ServeHTTP(w, r)
+					return
+				}
+				// Only download handlers receive this identity. All other
+				// operations see no device, including playback and settings.
+				if claims.GrantedAppKeyID != "" {
+					r.Header.Set(auth.ClientDeviceIDHeader, grantedDownloadPrefix+claims.GrantedAppKeyID)
+					next.ServeHTTP(w, r)
+					return
+				}
 			}
 			w.Header().Set("Content-Type", mediaTypeJSON)
 			w.WriteHeader(http.StatusForbidden)
@@ -381,6 +400,18 @@ func stripsDeclaredDevice(kind auth.SessionKind) bool {
 	return kind == auth.SessionKindGrantedApp
 }
 
+// Matches the download grant checks in the grant_app_attribution migration.
+const grantedDownloadPrefix = "silo-app-"
+
+// downloadDeviceName resolves the approved label after binding so a long
+// signed app name cannot exceed a client device header's validation bound.
+func downloadDeviceName(ctx context.Context, reported string) string {
+	if c := claimsFrom(ctx); c.IsGrantedApp() {
+		return clientmetadata.GrantedAppLabel(c.GrantedAppName)
+	}
+	return reported
+}
+
 // declaredDeviceHeaders are the headers a client names its device with.
 // X-Device-ID is the v2 playback device the start digests and resolves
 // device-scoped settings under; it is a device the caller names too.
@@ -390,8 +421,8 @@ var declaredDeviceHeaders = []string{auth.ClientDeviceIDHeader, auth.ClientDevic
 // declares, before any later gate, input binding or handler reads it. The
 // server cannot tell that app's device from another of the person's, so the
 // device registry, the connection record and the device-scoped settings would
-// otherwise be written or read for whichever device the app names. Every
-// device-keyed read and write then takes the "no declared device" path. The
+// otherwise be written or read for whichever device the app names. Only
+// download operations receive a replacement ID, always from the server. The
 // request's header map is shared by every request value the chain derives
 // from it (WithContext copies the pointer), and nothing before this gate
 // clones it on a login session's path, so no later reader sees the value.
@@ -420,7 +451,7 @@ var clientVersionHeaders = map[string]func(string) bool{
 // nameDeclaredClient sets the client name a session another app's key opened
 // is recorded under: the app could otherwise name its plays after the
 // person's own apps in the household streams, playback history and insights.
-// Both headers carry playback.GrantedAppClientName, the declared one only when
+// Both headers carry the approved label, the declared one only when
 // the app sent it, so the same header family supplies the rest of the client
 // identity (version, build, channel). A version or build stays as declared
 // when it looks like one, and a channel when it is on the known list; any
@@ -429,14 +460,15 @@ var clientVersionHeaders = map[string]func(string) bool{
 // (playback.IsGrantedAppClientName), so the request proceeds as if it named
 // no client there. Like the device strip, this edits the request's shared
 // header map before anything after the gate reads it.
-func nameDeclaredClient(h http.Header, grantedApp bool) {
-	if grantedApp {
+func nameDeclaredClient(h http.Header, claims *auth.Claims) {
+	if claims.IsGrantedApp() {
+		label := clientmetadata.GrantedAppLabel(claims.GrantedAppName)
 		if strings.TrimSpace(h.Get(clientNameHeaders[0])) != "" {
-			h.Set(clientNameHeaders[0], playback.GrantedAppClientName)
+			h.Set(clientNameHeaders[0], label)
 		} else {
 			h.Del(clientNameHeaders[0])
 		}
-		h.Set(clientNameHeaders[1], playback.GrantedAppClientName)
+		h.Set(clientNameHeaders[1], label)
 		for name, keeps := range clientVersionHeaders {
 			for _, v := range h.Values(name) {
 				if !keeps(strings.TrimSpace(v)) {
@@ -623,6 +655,9 @@ var capabilityMembers = map[string]capabilityMember{
 	"getSubtitleSyncStatus allowed":                        {governs: []string{"startSubtitleSync", "syncStoredSubtitle", "setSubtitleTiming", "setStoredSubtitleTiming"}},
 	"getSubtitleAIStatus allowed":                          {governs: []string{"createSubtitleAIJob", "cancelSubtitleAIJob"}},
 	"getSubtitleProviderStatus allowed":                    {governs: []string{"searchSubtitles", "downloadSubtitle"}},
+	"getRequestStatus allowed":                             {governs: []string{"createRequest"}},
+	"getRequestStatus follow_supported":                    {governs: []string{"followRequestMedia", "unfollowRequestMedia"}},
+	"getRequestStatus remove_failed_supported":             {governs: []string{"removeFailedRequest"}},
 	"listProfiles items[].requests_allowed":                {governs: []string{"createRequest", "followRequestMedia", "searchRequestMedia"}},
 	// A room member is the account and profile, so these describe the
 	// profile's seat; the room read and join name them only for a caller
@@ -654,10 +689,8 @@ var capabilityMembers = map[string]capabilityMember{
 	"getThemeSongsCapability allowed":              {governs: []string{"createThemeSongPlayback"}},
 	"getUserLibraryCapabilities allowed":           {governs: []string{"listUserLibraries"}},
 	"getWatchTogetherCapabilities allowed":         {governs: []string{"joinWatchTogetherRoom", "createWatchTogetherRoom"}},
-	// The collection read's finer members. Every collection write is
-	// refused to such a session, so a member that offers one describes the
-	// session (false, or no import source); a member that describes how the
-	// server reads collections stays the server's.
+	// Collection capabilities follow the registered actions. A personal
+	// import does not imply access to the owner's external accounts.
 	"getCollectionCapabilities imports":                           {governs: collectionImportOperations},
 	"getCollectionCapabilities import_sources":                    {governs: collectionImportOperations},
 	"getCollectionCapabilities sync_schedule_editable":            {governs: []string{"updateCollection"}},
@@ -676,9 +709,9 @@ var capabilityMembers = map[string]capabilityMember{
 	"getCollectionCapabilities poster_collages":                   {exempt: "describes the posters the collection reads carry; believing it, the app shows the collage a read returns"},
 	"getCollectionCapabilities collection_default_sort":           {exempt: "describes the order the collection reads use; believing it, the app shows collections in the order a read returns"},
 	"getCollectionCapabilities effective_collection_sort":         {exempt: "describes the sort the collection reads report; believing it, the app shows the sort a read returns"},
-	"getCollectionCapabilities display_filter_fields":             {exempt: "the vocabulary of a collection's display filter, which collection reads carry; it offers no action, and every write that would set a filter is refused with the flags above false"},
-	"getCollectionCapabilities display_filter_presets":            {exempt: "the vocabulary of a collection's display filter, which collection reads carry; it offers no action, and every write that would set a filter is refused with the flags above false"},
-	"getCollectionCapabilities schedule_time_zone":                {exempt: "the server's time zone for sync schedules; it offers no action, and the app could do nothing with it that the gate does not refuse"},
+	"getCollectionCapabilities display_filter_fields":             {exempt: "the vocabulary of the display filter shared by collection reads and edits"},
+	"getCollectionCapabilities display_filter_presets":            {exempt: "the vocabulary of the display filter shared by collection reads and edits"},
+	"getCollectionCapabilities schedule_time_zone":                {exempt: "the server's time zone for personal import schedules"},
 	// The Watch Together read's finer members. A host flag describes what a
 	// room's host may do; such a session never hosts a room (creating one
 	// and every host operation are refused), so it reads them false. The

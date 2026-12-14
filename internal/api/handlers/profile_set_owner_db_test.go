@@ -37,7 +37,7 @@ func overriddenFields(held ProfileSetHeld, syncID string) []string {
 }
 
 // clearFixture is an account whose set has a main profile, a kid and a
-// guest, with the owner's rating, PIN and audio language on the kid and the
+// guest, with the owner's rating and audio language on the kid and the
 // guest removed by the owner.
 type clearFixture struct {
 	*editsFixture
@@ -68,7 +68,7 @@ func newClearFixture(t *testing.T) *clearFixture {
 	c.guest = newSetItem("Guest")
 	f.mustApply(t, setDoc(t, 1, c.main, c.kid, c.guest))
 	c.kidID = f.profileBySyncID(t, c.kid.syncID()).ID
-	f.update(t, f.admin(), c.kidID, ProfileUpdateRequest{MaxContentRating: new("G"), PIN: new("2222")}, true)
+	f.update(t, f.admin(), c.kidID, ProfileUpdateRequest{MaxContentRating: new("G")}, true)
 	c.audio = userstore.SettingIdentity{Key: settingskeys.PlaybackAudioLanguage, Scope: "profile", ProfileID: c.kidID}
 	f.mustPutSetting(t, f.admin(), c.audio, `"fr"`)
 	guestID := f.profileBySyncID(t, c.guest.syncID()).ID
@@ -93,15 +93,19 @@ func (c *clearFixture) nextSet(t *testing.T, items ...setItem) {
 // profile back only after the owner clears it, and the clear itself creates
 // nothing. It catches a clear that
 // does nothing, applies the wrong value, records itself as an edit, or
-// forgets to tell the person's apps; and a PIN the server can't know
-// written from nothing.
+// forgets to tell the person's apps.
 func TestClearProfileSetOverrideDB(t *testing.T) {
 	c := newClearFixture(t)
 	t.Run("clearing a field puts the set's value back now, and the next set applies to it", c.clearsAField)
 	t.Run("clearing a setting puts the set's value back now", c.clearsASetting)
 	t.Run("clearing a setting the set never sent writes nothing and keeps the owner's value", c.clearsASettingTheSetNeverSent)
-	t.Run("clearing a PIN keeps the owner's PIN until a newer set sends one", c.clearsAPIN)
-	t.Run("clearing a PIN the app has none for removes the owner's PIN", c.clearsAPINTheAppDropped)
+	t.Run("an owner cannot remove a shared PIN by clearing it", func(t *testing.T) {
+		_, err := c.clearField("pin")
+		requireNotFound(t, "shared PIN clear", err)
+		if p := c.profileBySyncID(t, c.kid.syncID()); !pinMatches(p.PINHash, "1111") {
+			t.Fatal("shared PIN changed")
+		}
+	})
 	t.Run("the wake comes once, after the clear commits", c.wakesAfterCommit)
 	t.Run("a waker that queues nothing leaves the clear standing", func(t *testing.T) {
 		c.wakeFailing(t, func(context.Context, int) bool { return false })
@@ -149,7 +153,7 @@ func (c *clearFixture) clearsASetting(t *testing.T) {
 		t.Fatalf("clear = %+v, %v", res, err)
 	}
 	value, err := c.store.GetSettingValue(t.Context(), c.audio)
-	if err != nil || value == nil || string(value.Value) != `"en"` || len(c.held(t).Overrides) != 1 {
+	if err != nil || value == nil || string(value.Value) != `"en"` || len(c.held(t).Overrides) != 0 {
 		t.Fatalf("setting after the clear = %+v, %v; overrides %+v", value, err, c.held(t).Overrides)
 	}
 }
@@ -172,38 +176,6 @@ func (c *clearFixture) clearsASettingTheSetNeverSent(t *testing.T) {
 	value, err := c.store.GetSettingValue(t.Context(), subtitles)
 	if err != nil || value == nil || string(value.Value) != `"fr"` || slices.Contains(overriddenFields(c.held(t), c.kid.syncID()), field) {
 		t.Fatalf("after the clear: setting %+v, %v; overrides %+v", value, err, c.held(t).Overrides)
-	}
-}
-
-func (c *clearFixture) clearsAPIN(t *testing.T) {
-	res, err := c.clearField("pin")
-	if err != nil || res.Applied {
-		t.Fatalf("clear = %+v, %v", res, err)
-	}
-	if p := c.profileBySyncID(t, c.kid.syncID()); !pinMatches(p.PINHash, "2222") || len(c.held(t).Overrides) != 0 {
-		t.Fatalf("after the clear: PIN kept %v, overrides %+v", pinMatches(p.PINHash, "2222"), c.held(t).Overrides)
-	}
-	c.nextSet(t, c.main, c.kid.with("pin", map[string]any{"set": "3333"}), c.guest)
-	if p := c.profileBySyncID(t, c.kid.syncID()); !pinMatches(p.PINHash, "3333") {
-		t.Fatal("the newer set's PIN was not applied")
-	}
-}
-
-// clearsAPINTheAppDropped: the person's app sends the profile with no PIN,
-// then the owner sets one here. The list says clearing puts the app's value
-// back now, and the clear does: the profile has no PIN afterwards.
-func (c *clearFixture) clearsAPINTheAppDropped(t *testing.T) {
-	c.nextSet(t, c.main, c.kid.with("pin", map[string]any{"clear": true}), c.guest)
-	c.update(t, c.admin(), c.kidID, ProfileUpdateRequest{PIN: new("4444")}, true)
-	pin := c.record(t, "pin")
-	if string(pin.SetValue) != `"clear"` || !pin.ClearApplies {
-		t.Fatalf("PIN record = %+v; want the set's clear, applied on clearing", pin)
-	}
-	if res, err := c.clearField("pin"); err != nil || !res.Applied {
-		t.Fatalf("clear = %+v, %v", res, err)
-	}
-	if p := c.profileBySyncID(t, c.kid.syncID()); p.PINHash != "" {
-		t.Fatal("the owner's PIN is still set after clearing to the app's no PIN")
 	}
 }
 

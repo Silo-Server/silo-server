@@ -193,9 +193,11 @@ const (
 )
 
 type Viewer struct {
-	UserID    int
-	ProfileID string
-	IsAdmin   bool
+	GrantedAppKeyID string `json:"-"`
+	GrantedAppName  string `json:"-"`
+	UserID          int
+	ProfileID       string
+	IsAdmin         bool
 }
 
 type Settings struct {
@@ -256,6 +258,8 @@ type EffectivePolicy struct {
 }
 
 type Request struct {
+	GrantedAppKeyID      string    `json:"-"`
+	GrantedAppName       string    `json:"-"`
 	ID                   string    `json:"id"`
 	Provider             string    `json:"provider"`
 	MediaType            MediaType `json:"media_type"`

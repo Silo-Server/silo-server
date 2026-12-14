@@ -133,9 +133,9 @@ export function ProfileSetEditsCard({ user, manage }: { user: AdminUser; manage:
       </DetailCard>
     );
   }
-  const rows = [...(edits.data ?? [])].sort(
-    (a, b) => (KIND_ORDER[a.kind] ?? 9) - (KIND_ORDER[b.kind] ?? 9),
-  );
+  const rows = (edits.data ?? [])
+    .filter((edit) => edit.kind !== "override" || edit.field !== "pin")
+    .sort((a, b) => (KIND_ORDER[a.kind] ?? 9) - (KIND_ORDER[b.kind] ?? 9));
   if (rows.length === 0 && !notice) return null;
 
   const who = (edit: AdminProfileSetEdit) => edit.actor?.username ?? t(`${P}.deletedAccount`);
@@ -266,24 +266,11 @@ function setValueText(t: Translate, edit: AdminProfileSetEdit): string {
   return valueText(t, { ...edit, value: edit.set_value, inherited: false });
 }
 
-/** Whether clearing this record takes the PIN off the profile. */
-function clearRemovesPin(edit: AdminProfileSetEdit): boolean {
-  return edit.field === "pin" && edit.clear_applies && edit.set_value === "clear";
-}
-
-/**
- * What clearing does, from what the server reported for the record: the
- * set's value comes back now (clear_applies), with a PIN removed when the
- * set has none; or, when the server can't put the set's value back, the
- * field stays as it is until the person's app sends it.
- */
 function confirmDescription(t: Translate, pending: Pending): string {
   const { edit } = pending;
   const profile = edit.profile_name;
   const field = fieldLabel(t, edit.field ?? "");
   if (pending.kind === "hidden") return t(`${P}.allowDescription`, { profile });
-  if (clearRemovesPin(edit)) return t(`${P}.clearPinRemoves`, { profile });
-  if (edit.field === "pin") return t(`${P}.clearPin`, { profile });
   if (!edit.clear_applies) return t(`${P}.clearLater`, { field });
   if (edit.set_resets) return t(`${P}.clearInherit`, { field, profile });
   if (edit.set_value !== undefined) {
@@ -294,7 +281,7 @@ function confirmDescription(t: Translate, pending: Pending): string {
 
 function confirmLabel(t: Translate, pending: Pending): string {
   if (pending.kind === "hidden") return t(`${P}.allowAgain`);
-  return clearRemovesPin(pending.edit) ? t(`${P}.clearAndRemovePin`) : t(`${P}.clear`);
+  return t(`${P}.clear`);
 }
 
 function EditRow({

@@ -309,7 +309,6 @@ func TestRefusedCapabilitiesTellAnotherAppNotAllowed(t *testing.T) {
 		{"/onboarding/capabilities", func(d *Dependencies) { d.Onboarding = struct{ OnboardingService }{} }},
 		{"/capabilities/profile-export", func(d *Dependencies) { d.ProfileTransfer = availableProfileTransfer{} }},
 		{"/capabilities/title-allowances", func(d *Dependencies) { d.TitleAllowances = availableTitleAllowances{} }},
-		{"/capabilities/trailers", func(d *Dependencies) { d.CatalogTrailers = availableTrailers{} }},
 		{"/capabilities/metadata-ai", func(d *Dependencies) { d.MetadataAI = availableMetadataAI{} }},
 	} {
 		t.Run(tc.path, func(t *testing.T) {

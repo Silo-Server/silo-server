@@ -39,7 +39,7 @@ var (
 
 const personKeyColumns = `id::text, user_id, public_key, key_id, identity_id, provider_bound, enrolled_via, COALESCE(host(enrolled_ip_address), ''), created_at, revoked_at`
 
-const deviceKeyColumns = `id::text, user_id, public_key, key_id, kind, name, platform, status, enrolled_via, person_key_id::text, identity_id, provider_bound, COALESCE(host(enrolled_ip_address), ''), created_at, last_used_at, revoked_at, last_attempt_at`
+const deviceKeyColumns = `id::text, user_id, public_key, key_id, kind, CASE WHEN enrolled_via = 'grant' AND NOT grant_name_approved THEN '' ELSE name END, platform, status, enrolled_via, person_key_id::text, identity_id, provider_bound, COALESCE(host(enrolled_ip_address), ''), created_at, last_used_at, revoked_at, last_attempt_at`
 
 // Unique constraints Postgres names after the columns in the migration.
 const (
@@ -276,8 +276,8 @@ func insertDeviceKeyTx(ctx context.Context, tx pgx.Tx, k NewDeviceKey) (*models.
 		return nil, err
 	}
 	row, err := scanDeviceKey(tx.QueryRow(ctx, `INSERT INTO auth_device_keys
-		(id, user_id, public_key, key_id, kind, name, platform, status, enrolled_via, person_key_id, identity_id, provider_bound, enrolled_ip_address)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::uuid, $11, $12, NULLIF($13, '')::inet)
+		(id, user_id, public_key, key_id, kind, name, platform, status, enrolled_via, person_key_id, identity_id, provider_bound, enrolled_ip_address, grant_name_approved)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::uuid, $11, $12, NULLIF($13, '')::inet, $9 = 'grant')
 		RETURNING `+deviceKeyColumns,
 		uuid.NewString(), k.UserID, k.PublicKey.Bytes(), k.PublicKey.KeyID(), k.Kind, k.Name, k.Platform, status,
 		k.EnrolledVia, k.PersonKeyID, k.IdentityID, k.ProviderBound || k.IdentityID != nil, enrolledAddress(k.IP)))

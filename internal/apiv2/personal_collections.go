@@ -446,7 +446,7 @@ func registerPersonalCollections(reg *Registry) {
 	createOp := write(create)
 	// A description or poster the acting account's store cannot keep.
 	createOp.Errors = append(createOp.Errors, http.StatusNotImplemented)
-	Register(reg, withOrigins(createOp, grantedRefusedOtherDevicesShow), reg.createCollection)
+	Register(reg, withOrigins(createOp, grantedCollectionWrite), reg.createCollection)
 
 	Register(reg, withOrigins(read(humaOp(http.MethodGet, Prefix+"/collections/capabilities", "getCollectionCapabilities", "collections",
 		"The collection features this server supports.")), grantedCapability), reg.getCollectionCapabilities)
@@ -454,7 +454,7 @@ func registerPersonalCollections(reg *Registry) {
 	order := humaOp(http.MethodPut, Prefix+"/collections/order", opReorderCollections, "collections",
 		"Replace the order of the acting profile's own collections. Retries are not safe after an intervening mutation.")
 	order.DefaultStatus = http.StatusOK
-	Register(reg, withOrigins(write(order), grantedRefusedOtherDevicesShow), reg.reorderCollections)
+	Register(reg, withOrigins(write(order), grantedCollectionWrite), reg.reorderCollections)
 
 	groupOp := func(op huma.Operation) Operation {
 		o := write(op)
@@ -464,20 +464,20 @@ func registerPersonalCollections(reg *Registry) {
 	createGroup := humaOp(http.MethodPost, Prefix+"/collections/groups", "createCollectionGroup", "collections",
 		groupsRemovedSummary)
 	createGroup.DefaultStatus = http.StatusCreated
-	Register(reg, withOrigins(groupOp(createGroup), grantedRefusedOtherDevicesShow), reg.createCollectionGroup)
+	Register(reg, withOrigins(groupOp(createGroup), grantedCollectionWrite), reg.createCollectionGroup)
 
 	groupOrder := humaOp(http.MethodPut, Prefix+"/collections/groups/order", opReorderCollectionGroups, "collections",
 		groupsRemovedSummary)
 	groupOrder.DefaultStatus = http.StatusOK
-	Register(reg, withOrigins(groupOp(groupOrder), grantedRefusedOtherDevicesShow), reg.reorderCollectionGroups)
+	Register(reg, withOrigins(groupOp(groupOrder), grantedCollectionWrite), reg.reorderCollectionGroups)
 
 	Register(reg, withOrigins(groupOp(humaOp(http.MethodPatch, Prefix+"/collections/groups/{id}", opUpdateCollectionGroup, "collections",
-		groupsRemovedSummary)), grantedRefusedOtherDevicesShow), reg.updateCollectionGroup)
+		groupsRemovedSummary)), grantedCollectionWrite), reg.updateCollectionGroup)
 
 	deleteGroup := humaOp(http.MethodDelete, Prefix+"/collections/groups/{id}", opDeleteCollectionGroup, "collections",
 		groupsRemovedSummary)
 	deleteGroup.DefaultStatus = http.StatusNoContent
-	Register(reg, withOrigins(groupOp(deleteGroup), grantedRefusedOtherDevicesShow), reg.deleteCollectionGroup)
+	Register(reg, withOrigins(groupOp(deleteGroup), grantedCollectionWrite), reg.deleteCollectionGroup)
 
 	importOp := func(path, id, summary string) huma.Operation {
 		op := humaOp(http.MethodPost, Prefix+path, id, "collections",
@@ -486,11 +486,11 @@ func registerPersonalCollections(reg *Registry) {
 		return op
 	}
 	Register(reg, withOrigins(write(importOp("/collections/import/mdblist", "importMDBListCollection",
-		"Import an MDBList list as a synced collection.")), grantedRefusedImport), reg.importMDBListCollection)
+		"Import an MDBList list as a synced collection.")), grantedCollectionWrite), reg.importMDBListCollection)
 	Register(reg, withOrigins(write(importOp("/collections/import/tmdb", "importTMDBCollection",
-		"Import a TMDB preset as a synced collection.")), grantedRefusedImport), reg.importTMDBCollection)
+		"Import a TMDB preset as a synced collection.")), grantedCollectionWrite), reg.importTMDBCollection)
 	Register(reg, withOrigins(write(importOp("/collections/import/tmdb-list", "importTMDBListCollection",
-		"Import a public TMDB list as a synced collection.")), grantedRefusedImport), reg.importTMDBListCollection)
+		"Import a public TMDB list as a synced collection.")), grantedCollectionWrite), reg.importTMDBListCollection)
 
 	Register(reg, withOrigins(read(humaOp(http.MethodGet, Prefix+"/collections/import/mdblist/search", "searchMDBListLists", "collections",
 		"Search MDBList for lists to import.")), grantedCollectionRead), reg.searchMDBListLists)

@@ -43,11 +43,11 @@ func (i setItem) syncID() string { return i["sync_id"].(string) }
 
 func setDoc(t *testing.T, version int, items ...setItem) json.RawMessage {
 	t.Helper()
-	raw, err := json.Marshal(map[string]any{"version": version, "items": items})
-	if err != nil {
-		t.Fatal(err)
+	intent := "update"
+	if version == 1 {
+		intent = "join"
 	}
-	return raw
+	return selectedSet(t, intent, version-1, version, items)
 }
 
 type profileSetDBFixture struct {
@@ -190,7 +190,7 @@ func TestProfileSetVersionRuleDB(t *testing.T) {
 	f := newProfileSetDBFixture(t, 5)
 	main := newSetItem("Parent").with("pin", map[string]any{"set": "1234"})
 	other := newSetItem("Other")
-	f.mustApply(t, setDoc(t, 5, main, other))
+	f.mustApply(t, selectedSet(t, "join", 0, 5, []setItem{main, other}))
 	held := f.state(t)
 	pinBefore := f.profileBySyncID(t, main.syncID()).PINHash
 
@@ -200,7 +200,7 @@ func TestProfileSetVersionRuleDB(t *testing.T) {
 	}{
 		{"older version", setDoc(t, 4, main, other)},
 		{"same version, other content", setDoc(t, 5, main, other.with("name", "Renamed"))},
-		{"same version, same content, other PIN digits", setDoc(t, 5, main.with("pin", map[string]any{"set": "9999"}), other)},
+		{"same version, same content, other PIN digits", selectedSet(t, "join", 0, 5, []setItem{main.with("pin", map[string]any{"set": "9999"}), other})},
 		{"same version, a clear that finds a PIN", setDoc(t, 5, main.with("pin", map[string]any{"clear": true}), other)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -214,7 +214,7 @@ func TestProfileSetVersionRuleDB(t *testing.T) {
 	}
 	t.Run("same version, same content, same PIN", func(t *testing.T) {
 		withEdits, err := f.handler.ApplyProfileSet(t.Context(), ProfileSetCommand{
-			UserID: f.userID, Set: setDoc(t, 5, main, other), Signed: true, EditsSeen: "anything",
+			UserID: f.userID, Set: selectedSet(t, "join", 0, 5, []setItem{main, other}), Signed: true, EditsSeen: "anything",
 		})
 		if err != nil || withEdits.Version != 5 {
 			t.Fatalf("repeat = %+v, %v", withEdits, err)
@@ -239,38 +239,47 @@ func TestProfileSetVersionRuleDB(t *testing.T) {
 	})
 }
 
-// TestProfileSetLimitInSetOrderDB: the owner's limit is applied in the
-// set's order and nothing is deleted to fit. It catches a set creating past
-// the limit, or deleting a profile to make room.
-func TestProfileSetLimitInSetOrderDB(t *testing.T) {
-	t.Run("limit 3, five items", func(t *testing.T) {
-		f := newProfileSetDBFixture(t, 3)
-		items := []setItem{newSetItem("Parent"), newSetItem("A"), newSetItem("B"), newSetItem("C"), newSetItem("D")}
-		res := f.mustApply(t, setDoc(t, 1, items...))
-		if len(res.Profiles) != 3 || res.Profiles[1].SyncID != items[1].syncID() || res.Profiles[2].SyncID != items[2].syncID() {
-			t.Fatalf("profiles = %+v", res.Profiles)
+// The account chooses which profiles fit. A lower limit blocks additions,
+// including replacements for deselected profiles, and permits reordering.
+func TestProfileSetManualSelectionDB(t *testing.T) {
+	f := newProfileSetDBFixture(t, 3)
+	if err := f.create("Local"); err != nil {
+		t.Fatal(err)
+	}
+	main, a, b := newSetItem("Parent"), newSetItem("A"), newSetItem("B")
+	refuse := func(raw json.RawMessage) {
+		t.Helper()
+		before := f.state(t)
+		_, err := f.apply(t, raw)
+		var field *ProfileSetFieldError
+		if !errors.As(err, &field) || field.Code != "profile_limit" || before != f.state(t) {
+			t.Fatalf("limit refusal: %v", err)
 		}
-		if !slices.Equal(res.LeftOff, []string{items[3].syncID(), items[4].syncID()}) {
-			t.Fatalf("left_off = %v", res.LeftOff)
-		}
-	})
-	t.Run("household already over the limit", func(t *testing.T) {
-		f := newProfileSetDBFixture(t, 5)
-		for _, name := range []string{"L1", "L2"} {
-			if err := f.create(name); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if _, err := f.pool.Exec(t.Context(), `UPDATE users SET max_profiles = 2 WHERE id = $1`, f.userID); err != nil {
+	}
+	refuse(setDoc(t, 1, main, a, b))
+	res := f.mustApply(t, setDoc(t, 1, main, b))
+	if len(res.Profiles) != 2 || res.Profiles[1].SyncID != b.syncID() {
+		t.Fatalf("selection: %+v", res.Profiles)
+	}
+	refuse(setDoc(t, 2, main, a))
+	setLimit := func(n int) {
+		if _, err := f.pool.Exec(t.Context(), `UPDATE users SET max_profiles = $2 WHERE id = $1`, f.userID, n); err != nil {
 			t.Fatal(err)
 		}
-		extra := newSetItem("New")
-		res := f.mustApply(t, setDoc(t, 1, newSetItem("Parent"), extra))
-		profiles, _ := f.store.ListProfiles(t.Context())
-		if len(profiles) != 3 || !slices.Equal(res.LeftOff, []string{extra.syncID()}) {
-			t.Fatalf("household = %d profiles, left_off = %v", len(profiles), res.LeftOff)
+		held, err := f.handler.HeldProfileSet(t.Context(), f.userID)
+		if err != nil || held.MaxProfiles != n || !held.Participating {
+			t.Fatalf("capacity: %d, participating %t, %v", held.MaxProfiles, held.Participating, err)
 		}
-	})
+	}
+	setLimit(4)
+	f.mustApply(t, setDoc(t, 2, main, b, a))
+	setLimit(2)
+	f.mustApply(t, setDoc(t, 3, main, a, b))
+	refuse(setDoc(t, 4, main, a, b, newSetItem("New")))
+	profiles, err := f.store.ListProfiles(t.Context())
+	if err != nil || len(profiles) != 4 {
+		t.Fatal("lower limit removed a profile")
+	}
 }
 
 // TestProfileSetChildCreatedWithNoLibrariesDB: a child profile a set
@@ -331,7 +340,7 @@ func TestProfileSetNamesDB(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newProfileSetDBFixture(t, tc.limit)
 			_, err := f.apply(t, setDoc(t, 1, tc.items...))
-			assertSetNameConflict(t, err, "set.items[2].name")
+			assertSetNameConflict(t, err, "set.selected[2].name")
 		})
 	}
 	t.Run("a rename chain", func(t *testing.T) {
@@ -350,7 +359,7 @@ func TestProfileSetNamesDB(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, err := f.apply(t, setDoc(t, 1, newSetItem("Parent"), newSetItem("guest")))
-		assertSetField(t, err, "set.items[1].name")
+		assertSetField(t, err, "set.selected[1].name")
 	})
 }
 
@@ -470,7 +479,7 @@ func TestProfileSetPINsDB(t *testing.T) {
 		t.Fatalf("awaiting_pins on a repeat = %v", res.AwaitingPins)
 	}
 	_, err := f.apply(t, setDoc(t, version+1, main.with("pin", map[string]any{"set": "12345"})))
-	assertSetField(t, err, "set.items[0].pin.set")
+	assertSetField(t, err, "set.selected[0].pin.set")
 }
 
 // recordingPurger records the profiles a post-delete purge ran for.
@@ -486,8 +495,8 @@ func (p *recordingPurger) PurgeProfileDevices(_ context.Context, _ int, profileI
 	return nil
 }
 
-// TestProfileSetRemovalDeletesLikeProfileDeleteDB: a profile the set no
-// longer holds is deleted as a profile delete deletes it, clean-ups
+// TestProfileSetRemovalDeletesLikeProfileDeleteDB: a profile selected
+// for deletion is deleted as a profile delete deletes it, clean-ups
 // included, and a profile that was never in the set is not. It catches
 // removal that leaves data behind or removes local profiles.
 func TestProfileSetRemovalDeletesLikeProfileDeleteDB(t *testing.T) {
@@ -511,7 +520,25 @@ func TestProfileSetRemovalDeletesLikeProfileDeleteDB(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	f.mustApply(t, setDoc(t, 2, main))
+	deletion := selectedSet(t, "update", 1, 2, []setItem{main}, gone.syncID())
+	// Two devices may deliver the same confirmed work before either
+	// receives the acknowledgement. Every caller must see success.
+	results := make(chan error, 4)
+	for range cap(results) {
+		go func() {
+			_, err := f.apply(t, deletion)
+			results <- err
+		}()
+	}
+	for range cap(results) {
+		if err := <-results; err != nil {
+			t.Errorf("concurrent retry: %v", err)
+		}
+	}
+	f.mustApply(t, deletion)
+	if _, err := f.apply(t, setDoc(t, 2, main)); !isStale(err) {
+		t.Fatalf("same version with different deletion intent: %v", err)
+	}
 	for _, table := range []string{"user_profiles", "user_watch_progress", "user_favorites", "user_personal_collections", "user_setting_values"} {
 		column := "profile_id"
 		if table == "user_profiles" {
@@ -651,7 +678,7 @@ func TestProfileSetSettingsDB(t *testing.T) {
 
 	_, err = f.apply(t, setDoc(t, 3, main.with("settings", map[string]any{settingskeys.PlaybackAudioLanguage: "en"}).
 		with("settings_reset", []string{settingskeys.PlaybackAudioLanguage})))
-	assertSetField(t, err, "set.items[0].settings_reset[0]")
+	assertSetField(t, err, "set.selected[0].settings_reset[0]")
 }
 
 // TestProfileSetRepeatCountsPINGuessesDB: a repeat of the held set answers
