@@ -195,3 +195,33 @@ func TestLockedAutomaticVersion(t *testing.T) {
 		t.Fatalf("ordinary request loaded version plans: %+v %v", got, err)
 	}
 }
+
+func TestVersionApprovalPrecedence(t *testing.T) {
+	server := Settings{RequestsEnabled: true, GlobalAutoApprovalEnabled: true, VersionPolicy: &VersionPolicy{
+		Standard: VersionRule{Allowed: new(true), RequireApproval: new(false)},
+		UHD:      VersionRule{Allowed: new(true), RequireApproval: new(true)},
+	}}
+	automaticStandard := &VersionPolicy{Standard: VersionRule{RequireApproval: new(false)}}
+	for _, tc := range []struct {
+		name                      string
+		group                     *GroupLimit
+		account                   *UserLimit
+		standardManual, uhdManual bool
+	}{
+		{name: "group manual", group: &GroupLimit{ApprovalMode: ApprovalModeManual}, standardManual: true, uhdManual: true},
+		{name: "account manual", account: &UserLimit{ApprovalMode: ApprovalModeManual}, standardManual: true, uhdManual: true},
+		{name: "account manual over group version", group: &GroupLimit{VersionPolicy: automaticStandard}, account: &UserLimit{ApprovalMode: ApprovalModeManual}, standardManual: true, uhdManual: true},
+		{name: "group automatic keeps explicit review", group: &GroupLimit{ApprovalMode: ApprovalModeAuto}, uhdManual: true},
+		{name: "account automatic keeps explicit review", account: &UserLimit{ApprovalMode: ApprovalModeAuto}, uhdManual: true},
+		{name: "same layer explicit exception", account: &UserLimit{ApprovalMode: ApprovalModeManual, VersionPolicy: automaticStandard}, uhdManual: true},
+		{name: "narrower explicit exception", group: &GroupLimit{ApprovalMode: ApprovalModeManual}, account: &UserLimit{VersionPolicy: automaticStandard}, uhdManual: true},
+		{name: "account overrides ordinary group setting", group: &GroupLimit{ApprovalMode: ApprovalModeManual}, account: &UserLimit{ApprovalMode: ApprovalModeAuto}, uhdManual: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := LayeredPolicy(server, true, tc.group, tc.account, false).Versions
+			if v.Standard.RequireApproval != tc.standardManual || v.UHD.RequireApproval != tc.uhdManual {
+				t.Fatalf("resolved version permissions: %+v", v)
+			}
+		})
+	}
+}

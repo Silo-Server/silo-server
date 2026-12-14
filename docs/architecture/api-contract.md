@@ -2536,6 +2536,10 @@ An omitted policy preserves all overrides on write. An empty object clears
 them. Each of `standard` and `uhd` independently inherits `allowed` and
 `require_approval`. Without a grant the client can use only automatic
 routing. Without an approval override the usual approval policy applies.
+When the effective ordinary policy requires manual approval at the group
+or account level, only a version override at that level or a narrower
+one can waive it. Ordinary automatic approval does not waive an explicit
+version review requirement.
 An optional `standard` or `uhd` routing action with `explicit_only: true`
 reserves its slot without sending an extra copy on ordinary requests.
 

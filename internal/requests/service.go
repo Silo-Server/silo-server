@@ -1886,6 +1886,12 @@ func LayeredPolicy(settings Settings, allowed bool, group *GroupLimit, limit *Us
 	policy.Versions.UHD.RequireApproval = !policy.AutoApprove
 	policy.Versions.apply(settings.VersionPolicy)
 	for _, layer := range layers {
+		// A narrower manual approval blocks inherited automatic grants.
+		// Only a version-specific override can relax explicit review.
+		if approval == ApprovalModeManual && layer.ApprovalMode == ApprovalModeManual {
+			policy.Versions.Standard.RequireApproval = true
+			policy.Versions.UHD.RequireApproval = true
+		}
 		policy.Versions.apply(layer.VersionPolicy)
 	}
 
