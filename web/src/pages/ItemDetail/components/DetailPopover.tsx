@@ -188,7 +188,7 @@ export default function DetailPopover({
               visibility: position ? "visible" : "hidden",
             }}
             className={cn(
-              "border-border bg-popover text-popover-foreground fixed z-50 max-h-[calc(100vh-1rem)] max-w-[calc(100vw-1rem)] min-w-48 overflow-y-auto rounded-xl border p-0 shadow-md",
+              "detail-track-popover border-border bg-popover text-popover-foreground fixed z-50 max-h-[calc(100dvh-1rem)] max-w-[calc(100vw-1rem)] min-w-48 overflow-y-auto rounded-xl border p-0 shadow-md max-lg:wrap-anywhere max-lg:[&_button]:min-h-11",
               contentClassName,
             )}
             onClick={(event) => {

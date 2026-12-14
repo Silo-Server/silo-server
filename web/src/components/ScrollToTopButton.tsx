@@ -21,7 +21,7 @@ export default function ScrollToTopButton() {
       aria-label={t("web.shell.scrollToTop.label")}
       // `invisible` takes the hidden button out of the tab order and the
       // accessibility tree; transitioning `visibility` keeps the fade-out.
-      className={`fixed end-6 bottom-6 z-50 rounded-md transition-[opacity,visibility] duration-150 ${visible ? "visible opacity-100" : "invisible opacity-0"}`}
+      className={`fixed end-[calc(0.5rem+var(--safe-end))] bottom-[calc(0.5rem+var(--playback-bar-clearance))] z-40 rounded-md transition-[opacity,visibility] duration-150 max-lg:size-11 lg:end-6 lg:bottom-[calc(1.5rem+var(--playback-bar-clearance))] ${visible ? "visible opacity-100" : "invisible opacity-0"}`}
       onClick={() => {
         window.scrollTo({ top: 0, behavior: motionScrollBehavior() });
         // The button hides once the page is back at the top, so hand focus

@@ -101,7 +101,7 @@ function AdminLayoutContent() {
   // page. `flow-root` keeps the phone header's top margin inside the wrapper,
   // as `hidden` did.
   return (
-    <div className="bg-background relative flow-root min-h-[100dvh] overflow-x-clip">
+    <div className="bg-background relative flow-root min-h-[100dvh] overflow-x-clip max-lg:ps-(--safe-start) max-lg:pe-(--safe-end)">
       <AdminSectionCommandDialog
         sections={adminSearchSections}
         open={commandOpen}
@@ -131,7 +131,7 @@ function AdminLayoutContent() {
             menu gap is that much smaller so the title loses no room to it. */}
         <div
           data-sticky-header
-          className="glass-dark border-border/70 @container sticky top-(--impersonation-banner-height) z-30 mx-3 mt-3 flex items-center justify-between gap-1 rounded-2xl border px-3 py-2.5 lg:hidden"
+          className="glass-dark border-border/70 @container sticky top-[calc(var(--impersonation-banner-height)+env(safe-area-inset-top))] z-30 mx-3 mt-[calc(0.75rem+env(safe-area-inset-top))] flex items-center justify-between gap-1 rounded-2xl border px-3 py-2.5 lg:hidden"
         >
           <div className="flex min-w-0 items-center gap-1.5 @max-[16.75rem]:gap-1">
             <SheetTrigger asChild>
@@ -175,7 +175,7 @@ function AdminLayoutContent() {
               document.getElementById("main-content")?.focus({ preventScroll: true });
             }
           }}
-          className="w-[320px] max-w-[calc(100vw-3rem)] gap-0 border-e-0 p-0 sm:max-w-[320px]"
+          className="w-[320px] max-w-[calc(100vw-3rem)] gap-0 border-e-0 p-0 ps-(--safe-start) pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:max-w-[320px]"
         >
           <SheetHeader className="sr-only">
             <SheetTitle>{t("web.admin.shell.drawer.title")}</SheetTitle>
@@ -184,7 +184,7 @@ function AdminLayoutContent() {
             <button
               type="button"
               aria-label={t("web.admin.shell.drawer.close")}
-              className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring/60 absolute end-4 top-4 z-10 flex h-11 w-11 items-center justify-center rounded-xl transition-colors focus-visible:ring-[3px] focus-visible:outline-none"
+              className="text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring/60 absolute end-4 top-[calc(1rem+env(safe-area-inset-top))] z-10 flex h-11 w-11 items-center justify-center rounded-xl transition-colors focus-visible:ring-[3px] focus-visible:outline-none"
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>

@@ -3927,6 +3927,9 @@ export function VideoPlayer({
 
   // -- Control visibility (hover anywhere to show) --
   const isCoarsePointer = useCoarsePointer();
+  const splitControls = useMediaQuery(
+    "(horizontal-viewport-segments: 2), (vertical-viewport-segments: 2)",
+  );
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const surfaceTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Inverse of the play/pause a fired single-click timer applied, so a
@@ -3971,7 +3974,8 @@ export function VideoPlayer({
     setControlsVisible(false);
   }, [clearControlsTimer, hasOpenPlayerMenu]);
 
-  // Show controls when paused, start hide timer when playing.
+  // A fold moves the controls to their own panel or back over the video.
+  // Show them again so an open menu stays usable through that change.
   useEffect(() => {
     if (!playing) {
       setControlsVisible(true);
@@ -3980,7 +3984,7 @@ export function VideoPlayer({
       resetControlsTimer();
     }
     return clearControlsTimer;
-  }, [clearControlsTimer, playing, resetControlsTimer]);
+  }, [clearControlsTimer, playing, resetControlsTimer, splitControls]);
 
   useEffect(() => {
     const markKeyboardInput = (event: KeyboardEvent) => {
@@ -4163,7 +4167,9 @@ export function VideoPlayer({
   // sits at the bottom; on a phone held upright the dock sits under the
   // picture, and they must clear all of it. The .player-hud element is laid
   // out even while the controls are faded out, so it is readable regardless.
-  const [dockClearance, setDockClearance] = useState(0);
+  // With controls on their own panel there is nothing for subtitles to clear.
+  const [measuredDock, setMeasuredDock] = useState(0);
+  const dockClearance = splitControls ? 0 : measuredDock;
   useEffect(() => {
     const container = containerRef.current;
     if (!container || isDetached) return;
@@ -4173,7 +4179,7 @@ export function VideoPlayer({
       // Layout offsets, not client rects: the hidden HUD is translated. Its
       // offset parent is the controls surface, which fills the player.
       const surface = hud.offsetParent as HTMLElement | null;
-      setDockClearance(
+      setMeasuredDock(
         surface
           ? Math.max(hud.offsetHeight, surface.clientHeight - hud.offsetTop)
           : hud.offsetHeight,
@@ -5881,7 +5887,7 @@ export function VideoPlayer({
       ref={containerRef}
       className={
         displayMode === "postroll"
-          ? `player-container fixed start-6 top-6 z-[60] aspect-video overflow-hidden rounded-2xl bg-black shadow-2xl ring-1 ring-white/10 transition-opacity duration-700 lg:start-12 lg:top-1/2 lg:-translate-y-1/2 ${hasEnded ? "pointer-events-none opacity-0" : "cursor-pointer"}`
+          ? `player-container hud-postroll-preview fixed start-6 top-6 z-[60] aspect-video overflow-hidden rounded-2xl bg-black shadow-2xl ring-1 ring-white/10 transition-opacity duration-700 lg:start-12 lg:top-1/2 lg:-translate-y-1/2 ${hasEnded ? "pointer-events-none opacity-0" : "cursor-pointer"}`
           : isDetached
             ? "pointer-events-none fixed start-0 top-0 z-[-1] h-px w-px overflow-hidden opacity-0"
             : controlsVisible
@@ -6318,7 +6324,7 @@ export function VideoPlayer({
       {/* Controls */}
       {!isDetached && isPlayerReady && (
         <PlayerControls
-          visible={controlsVisible || markerEditor.editing}
+          visible={splitControls || controlsVisible || markerEditor.editing}
           skipSeconds={seekIntervals}
           onSkip={skipActions}
           playing={playing}
@@ -6406,7 +6412,7 @@ export function VideoPlayer({
           onVolumeChange={handleVolumeChange}
           onMutedChange={handleMutedChange}
           videoFit={videoFit}
-          videoAspect={videoAspect}
+          videoAspect={splitControls ? undefined : videoAspect}
           getAmbientSource={getAmbientSource}
           onVideoFitToggle={() =>
             setVideoFit((current) => (current === "cover" ? "contain" : "cover"))

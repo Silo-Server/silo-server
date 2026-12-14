@@ -987,6 +987,28 @@ html[data-navigation-direction]::view-transition-new(main-content) {
    ================================================================ */
 
 @layer components {
+  /* Let the artwork span the hinge. Keep each group of controls and the
+     title in one panel, using the far panel when the sidebar takes the first. */
+  @media (horizontal-viewport-segments: 2) {
+    .home-hero {
+      --hero-pane: min(env(viewport-segment-width 0 0), env(viewport-segment-width 1 0));
+    }
+    .home-hero-copy {
+      width: calc(var(--hero-pane) - var(--safe-start));
+    }
+    .home-hero-controls {
+      max-width: calc(var(--hero-pane) - var(--safe-end) - 3rem);
+    }
+    @media (min-width: 64rem) {
+      .home-hero-copy {
+        align-self: flex-end;
+      }
+      .home-hero .hero-gradient-left {
+        scale: -1 1;
+      }
+    }
+  }
+
   /* ── Hero Gradient ───────────────────────────────────────── */
   /* Place over a hero/backdrop image to create a cinematic
      bottom-to-top gradient fade into the page background.
@@ -1971,7 +1993,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     display: flex;
     align-items: center;
     /* On mobile the eyebrow is hidden, so the tab pill bar is the only child —
-       center it. sm+ overrides back to space-between once the eyebrow shows. */
+       center it. lg+ overrides back to space-between once the eyebrow shows. */
     justify-content: center;
     gap: 1.5rem;
     padding: 0.9rem 1rem;
@@ -2006,12 +2028,12 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   }
   @media (min-width: 640px) {
     .library-marquee-header {
-      justify-content: space-between;
       padding: 1rem 1.5rem;
     }
   }
   @media (min-width: 1024px) {
     .library-marquee-header {
+      justify-content: space-between;
       padding: 1.1rem 2.5rem;
     }
   }
@@ -2149,6 +2171,11 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   .library-marquee-header:not(.is-overlay) .marquee-tab-bar {
     background: color-mix(in srgb, var(--foreground) 6%, transparent);
     border-color: color-mix(in srgb, var(--border) 60%, transparent);
+  }
+  @media (width < 64rem) {
+    .marquee-tab-trigger {
+      min-height: 2.75rem;
+    }
   }
   .marquee-tab-trigger {
     display: inline-flex;
@@ -2681,12 +2708,14 @@ html[data-navigation-direction]::view-transition-new(main-content) {
      already hidden the sidebar (#1816).                               */
   :root {
     --app-sidebar-offset: 0px;
-    /* How far fixed chrome at the foot of a page rises, and how much the admin
-       shell pads the end of its pages, to clear whichever background playback
-       bar shows. useRootHeightProperty measures each bar, bottom inset
-       included, on the root while it shows. The audiobook bar's height stays
-       while Now Listening covers it, until playback ends. */
-    --playback-bar-clearance: max(var(--watch-bar-height, 0px), var(--audiobook-bar-height, 0px));
+    --safe-start: env(safe-area-inset-left, 0px);
+    --safe-end: env(safe-area-inset-right, 0px);
+    /* The navigation includes the home indicator inset. A playback bar can
+       outlive the shell, so add their measured heights here, independently. */
+    --bottom-inset: max(var(--mobile-navigation-height, 0px), env(safe-area-inset-bottom, 0px));
+    --playback-bar-clearance: calc(
+      var(--bottom-inset) + max(var(--watch-bar-height, 0px), var(--audiobook-bar-height, 0px))
+    );
     /* The impersonation banner pins to the top of the viewport above every
        route, and ImpersonationBanner measures its height here while it shows.
        Anything else pinned near the top of the viewport (the phone headers,
@@ -2697,6 +2726,13 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     /* In-page jumps (skip links, scrollIntoView) land below the banner; each
        target's own scroll margin still clears the header under it. */
     scroll-padding-top: var(--impersonation-banner-height);
+  }
+  :root[dir="rtl"] {
+    --safe-start: env(safe-area-inset-right, 0px);
+    --safe-end: env(safe-area-inset-left, 0px);
+  }
+  :root[data-app-shell] {
+    scroll-padding-bottom: var(--playback-bar-clearance);
   }
   @media (min-width: 64rem) {
     :root[data-app-shell] {
@@ -2916,5 +2952,138 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   :lang(ar),
   [data-cursive] {
     letter-spacing: normal !important;
+  }
+}
+
+@layer utilities {
+  @media (width < 64rem) {
+    /* The pinned alphabet also runs beside the library tabs and filters. */
+    .library-marquee-header:has(~ [role="tabpanel"] .catalog-letter-bar) {
+      padding-inline-end: 2.25rem;
+    }
+    .library-marquee-header:has(~ [role="tabpanel"] .catalog-letter-bar[data-columns="2"]) {
+      padding-inline-end: 4.25rem;
+    }
+    /* Leave a tap target below the alphabet for scrolling to the top. */
+    .catalog-letter-bar[data-columns] {
+      --rail-top: calc(var(--detail-header-height) + var(--impersonation-banner-height) + 0.75rem);
+      --rail-height: calc(100dvh - var(--rail-top) - var(--playback-bar-clearance) - 4rem);
+      --letter-row: calc((min(42rem, var(--rail-height)) - 0.75rem - 2px) / 27);
+      top: calc(var(--rail-top) + var(--rail-height) / 2);
+      height: min(42rem, var(--rail-height));
+      inset-inline-end: calc(var(--safe-end) + 0.25rem);
+    }
+    .catalog-letter-bar[data-columns="2"] {
+      --letter-row: calc((var(--rail-height) - 0.75rem - 2px) / 14);
+      height: var(--rail-height);
+    }
+  }
+
+  .mobile-navigation {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding: 0.25rem env(safe-area-inset-right) calc(0.25rem + env(safe-area-inset-bottom))
+      env(safe-area-inset-left);
+    grid-auto-rows: minmax(3.25rem, auto);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .mobile-navigation > * {
+    margin-inline: 0.25rem;
+  }
+  .mobile-navigation span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+  .mobile-navigation [aria-current],
+  .mobile-navigation [aria-expanded="true"] {
+    color: var(--primary-text, var(--primary));
+    background: color-mix(in srgb, var(--primary) 10%, transparent);
+  }
+  /* On a dual screen keep a pair of actions on each side of the hinge,
+     even when the panels differ in width. Segment coordinates are physical. */
+  @media (horizontal-viewport-segments: 2) {
+    :root {
+      --panel-start: calc(env(viewport-segment-width 0 0) - var(--safe-start));
+      --panel-end: calc(env(viewport-segment-width 1 0) - var(--safe-end));
+    }
+    :root[dir="rtl"] {
+      --panel-start: calc(env(viewport-segment-width 1 0) - var(--safe-start));
+      --panel-end: calc(env(viewport-segment-width 0 0) - var(--safe-end));
+    }
+    .mobile-header > :first-child {
+      max-width: calc(var(--panel-start) - 2rem);
+    }
+    .mobile-navigation {
+      grid-template-columns:
+        repeat(2, calc(var(--panel-start) / 2))
+        calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0))
+        repeat(2, calc(var(--panel-end) / 2));
+    }
+    .mobile-navigation > :nth-child(3) {
+      grid-column: 4;
+    }
+    /* Keep the tab strip in one pane and let it scroll as on a phone. */
+    .library-marquee-header .library-controls {
+      display: contents;
+    }
+    .library-controls .marquee-tab-bar:last-child {
+      margin-inline-start: auto;
+      max-width: calc(var(--panel-end) - 4rem);
+    }
+    .catalog-filter-sheet[data-slot="sheet-content"] {
+      max-width: min(28rem, var(--panel-end));
+    }
+    .search-landing.page-shell,
+    .search-results > header {
+      margin-inline-start: auto;
+      margin-inline-end: 0;
+      max-width: var(--panel-end);
+    }
+    .search-results > header {
+      max-width: calc(var(--panel-end) - 3rem);
+    }
+  }
+  .mobile-drawer .sidebar-surface {
+    position: absolute;
+    width: 100%;
+  }
+  .mobile-drawer .sidebar-inner {
+    width: 100%;
+    padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+    padding-inline-start: var(--safe-start);
+  }
+  .mobile-drawer .sidebar-logo {
+    height: 4.5rem;
+    flex-shrink: 0;
+  }
+  .mobile-drawer .sidebar-nav {
+    overscroll-behavior: contain;
+  }
+  /* Leave space to scroll the drawer when a landscape phone has a short
+     viewport or large text. The close button stays in the corner. */
+  @media (height < 26rem) {
+    .mobile-drawer .sidebar-inner {
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+    .mobile-drawer .sidebar-logo {
+      position: sticky;
+      top: env(safe-area-inset-top);
+      z-index: 1;
+      background: var(--sidebar);
+    }
+    .mobile-drawer .sidebar-nav {
+      flex: none;
+      overflow-y: visible;
+    }
+  }
+  .mobile-drawer .sidebar-nav a,
+  .mobile-drawer .sidebar-libraries > div > button {
+    min-height: 2.75rem;
   }
 }

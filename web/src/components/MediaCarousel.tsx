@@ -231,7 +231,7 @@ export default function MediaCarousel({
   // the header. A longer label (a long translation at a large Text Size) wraps
   // there instead of crushing the heading, but never below its longest word.
   const viewAllClass =
-    "text-muted-foreground hover:text-primary max-w-1/2 min-w-min shrink-0 text-[0.75rem] font-semibold tracking-[0.16em] uppercase transition-all active:scale-[0.98]";
+    "text-muted-foreground hover:text-primary max-w-1/2 min-w-min shrink-0 text-[0.75rem] font-semibold tracking-[0.16em] uppercase transition-all active:scale-[0.98] max-lg:-my-2 max-lg:inline-flex max-lg:min-h-11 max-lg:items-center";
   const { emblaApi, emblaRef, canScrollPrev, canScrollNext, scrollPrev, scrollNext } =
     useCarouselEmbla();
   useEffect(() => {
@@ -256,9 +256,13 @@ export default function MediaCarousel({
     compact ? "text-muted-foreground tracking-[0.18em] uppercase" : "text-foreground tracking-tight"
   }`;
   const hasExploreAll = Boolean(viewAllHref || onViewAll);
-  const headerGap = compact ? "mb-2" : "mb-5";
+  const headerGap = compact ? "mb-2" : "mb-3 lg:mb-5";
   const slideGap = compact ? "gap-3" : "gap-4 lg:gap-5";
-  const listClassName = `embla__container flex cursor-grab list-none ${slideGap}${containerPadX}`;
+  const listClassName = `embla__container flex cursor-grab touch-pan-y touch-pinch-zoom list-none ${slideGap}${containerPadX}`;
+  // Invisible arrows at the ends of a row must not intercept a tap or
+  // the start of a drag on the card beneath them.
+  const arrowClass =
+    "from-background/80 pointer-events-none absolute top-0 bottom-0 z-10 flex h-11 w-11 items-center justify-center self-center to-transparent opacity-0 transition-opacity duration-(--duration-fast) group-hover/carousel:pointer-events-auto group-hover/carousel:opacity-100 focus-visible:opacity-100";
   // Memoized on the children so the carousel's own state (the scroll arrows
   // flipping after Embla initializes) does not re-render every slide.
   const slides = useMemo(
@@ -356,7 +360,7 @@ export default function MediaCarousel({
           <button
             type="button"
             onClick={scrollPrev}
-            className="from-background/80 absolute start-0 top-0 bottom-0 z-10 flex h-11 w-11 items-center justify-center self-center bg-gradient-to-r to-transparent opacity-0 transition-opacity duration-(--duration-fast) group-hover/carousel:opacity-100 focus-visible:opacity-100 rtl:bg-gradient-to-l"
+            className={`${arrowClass} start-0 bg-gradient-to-r rtl:bg-gradient-to-l`}
             aria-label={t("web.catalog.carousel.scrollLeft")}
           >
             <ChevronLeft className="text-foreground h-6 w-6" />
@@ -391,7 +395,7 @@ export default function MediaCarousel({
           <button
             type="button"
             onClick={scrollNext}
-            className="from-background/80 absolute end-0 top-0 bottom-0 z-10 flex h-11 w-11 items-center justify-center self-center bg-gradient-to-l to-transparent opacity-0 transition-opacity duration-(--duration-fast) group-hover/carousel:opacity-100 focus-visible:opacity-100 rtl:bg-gradient-to-r"
+            className={`${arrowClass} end-0 bg-gradient-to-l rtl:bg-gradient-to-r`}
             aria-label={t("web.catalog.carousel.scrollRight")}
           >
             <ChevronRight className="text-foreground h-6 w-6" />

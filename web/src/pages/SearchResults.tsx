@@ -468,7 +468,7 @@ export default function SearchResults({
   }
 
   return (
-    <div className="space-y-8 px-4 py-4 sm:px-6 sm:py-6 lg:px-10 xl:px-12">
+    <div className="search-results space-y-8 px-4 py-4 sm:px-6 sm:py-6 lg:px-10 xl:px-12">
       <header className="space-y-4">
         {/* The search field reads as the page's heading; this names the page for assistive tech. */}
         <h1 className="sr-only">{t("web.catalog.page.resultsFor", { query })}</h1>

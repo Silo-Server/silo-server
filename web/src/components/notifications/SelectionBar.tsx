@@ -25,7 +25,7 @@ export function SelectionBar({
 }) {
   const t = useT();
   return (
-    <div className="pointer-events-none sticky bottom-4 z-40 mt-4 flex justify-center sm:bottom-7">
+    <div className="pointer-events-none sticky bottom-[calc(var(--playback-bar-clearance)+1rem)] z-40 mt-4 flex justify-center sm:bottom-[calc(var(--playback-bar-clearance)+1.75rem)]">
       <div
         role="toolbar"
         aria-label={label}

@@ -410,7 +410,7 @@ export default function WatchTogetherRoomPage() {
   }
 
   return (
-    <div className="flex h-[100dvh] min-h-[32rem] flex-col">
+    <div className="flex h-[calc(100dvh-var(--detail-header-height,0px)-var(--playback-bar-clearance,0px)-var(--impersonation-banner-height))] min-h-[32rem] flex-col">
       <RoomStatusStrip
         room={room}
         connectionState={connection.connectionState}

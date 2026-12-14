@@ -1,13 +1,16 @@
-import { useState, useCallback, useRef, useEffect } from "react";
+import { useState, useCallback, useRef, useEffect, useLayoutEffect } from "react";
 
 const RESIZE_SETTLE_DELAY_MS = 120;
 
 interface GridLayout {
+  width: number;
   columnCount: number;
   rowHeight: number;
 }
 
 interface UseGridLayoutOptions {
+  /** The real grid replaces the loading placeholders and the empty state. */
+  enabled: boolean;
   gap: number;
   textAreaHeight: number;
   /** Poster height over width: 1.5 for 2:3 posters, 1 for square covers. */
@@ -22,6 +25,7 @@ function countColumns(el: HTMLElement): number {
 }
 
 export function useGridLayout({
+  enabled,
   gap,
   textAreaHeight,
   posterRatio = 1.5,
@@ -31,6 +35,7 @@ export function useGridLayout({
   const resizeTimerRef = useRef<number | null>(null);
   const columnCountRef = useRef<number | null>(null);
   const [layout, setLayout] = useState<GridLayout>({
+    width: 0,
     columnCount: 8,
     rowHeight: 300,
   });
@@ -47,12 +52,12 @@ export function useGridLayout({
     const posterHeight = cardWidth * posterRatio;
     const rowHeight = posterHeight + textAreaHeight + gap;
 
-    setLayout({ columnCount: columns, rowHeight });
+    setLayout({ width: containerWidth, columnCount: columns, rowHeight });
   }, [gap, textAreaHeight, posterRatio]);
 
   useEffect(() => {
     const el = containerRef.current;
-    if (!el) return;
+    if (!enabled || !el) return;
     // CSS grid responds to every viewport step without React's help. Re-running
     // the virtualizer measurement for every ResizeObserver notification does
     // not: it forces a computed-style read and a React render on each frame of
@@ -90,11 +95,11 @@ export function useGridLayout({
         resizeTimerRef.current = null;
       }
     };
-  }, [measure]);
+  }, [enabled, measure]);
 
-  useEffect(() => {
-    measure();
-  }, [layoutKey, measure]);
+  useLayoutEffect(() => {
+    if (enabled) measure();
+  }, [enabled, layoutKey, measure]);
 
   return { containerRef, layout };
 }

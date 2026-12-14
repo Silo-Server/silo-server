@@ -123,6 +123,7 @@ export default function LetterBar({ letters, activeLetter, onJump, columns }: Le
   return (
     <div
       role="toolbar"
+      data-columns={columns}
       aria-label={t("web.catalog.letters.toolbar")}
       aria-orientation="vertical"
       aria-busy={loading || undefined}
@@ -139,7 +140,7 @@ export default function LetterBar({ letters, activeLetter, onJump, columns }: Le
       onPointerUp={endScrub}
       onPointerCancel={endScrub}
       className={cn(
-        "surface-panel fixed end-1 z-30 flex -translate-y-1/2 touch-none flex-col items-stretch rounded-full border py-1.5 select-none sm:end-2",
+        "surface-panel catalog-letter-bar fixed end-1 z-30 flex -translate-y-1/2 touch-none flex-col items-stretch rounded-full border py-1.5 select-none sm:end-2",
         // Centered a little low and short of the viewport, so it clears the
         // page tabs at the top and the scroll-to-top button at the bottom. An
         // impersonation banner takes its height off the rail's top edge: the

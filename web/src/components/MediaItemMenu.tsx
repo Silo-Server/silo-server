@@ -446,7 +446,7 @@ function MediaItemActionSheet({
       <SheetContent
         side="bottom"
         showCloseButton={false}
-        className="max-h-[80svh] gap-0 overflow-y-auto rounded-t-2xl p-0 pb-[env(safe-area-inset-bottom)]"
+        className="max-h-[80svh] gap-0 overflow-y-auto overscroll-contain rounded-t-2xl p-0 ps-(--safe-start) pe-(--safe-end) pb-[env(safe-area-inset-bottom)]"
       >
         {/* No close button in this sheet, so the title keeps its full width. */}
         <SheetHeader className="px-5 pt-4 pb-2 text-start *:data-[slot=sheet-title]:pe-0">

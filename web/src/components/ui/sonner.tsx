@@ -32,6 +32,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
       // Sonner's corners are physical; toasts sit at the bottom end corner.
       position={dir === "rtl" ? "bottom-left" : "bottom-right"}
       className="toaster group"
+      offset={{ bottom: "calc(1.5rem + var(--playback-bar-clearance))" }}
+      mobileOffset={{ bottom: "calc(1rem + var(--playback-bar-clearance))" }}
       toastOptions={{
         classNames: {
           toast: "!text-[var(--popover-foreground)]",

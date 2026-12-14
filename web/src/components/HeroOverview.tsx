@@ -37,7 +37,7 @@ export default function HeroOverview({
   const machineTranslated = item.machine_translated_fields?.includes("overview") ?? false;
 
   return (
-    <div className="mb-7 max-w-2xl">
+    <div className="mb-4 max-w-2xl lg:mb-7">
       <HeroOverviewText overview={item.overview} />
       {/* Mounted while idle too, so its live region exists before a
         translation starts. The flex row keeps the status at the Translate

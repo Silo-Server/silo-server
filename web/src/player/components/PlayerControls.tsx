@@ -470,7 +470,7 @@ export function PlayerControls({
           double-tap-seek; only the cluster itself is interactive. */}
       {compactControls && !inlineTransport && dockTop === null && (
         <div
-          className="player-compact-transport pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-[max(0.75rem,env(safe-area-inset-left))]"
+          className="player-compact-transport pointer-events-none absolute inset-0 z-10 flex items-center justify-center pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))]"
           // On touch the transport centres on the screen; when that would
           // reach the dock, it centres between the top bar and the dock.
           style={
@@ -482,7 +482,7 @@ export function PlayerControls({
           {/* Transport reads left to right in every language, like the timeline. */}
           <div
             dir="ltr"
-            className={`flex items-center gap-3 sm:gap-5 ${visible ? "pointer-events-auto" : ""}`}
+            className={`hud-transport flex items-center gap-3 sm:gap-5 ${visible ? "pointer-events-auto" : ""}`}
             onClick={(event) => event.stopPropagation()}
           >
             {transport(false)}
@@ -492,7 +492,7 @@ export function PlayerControls({
 
       {portraitTitleBottom !== null ? (
         <div
-          className="hud-portrait-title pointer-events-none absolute inset-x-0 z-10 flex px-[max(1.25rem,env(safe-area-inset-left))]"
+          className="hud-portrait-title pointer-events-none absolute inset-x-0 z-10 flex pr-[max(1.25rem,env(safe-area-inset-right))] pl-[max(1.25rem,env(safe-area-inset-left))]"
           style={{ bottom: portraitTitleBottom }}
         >
           <TitleBlock {...titleProps} />
@@ -550,7 +550,10 @@ export function PlayerControls({
         </div>
 
         {dockTop !== null ? (
-          <div dir="ltr" className={`mt-2 flex items-center justify-center ${dockSizing.gapClass}`}>
+          <div
+            dir="ltr"
+            className={`hud-transport mt-2 flex items-center justify-center ${dockSizing.gapClass}`}
+          >
             {transport(dockSizing.large)}
           </div>
         ) : null}
@@ -565,8 +568,11 @@ export function PlayerControls({
               // The margin follows the row's direction; the transport inside
               // reads left to right.
               <div className="me-auto">
-                <div dir="ltr" className="hud-inline-transport flex items-center gap-2">
-                  {transport(false)}
+                <div
+                  dir="ltr"
+                  className="hud-transport hud-inline-transport flex items-center gap-2"
+                >
+                  {transport(false, false)}
                 </div>
               </div>
             ) : isCoarsePointer && !landscapeTouch ? (

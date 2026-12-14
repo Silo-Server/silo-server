@@ -287,6 +287,7 @@ export default function MovieContent({
           crewLine={<HeroCrewLine crew={item.crew ?? []} genres={item.genres} />}
           actions={
             <MediaUserActionBar
+              compactMobile
               item={item}
               contentId={item.content_id}
               reportKind="movie"

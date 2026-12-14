@@ -46,7 +46,6 @@ export function MiniBar({
   // pull a page scrolled to its end up under it. AudiobookPlaybackProvider
   // clears it when playback ends.
   const barRef = useRootHeightProperty(AUDIOBOOK_BAR_HEIGHT_PROPERTY, {
-    includeBottomInset: true,
     keepAfterUnmount: true,
   });
   const hasChapters = playback.chapters.length > 0;
@@ -61,7 +60,7 @@ export function MiniBar({
   return (
     <div
       ref={barRef}
-      className="bg-background follows-sidebar-collapse fixed end-0 bottom-0 z-40 border-t px-3 pt-2 pb-2 shadow-lg sm:px-6"
+      className="bg-background follows-sidebar-collapse fixed end-0 bottom-(--bottom-inset) z-40 border-t px-3 pt-2 pb-2 shadow-lg max-lg:ps-[calc(0.75rem+var(--safe-start))] max-lg:pe-[calc(0.75rem+var(--safe-end))] sm:px-6"
       style={{ insetInlineStart: "var(--app-sidebar-offset, 0px)" }}
     >
       <SeekBar
