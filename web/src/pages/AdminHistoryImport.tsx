@@ -1130,6 +1130,11 @@ const LOOKBACK_CHOICES: { value: string; label: MessageKey; hours?: number }[] =
   { value: "720", label: "web.admin.historyImport.lookback.last30Days", hours: 720 },
 ];
 
+function useAdminUserNames() {
+  const { data: users } = useAdminUsers();
+  return useMemo(() => new Map(users?.map((user) => [user.id, user.username])), [users]);
+}
+
 function MappingProfileDialog({
   mapping,
   onClose,
@@ -1140,6 +1145,7 @@ function MappingProfileDialog({
   const t = useT();
   // Keep the tag paired with the destination the admin saw, even during a list refresh.
   const [original, setOriginal] = useState(mapping);
+  const userMap = useAdminUserNames();
   const [profileId, setProfileId] = useState(mapping.silo_profile_id);
   const queryClient = useQueryClient();
   const profiles = useAdminUserProfiles(original.silo_user_id);
@@ -1165,6 +1171,7 @@ function MappingProfileDialog({
           <ArrowRight className="size-4 shrink-0 rtl:rotate-180" />
           <bdi>
             {original.silo_username ||
+              userMap.get(original.silo_user_id) ||
               t("web.admin.historyImport.userFallback", { id: original.silo_user_id })}
           </bdi>
         </DialogDescription>
@@ -1202,9 +1209,14 @@ function MappingProfileDialog({
           <ImportEditorConflict
             onReload={async () => {
               const fresh = await getAdminImportMapping(original.id);
-              await queryClient.invalidateQueries({
-                queryKey: adminKeys.userProfiles(fresh.silo_user_id),
-              });
+              await Promise.all([
+                queryClient.invalidateQueries({
+                  queryKey: adminKeys.userProfiles(fresh.silo_user_id),
+                }),
+                queryClient.invalidateQueries({
+                  queryKey: adminKeys.historyImportMappings(fresh.source_id),
+                }),
+              ]);
               setOriginal(fresh);
               setProfileId(fresh.silo_profile_id);
               update.reset();
@@ -1234,22 +1246,61 @@ function MappingProfileDialog({
   );
 }
 
+function SourceMappings({
+  source,
+  hasActiveRuns,
+}: {
+  source: HistoryImportSource;
+  hasActiveRuns: boolean;
+}) {
+  const t = useT();
+  const query = useAdminHistoryImportMappings(source.id, hasActiveRuns);
+  const [editTarget, setEditTarget] = useState<HistoryImportUserMapping | null>(null);
+
+  // A failed refresh must hide stale run actions without discarding an open draft.
+  return (
+    <>
+      {query.isError ? (
+        <div role="alert" className="space-y-2">
+          <p>{t("web.admin.historyImport.page.mappingsFailed")}</p>
+          <Button
+            variant="outline"
+            disabled={query.isFetching}
+            onClick={() => void query.refetch()}
+          >
+            {t("web.admin.historyImport.page.retryMappings")}
+          </Button>
+        </div>
+      ) : query.isPending ? (
+        <p role="status">{t("web.admin.historyImport.page.loadingMappings")}</p>
+      ) : (
+        <MappingsSection source={source} mappings={query.data} onEdit={setEditTarget} />
+      )}
+      {editTarget && (
+        <MappingProfileDialog mapping={editTarget} onClose={() => setEditTarget(null)} />
+      )}
+    </>
+  );
+}
+
 function MappingsSection({
   source,
   mappings,
+  onEdit,
 }: {
   source: HistoryImportSource;
   mappings: HistoryImportUserMapping[];
+  onEdit: (mapping: HistoryImportUserMapping) => void;
 }) {
   const t = useT();
   const userIdBase = useId();
+  const userMap = useAdminUserNames();
   const [discoverOpen, setDiscoverOpen] = useState(false);
   const deleteMapping = useDeleteAdminMapping();
   const createRun = useCreateAdminRunForMapping();
   const bulkRun = useAdminBulkRun();
   const [deleteTarget, setDeleteTarget] = useState<HistoryImportUserMapping | null>(null);
   const [deleteConflict, setDeleteConflict] = useState(false);
-  const [editTarget, setEditTarget] = useState<HistoryImportUserMapping | null>(null);
   const { data: capabilities } = useAdminHistoryImportCapabilities();
   const [lookback, setLookback] = useState("full");
   // Only Jellyfin sources accept a lookback; the server refuses it elsewhere.
@@ -1267,8 +1318,6 @@ function MappingsSection({
           lookback: t(lookbackChoice.label),
         })
       : t("web.admin.historyImport.mappings.runImport");
-
-  if (!source.has_admin_token || source.needs_reconfiguration) return null;
 
   return (
     <div className="space-y-3">
@@ -1389,6 +1438,7 @@ function MappingsSection({
                   <TableCell className="[overflow-wrap:anywhere] whitespace-normal">
                     <p className="text-sm">
                       {m.silo_username ||
+                        userMap.get(m.silo_user_id) ||
                         t("web.admin.historyImport.userFallback", { id: m.silo_user_id })}
                     </p>
                     <p className="text-muted-foreground text-xs">
@@ -1412,7 +1462,7 @@ function MappingsSection({
                       <Button
                         size="icon-sm"
                         variant="ghost"
-                        onClick={() => setEditTarget(m)}
+                        onClick={() => onEdit(m)}
                         disabled={!m.etag}
                         title={t("web.admin.historyImport.discover.selectProfile")}
                         aria-label={t("web.admin.historyImport.discover.selectProfile")}
@@ -1440,10 +1490,6 @@ function MappingsSection({
             </TableBody>
           </Table>
         </div>
-      )}
-
-      {editTarget && (
-        <MappingProfileDialog mapping={editTarget} onClose={() => setEditTarget(null)} />
       )}
 
       {discoverOpen && (
@@ -1510,16 +1556,10 @@ function RunsSection({ sourceId }: { sourceId: number }) {
     error,
   } = useAdminHistoryImportRuns(sourceId);
   const t = useT();
-  const { data: users = [] } = useAdminUsers();
+  const userMap = useAdminUserNames();
   const cancelRun = useCancelAdminRun();
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [filter, setFilter] = useState<RunFilter>("all");
-
-  const userMap = useMemo(() => {
-    const m = new Map<number, string>();
-    for (const u of users) m.set(u.id, u.username);
-    return m;
-  }, [users]);
 
   const runs = useMemo(() => {
     if (filter === "all") return allRuns;
@@ -1832,17 +1872,11 @@ function AdminHistoryImportPage() {
     selectedId && sources.some((s) => s.id === selectedId) ? selectedId : (sources[0]?.id ?? null);
   const selected = sources.find((s) => s.id === effectiveId);
 
-  // Query runs at page level so we can pass hasActiveRuns to mappings for auto-refresh.
   const { data: runs = [] } = useAdminHistoryImportRuns(
     effectiveId ?? undefined,
     effectiveId != null,
   );
   const hasActiveRuns = runs.some(importRunActive);
-
-  const mappingsQuery = useAdminHistoryImportMappings(
-    selected?.has_admin_token ? (effectiveId ?? undefined) : undefined,
-    hasActiveRuns,
-  );
 
   if (capabilities.isLoading || sourcesLoading)
     return <p>{t("web.admin.historyImport.page.loading")}</p>;
@@ -1881,28 +1915,9 @@ function AdminHistoryImportPage() {
           {t("web.admin.historyImport.page.needsReconfiguration")}
         </p>
       ) : null}
-      {/* Mappings */}
-      {selected &&
-        (mappingsQuery.isError ? (
-          <div role="alert" className="space-y-2">
-            <p>{t("web.admin.historyImport.page.mappingsFailed")}</p>
-            <Button
-              variant="outline"
-              disabled={mappingsQuery.isFetching}
-              onClick={() => void mappingsQuery.refetch()}
-            >
-              {t("web.admin.historyImport.page.retryMappings")}
-            </Button>
-          </div>
-        ) : selected.has_admin_token && mappingsQuery.isPending ? (
-          <p role="status">{t("web.admin.historyImport.page.loadingMappings")}</p>
-        ) : (
-          <MappingsSection
-            key={`mappings:${selected.id}`}
-            source={selected}
-            mappings={mappingsQuery.data ?? []}
-          />
-        ))}
+      {selected?.has_admin_token && !selected.needs_reconfiguration && (
+        <SourceMappings key={selected.id} source={selected} hasActiveRuns={hasActiveRuns} />
+      )}
 
       {/* Recent runs */}
       {selected && effectiveId && (
