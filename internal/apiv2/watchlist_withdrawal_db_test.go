@@ -1,0 +1,150 @@
+package apiv2
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
+	"github.com/Silo-Server/silo-server/internal/auth"
+	mediacatalog "github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/requests"
+	"github.com/Silo-Server/silo-server/internal/userdb"
+	"github.com/Silo-Server/silo-server/internal/userstore"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
+	"github.com/Silo-Server/silo-server/internal/watchlist"
+)
+
+type readdAfterRemoval struct {
+	*handlers.PersonalDataHandler
+	onAbsent func()
+}
+
+func (h *readdAfterRemoval) WatchlistMembership(ctx context.Context, viewer handlers.PersonalListViewer, keys []watchlist.TitleKey, ids []string) (map[watchlist.TitleKey]bool, map[string]bool, error) {
+	titles, items, err := h.PersonalDataHandler.WatchlistMembership(ctx, viewer, keys, ids)
+	if err == nil && len(ids) == 1 && !items[ids[0]] && h.onAbsent != nil {
+		add := h.onAbsent
+		h.onAbsent = nil
+		add()
+	}
+	return titles, items, err
+}
+
+func TestLibraryWatchlistWithdrawalDB(t *testing.T) {
+	pool := viewerAccessTestPool(t)
+	repo := requests.NewRepository(pool, nil)
+	for _, backend := range []string{"postgres", "sqlite"} {
+		t.Run(backend, func(t *testing.T) {
+			suffix := strconv.FormatInt(time.Now().UnixNano(), 10)
+			var user int
+			if err := pool.QueryRow(t.Context(), `INSERT INTO users (username,email,password_hash,role,permissions) VALUES ($1::text, $1::text || '@example.test','h','user','{}') RETURNING id`, "withdraw-"+suffix).Scan(&user); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { mustExec(t, pool, `DELETE FROM users WHERE id=$1`, user) })
+			ctx := apimw.SetProfileID(apimw.SetClaims(t.Context(), &auth.Claims{UserID: user}), "viewer")
+			stores, store := withdrawalStores(t, pgstore.NewPostgresProvider(pool), user, backend)
+			items := mediacatalog.NewItemRepository(pool)
+			h := &readdAfterRemoval{PersonalDataHandler: handlers.NewPersonalDataHandler(stores, items)}
+			h.SetWatchlistTitles(watchlist.NewTitles(pool, items, stores, nil, nil))
+			reg := Registry{deps: Dependencies{PersonalLists: h.PersonalDataHandler, WatchlistTitles: h, WatchlistRequests: requests.NewService(repo, nil, nil)}}
+			folder := seedLibrary(t, pool, "withdraw-"+suffix)
+			viewer := requests.Viewer{UserID: user, ProfileID: "viewer"}
+			for i, scenario := range []string{"imdb", "follow", "readd", "conflict"} {
+				t.Run(scenario, func(t *testing.T) {
+					item := "movie:" + suffix + scenario
+					id := 760000000 + user*5 + i
+					imdb := fmt.Sprintf("tt%d", id)
+					tmdb := strconv.Itoa(id)
+					if scenario == "conflict" {
+						tmdb = strconv.Itoa(id + 1)
+					}
+					if scenario == "imdb" {
+						tmdb = ""
+					}
+					mustExec(t, pool, `INSERT INTO media_items(content_id,type,title,tmdb_id,imdb_id) VALUES($1,'movie','Movie',$2,$3)`, item, tmdb, imdb)
+					t.Cleanup(func() { mustExec(t, pool, `DELETE FROM media_items WHERE content_id=$1`, item) })
+					mustExec(t, pool, `INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, item, folder)
+					add := func() {
+						if _, err := store.AddToWatchlist(ctx, "viewer", item); err != nil {
+							t.Fatal(err)
+						}
+					}
+					add()
+					owner := viewer
+					if scenario == "follow" {
+						owner.ProfileID = "another"
+					}
+					create := func(key string) {
+						_, err := repo.CreateRequest(ctx, requests.CreateRequestRecord{ID: key, Requester: owner, Input: requests.CreateRequestInput{MediaType: requests.MediaTypeMovie, TMDBID: id, IMDbID: imdb, Source: requests.SourceWatchlist, Title: "Movie"}})
+						if err != nil {
+							t.Fatal(err)
+						}
+					}
+					create(item)
+					if scenario == "follow" {
+						if err := repo.FollowTitle(ctx, requests.MediaTypeMovie, id, viewer); err != nil {
+							t.Fatal(err)
+						}
+					}
+					if scenario == "readd" {
+						// The second membership read observed the committed deletion.
+						// Finish a new add before returning that absence to the caller.
+						h.onAbsent = func() { add(); create(item + "-new") }
+					}
+					if _, err := reg.deleteWatchlistEntry(ctx, &WatchlistItemInput{ItemID: ID(item)}); err != nil {
+						t.Fatal(err)
+					}
+					if on, err := store.InWatchlist(ctx, "viewer", item); err != nil || on != (scenario == "readd") {
+						t.Fatalf("item listed = %v, err = %v", on, err)
+					}
+					if scenario == "follow" {
+						following, err := repo.FollowedRequests(ctx, []string{item}, viewer)
+						if err != nil || !following[item] {
+							t.Fatalf("independent follow lost: %v, %v", following, err)
+						}
+						return
+					}
+					if scenario == "conflict" {
+						if req, err := repo.GetRequest(ctx, item); err != nil || req.Outcome != requests.OutcomeActive {
+							t.Fatalf("different TMDB title canceled: %v", err)
+						}
+						return
+					}
+					if req, err := repo.GetRequest(ctx, item); err != nil || req.Outcome != requests.OutcomeCancelled {
+						t.Fatalf("original request still open: %v", err)
+					}
+					if scenario == "readd" {
+						if req, err := repo.GetRequest(ctx, item+"-new"); err != nil || req.Outcome != requests.OutcomeActive {
+							t.Fatalf("replacement request lost: %v", err)
+						}
+					}
+				})
+			}
+		})
+	}
+}
+
+// Follows reference the central profile even with a SQLite watchlist.
+func withdrawalStores(t *testing.T, stores userstore.UserStoreProvider, user int, backend string) (userstore.UserStoreProvider, userstore.UserStore) {
+	t.Helper()
+	create := func() userstore.UserStore {
+		store, err := stores.ForUser(t.Context(), user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.CreateProfile(t.Context(), userstore.Profile{ID: "viewer", Name: "Viewer"}); err != nil {
+			t.Fatal(err)
+		}
+		return store
+	}
+	store := create()
+	if backend == "sqlite" {
+		stores = userdb.NewSQLiteProvider(userdb.NewUserDBPool(userdb.PoolConfig{DataDir: t.TempDir()}))
+		t.Cleanup(func() { _ = stores.Close() })
+		store = create()
+	}
+	return stores, store
+}

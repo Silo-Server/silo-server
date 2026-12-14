@@ -427,6 +427,85 @@ func (s *Titles) PromoteProfile(ctx context.Context, v Viewer) ([]string, error)
 	return s.promote(ctx, v, addedAt, aliases)
 }
 
+func visibleMatches(ids []string, accessible map[string]bool) []string {
+	var visible []string
+	for _, id := range ids {
+		if accessible[id] {
+			visible = append(visible, id)
+		}
+	}
+	return visible
+}
+
+// OnLibraryWatchlist reports which titles have a library item, matched by
+// TMDB ID, on the viewer's library watchlist. A request card for a title held
+// only above the viewer's playback quality limit carries no library item, so
+// it learns its membership this way. Only items the viewer may open count. It
+// makes at most three reads whatever the number of keys.
+func (s *Titles) OnLibraryWatchlist(ctx context.Context, v Viewer, keys []TitleKey) (map[TitleKey]bool, error) {
+	out := map[TitleKey]bool{}
+	if s.catalog == nil || s.storeFor == nil || len(keys) == 0 {
+		return out, nil
+	}
+	aliases := make([]catalog.ProviderAlias, len(keys))
+	for i, k := range keys {
+		aliases[i] = catalog.ProviderAlias{Key: int64(i), MediaType: k.MediaType, Provider: contentid.ProviderTMDB, ProviderID: strconv.Itoa(k.TMDBID)}
+	}
+	matches, err := s.catalog.ResolveProviderAliases(ctx, aliases)
+	if err != nil || len(matches) == 0 {
+		return out, err
+	}
+	var itemIDs []string
+	for _, ids := range matches {
+		itemIDs = append(itemIDs, ids...)
+	}
+	slices.Sort(itemIDs)
+	itemIDs = slices.Compact(itemIDs)
+	store, err := s.storeFor(ctx, v.UserID)
+	if err != nil {
+		return nil, fmt.Errorf("opening user store for watchlist membership: %w", err)
+	}
+	onItems, err := store.ListWatchlistByMediaItems(ctx, v.ProfileID, itemIDs)
+	if err != nil || len(onItems) == 0 {
+		return out, err
+	}
+	// A title delete can remove only a unique visible match. Count all
+	// visible copies, including those the viewer has not listed.
+	accessible, err := s.catalog.EnsureAccessibleIDs(ctx, itemIDs, v.Access)
+	if err != nil {
+		return nil, fmt.Errorf("checking access to watchlisted library items: %w", err)
+	}
+	for i, k := range keys {
+		visible := visibleMatches(matches[int64(i)], accessible)
+		if len(visible) == 1 && onItems[visible[0]] {
+			out[k] = true
+		}
+	}
+	return out, nil
+}
+
+// ItemTMDBIDs returns a library movie or series' media type and every TMDB
+// ID it carries or once carried; nothing for any other item.
+func (s *Titles) ItemTMDBIDs(ctx context.Context, contentID string) (string, []int, error) {
+	if s.catalog == nil {
+		return "", nil, nil
+	}
+	mediaType, aliases, err := s.catalog.ItemProviderAliases(ctx, contentID)
+	if err != nil {
+		return "", nil, err
+	}
+	var ids []int
+	for _, a := range aliases {
+		if a.Provider != contentid.ProviderTMDB {
+			continue
+		}
+		if id, err := strconv.Atoi(a.ProviderID); err == nil && id > 0 && !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	return mediaType, ids, nil
+}
+
 // PromoteItem promotes the viewer's entries whose title carries any of the
 // catalog item's current or former provider IDs. Item detail calls it before
 // reporting in_watchlist.
@@ -496,12 +575,7 @@ func (s *Titles) promote(ctx context.Context, v Viewer, addedAt map[int64]time.T
 	for _, titleID := range titleIDs {
 		// Only the copies this viewer may see count: duplicates in libraries
 		// the viewer can't open don't make the title ambiguous for them.
-		var contentIDs []string
-		for _, id := range matches[titleID] {
-			if accessible[id] {
-				contentIDs = append(contentIDs, id)
-			}
-		}
+		contentIDs := visibleMatches(matches[titleID], accessible)
 		if len(contentIDs) == 0 {
 			continue
 		}

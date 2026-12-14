@@ -18,6 +18,7 @@ type Store interface {
 	// ListProfileWatchlistRequests returns the active requests a profile's
 	// watchlist made.
 	ListProfileWatchlistRequests(ctx context.Context, userID int, profileID string) ([]*Request, error)
+	LibraryWatchlistRequestIDs(ctx context.Context, viewer Viewer, itemID string) ([]string, error)
 	CreateRequest(ctx context.Context, input CreateRequestRecord) (*Request, error)
 	GetRequest(ctx context.Context, id string) (*Request, error)
 	// ListReconciliationCandidates returns in-flight requests (approved,

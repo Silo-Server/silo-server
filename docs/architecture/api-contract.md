@@ -2463,9 +2463,11 @@ limit row has a version-zero default representation; a nonexistent target accoun
 returns 404. Row locks and conditional upserts arbitrate concurrent writers. Explicit
 wildcards overwrite atomically; first-party clients never supply them automatically.
 
-The v2 request settings add `watchlist_requests` (default on): whether a
-watchlist add of a title outside the library requests it. An update that omits
-it keeps the stored value; responses always carry it.
+The v2 request setting `watchlist_requests` defaults to on. Adding a title by
+TMDB ID can request it when no copy meets the viewer's playback quality limit.
+If the add saves a library item, it never follows another profile's request.
+Adding by library item ID alone never requests a title. An update that omits
+the setting keeps the stored value. Responses always carry it.
 
 Settings and limits expose only their editable fields (plus the target account ID
 for limits), without volatile metadata. Integration reads include persisted public

@@ -12,7 +12,7 @@ import { installPolicyStorageMocks } from "@/pages/admin-policy/policyTestUtils"
 
 import { useToggleFavorite } from "./favorites";
 import { PERSONAL_STATE_WRITE_TIMEOUT_MS } from "./personalStateWrites";
-import { catalogKeys, itemKeys } from "./keys";
+import { catalogKeys, itemKeys, requestKeys } from "./keys";
 import { useDeleteRating, useSetRating } from "./ratings";
 import { useToggleWatchlist } from "./watchlist";
 
@@ -83,6 +83,20 @@ describe("personal lists on the v2 contract", () => {
       url: "/api/v2/favorites/movie%3Ac",
       method: "DELETE",
     });
+  });
+
+  it("refreshes a cached request card after adding its library item to the watchlist", async () => {
+    stubFetch(() => noContent());
+    const client = new QueryClient();
+    const key = requestKeys.detail("movie", 603);
+    client.setQueryData(key, { in_watchlist: false });
+    const { result } = renderHook(() => useToggleWatchlist("movie:c"), {
+      wrapper: createWrapper(client),
+    });
+    await act(async () => {
+      await result.current.mutateAsync(false);
+    });
+    expect(client.getQueryState(key)?.isInvalidated).toBe(true);
   });
 
   it("sets and deletes ratings, restoring both detail caches after rejected writes", async () => {

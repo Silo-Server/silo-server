@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { v2 } from "@/api/v2/request";
 import { toast } from "sonner";
 import { t } from "@/i18n";
+import { requestKeys } from "./keys";
 import {
   cancelItemDetailQueries,
   scheduleMediaSurfaceInvalidation,
@@ -11,6 +12,7 @@ import {
   PERSONAL_STATE_WRITE_TIMEOUT_MS,
   personalStateMutationOptions,
 } from "./personalStateWrites";
+import { invalidateRequestSurfaces } from "./useRequests";
 
 export function useToggleWatchlist(itemId: string) {
   const queryClient = useQueryClient();
@@ -60,12 +62,19 @@ export function useToggleWatchlist(itemId: string) {
           : t("web.library.watchlist.added"),
       );
     },
-    onSettled: () => {
+    onSettled: (_data, _err, currentlyInWatchlist) => {
       scheduleMediaSurfaceInvalidation(queryClient, {
         itemId,
         skipItemDetail: true,
         skipSimilarItems: true,
       });
+      // A request card can show this item even without a library link.
+      // Removing it can also withdraw a request from the admin queue.
+      if (currentlyInWatchlist) {
+        invalidateRequestSurfaces(queryClient);
+      } else {
+        queryClient.invalidateQueries({ queryKey: requestKeys.all });
+      }
     },
   });
 }

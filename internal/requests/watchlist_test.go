@@ -46,3 +46,16 @@ func TestWatchlistRemoveCancelsOnlyUnsentWatchlistRequests(t *testing.T) {
 		}
 	}
 }
+
+// Someone else can request a library title after the add checked availability.
+// That race must not subscribe the viewer to the other request.
+func TestLibraryWatchlistAddDoesNotFollowConcurrentRequest(t *testing.T) {
+	store := newFakeStore()
+	svc := newWatchlistTestService(store)
+	title := WatchlistTitle{MediaType: MediaTypeMovie, TMDBID: 949, Title: "Heat", LibraryItem: true}
+	activeRequestFor(store, title.TMDBID)
+	state, err := svc.RequestFromWatchlist(t.Context(), testViewer(1), title)
+	if err != nil || state.Status != StatusPending || state.Following {
+		t.Fatalf("got %+v, %v, want the open request without following it", state, err)
+	}
+}

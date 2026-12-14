@@ -13,11 +13,12 @@ import (
 // made before season requests (no seasons) wants the whole series and keeps
 // the old rule that any episode in the library fulfills it. A season is
 // complete when every aired episode of it has a file in an enabled library
-// (the library's own provider metadata dates the episodes, so no external
-// service is involved); a season whose episodes have no air dates yet counts
-// as complete once any of its episodes is present. A season dated to air
-// later is not complete before its first episode airs, even if one arrived
-// early.
+// that the person's playback-quality limit lets them play: the requester's for
+// a stored request, the viewer's for a read. The library's own provider
+// metadata dates the episodes, so no external service is involved. A season
+// whose episodes have no air dates yet counts as complete once any of its
+// episodes is present. A season dated to air later is not complete before its
+// first episode airs, even if one arrived early.
 //
 // Once a request is completed, the rule relaxes to the old one per season
 // (see seasonDelivered): an episode the server could not find would otherwise
@@ -42,9 +43,11 @@ func (c SeasonCounts) Complete() bool {
 }
 
 // SeasonPresenceResolver reports per-season episode counts for series in the
-// library, by series content ID. CatalogPresence implements it.
+// library, by series content ID, counting only episodes with a version the
+// maxPlaybackQuality ceiling lets a viewer play (empty: any version).
+// CatalogPresence implements it.
 type SeasonPresenceResolver interface {
-	SeasonAvailability(ctx context.Context, seriesContentIDs []string) (map[string]map[int]SeasonCounts, error)
+	SeasonAvailability(ctx context.Context, seriesContentIDs []string, maxPlaybackQuality string) (map[string]map[int]SeasonCounts, error)
 }
 
 // SeasonDetail is one requested season as TMDB numbers it: its first air
@@ -106,12 +109,12 @@ const AvailabilityPartial Availability = "partial"
 
 // seasonCounts reads a series' per-season counts, or nil when the presence
 // resolver cannot report seasons or the series is not in the library.
-func (s *Service) seasonCounts(ctx context.Context, match PresenceMatch) (map[int]SeasonCounts, error) {
+func (s *Service) seasonCounts(ctx context.Context, match PresenceMatch, quality string) (map[int]SeasonCounts, error) {
 	resolver, ok := s.presence.(SeasonPresenceResolver)
 	if !ok || !match.Available || match.ContentID == "" {
 		return nil, nil
 	}
-	bySeries, err := resolver.SeasonAvailability(ctx, []string{match.ContentID})
+	bySeries, err := resolver.SeasonAvailability(ctx, []string{match.ContentID}, quality)
 	if err != nil {
 		return nil, err
 	}
@@ -151,8 +154,11 @@ func seasonsDelivered(progress []SeasonProgress, completed bool) bool {
 }
 
 // pluginCompletionStands reports whether a request router's word that a
-// target completed is enough to complete it. It is for a movie or a
-// whole-series request. A season request completes only once every requested
+// target completed is enough to complete it. For a movie or a whole-series
+// request it is, unless the library already holds the title only in versions
+// above the requester's playback-quality ceiling: that copy is not the one
+// they asked for, so the request waits for one they may play (or for library
+// completion). A season request completes only once every requested
 // season is complete in the library: a router may answer for the whole series
 // (Seerr's AVAILABLE does), so its word says nothing about the seasons this
 // request asked for. The request is still in flight here, so the relaxed rule
@@ -160,22 +166,53 @@ func seasonsDelivered(progress []SeasonProgress, completed bool) bool {
 // not in the library, or a library that cannot report seasons, holds the
 // target open.
 func (s *Service) pluginCompletionStands(ctx context.Context, req Request) (bool, error) {
-	if !isSeasonRequest(req) {
-		return true, nil
+	quality, ok := s.requesterPresenceQuality(ctx, req)
+	if !ok {
+		return false, nil
 	}
-	matches, err := s.lookupPresence(ctx, req.MediaType, []PresenceCandidate{requestPresenceCandidate(req)})
+	return s.completionStandsAt(ctx, req, quality)
+}
+
+// completionStandsAt is pluginCompletionStands judged under the playback
+// quality ceiling quality ("" counts every version).
+func (s *Service) completionStandsAt(ctx context.Context, req Request, quality string) (bool, error) {
+	if !isSeasonRequest(req) {
+		return s.titleCompletionStands(ctx, req, quality)
+	}
+	matches, err := s.lookupPresence(ctx, req.MediaType, []PresenceCandidate{requestPresenceCandidate(req)}, quality)
 	if err != nil {
 		return false, err
 	}
-	counts, err := s.seasonCounts(ctx, matches[req.TMDBID])
+	counts, err := s.seasonCounts(ctx, matches[req.TMDBID], quality)
 	if err != nil || counts == nil {
 		return false, err
 	}
 	return seasonsDelivered(seasonProgress(req.Seasons, counts), false), nil
 }
 
+// titleCompletionStands is pluginCompletionStands for a movie or a
+// whole-series request: the router's word stands unless the title is in the
+// library only above the requester's ceiling.
+func (s *Service) titleCompletionStands(ctx context.Context, req Request, quality string) (bool, error) {
+	if quality == "" {
+		return true, nil
+	}
+	candidates := []PresenceCandidate{requestPresenceCandidate(req)}
+	playable, err := s.lookupPresence(ctx, req.MediaType, candidates, quality)
+	if err != nil || playable[req.TMDBID].Available {
+		return err == nil, err
+	}
+	held, err := s.lookupPresence(ctx, req.MediaType, candidates, "")
+	if err != nil {
+		return false, err
+	}
+	return !held[req.TMDBID].Available, nil
+}
+
 // completionCheck answers pluginCompletionStands for one request while its
-// targets' statuses are applied, reading the library at most once.
+// targets' statuses are applied. The answer under the requester's ceiling is
+// read at most once and a 4K target reuses it when it confirms delivery;
+// otherwise a 4K target reads the library with every version counting.
 type completionCheck struct {
 	req    Request
 	known  bool
@@ -186,11 +223,17 @@ type completionCheck struct {
 // newCompletionCheck starts a check for req. present, when set, is the
 // reconcile pass's batched answer for req (presentRequests). For an in-flight
 // season request that answer is the same full-rule check, so it is used
-// instead of a second library read.
+// instead of a second library read. For a movie or whole-series request a
+// true answer already shows a version the requester may play, so the
+// completion stands without one.
 func newCompletionCheck(req Request, present *bool) *completionCheck {
 	c := &completionCheck{req: req}
-	if present != nil && isSeasonRequest(req) && req.Status != StatusCompleted {
+	switch {
+	case present == nil:
+	case isSeasonRequest(req) && req.Status != StatusCompleted:
 		c.known, c.stands = true, *present
+	case !isSeasonRequest(req) && *present:
+		c.known, c.stands = true, true
 	}
 	return c
 }
@@ -198,15 +241,28 @@ func newCompletionCheck(req Request, present *bool) *completionCheck {
 // reported returns the status a router's report moves a target to: the one
 // reported, except that a completion that does not stand, or that could not be
 // checked, keeps the target's status. The check's error is kept for the caller.
-func (c *completionCheck) reported(ctx context.Context, s *Service, current, reported Status) Status {
+// A 4K target asked for the 4K copy, so its completion is judged with every
+// version counting: it stands for a movie or whole series, and for a season
+// request once the seasons are in at any quality. The requester's ceiling
+// holds only the HD target.
+func (c *completionCheck) reported(ctx context.Context, s *Service, quality Quality, current, reported Status) Status {
 	if reported != StatusCompleted || current == StatusCompleted {
 		return reported
 	}
-	if !c.known {
-		c.stands, c.err = s.pluginCompletionStands(ctx, c.req)
-		c.known = true
+	stands := c.known && c.stands // delivered under the ceiling is delivered at any quality
+	var err error
+	switch {
+	case stands:
+	case quality == Quality2160p:
+		stands, err = s.completionStandsAt(ctx, c.req, "")
+	case !c.known:
+		stands, err = s.pluginCompletionStands(ctx, c.req)
+		c.known, c.stands = true, stands
 	}
-	if c.err != nil || !c.stands {
+	if err != nil {
+		c.err = err
+	}
+	if !stands {
 		return current
 	}
 	return reported
@@ -220,11 +276,11 @@ func isSeasonRequest(req Request) bool {
 // movie or a whole-series request when the title is, a season request when
 // every requested season is complete. progress is set for season requests
 // whose series is in the library.
-func (s *Service) requestFulfilled(ctx context.Context, req Request, match PresenceMatch) (bool, []SeasonProgress, error) {
+func (s *Service) requestFulfilled(ctx context.Context, req Request, match PresenceMatch, quality string) (bool, []SeasonProgress, error) {
 	if req.MediaType != MediaTypeSeries || len(req.Seasons) == 0 {
 		return match.Available, nil, nil
 	}
-	counts, err := s.seasonCounts(ctx, match)
+	counts, err := s.seasonCounts(ctx, match, quality)
 	if err != nil || counts == nil {
 		return false, nil, err
 	}
@@ -253,7 +309,7 @@ func airedSeasons(detail *tmdb.MediaDetail, today time.Time) []int {
 // complete in the library. It answers ErrAlreadyAvailable when nothing is left
 // and ErrInvalidInput for a season TMDB does not know. With no TMDB detail it
 // returns the named seasons as they are (none means the whole series).
-func (s *Service) resolveRequestedSeasons(ctx context.Context, named []int, detail *tmdb.MediaDetail, match PresenceMatch) ([]int, error) {
+func (s *Service) resolveRequestedSeasons(ctx context.Context, named []int, detail *tmdb.MediaDetail, match PresenceMatch, quality string) ([]int, error) {
 	named = normalizeSeasons(named)
 	if detail == nil {
 		if match.Available && len(named) == 0 {
@@ -274,7 +330,7 @@ func (s *Service) resolveRequestedSeasons(ctx context.Context, named []int, deta
 	if len(candidates) == 0 {
 		candidates = airedSeasons(detail, s.now())
 	}
-	counts, err := s.seasonCounts(ctx, match)
+	counts, err := s.seasonCounts(ctx, match, quality)
 	if err != nil {
 		return nil, err
 	}
