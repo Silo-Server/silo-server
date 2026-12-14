@@ -1340,6 +1340,9 @@
 # cleared, and a connection disconnected meanwhile is not restored.
 ./internal/watchsync TestConnectionSyncStateUpdatesDB
 
+# A late pause or resume cannot erase a Stop claim or its delivery receipt.
+./internal/watchsync TestScrobbleStopClaimDB
+
 # Plugin event deliveries: a claim takes at most its limit, never shares a row,
 # and only the latest claim records the outcome.
 ./internal/plugins TestEventDeliveryOutboxPostgres

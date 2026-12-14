@@ -2401,6 +2401,13 @@ func (s *Service) scrobble(ctx context.Context, event ScrobbleEvent, action stri
 	if event.PlaybackSessionID == "" || event.UserID == 0 || event.ProfileID == "" {
 		return nil
 	}
+	if action == scrobbleActionStop {
+		if repo, ok := s.repo.(*PostgresRepository); ok {
+			if err := repo.queueStopBehindPartyStart(ctx, event, confirm); err != nil {
+				return err
+			}
+		}
+	}
 	conns, err := s.repo.ListScrobbleConnections(ctx, event, confirm)
 	if err != nil {
 		return err
@@ -2447,14 +2454,17 @@ func (s *Service) scrobble(ctx context.Context, event ScrobbleEvent, action stri
 		if connAction == scrobbleActionPause && event.SessionEnded && stopsEndedSessions(provider) {
 			connAction = scrobbleActionStop
 		}
+		var writeErr error
 		if connAction == scrobbleActionStart {
-			if err := s.repo.UpsertScrobbleSession(ctx, event, conn.ID, connAction); err != nil {
-				return err
-			}
+			writeErr = s.repo.UpsertScrobbleSession(ctx, event, conn.ID, connAction)
 		} else if !confirm {
-			if err := s.repo.UpdateScrobbleSession(ctx, event.PlaybackSessionID, conn.ID, connAction, event.PositionSeconds, event.HistoryID, "", nil); err != nil {
-				return err
-			}
+			writeErr = s.repo.UpdateScrobbleSession(ctx, event.PlaybackSessionID, conn.ID, connAction, event.PositionSeconds, event.HistoryID, "", nil)
+		}
+		if errors.Is(writeErr, errScrobbleSuperseded) {
+			continue
+		}
+		if writeErr != nil {
+			return writeErr
 		}
 		// Persist completed playback before provider I/O. Immediate scrobbling
 		// remains the low-latency path; the normal history-export reconciliation
@@ -2551,22 +2561,48 @@ func (s *Service) persistCompletedScrobbleExport(ctx context.Context, conn Conne
 
 func (s *Service) dispatchScrobbleAsync(scrobbler Scrobbler, cfg ServerConfig, conn Connection, event ScrobbleEvent, titled func() ScrobbleEvent, action string) {
 	s.enqueueOrderedScrobble(scrobbleDispatchKey(scrobbler, conn, event), func() {
-		_ = s.dispatchScrobble(context.Background(), scrobbler, cfg, conn, titled(), action, nil)
+		event := titled()
+		if repo, ok := s.repo.(*PostgresRepository); ok {
+			// Another node may have finished playback during setup or title lookup.
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			current, err := repo.canDispatchScrobble(ctx, event.PlaybackSessionID, conn)
+			cancel()
+			if err != nil {
+				slog.Warn("failed to check watch provider event", "component", "watchsync", "error", err)
+				return
+			}
+			if !current {
+				return
+			}
+		}
+		_ = s.dispatchScrobble(context.Background(), scrobbler, cfg, conn, event, action, nil)
 	})
 }
 
 func (s *Service) dispatchScrobbleConfirmed(ctx context.Context, provider Provider, scrobbler Scrobbler, conn Connection, event ScrobbleEvent, titled func() ScrobbleEvent) error {
 	dispatch := func() error {
-		preparation, claimVersion, err := s.repo.PrepareConfirmedScrobbleStop(
-			ctx, event, conn.ID, s.now().Add(-confirmedStopLease),
-		)
+		prepare := func() (confirmedStopPreparation, time.Time, error) {
+			return s.repo.PrepareConfirmedScrobbleStop(ctx, event, conn.ID, s.now().Add(-confirmedStopLease))
+		}
+		preparation, claimVersion, err := prepare()
+		// The submitting worker releases its room lock just before recording
+		// the reply. Let a racing confirmation use that result. A slow Start
+		// leaves a durable pending Stop for the recovery worker.
+		for delay := 10 * time.Millisecond; preparation == confirmedPartyStartInProgress && delay <= 320*time.Millisecond; delay *= 2 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(delay):
+				preparation, claimVersion, err = prepare()
+			}
+		}
 		if err != nil {
 			return err
 		}
 		switch preparation {
 		case confirmedStopAlreadySent:
 			return nil
-		case confirmedStopInProgress:
+		case confirmedStopInProgress, confirmedPartyStartInProgress:
 			return ErrConfirmedStopInProgress
 		case confirmedPartyStopPrepared:
 			// This receipt belongs to the account bound at party start.

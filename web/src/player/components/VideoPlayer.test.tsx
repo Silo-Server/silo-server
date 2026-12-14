@@ -82,8 +82,12 @@ vi.mock("../hooks/usePlaybackRealtime", () => ({
 }));
 // One flush function for every render, as the hook's is.
 const flushWatchProgress = vi.hoisted(() => vi.fn(async () => undefined));
+const progressSession = vi.hoisted(() => vi.fn<(sessionId: string | null) => void>());
 vi.mock("../hooks/useWatchProgress", () => ({
-  useWatchProgress: () => flushWatchProgress,
+  useWatchProgress: (sessionId: string | null) => {
+    progressSession(sessionId);
+    return flushWatchProgress;
+  },
 }));
 // Opted into per test: plans whose original the browser engine plays.
 const engineRoute = vi.hoisted(() => ({ chosen: false, refused: false }));
@@ -503,14 +507,19 @@ describe("VideoPlayer room catch-up", () => {
     expect(controls.current?.playing).toBe(false);
   });
 
-  async function setupPreparedPlayback() {
+  async function setupPreparedPlayback(
+    position = 0,
+    overrides: Partial<Parameters<typeof VideoPlayer>[0]> = {},
+  ) {
+    progressSession.mockClear();
     const connection = roomConnection({
-      transportCommand: roomPlayCommand({ position_seconds: 0 }),
+      transportCommand: roomPlayCommand({ position_seconds: position }),
     });
-    const { container } = renderPlayer({
+    const { container, rerenderPlayer } = renderPlayer({
       watchTogetherRoomId: "room-1",
       watchTogetherConnection: connection,
       partyPrepared: true,
+      ...overrides,
     });
     const video = container.querySelector("video")!;
     markReady(video);
@@ -518,8 +527,98 @@ describe("VideoPlayer room catch-up", () => {
     await act(async () => vi.advanceTimersByTimeAsync(20));
     const activations = () =>
       vi.mocked(connection.sendRoomMessage).mock.calls.filter(([m]) => m.type === "party_started");
-    return { video, activations };
+    return { video, activations, connection, rerenderPlayer };
   }
+
+  it("keeps a replacement session prepared until it advances, then lets later replacements report", async () => {
+    const { video, activations, connection, rerenderPlayer } = await setupPreparedPlayback();
+    const replace = async (revision: number) => {
+      const sessionId = `session-${revision}`;
+      rerenderPlayer({
+        sessionId,
+        planRevision: revision,
+        streamUrl: `/stream/${sessionId}`,
+        plan: fixturePlanV3({ ...directPlan, session_id: sessionId }),
+        watchTogetherConnection: {
+          ...connection,
+          room: { ...connection.room!, attached_session_id: sessionId },
+          transportCommand: roomPlayCommand({
+            command_id: `play-${revision}`,
+            session_id: sessionId,
+            position_seconds: 0,
+          }),
+        },
+      });
+      await act(() => vi.advanceTimersByTimeAsync(20));
+    };
+    await replace(2);
+    expect(progressSession).not.toHaveBeenCalledWith("session-2");
+    expect(activations()).toHaveLength(0);
+    Object.defineProperty(video, "paused", { configurable: true, value: false });
+    fireEvent.playing(video);
+    video.currentTime = 0.25;
+    fireFrameTimeUpdate(video);
+    expect(activations()).toEqual([[{ type: "party_started", session_id: "session-2" }]]);
+    expect(progressSession).toHaveBeenLastCalledWith("session-2");
+
+    await replace(3);
+    expect(progressSession).toHaveBeenLastCalledWith("session-3");
+    video.currentTime = 0.5;
+    fireFrameTimeUpdate(video);
+    expect(activations()).toHaveLength(1);
+  });
+
+  it("ignores the old stream while a late room start is reanchoring", async () => {
+    let finishReanchor: (ok: boolean) => void = () => {};
+    const onReanchorSeek = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finishReanchor = resolve;
+        }),
+    );
+    const plan = fixturePlanV3({
+      ...directPlan,
+      delivery: "server_remux_progressive",
+      timeline: { ...directPlan.timeline, can_seek_anywhere: false },
+    });
+    const { video, activations, rerenderPlayer } = await setupPreparedPlayback(6, {
+      plan,
+      onReanchorSeek,
+    });
+    expect(onReanchorSeek).toHaveBeenCalledExactlyOnceWith(6);
+    Object.defineProperty(video, "paused", { configurable: true, value: false });
+    fireEvent.playing(video);
+    video.currentTime = 0.25;
+    fireFrameTimeUpdate(video);
+    expect(activations()).toHaveLength(0);
+
+    // The outgoing clock can pass through the target's settle tolerance
+    // while the server is still building the replacement.
+    rerenderPlayer({ replanning: true });
+    for (const seconds of [5.25, 5.5, 5.75]) {
+      video.currentTime = seconds;
+      fireFrameTimeUpdate(video);
+    }
+    expect(activations()).toHaveLength(0);
+    expect(progressSession).not.toHaveBeenCalledWith("session-1");
+
+    await act(async () => finishReanchor(true));
+    video.currentTime = 0;
+    rerenderPlayer({
+      planRevision: 2,
+      plan: fixturePlanV3({
+        ...plan,
+        timeline: { ...plan.timeline, timeline_offset_seconds: 6, player_start_seconds: 0 },
+      }),
+    });
+    fireEvent.playing(video);
+    fireFrameTimeUpdate(video);
+    expect(activations()).toHaveLength(0);
+    video.currentTime = 0.25;
+    fireFrameTimeUpdate(video);
+    expect(activations()).toEqual([[{ type: "party_started", session_id: "session-1" }]]);
+    expect(progressSession).toHaveBeenLastCalledWith("session-1");
+  });
 
   it("activates a preparation once, only on advancing playback after the room command", async () => {
     const { video, activations } = await setupPreparedPlayback();

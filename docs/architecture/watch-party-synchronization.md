@@ -324,6 +324,24 @@ that persists episode transitions too. Drain or cancel pending preparations
 before rollback. Check `party_upgrades` on every API instance before reopening
 rooms.
 
+### Rolling back with Watch Sync
+
+Draining preparations leaves provider records from sessions that already
+activated. A startup worker runs even with ingress closed. An older worker
+can read an abandoned Stop as an open session and send the previous viewer’s
+episode and progress to the account now linked to that connection.
+
+To roll back episode continuation, turn off both switches on the current
+build. To roll back the binary while keeping the current PostgreSQL database,
+use a build that checks `party_provider_account_id`, honors pending Start and
+Stop leases and skips abandoned Stops in its startup sweep. Verify this on
+every API process before starting any of them. Keep the binding columns.
+
+If the target predates those checks, restore a consistent backup from before
+the upgrade while all workers are stopped. Reconcile later changes, including
+account links and privacy settings, before allowing provider calls. Apply the
+profile storage requirements below as well.
+
 ### Rolling back with SQLite profile storage
 
 Before deploying, take a consistent backup of the profile databases and

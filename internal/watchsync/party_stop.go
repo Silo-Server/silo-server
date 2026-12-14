@@ -14,20 +14,21 @@ import (
 func (r *PostgresRepository) retirePartyStart(ctx context.Context, claim partyStartClaim) error {
 	_, err := r.pool.Exec(ctx, `
 		WITH current AS (
-			SELECT p.playback_session_id,p.connection_id,
+			SELECT p.playback_session_id,p.connection_id,p.last_action='party_stop_pending' AS stopped,
 				c.provider_account_id<>'' AND c.provider_account_id IS NOT DISTINCT FROM p.party_provider_account_id AS matches
 			FROM watch_provider_scrobble_sessions p JOIN watch_provider_connections c ON c.id=p.connection_id
 			WHERE p.playback_session_id=$1 AND p.connection_id=$2 AND p.updated_at=$3
-			  AND p.last_action='party_start_sending' AND p.stop_sent_at IS NULL
+			  AND (p.last_action='party_start_sending' OR (p.last_action='party_stop_pending' AND p.party_start_uncertain))
+			  AND p.stop_sent_at IS NULL
 			FOR UPDATE OF p
 		), discarded AS (
 			DELETE FROM watch_provider_scrobble_sessions s USING current p
-			WHERE p.matches AND NOT $4 AND s.playback_session_id=p.playback_session_id AND s.connection_id=p.connection_id
+			WHERE p.matches AND NOT $4 AND NOT p.stopped AND s.playback_session_id=p.playback_session_id AND s.connection_id=p.connection_id
 		)
 		UPDATE watch_provider_scrobble_sessions s
 		SET last_action=CASE WHEN p.matches THEN 'party_stop_pending' ELSE 'party_stop_abandoned' END,
-		    last_error='',updated_at=clock_timestamp()
-		FROM current p WHERE (NOT p.matches OR $4) AND s.playback_session_id=p.playback_session_id AND s.connection_id=p.connection_id`,
+		    last_error='',party_start_uncertain=false,updated_at=clock_timestamp()
+		FROM current p WHERE (NOT p.matches OR $4 OR p.stopped) AND s.playback_session_id=p.playback_session_id AND s.connection_id=p.connection_id`,
 		claim.PlaybackSessionID, claim.ConnectionID, claim.ClaimedAt, claim.Uncertain)
 	return err
 }
@@ -43,7 +44,7 @@ func (r *PostgresRepository) claimPartyStops(ctx context.Context, sessionID stri
 				c.provider_account_id IS NOT DISTINCT FROM p.party_provider_account_id AS eligible
 			FROM watch_provider_scrobble_sessions p JOIN watch_provider_connections c ON c.id=p.connection_id
 			WHERE p.last_action IN ('party_stop_pending','party_stop_sending') AND p.stop_sent_at IS NULL
-			  AND ((p.last_action='party_stop_pending' AND (p.last_error='' OR p.updated_at<now()-interval '10 seconds'))
+			  AND ((p.last_action='party_stop_pending' AND NOT p.party_start_uncertain AND (p.last_error='' OR p.updated_at<now()-interval '10 seconds'))
 			       OR p.updated_at < now()-$2::interval)
 			  AND ((c.scrobble_enabled AND (c.rate_limited_until IS NULL OR c.rate_limited_until<=now()))
 			       OR c.provider_account_id='' OR c.provider_account_id IS DISTINCT FROM p.party_provider_account_id)
@@ -58,7 +59,7 @@ func (r *PostgresRepository) claimPartyStops(ctx context.Context, sessionID stri
 			FROM pending p WHERE NOT p.eligible AND s.playback_session_id=p.playback_session_id AND s.connection_id=p.connection_id
 		)
 		UPDATE watch_provider_scrobble_sessions s
-		SET last_action='party_stop_sending',updated_at=clock_timestamp()
+		SET last_action='party_stop_sending',party_start_uncertain=false,updated_at=clock_timestamp()
 		FROM pending p WHERE p.eligible AND s.playback_session_id=p.playback_session_id AND s.connection_id=p.connection_id
 		RETURNING s.playback_session_id,s.connection_id::text,s.media_item_id,s.provider_item_key,s.kind,
 			s.imdb_id,s.tmdb_id,s.tvdb_id,s.series_imdb_id,s.series_tmdb_id,s.series_tvdb_id,
@@ -96,7 +97,7 @@ func (s *Service) recoverPartyStops(ctx context.Context, repo *PostgresRepositor
 		}
 		event := scrobbleEventFromSession(claim.ScrobbleSession, conn, s.now())
 		s.enqueueOrderedScrobble(scrobbleDispatchKey(scrobbler, conn, event), func() {
-			call, cancel := context.WithDeadline(ctx, claim.ClaimedAt.Add(ConfirmedStopDispatchTimeout))
+			call, cancel := context.WithDeadline(context.WithoutCancel(ctx), claim.ClaimedAt.Add(ConfirmedStopDispatchTimeout))
 			defer cancel()
 			enriched := titledWithin(call, func() ScrobbleEvent { return scrobbleWithTitles(event, titles()) }, event)
 			results <- s.deliverPartyStop(call, repo, claim, provider, scrobbler, conn, enriched)
@@ -143,4 +144,22 @@ func (r *PostgresRepository) retryPartyStop(ctx context.Context, claim partyStar
 	defer cancel()
 	return r.FailConfirmedScrobbleStop(cleanup, claim.PlaybackSessionID, claim.ConnectionID,
 		claim.LastProgress, claim.HistoryID, claim.ClaimedAt, "watch sync stop setup unavailable")
+}
+
+// Preserve the terminal position if a different worker still owns Start.
+// The original timestamp is its lease token. A reply releases the Stop for
+// delivery immediately, and a lost worker leaves it eligible after expiry.
+func (r *PostgresRepository) queueStopBehindPartyStart(ctx context.Context, event ScrobbleEvent, confirm bool) error {
+	_, err := r.pool.Exec(ctx, `UPDATE watch_provider_scrobble_sessions p
+	SET last_action='party_stop_pending', party_start_uncertain=true, last_error='',
+	    last_progress=$2, history_id=COALESCE(NULLIF($3,''),p.history_id),
+	    duration_seconds=$4, completed=$5
+	FROM watch_provider_connections c
+	WHERE p.playback_session_id=$1 AND p.connection_id=c.id AND p.stop_sent_at IS NULL
+	  AND (p.last_action='party_start_sending' OR (p.party_start_uncertain AND
+	       (p.last_action='party_start_pending' OR ($8 AND p.last_action='party_stop_pending'))))
+	  AND c.user_id=$6 AND c.profile_id=$7 AND c.provider_account_id=p.party_provider_account_id`,
+		event.PlaybackSessionID, event.PositionSeconds, event.HistoryID, event.DurationSeconds, event.Completed,
+		event.UserID, event.ProfileID, confirm)
+	return err
 }

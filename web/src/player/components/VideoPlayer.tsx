@@ -2154,12 +2154,9 @@ export function VideoPlayer({
   const restartLostSession = useCallback((lostSessionId: string) => {
     reportConnectionLostRef.current(lostSessionId);
   }, []);
-  // A prepared player owns a real session, but no viewing has occurred.
-  // Keep progress (including cleanup) detached through the countdown, a
-  // rejected autoplay and any initial seek. Confirm the advancing clock once.
-  const [pendingActivation, setPendingActivation] = useState(() =>
-    partyPrepared ? sessionId : null,
-  );
+  // RoomPlayer keys this player by selection. Keep progress and cleanup
+  // detached across replacement sessions until one actually advances.
+  const [pendingActivation, setPendingActivation] = useState(partyPrepared);
   const sendRoomMessage = watchTogether.sendRoomMessage;
   const activeRoomCommand = watchTogether.transportCommand;
   const roomPlaybackState = watchTogether.room?.playback_state;
@@ -2167,7 +2164,7 @@ export function VideoPlayer({
     const video = videoRef.current;
     if (
       !video ||
-      pendingActivation !== sessionId ||
+      !pendingActivation ||
       roomPlaybackState !== "playing" ||
       !activeRoomCommand ||
       activeRoomCommand.playback_state !== "playing" ||
@@ -2177,14 +2174,14 @@ export function VideoPlayer({
       watchTogether.connectionState !== "connected"
     )
       return;
-    // A late join can seek to the room time with paused=false. Chromium
-    // emits timeupdate for the seek itself, before rendering resumes.
+    // On a late join the old stream can keep advancing during a reanchor,
+    // even through the tolerance that clears the pending seek position.
     const playbackSample = () =>
       !video.paused &&
-      !video.seeking &&
       !video.ended &&
+      !planChangeInFlightRef.current &&
       video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
-      appliedRoomCommandIdRef.current === activeRoomCommand.command_id
+      roomReportCommandId() === activeRoomCommand.command_id
         ? video.currentTime
         : null;
     let start = playbackSample();
@@ -2205,7 +2202,7 @@ export function VideoPlayer({
       if (current <= start) return;
       if (!sendRoomMessage({ type: "party_started", session_id: sessionId }).ok) return;
       video.removeEventListener("timeupdate", confirm);
-      setPendingActivation(null);
+      setPendingActivation(false);
     };
     video.addEventListener("playing", playing);
     video.addEventListener("seeking", suspend);
@@ -2223,6 +2220,7 @@ export function VideoPlayer({
     activeRoomCommand,
     pendingActivation,
     roomPlaybackState,
+    roomReportCommandId,
     sendRoomMessage,
     sessionId,
     watchTogether.connectionState,
@@ -2230,7 +2228,7 @@ export function VideoPlayer({
     watchTogetherSync.attachedSessionId,
   ]);
   const flushWatchProgress = useWatchProgress(
-    pendingActivation === sessionId ? null : sessionId,
+    pendingActivation ? null : sessionId,
     videoRef,
     timelineOffsetRef,
     markSessionEnded,

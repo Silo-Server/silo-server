@@ -34,19 +34,24 @@ It starts once and ends once; an id never starts again.
   a backup restored without its room cannot trigger a stale start.
   The final check takes shared locks on the room and connection and locks
   the submission for update. Changes to sharing, the provider account or
-  selection and confirmed stops wait for that call to finish or time out.
-  Disabled or throttled accounts can retry while the selection is valid.
+  selection wait for submission. Throttled accounts keep their queued work
+  even if the throttle began before the episode. Dispatch checks the current
+  selection and sharing preference again when the account becomes eligible.
   An unreadable credential delays only its own submission.
   Title lookup and plugin setup run before locking. Credential updates run
   after release. Each node admits at most four of these sessions and never
-  more than its pool size. Admission, connection, checks and the provider
-  call share a 1.5 second deadline. PostgreSQL also ends a transaction that
-  stays idle for two seconds. A retry after a lost reply uses the same plugin
-  event ID. If the room or attempt has since changed, a worker queues a Stop
-  for the original account when Start may have reached the provider. Recovery
-  and ordinary confirmed stops share one lease and delivery record. Recovery
-  abandons the Stop if the viewer linked another account. A remote service
-  must honor the event ID to prevent duplicate effects after a lost reply.
+  more than its pool size. The server releases the locks within a 1.5 second
+  budget. PostgreSQL also ends a transaction that stays idle for two seconds.
+  The provider has up to two minutes from the claim to finish its request.
+  A Stop arriving during Start saves the terminal position and keeps the
+  original lease. A reply releases the Stop for delivery. If the worker dies
+  or loses the reply, other workers wait for the 150 second lease to expire.
+  They retry Start with the same event ID if the selection is still active,
+  or send Stop if playback has ended. Recovery and ordinary confirmed stops
+  share one delivery record. Recovery abandons the Stop if the viewer linked
+  another account. The host orders dispatches. Event IDs can prevent duplicate
+  effects at a provider that honors them. Only the upstream service can
+  guarantee ordering if it applies a timed out request after lease expiry.
 - Jellyfin: one upstream native session is one logical session, and the PlaySessionId
   is not exposed. It starts when a new upstream id wins the attach CAS in
   `ensureUpstreamPlayback`. It ends on a Stopped report or ActiveEncodings teardown,

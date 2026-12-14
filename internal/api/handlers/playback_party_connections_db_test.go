@@ -24,6 +24,7 @@ func TestPartyStartConnectionRecoveryDB(t *testing.T) {
 	t.Run("reconnect", testPartyStartReconnect)
 	t.Run("opt out during setup", testPartyStartOptOut)
 	t.Run("unreadable connection", testPartyStartUnreadableConnection)
+	t.Run("throttled before enqueue", testPartyStartAlreadyThrottled)
 	t.Run("plugin retry after", func(t *testing.T) { testPartyStartPlugin(t, false) })
 	t.Run("lost plugin reply", func(t *testing.T) { testPartyStartPlugin(t, true) })
 }
@@ -167,6 +168,7 @@ func checkPartyPlaybackAfterRebind(t *testing.T, ctx context.Context, pool *pgxp
 
 type partyStartRow struct {
 	action    string
+	account   string
 	updated   time.Time
 	throttled bool
 }
@@ -174,9 +176,9 @@ type partyStartRow struct {
 func readPartyStart(t *testing.T, pool *pgxpool.Pool, session, provider string) partyStartRow {
 	t.Helper()
 	var got partyStartRow
-	err := pool.QueryRow(t.Context(), `SELECT p.last_action,p.updated_at,COALESCE(c.rate_limited_until>now(),false)
+	err := pool.QueryRow(t.Context(), `SELECT p.last_action,p.party_provider_account_id,p.updated_at,COALESCE(c.rate_limited_until>now(),false)
 		FROM watch_provider_scrobble_sessions p JOIN watch_provider_connections c ON c.id=p.connection_id
-		WHERE p.playback_session_id=$1 AND c.provider=$2`, session, provider).Scan(&got.action, &got.updated, &got.throttled)
+		WHERE p.playback_session_id=$1 AND c.provider=$2`, session, provider).Scan(&got.action, &got.account, &got.updated, &got.throttled)
 	if err != nil {
 		t.Fatalf("reading queued start for %s: %v", provider, err)
 	}
@@ -260,6 +262,40 @@ func testPartyStartUnreadableConnection(t *testing.T) {
 	}
 }
 
+func testPartyStartAlreadyThrottled(t *testing.T) {
+	ctx := t.Context()
+	h, pool, provider, record := preparedPartyDB(t)
+	queue := h.WatchScrobbler.(*watchsync.Service)
+	if _, err := pool.Exec(ctx, `UPDATE watch_provider_connections SET rate_limited_until=now()+interval '1 hour'
+		WHERE user_id=$1 AND provider=$2`, record.UserID, provider.key); err != nil {
+		t.Fatal(err)
+	}
+	queuePreparedStart(t, pool, queue, record)
+	pending := readPartyStart(t, pool, record.SessionID, provider.key)
+	if !pending.throttled || pending.action != "party_start_pending" || pending.account != "account-ready" {
+		t.Fatalf("expected a start bound to the throttled account, got %+v", pending)
+	}
+	if err := queue.DispatchPartyStarts(ctx, record.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	after := readPartyStart(t, pool, record.SessionID, provider.key)
+	if provider.starts.Load() != 0 || after.action != pending.action || !after.updated.Equal(pending.updated) {
+		t.Fatalf("claimed a throttled start: calls=%d row=%+v", provider.starts.Load(), after)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE watch_provider_connections SET rate_limited_until=now()-interval '1 minute'
+		WHERE user_id=$1 AND provider=$2`, record.UserID, provider.key); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := queue.DispatchPartyStarts(ctx, record.SessionID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if row := readPartyStart(t, pool, record.SessionID, provider.key); provider.starts.Load() != 1 || row.action != "start" {
+		t.Fatalf("after throttle expired: calls=%d action=%s", provider.starts.Load(), row.action)
+	}
+}
+
 type partyRetryClient struct {
 	watchsync.WatchSyncPluginClient
 	calls     atomic.Int32
@@ -267,7 +303,11 @@ type partyRetryClient struct {
 	stops     atomic.Int32
 }
 
-func (c *partyRetryClient) ApplyEvents(_ context.Context, in *pluginv1.WatchSyncApplyEventsRequest) (*pluginv1.WatchSyncApplyEventsResponse, error) {
+func (c *partyRetryClient) ApplyEvents(ctx context.Context, in *pluginv1.WatchSyncApplyEventsRequest) (*pluginv1.WatchSyncApplyEventsResponse, error) {
+	// Trakt reserves ten seconds for its reply and twenty for the request.
+	if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) <= 30*time.Second {
+		return nil, errors.New("insufficient provider request budget")
+	}
 	if len(in.GetEvents()) != 1 {
 		return nil, errors.New("expected one playback event")
 	}
@@ -288,7 +328,8 @@ func (c *partyRetryClient) ApplyEvents(_ context.Context, in *pluginv1.WatchSync
 }
 
 func testPartyStartPlugin(t *testing.T, loseReply bool) {
-	ctx := t.Context()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
 	_, pool, provider, record := preparedPartyDB(t)
 	// Throttles apply across all connections to an external account.
 	if _, err := pool.Exec(ctx, `UPDATE watch_provider_connections SET provider_account_id='throttled-'||id::text

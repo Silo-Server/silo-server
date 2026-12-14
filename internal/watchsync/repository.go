@@ -90,6 +90,7 @@ type confirmedStopPreparation uint8
 const (
 	confirmedStopPrepared confirmedStopPreparation = iota
 	confirmedPartyStopPrepared
+	confirmedPartyStartInProgress
 	confirmedStopAlreadySent
 	confirmedStopInProgress
 )
@@ -1762,8 +1763,7 @@ func (r *PostgresRepository) ListScrobbleConnections(ctx context.Context, event 
 				SELECT 1 FROM watch_provider_scrobble_sessions p
 				WHERE p.playback_session_id=$3 AND p.connection_id=c.id AND (
 					p.party_provider_account_id<>c.provider_account_id OR p.last_action='party_stop_abandoned'
-					OR (NOT $4 AND (p.last_action IN ('party_start_pending','party_start_sending','party_stop_pending','party_stop_sending')
-						OR (p.party_provider_account_id IS NOT NULL AND p.last_action='stop_confirmed')))
+					OR (NOT $4 AND p.last_action IN (`+reservedScrobbleActions+`))
 				)
 			)
 		ORDER BY provider
@@ -1786,8 +1786,28 @@ func (r *PostgresRepository) ListScrobbleConnections(ctx context.Context, event 
 	return conns, nil
 }
 
+// A target list may predate another worker's claim. Check the row again
+// in both writes so a late event cannot erase a lease or a terminal receipt.
+const reservedScrobbleActions = `'stop_confirming','stop_retry','stop_confirmed',
+	'party_start_pending','party_start_sending','party_stop_pending','party_stop_sending','party_stop_abandoned'`
+
+var errScrobbleSuperseded = errors.New("scrobble superseded by a pending or completed operation")
+
+func (r *PostgresRepository) canDispatchScrobble(ctx context.Context, sessionID string, conn Connection) (bool, error) {
+	var current bool
+	err := r.pool.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM watch_provider_connections c
+		LEFT JOIN watch_provider_scrobble_sessions p ON p.connection_id=c.id AND p.playback_session_id=$1
+		WHERE c.id=$2 AND c.provider_account_id=$3 AND c.scrobble_enabled
+		  AND (c.rate_limited_until IS NULL OR c.rate_limited_until<=now())
+		  AND (p.party_provider_account_id IS NULL OR p.party_provider_account_id=c.provider_account_id)
+		  AND (p.last_action IS NULL OR p.last_action NOT IN (`+reservedScrobbleActions+`))
+	)`, sessionID, conn.ID, conn.ProviderAccountID).Scan(&current)
+	return current, err
+}
+
 func (r *PostgresRepository) UpsertScrobbleSession(ctx context.Context, event ScrobbleEvent, connectionID string, action string) error {
-	_, err := r.pool.Exec(ctx, `
+	tag, err := r.pool.Exec(ctx, `
 		INSERT INTO watch_provider_scrobble_sessions (
 			playback_session_id, connection_id, media_item_id, provider_item_key, kind,
 			imdb_id, tmdb_id, tvdb_id, series_imdb_id, series_tmdb_id, series_tvdb_id,
@@ -1817,6 +1837,7 @@ func (r *PostgresRepository) UpsertScrobbleSession(ctx context.Context, event Sc
 			last_action = EXCLUDED.last_action,
 			last_error = '',
 			updated_at = now()
+		WHERE watch_provider_scrobble_sessions.last_action NOT IN (`+reservedScrobbleActions+`)
 	`, event.PlaybackSessionID, connectionID, event.MediaItemID, event.ProviderItemKey, event.Kind,
 		event.IMDbID, event.TMDBID, event.TVDBID, event.SeriesIMDbID, event.SeriesTMDBID,
 		event.SeriesTVDBID, event.SeasonNumber, event.EpisodeNumber, event.HistoryID,
@@ -1824,11 +1845,14 @@ func (r *PostgresRepository) UpsertScrobbleSession(ctx context.Context, event Sc
 	if err != nil {
 		return fmt.Errorf("upsert scrobble session: %w", err)
 	}
+	if tag.RowsAffected() == 0 {
+		return errScrobbleSuperseded
+	}
 	return nil
 }
 
 func (r *PostgresRepository) UpdateScrobbleSession(ctx context.Context, playbackSessionID string, connectionID string, action string, progress float64, historyID string, lastError string, stopSentAt *time.Time) error {
-	_, err := r.pool.Exec(ctx, `
+	tag, err := r.pool.Exec(ctx, `
 		UPDATE watch_provider_scrobble_sessions
 		SET last_action = $3,
 			last_progress = $4,
@@ -1837,9 +1861,22 @@ func (r *PostgresRepository) UpdateScrobbleSession(ctx context.Context, playback
 			stop_sent_at = COALESCE($7, stop_sent_at),
 			updated_at = now()
 		WHERE playback_session_id = $1 AND connection_id = $2::uuid
+			AND last_action NOT IN (`+reservedScrobbleActions+`)
 	`, playbackSessionID, connectionID, action, progress, historyID, lastError, stopSentAt)
 	if err != nil {
 		return fmt.Errorf("update scrobble session: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		// Some clients only report a final event. Preserve delivery when
+		// no Start exists, but never send over a reserved operation.
+		var exists bool
+		if err := r.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM watch_provider_scrobble_sessions
+			WHERE playback_session_id=$1 AND connection_id=$2::uuid)`, playbackSessionID, connectionID).Scan(&exists); err != nil {
+			return fmt.Errorf("check scrobble session: %w", err)
+		}
+		if exists {
+			return errScrobbleSuperseded
+		}
 	}
 	return nil
 }
@@ -1885,6 +1922,7 @@ func (r *PostgresRepository) PrepareConfirmedScrobbleStop(ctx context.Context, e
 			completed = $6,
 			last_error = '',
 			stop_sent_at = NULL,
+			party_start_uncertain = false,
 			updated_at = now()
 		FROM watch_provider_connections c
 		WHERE s.playback_session_id = $1 AND s.connection_id = $2::uuid AND c.id=s.connection_id
@@ -1892,7 +1930,10 @@ func (r *PostgresRepository) PrepareConfirmedScrobbleStop(ctx context.Context, e
 			-- fallback. Confirmed delivery must replace it with the later
 			-- authoritative Stopped position, so last_action owns deduplication.
 			AND s.last_action NOT IN ('stop_confirmed', 'party_stop_abandoned')
-			AND (s.last_action NOT IN ('stop_confirming', 'party_stop_sending') OR s.updated_at <= $7)
+			AND (s.updated_at <= $7 OR (
+				s.last_action NOT IN ('stop_confirming', 'party_stop_sending', 'party_start_sending')
+				AND NOT (s.party_start_uncertain AND s.last_action IN ('party_stop_pending','party_start_pending'))
+			))
 		RETURNING s.updated_at,s.last_action
 	`, event.PlaybackSessionID, connectionID, event.PositionSeconds, event.HistoryID,
 		event.DurationSeconds, event.Completed, staleBefore).Scan(&claimVersion, &lastAction)
@@ -1915,6 +1956,9 @@ func (r *PostgresRepository) PrepareConfirmedScrobbleStop(ctx context.Context, e
 		WHERE playback_session_id = $1 AND connection_id = $2::uuid
 	`, event.PlaybackSessionID, connectionID).Scan(&lastAction); err != nil {
 		return confirmedStopInProgress, time.Time{}, fmt.Errorf("read confirmed scrobble stop state: %w", err)
+	}
+	if lastAction == "party_stop_pending" || lastAction == "party_start_sending" || lastAction == "party_start_pending" {
+		return confirmedPartyStartInProgress, time.Time{}, nil
 	}
 	if lastAction == "stop_confirmed" || lastAction == "party_stop_abandoned" {
 		return confirmedStopAlreadySent, time.Time{}, nil
