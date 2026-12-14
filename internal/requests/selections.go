@@ -1,0 +1,312 @@
+package requests
+
+import (
+	"context"
+	"slices"
+	"strings"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
+)
+
+// RequestSelection exposes only an active result and the viewer's relationship
+// to it. The lifecycle row owns the selection's stable ID, orders and events.
+type RequestSelection struct {
+	ID, Version                             string
+	Status                                  Status
+	Seasons                                 []int
+	RequestedByViewer, Following, CanCancel bool
+}
+
+type selectionReader interface {
+	ListActiveSelections(context.Context, MediaType, []int) (map[int][]*Request, error)
+}
+
+func (s *Service) activeSelections(ctx context.Context, media MediaType, id int) ([]*Request, error) {
+	if store, ok := s.store.(selectionReader); ok {
+		active, err := store.ListActiveSelections(ctx, media, []int{id})
+		return active[id], err
+	}
+	active, err := s.store.ListActiveByTMDB(ctx, media, []int{id})
+	if req := active[id]; req != nil {
+		return []*Request{req}, err
+	}
+	return nil, err
+}
+
+func selectionVersion(req *Request) string {
+	if intent := req.RequesterChoices.Intent; intent != nil {
+		if len(intent.Includes) != 0 {
+			return versionBoth
+		}
+		return intent.Selection
+	}
+	if len(req.Targets) > 0 {
+		var hd, uhd bool
+		for _, t := range req.Targets {
+			switch t.Quality {
+			case Quality1080p:
+				hd = true
+			case Quality2160p:
+				uhd = true
+			default:
+				if t.OperationKey == "" {
+					return "automatic"
+				}
+				hd = true
+			}
+		}
+		return versionLabel(hd, uhd)
+	}
+	if v := req.RequesterChoices.AutomaticVersion; v != "" {
+		return v
+	}
+	return "automatic"
+}
+
+func versionLabel(hd, uhd bool) string {
+	switch {
+	case hd && uhd:
+		return versionBoth
+	case hd:
+		return legacyStandardSlot
+	case uhd:
+		return versionUHD
+	default:
+		return "automatic"
+	}
+}
+
+// Unknown legacy intent reserves both tiers. An unnamed scope covers all
+// seasons so a more specific request cannot duplicate its work.
+func selectionOverlap(a, b *Request) bool {
+	x, y := selectionVersion(a), selectionVersion(b)
+	if x == versionUHD && y == legacyStandardSlot || x == legacyStandardSlot && y == versionUHD {
+		return false
+	}
+	return len(a.Seasons) == 0 || len(b.Seasons) == 0 || slices.ContainsFunc(a.Seasons, func(n int) bool { return slices.Contains(b.Seasons, n) })
+}
+
+func (s *Service) selectionSummaries(ctx context.Context, viewer Viewer, rows []*Request) ([]RequestSelection, error) {
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	ids := make([]string, 0, len(rows))
+	for _, r := range rows {
+		ids = append(ids, r.ID)
+	}
+	follows, err := s.store.FollowedRequests(ctx, ids, viewer)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]RequestSelection, 0, len(rows))
+	for _, r := range rows {
+		if r.Status == StatusCompleted {
+			continue
+		}
+		own := r.requestedBy(viewer)
+		out = append(out, RequestSelection{ID: r.ID, Version: selectionVersion(r), Status: r.Status, Seasons: r.Seasons, RequestedByViewer: own, Following: own || follows[r.ID], CanCancel: own && (r.Status == StatusPending || r.Status == StatusApproved && (r.SubmitLeaseUntil == nil || !r.SubmitLeaseUntil.After(s.now())) || r.CanWithdrawPrepared())})
+	}
+	return out, nil
+}
+
+func conflictsWith(req Request, active []*Request) bool {
+	return slices.ContainsFunc(active, func(other *Request) bool { return selectionOverlap(&req, other) })
+}
+
+// File evidence is independent from a viewer's playback ceiling. The same
+// requirements used for dispatch and notification gate upgrades.
+type deliveryLookup interface {
+	DeliveredMovies(context.Context, []string, catalog.DeliveryRequirements) (map[string]bool, error)
+	DeliveredSeasons(context.Context, []string, catalog.DeliveryRequirements) (map[string]map[int]catalog.SeasonAvailability, error)
+}
+
+func (s *Service) deliveryLookup() deliveryLookup {
+	p, ok := s.presence.(*CatalogPresence)
+	if !ok || p == nil {
+		return nil
+	}
+	items, _ := p.items.(deliveryLookup)
+	return items
+}
+
+type versionFiles struct {
+	hd, uhd                 map[int]catalog.SeasonAvailability
+	standardMovie, uhdMovie bool
+}
+
+func (s *Service) existingVersions(ctx context.Context, media MediaType, match PresenceMatch) (versionFiles, error) {
+	var files versionFiles
+	if !match.Available {
+		return files, nil
+	}
+	items := s.deliveryLookup()
+	if items == nil || match.ContentID == "" {
+		return files, ErrAlreadyAvailable
+	}
+	ids := []string{match.ContentID}
+	for _, d := range []catalog.DeliveryRequirements{{Standard: true}, {Height: 2160}} {
+		if media == MediaTypeMovie {
+			movies, err := items.DeliveredMovies(ctx, ids, d)
+			if err != nil {
+				return files, err
+			}
+			if d.Standard {
+				files.standardMovie = movies[match.ContentID]
+			} else {
+				files.uhdMovie = movies[match.ContentID]
+			}
+		} else {
+			series, err := items.DeliveredSeasons(ctx, ids, d)
+			if err != nil {
+				return files, err
+			}
+			if d.Standard {
+				files.hd = series[match.ContentID]
+			} else {
+				files.uhd = series[match.ContentID]
+			}
+		}
+	}
+	return files, nil
+}
+
+func (files versionFiles) overlaps(req *Request) bool {
+	standard, uhd := req.RequesterChoices.deliveryIntent().requiredVersions()
+	if req.MediaType == MediaTypeMovie {
+		return standard && files.standardMovie || uhd && files.uhdMovie
+	}
+	for _, season := range req.Seasons {
+		if standard && catalogSeasonCounts(files.hd[season]).Complete() || uhd && catalogSeasonCounts(files.uhd[season]).Complete() {
+			return true
+		}
+	}
+	return false
+}
+
+type selectionFollows interface {
+	FollowSelection(context.Context, string, Viewer) error
+	UnfollowSelection(context.Context, string, Viewer) error
+}
+
+func (s *Service) FollowSelection(ctx context.Context, viewer Viewer, id string) error {
+	if strings.TrimSpace(viewer.ProfileID) == "" {
+		return ErrForbidden
+	}
+	if err := validateViewer(viewer); err != nil {
+		return err
+	}
+	if err := s.ensureViewerRequestsAllowed(ctx, viewer); err != nil {
+		return err
+	}
+	policy, err := s.EffectivePolicy(ctx, viewer.UserID)
+	if err != nil {
+		return err
+	}
+	if err = validateCreateAccess(policy); err != nil {
+		return err
+	}
+	req, err := s.store.GetRequest(ctx, id)
+	if err != nil {
+		return err
+	}
+	if req.Status == StatusCompleted || req.Outcome != OutcomeActive {
+		return ErrNotRequested
+	}
+	if err := s.ensureCreateAllowedByCeiling(ctx, viewer, CreateRequestInput{MediaType: req.MediaType, TMDBID: req.TMDBID}); err != nil {
+		return err
+	}
+	if req.requestedBy(viewer) {
+		return nil
+	}
+	store, ok := s.store.(selectionFollows)
+	if !ok {
+		return ErrInvalidState
+	}
+	return store.FollowSelection(ctx, id, viewer)
+}
+
+func (s *Service) UnfollowSelection(ctx context.Context, viewer Viewer, id string) error {
+	if strings.TrimSpace(viewer.ProfileID) == "" {
+		return ErrForbidden
+	}
+	if err := validateViewer(viewer); err != nil {
+		return err
+	}
+	store, ok := s.store.(selectionFollows)
+	if !ok {
+		return ErrInvalidState
+	}
+	return store.UnfollowSelection(ctx, id, viewer)
+}
+
+func (s *Service) CancelSelection(ctx context.Context, viewer Viewer, id, reason string) (*Request, error) {
+	if err := validateViewer(viewer); err != nil {
+		return nil, err
+	}
+	req, err := s.ownedRequest(ctx, viewer, id)
+	if err != nil {
+		return nil, err
+	}
+	if !req.requestedBy(viewer) {
+		return nil, ErrForbidden
+	}
+	return s.cancel(ctx, viewer, req, reason, false)
+}
+
+func (c RequesterChoices) deliveryIntent() *VersionIntent {
+	if c.Intent != nil {
+		return c.Intent
+	}
+	if c.AutomaticVersion != "" {
+		return &VersionIntent{Selection: c.AutomaticVersion}
+	}
+	return nil
+}
+
+// Older clients have one state per title. Prefer the viewer's own selection,
+// then one they follow, otherwise the oldest outstanding request.
+func (s *Service) viewerRequests(ctx context.Context, viewer Viewer, media MediaType, ids []int) (map[int]*Request, map[int]bool, error) {
+	store, ok := s.store.(selectionReader)
+	if !ok {
+		active, err := s.store.ListActiveByTMDB(ctx, media, ids)
+		if err != nil {
+			return nil, nil, err
+		}
+		following, err := s.followedTitles(ctx, viewer, media, active)
+		return active, following, err
+	}
+	rows, err := store.ListActiveSelections(ctx, media, ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	var candidates []string
+	for _, group := range rows {
+		for _, r := range group {
+			if r.Status != StatusCompleted && !r.requestedBy(viewer) {
+				candidates = append(candidates, r.ID)
+			}
+		}
+	}
+	follows, err := s.store.FollowedRequests(ctx, candidates, viewer)
+	if err != nil {
+		return nil, nil, err
+	}
+	active := map[int]*Request{}
+	following := map[int]bool{}
+	for id, group := range rows {
+		for _, r := range group {
+			if r.Status == StatusCompleted {
+				continue
+			}
+			own := r.requestedBy(viewer)
+			if active[id] == nil || own || (!following[id] && follows[r.ID]) {
+				active[id] = r
+				following[id] = own || follows[r.ID]
+			}
+			if own {
+				break
+			}
+		}
+	}
+	return active, following, nil
+}

@@ -435,17 +435,24 @@ func (s *Service) WithdrawWatchlistRequest(ctx context.Context, viewer Viewer, m
 	if err != nil {
 		return err
 	}
-	active, err := s.store.ListActiveByTMDB(ctx, mediaType, []int{tmdbID})
+	active, err := s.activeSelections(ctx, mediaType, tmdbID)
 	if err != nil {
 		return err
 	}
-	if req := active[tmdbID]; req != nil && req.Source == SourceWatchlist && req.requestedBy(viewer) {
+	for _, req := range active {
+		if req.Source != SourceWatchlist || !req.requestedBy(viewer) || req.Status == StatusCompleted {
+			continue
+		}
 		// The guard decides under the row lock: a request sent meanwhile
 		// stays in the pipeline.
-		if _, err := s.store.SetOutcome(ctx, req.ID, guardWithdrawable, OutcomeCancelled, viewer, withdrawnFromWatchlist); err != nil &&
-			!errors.Is(err, ErrInvalidState) && !errors.Is(err, ErrNotFound) {
+		if _, err := s.store.SetOutcome(ctx, req.ID, guardWithdrawable, OutcomeCancelled, viewer, withdrawnFromWatchlist); err != nil && !errors.Is(err, ErrInvalidState) && !errors.Is(err, ErrNotFound) {
 			return err
 		}
+	}
+	// A title-level removal cannot identify which sibling the viewer
+	// chose to follow. Preserve their explicit subscriptions.
+	if len(active) > 1 {
+		return nil
 	}
 	return s.store.UnfollowTitle(ctx, mediaType, tmdbID, viewer)
 }
@@ -513,11 +520,7 @@ func (s *Service) WatchlistRequestStates(ctx context.Context, viewer Viewer, tit
 		if err != nil {
 			return nil, err
 		}
-		active, err := s.store.ListActiveByTMDB(ctx, mediaType, ids)
-		if err != nil {
-			return nil, err
-		}
-		following, err := s.followedTitles(ctx, viewer, mediaType, active)
+		active, following, err := s.viewerRequests(ctx, viewer, mediaType, ids)
 		if err != nil {
 			return nil, err
 		}

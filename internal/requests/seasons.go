@@ -238,6 +238,11 @@ func hasPremieredEpisode(counts map[int]SeasonCounts) bool {
 // every requested season is complete. progress is set for season requests
 // whose series is in the library.
 func (s *Service) requestFulfilled(ctx context.Context, req Request, match PresenceMatch) (bool, []SeasonProgress, error) {
+	if req.RequesterChoices.deliveryIntent() != nil {
+		delivered := map[string]bool{}
+		err := s.matchedVersions(ctx, req.MediaType, []*Request{&req}, map[int]PresenceMatch{req.TMDBID: match}, delivered)
+		return delivered[req.ID], nil, err
+	}
 	if !req.needsSeasonEvidence() {
 		return match.Available, nil, nil
 	}

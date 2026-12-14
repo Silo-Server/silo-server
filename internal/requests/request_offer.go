@@ -89,40 +89,84 @@ func (s *Service) RequesterOptions(ctx context.Context, viewer Viewer, media Med
 		return RequesterOffer{}, err
 	}
 	versions := fc.activation.plansActive(input.MediaType) && (policy.Versions.Standard.Allowed || policy.Versions.UHD.Allowed)
-	if !versions && !fc.optionsEnabled(input.MediaType) {
-		return RequesterOffer{}, nil
+	active, err := s.activeSelections(ctx, input.MediaType, id)
+	if err != nil {
+		return RequesterOffer{}, err
+	}
+	summaries, err := s.selectionSummaries(ctx, viewer, active)
+	if err != nil {
+		return RequesterOffer{}, err
+	}
+	if !versions && (len(summaries) > 0 || !fc.optionsEnabled(input.MediaType)) {
+		return RequesterOffer{Selections: summaries, Upgrade: len(summaries) > 0, AutomaticUnavailable: len(summaries) > 0}, nil
 	}
 	detail := s.requestDetail(ctx, input.MediaType, id)
 	var match PresenceMatch
 	if versions || input.MediaType == MediaTypeSeries {
+		if versions && input.MediaType == MediaTypeSeries {
+			s.enrichExternalIDs(ctx, &input)
+		}
 		matches, err := s.lookupPresence(ctx, input.MediaType, []PresenceCandidate{createPresenceCandidate(input)})
 		if err != nil {
 			return RequesterOffer{}, err
 		}
 		match = matches[id]
 	}
+	upgrade := versions && (len(active) > 0 || match.Available)
 	if input.MediaType == MediaTypeSeries {
-		input.Seasons, err = s.resolveRequestedSeasons(ctx, seasons, detail, match)
+		scope := match
+		if upgrade {
+			scope = PresenceMatch{}
+		}
+		input.Seasons, err = s.resolveRequestedSeasons(ctx, seasons, detail, scope)
 		if err != nil {
 			return RequesterOffer{}, err
 		}
 		input.AutomaticSeasons = len(seasons) == 0 && !match.Available
 	}
 	req := optionRequest(viewer, input, s.routingFacts(ctx, detail))
-	catalog, automaticErr := s.requestCatalog(ctx, req, fc)
-	out := catalog.displayOffer(ctx, req, viewer, false)
-	if versions && !match.Available {
-		active, err := s.store.ListActiveByTMDB(ctx, input.MediaType, []int{id})
+	if upgrade {
+		out := RequesterOffer{Upgrade: true, AutomaticUnavailable: true, Selections: summaries}
+		files, err := s.existingVersions(ctx, input.MediaType, match)
 		if err != nil {
 			return RequesterOffer{}, err
 		}
-		if active[id] != nil {
-			return out, automaticErr
+		var candidates []int
+		if input.MediaType == MediaTypeSeries && len(seasons) == 0 {
+			if detail == nil {
+				return out, nil
+			}
+			for _, season := range detail.Seasons {
+				if season.Number > 0 {
+					candidates = append(candidates, season.Number)
+				}
+			}
+			if len(candidates) == 0 {
+				return out, nil
+			}
 		}
-		if input.MediaType == MediaTypeSeries {
-			s.enrichExternalIDs(ctx, &input)
-			req.TVDBID = input.TVDBID
+		for _, offer := range s.versionOffers(ctx, req, fc, policy, viewer) {
+			req.RequesterChoices.Intent = &offer.VersionIntent
+			if len(candidates) > 0 {
+				for _, n := range candidates {
+					req.Seasons = []int{n}
+					if !conflictsWith(req, active) && !files.overlaps(&req) {
+						offer.AvailableSeasons = append(offer.AvailableSeasons, n)
+					}
+				}
+				if len(offer.AvailableSeasons) == 0 {
+					continue
+				}
+			} else if conflictsWith(req, active) || files.overlaps(&req) {
+				continue
+			}
+			out.Versions = append(out.Versions, offer)
 		}
+		return out, nil
+	}
+	catalog, automaticErr := s.requestCatalog(ctx, req, fc)
+	out := catalog.displayOffer(ctx, req, viewer, false)
+	if versions {
 		out.Versions = s.versionOffers(ctx, req, fc, policy, viewer)
 	}
 	if automaticErr != nil && len(out.Versions) == 0 {

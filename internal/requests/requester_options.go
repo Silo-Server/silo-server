@@ -12,10 +12,11 @@ import (
 // RequesterChoices is private storage. A value can be an upstream ID or a
 // folder. Clients receive only labels and opaque, scoped offer references.
 type RequesterChoices struct {
-	Intent        *VersionIntent    `json:"intent,omitempty"`
-	Version       int               `json:"version,omitempty"`
-	IntegrationID string            `json:"integration_id,omitempty"` // single-destination representation
-	Choices       []RequesterChoice `json:"choices,omitempty"`
+	AutomaticVersion string            `json:"automatic_version,omitempty"`
+	Intent           *VersionIntent    `json:"intent,omitempty"`
+	Version          int               `json:"version,omitempty"`
+	IntegrationID    string            `json:"integration_id,omitempty"` // single-destination representation
+	Choices          []RequesterChoice `json:"choices,omitempty"`
 }
 
 type RequesterChoice struct {
@@ -40,6 +41,8 @@ type RequestProfile struct {
 }
 
 type RequesterOffer struct {
+	Upgrade                      bool
+	Selections                   []RequestSelection
 	Profiles                     []RequestProfile
 	AutomaticUnavailable         bool
 	Versions                     []VersionOffer
@@ -141,7 +144,15 @@ func (s *Service) selectOptions(ctx context.Context, req Request, viewer Viewer,
 		}
 		return RequesterChoices{}, false, err
 	}
-	return catalog.selectValues(req, viewer, admin, token, picks)
+	choices, review, err := catalog.selectValues(req, viewer, admin, token, picks)
+	if req.ID == "" && fc.activation.plansActive(req.MediaType) {
+		// Only a single, named route can reserve one tier before planning.
+		// Leave delegated, custom and mixed routes conservative until jobs exist.
+		if actions := selectActions(fc.routesFor(req.MediaType), req); len(actions) == 1 && actions[0].Required && (actions[0].Slot == legacyStandardSlot || actions[0].Slot == versionUHD) {
+			choices.AutomaticVersion = actions[0].Slot
+		}
+	}
+	return choices, review, err
 }
 
 // An old pending record can contain raw provider paths as labels. Keep
@@ -204,7 +215,7 @@ func (c *optionCatalog) selectValues(req Request, viewer Viewer, admin bool, tok
 	if token != offer.Token && (token != "" || len(picks) > 0) {
 		return RequesterChoices{}, false, errStaleOptions
 	}
-	result := RequesterChoices{Intent: req.RequesterChoices.Intent}
+	result := RequesterChoices{Intent: req.RequesterChoices.Intent, AutomaticVersion: req.RequesterChoices.AutomaticVersion}
 	if admin && result.Intent != nil {
 		approved := *result.Intent
 		approved.RequiresApproval = true

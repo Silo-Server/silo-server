@@ -673,6 +673,10 @@ func (s *Service) processOrder(ctx context.Context, repo *Repository, req Reques
 		if err := repo.expireOrderProgress(ctx, t, s.now()); err != nil {
 			return err
 		}
+	}
+	// A companion copy may arrive between approval and dispatch. Verify
+	// prepared selections as well so only missing copies reach the router.
+	if t.Dispatch == dispatchAccepted || t.Dispatch == dispatchPrepared && req.RequesterChoices.Intent != nil {
 		found, err := s.cachedPlannedPresence(ctx, fc, req, t, saved.Job.Attributes)
 		if err != nil {
 			return err

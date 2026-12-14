@@ -81,12 +81,8 @@ func (s *Service) plannedPresence(ctx context.Context, req Request, attrs *v1.Fu
 // query all matching content IDs together, then evaluate the requested
 // seasons independently, including when two orders refer to the same title.
 func (s *Service) checkDeliveries(ctx context.Context, media MediaType, checks []deliveryCheck, out map[string]bool) error {
-	p, ok := s.presence.(*CatalogPresence)
-	if !ok || p == nil {
-		return nil
-	}
-	items, ok := p.items.(*catalog.ItemRepository)
-	if !ok || items == nil {
+	items := s.deliveryLookup()
+	if items == nil {
 		return nil
 	}
 	candidates := map[int]PresenceCandidate{}
@@ -94,14 +90,14 @@ func (s *Service) checkDeliveries(ctx context.Context, media MediaType, checks [
 		out[c.key] = false
 		candidates[c.req.TMDBID] = requestPresenceCandidate(*c.req)
 	}
-	matches, err := p.Lookup(ctx, media, slices.Collect(maps.Values(candidates)))
+	matches, err := s.lookupPresence(ctx, media, slices.Collect(maps.Values(candidates)))
 	if err != nil {
 		return err
 	}
 	return checkMatchedDeliveries(ctx, items, media, checks, matches, out)
 }
 
-func checkMatchedDeliveries(ctx context.Context, items *catalog.ItemRepository, media MediaType, checks []deliveryCheck, matches map[int]PresenceMatch, out map[string]bool) error {
+func checkMatchedDeliveries(ctx context.Context, items deliveryLookup, media MediaType, checks []deliveryCheck, matches map[int]PresenceMatch, out map[string]bool) error {
 	groups := map[catalog.DeliveryRequirements]map[string][]deliveryCheck{}
 	for _, c := range checks {
 		attrs := c.attrs
@@ -112,7 +108,7 @@ func checkMatchedDeliveries(ctx context.Context, items *catalog.ItemRepository, 
 		if !m.Available || m.ContentID == "" {
 			continue
 		}
-		d := catalog.DeliveryRequirements{Standard: attrs.GetHeight() == 0 && (c.req.RequesterChoices.Intent != nil || slices.ContainsFunc(c.req.Targets, func(t Target) bool { return t.Quality == Quality2160p })), Height: attrs.GetHeight(), AudioLanguage: attrs.GetAudioLanguage()}
+		d := catalog.DeliveryRequirements{Standard: attrs.GetHeight() == 0 && (c.req.RequesterChoices.deliveryIntent() != nil || slices.ContainsFunc(c.req.Targets, func(t Target) bool { return t.Quality == Quality2160p })), Height: attrs.GetHeight(), AudioLanguage: attrs.GetAudioLanguage()}
 		if groups[d] == nil {
 			groups[d] = map[string][]deliveryCheck{}
 		}
@@ -170,9 +166,13 @@ func deliveredSeasons(req *Request, rows map[int]catalog.SeasonAvailability) boo
 // Before a plan exists, pending requests can still be satisfied by a scan.
 // Check each required version independently, just as recorded orders do.
 func (s *Service) waitingVersions(ctx context.Context, media MediaType, reqs []*Request, out map[string]bool) error {
+	return s.matchedVersions(ctx, media, reqs, nil, out)
+}
+
+func (s *Service) matchedVersions(ctx context.Context, media MediaType, reqs []*Request, matches map[int]PresenceMatch, out map[string]bool) error {
 	var checks []deliveryCheck
 	for _, req := range reqs {
-		intent := req.RequesterChoices.Intent
+		intent := req.RequesterChoices.deliveryIntent()
 		if intent == nil {
 			continue
 		}
@@ -189,7 +189,13 @@ func (s *Service) waitingVersions(ctx context.Context, media MediaType, reqs []*
 		return nil
 	}
 	results := map[string]bool{}
-	if err := s.checkDeliveries(ctx, media, checks, results); err != nil {
+	var err error
+	if matches == nil {
+		err = s.checkDeliveries(ctx, media, checks, results)
+	} else if items := s.deliveryLookup(); items != nil {
+		err = checkMatchedDeliveries(ctx, items, media, checks, matches, results)
+	}
+	if err != nil {
 		return err
 	}
 	for _, check := range checks {

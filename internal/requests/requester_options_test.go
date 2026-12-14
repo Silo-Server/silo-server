@@ -28,6 +28,7 @@ type optionPlanner struct {
 
 func (p *optionPlanner) DescribeConnection(ctx context.Context, in *v1.DescribeConnectionRequest, opts ...grpc.CallOption) (*v1.DescribeConnectionResponse, error) {
 	d, _ := p.samplePlanner.DescribeConnection(ctx, in, opts...)
+	d.SupportsSeasons = true
 	if (in.Action != nil && p.offline) || (p.offlineConnection != "" && in.Connection.GetId() == p.offlineConnection) {
 		return nil, context.DeadlineExceeded
 	}

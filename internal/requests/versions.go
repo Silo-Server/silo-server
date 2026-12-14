@@ -46,7 +46,8 @@ type VersionIntent struct {
 }
 
 type VersionOffer struct {
-	Profiles []RequestProfile
+	AvailableSeasons []int
+	Profiles         []RequestProfile
 	VersionIntent
 	Token   string
 	Options []RequesterOption
