@@ -2447,14 +2447,15 @@ read the live log. Account and file identifiers are strings, instants are RFC 33
 lists with an empty `username`; an item no longer in the catalog lists with an empty
 `media_title` and `media_type`. `profile_name` is the profile's current display name, so
 renaming a profile renames it on the attempts recorded before the rename, and `search`
-matches the same name. The stored row keeps the name the profile had when the attempt
-ended; an attempt by a deleted profile lists under that name, or under its profile id when
-none was recorded. With `userdb.backend=sqlite`, profiles are not in Postgres and every
-attempt lists under its stored name. Insights names profiles the same way: problem
-sessions per attempt, and people, title viewers and refused starts by the current name or,
-for a deleted profile, the latest stored one. Insights reads served from its cache can
-show the earlier name until the cache refreshes. A missing database returns 503; storage errors are
-masked as 500.
+matches the same name. History keeps the name it recorded when it first stored the
+attempt, even if the session resumes and ends again. For deleted profiles and
+`userdb.backend=sqlite`, History shows that recorded name or the profile ID if the
+name is missing.
+
+Insights uses the same rule for individual problem sessions. People, title viewers and
+refused starts show the current name when available, then the latest nonempty recorded
+name, then the profile ID. Cached results can show the earlier name until the cache
+refreshes. A missing database returns 503. The server masks storage errors as 500.
 
 `ended_after` and `ended_before`
 (RFC 3339 instants) bound the window: `ended_after` keeps attempts that ended at or
