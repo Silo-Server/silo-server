@@ -27,6 +27,7 @@ import {
   itemKeys,
   libraryKeys,
   mediaSurfaceKeys,
+  recKeys,
   requestKeys,
   sectionKeys,
 } from "@/hooks/queries/keys";
@@ -2036,6 +2037,16 @@ describe("RealtimeEventsProvider", () => {
         (key) => queryClient.getQueryState(key)?.isInvalidated,
       );
     }
+
+    it("replaces mounted For You rows when the access stream opens", async () => {
+      const client = new QueryClient();
+      const key = [...recKeys.discover(), "family"];
+      client.setQueryData(key, "old");
+      const load = vi.fn(async () => "new");
+      await renderProvider(client, <Observe queryKey={key} queryFn={load} />);
+      await act(async () => FakeWebSocket.instances[0]!.onopen?.());
+      expect(client.getQueryData(key)).toBe("new");
+    });
 
     it.each([
       ["the access_changed frame and close code", true],

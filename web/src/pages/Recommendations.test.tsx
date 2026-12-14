@@ -3,18 +3,25 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { setAccessToken, setProfileId } from "@/api/client";
+import { invalidateAccessDependentState } from "@/components/realtimeCatalogInvalidation";
+import { RealtimeConnectionStateContext } from "@/components/realtimeEventsContext";
 import { recKeys } from "@/hooks/queries/keys";
 import Recommendations from "./Recommendations";
 
 vi.mock("embla-carousel-react", () => ({ default: () => [null, undefined] }));
 
-function showRecommendations() {
+function showRecommendations(live = true) {
+  setAccessToken("test-session");
+  setProfileId("family");
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
   render(
     <MemoryRouter>
       <QueryClientProvider client={client}>
-        <Recommendations />
+        <RealtimeConnectionStateContext.Provider value={live ? "live" : "disconnected"}>
+          <Recommendations />
+        </RealtimeConnectionStateContext.Provider>
       </QueryClientProvider>
     </MemoryRouter>,
   );
@@ -23,23 +30,50 @@ function showRecommendations() {
 }
 
 describe("For You load failures", () => {
-  it("keeps loaded recommendations available when a refresh fails", async () => {
-    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockRejectedValue(new TypeError("offline")));
-    const client = showRecommendations();
-    await screen.findByText("Failed to load recommendations.");
-    expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+  async function failedRefresh(live = true, denied = false) {
+    let loaded = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async (input) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (url.includes("/recommendations/discover")) {
+          if (!loaded) {
+            loaded = true;
+            return Response.json({
+              items: [
+                {
+                  type: "recently_added",
+                  title: "Recently Added",
+                  items: [{ content_id: "movie-1", type: "movie", title: "Beacon" }],
+                },
+              ],
+            });
+          }
+          if (denied) {
+            denied = false;
+            return Response.json({ status: 403, title: "Forbidden" }, { status: 403 });
+          }
+        }
+        throw new TypeError("offline");
+      }),
+    );
+    const client = showRecommendations(live);
+    await screen.findByText("Beacon");
+    await client.invalidateQueries({ queryKey: recKeys.discover() });
+    return client;
+  }
 
-    const key = recKeys.discover();
-    client.setQueryData(key, {
-      rows: [
-        {
-          type: "recently_added",
-          label: "Recently Added",
-          items: [{ content_id: "movie-1", type: "movie", title: "Beacon" }],
-        },
-      ],
-    });
-    await client.invalidateQueries({ queryKey: key });
+  it("does not restore a denied result on a later network error", async () => {
+    const client = await failedRefresh(true, true);
+    await screen.findByRole("button", { name: "Retry" });
+    await client.invalidateQueries({ queryKey: recKeys.discover() });
+    expect(screen.queryByText("Beacon")).toBeNull();
+    expect(client.getQueriesData({ queryKey: recKeys.discover() })[0]?.[1]).toEqual({ rows: [] });
+    client.clear();
+  });
+
+  it("keeps loaded recommendations available when a refresh fails", async () => {
+    const client = await failedRefresh();
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't refresh recommendations.");
     expect(screen.getByText("Beacon")).toBeTruthy();
@@ -47,7 +81,25 @@ describe("For You load failures", () => {
     client.clear();
   });
 
+  it("drops previously loaded rows when access changes and the new read fails", async () => {
+    const client = await failedRefresh();
+    await screen.findByText("Beacon");
+    invalidateAccessDependentState(client, { allowDashboardRefetch: false });
+    await screen.findByRole("button", { name: "Retry" });
+    expect(screen.queryByText("Beacon")).toBeNull();
+    client.clear();
+  });
+
+  it("requires a fresh read when access updates cannot be confirmed", async () => {
+    const client = await failedRefresh(false);
+    await screen.findByRole("button", { name: "Retry" });
+    expect(screen.queryByText("Beacon")).toBeNull();
+    client.clear();
+  });
+
   afterEach(() => {
+    setProfileId(null);
+    setAccessToken(null);
     cleanup();
     onlineManager.setOnline(true);
     vi.unstubAllGlobals();

@@ -74,6 +74,7 @@ import {
   historyImportKeys,
   libraryKeys,
   notInterestedKeys,
+  recKeys,
   requestKeys,
   sectionKeys,
 } from "@/hooks/queries/keys";
@@ -1286,6 +1287,9 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
         if (closedByEffect || socketRef.current !== socket || !authorityActive()) {
           return;
         }
+        // The new ticket already reflects changes made while disconnected.
+        // Discard older rows before allowing a failed refresh to retain them.
+        void queryClient.resetQueries({ queryKey: recKeys.discover() });
         updateConnectionState("live");
       };
 

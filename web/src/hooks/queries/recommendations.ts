@@ -1,12 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { catalogItemFromV2, type CatalogCardItem } from "@/api/v2/catalog";
 import {
-  type DiscoverResponse,
   type RecommendationSectionResponse,
   discoverFromV2,
   recommendationSectionFromV2,
 } from "@/api/v2/recommendations";
-import { v2, type V2PathParams, type V2Result } from "@/api/v2/request";
+import { captureProfileRequestContext } from "@/api/client";
+import { isTransientV2Error, v2, type V2PathParams, type V2Result } from "@/api/v2/request";
 import { artworkQuery } from "@/lib/artworkWidths";
 import { recKeys } from "./keys";
 
@@ -49,10 +49,33 @@ export function useTasteProfile() {
 }
 
 export function useDiscover() {
+  const client = useQueryClient();
+  const profile = captureProfileRequestContext();
+  // Scope cached rows to the viewer without putting credentials in the key.
+  const queryKey = [
+    ...recKeys.discover(),
+    profile?.serverOrigin,
+    profile?.authContextVersion,
+    profile?.profileId,
+    profile?.profileTokenGeneration,
+  ] as const;
   return useQuery({
-    queryKey: recKeys.discover(),
-    queryFn: ({ signal }): Promise<DiscoverResponse> =>
-      v2("GET /api/v2/recommendations/discover", { signal }).then(discoverFromV2),
+    queryKey,
+    queryFn: async ({ signal }) => {
+      try {
+        const result = await v2("GET /api/v2/recommendations/discover", {
+          signal,
+          profileContext: profile ?? undefined,
+        });
+        return discoverFromV2(result);
+      } catch (error) {
+        // A later network failure must not bring back a previously denied result.
+        if (!signal.aborted && !isTransientV2Error(error)) {
+          client.setQueryData(queryKey, { rows: [] });
+        }
+        throw error;
+      }
+    },
     staleTime: 300_000,
   });
 }
