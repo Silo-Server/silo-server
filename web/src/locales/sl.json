@@ -78226,7 +78226,7 @@
     },
     {
       "type": 0,
-      "value": "“. Mogoče jih bo znova zahtevati. Razpoložljive kopije in naročila v Radarru, Sonarru ali Seerru ostanejo nespremenjeni."
+      "value": "“. Mogoče jih bo znova zahtevati. Razpoložljive kopije in naročila na strežniku ostanejo nespremenjeni."
     }
   ],
   "web.admin.requests.close.title": [
@@ -80310,7 +80310,7 @@
   "web.admin.requests.order.unconfirmedHint": [
     {
       "type": 0,
-      "value": "Ni bilo mogoče potrditi, ali je strežnik sprejel to zahtevo. Pred ponovnim poskusom preverite naročilo."
+      "value": "Silo ni mogel potrditi, ali je strežnik sprejel to zahtevo. Pred ponovnim poskusom preverite naročilo."
     }
   ],
   "web.admin.requests.page.overridesMoved.description": [

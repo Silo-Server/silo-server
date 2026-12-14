@@ -58066,7 +58066,7 @@
     },
     {
       "type": 0,
-      "value": "”所有未完成的副本。之后可以再次请求。可观看的副本以及Radarr、Sonarr或Seerr中的订单将保持不变。"
+      "value": "”所有未完成的副本。之后可以再次请求它们。可观看的副本以及服务器上的订单将保持不变。"
     }
   ],
   "web.admin.requests.close.title": [
@@ -59592,7 +59592,7 @@
   "web.admin.requests.order.unconfirmedHint": [
     {
       "type": 0,
-      "value": "我们无法确认服务器是否已接受此请求。重试前请先检查订单。"
+      "value": "Silo无法确认服务器是否已接受此请求。重试前请先检查订单。"
     }
   ],
   "web.admin.requests.page.overridesMoved.description": [

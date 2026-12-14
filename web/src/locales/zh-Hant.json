@@ -58216,7 +58216,7 @@
     },
     {
       "type": 0,
-      "value": "」所有未完成的副本。這些副本可以再次請求。可觀看的副本以及 Radarr、Sonarr 或 Seerr 中的訂單將維持不變。"
+      "value": "」所有未完成的副本。這些副本可以再次請求。伺服器上可觀看的副本和訂單將維持不變。"
     }
   ],
   "web.admin.requests.close.title": [
@@ -59742,7 +59742,7 @@
   "web.admin.requests.order.unconfirmedHint": [
     {
       "type": 0,
-      "value": "無法確認伺服器是否已接受此請求。重試前請先檢查訂單。"
+      "value": "Silo 無法確認伺服器是否已接受此請求。重試前請先檢查訂單。"
     }
   ],
   "web.admin.requests.page.overridesMoved.description": [

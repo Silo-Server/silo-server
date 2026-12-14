@@ -79054,7 +79054,7 @@
     },
     {
       "type": 0,
-      "value": "“ kopijų. Jų užklausas bus galima pateikti dar kartą. Pasiekiamos kopijos ir užsakymai programose „Radarr“, „Sonarr“ ar „Seerr“ nepasikeis."
+      "value": "“ kopijų. Jų užklausas bus galima pateikti dar kartą. Pasiekiamos kopijos ir užsakymai serveryje nepasikeis."
     }
   ],
   "web.admin.requests.close.title": [
@@ -81138,7 +81138,7 @@
   "web.admin.requests.order.unconfirmedHint": [
     {
       "type": 0,
-      "value": "Nepavyko patvirtinti, ar serveris priėmė šią užklausą. Patikrinkite užsakymą ir tik tada bandykite dar kartą."
+      "value": "„Silo“ nepavyko patvirtinti, ar serveris priėmė šią užklausą. Patikrinkite užsakymą ir tik tada bandykite dar kartą."
     }
   ],
   "web.admin.requests.page.overridesMoved.description": [

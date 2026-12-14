@@ -71261,7 +71261,7 @@
     },
     {
       "type": 0,
-      "value": "”. Se podrán volver a solicitar. Las copias disponibles y los pedidos en Radarr, Sonarr o Seerr no cambiarán."
+      "value": "”. Se podrán volver a solicitar. Las copias disponibles y los pedidos en el servidor no cambiarán."
     }
   ],
   "web.admin.requests.close.title": [
@@ -73155,7 +73155,7 @@
   "web.admin.requests.order.unconfirmedHint": [
     {
       "type": 0,
-      "value": "No pudimos confirmar si el servidor aceptó esta solicitud. Comprueba el pedido antes de reintentar."
+      "value": "Silo no pudo confirmar si el servidor aceptó esta solicitud. Comprueba el pedido antes de volver a intentarlo."
     }
   ],
   "web.admin.requests.page.overridesMoved.description": [

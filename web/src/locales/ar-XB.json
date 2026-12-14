@@ -68093,7 +68093,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E”. They can be requested again. Available copies and orders in Radarr, Sonarr or Seerr will stay unchanged.\u202C"
+      "value": "\u202E”. They can be requested again. Available copies and orders on the server will stay unchanged.\u202C"
     }
   ],
   "web.admin.requests.close.title": [
@@ -69865,7 +69865,7 @@
   "web.admin.requests.order.unconfirmedHint": [
     {
       "type": 0,
-      "value": "\u200F\u202EWe couldn't confirm whether the server accepted this request. Check the order before retrying.\u202C"
+      "value": "\u200F\u202ESilo couldn’t confirm whether the server accepted this request. Check the order before retrying.\u202C"
     }
   ],
   "web.admin.requests.page.overridesMoved.description": [

@@ -64193,7 +64193,7 @@
     },
     {
       "type": 0,
-      "value": "“ nicht mehr. Sie können erneut angefragt werden. Verfügbare Kopien und Aufträge in Radarr, Sonarr oder Seerr bleiben unverändert."
+      "value": "“ nicht mehr. Sie können erneut angefragt werden. Verfügbare Kopien und Aufträge auf dem Server bleiben unverändert."
     }
   ],
   "web.admin.requests.close.title": [
@@ -65897,7 +65897,7 @@
   "web.admin.requests.order.unconfirmedHint": [
     {
       "type": 0,
-      "value": "Wir konnten nicht bestätigen, ob der Server diese Anfrage angenommen hat. Prüfe den Auftrag, bevor du es erneut versuchst."
+      "value": "Silo konnte nicht bestätigen, ob der Server diese Anfrage angenommen hat. Prüfe den Auftrag, bevor du es erneut versuchst."
     }
   ],
   "web.admin.requests.page.overridesMoved.description": [

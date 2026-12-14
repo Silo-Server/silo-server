@@ -71085,7 +71085,7 @@
     },
     {
       "type": 0,
-      "value": "”. Potranno essere richieste di nuovo. Le copie disponibili e gli ordini in Radarr, Sonarr o Seerr resteranno invariati."
+      "value": "”. Potranno essere richieste di nuovo. Le copie disponibili e gli ordini sul server resteranno invariati."
     }
   ],
   "web.admin.requests.close.title": [

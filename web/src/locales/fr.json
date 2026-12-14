@@ -71005,7 +71005,7 @@
   "web.admin.requests.close.description": [
     {
       "type": 0,
-      "value": "Silo cessera de suivre toutes les copies en attente de « "
+      "value": "Silo cessera de suivre toutes les copies en attente de « "
     },
     {
       "type": 1,
@@ -71013,7 +71013,7 @@
     },
     {
       "type": 0,
-      "value": " ». Elles pourront être demandées à nouveau. Les copies disponibles et les commandes dans Radarr, Sonarr ou Seerr resteront inchangées."
+      "value": " ». Elles pourront être demandées à nouveau. Les copies disponibles et les commandes sur le serveur resteront inchangées."
     }
   ],
   "web.admin.requests.close.title": [
@@ -72907,7 +72907,7 @@
   "web.admin.requests.order.unconfirmedHint": [
     {
       "type": 0,
-      "value": "Impossible de confirmer si le serveur a accepté cette demande. Vérifiez la commande avant de réessayer."
+      "value": "Impossible pour Silo de confirmer si le serveur a accepté cette demande. Vérifiez la commande avant de réessayer."
     }
   ],
   "web.admin.requests.page.overridesMoved.description": [

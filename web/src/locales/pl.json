@@ -78971,7 +78971,7 @@
     },
     {
       "type": 0,
-      "value": "”. Można o nie ponownie poprosić. Dostępne kopie i zamówienia w aplikacjach Radarr, Sonarr lub Seerr pozostaną bez zmian."
+      "value": "”. Można o nie ponownie poprosić. Dostępne kopie i zamówienia na serwerze pozostaną bez zmian."
     }
   ],
   "web.admin.requests.close.title": [
@@ -81055,7 +81055,7 @@
   "web.admin.requests.order.unconfirmedHint": [
     {
       "type": 0,
-      "value": "Nie udało się potwierdzić, czy serwer przyjął tę prośbę. Przed ponowieniem sprawdź zamówienie."
+      "value": "Silo nie może potwierdzić, czy serwer przyjął tę prośbę. Przed ponowieniem sprawdź zamówienie."
     }
   ],
   "web.admin.requests.page.overridesMoved.description": [

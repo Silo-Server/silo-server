@@ -57742,7 +57742,7 @@
     },
     {
       "type": 0,
-      "value": "」の未完了のコピーすべての追跡を停止します。再度リクエストできます。視聴可能なコピーと、Radarr、Sonarr、Seerrの注文は変更されません。"
+      "value": "」の未完了のコピーすべての追跡を停止します。これらは再度リクエストできます。視聴可能なコピーとサーバー上の注文は変更されません。"
     }
   ],
   "web.admin.requests.close.title": [
@@ -59284,7 +59284,7 @@
   "web.admin.requests.order.unconfirmedHint": [
     {
       "type": 0,
-      "value": "サーバーがこのリクエストを受け付けたかどうかを確認できませんでした。再試行する前に注文を確認してください。"
+      "value": "Siloは、サーバーがこのリクエストを受け付けたかどうかを確認できませんでした。再試行する前に注文を確認してください。"
     }
   ],
   "web.admin.requests.page.overridesMoved.description": [

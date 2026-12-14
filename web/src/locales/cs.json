@@ -78445,7 +78445,7 @@
     },
     {
       "type": 0,
-      "value": "“. Lze je vyžádat znovu. Dostupné kopie a objednávky v aplikaci Radarr, Sonarr nebo Seerr zůstanou beze změny."
+      "value": "“. Lze je vyžádat znovu. Dostupné kopie a objednávky na serveru zůstanou beze změny."
     }
   ],
   "web.admin.requests.close.title": [
@@ -80529,7 +80529,7 @@
   "web.admin.requests.order.unconfirmedHint": [
     {
       "type": 0,
-      "value": "Nepodařilo se ověřit, zda server tuto žádost přijal. Před opakováním zkontrolujte objednávku."
+      "value": "Silo nemohlo ověřit, zda server tuto žádost přijal. Před opakováním zkontrolujte objednávku."
     }
   ],
   "web.admin.requests.page.overridesMoved.description": [

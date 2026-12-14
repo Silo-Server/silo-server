@@ -64441,7 +64441,7 @@
     },
     {
       "type": 0,
-      "value": "”. They can be requested again. Available copies and orders in Radarr, Sonarr or Seerr will stay unchanged."
+      "value": "”. They can be requested again. Available copies and orders on the server will stay unchanged."
     }
   ],
   "web.admin.requests.close.title": [
@@ -66145,7 +66145,7 @@
   "web.admin.requests.order.unconfirmedHint": [
     {
       "type": 0,
-      "value": "We couldn't confirm whether the server accepted this request. Check the order before retrying."
+      "value": "Silo couldn’t confirm whether the server accepted this request. Check the order before retrying."
     }
   ],
   "web.admin.requests.page.overridesMoved.description": [

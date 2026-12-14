@@ -64073,7 +64073,7 @@
     },
     {
       "type": 0,
-      "value": "”. Ze kunnen opnieuw worden aangevraagd. Beschikbare kopieën en opdrachten in Radarr, Sonarr of Seerr blijven ongewijzigd."
+      "value": "”. Ze kunnen opnieuw worden aangevraagd. Beschikbare kopieën en opdrachten op de server blijven ongewijzigd."
     }
   ],
   "web.admin.requests.close.title": [
@@ -65777,7 +65777,7 @@
   "web.admin.requests.order.unconfirmedHint": [
     {
       "type": 0,
-      "value": "We konden niet bevestigen of de server deze aanvraag heeft geaccepteerd. Controleer de opdracht voordat je het opnieuw probeert."
+      "value": "Silo kon niet bevestigen of de server deze aanvraag heeft geaccepteerd. Controleer de opdracht voordat je het opnieuw probeert."
     }
   ],
   "web.admin.requests.page.overridesMoved.description": [

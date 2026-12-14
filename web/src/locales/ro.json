@@ -71317,7 +71317,7 @@
     },
     {
       "type": 0,
-      "value": "”. Acestea pot fi solicitate din nou. Copiile disponibile și comenzile din Radarr, Sonarr sau Seerr vor rămâne neschimbate."
+      "value": "”. Acestea pot fi solicitate din nou. Copiile disponibile și comenzile de pe server vor rămâne neschimbate."
     }
   ],
   "web.admin.requests.close.title": [
@@ -73211,7 +73211,7 @@
   "web.admin.requests.order.unconfirmedHint": [
     {
       "type": 0,
-      "value": "Nu am putut confirma dacă serverul a acceptat această cerere. Verificați comanda înainte de a reîncerca."
+      "value": "Silo nu a putut confirma dacă serverul a acceptat această cerere. Verificați comanda înainte de a reîncerca."
     }
   ],
   "web.admin.requests.page.overridesMoved.description": [

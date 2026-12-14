@@ -64421,7 +64421,7 @@
     },
     {
       "type": 0,
-      "value": "” keskeneräisten kopioiden seurannan. Ne voi pyytää uudelleen. Saatavilla olevat kopiot ja tilaukset Radarrissa, Sonarrissa tai Seerrissä pysyvät ennallaan."
+      "value": "” keskeneräisten kopioiden seurannan. Ne voi pyytää uudelleen. Saatavilla olevat kopiot ja tilaukset palvelimella pysyvät ennallaan."
     }
   ],
   "web.admin.requests.close.title": [
@@ -66125,7 +66125,7 @@
   "web.admin.requests.order.unconfirmedHint": [
     {
       "type": 0,
-      "value": "Ei voitu vahvistaa, hyväksyikö palvelin tämän pyynnön. Tarkista tilaus ennen kuin yrität uudelleen."
+      "value": "Silo ei voinut vahvistaa, hyväksyikö palvelin tämän pyynnön. Tarkista tilaus ennen kuin yrität uudelleen."
     }
   ],
   "web.admin.requests.page.overridesMoved.description": [

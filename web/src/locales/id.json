@@ -57626,7 +57626,7 @@
     },
     {
       "type": 0,
-      "value": "” yang belum selesai. Salinan tersebut dapat diminta lagi. Salinan yang tersedia dan pesanan di Radarr, Sonarr, atau Seerr tidak akan berubah."
+      "value": "” yang belum selesai. Salinan tersebut dapat diminta lagi. Salinan yang tersedia dan pesanan di server tidak akan berubah."
     }
   ],
   "web.admin.requests.close.title": [
@@ -59140,7 +59140,7 @@
   "web.admin.requests.order.unconfirmedHint": [
     {
       "type": 0,
-      "value": "Kami tidak dapat memastikan apakah server menerima permintaan ini. Periksa pesanan sebelum mencoba lagi."
+      "value": "Silo tidak dapat memastikan apakah server menerima permintaan ini. Periksa pesanan sebelum mencoba lagi."
     }
   ],
   "web.admin.requests.page.overridesMoved.description": [

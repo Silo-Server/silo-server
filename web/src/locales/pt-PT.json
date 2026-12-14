@@ -71477,7 +71477,7 @@
     },
     {
       "type": 0,
-      "value": "». Podem voltar a ser pedidas. As cópias disponíveis e as encomendas no Radarr, no Sonarr ou no Seerr vão manter-se inalteradas."
+      "value": "». Podem voltar a ser pedidas. As cópias disponíveis e as encomendas no servidor vão manter-se inalteradas."
     }
   ],
   "web.admin.requests.close.title": [
@@ -73371,7 +73371,7 @@
   "web.admin.requests.order.unconfirmedHint": [
     {
       "type": 0,
-      "value": "Não foi possível confirmar se o servidor aceitou este pedido. Verifique a encomenda antes de tentar novamente."
+      "value": "O Silo não conseguiu confirmar se o servidor aceitou este pedido. Verifique a encomenda antes de tentar novamente."
     }
   ],
   "web.admin.requests.page.overridesMoved.description": [

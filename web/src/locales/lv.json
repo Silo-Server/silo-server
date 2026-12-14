@@ -72370,7 +72370,7 @@
     },
     {
       "type": 0,
-      "value": "” nepabeigtās kopijas. Tās varēs pieprasīt vēlreiz. Pieejamās kopijas un pasūtījumi pakalpojumā Radarr, Sonarr vai Seerr paliks nemainīti."
+      "value": "” nepabeigtās kopijas. Tās varēs pieprasīt vēlreiz. Pieejamās kopijas un pasūtījumi serverī paliks nemainīti."
     }
   ],
   "web.admin.requests.close.title": [
@@ -74252,7 +74252,7 @@
   "web.admin.requests.order.unconfirmedHint": [
     {
       "type": 0,
-      "value": "Neizdevās pārliecināties, vai serveris pieņēma šo pieprasījumu. Pirms mēģināt vēlreiz, pārbaudiet pasūtījumu."
+      "value": "Silo nevarēja pārliecināties, vai serveris pieņēma šo pieprasījumu. Pirms mēģināt vēlreiz, pārbaudiet pasūtījumu."
     }
   ],
   "web.admin.requests.page.overridesMoved.description": [

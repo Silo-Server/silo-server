@@ -58170,7 +58170,7 @@
   "web.admin.requests.close.description": [
     {
       "type": 0,
-      "value": "Silo에서 “"
+      "value": "Silo가 “"
     },
     {
       "type": 1,
@@ -58178,7 +58178,7 @@
     },
     {
       "type": 0,
-      "value": "”의 미완료 사본을 모두 더 이상 추적하지 않아요. 다시 요청할 수 있어요. 이용 가능한 사본과 Radarr, Sonarr 또는 Seerr의 주문은 변경되지 않아요."
+      "value": "”의 미완료 사본을 모두 더 이상 추적하지 않아요. 이 사본은 다시 요청할 수 있어요. 서버에 있는 이용 가능한 사본과 주문은 그대로 유지돼요."
     }
   ],
   "web.admin.requests.close.title": [
@@ -59720,7 +59720,7 @@
   "web.admin.requests.order.unconfirmedHint": [
     {
       "type": 0,
-      "value": "서버가 이 요청을 수락했는지 확인하지 못했어요. 다시 시도하기 전에 주문을 확인하세요."
+      "value": "서버가 이 요청을 수락했는지 Silo에서 확인하지 못했어요. 다시 시도하기 전에 주문을 확인하세요."
     }
   ],
   "web.admin.requests.page.overridesMoved.description": [

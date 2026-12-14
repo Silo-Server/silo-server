@@ -63813,7 +63813,7 @@
     },
     {
       "type": 0,
-      "value": "” içeriğinin bekleyen tüm kopyalarını takip etmeyi bırakacak. Bu kopyalar tekrar istenebilir. Mevcut kopyalar ve Radarr, Sonarr veya Seerr’deki siparişler değişmeden kalacak."
+      "value": "” içeriğinin bekleyen tüm kopyalarını takip etmeyi bırakacak. Bu kopyalar tekrar istenebilir. Mevcut kopyalar ve sunucudaki siparişler değişmeden kalacak."
     }
   ],
   "web.admin.requests.close.title": [
@@ -65541,7 +65541,7 @@
   "web.admin.requests.order.unconfirmedHint": [
     {
       "type": 0,
-      "value": "Sunucunun bu isteği kabul edip etmediği doğrulanamadı. Yeniden denemeden önce siparişi kontrol edin."
+      "value": "Silo, sunucunun bu isteği kabul edip etmediğini doğrulayamadı. Yeniden denemeden önce siparişi kontrol edin."
     }
   ],
   "web.admin.requests.page.overridesMoved.description": [

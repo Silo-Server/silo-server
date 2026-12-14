@@ -71315,7 +71315,7 @@
     },
     {
       "type": 0,
-      "value": "“. Mogu se ponovno zatražiti. Dostupne kopije i narudžbe u Radarru, Sonarru ili Seerru ostat će nepromijenjene."
+      "value": "“. Moći će se ponovno zatražiti. Dostupne kopije i narudžbe na poslužitelju ostat će nepromijenjene."
     }
   ],
   "web.admin.requests.close.title": [
@@ -73209,7 +73209,7 @@
   "web.admin.requests.order.unconfirmedHint": [
     {
       "type": 0,
-      "value": "Nismo mogli potvrditi je li poslužitelj prihvatio ovaj zahtjev. Prije ponovnog pokušaja provjerite narudžbu."
+      "value": "Silo nije mogao potvrditi je li poslužitelj prihvatio ovaj zahtjev. Prije ponovnog pokušaja provjerite narudžbu."
     }
   ],
   "web.admin.requests.page.overridesMoved.description": [

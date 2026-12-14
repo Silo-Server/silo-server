@@ -64173,7 +64173,7 @@
     },
     {
       "type": 0,
-      "value": "”. Ezek újra igényelhetők. Az elérhető példányok és a Radarr, Sonarr vagy Seerr rendszerben lévő rendelések változatlanok maradnak."
+      "value": "”. Ezek újra igényelhetők. Az elérhető példányok és a szerveren lévő rendelések változatlanok maradnak."
     }
   ],
   "web.admin.requests.close.title": [
@@ -65861,7 +65861,7 @@
   "web.admin.requests.order.unconfirmedHint": [
     {
       "type": 0,
-      "value": "Nem sikerült megerősíteni, hogy a szerver elfogadta-e ezt a kérést. Újrapróbálás előtt ellenőrizze a rendelést."
+      "value": "A Silónak nem sikerült megerősítenie, hogy a szerver elfogadta-e ezt a kérést. Újrapróbálkozás előtt ellenőrizze a rendelést."
     }
   ],
   "web.admin.requests.page.overridesMoved.description": [

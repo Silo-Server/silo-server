@@ -57614,7 +57614,7 @@
     },
     {
       "type": 0,
-      "value": "” yang belum selesai. Salinan ini boleh diminta lagi. Salinan yang tersedia dan pesanan dalam Radarr, Sonarr atau Seerr akan kekal tidak berubah."
+      "value": "” yang belum selesai. Salinan ini boleh diminta lagi. Salinan yang tersedia dan pesanan di pelayan akan kekal tidak berubah."
     }
   ],
   "web.admin.requests.close.title": [
@@ -59128,7 +59128,7 @@
   "web.admin.requests.order.unconfirmedHint": [
     {
       "type": 0,
-      "value": "Kami tidak dapat mengesahkan sama ada pelayan menerima permintaan ini. Semak pesanan sebelum mencuba lagi."
+      "value": "Silo tidak dapat mengesahkan sama ada pelayan menerima permintaan ini. Semak pesanan sebelum mencuba lagi."
     }
   ],
   "web.admin.requests.page.overridesMoved.description": [

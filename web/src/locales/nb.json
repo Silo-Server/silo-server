@@ -64401,7 +64401,7 @@
     },
     {
       "type": 0,
-      "value": "». De kan forespørres igjen. Tilgjengelige kopier og bestillinger i Radarr, Sonarr eller Seerr forblir uendret."
+      "value": "». De kan forespørres igjen. Tilgjengelige kopier og bestillinger på serveren forblir uendret."
     }
   ],
   "web.admin.requests.close.title": [
@@ -66105,7 +66105,7 @@
   "web.admin.requests.order.unconfirmedHint": [
     {
       "type": 0,
-      "value": "Vi kunne ikke bekrefte om serveren godtok denne forespørselen. Sjekk bestillingen før du prøver igjen."
+      "value": "Silo kunne ikke bekrefte om serveren godtok denne forespørselen. Sjekk bestillingen før du prøver igjen."
     }
   ],
   "web.admin.requests.page.overridesMoved.description": [

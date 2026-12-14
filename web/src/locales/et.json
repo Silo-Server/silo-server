@@ -64913,7 +64913,7 @@
     },
     {
       "type": 0,
-      "value": "“ kõigi pooleliolevate koopiate jälgimise. Neid saab uuesti taotleda. Saadaolevad koopiad ja tellimused teenustes Radarr, Sonarr või Seerr jäävad muutmata."
+      "value": "“ kõigi pooleliolevate koopiate jälgimise. Neid saab uuesti taotleda. Saadaolevad koopiad ja tellimused serveris jäävad muutmata."
     }
   ],
   "web.admin.requests.close.title": [
@@ -66617,7 +66617,7 @@
   "web.admin.requests.order.unconfirmedHint": [
     {
       "type": 0,
-      "value": "Ei õnnestunud kinnitada, kas server võttis selle taotluse vastu. Enne uuesti proovimist kontrollige tellimust."
+      "value": "Silol ei õnnestunud kinnitada, kas server selle taotluse vastu võttis. Enne uuesti proovimist kontrollige tellimust."
     }
   ],
   "web.admin.requests.page.overridesMoved.description": [

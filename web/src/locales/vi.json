@@ -64561,7 +64561,7 @@
     },
     {
       "type": 0,
-      "value": "”. Các bản này có thể được yêu cầu lại. Các bản đã có sẵn và các đơn trong Radarr, Sonarr hoặc Seerr sẽ giữ nguyên."
+      "value": "”. Các bản này có thể được yêu cầu lại. Các bản đã có sẵn và các đơn trên máy chủ sẽ giữ nguyên."
     }
   ],
   "web.admin.requests.close.title": [
@@ -66265,7 +66265,7 @@
   "web.admin.requests.order.unconfirmedHint": [
     {
       "type": 0,
-      "value": "Không thể xác nhận máy chủ đã chấp nhận yêu cầu này hay chưa. Kiểm tra đơn trước khi thử lại."
+      "value": "Silo không thể xác nhận máy chủ đã chấp nhận yêu cầu này hay chưa. Kiểm tra đơn trước khi thử lại."
     }
   ],
   "web.admin.requests.page.overridesMoved.description": [
