@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	v1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+
 	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
@@ -27,6 +28,7 @@ func (s *Service) preparePlannedPresence(ctx context.Context, fc *fulfillContext
 	if err != nil {
 		return nil, err
 	}
+	fc.plannedTargets = map[string][]Target{}
 	var ordinary []*Request
 	byMedia := map[MediaType][]deliveryCheck{}
 	for _, req := range candidates {
@@ -35,6 +37,7 @@ func (s *Service) preparePlannedPresence(ctx context.Context, fc *fulfillContext
 			ordinary = append(ordinary, req)
 			continue
 		}
+		fc.plannedTargets[req.ID] = rows
 		for _, t := range rows {
 			if t.Dispatch != "accepted" || t.Status == StatusCompleted || t.Status == StatusFailed {
 				continue

@@ -14,12 +14,14 @@ import (
 	"github.com/Silo-Server/silo-server/internal/requests"
 )
 
+const requestPlansStatus = "status"
+
 const requestPlansUsage = `usage: silo request-plans status [-env file]
        silo request-plans enable|pause -media movie|series -revision N -drained [-env file]
 Read the routing revision with status. Before changing it, stop all request
 writers and verify every node understands stored plans. Mixed writers can
 duplicate orders. Pass -drained to confirm this coordinated cutover.
-Pausing affects new work only. Keep plan-aware workers for existing jobs.`
+Pausing affects new work only. Keep plan-aware workers for existing jobs`
 
 func runRequestPlansCommand(ctx context.Context, args []string, out io.Writer) error {
 	if len(args) == 0 {
@@ -36,7 +38,7 @@ func runRequestPlansCommand(ctx context.Context, args []string, out io.Writer) e
 	}
 	kind := requests.MediaType(*media)
 	switch args[0] {
-	case "status":
+	case requestPlansStatus:
 		if *media != "" || *expected != 0 || *drained {
 			return errors.New(requestPlansUsage)
 		}
@@ -68,7 +70,7 @@ func runRequestPlansCommand(ctx context.Context, args []string, out io.Writer) e
 	defer database.ClosePool(pool)
 	repo := requests.NewRepository(pool, nil)
 	var cfg requests.RoutingSettings
-	if args[0] == "status" {
+	if args[0] == requestPlansStatus {
 		cfg, err = repo.GetRoutingSettings(ctx)
 	} else {
 		cfg, err = repo.ChangePlanActivation(ctx, kind, args[0] == "enable", *expected)

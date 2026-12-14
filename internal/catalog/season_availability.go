@@ -59,22 +59,7 @@ func (r *ItemRepository) seriesSeasonAvailability(ctx context.Context, seriesCon
 		args = append(args, value)
 		return len(args)
 	}
-	// episode_libraries records membership, not a playable file: the file
-	// must pass the same access rules, or a 2160p-only episode would count
-	// for a 1080p viewer.
-	fileConditions := mediaFileAccessConditions("mf", filter, bind)
-	firstSeason := 1
-	if requirements != nil {
-		firstSeason = 0
-		fileConditions = append(fileConditions, requirements.conditions(bind)...)
-	}
-	if filter.ScopeFilesToLibrary && filter.PresentationLibraryID != nil {
-		fileConditions = append(fileConditions, fmt.Sprintf("mf.media_folder_id = $%d", bind(*filter.PresentationLibraryID)))
-	}
-	fileExtra := ""
-	if len(fileConditions) > 0 {
-		fileExtra = " AND " + strings.Join(fileConditions, " AND ")
-	}
+	fileExtra, firstSeason := seasonFileConstraints(filter, requirements, bind)
 
 	// The cost follows the episodes of the requested series, not the size of
 	// the library. files reads each of those episodes' present files by index:
@@ -170,6 +155,26 @@ func (r *ItemRepository) seriesSeasonAvailability(ctx context.Context, seriesCon
 		out[series][season] = a
 	}
 	return out, rows.Err()
+}
+
+func seasonFileConstraints(filter AccessFilter, requirements *DeliveryRequirements, bind func(any) int) (string, int) {
+	// episode_libraries records membership, not a playable file: the file
+	// must pass the same access rules, or a 2160p-only episode would count
+	// for a 1080p viewer.
+	fileConditions := mediaFileAccessConditions("mf", filter, bind)
+	firstSeason := 1
+	if requirements != nil {
+		firstSeason = 0
+		fileConditions = append(fileConditions, requirements.conditions(bind)...)
+	}
+	if filter.ScopeFilesToLibrary && filter.PresentationLibraryID != nil {
+		fileConditions = append(fileConditions, fmt.Sprintf("mf.media_folder_id = $%d", bind(*filter.PresentationLibraryID)))
+	}
+	fileExtra := ""
+	if len(fileConditions) > 0 {
+		fileExtra = " AND " + strings.Join(fileConditions, " AND ")
+	}
+	return fileExtra, firstSeason
 }
 
 // EpisodeMetadataIncomplete reports series whose episode list is not a

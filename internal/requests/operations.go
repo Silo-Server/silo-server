@@ -17,7 +17,7 @@ func (r *Repository) observeOperation(ctx context.Context, t Target, dispatch st
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err = tx.Exec(ctx, `SELECT id FROM media_requests WHERE id=$1 FOR UPDATE`, t.RequestID); err != nil {
 		return err
 	}

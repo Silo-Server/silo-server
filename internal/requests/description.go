@@ -37,28 +37,8 @@ func (s *Service) DescribeIntegration(ctx context.Context, viewer Viewer, in Int
 		return nil, ErrForbidden
 	}
 	in.APIKeyRef = strings.TrimSpace(in.APIKeyRef)
-	if in.ID != "" && in.ID != "new" {
-		saved, err := s.store.GetIntegration(ctx, in.ID)
-		if err != nil {
-			return nil, err
-		}
-		if saved == nil {
-			return nil, ErrNotFound
-		}
-		if saved.InstallationID == nil || (in.InstallationID != nil && *in.InstallationID != *saved.InstallationID) || (in.CapabilityID != "" && in.CapabilityID != saved.CapabilityID) {
-			return nil, ErrInvalidInput
-		}
-		in.InstallationID = saved.InstallationID
-		in.CapabilityID = saved.CapabilityID
-		if in.BaseURL == "" && !in.BaseURLCleared {
-			in.BaseURL = saved.BaseURL
-		}
-		if in.APIKeyRef == "" && sameIntegrationBaseURL(in.BaseURL, saved.BaseURL) {
-			in.APIKeyRef = saved.APIKeyRef
-		}
-		if in.PluginConfig == nil {
-			in.PluginConfig = saved.PluginConfig
-		}
+	if err := s.resolveDescriptionDraft(ctx, &in); err != nil {
+		return nil, err
 	}
 	if in.InstallationID == nil || *in.InstallationID < 1 || in.CapabilityID == "" {
 		return nil, ErrInvalidInput
@@ -93,7 +73,7 @@ func (s *Service) DescribeIntegration(ctx context.Context, viewer Viewer, in Int
 	}
 	out := &IntegrationDescription{DisplayName: d.DisplayName, SupportsSeasons: d.SupportsSeasons, SupportsDelegation: d.SupportsDelegation, RouteFields: []string{}, SuggestedConfig: d.GetSuggestedConfig().AsMap()}
 	for _, kind := range d.MediaTypes {
-		if kind == "movie" || kind == "series" {
+		if MediaType(kind) == MediaTypeMovie || MediaType(kind) == MediaTypeSeries {
 			out.MediaTypes = append(out.MediaTypes, kind)
 		}
 	}
@@ -111,6 +91,37 @@ func (s *Service) DescribeIntegration(ctx context.Context, viewer Viewer, in Int
 	}
 	return out, nil
 }
+
+// Resolve saved fields only for the same installation and capability.
+// A change of address always requires a fresh credential.
+func (s *Service) resolveDescriptionDraft(ctx context.Context, in *Integration) error {
+	if in.ID == "" || in.ID == "new" {
+		return nil
+	}
+	saved, err := s.store.GetIntegration(ctx, in.ID)
+	if err != nil {
+		return err
+	}
+	if saved == nil {
+		return ErrNotFound
+	}
+	if saved.InstallationID == nil || (in.InstallationID != nil && *in.InstallationID != *saved.InstallationID) || (in.CapabilityID != "" && in.CapabilityID != saved.CapabilityID) {
+		return ErrInvalidInput
+	}
+	in.InstallationID = saved.InstallationID
+	in.CapabilityID = saved.CapabilityID
+	if in.BaseURL == "" && !in.BaseURLCleared {
+		in.BaseURL = saved.BaseURL
+	}
+	if in.APIKeyRef == "" && sameIntegrationBaseURL(in.BaseURL, saved.BaseURL) {
+		in.APIKeyRef = saved.APIKeyRef
+	}
+	if in.PluginConfig == nil {
+		in.PluginConfig = saved.PluginConfig
+	}
+	return nil
+}
+
 func rejectCredentialEcho(credential string, out any) error {
 	if credential != "" {
 		// A misconfigured plugin might echo its credential in a label or default.

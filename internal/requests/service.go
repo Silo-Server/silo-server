@@ -356,6 +356,7 @@ func (s *Service) allowedQualities(ctx context.Context, req Request, settings Se
 // api_key_ref on read, so Integration.APIKeyRef already holds the literal key.
 type fulfillContext struct {
 	plannedDelivery map[string]bool
+	plannedTargets  map[string][]Target
 	activation      RoutingSettings
 	integrations    []Integration
 	settings        Settings
@@ -1259,16 +1260,10 @@ func (s *Service) Retry(ctx context.Context, viewer Viewer, id string) (*Request
 	}
 	if reopened.Status == StatusQueued {
 		fc, err := s.newFulfillContext(ctx)
-		if err != nil {
-			return reopened, nil
+		if err == nil {
+			return s.dispatchRecorded(ctx, reopened, fc), nil
 		}
-		jobs, err := s.store.ListTargets(ctx, reopened.ID)
-		if err != nil {
-			return reopened, nil
-		}
-		if updated, err := s.processOrders(ctx, *reopened, fc, jobs); err == nil {
-			return updated, nil
-		}
+		slog.WarnContext(ctx, "retry awaits reconciliation", "request_id", id, "err", err)
 		return reopened, nil
 	}
 	return s.withLibraryContent(ctx, s.submitAfterCommit(ctx, *reopened, viewer)), nil
@@ -2375,35 +2370,9 @@ func (s *Service) submitClaimed(ctx context.Context, req Request, actor Viewer, 
 		return nil, err
 	}
 	if len(existing) == 0 && (req.MediaType == MediaTypeMovie && fc.activation.PlanMovies || req.MediaType == MediaTypeSeries && fc.activation.PlanSeries) {
-		if routes := fc.routesFor(req.MediaType); len(routes) > 0 {
-			if err := s.ensureRoutingFacts(ctx, &req, routes); err != nil {
-				return nil, err
-			}
-		}
-		if req.MediaType == MediaTypeSeries && req.TVDBID == nil {
-			if err := s.ensureSeriesTVDBID(ctx, &req); err != nil {
-				return nil, err
-			}
-		}
-		jobs, planned, err := s.planOrders(ctx, req, fc)
-		if err != nil {
-			return nil, err
-		}
-		if planned {
-			recorded, err := s.store.RecordSubmission(ctx, req.ID, claimLease(req), jobs, actor)
-			if err != nil {
-				return nil, err
-			}
-			targets, err := s.store.ListTargets(ctx, req.ID)
-			if err != nil {
-				return recorded, nil
-			}
-			updated, err := s.processOrders(ctx, *recorded, fc, targets)
-			if err != nil {
-				slog.WarnContext(ctx, "request orders await reconciliation", "request_id", req.ID, "err", err)
-				return recorded, nil
-			}
-			return updated, nil
+		recorded, err := s.tryPlan(ctx, req, actor, fc)
+		if recorded != nil || err != nil {
+			return recorded, err
 		}
 	}
 	if hasActions(fc.routesFor(req.MediaType)) {
@@ -3047,9 +3016,16 @@ func (s *Service) presentRequests(ctx context.Context, reqs []*Request) (map[str
 // reconcileRequest moves one in-flight request forward. present reports
 // whether its title is already in the library.
 func (s *Service) reconcileRequest(ctx context.Context, req Request, fc *fulfillContext, present bool) (reconcileChange, error) {
-	existing, err := s.store.ListTargets(ctx, req.ID)
-	if err != nil {
-		return reconcileUnchanged, err
+	var err error
+	var existing []Target
+	if fc != nil {
+		existing = fc.plannedTargets[req.ID]
+	}
+	if len(existing) == 0 {
+		existing, err = s.store.ListTargets(ctx, req.ID)
+		if err != nil {
+			return reconcileUnchanged, err
+		}
 	}
 	if len(existing) > 0 && existing[0].OperationKey != "" {
 		updated, err := s.processOrders(ctx, req, fc, existing)
@@ -3071,10 +3047,7 @@ func (s *Service) reconcileRequest(ctx context.Context, req Request, fc *fulfill
 		// no live target (pending, failed, waiting for the library without a
 		// router, or legacy); otherwise let per-target reconcile + aggregate drive
 		// completion.
-		targets, err := s.store.ListTargets(ctx, req.ID)
-		if err != nil {
-			return reconcileUnchanged, err
-		}
+		targets := existing
 		if !slices.ContainsFunc(targets, isLiveTarget) {
 			if req.Status == StatusCompleted {
 				return reconcileUnchanged, nil
@@ -3692,4 +3665,46 @@ func availabilityValue(available bool) Availability {
 		return AvailabilityAvailable
 	}
 	return AvailabilityMissing
+}
+
+// tryPlan returns a nil request only when the legacy adapter must handle it.
+func (s *Service) tryPlan(ctx context.Context, req Request, actor Viewer, fc *fulfillContext) (*Request, error) {
+	if routes := fc.routesFor(req.MediaType); len(routes) > 0 {
+		if err := s.ensureRoutingFacts(ctx, &req, routes); err != nil {
+			return nil, err
+		}
+	}
+	if req.MediaType == MediaTypeSeries && req.TVDBID == nil {
+		if err := s.ensureSeriesTVDBID(ctx, &req); err != nil {
+			return nil, err
+		}
+	}
+	jobs, planned, err := s.planOrders(ctx, req, fc)
+	if err != nil {
+		return nil, err
+	}
+
+	if !planned {
+		return nil, nil
+	}
+	recorded, err := s.store.RecordSubmission(ctx, req.ID, claimLease(req), jobs, actor)
+	if err != nil {
+		return nil, err
+	}
+	return s.dispatchRecorded(ctx, recorded, fc), nil
+}
+
+// The request and every operation are already committed. Return that state
+// on a transient failure so the caller does not repeat the approval.
+func (s *Service) dispatchRecorded(ctx context.Context, recorded *Request, fc *fulfillContext) *Request {
+	targets, err := s.store.ListTargets(ctx, recorded.ID)
+	if err == nil {
+		var updated *Request
+		updated, err = s.processOrders(ctx, *recorded, fc, targets)
+		if err == nil {
+			return updated
+		}
+	}
+	slog.WarnContext(ctx, "request orders await reconciliation", "request_id", recorded.ID, "err", err)
+	return recorded
 }

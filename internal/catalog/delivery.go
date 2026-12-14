@@ -33,7 +33,7 @@ func (r *ItemRepository) DeliveredMovies(ctx context.Context, ids []string, d De
 		return out, nil
 	}
 	args := []any{ids}
-	where := []string{"mf.content_id = ANY($1)", "mf.missing_since IS NULL", "mf.extra_id IS NULL", "mf.episode_id IS NULL", "f.enabled"}
+	where := []string{"mf.content_id = ANY($1)", playableFileExists, "mf.extra_id IS NULL", "mf.episode_id IS NULL", "f.enabled"}
 	where = append(where, d.conditions(func(value any) int { args = append(args, value); return len(args) })...)
 	rows, err := r.pool.Query(ctx, `SELECT DISTINCT mf.content_id FROM media_files mf
  JOIN media_folders f ON f.id=mf.media_folder_id

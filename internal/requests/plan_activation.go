@@ -19,7 +19,7 @@ func (r *Repository) ChangePlanActivation(ctx context.Context, media MediaType, 
 	if err != nil {
 		return RoutingSettings{}, err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	if err := lockRoutingMode(ctx, tx); err != nil {
 		return RoutingSettings{}, err
 	}
@@ -35,18 +35,8 @@ func (r *Repository) ChangePlanActivation(ctx context.Context, media MediaType, 
 	if _, err := tx.Exec(ctx, `LOCK TABLE request_routes, request_settings, request_integrations, plugin_installations, plugin_capabilities IN SHARE MODE`); err != nil {
 		return RoutingSettings{}, err
 	}
-	if enable {
-		if err := checkPlanProviders(ctx, tx, media, cfg.Mode); err != nil {
-			return RoutingSettings{}, err
-		}
-	} else if cfg.Mode == RoutingAdvanced {
-		var actions bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM request_routes WHERE enabled AND media_type=$1 AND actions <> '[]'::jsonb)`, media).Scan(&actions); err != nil {
-			return RoutingSettings{}, err
-		}
-		if actions {
-			return RoutingSettings{}, errors.New("switch to compatible routes before pausing a media type with active actions")
-		}
+	if err := checkPlanChange(ctx, tx, media, cfg.Mode, enable); err != nil {
+		return RoutingSettings{}, err
 	}
 	if media == MediaTypeMovie {
 		cfg.PlanMovies = enable
@@ -59,6 +49,23 @@ func (r *Repository) ChangePlanActivation(ctx context.Context, media MediaType, 
 		return RoutingSettings{}, err
 	}
 	return updated, tx.Commit(ctx)
+}
+
+func checkPlanChange(ctx context.Context, tx pgx.Tx, media MediaType, mode RoutingMode, enable bool) error {
+	if enable {
+		return checkPlanProviders(ctx, tx, media, mode)
+	}
+	if mode != RoutingAdvanced {
+		return nil
+	}
+	var actions bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM request_routes WHERE enabled AND media_type=$1 AND actions <> '[]'::jsonb)`, media).Scan(&actions); err != nil {
+		return err
+	}
+	if actions {
+		return errors.New("switch to compatible routes before pausing a media type with active actions")
+	}
+	return nil
 }
 
 func checkPlanProviders(ctx context.Context, tx pgx.Tx, media MediaType, mode RoutingMode) error {
@@ -99,22 +106,21 @@ func checkPlanProviders(ctx context.Context, tx pgx.Tx, media MediaType, mode Ro
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM request_settings WHERE id AND force_dual_quality)`).Scan(&force); err != nil {
 		return err
 	}
-	var routes []Route
 	if mode == RoutingStandard {
 		layout, blocker := standardLayout(providers)
 		if blocker != "" {
 			return errors.New("review incompatible Standard destinations before enabling request plans")
 		}
-		routes = standardRoutes(providers, layout, media)
-	} else {
-		all, err := listRoutes(ctx, tx)
-		if err != nil {
-			return err
-		}
-		for _, route := range all {
-			if route.MediaType == media && route.Enabled {
-				routes = append(routes, route)
-			}
+		return checkImportedRoutes(providers, standardRoutes(providers, layout, media), force)
+	}
+	all, err := listRoutes(ctx, tx)
+	if err != nil {
+		return err
+	}
+	var routes []Route
+	for _, route := range all {
+		if route.MediaType == media && route.Enabled {
+			routes = append(routes, route)
 		}
 	}
 	return checkImportedRoutes(providers, routes, force)

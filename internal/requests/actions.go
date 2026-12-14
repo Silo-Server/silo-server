@@ -13,6 +13,8 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
+const legacyStandardSlot = "standard"
+
 type RouteAction struct {
 	Slot          string         `json:"slot"`
 	IntegrationID string         `json:"integration_id,omitempty"`
@@ -41,7 +43,7 @@ func selectActions(routes []Route, req Request) []chosenAction {
 		actions := r.Actions
 		if len(actions) == 0 {
 			if r.HD.IntegrationID != "" {
-				actions = append(actions, RouteAction{Slot: "standard", IntegrationID: r.HD.IntegrationID, Required: true, Overrides: r.HD.Overrides})
+				actions = append(actions, RouteAction{Slot: legacyStandardSlot, IntegrationID: r.HD.IntegrationID, Required: true, Overrides: r.HD.Overrides})
 			}
 			if r.UHD.IntegrationID != "" || r.SkipUHD {
 				actions = append(actions, RouteAction{Slot: "uhd", IntegrationID: r.UHD.IntegrationID, Skip: r.SkipUHD, Overrides: r.UHD.Overrides})
@@ -112,21 +114,9 @@ func (s *Service) validateActions(ctx context.Context, r Route, integrations []I
 		if fields[field] != "" {
 			continue
 		}
-		conn, err := resolvedConnection(in)
+		check, err := s.checkAction(ctx, in, r.MediaType, a)
 		if err != nil {
 			return err
-		}
-		client, err := s.router.(FulfillmentResolver).FulfillmentClient(ctx, *in.InstallationID, in.CapabilityID)
-		if err != nil {
-			return ErrIntegrationUnreachable
-		}
-		overrides, err := structpb.NewStruct(a.Overrides)
-		if err != nil {
-			return ErrInvalidInput
-		}
-		check, err := client.ValidateDestination(ctx, &v1.ValidateDestinationRequest{CapabilityId: in.CapabilityID, Connection: conn, MediaType: string(r.MediaType), Action: &v1.FulfillmentAction{Id: a.VariantID, ConnectionId: in.ID, VariantId: a.VariantID, Required: a.Required, Overrides: overrides}})
-		if err != nil || check == nil {
-			return ErrIntegrationUnreachable
 		}
 		if len(check.Diagnostics) > 0 || len(check.FieldErrors) > 0 {
 			fields[field] = "Check the destination settings for this version."
@@ -139,3 +129,27 @@ func (s *Service) validateActions(ctx context.Context, r Route, integrations []I
 }
 
 var errPlanUnavailable = errors.New("the routing actions require a compatible active planner")
+
+func (s *Service) checkAction(ctx context.Context, in Integration, media MediaType, a RouteAction) (*v1.ValidateDestinationResponse, error) {
+	conn, err := resolvedConnection(in)
+	if err != nil {
+		return nil, err
+	}
+	resolver, ok := s.router.(FulfillmentResolver)
+	if !ok {
+		return nil, ErrIntegrationUnreachable
+	}
+	client, err := resolver.FulfillmentClient(ctx, *in.InstallationID, in.CapabilityID)
+	if err != nil {
+		return nil, ErrIntegrationUnreachable
+	}
+	overrides, err := structpb.NewStruct(a.Overrides)
+	if err != nil {
+		return nil, ErrInvalidInput
+	}
+	check, err := client.ValidateDestination(ctx, &v1.ValidateDestinationRequest{CapabilityId: in.CapabilityID, Connection: conn, MediaType: string(media), Action: &v1.FulfillmentAction{Id: a.VariantID, ConnectionId: in.ID, VariantId: a.VariantID, Required: a.Required, Overrides: overrides}})
+	if err != nil || check == nil {
+		return nil, ErrIntegrationUnreachable
+	}
+	return check, nil
+}

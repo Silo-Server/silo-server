@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"time"
 
 	v1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
@@ -28,6 +29,7 @@ type plannedJob struct {
 func resolvedConnection(in Integration) (*v1.RouterConnection, error) {
 	return routerProtoConn(ResolvedRouterConnection{ID: in.ID, BaseURL: in.BaseURL, APIKey: in.APIKeyRef, Config: in.PluginConfig})
 }
+
 func planDestination(ctx context.Context, client v1.RequestFulfillmentClient, req Request, in Integration, routes map[Quality]RouteDecision, allowUHD bool, chosen ...chosenAction) ([]Target, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -54,61 +56,13 @@ func planDestination(ctx context.Context, client v1.RequestFulfillmentClient, re
 			return nil, fmt.Errorf("destination needs %s", id)
 		}
 	}
-	offers := map[string]*v1.FulfillmentVariant{}
-	selected := map[string]chosenAction{}
-	for i, a := range chosen {
-		if a.VariantID == "" {
-			for _, v := range desc.Variants {
-				high := v.Is_4K || v.Attributes.GetHeight() >= 2160
-				if (a.Slot == "uhd" && high) || (a.Slot == "standard" && !high && v.IsDefault) {
-					if a.VariantID != "" {
-						return nil, errors.New("ambiguous legacy destination")
-					}
-					a.VariantID = v.Id
-				}
-			}
-		}
-		if _, ok := selected[a.VariantID]; ok {
-			return nil, errors.New("duplicate order for one destination")
-		}
-		chosen[i] = a
-		selected[a.VariantID] = a
+	selected, err := resolveActionVariants(chosen, desc.Variants)
+	if err != nil {
+		return nil, err
 	}
-	for _, v := range desc.Variants {
-		q := Quality1080p
-		if v.Is_4K || v.Attributes.GetHeight() >= 2160 {
-			if !allowUHD {
-				continue
-			}
-			q = Quality2160p
-		}
-		d, explicit := routes[q]
-		choice, matched := selected[v.Id]
-		if len(chosen) > 0 {
-			if !matched {
-				continue
-			}
-			d.Overrides = choice.Overrides
-		} else if routes == nil && !v.IsDefault || routes != nil && (!explicit || d.Skip || d.IntegrationID != in.ID) {
-			continue
-		}
-		if explicit && len(desc.Variants) > 1 && !v.IsDefault && q == Quality1080p {
-			continue
-		}
-		overrides, err := structpb.NewStruct(d.Overrides)
-		if err != nil {
-			return nil, err
-		}
-		a := &v1.FulfillmentAction{Id: v.Id, ConnectionId: in.ID, VariantId: v.Id, Required: true, DescriptionRevision: desc.Revision, Overrides: overrides}
-		if matched {
-			a.Required = choice.Required
-		}
-		check, err := client.ValidateDestination(ctx, &v1.ValidateDestinationRequest{CapabilityId: in.CapabilityID, Connection: conn, Action: a, MediaType: string(req.MediaType)})
-		if err != nil || check == nil || len(check.Diagnostics) > 0 || len(check.FieldErrors) > 0 {
-			return nil, errors.New("destination rejected the request settings")
-		}
-		plan.Actions = append(plan.Actions, a)
-		offers[v.Id] = v
+	offers, err := authorizeOffers(ctx, client, plan, in, desc, selected, routes, allowUHD)
+	if err != nil {
+		return nil, err
 	}
 	for _, a := range chosen {
 		if offers[a.VariantID] == nil && a.Required {
@@ -128,8 +82,88 @@ func planDestination(ctx context.Context, client v1.RequestFulfillmentClient, re
 	if err = fulfillment.ValidatePlan(plan, resp); err != nil {
 		return nil, err
 	}
+	return plannedTargets(req, in, routes, selected, offers, resp.Jobs)
+}
+
+// The compatibility path names an output slot instead of a plugin variant.
+// Exactly one offer must match before an action can select it.
+func legacyVariant(slot string, variants []*v1.FulfillmentVariant) (string, error) {
+	var id string
+	for _, v := range variants {
+		high := v.Is_4K || v.Attributes.GetHeight() >= 2160
+		if (slot == "uhd" && high) || (slot == legacyStandardSlot && !high && v.IsDefault) {
+			if id != "" {
+				return "", errors.New("ambiguous legacy destination")
+			}
+			id = v.Id
+		}
+	}
+	return id, nil
+}
+
+func resolveActionVariants(chosen []chosenAction, variants []*v1.FulfillmentVariant) (map[string]chosenAction, error) {
+	selected := map[string]chosenAction{}
+	for i, a := range chosen {
+		if a.VariantID == "" {
+			id, err := legacyVariant(a.Slot, variants)
+			if err != nil {
+				return nil, err
+			}
+			a.VariantID = id
+		}
+		if _, ok := selected[a.VariantID]; ok {
+			return nil, errors.New("duplicate order for one destination")
+		}
+		chosen[i] = a
+		selected[a.VariantID] = a
+	}
+	return selected, nil
+}
+
+func authorizeOffers(ctx context.Context, client v1.RequestFulfillmentClient, plan *v1.PlanRequest, in Integration, desc *v1.DescribeConnectionResponse, selected map[string]chosenAction, routes map[Quality]RouteDecision, allowUHD bool) (map[string]*v1.FulfillmentVariant, error) {
+	offers := map[string]*v1.FulfillmentVariant{}
+	for _, v := range desc.Variants {
+		q := Quality1080p
+		if v.Is_4K || v.Attributes.GetHeight() >= 2160 {
+			if !allowUHD {
+				continue
+			}
+			q = Quality2160p
+		}
+		d, explicit := routes[q]
+		choice, matched := selected[v.Id]
+		if len(selected) > 0 {
+			if !matched {
+				continue
+			}
+			d.Overrides = choice.Overrides
+		} else if routes == nil && !v.IsDefault || routes != nil && (!explicit || d.Skip || d.IntegrationID != in.ID) {
+			continue
+		}
+		if explicit && len(desc.Variants) > 1 && !v.IsDefault && q == Quality1080p {
+			continue
+		}
+		overrides, err := structpb.NewStruct(d.Overrides)
+		if err != nil {
+			return nil, err
+		}
+		a := &v1.FulfillmentAction{Id: v.Id, ConnectionId: in.ID, VariantId: v.Id, Required: true, DescriptionRevision: desc.Revision, Overrides: overrides}
+		if matched {
+			a.Required = choice.Required
+		}
+		check, err := client.ValidateDestination(ctx, &v1.ValidateDestinationRequest{CapabilityId: in.CapabilityID, Connection: plan.Connections[0], Action: a, MediaType: plan.Request.MediaType})
+		if err != nil || check == nil || len(check.Diagnostics) > 0 || len(check.FieldErrors) > 0 {
+			return nil, errors.New("destination rejected the request settings")
+		}
+		plan.Actions = append(plan.Actions, a)
+		offers[v.Id] = v
+	}
+	return offers, nil
+}
+
+func plannedTargets(req Request, in Integration, routes map[Quality]RouteDecision, selected map[string]chosenAction, offers map[string]*v1.FulfillmentVariant, jobs []*v1.FulfillmentJob) ([]Target, error) {
 	var out []Target
-	for _, job := range resp.Jobs {
+	for _, job := range jobs {
 		v := offers[job.VariantId]
 		if v == nil {
 			return nil, errors.New("unauthorized request variant")
@@ -232,63 +266,17 @@ func (s *Service) planOrders(ctx context.Context, req Request, fc *fulfillContex
 	}
 	routes := fc.routesFor(req.MediaType)
 	if hasActions(routes) {
-		picks := selectActions(routes, req)
-		if !slices.ContainsFunc(picks, func(a chosenAction) bool { return a.Required }) {
-			return nil, true, errors.New("no required action was selected")
-		}
-		var jobs []Target
-		for _, in := range eligible {
-			var selected []chosenAction
-			for _, a := range picks {
-				if a.IntegrationID == in.ID {
-					selected = append(selected, a)
-				}
-			}
-			if len(selected) == 0 {
-				continue
-			}
-			client, err := resolver.FulfillmentClient(ctx, *in.InstallationID, in.CapabilityID)
-			if err != nil {
-				return nil, true, err
-			}
-			targets, err := planDestination(ctx, client, req, in, nil, uhd, selected...)
-			if err != nil {
-				return nil, true, err
-			}
-			jobs = append(jobs, targets...)
-		}
-		for _, a := range picks {
-			if a.Required && !slices.ContainsFunc(jobs, func(t Target) bool { return t.IntegrationID == a.IntegrationID }) {
-				return nil, true, errPlanUnavailable
-			}
-		}
-		if len(jobs) == 0 || len(jobs) > fulfillment.MaxJobs {
-			return nil, true, errPlanUnavailable
-		}
-		return jobs, true, nil
+		return planSelectedActions(ctx, resolver, req, eligible, routes, uhd)
 	}
-	byID := map[string]map[Quality]RouteDecision{}
-	if len(routes) > 0 {
-		for q, d := range decideRoutes(routes, req, allowed) {
-			if d.Skip || d.IntegrationID == "" {
-				continue
-			}
-			if byID[d.IntegrationID] == nil {
-				byID[d.IntegrationID] = map[Quality]RouteDecision{}
-			}
-			if fc.standardOn {
-				d.Overrides = nil
-			}
-			byID[d.IntegrationID][q] = d
-		}
-		if len(byID) == 0 {
-			return nil, true, errors.New("no destination selected by routing rules")
-		}
-	} else if len(eligible) != 1 {
+	byID := routeDecisionsByConnection(routes, req, allowed, fc.standardOn)
+	if len(routes) > 0 && len(byID) == 0 {
+		return nil, true, errors.New("no destination selected by routing rules")
+	}
+	if len(routes) == 0 && len(eligible) != 1 {
 		return nil, true, errors.New("choose explicit request destinations")
 	}
 	if fc.standardOn {
-		req.Source = "standard"
+		req.Source = Source(RoutingStandard)
 	}
 	var jobs []Target
 	for _, in := range eligible {
@@ -309,6 +297,63 @@ func (s *Service) planOrders(ctx context.Context, req Request, fc *fulfillContex
 	}
 	if len(byID) > 0 || len(jobs) == 0 || len(jobs) > fulfillment.MaxJobs {
 		return nil, true, errors.New("unavailable or invalid request destinations")
+	}
+	return jobs, true, nil
+}
+
+func routeDecisionsByConnection(routes []Route, req Request, allowed []Quality, standard bool) map[string]map[Quality]RouteDecision {
+	byID := map[string]map[Quality]RouteDecision{}
+	if len(routes) == 0 {
+		return byID
+	}
+	for q, d := range decideRoutes(routes, req, allowed) {
+		if d.Skip || d.IntegrationID == "" {
+			continue
+		}
+		if byID[d.IntegrationID] == nil {
+			byID[d.IntegrationID] = map[Quality]RouteDecision{}
+		}
+		if standard {
+			d.Overrides = nil
+		}
+		byID[d.IntegrationID][q] = d
+	}
+	return byID
+}
+
+func planSelectedActions(ctx context.Context, resolver FulfillmentResolver, req Request, eligible []Integration, routes []Route, uhd bool) ([]Target, bool, error) {
+	picks := selectActions(routes, req)
+	if !slices.ContainsFunc(picks, func(a chosenAction) bool { return a.Required }) {
+		return nil, true, errors.New("no required action was selected")
+	}
+	var jobs []Target
+	for _, in := range eligible {
+		var selected []chosenAction
+		for _, a := range picks {
+			if a.IntegrationID == in.ID {
+				selected = append(selected, a)
+			}
+		}
+		if len(selected) == 0 {
+			continue
+		}
+		client, err := resolver.FulfillmentClient(ctx, *in.InstallationID, in.CapabilityID)
+		if err != nil {
+			return nil, true, err
+		}
+		targets, err := planDestination(ctx, client, req, in, nil, uhd, selected...)
+		if err != nil {
+			return nil, true, err
+		}
+		jobs = append(jobs, targets...)
+	}
+	for _, a := range picks {
+		if a.Required && !slices.ContainsFunc(jobs, func(t Target) bool { return t.IntegrationID == a.IntegrationID }) {
+			return nil, true, errPlanUnavailable
+		}
+	}
+	if len(jobs) == 0 || len(jobs) > fulfillment.MaxJobs {
+		return nil, true, errPlanUnavailable
 	}
 	return jobs, true, nil
 }
@@ -334,6 +379,7 @@ func (s *Service) processOrders(ctx context.Context, req Request, fc *fulfillCon
 	}
 	return repo.GetRequest(ctx, req.ID)
 }
+
 func (s *Service) processOrder(ctx context.Context, repo *Repository, req Request, fc *fulfillContext, t Target) error {
 	var saved plannedJob
 	if err := json.Unmarshal(t.Job, &saved); err != nil || saved.Job == nil {
@@ -365,35 +411,40 @@ func (s *Service) processOrder(ctx context.Context, repo *Repository, req Reques
 		return err
 	}
 	conns := []*v1.RouterConnection{conn}
-	ops := []*v1.FulfillmentOperation{{TargetId: fmt.Sprint(t.ID), OperationKey: t.OperationKey, Job: saved.Job, ExternalId: t.ExternalID}}
+	ops := []*v1.FulfillmentOperation{{TargetId: strconv.FormatInt(t.ID, 10), OperationKey: t.OperationKey, Job: saved.Job, ExternalId: t.ExternalID}}
 	call, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
-	var results []*v1.FulfillmentResult
-	sending := t.Dispatch == "prepared"
-	if sending {
-		if saved.UHD && !fc.settings.ForceDualQuality {
-			qs, resolved := s.allowedQualities(ctx, req, fc.settings)
-			if !resolved || !slices.Contains(qs, Quality2160p) {
-				return errors.New("4K eligibility unavailable")
-			}
-		}
-		won, err := repo.beginDispatch(ctx, t)
+	if t.Dispatch == "prepared" {
+		won, err := s.claimOrder(ctx, repo, req, fc, t, saved)
 		if err != nil || !won {
 			return err
 		}
 		t.Dispatch = "sending"
 		t.Attempt++
 		resp, err := client.Submit(call, &v1.SubmitRequest{CapabilityId: saved.Capability, Request: routerDescriptor(req), Connections: conns, Operations: ops, RequestId: req.ID, PlanRevision: 1})
-		if err == nil {
-			results = resp.GetResults()
-		}
-	} else {
-		resp, err := client.GetStatus(call, &v1.GetStatusRequest{CapabilityId: saved.Capability, Request: routerDescriptor(req), Connections: conns, Operations: ops, RequestId: req.ID})
 		if err != nil {
-			return errors.New("request status unavailable")
+			return recordOrderResults(ctx, repo, t, ops, nil, true)
 		}
-		results = resp.GetResults()
+		return recordOrderResults(ctx, repo, t, ops, resp.GetResults(), true)
 	}
+	resp, err := client.GetStatus(call, &v1.GetStatusRequest{CapabilityId: saved.Capability, Request: routerDescriptor(req), Connections: conns, Operations: ops, RequestId: req.ID})
+	if err != nil {
+		return errors.New("request status unavailable")
+	}
+	return recordOrderResults(ctx, repo, t, ops, resp.GetResults(), false)
+}
+
+func (s *Service) claimOrder(ctx context.Context, repo *Repository, req Request, fc *fulfillContext, t Target, saved plannedJob) (bool, error) {
+	if saved.UHD && !fc.settings.ForceDualQuality {
+		qs, resolved := s.allowedQualities(ctx, req, fc.settings)
+		if !resolved || !slices.Contains(qs, Quality2160p) {
+			return false, errors.New("4K eligibility unavailable")
+		}
+	}
+	return repo.beginDispatch(ctx, t)
+}
+
+func recordOrderResults(ctx context.Context, repo *Repository, t Target, ops []*v1.FulfillmentOperation, results []*v1.FulfillmentResult, sending bool) error {
 	if len(results) != 1 || fulfillment.ValidateResults(ops, results) != nil || results[0].Outcome == v1.FulfillmentOutcome_FULFILLMENT_OUTCOME_UNCERTAIN {
 		if !sending {
 			return nil
@@ -408,7 +459,7 @@ func (s *Service) processOrder(ctx context.Context, repo *Repository, req Reques
 	if r.Status == "downloading" {
 		status = StatusDownloading
 	}
-	if err = repo.observeOperation(ctx, t, "accepted", status, r.ExternalId, ""); err != nil {
+	if err := repo.observeOperation(ctx, t, "accepted", status, r.ExternalId, ""); err != nil {
 		return err
 	}
 	if status == StatusDownloading && r.Progress != nil {

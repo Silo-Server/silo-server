@@ -5,8 +5,9 @@ import (
 	"testing"
 
 	v1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
-	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
 	"google.golang.org/grpc"
+
+	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
 )
 
 type samplePlanner struct {
