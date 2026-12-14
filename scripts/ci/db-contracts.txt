@@ -1776,6 +1776,7 @@
 ./internal/watchtogether TestPartySuccessorChoosesCommonSourcePG
 ./internal/watchtogether TestStagingKeepsTheGroupsOriginalFilePG
 ./internal/watchtogether TestPartyDismissalIsPrivateAndExpiresWithProgressPG
+./internal/watchtogether TestConcurrentPersonalDismissalsPG
 ./internal/watchtogether TestVotingRoomSuggestsSuccessorOncePG
 ./internal/watchtogether TestHostOptionsStayIndependentAcrossRoomsPG
 ./internal/catalog TestSharedHistoryEpisodeCardsRespectMembershipPostgres

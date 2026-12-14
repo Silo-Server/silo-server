@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { Users } from "lucide-react";
 import { toast } from "sonner";
-import { ApiClientError, StaleApiRequestContextError } from "@/api/client";
+import { ApiClientError, getAuthContextVersion, StaleApiRequestContextError } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useOptionalAuth } from "@/hooks/useAuth";
@@ -557,10 +557,9 @@ export default function WatchTogetherRoomPage() {
                   </div>
                 ) : null}
                 <BrowseShelf
-                  key={JSON.stringify([roomId, userId, profileId])}
-                  sendRoomMessage={
-                    connection.partyUpgrades ? connection.sendRoomMessage : undefined
-                  }
+                  key={JSON.stringify([roomId, userId, profileId, getAuthContextVersion()])}
+                  connected={connection.connectionState === "connected"}
+                  setPickerHidden={connection.setPickerHidden}
                   roomId={roomId}
                   roomToken={roomToken}
                   members={room.members ?? []}

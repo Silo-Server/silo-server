@@ -21,6 +21,7 @@ import { mintRoomSocketTicket } from "./watchTogetherSocket";
 import { useWatchTogetherRoomConnection } from "@/player/hooks/useWatchTogetherRoomConnection";
 import {
   getWatchTogetherRoom,
+  startWatchTogetherRoomPlayback,
   listWatchTogetherSuggestions,
   voteWatchTogetherSuggestion,
   unvoteWatchTogetherSuggestion,
@@ -36,6 +37,7 @@ vi.mock("@/lib/watchTogether", async (importOriginal) => ({
     room_access_token: "room-proof",
   })),
   listWatchTogetherSuggestions: vi.fn(async () => ({ suggestions: [] })),
+  startWatchTogetherRoomPlayback: vi.fn(),
   voteWatchTogetherSuggestion: vi.fn(),
   unvoteWatchTogetherSuggestion: vi.fn(),
 }));
@@ -927,5 +929,51 @@ it("shows the compatibility lobby until this client negotiates preparation on th
   );
   act(() => socket.message(pending));
   expect(view.result.current.room?.phase).toBe("playing");
+  vi.mocked(startWatchTogetherRoomPlayback).mockResolvedValueOnce({
+    room: pending.room as WatchTogetherRoomSnapshot,
+    room_access_token: "room-proof",
+  });
+  await act(async () => {
+    await view.result.current.startPlayback();
+  });
+  expect(view.result.current.room?.phase).toBe("playing");
   expect(RoomSocket.all).toHaveLength(1);
+});
+
+it("matches private picker writes to their own receipt and reconciles an interrupted write", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ticket()),
+  );
+  const view = renderHook(() =>
+    useWatchTogetherRoomConnection({
+      roomId: "room",
+      roomToken: "room-proof",
+      partyUpgrades: true,
+    }),
+  );
+  await waitFor(() => expect(RoomSocket.all.length).toBe(1));
+  const socket = RoomSocket.all[0]!;
+  act(() => socket.open());
+  const write = () => view.result.current.setPickerHidden!("hide_personal", "episode", true);
+  const first = write();
+  const sent = JSON.parse(socket.send.mock.lastCall![0]);
+  expect(sent).toMatchObject({
+    type: "hide_personal",
+    content_id: "episode",
+    hidden: true,
+    request_id: expect.any(String),
+  });
+  const reply = { type: "party_result", action: sent.type, request_id: sent.request_id, ok: true };
+  socket.message({ ...reply, request_id: "earlier" });
+  socket.message({ ...reply, action: "hide_together" });
+  socket.message({ ...reply, ok: false });
+  await expect(first).resolves.toBe(false);
+  const second = write();
+  socket.message({ ...reply, request_id: JSON.parse(socket.send.mock.lastCall![0]).request_id });
+  await expect(second).resolves.toBe(true);
+  const lost = write();
+  act(() => socket.close());
+  await expect(lost).resolves.toBeNull();
+  await expect(write()).resolves.toBe(false);
 });

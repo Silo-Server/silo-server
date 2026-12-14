@@ -299,10 +299,17 @@ func (s *Service) HidePersonal(ctx context.Context, user int, profile, contentID
 	if !ok || user <= 0 || profile == "" || strings.TrimSpace(contentID) == "" || len(contentID) > 512 {
 		return ErrInvalidSelection
 	}
-	if !hidden {
-		return repo.execHistory(ctx, user, profile, `DELETE FROM watch_together_dismissals WHERE user_id=$1 AND profile_id=$2 AND content_id=$3`, contentID)
-	}
-	return repo.execHistory(ctx, user, profile, `
+	return repo.withProfileWrite(ctx, user, profile, func(tx pgx.Tx) error {
+		// Two rooms can dismiss cards for the same viewer. Serialize only
+		// those writes, before the trim takes its read-committed snapshot.
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('party-dismissals:' || $1::text, $2::bigint))`, profile, user); err != nil {
+			return err
+		}
+		if !hidden {
+			_, err := tx.Exec(ctx, `DELETE FROM watch_together_dismissals WHERE user_id=$1 AND profile_id=$2 AND content_id=$3`, user, profile, contentID)
+			return err
+		}
+		_, err := tx.Exec(ctx, `
 		WITH trim AS (
 			DELETE FROM watch_together_dismissals WHERE ctid IN (
 				SELECT ctid FROM watch_together_dismissals
@@ -312,7 +319,9 @@ func (s *Service) HidePersonal(ctx context.Context, user int, profile, contentID
 		)
 		INSERT INTO watch_together_dismissals(user_id,profile_id,content_id,hidden_at)
 		VALUES ($1,$2,$3,$4)
-		ON CONFLICT (user_id,profile_id,content_id) DO UPDATE SET hidden_at=EXCLUDED.hidden_at`, contentID, s.now().UTC())
+		ON CONFLICT (user_id,profile_id,content_id) DO UPDATE SET hidden_at=EXCLUDED.hidden_at`, user, profile, contentID, s.now().UTC())
+		return err
+	})
 }
 
 // HiddenPersonal reads progress in one batch via the profile's actual

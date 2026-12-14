@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -22,11 +23,17 @@ import (
 type partyStartProvider struct {
 	key    string
 	starts atomic.Int32
+	setup  func() string
 }
 
 func (p *partyStartProvider) Key() string         { return p.key }
 func (p *partyStartProvider) DisplayName() string { return p.key }
-func (p *partyStartProvider) AuthMethod() string  { return watchsync.AuthMethodAPIKey }
+func (p *partyStartProvider) AuthMethod() string {
+	if p.setup != nil {
+		return p.setup()
+	}
+	return watchsync.AuthMethodAPIKey
+}
 func (p *partyStartProvider) Capabilities() watchsync.Capabilities {
 	return watchsync.Capabilities{ScrobblePlayback: true}
 }
@@ -79,7 +86,9 @@ func preparedPartyDB(t *testing.T) (*PlaybackHandler, *pgxpool.Pool, *partyStart
 	}
 	if _, err = pool.Exec(ctx, `INSERT INTO watch_together_rooms(id,code,join_token,host_user_id,host_profile_id,phase,playback_state,selection_revision,selected_file_id,anchor_updated_at,runtime)
 	VALUES($1,$1,$1,$2,$3,'playing','playing',3,$4,NOW()-INTERVAL '1 second',
-	jsonb_build_object('members',jsonb_build_object('viewer',jsonb_build_object('session_id',$5::text,'connected',true))))`, room, user, profile, file, session); err != nil {
+	jsonb_build_object('selection_revision',3,'released_transition','next',
+	  'members',jsonb_build_object($2::int::text||':'||$3::text,
+	  jsonb_build_object('session_id',$5::text,'connected',true,'lease_until',now()+interval '1 hour'))))`, room, user, profile, file, session); err != nil {
 		t.Fatal(err)
 	}
 	record := playback.AttemptRecordV3{UserID: user, ProfileID: profile, RequestedMediaFileID: file, EffectiveMediaFileID: file,
@@ -100,7 +109,11 @@ func preparedPartyDB(t *testing.T) (*PlaybackHandler, *pgxpool.Pool, *partyStart
 	return h, pool, provider, record
 }
 
+// These cases use real PostgreSQL transactions to exercise claims shared by
+// multiple workers and changes to the room between claim and delivery.
 func TestPreparedPartyActivationDB(t *testing.T) {
+	t.Run("provider queue", testPartyStartQueue)
+
 	for _, scenario := range []string{"failed lifecycle", "interrupted", "expired claim", "stop before dispatch", "restored without room", "client persistence"} {
 		t.Run(scenario, func(t *testing.T) {
 			ctx := t.Context()
@@ -207,5 +220,88 @@ func checkPartySubmission(t *testing.T, pool *pgxpool.Pool, scenario string, r p
 	}
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func testPartyStartQueue(t *testing.T) {
+	for _, scenario := range []string{"setup retry", "superseded before claim", "detached before claim", "same file newer revision", "detached during setup"} {
+		t.Run(scenario, func(t *testing.T) {
+			ctx := t.Context()
+			h, pool, provider, r := preparedPartyDB(t)
+			queue := h.WatchScrobbler.(*watchsync.Service)
+			err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+				if _, err := tx.Exec(ctx, `UPDATE playback_v3_attempts SET party_preparation_revision=NULL WHERE session_id=$1`, r.SessionID); err != nil {
+					return err
+				}
+				return queue.QueuePartyStart(ctx, tx, watchsync.ScrobbleEvent{UserID: r.UserID, ProfileID: r.ProfileID, PlaybackSessionID: r.SessionID, MediaItemID: "next", OccurredAt: time.Now()})
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			room := r.NormalizedRequest.WatchPartyPreparation.RoomID
+			change := func(query string) {
+				if _, err := pool.Exec(ctx, query, room); err != nil {
+					t.Error(err)
+				}
+			}
+			const detach = `UPDATE watch_together_rooms SET runtime=jsonb_set(runtime,'{members}','{}') WHERE id=$1`
+			switch scenario {
+			case "superseded before claim":
+				change(`UPDATE watch_together_rooms SET runtime=jsonb_set(runtime,'{released_transition}','"other"') WHERE id=$1`)
+			case "detached before claim":
+				change(detach)
+			}
+			var setups atomic.Int32
+			provider.setup = func() string {
+				setups.Add(1)
+				switch scenario {
+				case "same file newer revision":
+					change(`UPDATE watch_together_rooms SET selection_revision=4,runtime=jsonb_set(runtime,'{selection_revision}','4') WHERE id=$1`)
+				case "detached during setup":
+					change(detach)
+				case "setup retry":
+					if setups.Load() == 1 {
+						return watchsync.AuthMethodDeviceCode
+					}
+				}
+				return watchsync.AuthMethodAPIKey
+			}
+			if scenario == "setup retry" {
+				checkPartySetupRetry(t, pool, queue, provider, r.SessionID)
+				return
+			}
+			err = queue.DispatchPartyStarts(ctx, r.SessionID)
+			if err != nil || provider.starts.Load() != 0 {
+				t.Fatalf("superseded start reached provider: calls=%d err=%v", provider.starts.Load(), err)
+			}
+			if (scenario == "superseded before claim" || scenario == "detached before claim") && setups.Load() != 0 {
+				t.Fatal("stale claim loaded provider credentials")
+			}
+		})
+	}
+}
+
+func checkPartySetupRetry(t *testing.T, pool *pgxpool.Pool, queue *watchsync.Service, provider *partyStartProvider, sessionID string) {
+	t.Helper()
+	ctx := t.Context()
+	if err := queue.DispatchPartyStarts(ctx, sessionID); err == nil || provider.starts.Load() != 0 {
+		t.Fatalf("setup failure: calls=%d err=%v", provider.starts.Load(), err)
+	}
+	// A sweep immediately after a failure must respect the retry delay.
+	if err := queue.DispatchPartyStarts(ctx, sessionID); err != nil || provider.starts.Load() != 0 {
+		t.Fatalf("immediate retry: calls=%d err=%v", provider.starts.Load(), err)
+	}
+	tag, err := pool.Exec(ctx, `UPDATE watch_provider_scrobble_sessions SET updated_at=now()-interval '5 minutes'
+	WHERE playback_session_id=$1 AND last_action='party_start_pending'`, sessionID)
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("lost retryable start after setup failure: %v", err)
+	}
+	for range 2 {
+		if err = queue.DispatchPartyStarts(ctx, sessionID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if provider.starts.Load() != 1 {
+		t.Fatalf("starts after recovery=%d", provider.starts.Load())
 	}
 }

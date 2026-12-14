@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState, useRef, useEffect } from "react";
 import { ChevronDown, ChevronUp, Search } from "lucide-react";
-import { toast } from "sonner";
 import type { WatchTogetherRoomConnectionResult } from "@/player/hooks/useWatchTogetherRoomConnection";
+import { usePickerDismissals } from "../picker/usePickerDismissals";
 import { personalPicks } from "../picker/history";
 import { Button } from "@/components/ui/button";
 import type { BrowseItem } from "@/api/types";
@@ -67,7 +67,8 @@ export function BrowseShelf({
   roomId,
   roomToken,
   members,
-  sendRoomMessage,
+  setPickerHidden,
+  connected,
   selectedId,
   verb,
   collapsible = false,
@@ -79,7 +80,8 @@ export function BrowseShelf({
 }: {
   roomId: string;
   roomToken: string;
-  sendRoomMessage?: WatchTogetherRoomConnectionResult["sendRoomMessage"];
+  connected: boolean;
+  setPickerHidden?: WatchTogetherRoomConnectionResult["setPickerHidden"];
   members: WatchTogetherRoomMember[];
   /** The candidate or staged item, highlighted in the rows. */
   selectedId?: string;
@@ -105,24 +107,13 @@ export function BrowseShelf({
     searchInput.current.focus({ preventScroll: true });
     searchInput.current.scrollIntoView?.({ block: "center" });
   }, [expanded, focusSearch]);
-  type Dismissal = {
-    type: "hide_personal" | "hide_together";
-    content_id: string;
-    key: string;
-    progressAt?: string;
-  };
-  const [dismissals, setDismissals] = useState<Dismissal[]>([]);
-  const latestDismissal = dismissals.at(-1);
-  function dismiss(item: Dismissal, hidden: boolean) {
-    if (!sendRoomMessage?.({ type: item.type, content_id: item.content_id, hidden }).ok) {
-      toast.error(t("web.watchTogether.actions.genericFailed"));
-      return;
-    }
-    if (!hidden) void rows.refetch();
-    setDismissals((prev) => (hidden ? [...prev, item] : prev.filter((d) => d !== item)));
-  }
-
   const rows = usePickerRows(roomId, roomToken, members);
+  const { dismissals, dismiss, saving, retry, failed } = usePickerDismissals(
+    setPickerHidden,
+    connected,
+    rows.refetch,
+  );
+  const latestDismissal = dismissals.at(-1);
   const search = usePickerSearch(query);
   const browsing = expanded && search.q === "";
   const home = useHomeShelfSections(
@@ -159,7 +150,7 @@ export function BrowseShelf({
     ) ??
     rows.data?.continue_together ??
     [];
-  const personal = personalPicks(sendRoomMessage && !rows.data ? [] : home.personal, shared ?? [], [
+  const personal = personalPicks(setPickerHidden && !rows.data ? [] : home.personal, shared ?? [], [
     ...(rows.data?.hidden_personal ?? []),
     ...dismissals
       .filter((d) => {
@@ -306,7 +297,8 @@ export function BrowseShelf({
             type="button"
             size="sm"
             variant="outline"
-            onClick={() => dismiss(latestDismissal, false)}
+            disabled={saving}
+            onClick={() => void dismiss(latestDismissal, false)}
           >
             {t("watchParty.next.undo")}
           </Button>
@@ -357,13 +349,13 @@ export function BrowseShelf({
         </section>
       ) : (
         <>
-          {rows.isError ? (
+          {rows.isError || failed ? (
             <div
               role="alert"
               className="text-muted-foreground flex items-center gap-2 py-6 text-sm"
             >
               {t("web.watchTogether.actions.genericFailed")}
-              <Button variant="outline" size="sm" onClick={() => void rows.refetch()}>
+              <Button variant="outline" size="sm" onClick={retry}>
                 {t("common.retry")}
               </Button>
             </div>
@@ -374,8 +366,9 @@ export function BrowseShelf({
                 shared ? t("watchParty.next.together") : t("web.watchTogether.browse.togetherTitle")
               }
               hint={shared ? undefined : t("web.watchTogether.browse.togetherHint")}
+              hideDisabled={saving}
               onHide={
-                shared && sendRoomMessage
+                shared && setPickerHidden
                   ? ({ item }) =>
                       dismiss(
                         {
@@ -415,9 +408,10 @@ export function BrowseShelf({
                     selected={item.content_id === selectedId}
                     onClick={() => openCard(item)}
                   />
-                  {sendRoomMessage ? (
+                  {setPickerHidden ? (
                     <button
                       type="button"
+                      disabled={saving}
                       className="text-muted-foreground hover:text-foreground flex min-h-9 items-center text-xs underline underline-offset-2"
                       aria-label={[t("watchParty.next.hide"), item.series_title ?? item.title].join(
                         " · ",

@@ -748,7 +748,7 @@ type ScrobbleEvent struct {
 	MediaItemID       string
 	ProviderItemKey   string
 	Kind              string
-	Title             string // Title, Year and the series pair are filled at dispatch; see Service.withScrobbleTitles.
+	Title             string // Title, Year and the series pair are filled at dispatch; see scrobbleWithTitles.
 	Year              int
 	IMDbID            string
 	TMDBID            string

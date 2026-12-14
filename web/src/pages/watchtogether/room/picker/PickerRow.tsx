@@ -233,6 +233,7 @@ export function TogetherRow({
   members,
   selectedId,
   onHide,
+  hideDisabled,
   onSelect,
 }: {
   title: string;
@@ -242,6 +243,7 @@ export function TogetherRow({
   selectedId?: string;
   onSelect: (entry: PickerEntry) => void;
   onHide?: (entry: PickerEntry) => void;
+  hideDisabled?: boolean;
 }) {
   const t = useT();
   if (entries.length === 0) return null;
@@ -266,6 +268,7 @@ export function TogetherRow({
                 t("watchParty.next.hide"),
                 entry.item.series_title ?? entry.item.title,
               ].join(" · ")}
+              disabled={hideDisabled}
               onClick={() => onHide(entry)}
               className="text-muted-foreground hover:text-foreground flex min-h-9 items-center text-xs underline underline-offset-2"
             >

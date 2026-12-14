@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -464,22 +465,7 @@ func TestPartyHistoryRemovalOrdersPendingCheckpointPG(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() { done <- repo.RemoveHistoryItems(ctx, 7, "host", []string{"first"}, now) }()
-	waitCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	for {
-		var blocked bool
-		if err := tx.QueryRow(waitCtx, `SELECT EXISTS(SELECT FROM pg_locks WHERE NOT granted AND locktype='advisory' AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))`).Scan(&blocked); err != nil {
-			t.Fatal(err)
-		}
-		if blocked {
-			break
-		}
-		select {
-		case err := <-done:
-			t.Fatalf("history removal passed the pending checkpoint: %v", err)
-		default:
-		}
-	}
+	waitForHistoryWriter(t, tx, done)
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -546,5 +532,67 @@ func TestPendingSQLiteRemovalCannotResurfacePG(t *testing.T) {
 	}
 	if items, err := s.SharedHistory(ctx, 7, "guest", nil, catalog.AccessFilter{}); err != nil || len(items) != 1 {
 		t.Errorf("guest lost their copy: %v %v", items, err)
+	}
+}
+
+func waitForHistoryWriter(t *testing.T, tx pgx.Tx, done <-chan error) {
+	t.Helper()
+	ctx := t.Context()
+	waitCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	for {
+		var blocked bool
+		if err := tx.QueryRow(waitCtx, `SELECT EXISTS(SELECT FROM pg_locks WHERE NOT granted AND locktype='advisory' AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))`).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		if blocked {
+			break
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("second write passed an uncommitted change: %v", err)
+		default:
+		}
+	}
+}
+
+// Two sockets for one profile in different rooms can hide items at the
+// same time. The second trim must see the first uncommitted insertion.
+func TestConcurrentPersonalDismissalsPG(t *testing.T) {
+	pool := historyPG(t)
+	ctx := t.Context()
+	now := time.Now().UTC()
+	s := newServiceForTest(now, &stubRepo{}, nil, nil, nil)
+	t.Cleanup(s.Close)
+	s.repo = NewRepository(pool)
+	if _, err := pool.Exec(ctx, `INSERT INTO watch_together_dismissals(user_id,profile_id,content_id,hidden_at)
+        SELECT 7,'host','item-'||n,$1::timestamptz-n*interval '1 minute'
+        FROM generate_series(1,199) n`, now); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	first := context.WithValue(ctx, roomOperationKey{}, &roomOperation{tx: tx})
+	if err := s.HidePersonal(first, 7, "host", "first", true); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- s.HidePersonal(ctx, 7, "host", "second", true) }()
+	waitForHistoryWriter(t, tx, done)
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	var total, newest, oldest int
+	if err := pool.QueryRow(ctx, `SELECT count(*),count(*) FILTER (WHERE content_id IN ('first','second')),
+        count(*) FILTER (WHERE content_id='item-199') FROM watch_together_dismissals
+        WHERE user_id=7 AND profile_id='host'`).Scan(&total, &newest, &oldest); err != nil ||
+		total != 200 || newest != 2 || oldest != 0 {
+		t.Fatalf("total=%d new=%d oldest=%d, err=%v", total, newest, oldest, err)
 	}
 }

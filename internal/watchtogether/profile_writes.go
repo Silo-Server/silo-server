@@ -57,9 +57,16 @@ func (r *Repository) lockCurrentProfiles(ctx context.Context, tx pgx.Tx, users [
 	return active, names, nil
 }
 
+func (r *Repository) execHistory(ctx context.Context, user int, profile string, query string, args ...any) error {
+	return r.withProfileWrite(ctx, user, profile, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, query, append([]any{user, profile}, args...)...)
+		return err
+	})
+}
+
 // Socket actions share the room transaction. Do not wait on a second pool
 // connection while holding the room lock.
-func (r *Repository) execHistory(ctx context.Context, user int, profile string, query string, args ...any) error {
+func (r *Repository) withProfileWrite(ctx context.Context, user int, profile string, apply func(pgx.Tx) error) error {
 	write := func(tx pgx.Tx) error {
 		current, _, err := r.lockCurrentProfiles(ctx, tx, []int{user}, []string{profile})
 		if err != nil {
@@ -68,8 +75,7 @@ func (r *Repository) execHistory(ctx context.Context, user int, profile string, 
 		if len(current) == 0 {
 			return ErrRoomForbidden
 		}
-		_, err = tx.Exec(ctx, query, append([]any{user, profile}, args...)...)
-		return err
+		return apply(tx)
 	}
 	if op := operationFrom(ctx); op != nil {
 		return write(op.tx)

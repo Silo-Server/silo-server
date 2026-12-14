@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/watchstate"
@@ -3479,4 +3480,53 @@ func TestServiceLocalWatchEventSkipsPlaysUnmarkedSinceQueued(t *testing.T) {
 	if len(exported) != 0 {
 		t.Fatalf("exported %+v, want nothing for a play unmarked since the event was queued", exported)
 	}
+}
+
+// The lookup may outlive a dispatch's budget, even if a resolver ignores
+// cancellation. Leave time for the provider and send the original identity.
+func TestScrobbleTitleWaitKeepsProviderBudget(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		for _, budget := range []time.Duration{time.Minute, 2 * time.Second} {
+			ctx, cancel := context.WithTimeout(t.Context(), budget)
+			start := time.Now()
+			event := ScrobbleEvent{MediaItemID: testMovieMediaID}
+			finished := make(chan struct{})
+			got := titledWithin(ctx, func() ScrobbleEvent {
+				defer close(finished)
+				<-time.After(10 * time.Second)
+				return ScrobbleEvent{MediaItemID: testMovieMediaID, Title: "Delayed"}
+			}, event)
+			elapsed := time.Since(start)
+			cancel()
+			<-finished
+			if elapsed > min(5*time.Second, budget/2) || got.Title != "" || got.MediaItemID != event.MediaItemID {
+				t.Fatalf("fallback after %v with %v budget: %+v", elapsed, budget, got)
+			}
+		}
+	})
+}
+
+// Two queued events share the same read. Canceling the original request or
+// timing out one event must not discard titles for the rest of the batch.
+func TestPartyTitlesSharedAcrossDispatchDeadlines(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		repo := newServiceFakeRepo()
+		release := make(chan struct{})
+		repo.mediaTitlesRelease = release
+		repo.mediaTitles = map[string]MediaTitles{"two": {Title: "Second"}}
+		parent, cancel := context.WithCancel(t.Context())
+		cancel()
+		titles := NewService(repo, NewRegistry()).startMediaTitles(parent, []string{"one", "two"})
+		synctest.Wait()
+		started := len(repo.mediaTitleLookups)
+		early, end := context.WithTimeout(t.Context(), time.Second)
+		event := ScrobbleEvent{MediaItemID: "one"}
+		got := titledWithin(early, func() ScrobbleEvent { return scrobbleWithTitles(event, titles()) }, event)
+		end()
+		close(release)
+		late := scrobbleWithTitles(ScrobbleEvent{MediaItemID: "two"}, titles())
+		if started != 1 || len(repo.mediaTitleLookups) != 1 || got.MediaItemID != "one" || got.Title != "" || late.Title != "Second" {
+			t.Fatalf("lookups %v, first %q, second %q", repo.mediaTitleLookups, got.Title, late.Title)
+		}
+	})
 }

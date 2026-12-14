@@ -324,6 +324,29 @@ that persists episode transitions too. Drain or cancel pending preparations
 before rollback. Check `party_upgrades` on every API instance before reopening
 rooms.
 
+### Rolling back with SQLite profile storage
+
+Before deploying, take a consistent backup of the profile databases and
+PostgreSQL. SQLite schema 40 queues profile deletions and personal history
+removals in each account database until PostgreSQL confirms the matching
+Watch Party cleanup. Earlier binaries reject schema 40 and cannot process
+that queue.
+
+1. Quiesce profile and history writes as well as room traffic. Keep one
+   current API process with access to the SQLite stores and PostgreSQL
+   running behind closed ingress. It scans account databases at startup
+   and retries failed cleanup every minute.
+2. Check each existing account database in read-only mode. For every database
+   with `PRAGMA user_version` equal to 40, verify that
+   `SELECT count(*) FROM watch_party_cleanup` returns zero. Investigate
+   unreadable stores or deferred cleanup warnings and retry with a compatible
+   worker. Preserve the databases until every pending removal has drained.
+3. Stop that process before changing versions. Use a rollback build that
+   supports the stored schema. If an older binary is required, restore a
+   compatible, consistent backup of both stores and account for changes
+   since the backup, including replaying removals, before restoring access.
+   Never lower the SQLite version marker by hand.
+
 Existing clients may omit readiness command IDs, but their seek position must
 still reach the destination. Updated clients send the command ID so the server
 can also reject superseded acknowledgements.

@@ -4,7 +4,11 @@ import {
 } from "@/api/v2/watchTogetherSourceFallback";
 import { useOptionalAuth } from "@/hooks/useAuth";
 import { useT } from "@/i18n";
-import { mintRoomSocketTicket, roomSocketURL } from "@/api/v2/watchTogetherSocket";
+import {
+  mintRoomSocketTicket,
+  roomSocketURL,
+  writePickerVisibility,
+} from "@/api/v2/watchTogetherSocket";
 import type { SuggestionCreationDraft } from "@/api/v2/watchTogetherSuggestionCreate";
 import { V2ProblemError, type V2OperationKey } from "@/api/v2/request";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -61,6 +65,11 @@ interface SendRoomMessageResult {
 export interface WatchTogetherRoomConnectionResult {
   partyUpgrades?: boolean;
   activities?: PartyActivity[];
+  setPickerHidden?: (
+    type: "hide_personal" | "hide_together",
+    contentId: string,
+    hidden: boolean,
+  ) => Promise<boolean | null>;
   connectionState: WatchTogetherConnectionState;
   room: WatchTogetherRoomSnapshot | null;
   suggestions: WatchTogetherSuggestion[];
@@ -220,7 +229,7 @@ export function useWatchTogetherRoomConnection({
     setClosedReason(reason);
   }, []);
 
-  const sendRoomMessage = useCallback((message: Record<string, unknown>) => {
+  const currentSocket = useCallback(() => {
     const socket = socketRef.current;
     if (
       !socket ||
@@ -228,11 +237,31 @@ export function useWatchTogetherRoomConnection({
       !socketAuthorityRef.current ||
       !isCapturedProfileAuthorityActive(socketAuthorityRef.current)
     ) {
-      return { ok: false };
+      return null;
     }
-    socket.send(JSON.stringify(message));
-    return { ok: true };
+    return socket;
   }, []);
+
+  const sendRoomMessage = useCallback(
+    (message: Record<string, unknown>) => {
+      const socket = currentSocket();
+      if (!socket) return { ok: false };
+      socket.send(JSON.stringify(message));
+      return { ok: true };
+    },
+    [currentSocket],
+  );
+
+  const setPickerHidden = useCallback<
+    NonNullable<WatchTogetherRoomConnectionResult["setPickerHidden"]>
+  >(
+    async (type, id, hidden) => {
+      const socket = currentSocket();
+      if (!socket) return false;
+      return writePickerVisibility(socket, type, id, hidden);
+    },
+    [currentSocket],
+  );
 
   // Capabilities and the socket may arrive in either order. Negotiate on
   // each new connection before the mounted player's passive effect sends
@@ -690,6 +719,7 @@ export function useWatchTogetherRoomConnection({
       if (!response) return null;
       if (lobbyRoom.current !== roomId || lobbyRun.current !== run) return null;
       if (!lobbyAuthority || !isCapturedProfileAuthorityActive(lobbyAuthority)) return null;
+      if (response.room.preparation_pending && negotiatingPreparation.current) return response.room;
       setRoom((current) =>
         current &&
         current.room_id === response.room.room_id &&
@@ -887,6 +917,7 @@ export function useWatchTogetherRoomConnection({
 
   return {
     partyUpgrades,
+    setPickerHidden: partyUpgrades ? setPickerHidden : undefined,
     activities: activityLog?.scope === replacementScope ? activityLog.entries : undefined,
     connectionState,
     room,
