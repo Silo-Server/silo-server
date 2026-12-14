@@ -29,6 +29,29 @@ func (e *removalEvents) HandleLocalListEvent(_ context.Context, event watchsync.
 	return nil
 }
 
+type watchlistRemovalCase struct {
+	name                                          string
+	title, library, promote, replace, late, readd bool
+	partial                                       bool
+	wantRemoved, wantExport                       bool
+}
+
+func watchlistRemovalCases() []watchlistRemovalCase {
+	return []watchlistRemovalCase{
+		{name: "late add", late: true},
+		{name: "replacement", library: true, replace: true},
+		{name: "library only", library: true, wantRemoved: true, wantExport: true},
+		{name: "promotion insert before title lock", title: true, partial: true, wantRemoved: true, wantExport: true},
+		{name: "replacement during promotion", title: true, partial: true, replace: true},
+		{name: "promotion retry", title: true, partial: true, promote: true, wantRemoved: true, wantExport: true},
+		{name: "independent add before promotion", title: true, late: true, promote: true},
+		{name: "promotion", title: true, promote: true, wantRemoved: true, wantExport: true},
+		{name: "replacement after promotion", title: true, promote: true, replace: true},
+		{name: "add alongside title", title: true, late: true},
+		{name: "readd on removal export", title: true, library: true, readd: true, wantExport: true},
+	}
+}
+
 func TestWatchlistTitleLibraryRemovalDB(t *testing.T) {
 	f := newPagingIntegrationFixture(t)
 	config := f.pool.Config()
@@ -55,24 +78,7 @@ func TestWatchlistTitleLibraryRemovalDB(t *testing.T) {
 			repo := catalog.NewItemRepository(f.pool)
 			titles := watchlist.NewTitles(pool, repo, provider, nil, nil)
 			at := time.Now().UTC().Truncate(time.Second)
-			for _, tc := range []struct {
-				name                                          string
-				title, library, promote, replace, late, readd bool
-				partial                                       bool
-				wantRemoved, wantExport                       bool
-			}{
-				{name: "late add", late: true},
-				{name: "replacement", library: true, replace: true},
-				{name: "library only", library: true, wantRemoved: true, wantExport: true},
-				{name: "promotion insert before title lock", title: true, partial: true, wantRemoved: true, wantExport: true},
-				{name: "replacement during promotion", title: true, partial: true, replace: true},
-				{name: "promotion retry", title: true, partial: true, promote: true, wantRemoved: true, wantExport: true},
-				{name: "independent add before promotion", title: true, late: true, promote: true},
-				{name: "promotion", title: true, promote: true, wantRemoved: true, wantExport: true},
-				{name: "replacement after promotion", title: true, promote: true, replace: true},
-				{name: "add alongside title", title: true, late: true},
-				{name: "readd on removal export", title: true, library: true, readd: true, wantExport: true},
-			} {
+			for _, tc := range watchlistRemovalCases() {
 				t.Run(tc.name, func(t *testing.T) {
 					profile := f.ids[0] + name + tc.name
 					if err := store.CreateProfile(ctx, userstore.Profile{ID: profile, Name: tc.name}); err != nil {
@@ -130,7 +136,6 @@ func TestWatchlistTitleLibraryRemovalDB(t *testing.T) {
 						t.Fatal(err)
 					}
 					entry, err := store.GetWatchlistEntry(ctx, profile, item)
-
 					if err != nil || (entry == nil) != tc.wantRemoved {
 						t.Errorf("entry = %+v, %v, want removed %v", entry, err, tc.wantRemoved)
 					}
