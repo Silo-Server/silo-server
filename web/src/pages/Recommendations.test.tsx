@@ -158,8 +158,13 @@ describe("For You load failures", () => {
     client.clear();
   });
 
-  it("requires a fresh read when access updates cannot be confirmed", async () => {
+  it("keeps confirmed rows while realtime is down until a refresh pauses offline", async () => {
     const client = await failedRefresh(false);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't refresh recommendations.");
+    expect(screen.getByText("Beacon")).toBeTruthy();
+
+    onlineManager.setOnline(false);
+    void client.invalidateQueries({ queryKey: recKeys.discover() });
     await screen.findByRole("button", { name: "Retry" });
     expect(screen.queryByText("Beacon")).toBeNull();
     client.clear();

@@ -2048,6 +2048,27 @@ describe("RealtimeEventsProvider", () => {
       expect(client.getQueryData(key)).toBe("new");
     });
 
+    it("shares the pending For You refresh with the immediate access reconnect", async () => {
+      const client = new QueryClient();
+      const key = [...recKeys.discover(), "family"];
+      client.setQueryData(key, "old");
+      const load = vi.fn(() => new Promise<never>(() => undefined));
+      await renderProvider(client, <Observe queryKey={key} queryFn={load} />);
+      const socket = FakeWebSocket.instances[0]!;
+      await act(async () => {
+        socket.emitMessage({ type: "access_changed" });
+        socket.emitClose(EVENTS_ACCESS_CHANGED_CLOSE_CODE);
+      });
+      expect(client.getQueryData(key)).toBeUndefined();
+      expect(load).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        vi.advanceTimersByTime(0);
+      });
+      await act(async () => FakeWebSocket.instances[1]!.onopen?.());
+      expect(load).toHaveBeenCalledTimes(1);
+      client.clear();
+    });
+
     it.each([
       ["the access_changed frame and close code", true],
       ["the close code alone", false],

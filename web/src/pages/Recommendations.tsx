@@ -2,7 +2,6 @@ import { useDiscover, useTasteProfile } from "@/hooks/queries/recommendations";
 import type { DiscoverRow } from "@/api/v2/recommendations";
 import { captureProfileRequestContext } from "@/api/client";
 import { isTransientV2Error } from "@/api/v2/request";
-import { useRealtimeConnectionState } from "@/components/realtimeEventsContext";
 import RefreshFailedNotice from "@/components/RefreshFailedNotice";
 import MediaCarousel from "@/components/MediaCarousel";
 import SectionItemCard from "@/components/SectionItemCard";
@@ -167,16 +166,10 @@ export default function Recommendations() {
   const tasteProfileQuery = useTasteProfile();
   const { data, dataUpdatedAt, isLoading, isError, isPaused, isFetching, error, refetch } =
     useDiscover();
-  const connection = useRealtimeConnectionState();
-  const canKeepRows =
-    !isPaused &&
-    connection === "live" &&
-    captureProfileRequestContext() !== null &&
-    (!isError || isTransientV2Error(error));
-  const rows = (isError || isPaused) && !canKeepRows ? [] : (data?.rows ?? []);
-  // A first read paused while the browser is offline has not failed, but it
-  // must not read as a page with nothing to recommend either; it loads by
-  // itself on reconnect.
+  // useDiscover keeps rows on a transient error only when the response
+  // confirms the same viewer scope. A paused request has no such response.
+  const canKeepRows = captureProfileRequestContext() !== null && isTransientV2Error(error);
+  const rows = isPaused || (isError && !canKeepRows) ? [] : (data?.rows ?? []);
   const loadFailed = (isError || isPaused) && rows.length === 0;
   const { prefs: overlayPrefs, quickActionMode } = useOverlayPrefs();
   const { cardPresentation } = useUICustomization();
