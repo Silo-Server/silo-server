@@ -345,4 +345,31 @@ func TestDelegatedProfilePolicyDatabase(t *testing.T) {
 	if _, err := repo.UpdateRoutingModeConditional(ctx, RoutingStandard, -1); err == nil {
 		t.Fatal("delegation resumed with profile restrictions")
 	}
+	// Removing the sole Radarr also removes its fallback. That must not
+	// return the remaining Seerr connections to delegated routing.
+	installRouterPlugin(t, pool, 2, "silo.requests.arr", "arr")
+	radarr, err := repo.SaveIntegrationWithDefaults(ctx, Integration{ID: "radarr", Name: "Radarr", Enabled: true, CapabilityID: "arr", InstallationID: new(2), PluginConfig: map[string]any{"service_kind": "radarr"}}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	route.HD.IntegrationID = radarr.ID
+	route.UHD = RouteDestination{}
+	if _, err := repo.SaveRouteConditional(ctx, route, -1); err != nil {
+		t.Fatal(err)
+	}
+	var validation *ValidationError
+	if err := repo.DeleteIntegrationConditional(ctx, radarr.ID, radarr.Revision); !errors.As(err, &validation) {
+		t.Fatalf("removed the last explicit destination: %v", err)
+	}
+	if saved, err := repo.GetRoute(ctx, route.ID); err != nil || saved.HD.IntegrationID != radarr.ID {
+		t.Fatalf("fallback not restored: %+v %v", saved, err)
+	}
+	in.ProfilePolicies = map[string]ProfilePolicy{}
+	if _, err := repo.UpdateIntegrationConditional(ctx, *in, -1); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.DeleteIntegration(ctx, radarr.ID); err != nil {
+		t.Fatalf("unrestricted delegation should be possible: %v", err)
+	}
+
 }

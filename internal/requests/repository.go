@@ -1509,7 +1509,14 @@ func (r *Repository) deleteIntegration(ctx context.Context, tx pgx.Tx, id string
 	if _, err := tx.Exec(ctx, `DELETE FROM request_integrations WHERE id = $1`, id); err != nil {
 		return fmt.Errorf("delete request integration: %w", err)
 	}
-	return nil
+	// Deleting the sole destination can remove Everything else as well.
+	// Keep both rows if the remaining servers cannot delegate safely.
+	remaining, err := r.listIntegrations(ctx, tx)
+	if err != nil {
+		return err
+	}
+	layout, _ := standardLayout(remaining)
+	return checkProfileDelegation(ctx, tx, routing.Mode, remaining, layout)
 }
 
 // failServerTargets fails the queued and downloading targets of a disabled
