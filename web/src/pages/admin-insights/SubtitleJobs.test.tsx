@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setAccessToken, setProfileId } from "@/api/client";
 import { useAdminSubtitleJobs } from "@/hooks/queries/admin/subtitleJobs";
@@ -9,7 +9,7 @@ import {
   jsonResponse,
   renderWithPolicyProviders,
 } from "@/pages/admin-policy/policyTestUtils";
-import AdminSubtitleJobs from "@/pages/AdminSubtitleJobs";
+import { SubtitleJobs } from "./SubtitleJobs";
 
 beforeEach(() => {
   installPolicyStorageMocks();
@@ -34,6 +34,31 @@ const job = {
   progress: 0.2,
 };
 
+it("only reads history while the jobs section is expanded", async () => {
+  let historyReads = 0;
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (url.endsWith("/capabilities"))
+      return jsonResponse({ state: "available", available: true, allowed: true });
+    if (url.includes("/history")) {
+      historyReads++;
+      return jsonResponse({ recent: [], languages: [], completed: 0, failed: 0 });
+    }
+    return jsonResponse({ items: [job], total: 1, page: { has_more: false } });
+  });
+  const { client } = renderWithPolicyProviders(<SubtitleJobs />, ["/admin/insights"]);
+  const toggle = await screen.findByRole("button", { name: /AI subtitle jobs.*1/i });
+  expect(historyReads).toBe(0);
+  fireEvent.click(toggle);
+  await screen.findByText("No completed or failed jobs in this period.");
+  expect(historyReads).toBe(1);
+  fireEvent.click(toggle);
+  await act(async () => {
+    await client.invalidateQueries({ predicate: (query) => query.queryKey.includes("history") });
+  });
+  expect(historyReads).toBe(1);
+  expect(screen.queryByText(job.title)).toBeNull();
+});
+
 it("shows new subtitle kinds and outcomes without offering cancellation", async () => {
   vi.stubGlobal("fetch", async (url: string) => {
     if (url.endsWith("/capabilities"))
@@ -47,10 +72,10 @@ it("shows new subtitle kinds and outcomes without offering cancellation", async 
       });
     return jsonResponse({ items: [], total: 0, page: { has_more: false } });
   });
-  renderWithPolicyProviders(<AdminSubtitleJobs />);
+  renderWithPolicyProviders(<SubtitleJobs />, ["/admin/insights?view=subtitle-jobs"]);
   expect(await screen.findByText("cancelled")).toBeInTheDocument();
   expect(screen.getByText(/proofread/)).toBeInTheDocument();
-  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("button", { name: /cancel/i })).toBeNull();
 });
 
 it("keeps the current page through a temporary failure but drops it when access changes", async () => {
@@ -116,7 +141,9 @@ it.each(["active", "history"])(
           })
         : jsonResponse({ items: [job], total: 1, page: { has_more: false } });
     });
-    const { client } = renderWithPolicyProviders(<AdminSubtitleJobs />);
+    const { client } = renderWithPolicyProviders(<SubtitleJobs />, [
+      "/admin/insights?view=subtitle-jobs",
+    ]);
     async function refresh(code: number) {
       status = code;
       await act(async () => {
@@ -152,7 +179,9 @@ it("reloads the queue and history when the server restores monitoring", async ()
       });
     return jsonResponse({ items: [{ ...job, requester }], total: 1, page: { has_more: false } });
   });
-  const { client } = renderWithPolicyProviders(<AdminSubtitleJobs />);
+  const { client } = renderWithPolicyProviders(<SubtitleJobs />, [
+    "/admin/insights?view=subtitle-jobs",
+  ]);
   async function setAllowed(value: boolean) {
     allowed = value;
     await act(async () => {

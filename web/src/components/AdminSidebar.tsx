@@ -22,7 +22,6 @@ import { SEARCH_SHORTCUT_LABEL } from "@/lib/keyboardShortcut";
 import { useSettingsAttention } from "@/hooks/admin/useSettingsHealth";
 import { useAdminNavTopics } from "@/hooks/useAdminNavTopics";
 import { useAdminPluginInstallations } from "@/hooks/queries/admin/plugins";
-import { useSubtitleJobCapability } from "@/hooks/queries/admin/subtitleJobs";
 import { usePolicyCapability } from "@/hooks/queries/admin/policy";
 import { useAdminSessions } from "@/hooks/queries/admin/stats";
 import { useBuildInfo } from "@/hooks/queries/admin/system";
@@ -92,7 +91,6 @@ export default function AdminSidebar({
   const sessionCount = useSessionCount();
   const buildInfo = useBuildInfo();
   const policyCapability = usePolicyCapability();
-  const { available: subtitleJobsAvailable } = useSubtitleJobCapability();
   // Falls back to "dev build" when the binary carries no VCS/ldflags revision
   // (e.g. `go run` or an image built without BUILD_REVISION) rather than a stark
   // "unavailable".
@@ -147,7 +145,6 @@ export default function AdminSidebar({
   };
   const sections = buildAdminNavSections({
     policyEditorAvailable: policyCapability.data?.editor_available === true,
-    subtitleJobsAvailable,
   });
 
   // Use the admin installations endpoint, not /settings/plugins — the user

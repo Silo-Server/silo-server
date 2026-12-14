@@ -150,7 +150,6 @@ const AdminBackupRestore = lazyWithExtraMessages(() => import("@/pages/AdminBack
 const AdminApiKeys = lazyWithExtraMessages(() => import("@/pages/AdminApiKeys"));
 const AdminSubtitles = lazyWithExtraMessages(() => import("@/pages/AdminSubtitles"));
 const AdminUserDetail = lazyWithExtraMessages(() => import("@/pages/AdminUserDetail"));
-const AdminSubtitleJobs = lazyWithExtraMessages(() => import("@/pages/AdminSubtitleJobs"));
 const AdminTasks = lazyWithExtraMessages(() => import("@/pages/AdminTasks"));
 const AdminTaskDetail = lazyWithExtraMessages(() => import("@/pages/AdminTaskDetail"));
 const AdminPlugins = lazyWithExtraMessages(() => import("@/pages/AdminPlugins"));
@@ -672,7 +671,6 @@ function AppRoutes() {
                   <Route path="recommendations" element={<AdminRecommendations />} />
                   <Route path="api-keys" element={<AdminApiKeys />} />
                   <Route path="subtitles" element={<AdminSubtitles />} />
-                  <Route path="subtitle-jobs" element={<AdminSubtitleJobs />} />
                   <Route path="tasks" element={<AdminTasks />} />
                   <Route path="tasks/:key" element={<AdminTaskDetail />} />
                   <Route path="stats" element={<Navigate to="/admin" replace />} />

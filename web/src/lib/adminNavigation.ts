@@ -92,7 +92,6 @@ export type AdminNavGroup = SettingsSearchGroup<AdminNavItem>;
 
 export interface AdminNavVisibility {
   policyEditorAvailable?: boolean;
-  subtitleJobsAvailable?: boolean;
 }
 
 export function isAdminNavTopic(entry: AdminNavEntry): entry is AdminNavTopic {
@@ -130,6 +129,8 @@ const PAGES = {
       "streams",
       "sessions",
       "now playing",
+      "transcription",
+      "translation",
       "analytics",
       "insights",
       "playback",
@@ -142,15 +143,9 @@ const PAGES = {
       "heatmap",
       "leaderboard",
     ],
+    settings: ["web.admin.subtitleJobs.title"],
     icon: BarChart3,
     href: "/admin/insights",
-  },
-  subtitleJobs: {
-    labelKey: "web.admin.subtitleJobs.title",
-    descriptionKey: "web.admin.subtitleJobs.both",
-    keywords: ["subtitles", "captions", "transcription", "translation", "queue", "history"],
-    icon: Captions,
-    href: "/admin/subtitle-jobs",
   },
   logs: {
     labelKey: "web.admin.shell.nav.page.logs.label",
@@ -530,7 +525,6 @@ export const ADMIN_NAV_SECTIONS: AdminNavSection[] = [
   navSection("monitor", "web.admin.shell.nav.section.monitor", [
     navPage(PAGES.dashboard),
     navPage(PAGES.insights),
-    navPage(PAGES.subtitleJobs),
     navTopic("logs", "web.admin.shell.nav.topic.logs", ScrollText, [
       navPage(PAGES.logs, "web.admin.shell.nav.item.serverLog"),
       navPage(PAGES.diagnostics, "web.admin.shell.nav.item.clientDiagnostics"),
@@ -606,7 +600,6 @@ export const ADMIN_NAV_SECTIONS: AdminNavSection[] = [
 ];
 
 function visibleItem(item: AdminNavItem, visibility: AdminNavVisibility): boolean {
-  if (item.href === "/admin/subtitle-jobs") return visibility.subtitleJobsAvailable === true;
   return item.href !== "/admin/policy" || visibility.policyEditorAvailable === true;
 }
 

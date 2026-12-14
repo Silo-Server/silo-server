@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { captureProfileRequestContext, StaleApiRequestContextError } from "@/api/client";
 import { adminAuthorityScope, requireAdminAuthority } from "@/api/v2/adminAuthority";
@@ -55,7 +55,7 @@ function useMonitorAccess() {
   return { profileContext, key, clearPages, onReadError };
 }
 
-export function useSubtitleJobCapability() {
+function useSubtitleJobCapability() {
   const { profileContext, key, clearPages } = useMonitorAccess();
   const { canApplyRealtimeUpdates } = usePageActivity();
   const capability = useQuery({
@@ -93,8 +93,12 @@ export function useSubtitleJobCapability() {
   };
 }
 
-// Server Activity and the monitor share the first page. Only the monitor
-// requests historical aggregates, on a separate, slower timer.
+export function refreshSubtitleJobs(client: QueryClient) {
+  return client.invalidateQueries({ queryKey: monitorKey(captureProfileRequestContext()) });
+}
+
+// Server Activity and Insights share the first page. Only the expanded
+// section in Activity requests history, on a separate, slower timer.
 export function useAdminSubtitleJobs(cursor?: string) {
   const { profileContext, key, onReadError } = useMonitorAccess();
   const { available, capabilityError, isLoading } = useSubtitleJobCapability();
@@ -125,12 +129,12 @@ export function useAdminSubtitleJobs(cursor?: string) {
   };
 }
 
-export function useSubtitleHistory(period: SubtitlePeriod, enabled: boolean) {
+export function useSubtitleHistory(period: SubtitlePeriod) {
   const { profileContext, key, onReadError } = useMonitorAccess();
   const { canApplyRealtimeUpdates } = usePageActivity();
   return useQuery({
     queryKey: [...key, "history", period],
-    enabled: enabled && !!profileContext,
+    enabled: !!profileContext,
     queryFn: () =>
       v2("GET /api/v2/admin/subtitle-jobs/history", {
         profileContext: profileContext ?? undefined,
