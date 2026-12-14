@@ -2322,6 +2322,9 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 		// it; an older node omits the field.
 		SoftwareVideoDecode: reqBody.SoftwareVideoDecode || nodeResponse.SoftwareVideoDecode,
 	}
+	if nodeResponse.KeyframePlanned {
+		opts.KeyframePlanTimeline = nodeResponse.KeyframePlanTimeline
+	}
 	toneMapRecipe.apply(&opts)
 	opts.HWAccel = strings.TrimSpace(nodeResponse.HWAccel)
 	opts.EncoderHWAccel = strings.TrimSpace(nodeResponse.EncoderHWAccel)

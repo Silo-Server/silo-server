@@ -153,3 +153,25 @@ func checkTransportContinuity(t *testing.T, stream []byte) {
 		last[pid] = cc
 	}
 }
+
+// A continuation can start with an Annex B prefix that looks like a PES
+// header. All its bytes are available for splitting, even in a short group.
+func TestContinuityPaddingPreservesShortPES(t *testing.T) {
+	start := tsGroup(9000, 8000, 7000, 6000)[2*mpegtsPacketSize : 3*mpegtsPacketSize]
+	payload := []byte{0, 0, 1, 0xe0, 0, 0, 0x80, 0xc0, 10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}
+	tail := tsPacket(0x100, false, []byte{0}, payload)
+	joined, err := (mpegtsGroupReader{}).join([][]byte{start, tail}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []byte
+	err = mpegtsPackets(joined, func(p mpegtsPacket) (bool, error) {
+		if !p.pusi {
+			got = append(got, p.payload...)
+		}
+		return false, nil
+	})
+	if err != nil || !bytes.Equal(got, payload) {
+		t.Fatalf("continuation payload = %x, %v, want %x", got, err, payload)
+	}
+}

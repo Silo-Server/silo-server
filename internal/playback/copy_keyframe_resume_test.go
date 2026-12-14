@@ -209,3 +209,19 @@ func TestResolveCopyPlanFailsAResumeThatMustPlanAndCannot(t *testing.T) {
 		})
 	}
 }
+
+// A failed index read must not end a copy that never served a plan. A
+// recorded plan, by contrast, must survive the outage without falling back.
+func TestCopyRebuildDuringIndexOutage(t *testing.T) {
+	stubKeyframeIndex(t, keyframes.Index{}, os.ErrPermission)
+	opts := plannedOpts()
+	opts.OutputDir = t.TempDir()
+	opts.Reconstructed = true
+	if plan, err := resolveCopyPlan(t.Context(), opts); plan != nil || err != nil {
+		t.Fatalf("unplanned rebuild: got %v, %v, want FFmpeg's playlist", plan, err)
+	}
+	opts.KeyframePlanned = true
+	if _, err := resolveCopyPlan(t.Context(), opts); !errors.Is(err, ErrKeyframePlanUnavailable) {
+		t.Fatalf("planned rebuild: got %v, want a retryable index failure", err)
+	}
+}
