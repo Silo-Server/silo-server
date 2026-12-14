@@ -216,6 +216,92 @@ func TestRecoveryPrefersSeriesAnchorColumnPostgres(t *testing.T) {
 	}
 }
 
+func TestPersistRecoverySkipsUnrelatedHolderPostgres(t *testing.T) {
+	db := newRecoveryTestDB(t)
+	owner, current := "owner-"+uuid.NewString(), "current-"+uuid.NewString()
+	t.Cleanup(func() {
+		_, _ = db.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, owner)
+	})
+	db.exec(t, `INSERT INTO media_items (content_id, type, title, status)
+		VALUES ($1, 'movie', 'Other', 'pending')`, owner)
+	db.exec(t, `INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id)
+		VALUES ($1, 'movie', 'tmdb', $2)`, owner, current)
+	ctx := access.WithMetadataCurationAuthorizer(t.Context(), func(context.Context, []int) error {
+		return errors.New("holder is outside curation scope")
+	})
+	kept, err := clearProvisionalProviderIDsLocked(ctx, db.pool, owner, "movie", []providerIDEntry{{Provider: "tmdb", ProviderID: "old"}})
+	if err != nil || len(kept) != 0 || db.ownerOf(t, "tmdb", current) != owner {
+		t.Fatalf("unrelated holder should keep its current ID and leave the request intact, got %v, %v", kept, err)
+	}
+}
+
+// Recovery looks up the owner after the first transaction rolls back. Make
+// the source's state at that boundary explicit, without concurrent writers.
+type recoveryLookupRepo struct {
+	*catalog.ItemRepository
+	onLookup func()
+}
+
+func (r *recoveryLookupRepo) GetByID(ctx context.Context, id string) (*models.MediaItem, error) {
+	if r.onLookup != nil {
+		r.onLookup()
+		r.onLookup = nil
+	}
+	return r.ItemRepository.GetByID(ctx, id)
+}
+
+func TestPersistRecoveryChecksSourcePostgres(t *testing.T) {
+	db := newRecoveryTestDB(t)
+	for _, state := range []string{"edited", "created", "absent"} {
+		t.Run(state, func(t *testing.T) {
+			suffix := uuid.NewString()
+			source, holder := "source-"+suffix, "holder-"+suffix
+			tmdb, tvdb := "tmdb-"+suffix, "tvdb-"+suffix
+			t.Cleanup(func() {
+				_, _ = db.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{source, holder})
+			})
+			db.exec(t, `INSERT INTO media_items (content_id, type, title, status, tmdb_id)
+				VALUES ($1, 'movie', 'Other', 'matched', $2)`, holder, "other-"+tmdb)
+			db.exec(t, `INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id)
+				VALUES ($1, 'movie', 'tvdb', $2)`, holder, tvdb)
+			insertSource := func() {
+				db.exec(t, `INSERT INTO media_items (content_id, type, title, status)
+					VALUES ($1, 'movie', 'Original', 'pending')`, source)
+			}
+			repo := &recoveryLookupRepo{ItemRepository: db.items}
+			switch state {
+			case "edited":
+				insertSource()
+				repo.onLookup = func() {
+					db.exec(t, `INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id)
+						VALUES ($1, 'movie', 'imdb', $2)`, source, "imdb-"+suffix)
+				}
+			case "created":
+				repo.onLookup = insertSource
+			}
+			svc := db.service()
+			svc.itemRepo = repo
+			item := &models.MediaItem{ContentID: source, Type: "movie", Title: "Replacement", Status: "matched", TmdbID: tmdb, TvdbID: tvdb}
+			got, err := svc.persistItemAndProviderIDsTx(t.Context(), db.items, db.providers, item,
+				map[string]string{"tmdb": tmdb, "tvdb": tvdb}, state != "edited", nil, false, "movie", itemWriteSteps{})
+			if got != source || (err == nil) != (state == "absent") {
+				t.Fatalf("retry returned %q, %v, want source %q and success only if still absent", got, err, source)
+			}
+			wantTitle := "Original"
+			if state == "absent" {
+				wantTitle = "Replacement"
+			}
+			saved, err := db.items.GetByID(t.Context(), source)
+			if err != nil || saved.Title != wantTitle || saved.TvdbID != "" {
+				t.Fatalf("source = %v, %v, want %q without the contested TVDB ID", saved, err, wantTitle)
+			}
+			if state == "edited" && db.ownerOf(t, "imdb", "imdb-"+suffix) != source {
+				t.Fatal("retry discarded the source's new provider ID")
+			}
+		})
+	}
+}
+
 func TestPersistRecoveryPreservesEditedSurvivorPostgres(t *testing.T) {
 	db := newRecoveryTestDB(t)
 	suffix := uuid.NewString()
@@ -338,8 +424,24 @@ func TestPersistRecoveryKeepsOwnerMatchedSinceLookupPostgres(t *testing.T) {
 	db.exec(t, `INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id) VALUES ($1, 'movie', 'tvdb', $2)`, owner, tvdb)
 
 	stale := &MetadataService{dbPool: db.pool, itemRepo: staleStatusItemRepo{db.items, owner}, providerIDRepo: db.providers}
+	// Only the source is in scope. The matched holder keeps its TVDB ID
+	// without requiring permission to change that holder.
+	var folder int
+	if err := db.pool.QueryRow(t.Context(), `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, suffix).Scan(&folder); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = db.pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folder)
+	})
+	db.exec(t, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, owner, folder)
+	ctx := access.WithMetadataCurationAuthorizer(t.Context(), func(_ context.Context, libraries []int) error {
+		if len(libraries) != 0 {
+			return errors.New("holder is outside curation scope")
+		}
+		return nil
+	})
 	item := &models.MediaItem{ContentID: source, Type: "movie", Title: "Source", Status: "matched", TmdbID: tmdb, TvdbID: tvdb}
-	got, err := stale.persistItemAndProviderIDsTx(t.Context(), db.items, db.providers, item, map[string]string{"tmdb": tmdb, "tvdb": tvdb}, false, nil, false, "movie", itemWriteSteps{})
+	got, err := stale.persistItemAndProviderIDsTx(ctx, db.items, db.providers, item, map[string]string{"tmdb": tmdb, "tvdb": tvdb}, false, nil, false, "movie", itemWriteSteps{})
 	if err != nil {
 		t.Fatal(err)
 	}

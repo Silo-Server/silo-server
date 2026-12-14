@@ -4041,8 +4041,10 @@ type itemWriteSteps struct {
 	// another row and before it is retried there, so the artwork the retry
 	// stores is chosen for that row (see artworkFence).
 	rebound func(ctx context.Context, reboundID string) error
-	// survivor binds a retry to the identity recovery saw under lock.
-	survivor *providerIdentitySnapshot
+	// The first attempt records the source before writing. The retry checks
+	// that snapshot unless a merge supplied the surviving row's identity.
+	captureSource *providerIdentitySnapshot
+	survivor      *providerIdentitySnapshot
 }
 
 // forRetry is the steps for the write retried after conflict recovery. A row
@@ -4120,7 +4122,10 @@ func (s *MetadataService) persistItemAndProviderIDsTx(
 	steps itemWriteSteps,
 ) (string, error) {
 	contentID := item.ContentID
-	err := s.persistItemAndProviderIDsOnceTx(ctx, itemRepo, providerRepo, item, providerIDs, steps)
+	var survivor providerIdentitySnapshot
+	first := steps
+	first.captureSource = &survivor
+	err := s.persistItemAndProviderIDsOnceTx(ctx, itemRepo, providerRepo, item, providerIDs, first)
 	if err == nil {
 		return contentID, nil
 	}
@@ -4132,7 +4137,6 @@ func (s *MetadataService) persistItemAndProviderIDsTx(
 	// copies its localization rows, the previous title's, into languages that
 	// row lacks, so that merge clears them first in its own transaction. A
 	// retry on this row clears them with the identity write.
-	var survivor providerIdentitySnapshot
 	reboundTo, dropped, recoverErr := s.recoverProviderIDConflict(ctx, contentID, providerIDs, contentType, true,
 		conflictMerge{markIdentity: steps.identityChosen, clearSourceLocalizations: steps.clearLocalizations, survivor: &survivor})
 	if recoverErr != nil {
@@ -4149,11 +4153,9 @@ func (s *MetadataService) persistItemAndProviderIDsTx(
 			return reboundTo, fmt.Errorf("choosing artwork for %s after conflict recovery: %w", reboundTo, err)
 		}
 	}
-	if survivor.row.contentID != "" {
-		steps.survivor = &survivor
-	}
+	steps.survivor = &survivor
 	if retryErr := s.persistItemAndProviderIDsOnceTx(ctx, itemRepo, providerRepo, item, providerIDs, steps.forRetry(reboundTo == contentID)); retryErr != nil {
-		// Recovery committed its merge, so the item is reboundTo now.
+		// A merge, if any, committed before this retry.
 		return reboundTo, fmt.Errorf("persisting provider IDs after conflict recovery for %s: %w", reboundTo, retryErr)
 	}
 	return reboundTo, nil
@@ -4197,20 +4199,42 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 	if err := catalog.GuardMetadataCurationItems(ctx, tx, item.ContentID); err != nil {
 		return err
 	}
-	if steps.survivor != nil {
+	if steps.captureSource != nil {
+		source, err := lockProviderIdentity(ctx, tx, item.ContentID)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		*steps.captureSource = source
+	}
+	// An absent source has no row to lock. Let the unique index decide
+	// whether the retry can insert it, before changing any dependent rows.
+	insertOnly := steps.survivor != nil && steps.survivor.row.contentID == ""
+	if steps.survivor != nil && !insertOnly {
 		if err := steps.survivor.checkRetry(ctx, tx, item.ContentID); err != nil {
 			return err
 		}
 	}
 	// A Reset to Provider drops the stored locks before the upsert, whose
 	// artwork columns read them, and commits or fails with the reset's values.
-	if steps.resetLocks {
+	if steps.resetLocks && !insertOnly {
 		if err := itemRepo.UpdateMetadataTx(ctx, tx, item.ContentID, &catalog.MetadataUpdate{LockedFields: &[]int{}}); err != nil {
 			return fmt.Errorf("clearing the locks of %s: %w", item.ContentID, err)
 		}
 	}
 
-	upsertItem := func() error { return itemRepo.UpsertTx(ctx, tx, item) }
+	upsertItem := func() error {
+		if !insertOnly {
+			return itemRepo.UpsertTx(ctx, tx, item)
+		}
+		inserted, err := itemRepo.InsertIfAbsentTx(ctx, tx, item)
+		if err != nil {
+			return err
+		}
+		if !inserted {
+			return fmt.Errorf("item %s was created during conflict recovery", item.ContentID)
+		}
+		return nil
+	}
 	recorded := false
 	if steps.sidecar != nil {
 		recorded, err = writeItemWithMatchRecord(ctx, tx, steps.sidecar.itemRecord(item.ContentID), upsertItem)
@@ -10443,14 +10467,13 @@ func (s *MetadataService) recoverProviderIDConflict(
 	// it on identity, and the source is persisted without that ID; an
 	// unconfirmed owner gives its IDs up.
 	dropped := make(map[string]string)
-	leave := func(key string, owner *models.MediaItem) {
+	leave := func(key string) {
 		dropped[key] = providerIDs[key]
 		delete(providerIDs, key)
 		slog.WarnContext(ctx, "metadata: left a provider ID with the other title that holds it", "component", "metadata",
 			"content_id", sourceContentID,
 			"provider", key,
 			"provider_id", dropped[key],
-			"owner_content_id", owner.ContentID,
 		)
 	}
 	// Judge the merge against the complete request, before dropping any
@@ -10482,7 +10505,7 @@ func (s *MetadataService) recoverProviderIDConflict(
 		}
 		for key := range providerIDs {
 			if slices.Contains(kept, strings.TrimSpace(key)) {
-				leave(key, owner)
+				leave(key)
 			}
 		}
 	}

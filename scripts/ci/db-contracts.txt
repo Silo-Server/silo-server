@@ -1303,6 +1303,8 @@
 ./internal/metadata TestPersistRecoversMultipleProviderIDOwnersPostgres
 ./internal/metadata TestPersistRecoveryLeavesOtherTitlesAlonePostgres
 ./internal/metadata TestRecoveryPrefersSeriesAnchorColumnPostgres
+./internal/metadata TestPersistRecoverySkipsUnrelatedHolderPostgres
+./internal/metadata TestPersistRecoveryChecksSourcePostgres
 ./internal/metadata TestPersistRecoveryPreservesEditedSurvivorPostgres
 ./internal/metadata TestPersistRecoveryReportsMergeOnReleaseFailurePostgres
 ./internal/metadata TestPersistRecoveryKeepsOwnerMatchedSinceLookupPostgres
