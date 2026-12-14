@@ -2,7 +2,7 @@ import { Ban, Check, Loader2, RefreshCw, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { MediaRequest, RequestTarget } from "@/api/types";
 import { Button } from "@/components/ui/button";
-import { useServerText, useT, type MessageKey } from "@/i18n";
+import { useT, type MessageKey } from "@/i18n";
 import { requestQueueActions, type RequestQueueAction } from "./requestQueueModel";
 
 /** Runs a queue action; decline and cancel ask for an optional reason first. */
@@ -34,7 +34,6 @@ export function RequestActionButtons({
   handlers: RequestQueueActionHandlers;
 }) {
   const t = useT();
-  const text = useServerText();
   const actions = requestQueueActions(request);
   if (actions.length === 0) return null;
   const running = handlers.busyAction(request.id);
@@ -45,7 +44,7 @@ export function RequestActionButtons({
         const { icon: Icon, variant } = ACTIONS[action];
         const label =
           action === "retry" && request.can_retry_required
-            ? text("web.admin.requests.action.retryRequired", undefined, "Retry failed copies")
+            ? t("web.admin.requests.action.retryRequired")
             : t(ACTIONS[action].label);
         const isRunning = action === running;
         return (

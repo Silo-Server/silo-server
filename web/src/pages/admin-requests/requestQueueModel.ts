@@ -1,6 +1,6 @@
 import type { MediaRequest, RequestMediaType, RequestTarget } from "@/api/types";
 import type { AdminRequestQueueView } from "@/api/v2/adminRequests";
-import { serverText, t, type MessageKey, type Translate } from "@/i18n";
+import { t, type MessageKey, type Translate } from "@/i18n";
 import { canWithdrawRequest } from "@/lib/mediaRequests";
 
 export type { AdminRequestQueueView as RequestQueueView };
@@ -108,34 +108,18 @@ const EVENT_LABELS: Record<string, MessageKey> = {
   outcome_failed: "web.admin.requests.event.failed",
   retried: "web.admin.requests.event.retried",
   submit_deferred: "web.admin.requests.event.deferred",
+  request_closed: "web.admin.requests.event.requestClosed",
+  copy_closed: "web.admin.requests.event.copyClosed",
+  options_updated: "web.admin.requests.options.updated",
+  order_unconfirmed: "web.admin.requests.order.unconfirmed",
+  order_reused: "web.admin.requests.order.reused",
+  order_retired: "web.admin.requests.order.retired",
+  order_rechecked: "web.admin.requests.order.checked",
+  order_rejection_confirmed: "web.admin.requests.order.rejection_confirmed",
 };
 
 /** A history entry's type in plain words; a type this client doesn't know shows as it is. */
 export function formatRequestEventType(type: string): string {
-  if (type === "request_closed")
-    return serverText("web.admin.requests.event.requestClosed", undefined, "Request closed");
-  if (type === "copy_closed")
-    return serverText("web.admin.requests.event.copyClosed", undefined, "Copy closed");
-  if (type === "options_updated")
-    return serverText("web.admin.requests.options.updated", undefined, "Request options updated");
-  if (type === "order_unconfirmed")
-    return serverText(
-      "web.admin.requests.order.unconfirmed",
-      undefined,
-      "Unable to confirm request",
-    );
-  if (type === "order_reused")
-    return serverText("web.admin.requests.order.reused", undefined, "Reused existing entry");
-  if (type === "order_retired")
-    return serverText("web.admin.requests.order.retired", undefined, "Order retired");
-  if (type === "order_rechecked")
-    return serverText("web.admin.requests.order.checked", undefined, "Order checked");
-  if (type === "order_rejection_confirmed")
-    return serverText(
-      "web.admin.requests.order.rejection_confirmed",
-      undefined,
-      "Rejection confirmed",
-    );
   const label = Object.hasOwn(EVENT_LABELS, type) ? EVENT_LABELS[type] : undefined;
   return label ? t(label) : type;
 }

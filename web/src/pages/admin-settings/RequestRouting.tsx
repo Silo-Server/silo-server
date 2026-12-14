@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAdminUsers } from "@/hooks/queries/admin/users";
 import { useDiscoverNetworks, useDiscoverStudios } from "@/hooks/queries/useRequests";
-import { useServerText, useT, type MessageKey } from "@/i18n";
+import { useT, type MessageKey } from "@/i18n";
 import { useRequestRouting, useUpdateRequestRouting } from "@/hooks/queries/admin/requests";
 
 import { RequestRoutePreview } from "./RequestRoutePreview";
@@ -64,7 +64,6 @@ export function RequestRoutingGroup({
   versionsSupported?: boolean;
 }) {
   const t = useT();
-  const text = useServerText();
   const headingId = useId();
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   const [tab, setTab] = useState<RequestRouteMediaType>("movie");
@@ -147,11 +146,7 @@ export function RequestRoutingGroup({
       ) : advanced ? (
         <>
           <p className="text-muted-foreground mt-1 text-[0.8125rem]">
-            {text(
-              "web.admin.settings.requests.routing.priorityHint",
-              undefined,
-              "The first matching rule handles each version. Changes save automatically.",
-            )}
+            {t("web.admin.settings.requests.routing.priorityHint")}
           </p>
           <Tabs
             className="mt-4 gap-3"

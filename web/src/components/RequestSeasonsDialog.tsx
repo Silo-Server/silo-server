@@ -37,7 +37,7 @@ import {
   upcomingRequestSeasons,
 } from "@/lib/mediaRequests";
 import { cn } from "@/lib/utils";
-import { useT, useServerText, type Translate } from "@/i18n";
+import { useT, type Translate } from "@/i18n";
 
 interface RequestSeasonsDialogProps {
   open: boolean;
@@ -113,7 +113,6 @@ export function RequestSeasonsDialog({
   const latest = requestable ? latestRequestSeason(seasons) : null;
   const upcoming = upcomingRequestSeasons(choices);
 
-  const text = useServerText();
   const [stale, setStale] = useState(false);
   const scope = serverChooses ? undefined : selected;
   const settings = useTitleRequestOptions(
@@ -288,11 +287,7 @@ export function RequestSeasonsDialog({
 
         {settings.failed ? (
           <div className="flex items-center justify-between gap-2 text-sm" role="alert">
-            {text(
-              "web.requests.options.failure",
-              undefined,
-              "Could not load request options. Try again.",
-            )}
+            {t("web.requests.options.failure")}
             <Button
               size="sm"
               variant="outline"

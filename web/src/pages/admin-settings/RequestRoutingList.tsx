@@ -39,7 +39,7 @@ import {
   useUpdateRequestRoute,
 } from "@/hooks/queries/admin/requests";
 import { useMotionSafeSortable, useSortableList } from "@/hooks/useSortableList";
-import { useAppLanguage, useServerText, useT } from "@/i18n";
+import { useAppLanguage, useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 import { ActionSummary } from "./RequestRouteActions";
@@ -164,7 +164,6 @@ function RuleSummary({
   controls?: ReactNode;
 }) {
   const t = useT();
-  const text = useServerText();
   const name = route.is_fallback
     ? t("web.admin.settings.requests.shared.everythingElse")
     : route.name;
@@ -177,7 +176,7 @@ function RuleSummary({
           <button
             type="button"
             className="cursor-pointer text-start after:absolute after:inset-0 after:rounded-md"
-            aria-label={text("web.admin.settings.requests.list.editRule", { name }, `Edit ${name}`)}
+            aria-label={t("web.admin.settings.requests.list.editRule", { name })}
             title={
               fallbackServer
                 ? t("web.admin.settings.requests.list.noRules", {
@@ -198,16 +197,8 @@ function RuleSummary({
           {!route.is_fallback || !scope.rules.length
             ? ruleSentence(route.conditions, scope.mediaType, scope.names)
             : scope.mediaType === "movie"
-              ? text(
-                  "web.admin.settings.requests.list.unmatchedMovies",
-                  undefined,
-                  "Unmatched movies",
-                )
-              : text(
-                  "web.admin.settings.requests.list.unmatchedSeries",
-                  undefined,
-                  "Unmatched series",
-                )}
+              ? t("web.admin.settings.requests.list.unmatchedMovies")
+              : t("web.admin.settings.requests.list.unmatchedSeries")}
         </div>
       </div>
       <ArrowRight
@@ -489,7 +480,6 @@ export function RequestRoutingList({
   routesFetching: boolean;
 }) {
   const t = useT();
-  const text = useServerText();
   const { mediaType, rules, fallback } = scope;
   const [dialog, setDialog] = useState<DialogState>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -621,12 +611,8 @@ export function RequestRoutingList({
           )}
           aria-hidden="true"
         >
-          <span className="col-start-2">
-            {text("web.admin.settings.requests.list.match", undefined, "Match")}
-          </span>
-          <span className="col-start-4">
-            {text("web.admin.settings.requests.list.destination", undefined, "Destination")}
-          </span>
+          <span className="col-start-2">{t("web.admin.settings.requests.list.match")}</span>
+          <span className="col-start-4">{t("web.admin.settings.requests.list.destination")}</span>
         </div>
         {rules.length > 0 ? (
           <DndContext

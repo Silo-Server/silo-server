@@ -1,7 +1,7 @@
 import type { RequestIntegration, RequestIntegrationOptions } from "@/api/types";
 import type { RequestIntegrationDescription } from "@/api/v2/adminRequests";
 import { ownValue } from "@/components/admin/plugins/schemaFormUtils";
-import { useServerText } from "@/i18n";
+import { useT } from "@/i18n";
 import { isQualityProfileKey } from "./requestServerModel";
 import { SettingField } from "./SettingField";
 
@@ -22,29 +22,21 @@ export function RequestOptionPolicy({
   profilesRestricted,
   onChange,
 }: Props) {
-  const text = useServerText();
+  const t = useT();
   const request = description.requester_fields ?? [];
   const approve = description.approver_fields ?? [];
   const fields = new Map([...request, ...approve].map((field) => [field.key, field]));
   if (!fields.size) return null;
   const roles = {
-    locked: text("web.admin.requests.options.locked", undefined, "Locked"),
-    requester: text("web.requests.options.requester", undefined, "Requester"),
-    approver: text("web.requests.options.approver", undefined, "Approver"),
-    both: text("web.admin.requests.options.both", undefined, "Both"),
+    locked: t("web.admin.requests.options.locked"),
+    requester: t("web.requests.options.requester"),
+    approver: t("web.requests.options.approver"),
+    both: t("web.admin.requests.options.both"),
   };
   return (
     <section className="border-border space-y-1 border-t pt-4">
-      <h3 className="text-sm font-semibold">
-        {text("web.admin.requests.options.title", undefined, "Request options")}
-      </h3>
-      <p className="text-muted-foreground text-sm">
-        {text(
-          "web.admin.requests.options.hint",
-          undefined,
-          "Choose who can change each setting for a request. Locked settings follow the server and routing rules.",
-        )}
-      </p>
+      <h3 className="text-sm font-semibold">{t("web.admin.requests.options.title")}</h3>
+      <p className="text-muted-foreground text-sm">{t("web.admin.requests.options.hint")}</p>
       <div>
         {Array.from(fields.values(), ({ key, label, options: values }) => {
           const canRequest = request.some((field) => field.key === key);
@@ -65,12 +57,8 @@ export function RequestOptionPolicy({
                 profilesRestricted && isQualityProfileKey(key)
                   ? undefined
                   : name
-                    ? text(
-                        "web.admin.requests.options.default",
-                        { value: name },
-                        `Default · ${name}`,
-                      )
-                    : text("web.admin.requests.options.serverDefault", undefined, "Server default")
+                    ? t("web.admin.requests.options.default", { value: name })
+                    : t("web.admin.requests.options.serverDefault")
               }
               value={ownValue(policy, key) ?? "locked"}
               options={allowed}

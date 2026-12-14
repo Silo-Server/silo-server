@@ -2,17 +2,17 @@ import { useId, type KeyboardEvent } from "react";
 import { RadioCardItem, RadioGroup } from "@/components/ui/radio-group";
 import type { RequestOptionOffer, RequestVersionOffer } from "@/api/types";
 import { useVersionLabel } from "@/hooks/useVersionLabel";
-import { useServerText } from "@/i18n";
+import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 function IncludedVersions({ versions }: { versions?: string[] }) {
-  const text = useServerText();
+  const t = useT();
   const label = useVersionLabel();
   if (!versions?.length) return null;
   const names = versions.map(label).join(" + ");
   return (
     <p className="text-muted-foreground text-xs">
-      {text("web.requests.versions.included", { names }, `Also included by your server · ${names}`)}
+      {t("web.requests.versions.included", { names })}
     </p>
   );
 }
@@ -26,7 +26,7 @@ export function RequestedVersion({
   asTerm?: boolean;
   request: Pick<RequestOptionOffer, "requested_version" | "included_versions">;
 }) {
-  const text = useServerText();
+  const t = useT();
   const label = useVersionLabel();
   if (!request.requested_version) return null;
   if (compact)
@@ -36,7 +36,7 @@ export function RequestedVersion({
         <IncludedVersions versions={request.included_versions} />
       </div>
     );
-  const title = text("web.requests.versions.requested", undefined, "Requested version");
+  const title = t("web.requests.versions.requested");
   const value = <span className="font-medium">{label(request.requested_version)}</span>;
   if (asTerm)
     return (
@@ -102,15 +102,11 @@ export function RequestVersionPicker({
 }) {
   const groupId = useId();
   const label = useVersionLabel();
-  const text = useServerText();
+  const t = useT();
   if (!versions.length)
     return (
       <p role="alert" className="text-warning-label text-sm">
-        {text(
-          "web.requests.versions.removed",
-          undefined,
-          "Version selection is no longer available. Close this dialog and review the request again.",
-        )}
+        {t("web.requests.versions.removed")}
       </p>
     );
   return (
@@ -119,15 +115,11 @@ export function RequestVersionPicker({
       className="mb-3 min-w-0 space-y-2 text-sm group-data-[side=top]/versions:order-last group-data-[side=top]/versions:mb-0 group-data-[side=top]/versions:not-only:mt-3 last:mb-0"
     >
       <legend id={groupId} className="mb-2 font-medium">
-        {text("web.requests.versions.choose", undefined, "Choose a version")}
+        {t("web.requests.versions.choose")}
       </legend>
       {stale && !selected ? (
         <p role="alert" className="text-warning-label">
-          {text(
-            "web.requests.versions.changed",
-            undefined,
-            "The available versions or settings changed. Choose again to continue.",
-          )}
+          {t("web.requests.versions.changed")}
         </p>
       ) : null}
       <RadioGroup
@@ -141,14 +133,10 @@ export function RequestVersionPicker({
         {versions.map(({ version }) => {
           const hint =
             version === "both"
-              ? text("web.requests.versions.copies", undefined, "Two separate copies")
+              ? t("web.requests.versions.copies")
               : version === "uhd"
-                ? text("web.requests.versions.ultra", undefined, "One Ultra HD copy")
-                : text(
-                    "web.requests.versions.profile",
-                    undefined,
-                    "Use the server’s standard profile",
-                  );
+                ? t("web.requests.versions.ultra")
+                : t("web.requests.versions.profile");
           const title = label(version);
           return (
             <RadioCardItem
@@ -178,21 +166,9 @@ export function RequestVersionPicker({
           <p className="text-muted-foreground text-xs">
             {selected.requires_approval
               ? selected.version === "both"
-                ? text(
-                    "web.requests.versions.approveBoth",
-                    undefined,
-                    "Both copies will wait for admin approval.",
-                  )
-                : text(
-                    "web.requests.versions.approval",
-                    undefined,
-                    "This request needs admin approval.",
-                  )
-              : text(
-                  "web.requests.versions.automatic",
-                  undefined,
-                  "Usually approved automatically.",
-                )}
+                ? t("web.requests.versions.approveBoth")
+                : t("web.requests.versions.approval")
+              : t("web.requests.versions.automatic")}
           </p>
         ) : null}
       </div>

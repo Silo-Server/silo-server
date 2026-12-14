@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Layers } from "lucide-react";
-import { useServerText } from "@/i18n";
+import { useT } from "@/i18n";
 import { useTitleRequestOptions } from "@/hooks/queries/useRequests";
 import type { ActionBarSecondaryAction } from "./ActionBar";
 import { SelectionDialog, type Title } from "./SelectionDialog";
@@ -8,7 +8,7 @@ import { SelectionDialog, type Title } from "./SelectionDialog";
 // Only the server knows which copies are already in the library or in flight.
 // Keep Play and the original request's state independent of this secondary action.
 export function useRequestSelections(title: Title, enabled = true) {
-  const text = useServerText();
+  const t = useT();
   const settings = useTitleRequestOptions(
     title.media_type,
     title.tmdb_id,
@@ -20,8 +20,8 @@ export function useRequestSelections(title: Title, enabled = true) {
   const [opened, setOpened] = useState<string>();
   const key = title.media_type + "-" + title.tmdb_id;
   const label = offer?.versions?.length
-    ? text("web.requests.selections.add", undefined, "Request another version")
-    : text("web.requests.selections.view", undefined, "View requests");
+    ? t("web.requests.selections.add")
+    : t("web.requests.selections.view");
   const action: ActionBarSecondaryAction | undefined =
     offer?.upgrade && (offer.selections?.length || offer.versions?.length)
       ? {

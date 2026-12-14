@@ -1,7 +1,7 @@
 import { Loader2 } from "lucide-react";
 import type { RequestVersion } from "@/api/types";
 import { useRequestPicks, type RequestOptionPrompt } from "@/hooks/useRequestOptionPrompt";
-import { useServerText, useT } from "@/i18n";
+import { useT } from "@/i18n";
 import { RequestOptionFields } from "./RequestOptionFields";
 import { Button } from "./ui/button";
 
@@ -16,7 +16,6 @@ export function RequestVersionDropdown({
   inDialog?: boolean;
   onSeasons?: (version: RequestVersion) => void;
 }) {
-  const text = useServerText();
   const t = useT();
   const { fields, chosen } = useRequestPicks(prompt?.offer, prompt?.stale, prompt?.chooseVersion);
   if (!prompt)
@@ -26,13 +25,13 @@ export function RequestVersionDropdown({
 
   const version = fields.version?.version;
   const label = onSeasons
-    ? text("web.requests.versions.chooseSeasons", undefined, "Choose seasons")
+    ? t("web.requests.versions.chooseSeasons")
     : version === "both"
-      ? text("web.requests.versions.requestBoth", undefined, "Request both versions")
+      ? t("web.requests.versions.requestBoth")
       : version === "standard"
-        ? text("web.requests.versions.requestStandard", undefined, "Request Standard")
+        ? t("web.requests.versions.requestStandard")
         : version === "uhd"
-          ? text("web.requests.versions.requestUHD", undefined, "Request 4K")
+          ? t("web.requests.versions.requestUHD")
           : t("web.requests.request");
 
   return (

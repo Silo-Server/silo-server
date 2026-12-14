@@ -31,7 +31,7 @@ import {
   useRetryMediaRequest,
 } from "@/hooks/queries/admin/requests";
 import { useDebounce } from "@/hooks/useDebounce";
-import { useT, useServerText, type MessageKey, type Translate } from "@/i18n";
+import { useT, type MessageKey, type Translate } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { RequestQueueRow } from "./RequestQueueRow";
 import type { RequestQueueActionHandlers } from "./RequestActionButtons";
@@ -99,7 +99,6 @@ export function RequestQueue() {
   const fulfillmentViews = capabilities.data?.fulfillment_views === true;
   const urlView = parseRequestQueueView(searchParams.get("view"), fulfillmentViews);
   const adminView = ADMIN_VIEWS.find((view) => view.value === urlView);
-  const text = useServerText();
   const userId = parseRequestQueueUser(searchParams.get("user"));
   const counts = useAdminRequestCounts({ fulfillment: fulfillmentViews });
   const refresh = useRefreshRequestQueue();
@@ -281,11 +280,9 @@ export function RequestQueue() {
             <SelectTrigger
               size="sm"
               className="max-w-full"
-              aria-label={text("web.admin.requests.queue.adminViews", undefined, "Admin views")}
+              aria-label={t("web.admin.requests.queue.adminViews")}
             >
-              <SelectValue
-                placeholder={text("web.admin.requests.queue.adminViews", undefined, "Admin views")}
-              />
+              <SelectValue placeholder={t("web.admin.requests.queue.adminViews")} />
               {!adminView && counts.data && counts.data.needs_approval + counts.data.failed > 0 ? (
                 <Badge className="rounded-full px-1.5 py-0 tabular-nums">
                   {counts.data.needs_approval + counts.data.failed}
@@ -311,8 +308,8 @@ export function RequestQueue() {
               }
             >
               {anyExpanded
-                ? text("web.admin.requests.queue.collapseAll", undefined, "Collapse all")
-                : text("web.admin.requests.queue.expandAll", undefined, "Expand all")}
+                ? t("web.admin.requests.queue.collapseAll")
+                : t("web.admin.requests.queue.expandAll")}
             </Button>
           ) : null}
         </div>

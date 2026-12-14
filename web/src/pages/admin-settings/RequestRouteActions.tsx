@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { describeRequestIntegrationV2 } from "@/api/v2/adminRequests";
 import { adminKeys } from "@/hooks/queries/keys";
-import { useServerText, useT } from "@/i18n";
+import { useT } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -57,7 +57,6 @@ function ActionLine({ action, scope }: { action: Action; scope: RoutingScope }) 
     scope.planning && server?.enabled && !action.skip ? server : undefined,
     scope.mediaType,
   );
-  const text = useServerText();
   if (action.skip) {
     return (
       <span className="text-muted-foreground block text-xs wrap-anywhere">
@@ -77,8 +76,8 @@ function ActionLine({ action, scope }: { action: Action; scope: RoutingScope }) 
           : [
               version,
               action.explicit_only
-                ? text("web.requests.versions.onDemand", undefined, "Only when selected")
-                : text("web.admin.requests.queue.optional", undefined, "Optional"),
+                ? t("web.requests.versions.onDemand")
+                : t("web.admin.requests.queue.optional"),
             ].join(" · ")
       }
     />
@@ -108,7 +107,6 @@ function ActionDestination({
   const selected = servers.find((server) => server.id === action.integration_id);
   const probe = useDescription(selected, scope.mediaType);
   const variants = probe.data?.variants ?? [];
-  const text = useServerText();
   const catalog = probe.data?.profile_catalogs?.find(
     (c) => c.media_type === scope.mediaType && c.variant_id === action.variant_id,
   );
@@ -248,7 +246,7 @@ function ActionDestination({
       {profiles?.profiles.length ? (
         <ProfileChoices
           rule
-          label={text("web.admin.requests.profiles.title", undefined, "Available quality profiles")}
+          label={t("web.admin.requests.profiles.title")}
           catalog={profiles}
           policy={rule}
           onChange={(value) => {
@@ -261,16 +259,8 @@ function ActionDestination({
         <div className="text-muted-foreground space-y-2 text-sm">
           <p>
             {alternate
-              ? text(
-                  "web.admin.requests.profiles.alternate",
-                  undefined,
-                  "Use the server’s default destination to choose available profiles.",
-                )
-              : text(
-                  "web.admin.requests.profiles.unavailable",
-                  undefined,
-                  "The profiles for this rule are unavailable. Check the server settings.",
-                )}
+              ? t("web.admin.requests.profiles.alternate")
+              : t("web.admin.requests.profiles.unavailable")}
           </p>
           {rule ? (
             <Button
@@ -280,7 +270,7 @@ function ActionDestination({
               className="px-0"
               onClick={() => onChange({ ...action, profile_policy: {} })}
             >
-              {text("web.admin.requests.profiles.clear", undefined, "Remove restriction")}
+              {t("web.admin.requests.profiles.clear")}
             </Button>
           ) : null}
         </div>
@@ -302,7 +292,6 @@ export function RequestRouteActions({
 }) {
   const t = useT();
   const listId = useId();
-  const text = useServerText();
   const list = actions ?? [];
   if (!scope.planning && !list.length) return children;
   const slots = Array.from(
@@ -437,7 +426,7 @@ export function RequestRouteActions({
                       update({ ...action, explicit_only: checked === true })
                     }
                   />
-                  {text("web.requests.versions.onDemand", undefined, "Only when selected")}
+                  {t("web.requests.versions.onDemand")}
                 </label>
               ) : null}
             </div>

@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { V2ProblemError } from "@/api/v2/request";
-import { t, serverText } from "@/i18n";
+import { t } from "@/i18n";
 import { v2 } from "@/api/v2/request";
 import {
   browseDiscoverV2,
@@ -396,19 +396,11 @@ export function useUpdatePendingRequestOptions() {
     mutationFn: ({ id, chosen }: { id: string; chosen: RequestOptionsToSend }) =>
       updatePendingRequestOptionsV2(id, chosen),
     onSuccess: () => {
-      toast.success(serverText("web.requests.options.saved", undefined, "Request options saved."));
+      toast.success(t("web.requests.options.saved"));
     },
     onSettled: () => invalidateRequestSurfaces(queryClient),
     onError: (err) => {
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : serverText(
-              "web.requests.options.saveFailed",
-              undefined,
-              "Could not update this request.",
-            ),
-      );
+      toast.error(err instanceof Error ? err.message : t("web.requests.options.saveFailed"));
     },
   });
 }

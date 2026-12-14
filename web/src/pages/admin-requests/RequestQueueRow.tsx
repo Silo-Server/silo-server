@@ -6,7 +6,7 @@ import { RequestAppAttribution } from "@/components/RequestAppAttribution";
 import { RequestedVersion } from "@/components/RequestVersion";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { numberText, useServerText, useT } from "@/i18n";
+import { numberText, useT } from "@/i18n";
 import { formatRelativeTime } from "@/lib/date";
 import { formatDateTime } from "@/lib/datetime";
 import { formatMediaType, formatSeasonList, requestDetailHref } from "@/lib/mediaRequests";
@@ -52,7 +52,6 @@ export function RequestQueueRow({
   const t = useT();
   const requestedAgo = formatRelativeTime(request.created_at, { absoluteAfterDays: 30 });
   const userId = request.requested_by_user_id;
-  const text = useServerText();
   const panelId = useId();
   const targets = request.targets ?? [];
   const title = request.title;
@@ -152,8 +151,8 @@ export function RequestQueueRow({
               className="size-8"
               aria-label={
                 expanded
-                  ? text("web.admin.requests.queue.collapse", { title }, `Collapse ${title}`)
-                  : text("web.admin.requests.queue.expand", { title }, `Expand ${title}`)
+                  ? t("web.admin.requests.queue.collapse", { title })
+                  : t("web.admin.requests.queue.expand", { title })
               }
               aria-expanded={expanded}
               aria-controls={panelId}

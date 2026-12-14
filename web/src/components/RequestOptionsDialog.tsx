@@ -11,7 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useRequestPicks, type useRequestOptionPrompt } from "@/hooks/useRequestOptionPrompt";
-import { useServerText, useT } from "@/i18n";
+import { useT } from "@/i18n";
 
 export function RequestOptionsDialog({
   prompt,
@@ -20,7 +20,6 @@ export function RequestOptionsDialog({
   approve,
 }: ReturnType<typeof useRequestOptionPrompt> & { approve?: string }) {
   const t = useT();
-  const text = useServerText();
   const { chosen, fields } = useRequestPicks(prompt?.offer, prompt?.stale, prompt?.chooseVersion);
   if (!prompt) return null;
   const waiting = prompt.offer.requester_reselection_required;
@@ -36,35 +35,13 @@ export function RequestOptionsDialog({
         <DialogHeader>
           <DialogTitle className="wrap-anywhere">
             {prompt.edit
-              ? text(
-                  "web.requests.options.editTitle",
-                  { title: prompt.title },
-                  `Edit options for ${prompt.title}`,
-                )
+              ? t("web.requests.options.editTitle", { title: prompt.title })
               : approve
-                ? text(
-                    "web.requests.options.review",
-                    { title: prompt.title },
-                    `Review ${prompt.title}`,
-                  )
-                : text(
-                    "web.requests.options.request",
-                    { title: prompt.title },
-                    `Request ${prompt.title}`,
-                  )}
+                ? t("web.requests.options.review", { title: prompt.title })
+                : t("web.requests.options.request", { title: prompt.title })}
           </DialogTitle>
           <DialogDescription>
-            {approve
-              ? text(
-                  "web.requests.options.reviewHint",
-                  undefined,
-                  "Review the requested settings before approving.",
-                )
-              : text(
-                  "web.requests.options.hint",
-                  undefined,
-                  "These settings apply to this request only.",
-                )}
+            {approve ? t("web.requests.options.reviewHint") : t("web.requests.options.hint")}
           </DialogDescription>
         </DialogHeader>
         <RequestedVersion request={prompt.offer} />
@@ -72,22 +49,10 @@ export function RequestOptionsDialog({
         {review ? (
           <p role="alert" className="text-warning-label text-sm">
             {waiting
-              ? text(
-                  "web.requests.options.waiting",
-                  undefined,
-                  "The requester must choose new settings in My Requests before you can approve.",
-                )
+              ? t("web.requests.options.waiting")
               : prompt.offer.review_required
-                ? text(
-                    "web.requests.options.reviewDefaults",
-                    undefined,
-                    "Some saved settings are no longer available. Review the current choices before approving. Locked settings will use the configured defaults.",
-                  )
-                : text(
-                    "web.requests.options.reviewChanges",
-                    undefined,
-                    "This request changed. Review the latest settings before approving.",
-                  )}
+                ? t("web.requests.options.reviewDefaults")
+                : t("web.requests.options.reviewChanges")}
           </p>
         ) : null}
         <RequestOptionFields
@@ -110,7 +75,7 @@ export function RequestOptionsDialog({
               ? t("common.save")
               : (approve ??
                 (fields.version?.version === "both"
-                  ? text("web.requests.versions.requestBoth", undefined, "Request both versions")
+                  ? t("web.requests.versions.requestBoth")
                   : t("web.requests.request")))}
           </Button>
         </DialogFooter>

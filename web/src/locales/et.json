@@ -2225,6 +2225,12 @@
       "value": "Lehm"
     }
   ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "Põllumajanduslennuk"
+    }
+  ],
   "profiles.farm.dev": [
     {
       "type": 0,
@@ -2237,10 +2243,28 @@
       "value": "Eesel"
     }
   ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "Kahtlev talunik"
+    }
+  ],
   "profiles.farm.duck": [
     {
       "type": 0,
       "value": "Part"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "Õhinas kutsikas"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "Talu ATV"
     }
   ],
   "profiles.farm.farmers": [
@@ -2261,10 +2285,34 @@
       "value": "Kits"
     }
   ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "Kasvuhoone"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "Laialt naeratav talunik"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "Pahur laama"
+    }
+  ],
   "profiles.farm.hana": [
     {
       "type": 0,
       "value": "Hana kollase päikesesirmiga"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "Rõõmus konn"
     }
   ],
   "profiles.farm.harvest": [
@@ -2285,6 +2333,18 @@
       "value": "Kana"
     }
   ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "Šoti mägiveise vasikas"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "Kaagutav hani"
+    }
+  ],
   "profiles.farm.horse": [
     {
       "type": 0,
@@ -2301,6 +2361,24 @@
     {
       "type": 0,
       "value": "Kit rohekassinises kootud mütsis"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "Naerev lehm"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "Naerev talunik"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "Naerev hobune"
     }
   ],
   "profiles.farm.loader": [
@@ -2345,6 +2423,18 @@
       "value": "Mei hõbedaste juustega"
     }
   ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "Piimatsisternauto"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "Närviline pesukaru"
+    }
+  ],
   "profiles.farm.otis": [
     {
       "type": 0,
@@ -2363,6 +2453,18 @@
       "value": "Siga"
     }
   ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "Aiasaaduste müügilett"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "Uhke kalkun"
+    }
+  ],
   "profiles.farm.pumpkin": [
     {
       "type": 0,
@@ -2373,6 +2475,12 @@
     {
       "type": 0,
       "value": "Küülik"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "Punane traktor"
     }
   ],
   "profiles.farm.rosa": [
@@ -2405,6 +2513,60 @@
       "value": "Viljasilo"
     }
   ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "Skeptiline talunik"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "Skeptiline öökull"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "Magav lammas"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "Unine pardipoeg"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "Naeratav talunik"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "Muigav rebane"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "Ehmunud kana"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "Ehmunud küülik"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "Üllatunud talunik"
+    }
+  ],
   "profiles.farm.tala": [
     {
       "type": 0,
@@ -2417,10 +2579,40 @@
       "value": "Traktor"
     }
   ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "Veetorn"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "Vesiveski"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "Vilistav talunik"
+    }
+  ],
   "profiles.farm.windmill": [
     {
       "type": 0,
       "value": "Tuuleveski"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "Silma pilgutav talunik"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "Silma pilgutav siga"
     }
   ],
   "requests.error.create": [
@@ -2433,6 +2625,32 @@
     {
       "type": 0,
       "value": "Teavituse muutmine ebaõnnestus"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 0,
+      "value": "Sihtkoht "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 0,
+      "value": "Kaust "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "Meediakogu kaust"
     }
   ],
   "settings.appLanguage.matchDevice": [
@@ -64212,6 +64430,12 @@
       "value": "Lükka tagasi"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "Proovi ebaõnnestunud koopiaid uuesti"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -64642,6 +64866,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "Sulge koopia"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "Silo lõpetab ainult pealkirja „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ selle koopia ("
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": ") jälgimise. Seda saab uuesti taotleda. Teised koopiad ja serveris olev tellimus jäävad muutmata."
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "Kas sulgeda see koopia?"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "Silo lõpetab pealkirja „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ kõigi pooleliolevate koopiate jälgimise. Neid saab uuesti taotleda. Saadaolevad koopiad ja tellimused teenustes Radarr, Sonarr või Seerr jäävad muutmata."
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "Kas sulgeda see taotlus?"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -65856,6 +66134,12 @@
       "value": "Tühistatud"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "Koopia suletud"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -65902,6 +66186,12 @@
     {
       "type": 0,
       "value": "Saadetud serverisse"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "Taotlus suletud"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -66200,6 +66490,136 @@
       "value": "Ajaloo laadimine…"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "Mõlemad"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "Vaikimisi · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Valige, kes saavad taotluse iga seadistust muuta. Lukustatud seadistused järgivad serverit ja suunamisreegleid."
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "Lukustatud"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Serveri vaikeväärtus"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "Taotluse valikud"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "Taotluse valikud muudetud"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "Teenusepakkuja võttis selle tellimuse vastu. Silo ootab sobivat meediakogu faili."
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "Kontrolli tellimust"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "Tellimus kontrollitud"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "Kontrollisin teenusepakkujat ja veendusin, et see ei võtnud seda tellimust vastu."
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "See märgib tellimuse ebaõnnestunuks. Uut tellimust see ei saada."
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "Kontrollige teenusepakkujat ja meediakogu ilma uut tellimust saatmata."
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "Märgi tagasilükatuks"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "Tagasilükkamine kinnitatud"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "Tellimus kasutusest eemaldatud"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "Kasutati olemasolevat kirjet"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "Tellimust alles saadetakse. Kontrollige hetke pärast uuesti."
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "Enne selle tellimuse tagasilükatuks märkimist kontrollige otse serverit."
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Taotlust ei õnnestunud kinnitada"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "Ei õnnestunud kinnitada, kas server võttis selle taotluse vastu. Enne uuesti proovimist kontrollige tellimust."
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -66242,10 +66662,136 @@
       "value": "Taotluste haldus pole saadaval"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "Kõik ühilduvad profiilid"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "Saadaval"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "Saadaolevate profiilide valimiseks kasutage serveri vaikesihtkohta."
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "Valige vaikeprofiil."
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "Eemalda piirang"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "Vaikimisi"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "Vaikimisi · "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "Valige, milliseid profiile saavad inimesed kasutada ja milline neist kehtib vaikimisi. Kui loendit piirate, jäävad uued profiilid peidetuks."
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "Päri serverilt"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 0,
+      "value": "Sihtkoha "
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    },
+    {
+      "type": 0,
+      "value": " profiilid pole saadaval"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "Planeerimine on peatatud. Nende profiilide muutmiseks jätkake planeerimist."
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "Valitud profiilid"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "Server või selle profiilid on muutunud. Lähtestage see loend ja valige profiilid uuesti."
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "Saadaolevad kvaliteediprofiilid"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "Selle reegli profiilid pole saadaval. Kontrollige serveri seadistusi."
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "Administraatori vaated"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "Kõik on tehtud"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 0,
+      "value": "Saadaval: "
+    },
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 1,
+      "value": "total"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -66262,6 +66808,22 @@
     {
       "type": 0,
       "value": "Näita kõigi kontode taotlusi"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 0,
+      "value": "Ahenda pealkiri "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "Ahenda kõik"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -66296,6 +66858,22 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 0,
+      "value": "Laienda pealkiri "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "Laienda kõik"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -66382,6 +66960,12 @@
       "value": "Pole serverisse saadetud"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "Valikuline"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -66396,6 +66980,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "Taotletud versioon"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "Suunamisreegel"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -66952,6 +67548,12 @@
     {
       "type": 0,
       "value": "Kleepige avalik loend saidilt themoviedb.org. Silo loeb seda uuesti umbes iga 12 tunni järel."
+    }
+  ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "Suletud"
     }
   ],
   "web.admin.requests.target.failed": [
@@ -78912,6 +79514,12 @@
       "value": "Lisa reegel"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "Sihtkoht"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 0,
@@ -79044,6 +79652,16 @@
       "value": "Reegel"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 0,
+      "value": "Muuda reeglit "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 0,
@@ -79134,6 +79752,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "Tingimused"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -79296,6 +79920,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "Sobitamata filmid"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "Sobitamata sarjad"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -81064,6 +81700,12 @@
     {
       "type": 0,
       "value": "Filmid"
+    }
+  ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "Iga versiooni käsitleb esimene sobiv reegel. Muudatused salvestatakse automaatselt."
     }
   ],
   "web.admin.settings.requests.routing.series": [
@@ -145013,6 +145655,176 @@
       "value": "Selle profiili esitatud taotlused, rühmitatud selle järgi, mis edasi juhtub."
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "Kinnitaja"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "Saadaolevad seadistused on muutunud. Enne jätkamist valige uuesti."
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "Tehke valik"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "Muuda valikuid"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 0,
+      "value": "Muuda pealkirja "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " valikuid"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 0,
+      "value": "Pealkirja "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " valikute muutmine"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "Taotluse valikute laadimine ebaõnnestus. Proovige uuesti."
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Need seadistused kehtivad ainult selle taotluse kohta."
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "Selle taotluse puhul pole seadistusi, mida saaksite muuta."
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "Kvaliteediprofiil"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "Need seadistused pole enam saadaval. Sulgege see dialoog ja vaadake taotlus uuesti üle."
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 0,
+      "value": "Pealkirja "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " taotlemine"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "Taotleja"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 0,
+      "value": "Pealkirja "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " taotluse ülevaatus"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "Taotlus on muutunud. Enne kinnitamist vaadake üle uusimad seadistused."
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "Mõned salvestatud seadistused pole enam saadaval. Enne kinnitamist vaadake üle praegused valikud. Lukustatud seadistustele rakendatakse määratud vaikeväärtused."
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "Enne kinnitamist vaadake taotletud seadistused üle."
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "Seda taotlust ei õnnestunud muuta."
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "Taotluse valikud salvestati."
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "Valis taotleja"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Serveri vaikeväärtus"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "Määras teie administraator"
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "Enne kui saate kinnitada, peab taotleja lehel „Minu taotlused“ valima uued seadistused."
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 1,
@@ -145251,6 +146063,30 @@
     {
       "type": 0,
       "value": "Tulevased hooajad"
+    }
+  ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "Taotle veel üht versiooni"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "Automaatne"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "Vaata taotlusi"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "Teie taotlus"
     }
   ],
   "web.requests.status.active": [
@@ -145635,6 +146471,202 @@
     {
       "type": 0,
       "value": "Taotlemise soovitused"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "Luba taotlused"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "Luba"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "See taotlus vajab administraatori kinnitust."
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "Kinnitamine"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "Mõlemad koopiad ootavad administraatori kinnitust."
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "Automaatne"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "Tavaliselt kinnitatakse automaatselt."
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "Blokeeri"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "Standard + 4K"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "Saadaolevad versioonid või seaded muutusid. Jätkamiseks valige uuesti."
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "Valige versioon"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "Vali hooajad"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "Kaks eraldi koopiat"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "Teie server lisab ka · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "Päri"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "Valik „Päri“ kasutab grupi või serveri seadistust. Siin määratud käsitsi kinnitamine kehtib endiselt, kui te ei vali versiooni jaoks selgesõnaliselt valikut „Automaatne“. Esitus ei muutu."
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "Nõutav"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "Vaikimisi väljas"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "Ainult valimisel"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "Valige, milliseid versioone saavad kasutajad uue pealkirja puhul taotleda. Suunamine määrab, milliseid versioone pakutakse. Tavaline nupp „Taotle“ ja esituspiirangud jäävad samaks."
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "Kasuta serveri standardprofiili"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "Versiooni valimine pole enam saadaval. Sulgege see dialoog ja vaadake taotlus uuesti üle."
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "Taotle mõlemat versiooni"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "Taotle versiooni Standard"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "Taotle 4K-versiooni"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "Taotletud versioon"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "Standard"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "Versioonide taotlemine"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "4K"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "Üks Ultra HD-koopia"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "Tavaline taotlus pole saadaval. Jätkamiseks valige versioon."
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "Tavalised reeglid"
     }
   ],
   "web.search.boxSets": [

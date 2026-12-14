@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { numberText, useServerText, useT } from "@/i18n";
+import { numberText, useT } from "@/i18n";
 import { formatRequestOutcome, tmdbImageURL } from "@/lib/mediaRequests";
 import { cn } from "@/lib/utils";
 import {
@@ -98,7 +98,6 @@ function DeliveryLabel({ status }: { status: "queued" | "available" }) {
 
 export function RequestStateSummary({ request }: { request: MediaRequest }) {
   const t = useT();
-  const text = useServerText();
   const { status, available, total } = fulfillmentSummary(request);
   const problem = requestProblemText(request);
   const attention = request.targets?.some(
@@ -115,7 +114,7 @@ export function RequestStateSummary({ request }: { request: MediaRequest }) {
       {!status && request.outcome !== "active" ? (
         <span className="text-muted-foreground">
           {request.outcome === "cancelled" && request.targets?.some((target) => target.closed)
-            ? text("web.admin.requests.target.closed", undefined, "Closed")
+            ? t("web.admin.requests.target.closed")
             : formatRequestOutcome(request.outcome)}
         </span>
       ) : attention ? (
@@ -129,11 +128,10 @@ export function RequestStateSummary({ request }: { request: MediaRequest }) {
       ) : null}
       {total > 1 ? (
         <span className="text-muted-foreground tabular-nums">
-          {text(
-            "web.admin.requests.queue.availableCount",
-            { available: numberText(available), total: numberText(total) },
-            `${numberText(available)} of ${numberText(total)} available`,
-          )}
+          {t("web.admin.requests.queue.availableCount", {
+            available: numberText(available),
+            total: numberText(total),
+          })}
         </span>
       ) : null}
       {problem ? (
@@ -168,7 +166,7 @@ export function TargetVersion({ target }: { target: Pick<RequestTarget, "quality
 }
 
 export function TargetWarning({ target }: { target: RequestTarget }) {
-  const text = useServerText();
+  const t = useT();
   const uncertain = target.dispatch === "uncertain";
   const detail = targetErrorDetail(target);
   if (!uncertain && !detail) return null;
@@ -179,13 +177,7 @@ export function TargetWarning({ target }: { target: RequestTarget }) {
         {uncertain ? (
           <>
             <p className="font-medium">{formatRequestEventType("order_unconfirmed")}</p>
-            <p className="text-muted-foreground">
-              {text(
-                "web.admin.requests.order.unconfirmedHint",
-                undefined,
-                "We couldn't confirm whether the server accepted this request. Check the order before retrying.",
-              )}
-            </p>
+            <p className="text-muted-foreground">{t("web.admin.requests.order.unconfirmedHint")}</p>
           </>
         ) : null}
         {detail ? <p>{detail}</p> : null}
@@ -201,12 +193,10 @@ export function TargetStatusBadge({
   target: RequestTarget;
   singleAvailable: boolean;
 }) {
-  const text = useServerText();
+  const t = useT();
   if (target.closed)
     return (
-      <span className="text-muted-foreground text-xs">
-        {text("web.admin.requests.target.closed", undefined, "Closed")}
-      </span>
+      <span className="text-muted-foreground text-xs">{t("web.admin.requests.target.closed")}</span>
     );
   const delivery = targetFulfillment(target, singleAvailable);
   return delivery ? (

@@ -12,6 +12,7 @@ import {
 } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import type { RequestOptionOffer, RequestOptionsToSend } from "@/api/types";
+import { AppIntlProvider, createAppIntl } from "@/i18n";
 import { V2ProblemError } from "@/api/v2/request";
 import { useRequestOptionPrompt } from "@/hooks/useRequestOptionPrompt";
 import { RequestOptionsDialog } from "./RequestOptionsDialog";
@@ -31,6 +32,67 @@ function Approval({
     </>
   );
 }
+
+it("localizes built-in request labels without changing custom choices or approval tokens", async () => {
+  const intl = createAppIntl("de", {
+    "web.requests.options.qualityProfile": [{ type: 0, value: "Qualitätsprofil" }],
+    "requests.plan.libraryFolder": [{ type: 0, value: "Bibliotheksordner" }],
+    "requests.plan.folderNumber": [
+      { type: 0, value: "Ordner " },
+      { type: 1, value: "index" },
+    ],
+    "requests.plan.destinationNumber": [
+      { type: 0, value: "Ziel " },
+      { type: 1, value: "index" },
+    ],
+  });
+  const load = async () => ({
+    offer: "offer-token",
+    saved: [
+      { label: "Library folder", value_label: "Folder 12", destination: "Destination 2" },
+      { label: "Custom profile", value_label: "Folder 3", destination: "Destination 3 backup" },
+    ],
+    options: [
+      {
+        key: "a",
+        label: "Quality profile",
+        default: "p",
+        choices: [{ value: "p", label: "Folder 5" }],
+      },
+      {
+        key: "b",
+        label: "Library folder",
+        destination: "Destination 1",
+        default: "f",
+        choices: [{ value: "f", label: "Folder 4" }],
+      },
+    ],
+  });
+  const send = vi.fn().mockResolvedValue({});
+  render(
+    <AppIntlProvider intl={intl}>
+      <Approval load={load} send={send} />
+    </AppIntlProvider>,
+  );
+  fireEvent.click(screen.getByText("Review"));
+  await screen.findByRole("dialog");
+  expect(screen.getByRole("combobox", { name: "Qualitätsprofil" })).toHaveTextContent("Folder 5");
+  expect(screen.getByRole("combobox", { name: /^Bibliotheksordner\s*Ziel 1$/ })).toHaveTextContent(
+    "Ordner 4",
+  );
+  expect(screen.getByText("Ordner 12")).toBeVisible();
+  expect(screen.getByText(/Ziel 2/)).toBeVisible();
+  expect(screen.getByText("Custom profile")).toBeVisible();
+  expect(screen.getByText("Folder 3")).toBeVisible();
+  expect(screen.getByText(/Destination 3 backup/)).toBeVisible();
+  fireEvent.click(screen.getByText("Approve"));
+  await waitFor(() =>
+    expect(send).toHaveBeenCalledExactlyOnceWith({
+      options_offer: "offer-token",
+      options: { a: "p", b: "f" },
+    }),
+  );
+});
 
 it("binds approval to the latest requester choices even with no editable fields", async () => {
   const load = vi

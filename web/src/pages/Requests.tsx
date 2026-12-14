@@ -59,7 +59,7 @@ import {
 import { useSectionTitle } from "@/lib/sectionTitle";
 import { carouselCardWidthClasses } from "@/lib/uiCustomization";
 import { cn } from "@/lib/utils";
-import { numberText, useT, useServerText, type MessageKey } from "@/i18n";
+import { numberText, useT, type MessageKey } from "@/i18n";
 
 type RequestTab = "discover" | "yours";
 type RequestGroupKey = "attention" | "on_the_way" | "in_library" | "cancelled";
@@ -511,7 +511,6 @@ function RequestRow({
   isRemoving: boolean;
 }) {
   const t = useT();
-  const text = useServerText();
   const state = requestDisplayState(request.status, request.outcome, request.state);
   const href = requestDetailHref(request.media_type, request.tmdb_id);
   const poster = tmdbImageURL(request.poster_path, "w154");
@@ -635,13 +634,9 @@ function RequestRow({
                 type="button"
                 disabled={isEditing || isCancelling}
                 onClick={onEdit}
-                aria-label={text(
-                  "web.requests.options.editFor",
-                  { title: request.title },
-                  `Edit options for ${request.title}`,
-                )}
+                aria-label={t("web.requests.options.editFor", { title: request.title })}
               >
-                {text("web.requests.options.edit", undefined, "Edit options")}
+                {t("web.requests.options.edit")}
               </Button>
             ) : null}
             {onCancel ? (

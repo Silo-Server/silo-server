@@ -2247,6 +2247,12 @@
       "value": "Krowa"
     }
   ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "Samolot rolniczy"
+    }
+  ],
   "profiles.farm.dev": [
     {
       "type": 0,
@@ -2259,10 +2265,28 @@
       "value": "Osioł"
     }
   ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "Niepewny rolnik"
+    }
+  ],
   "profiles.farm.duck": [
     {
       "type": 0,
       "value": "Kaczka"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "Podekscytowany szczeniak"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "Quad rolniczy"
     }
   ],
   "profiles.farm.farmers": [
@@ -2283,10 +2307,34 @@
       "value": "Koza"
     }
   ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "Szklarnia"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "Szeroko uśmiechnięty rolnik"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "Zrzędliwa lama"
+    }
+  ],
   "profiles.farm.hana": [
     {
       "type": 0,
       "value": "Hana w żółtym daszku"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "Wesoła żaba"
     }
   ],
   "profiles.farm.harvest": [
@@ -2307,6 +2355,18 @@
       "value": "Kura"
     }
   ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "Cielę rasy highland"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "Gęgająca gęś"
+    }
+  ],
   "profiles.farm.horse": [
     {
       "type": 0,
@@ -2323,6 +2383,24 @@
     {
       "type": 0,
       "value": "Kit w turkusowej czapce"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "Śmiejąca się krowa"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "Śmiejący się rolnik"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "Śmiejący się koń"
     }
   ],
   "profiles.farm.loader": [
@@ -2367,6 +2445,18 @@
       "value": "Mei ze srebrnymi włosami"
     }
   ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "Cysterna do mleka"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "Zdenerwowany szop pracz"
+    }
+  ],
   "profiles.farm.otis": [
     {
       "type": 0,
@@ -2385,6 +2475,18 @@
       "value": "Świnia"
     }
   ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "Stragan z owocami i warzywami"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "Dumny indyk"
+    }
+  ],
   "profiles.farm.pumpkin": [
     {
       "type": 0,
@@ -2395,6 +2497,12 @@
     {
       "type": 0,
       "value": "Królik"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "Czerwony traktor"
     }
   ],
   "profiles.farm.rosa": [
@@ -2427,6 +2535,60 @@
       "value": "Silos zbożowy"
     }
   ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "Sceptyczny rolnik"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "Sceptyczna sowa"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "Śpiąca owca"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "Senne kaczątko"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "Uśmiechnięty rolnik"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "Chytrze uśmiechnięty lis"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "Spłoszona kura"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "Spłoszony królik"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "Zaskoczony rolnik"
+    }
+  ],
   "profiles.farm.tala": [
     {
       "type": 0,
@@ -2439,10 +2601,40 @@
       "value": "Traktor"
     }
   ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "Wieża ciśnień"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "Młyn wodny"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "Gwiżdżący rolnik"
+    }
+  ],
   "profiles.farm.windmill": [
     {
       "type": 0,
       "value": "Wiatrak"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "Rolnik puszczający oko"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "Świnia puszczająca oko"
     }
   ],
   "requests.error.create": [
@@ -2455,6 +2647,32 @@
     {
       "type": 0,
       "value": "Nie udało się zaktualizować powiadomienia"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 0,
+      "value": "Miejsce docelowe "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 0,
+      "value": "Folder "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "Folder biblioteki"
     }
   ],
   "settings.appLanguage.matchDevice": [
@@ -77974,6 +78192,12 @@
       "value": "Odrzuć"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "Ponów nieudane kopie"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -78700,6 +78924,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "Zamknij kopię"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "Silo przestanie śledzić tylko tę kopię tytułu „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ("
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": "). Można o nią ponownie poprosić. Inne kopie i zamówienie na serwerze pozostaną bez zmian."
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "Zamknąć tę kopię?"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "Silo przestanie śledzić wszystkie oczekujące kopie tytułu „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”. Można o nie ponownie poprosić. Dostępne kopie i zamówienia w aplikacjach Radarr, Sonarr lub Seerr pozostaną bez zmian."
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "Zamknąć tę prośbę?"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -80294,6 +80572,12 @@
       "value": "Anulowano"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "Zamknięto kopię"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -80340,6 +80624,12 @@
     {
       "type": 0,
       "value": "Wysłano na serwer"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "Zamknięto prośbę"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -80638,6 +80928,136 @@
       "value": "Wczytywanie historii…"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "Obie strony"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "Domyślnie · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Wybierz, kto może zmieniać poszczególne ustawienia prośby. Zablokowane ustawienia są zgodne z regułami serwera i routingu."
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "Zablokowane"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Domyślne ustawienie serwera"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "Opcje prośby"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "Zaktualizowano opcje prośby"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "Dostawca przyjął to zamówienie. Silo czeka na pasujący plik w bibliotece."
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "Sprawdź zamówienie"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "Sprawdzono zamówienie"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "Po sprawdzeniu u dostawcy potwierdzam, że nie przyjął tego zamówienia."
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "Zamówienie zostanie oznaczone jako nieudane. Nie zostanie wysłane kolejne zamówienie."
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "Sprawdź dostawcę i bibliotekę bez wysyłania kolejnego zamówienia."
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "Oznacz jako odrzucone"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "Potwierdzono odrzucenie"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "Wycofano zamówienie"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "Użyto istniejącego wpisu"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "Zamówienie jest nadal wysyłane. Sprawdź ponownie za chwilę."
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "Zanim oznaczysz to zamówienie jako odrzucone, sprawdź bezpośrednio serwer."
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Nie udało się potwierdzić prośby"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "Nie udało się potwierdzić, czy serwer przyjął tę prośbę. Przed ponowieniem sprawdź zamówienie."
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -80680,10 +81100,132 @@
       "value": "Zarządzanie prośbami niedostępne"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "Wszystkie zgodne profile"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "Dostępne"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "Użyj domyślnego miejsca docelowego serwera, aby wybrać dostępne profile."
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "Wybierz domyślny profil."
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "Usuń ograniczenie"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "Domyślny"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "Domyślny · "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "Wybierz, których profili można używać i który jest stosowany domyślnie. Po ograniczeniu listy nowe profile pozostają ukryte."
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "Dziedzicz z serwera"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 0,
+      "value": "Profile niedostępne dla: "
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "Planowanie jest wstrzymane. Wznów je, aby edytować te profile."
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "Wybrane profile"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "Serwer lub jego profile się zmieniły. Zresetuj tę listę i ponownie wybierz profile."
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "Dostępne profile jakości"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "Profile dla tej reguły są niedostępne. Sprawdź ustawienia serwera."
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "Widoki administratora"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "Wszystko załatwione"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 0,
+      "value": "Dostępne: "
+    },
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": " z "
+    },
+    {
+      "type": 1,
+      "value": "total"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -80700,6 +81242,22 @@
     {
       "type": 0,
       "value": "Pokaż prośby ze wszystkich kont"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 0,
+      "value": "Zwiń: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "Zwiń wszystkie"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -80734,6 +81292,22 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 0,
+      "value": "Rozwiń: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "Rozwiń wszystkie"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -80820,6 +81394,12 @@
       "value": "Nie wysłano na serwer"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "Opcjonalna"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -80834,6 +81414,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "Wersja z prośby"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "Reguła routingu"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -81476,6 +82068,12 @@
     {
       "type": 0,
       "value": "Wklej publiczną listę z themoviedb.org. Silo odczytuje ją ponownie mniej więcej co 12 godzin."
+    }
+  ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "Zamknięto"
     }
   ],
   "web.admin.requests.target.failed": [
@@ -94080,6 +94678,12 @@
       "value": "Dodaj regułę"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "Miejsce docelowe"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 0,
@@ -94228,6 +94832,16 @@
       "value": "bez nazwy"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 0,
+      "value": "Edytuj: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 0,
@@ -94318,6 +94932,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "Dopasowanie"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -94476,6 +95096,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "Niedopasowane filmy"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "Niedopasowane seriale"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -96220,6 +96852,12 @@
     {
       "type": 0,
       "value": "Filmy"
+    }
+  ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "Każdą wersję obsługuje pierwsza pasująca reguła. Zmiany zapisują się automatycznie."
     }
   ],
   "web.admin.settings.requests.routing.series": [
@@ -169465,6 +170103,160 @@
       "value": "Prośby wysłane z tego profilu pogrupowane według tego, co stanie się dalej."
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "Osoba zatwierdzająca"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "Dostępne ustawienia się zmieniły. Wybierz ponownie, zanim przejdziesz dalej."
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "Wybierz opcję"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "Edytuj opcje"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 0,
+      "value": "Edytuj opcje: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 0,
+      "value": "Edytuj opcje: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "Nie udało się wczytać opcji prośby. Spróbuj ponownie."
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Te ustawienia dotyczą tylko tej prośby."
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "W tej prośbie nie ma ustawień, które możesz zmienić."
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "Profil jakości"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "Te ustawienia nie są już dostępne. Zamknij to okno i ponownie przejrzyj prośbę."
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 0,
+      "value": "Poproś o tytuł "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "Osoba składająca prośbę"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 0,
+      "value": "Sprawdź prośbę: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "Ta prośba się zmieniła. Przed zatwierdzeniem sprawdź najnowsze ustawienia."
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "Niektóre zapisane ustawienia nie są już dostępne. Przed zatwierdzeniem sprawdź bieżące opcje. Zablokowane ustawienia otrzymają skonfigurowane wartości domyślne."
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "Przed zatwierdzeniem sprawdź ustawienia z prośby."
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się zaktualizować tej prośby."
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "Zapisano opcje prośby."
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "Wybrano w prośbie"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Domyślne ustawienie serwera"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "Ustawione przez administratora"
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "Zanim zatwierdzisz, osoba składająca prośbę musi wybrać nowe ustawienia w sekcji „Moje prośby”."
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 1,
@@ -169703,6 +170495,30 @@
     {
       "type": 0,
       "value": "Nadchodzące sezony"
+    }
+  ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "Poproś o inną wersję"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "Automatycznie"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "Wyświetl prośby"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "Twoja prośba"
     }
   ],
   "web.requests.status.active": [
@@ -170175,6 +170991,202 @@
     {
       "type": 0,
       "value": "Propozycje próśb"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "Zezwalaj na prośby"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "Zezwalaj"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "Ta prośba wymaga zatwierdzenia przez administratora."
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "Zatwierdzanie"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "Obie kopie będą czekać na zatwierdzenie przez administratora."
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "Automatycznie"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "Zwykle zatwierdzane automatycznie."
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "Blokuj"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "Standardowa + 4K"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "Dostępne wersje lub ustawienia uległy zmianie. Wybierz ponownie, aby kontynuować."
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "Wybierz wersję"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "Wybierz sezony"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "Dwie osobne kopie"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "Twój serwer dołącza również · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "Dziedzicz"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "Opcja Dziedzicz używa ustawienia grupy lub serwera. Ręczne zatwierdzanie ustawione tutaj nadal obowiązuje, chyba że dla danej wersji wyraźnie wybierzesz opcję Automatycznie. Odtwarzanie się nie zmienia."
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "Wymagane"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "Domyślnie wyłączone"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "Tylko po wybraniu"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "Wybierz, o które wersje nowego tytułu można poprosić. Routing określa, które wersje są oferowane. Zwykły przycisk Poproś i limity odtwarzania pozostają bez zmian."
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "Użyj standardowego profilu serwera"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "Wybór wersji nie jest już dostępny. Zamknij to okno i ponownie przejrzyj prośbę."
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "Poproś o obie wersje"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "Poproś o wersję standardową"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "Poproś o 4K"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "Wersja, o którą poproszono"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "Standardowa"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "Prośby o wersje"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "4K"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "Jedna kopia Ultra HD"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "Zwykła prośba jest niedostępna. Wybierz wersję, aby kontynuować."
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "Zwykłe reguły"
     }
   ],
   "web.search.boxSets": [

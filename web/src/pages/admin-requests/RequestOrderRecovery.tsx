@@ -6,7 +6,7 @@ import { confirmAdminOrderRejectionV2, recheckAdminOrderV2 } from "@/api/v2/admi
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { invalidateRequestSurfaces } from "@/hooks/queries/useRequests";
-import { useServerText } from "@/i18n";
+import { useT } from "@/i18n";
 import { formatTargetStatus, rejectionAttempt } from "./requestQueueModel";
 
 export function RequestOrderRecovery({
@@ -16,7 +16,7 @@ export function RequestOrderRecovery({
   target: RequestTarget;
   closeButton: ReactNode;
 }) {
-  const text = useServerText();
+  const t = useT();
   const [confirmed, setConfirmed] = useState(false);
   const queryClient = useQueryClient();
   const action = useMutation({
@@ -42,7 +42,7 @@ export function RequestOrderRecovery({
           }}
         >
           <RefreshCw className={action.isPending ? "animate-spin" : ""} aria-hidden="true" />
-          {text("web.admin.requests.order.check", undefined, "Check order")}
+          {t("web.admin.requests.order.check")}
         </Button>
         {closeButton}
       </div>
@@ -51,32 +51,16 @@ export function RequestOrderRecovery({
           ? action.error.message
           : action.data
             ? action.data.dispatch === "uncertain"
-              ? text(
-                  "web.admin.requests.order.uncertain",
-                  undefined,
-                  "Check the server directly before marking this order as rejected.",
-                )
+              ? t("web.admin.requests.order.uncertain")
               : action.data.dispatch === "sending"
-                ? text(
-                    "web.admin.requests.order.sending",
-                    undefined,
-                    "The order is still being sent. Check again in a moment.",
-                  )
+                ? t("web.admin.requests.order.sending")
                 : action.data.dispatch === "accepted"
-                  ? text(
-                      "web.admin.requests.order.accepted",
-                      undefined,
-                      "The provider accepted this order. Silo is waiting for a matching library file.",
-                    )
+                  ? t("web.admin.requests.order.accepted")
                   : formatTargetStatus(
                       action.data.status as RequestTarget["status"],
                       action.data.dispatch,
                     )
-            : text(
-                "web.admin.requests.order.hint",
-                undefined,
-                "Check the provider and library without sending another order.",
-              )}
+            : t("web.admin.requests.order.hint")}
       </div>
       {attempt !== undefined ? (
         <div className="border-border space-y-2 rounded-md border p-3">
@@ -86,19 +70,9 @@ export function RequestOrderRecovery({
               checked={confirmed}
               onCheckedChange={(checked) => setConfirmed(checked === true)}
             />
-            {text(
-              "web.admin.requests.order.confirm",
-              undefined,
-              "I checked the provider and confirmed it did not accept this order.",
-            )}
+            {t("web.admin.requests.order.confirm")}
           </label>
-          <p className="text-muted-foreground">
-            {text(
-              "web.admin.requests.order.explain",
-              undefined,
-              "This marks the order as failed. It does not send another order.",
-            )}
-          </p>
+          <p className="text-muted-foreground">{t("web.admin.requests.order.explain")}</p>
           <Button
             type="button"
             size="sm"
@@ -109,7 +83,7 @@ export function RequestOrderRecovery({
               action.mutate(attempt);
             }}
           >
-            {text("web.admin.requests.order.reject", undefined, "Mark as rejected")}
+            {t("web.admin.requests.order.reject")}
           </Button>
         </div>
       ) : null}

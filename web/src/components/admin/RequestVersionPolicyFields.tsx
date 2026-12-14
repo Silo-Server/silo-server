@@ -7,7 +7,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useVersionLabel } from "@/hooks/useVersionLabel";
-import { useServerText } from "@/i18n";
+import { useT } from "@/i18n";
 
 export function RequestVersionPolicyFields({
   policy,
@@ -20,18 +20,14 @@ export function RequestVersionPolicyFields({
   disabled?: boolean;
   server?: boolean;
 }) {
-  const text = useServerText();
+  const t = useT();
   const versionLabel = useVersionLabel();
-  const access = text("web.requests.versions.access", undefined, "Allow requests");
-  const approval = text("web.requests.versions.approvalMode", undefined, "Approval");
-  const inherit = text("web.requests.versions.inherit", undefined, "Inherit");
+  const access = t("web.requests.versions.access");
+  const approval = t("web.requests.versions.approvalMode");
+  const inherit = t("web.requests.versions.inherit");
   return (
     <div className="min-w-0 space-y-3">
-      {!server && (
-        <h4 className="text-sm font-medium">
-          {text("web.requests.versions.title", undefined, "Request versions")}
-        </h4>
-      )}
+      {!server && <h4 className="text-sm font-medium">{t("web.requests.versions.title")}</h4>}
       <div className="divide-border @container divide-y rounded-lg border px-3">
         {(["standard", "uhd"] as const).map((version) => {
           const name = versionLabel(version);
@@ -73,18 +69,18 @@ export function RequestVersionPolicyFields({
                           {!server
                             ? inherit
                             : allow
-                              ? text("web.requests.versions.off", undefined, "Off by default")
-                              : text("web.requests.versions.usual", undefined, "Usual rules")}
+                              ? t("web.requests.versions.off")
+                              : t("web.requests.versions.usual")}
                         </SelectItem>
                         <SelectItem value="true">
                           {allow
-                            ? text("web.requests.versions.allow", undefined, "Allow")
-                            : text("web.requests.versions.manual", undefined, "Required")}
+                            ? t("web.requests.versions.allow")
+                            : t("web.requests.versions.manual")}
                         </SelectItem>
                         <SelectItem value="false">
                           {allow
-                            ? text("web.requests.versions.block", undefined, "Block")
-                            : text("web.requests.versions.auto", undefined, "Automatic")}
+                            ? t("web.requests.versions.block")
+                            : t("web.requests.versions.auto")}
                         </SelectItem>
                       </SelectContent>
                     </Select>
@@ -96,13 +92,7 @@ export function RequestVersionPolicyFields({
         })}
       </div>
       {!server && (
-        <p className="text-muted-foreground text-xs">
-          {text(
-            "web.requests.versions.inheritHelp",
-            undefined,
-            "Inherit uses the group or server setting. Manual approval here still applies unless you explicitly choose Automatic for a version. Playback is unchanged.",
-          )}
-        </p>
+        <p className="text-muted-foreground text-xs">{t("web.requests.versions.inheritHelp")}</p>
       )}
     </div>
   );

@@ -2236,6 +2236,12 @@
       "value": "Krava"
     }
   ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "Poljoprivredni zrakoplov"
+    }
+  ],
   "profiles.farm.dev": [
     {
       "type": 0,
@@ -2248,10 +2254,28 @@
       "value": "Magarac"
     }
   ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "Neodlučan farmer"
+    }
+  ],
   "profiles.farm.duck": [
     {
       "type": 0,
       "value": "Patka"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "Uzbuđeno štene"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "Poljoprivredni četverocikl"
     }
   ],
   "profiles.farm.farmers": [
@@ -2272,10 +2296,34 @@
       "value": "Koza"
     }
   ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "Staklenik"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "Farmer sa širokim osmijehom"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "Mrzovoljna ljama"
+    }
+  ],
   "profiles.farm.hana": [
     {
       "type": 0,
       "value": "Hana sa žutim štitnikom od sunca"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "Sretna žaba"
     }
   ],
   "profiles.farm.harvest": [
@@ -2296,6 +2344,18 @@
       "value": "Kokoš"
     }
   ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "Tele škotskog visinskog goveda"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "Guska koja gače"
+    }
+  ],
   "profiles.farm.horse": [
     {
       "type": 0,
@@ -2312,6 +2372,24 @@
     {
       "type": 0,
       "value": "Kit sa zelenoplavom kapom"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "Krava koja se smije"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "Farmer koji se smije"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "Konj koji se smije"
     }
   ],
   "profiles.farm.loader": [
@@ -2356,6 +2434,18 @@
       "value": "Mei sa srebrnom kosom"
     }
   ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "Cisterna za mlijeko"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "Nervozni rakun"
+    }
+  ],
   "profiles.farm.otis": [
     {
       "type": 0,
@@ -2374,6 +2464,18 @@
       "value": "Svinja"
     }
   ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "Štand s voćem i povrćem"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "Ponosni puran"
+    }
+  ],
   "profiles.farm.pumpkin": [
     {
       "type": 0,
@@ -2384,6 +2486,12 @@
     {
       "type": 0,
       "value": "Kunić"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "Crveni traktor"
     }
   ],
   "profiles.farm.rosa": [
@@ -2416,6 +2524,60 @@
       "value": "Silos za žito"
     }
   ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "Sumnjičavi farmer"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "Sumnjičava sova"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "Ovca koja spava"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "Pospano pače"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "Nasmiješeni farmer"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "Lisica s podrugljivim osmijehom"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "Preplašena kokoš"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "Preplašeni kunić"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "Iznenađeni farmer"
+    }
+  ],
   "profiles.farm.tala": [
     {
       "type": 0,
@@ -2428,10 +2590,40 @@
       "value": "Traktor"
     }
   ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "Vodotoranj"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "Vodenica"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "Farmer koji zviždi"
+    }
+  ],
   "profiles.farm.windmill": [
     {
       "type": 0,
       "value": "Vjetrenjača"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "Farmer koji namiguje"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "Svinja koja namiguje"
     }
   ],
   "requests.error.create": [
@@ -2444,6 +2636,32 @@
     {
       "type": 0,
       "value": "Ažuriranje obavijesti nije uspjelo"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 0,
+      "value": "Odredište "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 0,
+      "value": "Mapa "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "Mapa medijateke"
     }
   ],
   "settings.appLanguage.matchDevice": [
@@ -70494,6 +70712,12 @@
       "value": "Odbij"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "Ponovi neuspjele kopije"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -71044,6 +71268,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "Zatvori kopiju"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "Silo će prestati pratiti samo ovu kopiju naslova „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ ("
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": "). Može se ponovno zatražiti. Ostale kopije i narudžba na poslužitelju ostat će nepromijenjene."
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "Zatvoriti ovu kopiju?"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "Silo će prestati pratiti sve neriješene kopije naslova „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“. Mogu se ponovno zatražiti. Dostupne kopije i narudžbe u Radarru, Sonarru ili Seerru ostat će nepromijenjene."
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "Zatvoriti ovaj zahtjev?"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -72448,6 +72726,12 @@
       "value": "Otkazano"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "Kopija je zatvorena"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -72494,6 +72778,12 @@
     {
       "type": 0,
       "value": "Poslano poslužitelju"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "Zahtjev je zatvoren"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -72792,6 +73082,136 @@
       "value": "Učitavanje povijesti…"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "Oboje"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "Zadano · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Odaberite tko može promijeniti svaku postavku zahtjeva. Zaključane postavke slijede pravila poslužitelja i usmjeravanja."
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "Zaključano"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Zadano na poslužitelju"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "Opcije zahtjeva"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "Opcije zahtjeva su ažurirane"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "Pružatelj je prihvatio ovu narudžbu. Silo čeka odgovarajuću datoteku u medijateci."
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "Provjeri narudžbu"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "Narudžba je provjerena"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "Pružatelj je provjeren i potvrđeno je da nije prihvatio ovu narudžbu."
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "Time se narudžba označava kao neuspjela. Nova narudžba se ne šalje."
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "Provjerite pružatelja i medijateku bez slanja nove narudžbe."
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "Označi kao odbijenu"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "Odbijanje je potvrđeno"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "Narudžba je povučena"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "Ponovno je upotrijebljen postojeći unos"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "Narudžba se još šalje. Provjerite ponovno za trenutak."
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "Prije nego što ovu narudžbu označite kao odbijenu, provjerite izravno na poslužitelju."
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Nije moguće potvrditi zahtjev"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "Nismo mogli potvrditi je li poslužitelj prihvatio ovaj zahtjev. Prije ponovnog pokušaja provjerite narudžbu."
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -72834,10 +73254,132 @@
       "value": "Upravljanje zahtjevima nije dostupno"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "Svi kompatibilni profili"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "Dostupni"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "Za odabir dostupnih profila upotrijebite zadano odredište poslužitelja."
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "Odaberite zadani profil."
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "Ukloni ograničenje"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "Zadano"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "Zadano · "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "Odaberite koje profile korisnici mogu upotrebljavati i koji se primjenjuje prema zadanim postavkama. Novi profili ostaju skriveni kada ograničite popis."
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "Naslijedi od poslužitelja"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 0,
+      "value": "Profili nisu dostupni za "
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "Planiranje je pauzirano. Nastavite ga da biste uredili ove profile."
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "Odabrani profili"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "Poslužitelj ili njegovi profili su se promijenili. Poništite ovaj popis i ponovno odaberite profile."
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "Dostupni profili kvalitete"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "Profili za ovo pravilo nisu dostupni. Provjerite postavke poslužitelja."
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "Administratorski prikazi"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "Sve je riješeno"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 0,
+      "value": "Dostupno: "
+    },
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": " od "
+    },
+    {
+      "type": 1,
+      "value": "total"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -72854,6 +73396,22 @@
     {
       "type": 0,
       "value": "Prikaži zahtjeve sa svih računa"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 0,
+      "value": "Sažmi "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "Sažmi sve"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -72888,6 +73446,22 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 0,
+      "value": "Proširi "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "Proširi sve"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -72974,6 +73548,12 @@
       "value": "Nije poslano poslužitelju"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "Neobavezno"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -72988,6 +73568,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "Zatražena verzija"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "Pravilo usmjeravanja"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -73595,6 +74187,12 @@
     {
       "type": 0,
       "value": "Zalijepite javni popis s themoviedb.org. Silo ga ponovno čita otprilike svakih 12 sati."
+    }
+  ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "Zatvoreno"
     }
   ],
   "web.admin.requests.target.failed": [
@@ -85857,6 +86455,12 @@
       "value": "Dodaj pravilo"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "Odredište"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 0,
@@ -85997,6 +86601,16 @@
       "value": "Pravilo"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 0,
+      "value": "Uredi "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 0,
@@ -86087,6 +86701,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "Podudaranje"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -86245,6 +86865,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "Filmovi bez podudaranja"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "Serije bez podudaranja"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -87989,6 +88621,12 @@
     {
       "type": 0,
       "value": "Filmovi"
+    }
+  ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "Svaku verziju obrađuje prvo pravilo koje se podudara. Promjene se spremaju automatski."
     }
   ],
   "web.admin.settings.requests.routing.series": [
@@ -156465,6 +157103,160 @@
       "value": "Zahtjevi ovog profila, grupirani prema tome što slijedi."
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "Odobravatelj"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "Dostupne postavke su se promijenile. Prije nastavka ponovno odaberite."
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "Odaberite opciju"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "Uredi opcije"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 0,
+      "value": "Uredi opcije za "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 0,
+      "value": "Uredi opcije za "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "Nije moguće učitati opcije zahtjeva. Pokušajte ponovno."
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Ove postavke primjenjuju se samo na ovaj zahtjev."
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "Za ovaj zahtjev nema postavki koje možete promijeniti."
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "Profil kvalitete"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "Ove postavke više nisu dostupne. Zatvorite ovaj dijalog i ponovno pregledajte zahtjev."
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 0,
+      "value": "Zatraži "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "Podnositelj zahtjeva"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 0,
+      "value": "Pregled: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "Ovaj se zahtjev promijenio. Prije odobravanja pregledajte najnovije postavke."
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "Neke spremljene postavke više nisu dostupne. Prije odobravanja pregledajte trenutačne opcije. Zaključane postavke upotrijebit će konfigurirane zadane vrijednosti."
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "Prije odobravanja pregledajte zatražene postavke."
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće ažurirati ovaj zahtjev."
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "Opcije zahtjeva su spremljene."
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "Odabir podnositelja zahtjeva"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Zadano na poslužitelju"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "Određuje vaš administrator"
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "Podnositelj zahtjeva mora odabrati nove postavke u Mojim zahtjevima prije nego što ga možete odobriti."
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 1,
@@ -156703,6 +157495,30 @@
     {
       "type": 0,
       "value": "Nadolazeće sezone"
+    }
+  ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "Zatraži drugu verziju"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "Automatski"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "Prikaži zahtjeve"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "Vaš zahtjev"
     }
   ],
   "web.requests.status.active": [
@@ -157131,6 +157947,202 @@
     {
       "type": 0,
       "value": "Prijedlozi za zahtjev"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "Dopusti zahtjeve"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "Dopusti"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "Ovaj zahtjev treba odobrenje administratora."
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "Odobrenje"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "Obje kopije čekat će odobrenje administratora."
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "Automatski"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "Obično se odobrava automatski."
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "Blokiraj"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "Standardna + 4K"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "Dostupne verzije ili postavke su se promijenile. Ponovno odaberite da biste nastavili."
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "Odaberite verziju"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "Odaberi sezone"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "Dvije zasebne kopije"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "Vaš poslužitelj uključuje i · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "Naslijedi"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "„Naslijedi“ koristi postavku grupe ili poslužitelja. Ručno odobrenje ovdje i dalje vrijedi, osim ako za verziju izričito ne odaberete „Automatski“. Reprodukcija se ne mijenja."
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "Obavezno"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "Zadano isključeno"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "Samo kada je odabrano"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "Odaberite koje verzije korisnici mogu zatražiti za novi naslov. Usmjeravanje određuje koje se verzije nude. Uobičajeni gumb „Zatraži“ i ograničenja reprodukcije ostaju ista."
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "Koristi standardni profil poslužitelja"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "Odabir verzije više nije dostupan. Zatvorite ovaj dijalog i ponovno pregledajte zahtjev."
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "Zatraži obje verzije"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "Zatraži standardnu"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "Zatraži 4K"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "Zatražena verzija"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "Standardna"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "Verzije za zahtjeve"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "4K"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "Jedna Ultra HD kopija"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "Uobičajeni zahtjev nije dostupan. Odaberite verziju da biste nastavili."
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "Uobičajena pravila"
     }
   ],
   "web.search.boxSets": [

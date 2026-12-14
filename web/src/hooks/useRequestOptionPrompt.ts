@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { captureProfileRequestContext, isCapturedProfileAuthorityActive } from "@/api/client";
 import type { RequestOptionOffer, RequestOptionsToSend, RequestVersion } from "@/api/types";
 import { V2ProblemError } from "@/api/v2/request";
-import { serverText } from "@/i18n";
+import { t } from "@/i18n";
 
 export type RequestAction = "defaults" | "version" | "settings";
 
@@ -77,13 +77,7 @@ export function useRequestOptionPrompt() {
         offer = await intent.load(controller.signal);
       } catch {
         if (current()) {
-          toast.error(
-            serverText(
-              "web.requests.options.failure",
-              undefined,
-              "Could not load request options. Try again.",
-            ),
-          );
+          toast.error(t("web.requests.options.failure"));
           close();
         }
         return;
@@ -94,13 +88,7 @@ export function useRequestOptionPrompt() {
         (intent.edit || (intent.action === "settings" && !chooseVersion)) &&
         !offer.options.length
       ) {
-        toast.info(
-          serverText(
-            "web.requests.options.none",
-            undefined,
-            "There are no settings you can change for this request.",
-          ),
-        );
+        toast.info(t("web.requests.options.none"));
         close();
         return;
       }

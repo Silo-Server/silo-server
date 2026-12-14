@@ -42,7 +42,7 @@ import {
 } from "@/lib/mediaRequests";
 import { watchlistTitlesAvailable } from "@/lib/watchlistTitles";
 import { canChooseRequestVersion } from "@/lib/requestOptions";
-import { useT, useServerText } from "@/i18n";
+import { useT } from "@/i18n";
 import { useRequestSelections } from "./useRequestSelections";
 import ActionBar, {
   type ActionBarLink,
@@ -80,7 +80,6 @@ interface RequestActionBarProps {
  */
 export default function RequestActionBar({ item, libraryHref }: RequestActionBarProps) {
   const t = useT();
-  const text = useServerText();
   const navigate = useViewTransitionNavigate();
   const createRequest = useSubmitMediaRequest();
   const cancelRequest = useCancelMediaRequest();
@@ -158,9 +157,7 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
       alternative:
         dropdownOpen || canCustomize
           ? {
-              label: versions
-                ? text("web.requests.versions.choose", undefined, "Choose a version")
-                : text("web.requests.options.edit", undefined, "Edit options"),
+              label: versions ? t("web.requests.versions.choose") : t("web.requests.options.edit"),
               open: dropdownOpen,
               // Allow for the expanded profile controls on movie requests.
               preferredHeight: seasonPicker ? 340 : 500,

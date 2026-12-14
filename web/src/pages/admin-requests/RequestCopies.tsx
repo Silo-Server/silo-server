@@ -1,5 +1,5 @@
 import type { RequestTarget } from "@/api/types";
-import { useT, useServerText } from "@/i18n";
+import { useT } from "@/i18n";
 import { TargetStatusBadge, TargetVersion, TargetWarning } from "./queueParts";
 import { targetServerName } from "./requestQueueModel";
 
@@ -41,7 +41,6 @@ export function RequestCopies({
   singleAvailable: boolean;
 }) {
   const t = useT();
-  const text = useServerText();
   const firstRoute = targets[0]?.route_name;
   const sharedRoute =
     firstRoute && targets.every((target) => target.route_name === firstRoute)
@@ -53,9 +52,7 @@ export function RequestCopies({
         className={`${columns} border-border text-muted-foreground hidden border-t font-medium sm:grid`}
         aria-hidden="true"
       >
-        <span>
-          {text("web.admin.requests.queue.requestedVersion", undefined, "Requested version")}
-        </span>
+        <span>{t("web.admin.requests.queue.requestedVersion")}</span>
         <span>{t("web.admin.requests.detail.column.server")}</span>
         <span className="text-end">{t("web.admin.requests.detail.column.status")}</span>
       </div>
@@ -66,7 +63,7 @@ export function RequestCopies({
               <TargetVersion target={target} />
               {target.optional ? (
                 <span className="text-muted-foreground">
-                  {text("web.admin.requests.queue.optional", undefined, "Optional")}
+                  {t("web.admin.requests.queue.optional")}
                 </span>
               ) : null}
             </div>
@@ -89,7 +86,7 @@ export function RequestCopies({
       </ul>
       {sharedRoute ? (
         <div className="border-border text-muted-foreground border-t px-1 py-2">
-          {text("web.admin.requests.queue.routingRule", undefined, "Routing rule")}
+          {t("web.admin.requests.queue.routingRule")}
           {SEPARATOR}
           <span className="text-foreground">{sharedRoute}</span>
         </div>

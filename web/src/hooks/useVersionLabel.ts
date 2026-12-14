@@ -1,15 +1,15 @@
-import { useServerText } from "@/i18n";
+import { useT } from "@/i18n";
 
 export function useVersionLabel() {
-  const text = useServerText();
+  const t = useT();
   return (version: string) => {
     switch (version) {
       case "both":
-        return text("web.requests.versions.both", undefined, "Standard + 4K");
+        return t("web.requests.versions.both");
       case "standard":
-        return text("web.requests.versions.standard", undefined, "Standard");
+        return t("web.requests.versions.standard");
       case "uhd":
-        return text("web.requests.versions.uhd", undefined, "4K");
+        return t("web.requests.versions.uhd");
       default:
         return version;
     }

@@ -19,7 +19,7 @@ import {
 } from "@/hooks/queries/useRequests";
 import { optionsChanged } from "@/hooks/useRequestOptionPrompt";
 import { useVersionLabel } from "@/hooks/useVersionLabel";
-import { useServerText, useT } from "@/i18n";
+import { useT } from "@/i18n";
 import { formatSeasonList, formatRequestDisplayState } from "@/lib/mediaRequests";
 
 export type Title = Pick<CreateMediaRequestInput, "tmdb_id" | "media_type" | "title" | "year">;
@@ -41,7 +41,6 @@ export function SelectionDialog({
   close: () => void;
 }) {
   const t = useT();
-  const text = useServerText();
   const versionLabel = useVersionLabel();
   const create = useRequestDialogSubmit();
   const cancel = useCancelMediaRequest("selection");
@@ -52,7 +51,7 @@ export function SelectionDialog({
   function summary(selection: RequestSelection) {
     const name =
       selection.version === "automatic"
-        ? text("web.requests.selections.automatic", undefined, "Automatic")
+        ? t("web.requests.selections.automatic")
         : versionLabel(selection.version);
     return selection.seasons?.length
       ? name + SEPARATOR + formatSeasonList(selection.seasons)
@@ -76,7 +75,7 @@ export function SelectionDialog({
                   <p className="font-medium">{summary(selection)}</p>
                   <p className="text-muted-foreground text-xs">
                     {selection.requested_by_viewer
-                      ? text("web.requests.selections.yours", undefined, "Your request") + SEPARATOR
+                      ? t("web.requests.selections.yours") + SEPARATOR
                       : null}
                     {formatRequestDisplayState(state)}
                   </p>

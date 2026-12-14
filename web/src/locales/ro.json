@@ -2236,6 +2236,12 @@
       "value": "Vacă"
     }
   ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "Avion agricol"
+    }
+  ],
   "profiles.farm.dev": [
     {
       "type": 0,
@@ -2248,10 +2254,28 @@
       "value": "Măgar"
     }
   ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier nehotărât"
+    }
+  ],
   "profiles.farm.duck": [
     {
       "type": 0,
       "value": "Rață"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "Cățeluș entuziasmat"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "ATV agricol"
     }
   ],
   "profiles.farm.farmers": [
@@ -2272,10 +2296,34 @@
       "value": "Capră"
     }
   ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "Seră"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier cu zâmbet larg"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "Lamă morocănoasă"
+    }
+  ],
   "profiles.farm.hana": [
     {
       "type": 0,
       "value": "Hana cu cozoroc galben"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "Broască veselă"
     }
   ],
   "profiles.farm.harvest": [
@@ -2296,6 +2344,18 @@
       "value": "Găină"
     }
   ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "Vițel din rasa Highland"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "Gâscă ce gâgâie"
+    }
+  ],
   "profiles.farm.horse": [
     {
       "type": 0,
@@ -2312,6 +2372,24 @@
     {
       "type": 0,
       "value": "Kit cu căciulă turcoaz"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "Vacă ce râde"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier care râde"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "Cal care râde"
     }
   ],
   "profiles.farm.loader": [
@@ -2356,6 +2434,18 @@
       "value": "Mei cu părul argintiu"
     }
   ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "Cisternă pentru lapte"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "Raton neliniștit"
+    }
+  ],
   "profiles.farm.otis": [
     {
       "type": 0,
@@ -2374,6 +2464,18 @@
       "value": "Porc"
     }
   ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "Tarabă cu fructe și legume"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "Curcan mândru"
+    }
+  ],
   "profiles.farm.pumpkin": [
     {
       "type": 0,
@@ -2384,6 +2486,12 @@
     {
       "type": 0,
       "value": "Iepure"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "Tractor roșu"
     }
   ],
   "profiles.farm.rosa": [
@@ -2416,6 +2524,60 @@
       "value": "Siloz de cereale"
     }
   ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier sceptic"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "Bufniță sceptică"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "Oaie care doarme"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "Boboc de rață somnoros"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier zâmbitor"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "Vulpe cu zâmbet șiret"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "Găină speriată"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "Iepure speriat"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier surprins"
+    }
+  ],
   "profiles.farm.tala": [
     {
       "type": 0,
@@ -2428,10 +2590,40 @@
       "value": "Tractor"
     }
   ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "Turn de apă"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "Moară de apă"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier care fluieră"
+    }
+  ],
   "profiles.farm.windmill": [
     {
       "type": 0,
       "value": "Moară de vânt"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier care face cu ochiul"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "Porc care face cu ochiul"
     }
   ],
   "requests.error.create": [
@@ -2444,6 +2636,32 @@
     {
       "type": 0,
       "value": "Nu s-a putut actualiza notificarea"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 0,
+      "value": "Destinația "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 0,
+      "value": "Dosarul "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "Dosarul bibliotecii"
     }
   ],
   "settings.appLanguage.matchDevice": [
@@ -70460,6 +70678,12 @@
       "value": "Respingeți"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "Reîncercați copiile eșuate"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -71046,6 +71270,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "Închideți copia"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "Silo va înceta să urmărească doar această copie a titlului „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ("
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": "). Aceasta poate fi solicitată din nou. Celelalte copii și comanda de pe server vor rămâne neschimbate."
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "Închideți această copie?"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "Silo va înceta să urmărească toate copiile nefinalizate ale titlului „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”. Acestea pot fi solicitate din nou. Copiile disponibile și comenzile din Radarr, Sonarr sau Seerr vor rămâne neschimbate."
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "Închideți această cerere?"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -72450,6 +72728,12 @@
       "value": "Anulată"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "Copie închisă"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -72496,6 +72780,12 @@
     {
       "type": 0,
       "value": "Trimisă la server"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "Cerere închisă"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -72794,6 +73084,136 @@
       "value": "Se încarcă istoricul…"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "Ambele roluri"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "Implicit · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Alegeți cine poate modifica fiecare setare a unei cereri. Setările blocate respectă regulile serverului și de rutare."
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "Blocată"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Valoarea implicită a serverului"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "Opțiuni de cerere"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "Opțiunile cererii au fost actualizate"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "Furnizorul a acceptat această comandă. Silo așteaptă un fișier corespunzător în bibliotecă."
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "Verificați comanda"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "Comandă verificată"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "Am verificat furnizorul și am confirmat că nu a acceptat această comandă."
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "Comanda va fi marcată ca eșuată. Nu se trimite o altă comandă."
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "Verificați furnizorul și biblioteca fără a trimite o altă comandă."
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "Marcați ca respinsă"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "Respingere confirmată"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "Comandă retrasă"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "S-a refolosit intrarea existentă"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "Comanda încă se trimite. Verificați din nou peste câteva momente."
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "Verificați direct serverul înainte de a marca această comandă ca respinsă."
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut confirma cererea"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "Nu am putut confirma dacă serverul a acceptat această cerere. Verificați comanda înainte de a reîncerca."
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -72836,10 +73256,132 @@
       "value": "Administrarea cererilor nu este disponibilă"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "Toate profilurile compatibile"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "Disponibile"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "Folosiți destinația implicită a serverului pentru a alege profilurile disponibile."
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "Alegeți un profil implicit."
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "Eliminați restricția"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "Implicit"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "Implicit · "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "Alegeți ce profiluri pot folosi utilizatorii și care se aplică implicit. Profilurile noi rămân ascunse când limitați lista."
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "Moșteniți de la server"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 0,
+      "value": "Profiluri indisponibile pentru "
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "Planificarea este întreruptă. Reluați-o pentru a edita aceste profiluri."
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "Profiluri selectate"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "Serverul sau profilurile sale s-au modificat. Resetați această listă și alegeți din nou profilurile."
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "Profiluri de calitate disponibile"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "Profilurile pentru această regulă nu sunt disponibile. Verificați setările serverului."
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "Vizualizări de administrator"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "Nicio cerere în așteptare"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 0,
+      "value": "Disponibile: "
+    },
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": " din "
+    },
+    {
+      "type": 1,
+      "value": "total"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -72856,6 +73398,22 @@
     {
       "type": 0,
       "value": "Afișați cererile de la toate conturile"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 0,
+      "value": "Restrângeți titlul "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "Restrângeți tot"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -72890,6 +73448,22 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 0,
+      "value": "Extindeți titlul "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "Extindeți tot"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -72976,6 +73550,12 @@
       "value": "Nu a fost trimisă la niciun server"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "Opțională"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -72990,6 +73570,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "Versiune solicitată"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "Regulă de rutare"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -73597,6 +74189,12 @@
     {
       "type": 0,
       "value": "Lipiți o listă publică de pe themoviedb.org. Silo o citește din nou aproximativ la fiecare 12 ore."
+    }
+  ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "Închisă"
     }
   ],
   "web.admin.requests.target.failed": [
@@ -85855,6 +86453,12 @@
       "value": "Adăugați o regulă"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "Destinație"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 0,
@@ -85995,6 +86599,16 @@
       "value": "Regula"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 0,
+      "value": "Editați regula "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 0,
@@ -86085,6 +86699,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "Potrivire"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -86243,6 +86863,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "Filme fără potrivire"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "Seriale fără potrivire"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -87983,6 +88615,12 @@
     {
       "type": 0,
       "value": "Filme"
+    }
+  ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "Prima regulă care se potrivește gestionează fiecare versiune. Modificările se salvează automat."
     }
   ],
   "web.admin.settings.requests.routing.series": [
@@ -156646,6 +157284,160 @@
       "value": "Cererile făcute de acest profil, grupate după ce urmează."
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "Aprobator"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "Setările disponibile s-au modificat. Alegeți din nou înainte de a continua."
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "Alegeți o opțiune"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "Editați opțiunile"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 0,
+      "value": "Editați opțiunile pentru titlul "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 0,
+      "value": "Editați opțiunile pentru titlul "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca opțiunile cererii. Încercați din nou."
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Aceste setări se aplică doar acestei cereri."
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "Nu există setări pe care să le puteți modifica pentru această cerere."
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "Profil de calitate"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "Aceste setări nu mai sunt disponibile. Închideți acest dialog și verificați din nou cererea."
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 0,
+      "value": "Solicitați titlul "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "Solicitant"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 0,
+      "value": "Verificați cererea pentru titlul "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "Această cerere s-a modificat. Verificați cele mai recente setări înainte de a aproba."
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "Unele setări salvate nu mai sunt disponibile. Verificați opțiunile curente înainte de a aproba. Setările blocate vor folosi valorile implicite configurate."
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "Verificați setările solicitate înainte de a aproba."
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut actualiza această cerere."
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "Opțiunile cererii au fost salvate."
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "Ales de solicitant"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Valoarea implicită a serverului"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "Setat de administratorul dvs."
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "Solicitantul trebuie să aleagă setări noi pe pagina Cererile mele înainte să puteți aproba."
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 1,
@@ -156884,6 +157676,30 @@
     {
       "type": 0,
       "value": "Sezoane viitoare"
+    }
+  ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "Solicitați altă versiune"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "Automată"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "Vedeți cererile"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "Cererea dvs."
     }
   ],
   "web.requests.status.active": [
@@ -157312,6 +158128,202 @@
     {
       "type": 0,
       "value": "Sugestii de cereri"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "Permiterea cererilor"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "Permiteți"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "Această cerere necesită aprobarea unui administrator."
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "Aprobare"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "Ambele copii vor aștepta aprobarea unui administrator."
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "Automată"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "De obicei, cererea se aprobă automat."
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "Blocați"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "Standard + 4K"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "Versiunile disponibile sau setările s-au schimbat. Alegeți din nou pentru a continua."
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "Alegeți o versiune"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "Alegeți sezoanele"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "Două copii separate"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "Incluse și de serverul dvs. · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "Moșteniți"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "Opțiunea Moșteniți folosește setarea grupului sau a serverului. Aprobarea manuală stabilită aici se aplică în continuare, cu excepția cazului în care alegeți explicit Automată pentru o versiune. Redarea nu se schimbă."
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "Obligatorie"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "Dezactivat implicit"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "Doar la selectare"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "Alegeți ce versiuni pot solicita persoanele pentru un titlu nou. Rutarea stabilește ce versiuni sunt oferite. Butonul obișnuit Solicitați și limitele de redare rămân aceleași."
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "Folosiți profilul standard al serverului"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "Selectarea versiunii nu mai este disponibilă. Închideți această fereastră și examinați din nou cererea."
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "Solicitați ambele versiuni"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "Solicitați Standard"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "Solicitați 4K"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "Versiune solicitată"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "Standard"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "Versiuni pentru cereri"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "4K"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "O copie Ultra HD"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "Cererea obișnuită nu este disponibilă. Alegeți o versiune pentru a continua."
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "Reguli obișnuite"
     }
   ],
   "web.search.boxSets": [

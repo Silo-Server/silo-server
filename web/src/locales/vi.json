@@ -2225,6 +2225,12 @@
       "value": "Bò"
     }
   ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "Máy bay phun thuốc trừ sâu"
+    }
+  ],
   "profiles.farm.dev": [
     {
       "type": 0,
@@ -2237,10 +2243,28 @@
       "value": "Lừa"
     }
   ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "Nông dân phân vân"
+    }
+  ],
   "profiles.farm.duck": [
     {
       "type": 0,
       "value": "Vịt"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "Chó con háo hức"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "Xe địa hình bốn bánh nông trại"
     }
   ],
   "profiles.farm.farmers": [
@@ -2261,10 +2285,34 @@
       "value": "Dê"
     }
   ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "Nhà kính"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "Nông dân cười toe toét"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "Lạc đà llama cáu kỉnh"
+    }
+  ],
   "profiles.farm.hana": [
     {
       "type": 0,
       "value": "Hana đội mũ che nắng màu vàng"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "Ếch vui vẻ"
     }
   ],
   "profiles.farm.harvest": [
@@ -2285,6 +2333,18 @@
       "value": "Gà mái"
     }
   ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "Bê Highland"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "Ngỗng kêu quang quác"
+    }
+  ],
   "profiles.farm.horse": [
     {
       "type": 0,
@@ -2301,6 +2361,24 @@
     {
       "type": 0,
       "value": "Kit đội mũ len màu xanh mòng két"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "Bò cười lớn"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "Nông dân cười lớn"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "Ngựa cười lớn"
     }
   ],
   "profiles.farm.loader": [
@@ -2345,6 +2423,18 @@
       "value": "Mei có mái tóc bạc"
     }
   ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "Xe bồn chở sữa"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "Gấu mèo lo lắng"
+    }
+  ],
   "profiles.farm.otis": [
     {
       "type": 0,
@@ -2363,6 +2453,18 @@
       "value": "Lợn"
     }
   ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "Quầy bán nông sản"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "Gà tây kiêu hãnh"
+    }
+  ],
   "profiles.farm.pumpkin": [
     {
       "type": 0,
@@ -2373,6 +2475,12 @@
     {
       "type": 0,
       "value": "Thỏ"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "Máy kéo màu đỏ"
     }
   ],
   "profiles.farm.rosa": [
@@ -2405,6 +2513,60 @@
       "value": "Tháp chứa ngũ cốc"
     }
   ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "Nông dân hoài nghi"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "Cú mèo hoài nghi"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "Cừu đang ngủ"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "Vịt con buồn ngủ"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "Nông dân mỉm cười"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "Cáo cười nhếch mép"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "Gà mái giật mình"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "Thỏ giật mình"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "Nông dân ngạc nhiên"
+    }
+  ],
   "profiles.farm.tala": [
     {
       "type": 0,
@@ -2417,10 +2579,40 @@
       "value": "Máy kéo"
     }
   ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "Tháp nước"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "Cối xay nước"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "Nông dân huýt sáo"
+    }
+  ],
   "profiles.farm.windmill": [
     {
       "type": 0,
       "value": "Cối xay gió"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "Nông dân nháy mắt"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "Lợn nháy mắt"
     }
   ],
   "requests.error.create": [
@@ -2433,6 +2625,32 @@
     {
       "type": 0,
       "value": "Không thể cập nhật thông báo"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 0,
+      "value": "Đích "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 0,
+      "value": "Thư mục "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "Thư mục thư viện"
     }
   ],
   "settings.appLanguage.matchDevice": [
@@ -63868,6 +64086,12 @@
       "value": "Từ chối"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "Thử lại các bản không thành công"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -64290,6 +64514,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "Đóng bản này"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "Silo sẽ chỉ ngừng theo dõi bản này của “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ("
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": "). Bản này có thể được yêu cầu lại. Các bản khác và đơn trên máy chủ sẽ giữ nguyên."
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "Đóng bản này?"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "Silo sẽ ngừng theo dõi tất cả các bản còn tồn đọng của “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”. Các bản này có thể được yêu cầu lại. Các bản đã có sẵn và các đơn trong Radarr, Sonarr hoặc Seerr sẽ giữ nguyên."
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "Đóng yêu cầu này?"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -65504,6 +65782,12 @@
       "value": "Đã hủy"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "Đã đóng bản"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -65550,6 +65834,12 @@
     {
       "type": 0,
       "value": "Đã gửi đến máy chủ"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "Đã đóng yêu cầu"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -65848,6 +66138,136 @@
       "value": "Đang tải lịch sử…"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "Cả hai"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "Mặc định · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Chọn người có thể thay đổi từng tùy chọn của một yêu cầu. Các tùy chọn bị khóa sẽ theo máy chủ và quy tắc định tuyến."
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "Đã khóa"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Mặc định của máy chủ"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "Tùy chọn yêu cầu"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "Đã cập nhật tùy chọn yêu cầu"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "Nhà cung cấp đã chấp nhận đơn này. Silo đang chờ tệp phù hợp trong thư viện."
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "Kiểm tra đơn"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "Đã kiểm tra đơn"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "Tôi đã kiểm tra nhà cung cấp và xác nhận rằng nhà cung cấp không chấp nhận đơn này."
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "Thao tác này đánh dấu đơn là không thành công. Thao tác này không gửi đơn khác."
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "Kiểm tra nhà cung cấp và thư viện mà không gửi đơn khác."
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "Đánh dấu là bị từ chối"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "Đã xác nhận từ chối"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "Đã ngừng dùng đơn"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "Đã dùng lại mục hiện có"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "Đơn vẫn đang được gửi. Kiểm tra lại sau giây lát."
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "Kiểm tra trực tiếp trên máy chủ trước khi đánh dấu đơn này là bị từ chối."
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Không thể xác nhận yêu cầu"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "Không thể xác nhận máy chủ đã chấp nhận yêu cầu này hay chưa. Kiểm tra đơn trước khi thử lại."
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -65890,10 +66310,132 @@
       "value": "Không có quản trị yêu cầu"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "Tất cả hồ sơ tương thích"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "Có sẵn"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "Dùng đích mặc định của máy chủ để chọn các hồ sơ có sẵn."
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "Chọn một hồ sơ mặc định."
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "Gỡ giới hạn"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "Mặc định"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "Mặc định · "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "Chọn những hồ sơ mọi người có thể dùng và hồ sơ được áp dụng theo mặc định. Hồ sơ mới sẽ bị ẩn khi bạn giới hạn danh sách."
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "Kế thừa từ máy chủ"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 0,
+      "value": "Không có hồ sơ cho "
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "Việc lập kế hoạch đang tạm dừng. Tiếp tục để chỉnh sửa các hồ sơ này."
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "Hồ sơ đã chọn"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "Máy chủ hoặc hồ sơ của máy chủ đã thay đổi. Đặt lại danh sách này và chọn lại các hồ sơ."
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "Hồ sơ chất lượng có sẵn"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "Không có hồ sơ cho quy tắc này. Kiểm tra cài đặt máy chủ."
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "Chế độ xem quản trị"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "Không còn gì cần xử lý"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 0,
+      "value": "Có sẵn "
+    },
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 1,
+      "value": "total"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -65910,6 +66452,22 @@
     {
       "type": 0,
       "value": "Hiển thị yêu cầu từ mọi tài khoản"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 0,
+      "value": "Thu gọn "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "Thu gọn tất cả"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -65944,6 +66502,22 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 0,
+      "value": "Mở rộng "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "Mở rộng tất cả"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -66030,6 +66604,12 @@
       "value": "Chưa gửi đến máy chủ"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "Không bắt buộc"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -66044,6 +66624,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "Phiên bản được yêu cầu"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "Quy tắc định tuyến"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -66592,6 +67184,12 @@
     {
       "type": 0,
       "value": "Dán một danh sách công khai từ themoviedb.org. Silo đọc lại danh sách khoảng mỗi 12 giờ."
+    }
+  ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "Đã đóng"
     }
   ],
   "web.admin.requests.target.failed": [
@@ -78564,6 +79162,12 @@
       "value": "Thêm quy tắc"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "Đích"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 0,
@@ -78704,6 +79308,16 @@
       "value": "Quy tắc"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 0,
+      "value": "Chỉnh sửa "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 0,
@@ -78790,6 +79404,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "Điều kiện khớp"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -78948,6 +79568,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "Phim không khớp"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "Phim bộ không khớp"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -80728,6 +81360,12 @@
     {
       "type": 0,
       "value": "Phim"
+    }
+  ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "Quy tắc khớp đầu tiên sẽ xử lý từng phiên bản. Các thay đổi được lưu tự động."
     }
   ],
   "web.admin.settings.requests.routing.series": [
@@ -144491,6 +145129,160 @@
       "value": "Các yêu cầu hồ sơ này đã gửi, nhóm theo bước tiếp theo."
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "Người phê duyệt"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "Các tùy chọn có sẵn đã thay đổi. Chọn lại trước khi tiếp tục."
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "Chọn một tùy chọn"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "Chỉnh sửa tùy chọn"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 0,
+      "value": "Chỉnh sửa tùy chọn cho "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 0,
+      "value": "Chỉnh sửa tùy chọn cho "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "Không thể tải tùy chọn yêu cầu. Vui lòng thử lại."
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "Các tùy chọn này chỉ áp dụng cho yêu cầu này."
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "Không có tùy chọn nào bạn có thể thay đổi cho yêu cầu này."
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "Hồ sơ chất lượng"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "Các tùy chọn này không còn khả dụng. Đóng hộp thoại này và xem lại yêu cầu."
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 0,
+      "value": "Yêu cầu "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "Người yêu cầu"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 0,
+      "value": "Xem xét "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "Yêu cầu này đã thay đổi. Xem lại các tùy chọn mới nhất trước khi phê duyệt."
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "Một số tùy chọn đã lưu không còn khả dụng. Xem lại các lựa chọn hiện tại trước khi phê duyệt. Các tùy chọn bị khóa sẽ dùng giá trị mặc định đã cấu hình."
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "Xem lại các tùy chọn được yêu cầu trước khi phê duyệt."
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "Không thể cập nhật yêu cầu này."
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "Đã lưu tùy chọn yêu cầu."
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "Do người yêu cầu chọn"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "Mặc định của máy chủ"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "Do quản trị viên của bạn thiết lập"
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "Người yêu cầu phải chọn tùy chọn mới trong Yêu cầu của tôi trước khi bạn có thể phê duyệt."
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 1,
@@ -144729,6 +145521,30 @@
     {
       "type": 0,
       "value": "Các mùa sắp ra mắt"
+    }
+  ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "Yêu cầu thêm phiên bản khác"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "Tự động"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "Xem các yêu cầu"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "Yêu cầu của bạn"
     }
   ],
   "web.requests.status.active": [
@@ -145113,6 +145929,202 @@
     {
       "type": 0,
       "value": "Gợi ý yêu cầu"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "Cho phép yêu cầu"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "Cho phép"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "Yêu cầu này cần quản trị viên phê duyệt."
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "Phê duyệt"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "Cả hai bản sẽ chờ quản trị viên phê duyệt."
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "Tự động"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "Thường được phê duyệt tự động."
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "Chặn"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "Tiêu chuẩn + 4K"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "Các phiên bản hoặc cài đặt hiện có đã thay đổi. Chọn lại để tiếp tục."
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "Chọn phiên bản"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "Chọn mùa"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "Hai bản riêng biệt"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "Máy chủ của bạn cũng bao gồm · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "Kế thừa"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "Kế thừa sẽ dùng cài đặt của nhóm hoặc máy chủ. Phê duyệt thủ công tại đây vẫn áp dụng trừ khi bạn chọn rõ Tự động cho một phiên bản. Việc phát không thay đổi."
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "Bắt buộc"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "Tắt theo mặc định"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "Chỉ khi được chọn"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "Chọn những phiên bản mọi người có thể yêu cầu cho một nội dung mới. Định tuyến quyết định phiên bản nào được cung cấp. Nút Yêu cầu thông thường và giới hạn phát vẫn giữ nguyên."
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "Dùng hồ sơ tiêu chuẩn của máy chủ"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "Không còn chọn được phiên bản. Đóng hộp thoại này và xem lại yêu cầu."
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "Yêu cầu cả hai phiên bản"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "Yêu cầu bản Tiêu chuẩn"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "Yêu cầu bản 4K"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "Phiên bản đã yêu cầu"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "Tiêu chuẩn"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "Phiên bản yêu cầu"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "4K"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "Một bản Ultra HD"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "Không thể gửi yêu cầu thông thường. Chọn một phiên bản để tiếp tục."
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "Quy tắc thông thường"
     }
   ],
   "web.search.boxSets": [

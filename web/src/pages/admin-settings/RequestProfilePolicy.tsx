@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/select";
 import type { RequestIntegration, RequestProfilePolicy } from "@/api/types";
 import type { RequestIntegrationDescription, RequestRouting } from "@/api/v2/adminRequests";
-import { useServerText, useT } from "@/i18n";
+import { useT } from "@/i18n";
 import { profileKey } from "./requestServerModel";
 
 type Catalog = NonNullable<RequestIntegrationDescription["profile_catalogs"]>[number];
@@ -29,7 +29,7 @@ export function ProfileChoices({
   rule?: boolean;
   onChange: (value?: RequestProfilePolicy) => void;
 }) {
-  const text = useServerText();
+  const t = useT();
   const profiles = catalog.profiles ?? [];
   const allowed = policy?.allowed ?? [];
   const current = policy?.default;
@@ -66,28 +66,24 @@ export function ProfileChoices({
           <SelectContent>
             <SelectItem value="all">
               {rule
-                ? text("web.admin.requests.profiles.inherit", undefined, "Inherit from server")
-                : text("web.admin.requests.profiles.all", undefined, "All compatible profiles")}
+                ? t("web.admin.requests.profiles.inherit")
+                : t("web.admin.requests.profiles.all")}
             </SelectItem>
             <SelectItem value="selected" disabled={!profiles.length}>
-              {text("web.admin.requests.profiles.selected", undefined, "Selected profiles")}
+              {t("web.admin.requests.profiles.selected")}
             </SelectItem>
           </SelectContent>
         </Select>
       </div>
       {stale ? (
         <p role="alert" className="text-warning-label border-t p-3 text-sm">
-          {text(
-            "web.admin.requests.profiles.stale",
-            undefined,
-            "The server or its profiles changed. Reset this list and choose the profiles again.",
-          )}
+          {t("web.admin.requests.profiles.stale")}
         </p>
       ) : policy ? (
         <>
           <div className="bg-muted/40 text-muted-foreground flex justify-between border-y px-3 py-1.5 text-xs">
-            <span>{text("web.admin.requests.profiles.allowed", undefined, "Available")}</span>
-            <span>{text("web.admin.requests.profiles.default", undefined, "Default")}</span>
+            <span>{t("web.admin.requests.profiles.allowed")}</span>
+            <span>{t("web.admin.requests.profiles.default")}</span>
           </div>
           <RadioGroup
             aria-label={label}
@@ -116,11 +112,7 @@ export function ProfileChoices({
                     value={value}
                     className="grid size-10 shrink-0 place-items-center disabled:opacity-30"
                     disabled={!enabled}
-                    aria-label={text(
-                      "web.admin.requests.profiles.defaultLabel",
-                      { profile: label },
-                      `Default · ${label}`,
-                    )}
+                    aria-label={t("web.admin.requests.profiles.defaultLabel", { profile: label })}
                   />
                 </div>
               );
@@ -128,7 +120,7 @@ export function ProfileChoices({
           </RadioGroup>
           {!current ? (
             <p role="alert" className="text-warning-label border-t p-3 text-xs">
-              {text("web.admin.requests.profiles.choose", undefined, "Choose a default profile.")}
+              {t("web.admin.requests.profiles.choose")}
             </p>
           ) : null}
         </>
@@ -149,7 +141,6 @@ export function ServerProfiles({
   onChange: (value: Policies) => void;
 }) {
   const t = useT();
-  const text = useServerText();
   const catalogs = (description.profile_catalogs ?? []).filter(({ media_type }) =>
     media_type === "movie" ? routing?.plan_movies : media_type === "series" && routing?.plan_series,
   );
@@ -171,16 +162,8 @@ export function ServerProfiles({
   }
   return (
     <section className="space-y-2 border-t pt-4">
-      <h3 className="text-sm font-semibold">
-        {text("web.admin.requests.profiles.title", undefined, "Available quality profiles")}
-      </h3>
-      <p className="text-muted-foreground text-sm">
-        {text(
-          "web.admin.requests.profiles.hint",
-          undefined,
-          "Choose which profiles people can use and which one applies by default. New profiles stay hidden when you limit the list.",
-        )}
-      </p>
+      <h3 className="text-sm font-semibold">{t("web.admin.requests.profiles.title")}</h3>
+      <p className="text-muted-foreground text-sm">{t("web.admin.requests.profiles.hint")}</p>
       {catalogs.map((catalog) => {
         const key = profileKey(catalog);
         return (
@@ -204,21 +187,11 @@ export function ServerProfiles({
                 <div>
                   <span className="font-medium">{destinationLabel(paused)}</span>
                   <p className="text-muted-foreground text-xs">
-                    {text(
-                      "web.admin.requests.profiles.paused",
-                      undefined,
-                      "Planning is paused. Resume it to edit these profiles.",
-                    )}
+                    {t("web.admin.requests.profiles.paused")}
                   </p>
                 </div>
               ) : (
-                <span>
-                  {text(
-                    "web.admin.requests.profiles.offline",
-                    { destination: key },
-                    `Profiles unavailable for ${key}`,
-                  )}
-                </span>
+                <span>{t("web.admin.requests.profiles.offline", { destination: key })}</span>
               )}
               <Button
                 type="button"
@@ -227,7 +200,7 @@ export function ServerProfiles({
                 className="px-0"
                 onClick={() => change(key)}
               >
-                {text("web.admin.requests.profiles.clear", undefined, "Remove restriction")}
+                {t("web.admin.requests.profiles.clear")}
               </Button>
             </div>
           );

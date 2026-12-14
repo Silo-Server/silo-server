@@ -2233,6 +2233,12 @@
       "value": "פרה"
     }
   ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "מטוס ריסוס"
+    }
+  ],
   "profiles.farm.dev": [
     {
       "type": 0,
@@ -2245,10 +2251,28 @@
       "value": "חמור"
     }
   ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "חקלאי מהסס"
+    }
+  ],
   "profiles.farm.duck": [
     {
       "type": 0,
       "value": "ברווז"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "גור כלבים נרגש"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "טרקטורון חקלאי"
     }
   ],
   "profiles.farm.farmers": [
@@ -2269,10 +2293,34 @@
       "value": "עז"
     }
   ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "חממה"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "חקלאי עם חיוך רחב"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "למה רגזנית"
+    }
+  ],
   "profiles.farm.hana": [
     {
       "type": 0,
       "value": "האנה עם מצחייה צהובה"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "צפרדע שמחה"
     }
   ],
   "profiles.farm.harvest": [
@@ -2293,6 +2341,18 @@
       "value": "תרנגולת"
     }
   ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "עגל מגזע היילנד"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "אווז מגעגע"
+    }
+  ],
   "profiles.farm.horse": [
     {
       "type": 0,
@@ -2309,6 +2369,24 @@
     {
       "type": 0,
       "value": "קיט עם כובע גרב בצבע טורקיז"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "פרה צוחקת"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "חקלאי צוחק"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "סוס צוחק"
     }
   ],
   "profiles.farm.loader": [
@@ -2353,6 +2431,18 @@
       "value": "מיי עם שיער כסוף"
     }
   ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "מכלית חלב"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "דביבון לחוץ"
+    }
+  ],
   "profiles.farm.otis": [
     {
       "type": 0,
@@ -2371,6 +2461,18 @@
       "value": "חזיר"
     }
   ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "דוכן פירות וירקות"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "תרנגול הודו גאה"
+    }
+  ],
   "profiles.farm.pumpkin": [
     {
       "type": 0,
@@ -2381,6 +2483,12 @@
     {
       "type": 0,
       "value": "ארנב"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "טרקטור אדום"
     }
   ],
   "profiles.farm.rosa": [
@@ -2413,6 +2521,60 @@
       "value": "ממגורת תבואה"
     }
   ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "חקלאי ספקן"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "ינשוף ספקן"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "כבשה ישנה"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "ברווזון ישנוני"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "חקלאי מחייך"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "שועל עם חיוך ערמומי"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "תרנגולת מבוהלת"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "ארנב מבוהל"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "חקלאי מופתע"
+    }
+  ],
   "profiles.farm.tala": [
     {
       "type": 0,
@@ -2425,10 +2587,40 @@
       "value": "טרקטור"
     }
   ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "מגדל מים"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "טחנת מים"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "חקלאי שורק"
+    }
+  ],
   "profiles.farm.windmill": [
     {
       "type": 0,
       "value": "טחנת רוח"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "חקלאי קורץ"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "חזיר קורץ"
     }
   ],
   "requests.error.create": [
@@ -2441,6 +2633,32 @@
     {
       "type": 0,
       "value": "עדכון ההתראה נכשל"
+    }
+  ],
+  "requests.plan.destinationNumber": [
+    {
+      "type": 0,
+      "value": "יעד "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.folderNumber": [
+    {
+      "type": 0,
+      "value": "תיקייה "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "requests.plan.libraryFolder": [
+    {
+      "type": 0,
+      "value": "תיקיית ספרייה"
     }
   ],
   "settings.appLanguage.matchDevice": [
@@ -69645,6 +69863,12 @@
       "value": "דחייה"
     }
   ],
+  "web.admin.requests.action.retryRequired": [
+    {
+      "type": 0,
+      "value": "ניסיון חוזר לעותקים שנכשלו"
+    }
+  ],
   "web.admin.requests.bulk.approve": [
     {
       "type": 6,
@@ -70219,6 +70443,60 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.requests.close.copy": [
+    {
+      "type": 0,
+      "value": "סגירת העותק"
+    }
+  ],
+  "web.admin.requests.close.copyDescription": [
+    {
+      "type": 0,
+      "value": "המעקב ב-Silo יופסק רק עבור העותק הזה של ”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ("
+    },
+    {
+      "type": 1,
+      "value": "copy"
+    },
+    {
+      "type": 0,
+      "value": "). אפשר יהיה לבקש אותו שוב. שאר העותקים וההזמנה בשרת יישארו ללא שינוי."
+    }
+  ],
+  "web.admin.requests.close.copyTitle": [
+    {
+      "type": 0,
+      "value": "לסגור את העותק הזה?"
+    }
+  ],
+  "web.admin.requests.close.description": [
+    {
+      "type": 0,
+      "value": "המעקב ב-Silo יופסק עבור כל העותקים הממתינים של ”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”. אפשר יהיה לבקש אותם שוב. העותקים הזמינים וההזמנות ב-Radarr, ב-Sonarr או ב-Seerr יישארו ללא שינוי."
+    }
+  ],
+  "web.admin.requests.close.title": [
+    {
+      "type": 0,
+      "value": "לסגור את הבקשה הזו?"
     }
   ],
   "web.admin.requests.detail.approved": [
@@ -71581,6 +71859,12 @@
       "value": "בוטלה"
     }
   ],
+  "web.admin.requests.event.copyClosed": [
+    {
+      "type": 0,
+      "value": "העותק נסגר"
+    }
+  ],
   "web.admin.requests.event.created": [
     {
       "type": 0,
@@ -71627,6 +71911,12 @@
     {
       "type": 0,
       "value": "נשלחה לשרת"
+    }
+  ],
+  "web.admin.requests.event.requestClosed": [
+    {
+      "type": 0,
+      "value": "הבקשה נסגרה"
     }
   ],
   "web.admin.requests.event.retried": [
@@ -71925,6 +72215,136 @@
       "value": "ההיסטוריה בטעינה…"
     }
   ],
+  "web.admin.requests.options.both": [
+    {
+      "type": 0,
+      "value": "שניהם"
+    }
+  ],
+  "web.admin.requests.options.default": [
+    {
+      "type": 0,
+      "value": "ברירת מחדל · "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "יש לבחור מי רשאי לשנות כל הגדרה של בקשה. הגדרות נעולות פועלות לפי השרת וכללי הניתוב."
+    }
+  ],
+  "web.admin.requests.options.locked": [
+    {
+      "type": 0,
+      "value": "נעולה"
+    }
+  ],
+  "web.admin.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "ברירת המחדל של השרת"
+    }
+  ],
+  "web.admin.requests.options.title": [
+    {
+      "type": 0,
+      "value": "אפשרויות הבקשה"
+    }
+  ],
+  "web.admin.requests.options.updated": [
+    {
+      "type": 0,
+      "value": "אפשרויות הבקשה עודכנו"
+    }
+  ],
+  "web.admin.requests.order.accepted": [
+    {
+      "type": 0,
+      "value": "הספק קיבל את ההזמנה הזו. Silo ממתין לקובץ תואם בספרייה."
+    }
+  ],
+  "web.admin.requests.order.check": [
+    {
+      "type": 0,
+      "value": "בדיקת ההזמנה"
+    }
+  ],
+  "web.admin.requests.order.checked": [
+    {
+      "type": 0,
+      "value": "ההזמנה נבדקה"
+    }
+  ],
+  "web.admin.requests.order.confirm": [
+    {
+      "type": 0,
+      "value": "בדקתי מול הספק ווידאתי שהוא לא קיבל את ההזמנה הזו."
+    }
+  ],
+  "web.admin.requests.order.explain": [
+    {
+      "type": 0,
+      "value": "פעולה זו מסמנת את ההזמנה כנכשלה. היא לא שולחת הזמנה נוספת."
+    }
+  ],
+  "web.admin.requests.order.hint": [
+    {
+      "type": 0,
+      "value": "אפשר לבדוק את הספק ואת הספרייה בלי לשלוח הזמנה נוספת."
+    }
+  ],
+  "web.admin.requests.order.reject": [
+    {
+      "type": 0,
+      "value": "סימון כנדחתה"
+    }
+  ],
+  "web.admin.requests.order.rejection_confirmed": [
+    {
+      "type": 0,
+      "value": "הדחייה אושרה"
+    }
+  ],
+  "web.admin.requests.order.retired": [
+    {
+      "type": 0,
+      "value": "ההזמנה הוצאה משימוש"
+    }
+  ],
+  "web.admin.requests.order.reused": [
+    {
+      "type": 0,
+      "value": "נעשה שימוש ברשומה קיימת"
+    }
+  ],
+  "web.admin.requests.order.sending": [
+    {
+      "type": 0,
+      "value": "ההזמנה עדיין נשלחת. אפשר לבדוק שוב בעוד רגע."
+    }
+  ],
+  "web.admin.requests.order.uncertain": [
+    {
+      "type": 0,
+      "value": "יש לבדוק ישירות בשרת לפני סימון ההזמנה כנדחתה."
+    }
+  ],
+  "web.admin.requests.order.unconfirmed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לאמת את הבקשה"
+    }
+  ],
+  "web.admin.requests.order.unconfirmedHint": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לוודא אם השרת קיבל את הבקשה. יש לבדוק את ההזמנה לפני ניסיון חוזר."
+    }
+  ],
   "web.admin.requests.page.overridesMoved.description": [
     {
       "type": 0,
@@ -71967,10 +72387,132 @@
       "value": "ניהול הבקשות לא זמין"
     }
   ],
+  "web.admin.requests.profiles.all": [
+    {
+      "type": 0,
+      "value": "כל הפרופילים התואמים"
+    }
+  ],
+  "web.admin.requests.profiles.allowed": [
+    {
+      "type": 0,
+      "value": "זמינים"
+    }
+  ],
+  "web.admin.requests.profiles.alternate": [
+    {
+      "type": 0,
+      "value": "יש להשתמש ביעד ברירת המחדל של השרת כדי לבחור פרופילים זמינים."
+    }
+  ],
+  "web.admin.requests.profiles.choose": [
+    {
+      "type": 0,
+      "value": "יש לבחור פרופיל ברירת מחדל."
+    }
+  ],
+  "web.admin.requests.profiles.clear": [
+    {
+      "type": 0,
+      "value": "הסרת ההגבלה"
+    }
+  ],
+  "web.admin.requests.profiles.default": [
+    {
+      "type": 0,
+      "value": "ברירת מחדל"
+    }
+  ],
+  "web.admin.requests.profiles.defaultLabel": [
+    {
+      "type": 0,
+      "value": "ברירת מחדל · "
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
+  "web.admin.requests.profiles.hint": [
+    {
+      "type": 0,
+      "value": "יש לבחור באילו פרופילים אפשר להשתמש ואיזה מהם חל כברירת מחדל. פרופילים חדשים נשארים מוסתרים כשהרשימה מוגבלת."
+    }
+  ],
+  "web.admin.requests.profiles.inherit": [
+    {
+      "type": 0,
+      "value": "ירושה מהשרת"
+    }
+  ],
+  "web.admin.requests.profiles.offline": [
+    {
+      "type": 0,
+      "value": "הפרופילים לא זמינים עבור "
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    }
+  ],
+  "web.admin.requests.profiles.paused": [
+    {
+      "type": 0,
+      "value": "התכנון מושהה. יש לחדש אותו כדי לערוך את הפרופילים האלה."
+    }
+  ],
+  "web.admin.requests.profiles.selected": [
+    {
+      "type": 0,
+      "value": "פרופילים נבחרים"
+    }
+  ],
+  "web.admin.requests.profiles.stale": [
+    {
+      "type": 0,
+      "value": "השרת או הפרופילים שלו השתנו. יש לאפס את הרשימה ולבחור שוב את הפרופילים."
+    }
+  ],
+  "web.admin.requests.profiles.title": [
+    {
+      "type": 0,
+      "value": "פרופילי איכות זמינים"
+    }
+  ],
+  "web.admin.requests.profiles.unavailable": [
+    {
+      "type": 0,
+      "value": "הפרופילים של הכלל הזה לא זמינים. יש לבדוק את הגדרות השרת."
+    }
+  ],
+  "web.admin.requests.queue.adminViews": [
+    {
+      "type": 0,
+      "value": "תצוגות מנהל"
+    }
+  ],
   "web.admin.requests.queue.allClear": [
     {
       "type": 0,
       "value": "הכול טופל"
+    }
+  ],
+  "web.admin.requests.queue.availableCount": [
+    {
+      "type": 0,
+      "value": "זמינים: "
+    },
+    {
+      "type": 1,
+      "value": "available"
+    },
+    {
+      "type": 0,
+      "value": " מתוך "
+    },
+    {
+      "type": 1,
+      "value": "total"
     }
   ],
   "web.admin.requests.queue.byRoute": [
@@ -71987,6 +72529,22 @@
     {
       "type": 0,
       "value": "הצגת בקשות מכל החשבונות"
+    }
+  ],
+  "web.admin.requests.queue.collapse": [
+    {
+      "type": 0,
+      "value": "כיווץ הפריט "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.collapseAll": [
+    {
+      "type": 0,
+      "value": "כיווץ הכול"
     }
   ],
   "web.admin.requests.queue.column.actions": [
@@ -72021,6 +72579,22 @@
     {
       "type": 1,
       "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expand": [
+    {
+      "type": 0,
+      "value": "הרחבת הפריט "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.requests.queue.expandAll": [
+    {
+      "type": 0,
+      "value": "הרחבת הכול"
     }
   ],
   "web.admin.requests.queue.filterByUser": [
@@ -72107,6 +72681,12 @@
       "value": "לא נשלחה לשרת"
     }
   ],
+  "web.admin.requests.queue.optional": [
+    {
+      "type": 0,
+      "value": "אופציונלי"
+    }
+  ],
   "web.admin.requests.queue.refresh": [
     {
       "type": 0,
@@ -72121,6 +72701,18 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.requests.queue.requestedVersion": [
+    {
+      "type": 0,
+      "value": "הגרסה המבוקשת"
+    }
+  ],
+  "web.admin.requests.queue.routingRule": [
+    {
+      "type": 0,
+      "value": "כלל ניתוב"
     }
   ],
   "web.admin.requests.queue.searchLabel": [
@@ -72725,6 +73317,12 @@
     {
       "type": 0,
       "value": "יש להדביק רשימה ציבורית מ-themoviedb.org. Silo קורא אותה מחדש בערך כל 12 שעות."
+    }
+  ],
+  "web.admin.requests.target.closed": [
+    {
+      "type": 0,
+      "value": "נסגר"
     }
   ],
   "web.admin.requests.target.failed": [
@@ -85031,6 +85629,12 @@
       "value": "הוספת כלל"
     }
   ],
+  "web.admin.settings.requests.list.destination": [
+    {
+      "type": 0,
+      "value": "יעד"
+    }
+  ],
   "web.admin.settings.requests.list.drag": [
     {
       "type": 0,
@@ -85179,6 +85783,16 @@
       "value": "ללא שם"
     }
   ],
+  "web.admin.settings.requests.list.editRule": [
+    {
+      "type": 0,
+      "value": "עריכת הכלל "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "web.admin.settings.requests.list.enabled": [
     {
       "type": 0,
@@ -85269,6 +85883,12 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.match": [
+    {
+      "type": 0,
+      "value": "התאמה"
     }
   ],
   "web.admin.settings.requests.list.more": [
@@ -85427,6 +86047,18 @@
     {
       "type": 1,
       "value": "destination"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedMovies": [
+    {
+      "type": 0,
+      "value": "סרטים ללא התאמה"
+    }
+  ],
+  "web.admin.settings.requests.list.unmatchedSeries": [
+    {
+      "type": 0,
+      "value": "סדרות ללא התאמה"
     }
   ],
   "web.admin.settings.requests.model.accountFallback": [
@@ -87187,6 +87819,12 @@
     {
       "type": 0,
       "value": "סרטים"
+    }
+  ],
+  "web.admin.settings.requests.routing.priorityHint": [
+    {
+      "type": 0,
+      "value": "הכלל התואם הראשון מטפל בכל גרסה. השינויים נשמרים אוטומטית."
     }
   ],
   "web.admin.settings.requests.routing.series": [
@@ -154779,6 +155417,160 @@
       "value": "בקשות שנשלחו מהפרופיל הזה, מקובצות לפי השלב הבא."
     }
   ],
+  "web.requests.options.approver": [
+    {
+      "type": 0,
+      "value": "מאשר"
+    }
+  ],
+  "web.requests.options.changed": [
+    {
+      "type": 0,
+      "value": "ההגדרות הזמינות השתנו. יש לבחור שוב לפני ההמשך."
+    }
+  ],
+  "web.requests.options.choose": [
+    {
+      "type": 0,
+      "value": "בחירת אפשרות"
+    }
+  ],
+  "web.requests.options.edit": [
+    {
+      "type": 0,
+      "value": "עריכת האפשרויות"
+    }
+  ],
+  "web.requests.options.editFor": [
+    {
+      "type": 0,
+      "value": "עריכת האפשרויות של הפריט "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.editTitle": [
+    {
+      "type": 0,
+      "value": "עריכת האפשרויות של הפריט "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.failure": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לטעון את אפשרויות הבקשה. אפשר לנסות שוב."
+    }
+  ],
+  "web.requests.options.hint": [
+    {
+      "type": 0,
+      "value": "ההגדרות האלה חלות על הבקשה הזו בלבד."
+    }
+  ],
+  "web.requests.options.none": [
+    {
+      "type": 0,
+      "value": "אין בבקשה הזו הגדרות שאפשר לשנות."
+    }
+  ],
+  "web.requests.options.qualityProfile": [
+    {
+      "type": 0,
+      "value": "פרופיל איכות"
+    }
+  ],
+  "web.requests.options.removed": [
+    {
+      "type": 0,
+      "value": "ההגדרות האלה כבר לא זמינות. יש לסגור את החלון ולבדוק שוב את הבקשה."
+    }
+  ],
+  "web.requests.options.request": [
+    {
+      "type": 0,
+      "value": "בקשת הפריט "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.requester": [
+    {
+      "type": 0,
+      "value": "מבקש"
+    }
+  ],
+  "web.requests.options.review": [
+    {
+      "type": 0,
+      "value": "בדיקת הבקשה לפריט "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.requests.options.reviewChanges": [
+    {
+      "type": 0,
+      "value": "הבקשה הזו השתנתה. יש לבדוק את ההגדרות העדכניות לפני האישור."
+    }
+  ],
+  "web.requests.options.reviewDefaults": [
+    {
+      "type": 0,
+      "value": "חלק מההגדרות השמורות כבר לא זמינות. יש לבדוק את האפשרויות הנוכחיות לפני האישור. הגדרות נעולות ישתמשו בברירות המחדל שהוגדרו."
+    }
+  ],
+  "web.requests.options.reviewHint": [
+    {
+      "type": 0,
+      "value": "יש לבדוק את ההגדרות המבוקשות לפני האישור."
+    }
+  ],
+  "web.requests.options.saveFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לעדכן את הבקשה הזו."
+    }
+  ],
+  "web.requests.options.saved": [
+    {
+      "type": 0,
+      "value": "אפשרויות הבקשה נשמרו."
+    }
+  ],
+  "web.requests.options.selectedByRequester": [
+    {
+      "type": 0,
+      "value": "נבחר על ידי המבקש"
+    }
+  ],
+  "web.requests.options.serverDefault": [
+    {
+      "type": 0,
+      "value": "ברירת המחדל של השרת"
+    }
+  ],
+  "web.requests.options.setByAdmin": [
+    {
+      "type": 0,
+      "value": "הוגדר על ידי המנהל"
+    }
+  ],
+  "web.requests.options.waiting": [
+    {
+      "type": 0,
+      "value": "המבקש צריך לבחור הגדרות חדשות בדף ”הבקשות שלי” לפני שאפשר יהיה לאשר."
+    }
+  ],
   "web.requests.pageTitle": [
     {
       "type": 1,
@@ -155017,6 +155809,30 @@
     {
       "type": 0,
       "value": "העונות הקרובות"
+    }
+  ],
+  "web.requests.selections.add": [
+    {
+      "type": 0,
+      "value": "בקשת גרסה נוספת"
+    }
+  ],
+  "web.requests.selections.automatic": [
+    {
+      "type": 0,
+      "value": "בחירה אוטומטית"
+    }
+  ],
+  "web.requests.selections.view": [
+    {
+      "type": 0,
+      "value": "הצגת הבקשות"
+    }
+  ],
+  "web.requests.selections.yours": [
+    {
+      "type": 0,
+      "value": "הבקשה שלך"
     }
   ],
   "web.requests.status.active": [
@@ -155445,6 +156261,202 @@
     {
       "type": 0,
       "value": "הצעות לבקשה"
+    }
+  ],
+  "web.requests.versions.access": [
+    {
+      "type": 0,
+      "value": "התרת בקשות"
+    }
+  ],
+  "web.requests.versions.allow": [
+    {
+      "type": 0,
+      "value": "התרה"
+    }
+  ],
+  "web.requests.versions.approval": [
+    {
+      "type": 0,
+      "value": "הבקשה הזו דורשת אישור מנהל."
+    }
+  ],
+  "web.requests.versions.approvalMode": [
+    {
+      "type": 0,
+      "value": "אישור"
+    }
+  ],
+  "web.requests.versions.approveBoth": [
+    {
+      "type": 0,
+      "value": "שני העותקים ימתינו לאישור מנהל."
+    }
+  ],
+  "web.requests.versions.auto": [
+    {
+      "type": 0,
+      "value": "אוטומטי"
+    }
+  ],
+  "web.requests.versions.automatic": [
+    {
+      "type": 0,
+      "value": "בדרך כלל מאושרת אוטומטית."
+    }
+  ],
+  "web.requests.versions.block": [
+    {
+      "type": 0,
+      "value": "חסימה"
+    }
+  ],
+  "web.requests.versions.both": [
+    {
+      "type": 0,
+      "value": "רגילה + 4K"
+    }
+  ],
+  "web.requests.versions.changed": [
+    {
+      "type": 0,
+      "value": "הגרסאות או ההגדרות הזמינות השתנו. יש לבחור שוב כדי להמשיך."
+    }
+  ],
+  "web.requests.versions.choose": [
+    {
+      "type": 0,
+      "value": "בחירת גרסה"
+    }
+  ],
+  "web.requests.versions.chooseSeasons": [
+    {
+      "type": 0,
+      "value": "בחירת עונות"
+    }
+  ],
+  "web.requests.versions.copies": [
+    {
+      "type": 0,
+      "value": "שני עותקים נפרדים"
+    }
+  ],
+  "web.requests.versions.included": [
+    {
+      "type": 0,
+      "value": "השרת שלך כולל גם · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.requests.versions.inherit": [
+    {
+      "type": 0,
+      "value": "ירושה"
+    }
+  ],
+  "web.requests.versions.inheritHelp": [
+    {
+      "type": 0,
+      "value": "האפשרות ”ירושה” משתמשת בהגדרה של הקבוצה או של השרת. אישור ידני שהוגדר כאן עדיין חל, אלא אם בוחרים במפורש ”אוטומטי” עבור גרסה. ההפעלה לא משתנה."
+    }
+  ],
+  "web.requests.versions.manual": [
+    {
+      "type": 0,
+      "value": "נדרש"
+    }
+  ],
+  "web.requests.versions.off": [
+    {
+      "type": 0,
+      "value": "כבוי כברירת מחדל"
+    }
+  ],
+  "web.requests.versions.onDemand": [
+    {
+      "type": 0,
+      "value": "רק לפי בחירה"
+    }
+  ],
+  "web.requests.versions.policyHelp": [
+    {
+      "type": 0,
+      "value": "יש לבחור אילו גרסאות אפשר לבקש עבור פריט חדש. הניתוב קובע אילו גרסאות מוצעות. הכפתור ”בקשה” הרגיל ומגבלות ההפעלה נשארים ללא שינוי."
+    }
+  ],
+  "web.requests.versions.profile": [
+    {
+      "type": 0,
+      "value": "שימוש בפרופיל הרגיל של השרת"
+    }
+  ],
+  "web.requests.versions.removed": [
+    {
+      "type": 0,
+      "value": "בחירת הגרסה כבר לא זמינה. יש לסגור את החלון ולבדוק שוב את הבקשה."
+    }
+  ],
+  "web.requests.versions.requestBoth": [
+    {
+      "type": 0,
+      "value": "בקשת שתי הגרסאות"
+    }
+  ],
+  "web.requests.versions.requestStandard": [
+    {
+      "type": 0,
+      "value": "בקשת הגרסה הרגילה"
+    }
+  ],
+  "web.requests.versions.requestUHD": [
+    {
+      "type": 0,
+      "value": "בקשת גרסת 4K"
+    }
+  ],
+  "web.requests.versions.requested": [
+    {
+      "type": 0,
+      "value": "הגרסה המבוקשת"
+    }
+  ],
+  "web.requests.versions.standard": [
+    {
+      "type": 0,
+      "value": "רגילה"
+    }
+  ],
+  "web.requests.versions.title": [
+    {
+      "type": 0,
+      "value": "גרסאות לבקשה"
+    }
+  ],
+  "web.requests.versions.uhd": [
+    {
+      "type": 0,
+      "value": "4K"
+    }
+  ],
+  "web.requests.versions.ultra": [
+    {
+      "type": 0,
+      "value": "עותק Ultra HD אחד"
+    }
+  ],
+  "web.requests.versions.unavailable": [
+    {
+      "type": 0,
+      "value": "הבקשה הרגילה לא זמינה. יש לבחור גרסה כדי להמשיך."
+    }
+  ],
+  "web.requests.versions.usual": [
+    {
+      "type": 0,
+      "value": "הכללים הרגילים"
     }
   ],
   "web.search.boxSets": [

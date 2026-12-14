@@ -3,7 +3,7 @@ import { useId } from "react";
 import { LockKeyhole } from "lucide-react";
 import { useVersionLabel } from "@/hooks/useVersionLabel";
 import type { RequestOption, RequestOptionChoice, RequestCopyProfile } from "@/api/types";
-import { useServerText } from "@/i18n";
+import { useT, type Translate } from "@/i18n";
 import type { useRequestPicks } from "@/hooks/useRequestOptionPrompt";
 import {
   Select,
@@ -12,6 +12,25 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+
+// Request keys are opaque. Only the built-in captions and numbered placeholders
+// have known meanings. A profile named “Folder 1” is still a profile name.
+function fieldLabel(t: Translate, label: string) {
+  if (label === "Quality profile") return t("web.requests.options.qualityProfile");
+  if (label === "Library folder") return t("requests.plan.libraryFolder");
+  return label;
+}
+
+function choiceLabel(t: Translate, field: string, value: string) {
+  if (field !== "Library folder") return value;
+  const index = /^Folder ([1-9]\d*)$/.exec(value)?.[1];
+  return index ? t("requests.plan.folderNumber", { index }) : value;
+}
+
+function destinationLabel(t: Translate, destination?: string) {
+  const index = destination && /^Destination ([1-9]\d*)$/.exec(destination)?.[1];
+  return index ? t("requests.plan.destinationNumber", { index }) : destination;
+}
 
 export function RequestOptionFields({
   automaticUnavailable,
@@ -25,7 +44,7 @@ export function RequestOptionFields({
   disabled,
 }: ReturnType<typeof useRequestPicks>["fields"] & { disabled?: boolean }) {
   const baseID = useId();
-  const text = useServerText();
+  const t = useT();
   const versionLabel = useVersionLabel();
   const profiles = offer?.profiles;
   if (!offer?.options.length && !profiles?.length && !stale && !versions) return null;
@@ -48,10 +67,10 @@ export function RequestOptionFields({
               : "min-w-0 text-sm font-medium wrap-anywhere"
           }
         >
-          {option.label}
+          {fieldLabel(t, option.label)}
           {!grouped && option.destination ? (
             <span className="text-muted-foreground mt-0.5 block text-xs font-normal">
-              {option.destination}
+              {destinationLabel(t, option.destination)}
             </span>
           ) : null}
         </label>
@@ -72,14 +91,12 @@ export function RequestOptionFields({
                 grouped ? "w-[56%] min-w-0 shrink-0" : "w-full min-w-0 sm:w-1/2 sm:shrink-0"
               }
             >
-              <SelectValue
-                placeholder={text("web.requests.options.choose", undefined, "Choose an option")}
-              />
+              <SelectValue placeholder={t("web.requests.options.choose")} />
             </SelectTrigger>
             <SelectContent>
               {option.choices.map((choice) => (
                 <SelectItem key={choice.value} value={choice.value}>
-                  {choice.label}
+                  {choiceLabel(t, option.label, choice.label)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -93,11 +110,7 @@ export function RequestOptionFields({
     <div className="min-w-0 group-data-[side=top]/versions:flex group-data-[side=top]/versions:flex-col group-data-[side=top]/versions:[&>div:first-of-type]:border-t-0 group-data-[side=top]/versions:[&>div:first-of-type]:pt-0 group-data-[side=top]/versions:[&>div:last-child]:border-b group-data-[side=top]/versions:[&>div:last-child]:pb-2">
       {automaticUnavailable && versions?.length ? (
         <p role="status" className="text-muted-foreground mb-3 text-sm">
-          {text(
-            "web.requests.versions.unavailable",
-            undefined,
-            "The usual request is unavailable. Choose a version to continue.",
-          )}
+          {t("web.requests.versions.unavailable")}
         </p>
       ) : null}
       {versions ? (
@@ -112,16 +125,8 @@ export function RequestOptionFields({
       {stale && !versions ? (
         <p role="alert" className="text-warning-label text-sm">
           {offer?.options.length
-            ? text(
-                "web.requests.options.changed",
-                undefined,
-                "The available settings changed. Choose again before continuing.",
-              )
-            : text(
-                "web.requests.options.removed",
-                undefined,
-                "These settings are no longer available. Close this dialog and review the request again.",
-              )}
+            ? t("web.requests.options.changed")
+            : t("web.requests.options.removed")}
         </p>
       ) : null}
       {profiles?.map((profile) => (
@@ -146,22 +151,22 @@ export function RequestOptionFields({
 }
 
 function LockedProfile({ profile }: { profile: RequestCopyProfile }) {
-  const text = useServerText();
+  const t = useT();
   return (
     <div className="space-y-0.5">
       <div className="flex items-center justify-between gap-2">
         <span className="text-muted-foreground text-xs">
-          {text("web.requests.options.qualityProfile", undefined, "Quality profile")}
+          {t("web.requests.options.qualityProfile")}
         </span>
         <span className="flex min-w-0 items-center gap-1.5 text-sm wrap-anywhere">
           <LockKeyhole className="text-muted-foreground size-3.5 shrink-0" aria-hidden />
-          {profile.label || text("web.requests.options.serverDefault", undefined, "Server default")}
+          {profile.label || t("web.requests.options.serverDefault")}
         </span>
       </div>
       <p className="text-muted-foreground text-end text-xs">
         {profile.selected_by === "requester"
-          ? text("web.requests.options.selectedByRequester", undefined, "Chosen by the requester")
-          : text("web.requests.options.setByAdmin", undefined, "Set by your administrator")}
+          ? t("web.requests.options.selectedByRequester")
+          : t("web.requests.options.setByAdmin")}
       </p>
     </div>
   );
@@ -174,7 +179,7 @@ export function SavedRequestOptions({
   choices?: RequestOptionChoice[];
   profiles?: RequestCopyProfile[];
 }) {
-  const text = useServerText();
+  const t = useT();
   const versionLabel = useVersionLabel();
   // Keep the old selection visible when a locked default has replaced it.
   const saved = choices?.filter(
@@ -194,19 +199,21 @@ export function SavedRequestOptions({
       {saved.map((choice, index) => (
         <div key={index} className="flex flex-wrap justify-between gap-x-3 gap-y-1 wrap-anywhere">
           <dt className="text-muted-foreground">
-            {choice.label}
+            {fieldLabel(t, choice.label)}
             <span className="block text-xs">
               {[
-                choice.version ? versionLabel(choice.version) : choice.destination,
+                choice.version
+                  ? versionLabel(choice.version)
+                  : destinationLabel(t, choice.destination),
                 choice.by_admin
-                  ? text("web.requests.options.approver", undefined, "Approver")
-                  : text("web.requests.options.requester", undefined, "Requester"),
+                  ? t("web.requests.options.approver")
+                  : t("web.requests.options.requester"),
               ]
                 .filter(Boolean)
                 .join(" · ")}
             </span>
           </dt>
-          <dd className="font-medium">{choice.value_label}</dd>
+          <dd className="font-medium">{choiceLabel(t, choice.label, choice.value_label)}</dd>
         </div>
       ))}
     </dl>

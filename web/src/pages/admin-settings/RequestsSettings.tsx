@@ -19,7 +19,7 @@ import {
 import { useReportUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { RequestVersionPolicyFields } from "@/components/admin/RequestVersionPolicyFields";
 import { versionPolicyChanged } from "@/lib/requestAccess";
-import { useT, useServerText } from "@/i18n";
+import { useT } from "@/i18n";
 import { SaveBar } from "@/components/SaveBar";
 
 import { FieldGroup } from "./FieldGroup";
@@ -124,7 +124,6 @@ export default function RequestsSettings() {
  * leaves them out rather than calling the route endpoints. */
 function RequestsSettingsContent({ routing }: { routing: boolean }) {
   const t = useT();
-  const text = useServerText();
   const settingsQuery = useRequestSettings();
   const routesQuery = useRequestRoutes(routing);
   const serversQuery = useRequestIntegrations();
@@ -337,12 +336,8 @@ function RequestsSettingsContent({ routing }: { routing: boolean }) {
 
         {draft?.version_policy ? (
           <FieldGroup
-            label={text("web.requests.versions.title", undefined, "Request versions")}
-            description={text(
-              "web.requests.versions.policyHelp",
-              undefined,
-              "Choose which versions people can request on a new title. Routing determines which versions are offered. The usual Request button and playback limits stay the same.",
-            )}
+            label={t("web.requests.versions.title")}
+            description={t("web.requests.versions.policyHelp")}
             dirty={versionPolicyChanged(draft.version_policy, baseGeneral?.version_policy)}
           >
             <RequestVersionPolicyFields
