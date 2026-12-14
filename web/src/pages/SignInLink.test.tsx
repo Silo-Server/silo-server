@@ -158,6 +158,44 @@ it.each([
   expect(await screen.findByRole("alertdialog")).not.toHaveTextContent("the code for the Silo app");
 });
 
+// Continue spends the link even when a capability refresh just failed.
+async function redeemAfterCapabilityError() {
+  const { client } = await mountWithCodes();
+  capability = async () => problemResponse(503, "dependency_unavailable");
+  await act(async () => client.refetchQueries());
+  await waitFor(() => expect(screen.queryByText(/Install the Silo app/)).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  return client;
+}
+
+it("keeps the draft and recovers the original code after a failed capability check", async () => {
+  const client = await redeemAfterCapabilityError();
+  const password = await screen.findByLabelText("New password");
+  fireEvent.change(password, { target: { value: "draft" } });
+  expect(screen.queryByText(redeemed.code)).toBeNull();
+  capability = async () => json(available);
+  await act(async () => client.refetchQueries());
+  const back = await screen.findByRole("button", { name: "Back to the code" });
+  expect(password).toHaveValue("draft");
+  fireEvent.click(back);
+  expect(await screen.findByText(redeemed.code)).toBeTruthy();
+  expect(redeems()).toHaveLength(1);
+});
+
+it("retries only the capability check while holding a code without a password token", async () => {
+  redeem = async () => json({ ...redeemed, set_password_token: undefined });
+  await redeemAfterCapabilityError();
+  const retry = await screen.findByRole("button", { name: "Retry" });
+  expect(screen.queryByText(redeemed.code)).toBeNull();
+  const leaving = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(leaving);
+  expect(leaving.defaultPrevented).toBe(true);
+  capability = async () => json(available);
+  fireEvent.click(retry);
+  expect(await screen.findByText(redeemed.code)).toBeTruthy();
+  expect(redeems()).toHaveLength(1);
+});
+
 it("keeps the password draft and a valid code when Continue beats the capability read", async () => {
   let finish: (response: Response) => void = () => {};
   capability = () => new Promise((resolve) => (finish = resolve));

@@ -57,6 +57,8 @@ export default function SignInLink() {
   const token = useLinkToken();
   const capability = useAppKeyCapability();
   const canOfferCode = appCodesAvailable(capability);
+  // Only discard a code from the single-use link when setup is confirmed off.
+  const keepCode = !capability.isSuccess || canOfferCode;
   const t = useT();
   useDocumentTitle(t("web.auth.signInLink.documentTitle"));
   const [stage, setStage] = useState<Stage>(() =>
@@ -71,8 +73,7 @@ export default function SignInLink() {
   // the page asks before it is left then too; after a handled failure it
   // holds nothing.
   const needsCode = stage.kind === "redeemed" && !stage.redeemed.setPasswordToken;
-  const holding =
-    pending || (stage.kind === "redeemed" && (!needsCode || canOfferCode || capability.isPending));
+  const holding = pending || (stage.kind === "redeemed" && (!needsCode || keepCode));
   useEffect(() => {
     if (!holding) return;
     const ask = (event: BeforeUnloadEvent) => event.preventDefault();
@@ -92,10 +93,12 @@ export default function SignInLink() {
     setPending(true);
     setError("");
     try {
-      // A slow capability read must neither block password recovery nor
-      // discard a valid code when Continue wins the race.
-      const redeemed = await redeemSignInLink(token, canOfferCode || capability.isPending);
+      const redeemed = await redeemSignInLink(token, keepCode);
       markLinkTokenSpent();
+      if (!redeemed.appCode && !redeemed.setPasswordToken) {
+        setStage({ kind: "unavailable" });
+        return;
+      }
       setStage({
         kind: "redeemed",
         redeemed,
@@ -118,10 +121,27 @@ export default function SignInLink() {
     }
   }
 
-  if (needsCode && capability.isPending) {
+  if (needsCode && !capability.isSuccess) {
     return (
       <AuthCard title={t("web.auth.signInLink.title")}>
-        <p role="status">{t("common.loading")}</p>
+        {capability.isError ? (
+          <>
+            <KeepOpen />
+            <p role="alert" className="mb-4 text-sm">
+              {t("web.settings.openInSilo.loadFailed")}
+            </p>
+            <Button
+              type="button"
+              className="w-full"
+              disabled={capability.isFetching}
+              onClick={() => void capability.refetch()}
+            >
+              {t("common.retry")}
+            </Button>
+          </>
+        ) : (
+          <p role="status">{t("common.loading")}</p>
+        )}
         <LeaveDialog blocker={leave} />
       </AuthCard>
     );
