@@ -868,6 +868,7 @@
 ./internal/requests TestAvailableRequestedContentIDsDatabase
 ./internal/requests TestAdminFulfillmentQueueDatabase
 ./internal/requests TestAdminLegacyDeliveryDatabase
+./internal/requests TestAdminLegacyPremiereDatabase
 ./internal/requests/discoverrows TestDiscoverListSnapshotLeaseDatabase
 
 # Request cleanup, prepared downloads and user-store transactions.

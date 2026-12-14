@@ -1088,10 +1088,14 @@ func (s *Service) attachLibraryContent(ctx context.Context, reqs ...*Request) er
 				continue
 			}
 			for _, req := range requestsByKey[requestKey{mediaType: mediaType, tmdbID: tmdbID}] {
-				req.LibraryContentID = match.ContentID
-				if req.MediaType == MediaTypeSeries && len(req.Seasons) > 0 {
+				if req.needsSeasonEvidence() {
 					seasonRequests[match.ContentID] = append(seasonRequests[match.ContentID], req)
+					if len(req.Seasons) == 0 {
+						// A special alone cannot make a pre-premiere request available.
+						continue
+					}
 				}
+				req.LibraryContentID = match.ContentID
 			}
 		}
 	}
@@ -1105,6 +1109,12 @@ func (s *Service) attachLibraryContent(ctx context.Context, reqs ...*Request) er
 	}
 	for series, reqs := range seasonRequests {
 		for _, req := range reqs {
+			if len(req.Seasons) == 0 {
+				if hasPremieredEpisode(bySeries[series]) {
+					req.LibraryContentID = series
+				}
+				continue
+			}
 			req.SeasonProgress = seasonProgress(req.Seasons, bySeries[series])
 		}
 	}
@@ -3012,7 +3022,7 @@ func (s *Service) presentRequests(ctx context.Context, reqs []*Request) (map[str
 		}
 		for _, req := range group {
 			match := matches[req.TMDBID]
-			if req.MediaType != MediaTypeSeries || len(req.Seasons) == 0 && !req.AutomaticSeasons {
+			if !req.needsSeasonEvidence() {
 				out[req.ID] = match.Available
 				continue
 			}
@@ -3499,7 +3509,7 @@ func downloadRetirable(req Request, t Target, all []Target, cutoff time.Time) bo
 	if t.UpdatedAt.After(cutoff) || t.Download != nil {
 		return false
 	}
-	if req.MediaType != MediaTypeMovie && !isSeasonRequest(req) {
+	if req.MediaType != MediaTypeMovie && (req.MediaType != MediaTypeSeries || len(req.Seasons) == 0) {
 		return false
 	}
 	for _, other := range all {

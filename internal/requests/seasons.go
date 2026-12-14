@@ -152,15 +152,13 @@ func seasonsDelivered(progress []SeasonProgress, completed bool) bool {
 
 // pluginCompletionStands reports whether a request router's word that a
 // target completed is enough to complete it. It is for a movie or a
-// whole-series request. A season request completes only once every requested
-// season is complete in the library: a router may answer for the whole series
-// (Seerr's AVAILABLE does), so its word says nothing about the seasons this
-// request asked for. The request is still in flight here, so the relaxed rule
-// a finished request gets (seasonDelivered) does not apply. A series that is
-// not in the library, or a library that cannot report seasons, holds the
-// target open.
+// historical whole-series request. A router may answer for the whole
+// series (Seerr's AVAILABLE does). Check the requested seasons or, for a
+// series requested before its premiere, the first regular episode.
+// This request is still in flight, so the relaxed rule for a finished
+// request (seasonDelivered) does not apply.
 func (s *Service) pluginCompletionStands(ctx context.Context, req Request) (bool, error) {
-	if !isSeasonRequest(req) {
+	if !req.needsSeasonEvidence() {
 		return true, nil
 	}
 	matches, err := s.lookupPresence(ctx, req.MediaType, []PresenceCandidate{requestPresenceCandidate(req)})
@@ -170,6 +168,9 @@ func (s *Service) pluginCompletionStands(ctx context.Context, req Request) (bool
 	counts, err := s.seasonCounts(ctx, matches[req.TMDBID])
 	if err != nil || counts == nil {
 		return false, err
+	}
+	if len(req.Seasons) == 0 {
+		return hasPremieredEpisode(counts), nil
 	}
 	return seasonsDelivered(seasonProgress(req.Seasons, counts), false), nil
 }
@@ -189,7 +190,7 @@ type completionCheck struct {
 // instead of a second library read.
 func newCompletionCheck(req Request, present *bool) *completionCheck {
 	c := &completionCheck{req: req}
-	if present != nil && isSeasonRequest(req) && req.Status != StatusCompleted {
+	if present != nil && req.needsSeasonEvidence() && req.Status != StatusCompleted {
 		c.known, c.stands = true, *present
 	}
 	return c
@@ -212,8 +213,8 @@ func (c *completionCheck) reported(ctx context.Context, s *Service, current, rep
 	return reported
 }
 
-func isSeasonRequest(req Request) bool {
-	return req.MediaType == MediaTypeSeries && len(req.Seasons) > 0
+func (req *Request) needsSeasonEvidence() bool {
+	return req.MediaType == MediaTypeSeries && (len(req.Seasons) > 0 || req.AutomaticSeasons)
 }
 
 // A one-click request before the premiere has no numbered seasons. It
@@ -237,7 +238,7 @@ func hasPremieredEpisode(counts map[int]SeasonCounts) bool {
 // every requested season is complete. progress is set for season requests
 // whose series is in the library.
 func (s *Service) requestFulfilled(ctx context.Context, req Request, match PresenceMatch) (bool, []SeasonProgress, error) {
-	if req.MediaType != MediaTypeSeries || len(req.Seasons) == 0 && !req.AutomaticSeasons {
+	if !req.needsSeasonEvidence() {
 		return match.Available, nil, nil
 	}
 	counts, err := s.seasonCounts(ctx, match)

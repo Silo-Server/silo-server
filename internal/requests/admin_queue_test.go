@@ -105,3 +105,44 @@ func TestAdminLegacyDeliveryDatabase(t *testing.T) {
 		}
 	}
 }
+
+func TestAdminLegacyPremiereDatabase(t *testing.T) {
+	repo, pool := lifecycleTestRepository(t)
+	ctx := t.Context()
+	admin := Viewer{IsAdmin: true}
+	presence := severanceInLibrary()
+	svc := NewService(repo, nil, presence)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_requests(id,media_type,tmdb_id,title,status,requested_by_user_id,requested_by_profile_id,automatic_seasons)
+		VALUES ('series','series',95396,'Series','completed',1,'profile',true)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.CreateTarget(ctx, Target{RequestID: "series", Quality: Quality1080p, ExternalID: "provider-id", Status: StatusCompleted}); err != nil {
+		t.Fatal(err)
+	}
+	check := func(queued, available int) {
+		t.Helper()
+		counts, err := svc.CountAdminViews(ctx, admin, true)
+		if err != nil || counts.Queued != queued || counts.Available != available {
+			t.Fatalf("want queued %d, available %d: %+v, %v", queued, available, counts, err)
+		}
+		for view, want := range map[AdminView]int{AdminViewQueued: queued, AdminViewAvailable: available} {
+			rows, err := svc.ListAdmin(ctx, admin, ListFilter{View: view})
+			if err != nil || len(rows) != want || want == 1 && (rows[0].State() == StateAvailable) != (available == 1) {
+				t.Fatalf("view %s: got %+v, %v", view, rows, err)
+			}
+		}
+	}
+	series := fakePresenceContentID(MediaTypeSeries, 95396)
+	presence.seasons[series] = map[int]SeasonCounts{0: {Have: 1, Aired: 1}, 1: {Have: 1, Upcoming: 2}}
+	check(1, 0)
+	presence.seasons[series][1] = SeasonCounts{Have: 1, Aired: 1, Upcoming: 1}
+	check(0, 1)
+
+	// A historical whole-series request still accepts any file.
+	if _, err := pool.Exec(ctx, "UPDATE media_requests SET automatic_seasons=false WHERE id='series'"); err != nil {
+		t.Fatal(err)
+	}
+	delete(presence.seasons[series], 1)
+	check(0, 1)
+}
