@@ -43,6 +43,7 @@ func resolvedConnection(in Integration) (*v1.RouterConnection, error) {
 }
 
 type destinationPlan struct {
+	delegate bool
 	in       Integration
 	routes   map[Quality]RouteDecision
 	chosen   []chosenAction
@@ -83,6 +84,11 @@ func planGroup(ctx context.Context, client v1.RequestFulfillmentClient, req Requ
 	if len(plan.Actions) > fulfillment.MaxJobs {
 		return nil, nil, errPlanUnavailable
 	}
+	if destinations[0].delegate {
+		if err := delegateDefault(plan, destinations); err != nil {
+			return nil, nil, err
+		}
+	}
 	resp, err := client.Plan(ctx, plan)
 	if err != nil {
 		return nil, nil, errors.New("request planning unavailable")
@@ -96,6 +102,21 @@ func planGroup(ctx context.Context, client v1.RequestFulfillmentClient, req Requ
 	}
 	jobs, err := plannedTargets(req, byConnection, resp.Jobs)
 	return jobs, append(omitted, omissions...), err
+}
+
+// Each candidate must offer the same default. Authorize one action for
+// the whole group so a provider cannot order a copy on every connection.
+func delegateDefault(plan *v1.PlanRequest, destinations []destinationPlan) error {
+	action := plan.Actions[0]
+	first := destinations[0].offers[action.VariantId]
+	for i, other := range plan.Actions[1:] {
+		offer := destinations[i+1].offers[other.VariantId]
+		if !proto.Equal(first, offer) || other.DescriptionRevision != action.DescriptionRevision {
+			return errors.New("choose explicit request destinations")
+		}
+	}
+	plan.Actions = plan.Actions[:1]
+	return nil
 }
 
 // Resolve omission labels from the same authorized offers as the jobs.
@@ -187,7 +208,7 @@ func (dest *destinationPlan) authorize(ctx context.Context, client v1.RequestFul
 	if err != nil {
 		return err
 	}
-	offers, err := authorizeOffers(ctx, client, plan, conn, desc, selected, routes, allowUHD)
+	offers, err := authorizeOffers(ctx, client, plan, conn, desc, selected, routes, allowUHD, dest.delegate)
 	if err != nil {
 		return err
 	}
@@ -218,6 +239,9 @@ func (dest *destinationPlan) authorize(ctx context.Context, client v1.RequestFul
 	}
 	if len(plan.Actions) == start || routes != nil && len(plan.Actions)-start != len(routes) {
 		return errors.New("requested versions unavailable or ambiguous")
+	}
+	if dest.delegate && (!desc.SupportsDelegation || len(offers) != 1) {
+		return errors.New("choose explicit request destinations")
 	}
 	dest.selected, dest.offers = selected, offers
 	plan.Connections = append(plan.Connections, conn)
@@ -259,7 +283,7 @@ func resolveActionVariants(chosen []chosenAction, variants []*v1.FulfillmentVari
 	return selected, nil
 }
 
-func authorizeOffers(ctx context.Context, client v1.RequestFulfillmentClient, plan *v1.PlanRequest, conn *v1.RouterConnection, desc *v1.DescribeConnectionResponse, selected map[string]chosenAction, routes map[Quality]RouteDecision, allowUHD bool) (map[string]*v1.FulfillmentVariant, error) {
+func authorizeOffers(ctx context.Context, client v1.RequestFulfillmentClient, plan *v1.PlanRequest, conn *v1.RouterConnection, desc *v1.DescribeConnectionResponse, selected map[string]chosenAction, routes map[Quality]RouteDecision, allowUHD, delegate bool) (map[string]*v1.FulfillmentVariant, error) {
 	offers := map[string]*v1.FulfillmentVariant{}
 	for _, v := range desc.Variants {
 		q := Quality1080p
@@ -287,6 +311,10 @@ func authorizeOffers(ctx context.Context, client v1.RequestFulfillmentClient, pl
 			return nil, err
 		}
 		a := &v1.FulfillmentAction{Id: fmt.Sprintf("%x", sha256.Sum256([]byte(conn.Id+"\x00"+v.Id))), ConnectionId: conn.Id, VariantId: v.Id, Required: true, DescriptionRevision: desc.Revision, Overrides: overrides}
+		if delegate {
+			a.Id = "default"
+			a.ConnectionId = ""
+		}
 		if matched {
 			a.Required = choice.Required
 		}
@@ -429,8 +457,14 @@ func (s *Service) planOrders(ctx context.Context, req Request, fc *fulfillContex
 	if len(routes) > 0 && len(byID) == 0 {
 		return nil, true, errors.New("no destination selected by routing rules")
 	}
-	if len(routes) == 0 && len(eligible) != 1 {
-		return nil, true, errors.New("choose explicit request destinations")
+	delegate := len(routes) == 0 && len(eligible) > 1
+	if delegate {
+		first := eligible[0]
+		for _, in := range eligible[1:] {
+			if *in.InstallationID != *first.InstallationID || in.CapabilityID != first.CapabilityID {
+				return nil, true, errors.New("choose explicit request destinations")
+			}
+		}
 	}
 	if fc.standardOn {
 		req.Source = Source(RoutingStandard)
@@ -442,7 +476,7 @@ func (s *Service) planOrders(ctx context.Context, req Request, fc *fulfillContex
 			continue
 		}
 		delete(byID, in.ID)
-		destinations = append(destinations, destinationPlan{in: in, routes: picks})
+		destinations = append(destinations, destinationPlan{in: in, routes: picks, delegate: delegate})
 	}
 	jobs, err := planByOwner(ctx, resolver, req, destinations, uhd)
 	if err != nil {
@@ -574,8 +608,8 @@ func (s *Service) processOrder(ctx context.Context, repo *Repository, req Reques
 		}
 	}
 	in := integrationByID(fc, t.IntegrationID)
-	if in == nil || !eligibleRouterConnection(*in, req.MediaType) || !saved.sameOwner(*in, t.Dispatch) || in.CapabilityID != saved.Capability || sha256.Sum256([]byte(in.BaseURL)) != saved.Address {
-		return repo.holdOrder(ctx, t, "The original request destination is disabled or has changed.")
+	if !saved.matchesDestination(in, req.MediaType, t.Dispatch) {
+		return repo.unavailableDestination(ctx, t)
 	}
 	resolver, ok := s.router.(FulfillmentResolver)
 	if !ok {
@@ -686,4 +720,14 @@ func (j plannedJob) sameOwner(in Integration, dispatch string) bool {
 		return false
 	}
 	return *in.InstallationID == j.Installation || (dispatch != dispatchPrepared && j.PluginID != "")
+}
+
+func (j plannedJob) matchesDestination(in *Integration, mediaType MediaType, dispatch string) bool {
+	if in == nil || !eligibleRouterConnection(*in, mediaType) || !j.sameOwner(*in, dispatch) {
+		return false
+	}
+	if dispatch == dispatchPrepared && j.IntegrationRevision > 0 && in.Revision != j.IntegrationRevision {
+		return false
+	}
+	return in.CapabilityID == j.Capability && sha256.Sum256([]byte(in.BaseURL)) == j.Address
 }

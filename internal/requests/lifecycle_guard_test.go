@@ -932,16 +932,24 @@ func TestPlanActivationDatabase(t *testing.T) {
 }
 
 func TestRetryPlannedSiblingDatabase(t *testing.T) {
-	repo, _ := lifecycleTestRepository(t)
+	repo, pool := routerRebindRepository(t)
 	ctx := t.Context()
+	installRouterPlugin(t, pool, 1, "silo.requests.seerr", "seerr")
+	insertRouterServer(t, repo, "desk", "seerr", 1)
+	in, err := repo.GetIntegration(ctx, "desk")
+	if err != nil {
+		t.Fatal(err)
+	}
 	insertLifecycleRequest(t, repo, "retry", 1, 101, StatusApproved)
 	req, _, err := repo.ClaimSubmission(ctx, "retry", time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
+	failed := samplePreparedOrder(t, req, in)
+	failed.Status, failed.Dispatch, failed.Quality = StatusFailed, "rejected", Quality1080p
 	_, err = repo.RecordSubmission(ctx, "retry", *req.SubmitLeaseUntil, []Target{
 		{Status: StatusCompleted, Dispatch: "verified", Job: []byte("{}"), OperationKey: "success", Quality: Quality1080p},
-		{Status: StatusFailed, Dispatch: "rejected", Job: []byte("{}"), OperationKey: "failure", Quality: Quality1080p},
+		failed,
 	}, Viewer{})
 	if err != nil {
 		t.Fatal(err)
@@ -989,5 +997,82 @@ func TestOptionalPlanDeliveryDatabase(t *testing.T) {
 	rows, err = repo.ListReconciliationCandidates(ctx, 10)
 	if err != nil || len(rows) != 0 {
 		t.Fatal("finished optional work still polling", err)
+	}
+}
+
+func TestOptionalOrderAfterRequiredFailureDatabase(t *testing.T) {
+	repo, _ := lifecycleTestRepository(t)
+	ctx := t.Context()
+	insertLifecycleRequest(t, repo, "primary", 1, 101, StatusApproved)
+	req, _, err := repo.ClaimSubmission(ctx, "primary", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = repo.RecordSubmission(ctx, "primary", *req.SubmitLeaseUntil, []Target{
+		{Status: StatusQueued, Dispatch: "accepted", Job: []byte(`{"optional":true}`), OperationKey: "extra"},
+		{Status: StatusQueued, Dispatch: "sending", Job: []byte("{}"), OperationKey: "required"},
+	}, Viewer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs, err := repo.ListTargets(ctx, "primary")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = repo.observeOperation(ctx, jobs[1], "rejected", StatusFailed, "", "failed"); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := repo.ListReconciliationCandidates(ctx, 10)
+	if err != nil || len(rows) != 1 || rows[0].ID != "primary" {
+		t.Errorf("accepted optional order fell out of polling: %v %v", rows, err)
+	}
+	if err = repo.DeleteFailed(ctx, "primary"); !errors.Is(err, ErrInvalidState) {
+		t.Fatalf("removed live order: %v", err)
+	}
+	_, err = repo.CreateRequest(ctx, CreateRequestRecord{
+		ID: "duplicate", Input: CreateRequestInput{MediaType: MediaTypeMovie, TMDBID: 101, Title: "Again"},
+		Status: StatusApproved, Requester: Viewer{UserID: 1}, ReplaceFailed: true,
+	})
+	if !errors.Is(err, ErrAlreadyRequested) {
+		t.Fatalf("allowed duplicate: %v", err)
+	}
+	if err = repo.observeOperation(ctx, jobs[0], "verified", StatusCompleted, "ticket", ""); err != nil {
+		t.Fatal(err)
+	}
+	req, err = repo.GetRequest(ctx, "primary")
+	if err != nil || req.Outcome != OutcomeFailed {
+		t.Fatalf("optional success hid required failure: %+v %v", req, err)
+	}
+}
+
+func TestDeleteServerWithLiveOrdersDatabase(t *testing.T) {
+	repo, pool := routerRebindRepository(t)
+	ctx := t.Context()
+	installRouterPlugin(t, pool, 1, "silo.requests.seerr", "seerr")
+	insertRouterServer(t, repo, "unbound", "seerr", 10)
+	insertRouterServer(t, repo, "disabled", "seerr", 1)
+	if _, err := pool.Exec(ctx, `UPDATE request_integrations SET enabled=false WHERE id='disabled'`); err != nil {
+		t.Fatal(err)
+	}
+	for i, tc := range []struct{ server, dispatch string }{{"unbound", "uncertain"}, {"disabled", "accepted"}} {
+		insertLifecycleRequest(t, repo, tc.server, 1, 100+i, StatusQueued)
+		order, err := repo.CreateTarget(ctx, Target{RequestID: tc.server, IntegrationID: tc.server, Status: StatusQueued, OperationKey: tc.server, Job: []byte("{}"), Dispatch: tc.dispatch})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = repo.DeleteIntegrationConditional(ctx, tc.server, -1); !errors.Is(err, ErrInvalidState) {
+			t.Errorf("deleting %s with %s order: %v", tc.server, tc.dispatch, err)
+			continue
+		}
+		jobs, err := repo.ListTargets(ctx, tc.server)
+		if err != nil || len(jobs) != 1 || jobs[0].Status != StatusQueued || jobs[0].Dispatch != tc.dispatch {
+			t.Fatalf("lost live order: %v %v", jobs, err)
+		}
+		if err = repo.observeOperation(ctx, order, "verified", StatusCompleted, "ticket", ""); err != nil {
+			t.Fatal(err)
+		}
+		if err = repo.DeleteIntegrationConditional(ctx, tc.server, -1); err != nil {
+			t.Fatalf("deleting after completion: %v", err)
+		}
 	}
 }

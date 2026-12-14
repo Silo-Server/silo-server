@@ -1,6 +1,7 @@
 package requests
 
 import (
+	"errors"
 	"testing"
 
 	v1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
@@ -54,4 +55,87 @@ func TestPlanChangeBeforeDispatchDatabase(t *testing.T) {
 	if won, err := repo.beginDispatch(ctx, job); won || err == nil {
 		t.Fatal("stale destination was sent or silently dropped")
 	}
+}
+
+func TestOrderProgressDatabase(t *testing.T) {
+	repo, _ := lifecycleTestRepository(t)
+	ctx := t.Context()
+	for i, tc := range []struct {
+		dispatch string
+		status   Status
+	}{{"verified", StatusCompleted}, {"rejected", StatusFailed}} {
+		insertLifecycleRequest(t, repo, tc.dispatch, 1, 101+i, StatusDownloading)
+		job, err := repo.CreateTarget(ctx, Target{RequestID: tc.dispatch, Status: StatusDownloading, OperationKey: tc.dispatch, Dispatch: "accepted", Job: []byte("{}")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = repo.UpdateTargetDownload(ctx, job.ID, &DownloadProgress{Phase: DownloadPhaseDownloading, BytesTotal: 100, BytesLeft: 50, Downloads: 1}); err != nil {
+			t.Fatal(err)
+		}
+		if err = repo.observeOperation(ctx, job, tc.dispatch, tc.status, "ticket", ""); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := repo.ListTargets(ctx, job.RequestID)
+		if err != nil || len(rows) != 1 || rows[0].Status != tc.status || rows[0].Download != nil {
+			t.Errorf("%s order retained download: %+v %v", tc.dispatch, rows, err)
+		}
+	}
+}
+
+func TestStalePreparedOrderDatabase(t *testing.T) {
+	for _, change := range []string{"address", "installation", "revision"} {
+		t.Run(change, func(t *testing.T) {
+			repo, pool := routerRebindRepository(t)
+			ctx := t.Context()
+			installRouterPlugin(t, pool, 1, "silo.requests.seerr", "seerr")
+			installRouterPlugin(t, pool, 2, "silo.requests.new", "seerr")
+			insertRouterServer(t, repo, "desk", "seerr", 1)
+			in, err := repo.GetIntegration(ctx, "desk")
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := insertLifecycleRequest(t, repo, "stale", 1, 101, StatusQueued)
+			job, err := repo.CreateTarget(ctx, samplePreparedOrder(t, req, in))
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch change {
+			case "address":
+				in.BaseURL = "https://replacement.invalid"
+			case "installation":
+				in.InstallationID = new(2)
+			case "revision":
+				if _, err = pool.Exec(ctx, `UPDATE request_integrations SET revision=revision+1 WHERE id='desk'`); err != nil {
+					t.Fatal(err)
+				}
+			}
+			in, err = repo.UpdateIntegration(ctx, *in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			svc := NewService(repo, nil, nil)
+			fc := &fulfillContext{integrations: []Integration{*in}}
+			got, err := svc.processOrders(ctx, *req, fc, []Target{job})
+			if err != nil || got.Outcome != OutcomeFailed {
+				t.Fatalf("stale unsent order left active: %v %v", got, err)
+			}
+			if _, err = repo.ReopenFailed(ctx, req.ID, Viewer{}); !errors.Is(err, ErrInvalidState) {
+				t.Fatalf("reopened stale plan: %v", err)
+			}
+			if err = repo.DeleteFailed(ctx, req.ID); err != nil {
+				t.Fatalf("could not retire unsent plan: %v", err)
+			}
+		})
+	}
+}
+
+func samplePreparedOrder(t *testing.T, req *Request, in *Integration) Target {
+	t.Helper()
+	planner := samplePlanner{variants: []*v1.FulfillmentVariant{{Id: "order", Label: "Order", IsDefault: true}}}
+	orders, err := planDestination(t.Context(), planner, *req, *in, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	orders[0].RequestID = req.ID
+	return orders[0]
 }

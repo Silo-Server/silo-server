@@ -854,6 +854,7 @@
 ./internal/metadata TestRenameContentIDKeepsUnmarkOnLeftoverCutoffDB
 ./internal/requests TestEditorIntegrationsDatabase
 ./internal/requests TestDeleteServerWithLiveTargetsDatabase
+./internal/requests TestDeleteServerWithLiveOrdersDatabase
 ./internal/requests TestIntegrationKeyStaysWithItsAddressDatabase
 ./internal/requests TestClosingRequestForgetsFollowsDatabase
 ./internal/requests TestDiscoverLayoutDatabase
@@ -2260,5 +2261,8 @@
 ./internal/requests TestRouteActionsDatabase
 ./internal/requests TestChangePlanActivationDatabase
 ./internal/requests TestOptionalPlanDeliveryDatabase
+./internal/requests TestOptionalOrderAfterRequiredFailureDatabase
 ./internal/requests TestOperationRetryDatabase
+./internal/requests TestOrderProgressDatabase
 ./internal/requests TestPlanChangeBeforeDispatchDatabase
+./internal/requests TestStalePreparedOrderDatabase

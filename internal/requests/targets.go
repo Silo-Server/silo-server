@@ -371,25 +371,35 @@ func (r *Repository) recomputeAggregate(ctx context.Context, exec requestExecuto
 		}
 		return req, nil
 	}
-	rows, err := exec.Query(ctx, `SELECT status FROM media_request_targets WHERE request_id = $1
- AND (job->>'optional') IS DISTINCT FROM 'true'`, requestID)
+	rows, err := exec.Query(ctx, `SELECT status, (job->>'optional') IS NOT DISTINCT FROM 'true'
+		FROM media_request_targets WHERE request_id = $1`, requestID)
 	if err != nil {
 		return nil, fmt.Errorf("load target statuses: %w", err)
 	}
-	var targets []Target
+	var targets, liveExtras []Target
 	for rows.Next() {
 		var t Target
-		if err := rows.Scan(&t.Status); err != nil {
+		var optional bool
+		if err := rows.Scan(&t.Status, &optional); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		targets = append(targets, t)
+		if !optional {
+			targets = append(targets, t)
+		} else if isLiveTarget(t) {
+			liveExtras = append(liveExtras, t)
+		}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	status, outcome := aggregateStatus(targets)
+	// Optional work never delays successful delivery. After a required
+	// failure, keep polling and retain the active title until it settles.
+	if outcome == OutcomeFailed && len(liveExtras) > 0 {
+		status, outcome = aggregateStatus(liveExtras)
+	}
 
 	var lastErr string
 	for _, t := range targets {

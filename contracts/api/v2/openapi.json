@@ -46492,6 +46492,12 @@
             },
             "type": "array"
           },
+          "route_controls": {
+            "items": {
+              "$ref": "#/components/schemas/IntegrationRouteControl"
+            },
+            "type": "array"
+          },
           "route_fields": {
             "items": {
               "type": "string"
@@ -46523,6 +46529,35 @@
           "variants",
           "route_fields",
           "suggested_config"
+        ],
+        "type": "object"
+      },
+      "IntegrationRouteControl": {
+        "additionalProperties": false,
+        "properties": {
+          "control": {
+            "type": "string"
+          },
+          "dynamic_options": {
+            "type": "boolean"
+          },
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/AdminFormOption"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "control"
         ],
         "type": "object"
       },

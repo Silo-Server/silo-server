@@ -30,7 +30,18 @@ func (p describingRouter) DescribeConnection(_ context.Context, r *v1.DescribeCo
 	if r.GetConnection().GetConfig().GetFields()["echo"].GetBoolValue() {
 		label = r.GetConnection().GetApiKey()
 	}
-	return &v1.DescribeConnectionResponse{DisplayName: "Desk", MediaTypes: []string{"movie"}, Variants: []*v1.FulfillmentVariant{{Id: "ticket", Label: label, IsDefault: true}}}, nil
+	fields := []*v1.AdminFormField{
+		{Key: "profile_id", Label: "Quality profile", Control: v1.AdminFormControl_ADMIN_FORM_CONTROL_NUMBER},
+		{Key: "root_folder", Label: "Root folder", Control: v1.AdminFormControl_ADMIN_FORM_CONTROL_TEXT},
+		{Key: "radarr_server_id", Label: "Radarr server", Control: v1.AdminFormControl_ADMIN_FORM_CONTROL_SELECT, DynamicOptions: true, Options: []*v1.AdminFormOption{{Value: "0", Label: "Movies"}}},
+	}
+	if r.Connection.Config.GetFields()["option_echo"].GetBoolValue() {
+		fields[2].Options[0].Label = r.Connection.ApiKey
+	}
+	if r.Connection.Config.GetFields()["private"].GetBoolValue() {
+		fields[0].Secret = true
+	}
+	return &v1.DescribeConnectionResponse{RouteFields: fields, DisplayName: "Desk", MediaTypes: []string{"movie"}, Variants: []*v1.FulfillmentVariant{{Id: "ticket", Label: label, IsDefault: true}}}, nil
 }
 
 func TestDescribeIntegrationCredentials(t *testing.T) {
@@ -47,7 +58,13 @@ func TestDescribeIntegrationCredentials(t *testing.T) {
 	if err != nil || len(desc.Variants) != 1 || desc.Variants[0].Label != "Manual" {
 		t.Fatalf("saved connection: %v, %v", desc, err)
 	}
+	fields := desc.RouteControls
+	if len(fields) != 3 || fields[0].Control != "NUMBER" || fields[1].Control != "TEXT" || len(fields[2].Options) != 1 || fields[2].Options[0].Value != "0" {
+		t.Fatalf("route controls lost: %+v", fields)
+	}
 	for _, in := range []Integration{
+		{ID: "desk", PluginConfig: map[string]any{"option_echo": true}},
+		{ID: "desk", PluginConfig: map[string]any{"private": true}},
 		{ID: "desk", BaseURL: "https://another.example.test"},
 		{ID: "desk", CapabilityID: "other"},
 		{ID: "desk", InstallationID: new(7)},

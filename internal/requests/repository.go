@@ -794,6 +794,9 @@ func (r *Repository) ReopenFailed(ctx context.Context, id string, actor Viewer) 
 		}
 		return nil, fmt.Errorf("reopen failed request: %w", err)
 	}
+	if err := validateOrderRetry(ctx, tx, req); err != nil {
+		return nil, err
+	}
 	// A request for the title created after this one failed may have taken
 	// its follows and failed too; they come back with the retry.
 	if err := adoptTitleFollows(ctx, tx, req); err != nil {
@@ -1300,16 +1303,14 @@ func (r *Repository) deleteIntegration(ctx context.Context, tx pgx.Tx, id string
 		return err
 	}
 
-	// An enabled server can still finish its queued and downloading targets,
-	// so it is kept until they do. A disabled one is never asked about them
-	// again (statusCheckable), and no plugin reports on an unbound one, so
-	// refusing would keep it forever: its live targets fail instead, below,
-	// and their requests can be retried.
-	var liveRequests int
+	// Legacy targets can fail when an unavailable server is removed.
+	// An unresolved order still belongs to the original destination even
+	// when it is disabled or its plugin needs to be reinstalled.
+	var liveRequests, liveOrders int
 	if err := tx.QueryRow(ctx, `
-		SELECT count(DISTINCT request_id) FROM media_request_targets
+		SELECT count(DISTINCT request_id), count(operation_key) FROM media_request_targets
 		WHERE integration_id = $1 AND status IN ('queued', 'downloading')
-	`, id).Scan(&liveRequests); err != nil {
+	`, id).Scan(&liveRequests, &liveOrders); err != nil {
 		return fmt.Errorf("check integration targets: %w", err)
 	}
 
@@ -1388,6 +1389,9 @@ func (r *Repository) deleteIntegration(ctx context.Context, tx pgx.Tx, id string
 
 	// Checked after the routes: disabling a server a route still sends to
 	// would not let its delete through, so it is not the advice to give.
+	if liveOrders > 0 {
+		return &InvalidStateError{Detail: "This server has unresolved orders. Restore the original connection and check the orders before deleting it."}
+	}
 	if liveRequests > 0 && enabled && !unbound {
 		detail := "1 request is still in progress on this server. Let it finish, or disable the server first: deleting a disabled server marks it failed so it can be retried."
 		if liveRequests > 1 {

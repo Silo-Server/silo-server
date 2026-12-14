@@ -12,13 +12,22 @@ type adminRequestDescriber interface {
 }
 
 type IntegrationDescription struct {
-	DisplayName        string               `json:"display_name"`
-	MediaTypes         []string             `json:"media_types"`
-	SupportsSeasons    bool                 `json:"supports_seasons"`
-	SupportsDelegation bool                 `json:"supports_delegation"`
-	Variants           []IntegrationVariant `json:"variants"`
-	RouteFields        []string             `json:"route_fields"`
-	SuggestedConfig    map[string]any       `json:"suggested_config"`
+	DisplayName        string                    `json:"display_name"`
+	MediaTypes         []string                  `json:"media_types"`
+	SupportsSeasons    bool                      `json:"supports_seasons"`
+	SupportsDelegation bool                      `json:"supports_delegation"`
+	Variants           []IntegrationVariant      `json:"variants"`
+	RouteFields        []string                  `json:"route_fields"`
+	RouteControls      []IntegrationRouteControl `json:"route_controls,omitempty"`
+	SuggestedConfig    map[string]any            `json:"suggested_config"`
+}
+
+type IntegrationRouteControl struct {
+	Key            string            `json:"key"`
+	Label          string            `json:"label"`
+	Control        string            `json:"control"`
+	DynamicOptions bool              `json:"dynamic_options,omitempty"`
+	Options        []AdminFormOption `json:"options,omitempty"`
 }
 
 type IntegrationVariant struct {
@@ -51,6 +60,13 @@ func (reg *Registry) describeAdminRequestIntegration(ctx context.Context, in *Ad
 	}
 	for _, v := range description.Variants {
 		out.Variants = append(out.Variants, IntegrationVariant(v))
+	}
+	for _, field := range description.RouteControls {
+		item := IntegrationRouteControl{Key: field.Key, Label: field.Label, Control: field.Control, DynamicOptions: field.DynamicOptions}
+		for _, option := range field.Options {
+			item.Options = append(item.Options, AdminFormOption{Value: option.Value, Label: option.Label})
+		}
+		out.RouteControls = append(out.RouteControls, item)
 	}
 	return &AdminRequestDescriptionOutput{Body: out}, nil
 }

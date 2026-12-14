@@ -3,6 +3,8 @@ import { Check, ChevronRight, X } from "lucide-react";
 
 import type { PluginAdminFormField, RequestIntegration } from "@/api/types";
 import { coerceFieldValue, parseFieldTypes } from "@/components/admin/plugins/schemaFormUtils";
+import type { RequestIntegrationDescription } from "@/api/v2/adminRequests";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -248,6 +250,21 @@ function OverrideField({
   const controlId = useId();
   const serverValue = server.plugin_config?.[field.key] ?? field.default_value;
 
+  if (field.control === "TEXT" || field.control === "NUMBER") {
+    return (
+      <StackedField label={label} htmlFor={controlId} error={error}>
+        <Input
+          id={controlId}
+          type={field.control === "NUMBER" ? "number" : "text"}
+          value={overrideValue(value)}
+          placeholder={t("web.admin.settings.requests.destination.serverDefault")}
+          aria-invalid={Boolean(error)}
+          onChange={(event) => onChange(event.target.value || undefined)}
+        />
+      </StackedField>
+    );
+  }
+
   if (field.control === "MULTI_SELECT") {
     const selected = Array.isArray(value) ? value.map((entry) => String(entry)) : [];
     return (
@@ -340,6 +357,7 @@ function OverrideField({
  */
 export function DestinationOverrides({
   allowedFields,
+  routeControls,
   sectionId,
   server,
   installations,
@@ -350,6 +368,7 @@ export function DestinationOverrides({
 }: {
   sectionId: string;
   allowedFields?: string[];
+  routeControls?: RequestIntegrationDescription["route_controls"];
   server: RequestIntegration;
   installations: RequestRouterInstallation[];
   overrides: Record<string, unknown>;
@@ -360,11 +379,31 @@ export function DestinationOverrides({
   const t = useT();
   const entry = serverInstallation(installations, server.installation_id, server.capability_id);
   const fieldTypes = parseFieldTypes(serverConfigSchema(entry).jsonSchema);
-  const fields = serverOverrideFields(server, installations).filter(
-    (field) => !allowedFields || allowedFields.includes(field.key),
-  );
-  const { inline, more } = splitOverrideFields(fields);
-  const needsOptions = fields.some((field) => field.dynamic_options);
+  // Named actions use their own public form. Older plugins only described
+  // overrides through the connection schema.
+  const fields = routeControls
+    ? routeControls.flatMap((item): PluginAdminFormField[] => {
+        const { control, key } = item;
+        if (
+          !allowedFields?.includes(key) ||
+          (control !== "SELECT" &&
+            control !== "MULTI_SELECT" &&
+            control !== "SWITCH" &&
+            control !== "TEXT" &&
+            control !== "NUMBER")
+        )
+          return [];
+        return [{ ...item, control, required: false, secret: false, multiline: false }];
+      })
+    : serverOverrideFields(server, installations).filter(
+        (field) => !allowedFields || allowedFields.includes(field.key),
+      );
+  const { inline, more } = routeControls
+    ? { inline: fields, more: [] }
+    : splitOverrideFields(fields);
+  const needsLookup = (field: PluginAdminFormField) =>
+    field.dynamic_options && (!routeControls || !field.options?.length);
+  const needsOptions = fields.some(needsLookup);
   const options = useRequestIntegrationOptions(needsOptions ? server.id : undefined);
 
   if (fields.length === 0) return null;
@@ -385,7 +424,7 @@ export function DestinationOverrides({
       field={field}
       label={label}
       server={server}
-      options={field.dynamic_options ? (options.data?.[field.key] ?? []) : (field.options ?? [])}
+      options={needsLookup(field) ? (options.data?.[field.key] ?? []) : (field.options ?? [])}
       optionsLoading={Boolean(field.dynamic_options) && options.isLoading}
       value={overrides[field.key]}
       onChange={(raw) => set(field, raw)}
@@ -409,7 +448,9 @@ export function DestinationOverrides({
         </p>
       ) : null}
       <div className="grid gap-3 sm:grid-cols-2">
-        {inline.map((field) => row(field, overrideLabel(field.key)))}
+        {inline.map((field) =>
+          row(field, (routeControls && field.label) || overrideLabel(field.key)),
+        )}
       </div>
       {more.length > 0 ? (
         <MoreSettings

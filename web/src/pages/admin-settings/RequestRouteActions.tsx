@@ -148,6 +148,7 @@ function ActionDestination({
           server={selected}
           installations={scope.installations}
           allowedFields={probe.data.route_fields}
+          routeControls={probe.data.route_controls}
           overrides={action.overrides ?? {}}
           onChange={(overrides) => onChange({ ...action, overrides })}
           errors={{}}

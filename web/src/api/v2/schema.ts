@@ -34579,6 +34579,7 @@ export interface components {
     IntegrationDescription: {
       display_name: string;
       media_types: string[];
+      route_controls?: components["schemas"]["IntegrationRouteControl"][];
       route_fields: string[];
       suggested_config: {
         [key: string]: unknown;
@@ -34586,6 +34587,13 @@ export interface components {
       supports_delegation: boolean;
       supports_seasons: boolean;
       variants: components["schemas"]["IntegrationVariant"][];
+    };
+    IntegrationRouteControl: {
+      control: string;
+      dynamic_options?: boolean;
+      key: string;
+      label: string;
+      options?: components["schemas"]["AdminFormOption"][];
     };
     IntegrationVariant: {
       default: boolean;

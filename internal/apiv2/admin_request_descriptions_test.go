@@ -15,7 +15,13 @@ func (d describingRequests) DescribeIntegration(_ context.Context, v mediareques
 	if !v.IsAdmin || in.BaseURL != "http://desk.test" || in.ID != "new" {
 		return nil, mediarequests.ErrInvalidInput
 	}
-	return &mediarequests.IntegrationDescription{DisplayName: "Ticket desk", MediaTypes: []string{"movie"}, Variants: []mediarequests.IntegrationVariant{{ID: "ticket", Label: "Manual order", Default: true}}, RouteFields: []string{}, SuggestedConfig: map[string]any{}}, nil
+	return &mediarequests.IntegrationDescription{
+		DisplayName: "Ticket desk", MediaTypes: []string{"movie"},
+		Variants:        []mediarequests.IntegrationVariant{{ID: "ticket", Label: "Manual order", Default: true}},
+		RouteFields:     []string{"profile_id"},
+		RouteControls:   []mediarequests.IntegrationRouteControl{{Key: "profile_id", Label: "Quality profile", Control: "NUMBER"}},
+		SuggestedConfig: map[string]any{},
+	}, nil
 }
 
 func TestDescribeAdminIntegration(t *testing.T) {
@@ -28,7 +34,7 @@ func TestDescribeAdminIntegration(t *testing.T) {
 		t.Fatal(r.Code, r.Body.String())
 	}
 	r := do(t, h, http.MethodPost, path, body, actingRequestAdmin)
-	if r.Code != 200 || strings.Contains(r.Body.String(), "private-key") || !strings.Contains(r.Body.String(), `"label":"Manual order"`) {
+	if r.Code != 200 || !strings.Contains(r.Body.String(), `"control":"NUMBER"`) || strings.Contains(r.Body.String(), "private-key") || !strings.Contains(r.Body.String(), `"label":"Manual order"`) {
 		t.Fatal(r.Code, r.Body.String())
 	}
 }

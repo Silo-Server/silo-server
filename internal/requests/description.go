@@ -15,13 +15,23 @@ import (
 // not return the plugin response directly, including its diagnostics or
 // execution settings. Suggestions are for empty fields on a draft only.
 type IntegrationDescription struct {
-	DisplayName        string               `json:"display_name"`
-	MediaTypes         []string             `json:"media_types"`
-	SupportsSeasons    bool                 `json:"supports_seasons"`
-	SupportsDelegation bool                 `json:"supports_delegation"`
-	Variants           []IntegrationVariant `json:"variants"`
-	RouteFields        []string             `json:"route_fields"`
-	SuggestedConfig    map[string]any       `json:"suggested_config"`
+	DisplayName        string                    `json:"display_name"`
+	MediaTypes         []string                  `json:"media_types"`
+	SupportsSeasons    bool                      `json:"supports_seasons"`
+	SupportsDelegation bool                      `json:"supports_delegation"`
+	Variants           []IntegrationVariant      `json:"variants"`
+	RouteFields        []string                  `json:"route_fields"`
+	RouteControls      []IntegrationRouteControl `json:"route_controls,omitempty"`
+	SuggestedConfig    map[string]any            `json:"suggested_config"`
+}
+
+// IntegrationRouteControl deliberately excludes defaults and execution config.
+type IntegrationRouteControl struct {
+	Key            string         `json:"key"`
+	Label          string         `json:"label"`
+	Control        string         `json:"control"`
+	DynamicOptions bool           `json:"dynamic_options,omitempty"`
+	Options        []RouterOption `json:"options,omitempty"`
 }
 
 type IntegrationVariant struct {
@@ -85,6 +95,19 @@ func (s *Service) DescribeIntegration(ctx context.Context, viewer Viewer, in Int
 	}
 	for _, field := range d.RouteFields {
 		out.RouteFields = append(out.RouteFields, field.Key)
+		control := strings.TrimPrefix(field.Control.String(), "ADMIN_FORM_CONTROL_")
+		switch control {
+		case "NUMBER", "TEXT", "SELECT", "MULTI_SELECT", "SWITCH":
+		default:
+			continue
+		}
+		item := IntegrationRouteControl{Key: field.Key, Label: field.Label, Control: control, DynamicOptions: field.DynamicOptions}
+		for _, option := range field.Options {
+			if option.GetValue() != "" {
+				item.Options = append(item.Options, RouterOption{Value: option.Value, Label: option.Label})
+			}
+		}
+		out.RouteControls = append(out.RouteControls, item)
 	}
 	if err := rejectCredentialEcho(in.APIKeyRef, out); err != nil {
 		return nil, err

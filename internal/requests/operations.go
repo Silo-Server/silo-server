@@ -1,6 +1,11 @@
 package requests
 
-import "context"
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/jackc/pgx/v5"
+)
 
 // Only the winner can call Submit. A worker that finds sending after a crash
 // must use GetStatus, even if the previous worker left no external ID.
@@ -34,8 +39,12 @@ func (r *Repository) observeOperation(ctx context.Context, t Target, dispatch st
 	if _, err = tx.Exec(ctx, `SELECT id FROM media_requests WHERE id=$1 FOR UPDATE`, t.RequestID); err != nil {
 		return err
 	}
+	var clearProgress string
+	if status == StatusCompleted || status == StatusFailed {
+		clearProgress = ", " + clearTargetDownload
+	}
 	tag, err := tx.Exec(ctx, `UPDATE media_request_targets SET dispatch=$1,status=$2,
- external_id=COALESCE(NULLIF($3,''),external_id),last_error=$4,updated_at=now()
+ external_id=COALESCE(NULLIF($3,''),external_id),last_error=$4,updated_at=now()`+clearProgress+`
  WHERE id=$5 AND operation_key=$6 AND dispatch=$7 AND attempt=$8 AND status=$9
  AND (external_id='' OR $3='' OR external_id=$3)`, dispatch, status, ref, message, t.ID, t.OperationKey, t.Dispatch, t.Attempt, t.Status)
 	if err != nil || tag.RowsAffected() == 0 {
@@ -56,4 +65,47 @@ func (r *Repository) deferOperation(ctx context.Context, t Target, delay uint32)
  WHERE id=$1 AND operation_key=$2 AND dispatch='sending' AND attempt=$3 AND status='queued'`,
 		t.ID, t.OperationKey, t.Attempt, max(30, delay))
 	return err
+}
+
+func (r *Repository) unavailableDestination(ctx context.Context, t Target) error {
+	const reason = "The original request destination is disabled or has changed."
+	if t.Dispatch == dispatchPrepared {
+		// The guarded transition loses if another worker has begun sending.
+		return r.observeOperation(ctx, t, "rejected", StatusFailed, "", reason)
+	}
+	return r.holdOrder(ctx, t, reason)
+}
+
+// A retry reuses the saved job. Lock its destination against removal until
+// the prepared targets are visible to the integration deletion guard.
+func validateOrderRetry(ctx context.Context, tx pgx.Tx, req *Request) error {
+	rows, err := tx.Query(ctx, `SELECT t.job, coalesce(i.enabled,false), i.installation_id,
+		coalesce(i.revision,0), coalesce(i.plugin_id,''), coalesce(i.capability_id,''),
+		coalesce(i.base_url,''), i.supported_media_types, coalesce(r.revision,0)
+		FROM media_request_targets t
+		LEFT JOIN LATERAL (
+			SELECT * FROM request_integrations WHERE id=t.integration_id FOR SHARE
+		) i ON true
+		LEFT JOIN request_routes r ON r.id=t.route_id AND r.enabled
+		WHERE t.request_id=$1 AND t.dispatch='rejected'`, req.ID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var raw []byte
+		var in Integration
+		var revision int64
+		if err := rows.Scan(&raw, &in.Enabled, &in.InstallationID, &in.Revision, &in.PluginID, &in.CapabilityID, &in.BaseURL, &in.SupportedMediaTypes, &revision); err != nil {
+			return err
+		}
+		var job plannedJob
+		if err := json.Unmarshal(raw, &job); err != nil {
+			return err
+		}
+		if !job.matchesDestination(&in, req.MediaType, dispatchPrepared) || (job.RouteRevision > 0 && job.RouteRevision != revision) {
+			return &InvalidStateError{Detail: "The original destination or route changed. If nothing was delivered, remove this failed request and create a new one."}
+		}
+	}
+	return rows.Err()
 }
