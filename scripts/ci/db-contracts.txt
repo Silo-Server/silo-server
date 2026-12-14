@@ -585,6 +585,7 @@
 ./internal/auth TestAccountCreatedAtSurvivesRenameDB
 ./internal/auth TestGrantRedeemRefusalsDB
 ./internal/auth TestGrantRedeemConcurrentDB
+./internal/auth TestGrantSettlementDB
 ./internal/auth TestGrantRedeemUnderAnotherKidDB
 ./internal/auth TestGrantUseIsPerAccountDB
 ./internal/auth TestGrantFromADeadPersonKeyDB
