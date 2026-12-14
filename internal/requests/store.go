@@ -39,7 +39,7 @@ type Store interface {
 	MarkFulfilledNotified(ctx context.Context, id string) (stamped bool, err error)
 	ListMine(ctx context.Context, userID int, filter ListFilter) ([]*Request, error)
 	ListAdmin(ctx context.Context, filter ListFilter) ([]*Request, error)
-	CountAdminViews(ctx context.Context) (AdminViewCounts, error)
+	CountAdminViews(ctx context.Context, fulfillment bool) (AdminViewCounts, error)
 	ListEvents(ctx context.Context, requestID string, limit int) ([]RequestEvent, error)
 	// SetStatus and SetOutcome apply a transition only while the request is in
 	// a state the guard accepts; otherwise they return ErrInvalidState.

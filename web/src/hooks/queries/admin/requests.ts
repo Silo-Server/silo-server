@@ -111,10 +111,12 @@ export function useAdminRequestQueue(
 }
 
 /** How many requests each queue view holds; polled for the admin nav badge. */
-export function useAdminRequestCounts(options: { enabled?: boolean } = {}) {
+export function useAdminRequestCounts(options: { enabled?: boolean; fulfillment?: boolean } = {}) {
   return useQuery({
-    queryKey: adminKeys.requestCounts(),
-    queryFn: getAdminRequestCountsV2,
+    queryKey: options.fulfillment
+      ? [...adminKeys.requestCounts(), "fulfillment"]
+      : adminKeys.requestCounts(),
+    queryFn: () => getAdminRequestCountsV2(options.fulfillment),
     enabled: options.enabled ?? true,
     staleTime: ADMIN_QUEUE_STALE_TIME,
     // A server without request administration, or an admin session that lost

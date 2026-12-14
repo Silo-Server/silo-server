@@ -2179,6 +2179,8 @@ export interface RequestTarget {
   variant?: string;
   /** Admin only. Absent for legacy targets and scoped monitoring. */
   dispatch?: string;
+  /** Delivery of this version does not block the rest of the request. */
+  optional?: boolean;
   is_anime: boolean;
   external_id?: string;
   external_status?: string;

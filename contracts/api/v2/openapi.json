@@ -26090,6 +26090,16 @@
       "AdminRequestCounts": {
         "additionalProperties": false,
         "properties": {
+          "all": {
+            "description": "All requests, when fulfillment counts were requested",
+            "format": "int64",
+            "type": "integer"
+          },
+          "available": {
+            "description": "Library-confirmed requests, when fulfillment counts were requested",
+            "format": "int64",
+            "type": "integer"
+          },
           "done": {
             "description": "Completed requests, and those closed by a decline or cancellation",
             "examples": [
@@ -26119,6 +26129,11 @@
             "examples": [
               3
             ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "queued": {
+            "description": "Accepted requests awaiting library confirmation, when fulfillment counts were requested",
             "format": "int64",
             "type": "integer"
           },
@@ -60704,6 +60719,10 @@
           "last_error": {
             "description": "Admins only, and left out of the admin request list for API keys with scopes: why the download server failed this target",
             "type": "string"
+          },
+          "optional": {
+            "description": "Unscoped admins only. This extra order does not delay delivery of the required copies.",
+            "type": "boolean"
           },
           "quality": {
             "description": "Empty when the order has no exact resolution",
@@ -143715,17 +143734,20 @@
             }
           },
           {
-            "description": "Only requests in this queue view: needs_approval (pending), in_progress (approved, queued or downloading), failed, or done (completed, or closed by a decline or cancellation)",
+            "description": "Only requests in this queue view: all, queued (accepted and awaiting delivery), available (verified in the library), needs_approval (pending), in_progress (approved, queued or downloading), failed, or done (completed, or closed by a decline or cancellation)",
             "explode": false,
             "in": "query",
             "name": "view",
             "schema": {
-              "description": "Only requests in this queue view: needs_approval (pending), in_progress (approved, queued or downloading), failed, or done (completed, or closed by a decline or cancellation)",
+              "description": "Only requests in this queue view: all, queued (accepted and awaiting delivery), available (verified in the library), needs_approval (pending), in_progress (approved, queued or downloading), failed, or done (completed, or closed by a decline or cancellation)",
               "enum": [
                 "needs_approval",
                 "in_progress",
                 "failed",
-                "done"
+                "done",
+                "all",
+                "queued",
+                "available"
               ],
               "examples": [
                 "needs_approval"
@@ -144148,6 +144170,16 @@
                 "pvt_5f3a9c1e7b2d4e8fa0c6"
               ],
               "type": "string"
+            }
+          },
+          {
+            "description": "Include the all, queued and available totals, checking legacy completions against the catalog",
+            "explode": false,
+            "in": "query",
+            "name": "fulfillment",
+            "schema": {
+              "description": "Include the all, queued and available totals, checking legacy completions against the catalog",
+              "type": "boolean"
             }
           }
         ],

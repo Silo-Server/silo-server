@@ -1,15 +1,21 @@
-import { useEffect, useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import type { MouseEvent } from "react";
 import { Link, useSearchParams } from "react-router";
-import { Maximize2, RefreshCw, Search, X } from "lucide-react";
+import { ChevronDown, Maximize2, RefreshCw, Search, X } from "lucide-react";
 import type { MediaRequest } from "@/api/types";
 import type { AdminRequestCounts } from "@/api/v2/adminRequests";
 import { BulkSelectionCheckbox } from "@/components/BulkSelectionCheckbox";
-import { RequestDownloadProgress } from "@/components/RequestDownloadProgress";
+import { RequestCopies, VersionSummary } from "./RequestCopies";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useAdminUsers } from "@/hooks/queries/admin/users";
 import {
   useAdminCancelMediaRequest,
@@ -22,7 +28,7 @@ import {
   useRetryMediaRequest,
 } from "@/hooks/queries/admin/requests";
 import { useDebounce } from "@/hooks/useDebounce";
-import { numberText, useT, type MessageKey, type Translate } from "@/i18n";
+import { numberText, useT, useServerText, type MessageKey, type Translate } from "@/i18n";
 import { formatRelativeTime } from "@/lib/date";
 import { formatDateTime } from "@/lib/datetime";
 import { formatMediaType, formatSeasonList, requestDetailHref } from "@/lib/mediaRequests";
@@ -36,14 +42,12 @@ import {
   RequestPoster,
   RequestStateSummary,
   RowsSkeleton,
-  TargetStatusBadge,
-  TargetVersion,
 } from "./queueParts";
 import {
-  defaultRequestQueueView,
+  ADMIN_VIEWS,
+  DELIVERY_VIEWS,
   parseRequestQueueUser,
   parseRequestQueueView,
-  REQUEST_QUEUE_VIEWS,
   targetServerName,
   type RequestQueueAction,
   type RequestQueueMediaFilter,
@@ -52,10 +56,9 @@ import {
 
 const SEARCH_DEBOUNCE_MS = 300;
 const SEPARATOR = " · ";
-const SPACE = " ";
 
 const MEDIA_FILTERS: { value: RequestQueueMediaFilter; label: MessageKey }[] = [
-  { value: "all", label: "web.admin.requests.queue.media.all" },
+  { value: "all", label: "web.admin.history.filter.allMediaTypes" },
   { value: "movie", label: "web.admin.requests.queue.media.movies" },
   { value: "series", label: "web.admin.requests.queue.media.series" },
 ];
@@ -69,27 +72,19 @@ type ReasonPrompt =
 type BulkDone = (failedIds: string[]) => void;
 
 /**
- * The request queue: one tab per view with its count, a search and type
+ * The request queue: one filter per view with its count, a search and type
  * filter, and the rows of the chosen view with the actions it allows.
  * `?view=` names the view and `?user=` limits the rows to one account.
  */
 export function RequestQueue() {
   const t = useT();
   const [searchParams, setSearchParams] = useSearchParams();
-  const urlView = parseRequestQueueView(searchParams.get("view"));
+  const urlView = parseRequestQueueView(searchParams.get("view")) ?? "all";
+  const adminView = ADMIN_VIEWS.find((view) => view.value === urlView);
+  const text = useServerText();
   const userId = parseRequestQueueUser(searchParams.get("user"));
-  const counts = useAdminRequestCounts();
+  const counts = useAdminRequestCounts({ fulfillment: true });
   const refresh = useRefreshRequestQueue();
-
-  // Without a view in the link, open on what needs approval, or on what is
-  // under way when nothing does, and name that view in the link.
-  const countsSettled = counts.data !== undefined || counts.isError;
-  useEffect(() => {
-    if (urlView || !countsSettled) return;
-    const next = new URLSearchParams(searchParams);
-    next.set("view", counts.data ? defaultRequestQueueView(counts.data) : "needs_approval");
-    setSearchParams(next, { replace: true });
-  }, [urlView, countsSettled, counts.data, searchParams, setSearchParams]);
 
   const [search, setSearch] = useState("");
   const q = useDebounce(search.trim(), SEARCH_DEBOUNCE_MS);
@@ -100,12 +95,24 @@ export function RequestQueue() {
     [users.data],
   );
 
-  const queueFilter = (view: RequestQueueView) => ({
-    view,
+  const queue = useAdminRequestQueue({
+    view: urlView,
     q,
     mediaType: mediaType === "all" ? undefined : mediaType,
     requestedByUserId: userId,
   });
+  const rows = useMemo(() => queue.data?.pages.flatMap((page) => page.items) ?? [], [queue.data]);
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  const expandable = rows.filter((row) => row.targets?.length);
+  const anyExpanded = expandable.some((row) => expanded.has(row.id));
+  function toggleExpanded(id: string) {
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   // The dialog holds the open request's id, not a copy: it shows the view's
   // current row, or this page's own action's answer when that is newer (the
@@ -113,12 +120,9 @@ export function RequestQueue() {
   // admin moved the request out of the view first, the dialog closes rather
   // than offer actions that no longer apply.
   const [opened, setOpened] = useState<{ id: string; acted?: MediaRequest } | null>(null);
-  const openedRows = useAdminRequestQueue(queueFilter(urlView ?? "needs_approval"), {
-    enabled: false,
-  });
   const openRequest = opened
     ? newerRequest(
-        openedRows.data?.pages.flatMap((page) => page.items).find((row) => row.id === opened.id),
+        rows.find((row) => row.id === opened.id),
         opened.acted,
       )
     : null;
@@ -204,106 +208,148 @@ export function RequestQueue() {
 
   return (
     <div className="space-y-4">
-      <Tabs
-        value={urlView ?? ""}
-        onValueChange={(value) => updateParams((params) => params.set("view", value))}
-        className="gap-4"
-      >
-        <div className="-mx-4 overflow-x-auto px-4 pb-1 [scrollbar-width:thin] sm:mx-0 sm:px-0">
-          <TabsList aria-label={t("web.admin.requests.queue.viewsLabel")} className="w-max">
-            {REQUEST_QUEUE_VIEWS.map((view) => (
-              <TabsTrigger key={view.value} value={view.value} className="px-3">
-                {t(view.label)} <ViewCount view={view.value} counts={counts.data} />
-              </TabsTrigger>
-            ))}
-          </TabsList>
+      <div className="flex flex-wrap items-center gap-2">
+        <div
+          role="group"
+          aria-label={t("web.admin.requests.queue.viewsLabel")}
+          className="bg-muted flex max-w-full flex-wrap gap-1 rounded-lg p-1"
+        >
+          {DELIVERY_VIEWS.map((view) => (
+            <button
+              type="button"
+              key={view.value}
+              aria-pressed={urlView === view.value}
+              className="text-muted-foreground hover:text-foreground aria-pressed:bg-accent aria-pressed:text-foreground flex items-center gap-1.5 rounded-md px-2 py-1 text-[0.8125rem] font-medium aria-pressed:shadow-sm sm:px-3"
+              onClick={() => updateParams((params) => params.set("view", view.value))}
+            >
+              {t(view.label)} <ViewCount view={view.value} counts={counts.data} />
+            </button>
+          ))}
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[220px] flex-1 sm:max-w-sm">
-            <Search
-              className="text-muted-foreground pointer-events-none absolute start-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
-              aria-hidden="true"
-            />
-            <Input
-              type="search"
-              aria-label={t("web.admin.requests.queue.searchLabel")}
-              placeholder={t("web.admin.requests.queue.searchPlaceholder")}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              className="h-8 ps-9 text-[0.8125rem]"
-            />
-          </div>
-          <div
-            role="group"
-            aria-label={t("web.admin.requests.queue.mediaTypeLabel")}
-            className="flex gap-1"
+        <div className="flex flex-auto flex-wrap items-center gap-2">
+          <Select
+            value={adminView?.value ?? ""}
+            onValueChange={(value) => updateParams((params) => params.set("view", value))}
           >
-            {MEDIA_FILTERS.map((option) => (
-              <Button
-                key={option.value}
-                type="button"
-                size="sm"
-                variant={mediaType === option.value ? "secondary" : "ghost"}
-                aria-pressed={mediaType === option.value}
-                onClick={() => setMediaType(option.value)}
-              >
-                {t(option.label)}
-              </Button>
-            ))}
-          </div>
-          {userId !== undefined ? (
-            <Badge variant="outline" className="h-7 gap-1.5 pe-1 text-xs">
-              {t("web.admin.requests.queue.requestedByFilter", {
-                name: username(userId) ?? accountFallback(t, userId),
-              })}
-              <button
-                type="button"
-                aria-label={t("web.admin.requests.queue.clearUserFilter")}
-                className="hover:bg-accent rounded-sm p-0.5"
-                onClick={() => updateParams((params) => params.delete("user"))}
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </Badge>
-          ) : null}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="ms-auto"
-            disabled={refresh.isRefreshing}
-            onClick={refresh.refresh}
-          >
-            <RefreshCw aria-hidden="true" className={cn(refresh.isRefreshing && "animate-spin")} />
-            {t("web.admin.requests.queue.refresh")}
-          </Button>
-        </div>
-
-        {urlView ? (
-          REQUEST_QUEUE_VIEWS.map((view) => (
-            <TabsContent key={view.value} value={view.value}>
-              <QueueList
-                view={view.value}
-                emptyText={t(view.empty)}
-                filter={queueFilter(view.value)}
-                filtered={filtered}
-                username={username}
-                handlers={handlers}
-                bulk={bulk}
-                onOpen={(request) => setOpened({ id: request.id })}
-                onFilterUser={filterByUser}
-                onBulkDecline={(requests, onDone) =>
-                  setPrompt({ action: "bulk-decline", requests, onDone })
-                }
+            <SelectTrigger
+              size="sm"
+              className="max-w-full"
+              aria-label={text("web.admin.requests.queue.adminViews", undefined, "Admin views")}
+            >
+              <SelectValue
+                placeholder={text("web.admin.requests.queue.adminViews", undefined, "Admin views")}
               />
-            </TabsContent>
-          ))
-        ) : (
-          <RowsSkeleton />
-        )}
-      </Tabs>
+              {!adminView && counts.data && counts.data.needs_approval + counts.data.failed > 0 ? (
+                <span className="bg-primary text-primary-foreground rounded-full px-1.5 text-xs">
+                  {counts.data.needs_approval + counts.data.failed}
+                </span>
+              ) : null}
+            </SelectTrigger>
+            <SelectContent>
+              {ADMIN_VIEWS.map((view) => (
+                <SelectItem key={view.value} value={view.value}>
+                  {t(view.label)} <ViewCount view={view.value} counts={counts.data} />
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {expandable.length > 1 ? (
+            <Button
+              className="ms-auto"
+              size="sm"
+              variant="outline"
+              type="button"
+              onClick={() =>
+                setExpanded(new Set(anyExpanded ? [] : expandable.map((row) => row.id)))
+              }
+            >
+              {anyExpanded
+                ? text("web.admin.requests.queue.collapseAll", undefined, "Collapse all")
+                : text("web.admin.requests.queue.expandAll", undefined, "Expand all")}
+            </Button>
+          ) : null}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[220px] flex-1 sm:max-w-sm">
+          <Search
+            className="text-muted-foreground pointer-events-none absolute start-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
+            aria-hidden="true"
+          />
+          <Input
+            type="search"
+            aria-label={t("web.admin.requests.queue.searchLabel")}
+            placeholder={t("web.admin.requests.queue.searchPlaceholder")}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            className="h-8 ps-9 text-[0.8125rem]"
+          />
+        </div>
+        <div
+          role="group"
+          aria-label={t("web.admin.requests.queue.mediaTypeLabel")}
+          className="flex gap-1"
+        >
+          {MEDIA_FILTERS.map((option) => (
+            <Button
+              key={option.value}
+              type="button"
+              size="sm"
+              variant={mediaType === option.value ? "secondary" : "ghost"}
+              aria-pressed={mediaType === option.value}
+              onClick={() => setMediaType(option.value)}
+            >
+              {t(option.label)}
+            </Button>
+          ))}
+        </div>
+        {userId !== undefined ? (
+          <Badge variant="outline" className="h-7 gap-1.5 pe-1 text-xs">
+            {t("web.admin.requests.queue.requestedByFilter", {
+              name: username(userId) ?? accountFallback(t, userId),
+            })}
+            <button
+              type="button"
+              aria-label={t("web.admin.requests.queue.clearUserFilter")}
+              className="hover:bg-accent rounded-sm p-0.5"
+              onClick={() => updateParams((params) => params.delete("user"))}
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </Badge>
+        ) : null}
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="ms-auto"
+          aria-label={t("web.admin.requests.queue.refresh")}
+          disabled={refresh.isRefreshing}
+          onClick={refresh.refresh}
+        >
+          <RefreshCw aria-hidden="true" className={cn(refresh.isRefreshing && "animate-spin")} />
+          <span className="hidden min-[380px]:inline">{t("web.admin.requests.queue.refresh")}</span>
+        </Button>
+      </div>
 
+      <QueueList
+        key={urlView}
+        view={urlView}
+        emptyText={adminView ? t(adminView.empty) : t("web.admin.requests.queue.noMatches.detail")}
+        queue={queue}
+        rows={rows}
+        expanded={expanded}
+        toggleExpanded={toggleExpanded}
+        filtered={filtered}
+        username={username}
+        handlers={handlers}
+        bulk={bulk}
+        onOpen={(request) => setOpened({ id: request.id })}
+        onFilterUser={filterByUser}
+        onBulkDecline={(requests, onDone) =>
+          setPrompt({ action: "bulk-decline", requests, onDone })
+        }
+      />
       <RequestQueueDialog
         request={openRequest}
         requesterName={username(openRequest?.requested_by_user_id)}
@@ -382,6 +428,7 @@ function ViewCount({
 }) {
   if (!counts) return null;
   const count = counts[view];
+  if (count === undefined) return null;
   return (
     <span
       className={cn(
@@ -401,7 +448,10 @@ function ViewCount({
 function QueueList({
   view,
   emptyText,
-  filter,
+  queue,
+  rows,
+  expanded,
+  toggleExpanded,
   filtered,
   username,
   handlers,
@@ -412,7 +462,10 @@ function QueueList({
 }: {
   view: RequestQueueView;
   emptyText: string;
-  filter: Parameters<typeof useAdminRequestQueue>[0];
+  queue: ReturnType<typeof useAdminRequestQueue>;
+  rows: MediaRequest[];
+  expanded: ReadonlySet<string>;
+  toggleExpanded: (id: string) => void;
   filtered: boolean;
   username: (id?: number) => string | undefined;
   handlers: RequestQueueActionHandlers;
@@ -422,8 +475,6 @@ function QueueList({
   onBulkDecline: (requests: MediaRequest[], onDone: BulkDone) => void;
 }) {
   const t = useT();
-  const queue = useAdminRequestQueue(filter);
-  const rows = useMemo(() => queue.data?.pages.flatMap((page) => page.items) ?? [], [queue.data]);
   const selectable = view === "needs_approval";
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const selectedRows = rows.filter((row) => selected.has(row.id));
@@ -491,32 +542,17 @@ function QueueList({
         />
       ) : (
         <div
-          className={cn(
-            "border-border bg-card overflow-hidden rounded-lg border transition-opacity",
-            queue.isPlaceholderData && "opacity-60",
-          )}
+          className={cn("space-y-2 transition-opacity", queue.isPlaceholderData && "opacity-60")}
         >
-          <div className="border-border text-muted-foreground hidden items-center gap-3 border-b px-4 py-2 text-xs font-medium lg:flex">
-            {selectable ? <span className="w-4" /> : null}
-            <span className="w-10" />
-            <div className="grid flex-1 grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.3fr)] gap-x-6">
-              <span>{t("web.admin.requests.queue.column.request")}</span>
-              <span>{t("web.admin.requests.queue.column.state")}</span>
-              <span>{t("web.admin.requests.queue.column.servers")}</span>
-            </div>
-            <span className="w-60 shrink-0 text-end">
-              <span className="sr-only">{t("web.admin.requests.queue.column.actions")}</span>
-            </span>
-          </div>
-          <ul
-            aria-label={t("web.admin.requests.queue.listLabel")}
-            className="divide-border divide-y"
-          >
+          <ul aria-label={t("web.admin.requests.queue.listLabel")} className="space-y-2">
             {rows.map((request) => (
               <QueueRow
                 key={request.id}
                 request={request}
                 requester={username(request.requested_by_user_id)}
+                expandable={!!request.targets?.length}
+                expanded={expanded.has(request.id)}
+                onToggle={() => toggleExpanded(request.id)}
                 selectable={selectable}
                 selected={selected.has(request.id)}
                 handlers={handlers}
@@ -619,7 +655,7 @@ function BulkBar({
   );
 }
 
-/** Clicks on the row's own controls do their own thing; anywhere else opens the dialog. */
+/** Clicks on the row's own controls do their own thing; the rest toggles copies or opens the dialog for requests without copies. */
 function fromControl(event: MouseEvent) {
   return (event.target as HTMLElement).closest("a, button, input, label") !== null;
 }
@@ -627,6 +663,9 @@ function fromControl(event: MouseEvent) {
 function QueueRow({
   request,
   requester,
+  expandable,
+  expanded,
+  onToggle,
   selectable,
   selected,
   handlers,
@@ -636,6 +675,9 @@ function QueueRow({
 }: {
   request: MediaRequest;
   requester?: string;
+  expandable: boolean;
+  expanded: boolean;
+  onToggle: () => void;
   selectable: boolean;
   selected: boolean;
   handlers: RequestQueueActionHandlers;
@@ -646,122 +688,121 @@ function QueueRow({
   const t = useT();
   const requestedAgo = formatRelativeTime(request.created_at, { absoluteAfterDays: 30 });
   const userId = request.requested_by_user_id;
+  const text = useServerText();
+  const panelId = useId();
+  const targets = request.targets ?? [];
+  const title = request.title;
   return (
-    <li
-      className={cn(
-        "hover:bg-accent/40 flex cursor-pointer flex-wrap items-start gap-3 px-4 py-3 transition-colors lg:flex-nowrap",
-        selected && "bg-accent/30",
-      )}
-      onClick={(event) => {
-        if (!fromControl(event)) onOpen();
-      }}
-    >
-      {selectable ? (
-        <div className="pt-3">
+    <li className={cn("border-border bg-card rounded-xl border", selected && "bg-accent/30")}>
+      <div
+        className="hover:bg-accent/40 flex cursor-pointer items-start gap-2 rounded-xl p-3 transition-colors sm:items-center sm:gap-3 sm:p-4"
+        onClick={(event) => {
+          if (!fromControl(event)) (expandable ? onToggle : onOpen)();
+        }}
+      >
+        {selectable ? (
           <BulkSelectionCheckbox
-            label={t("web.admin.requests.queue.selectRequest", { title: request.title })}
+            label={t("web.admin.requests.queue.selectRequest", { title })}
             selected={selected}
-            onSelectionChange={(checked) => onSelect(checked)}
+            onSelectionChange={onSelect}
           />
+        ) : null}
+        <RequestPoster request={request} className="w-10" />
+        <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+          <div className="min-w-0 flex-1 space-y-1">
+            <Link
+              to={requestDetailHref(request.media_type, request.tmdb_id)}
+              className="font-medium wrap-anywhere hover:underline"
+            >
+              {title}
+            </Link>
+            <p className="text-muted-foreground text-xs wrap-anywhere">
+              {[
+                request.year ? numberText(request.year) : null,
+                formatMediaType(request.media_type),
+                request.seasons?.length ? formatSeasonList(request.seasons) : null,
+              ]
+                .filter(Boolean)
+                .join(SEPARATOR)}
+              {SEPARATOR}
+              {userId !== undefined ? (
+                <button
+                  type="button"
+                  className="hover:text-foreground hover:underline"
+                  title={t("web.admin.requests.queue.filterByUser")}
+                  onClick={() => onFilterUser(userId)}
+                >
+                  {requester ?? accountFallback(t, userId)}
+                </button>
+              ) : (
+                <span>{t("web.admin.requests.unknownAccount")}</span>
+              )}
+              {requestedAgo ? (
+                <span title={formatDateTime(request.created_at)}>
+                  {SEPARATOR}
+                  {requestedAgo}
+                </span>
+              ) : null}
+              {request.source === "watchlist" ? (
+                <span>
+                  {SEPARATOR}
+                  {t("web.admin.requests.viaWatchlist")}
+                </span>
+              ) : null}
+            </p>
+            {!expanded && targets.length ? <VersionSummary targets={targets} /> : null}
+          </div>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:max-w-[42%] sm:flex-col sm:items-end sm:text-end">
+            <RequestStateSummary request={request} />
+            {targets.length === 1 && targets[0] && !expanded ? (
+              <span className="text-muted-foreground wrap-anywhere">
+                {targetServerName(targets[0])}
+              </span>
+            ) : null}
+          </div>
+          <RequestActionButtons request={request} handlers={handlers} />
+        </div>
+        <div className="flex flex-col-reverse items-center sm:flex-row">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="text-muted-foreground size-8"
+            aria-label={t("web.admin.requests.queue.details", { title })}
+            onClick={onOpen}
+          >
+            <Maximize2 className="size-3.5" aria-hidden="true" />
+          </Button>
+          {expandable ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-8"
+              aria-label={
+                expanded
+                  ? text("web.admin.requests.queue.collapse", { title }, `Collapse ${title}`)
+                  : text("web.admin.requests.queue.expand", { title }, `Expand ${title}`)
+              }
+              aria-expanded={expanded}
+              aria-controls={panelId}
+              onClick={onToggle}
+            >
+              <ChevronDown
+                className={cn("transition-transform", expanded && "rotate-180")}
+                aria-hidden="true"
+              />
+            </Button>
+          ) : null}
+        </div>
+      </div>
+      {expandable ? (
+        <div id={panelId} hidden={!expanded}>
+          {expanded ? (
+            <RequestCopies targets={targets} libraryAvailable={request.state === "available"} />
+          ) : null}
         </div>
       ) : null}
-      <RequestPoster request={request} className="w-10" />
-      <div className="grid min-w-0 flex-1 gap-x-6 gap-y-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.3fr)]">
-        <div className="min-w-0 space-y-1">
-          <Link
-            to={requestDetailHref(request.media_type, request.tmdb_id)}
-            className="block truncate font-medium hover:underline"
-          >
-            {request.title}
-          </Link>
-          <p className="text-muted-foreground text-xs">
-            {[
-              request.year ? numberText(request.year) : null,
-              formatMediaType(request.media_type),
-              request.seasons?.length ? formatSeasonList(request.seasons) : null,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-          <p className="text-muted-foreground text-xs">
-            {userId !== undefined ? (
-              <button
-                type="button"
-                className="hover:text-foreground hover:underline"
-                title={t("web.admin.requests.queue.filterByUser")}
-                onClick={() => onFilterUser(userId)}
-              >
-                {requester ?? accountFallback(t, userId)}
-              </button>
-            ) : (
-              <span>{t("web.admin.requests.unknownAccount")}</span>
-            )}
-            {requestedAgo ? (
-              <span title={formatDateTime(request.created_at)}>
-                {SEPARATOR}
-                {requestedAgo}
-              </span>
-            ) : null}
-            {request.source === "watchlist" ? (
-              <span>
-                {SEPARATOR}
-                {t("web.admin.requests.viaWatchlist")}
-              </span>
-            ) : null}
-          </p>
-        </div>
-        <RequestStateSummary request={request} />
-        <TargetList request={request} />
-      </div>
-      <div className="flex w-full items-center justify-end gap-2 lg:w-60 lg:shrink-0">
-        <RequestActionButtons request={request} handlers={handlers} />
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="size-8"
-          aria-label={t("web.admin.requests.queue.details", { title: request.title })}
-          onClick={onOpen}
-        >
-          <Maximize2 aria-hidden="true" />
-        </Button>
-      </div>
     </li>
-  );
-}
-
-function TargetList({ request }: { request: MediaRequest }) {
-  const t = useT();
-  const targets = request.targets ?? [];
-  if (targets.length === 0) {
-    return <p className="text-muted-foreground text-xs">{t("web.admin.requests.queue.notSent")}</p>;
-  }
-  return (
-    <ul className="min-w-0 space-y-1.5 text-xs">
-      {targets.map((target) => (
-        <li key={target.id} className="min-w-0">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <TargetVersion target={target} />
-            {SPACE}
-            <span>{targetServerName(target)}</span> <TargetStatusBadge target={target} />
-          </div>
-          {target.route_name ? (
-            <p className="text-muted-foreground truncate">
-              {t("web.admin.requests.queue.byRoute", { route: target.route_name })}
-            </p>
-          ) : null}
-          {target.download ? (
-            <RequestDownloadProgress
-              download={target.download}
-              admin
-              className="mt-1 w-56 max-w-full"
-            />
-          ) : null}
-          {target.last_error ? (
-            <p className="text-destructive line-clamp-2 break-words">{target.last_error}</p>
-          ) : null}
-        </li>
-      ))}
-    </ul>
   );
 }

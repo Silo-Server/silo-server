@@ -13,7 +13,7 @@ const targetColumns = `t.id, t.request_id, t.integration_id, t.integration_kind,
 	COALESCE(ri.name, ''), t.quality, t.is_anime, t.external_id, t.external_status,
 	t.status, t.last_error, t.created_at, t.updated_at, COALESCE(t.route_id, ''), t.route_name,
 	t.download_phase, t.download_bytes_total, t.download_bytes_left, t.download_eta,
-	t.download_count, t.download_updated_at, COALESCE(t.operation_key,''), t.job, t.dispatch, t.variant, t.attempt`
+	t.download_count, t.download_updated_at, COALESCE(t.operation_key,''), t.job, t.dispatch, t.variant, t.attempt, (t.job->>'optional') IS NOT DISTINCT FROM 'true'`
 
 // clearTargetDownload empties a target's download progress columns.
 const clearTargetDownload = `download_phase = NULL, download_bytes_total = NULL,
@@ -68,7 +68,7 @@ func scanTarget(row requestScanner) (Target, error) {
 	if err := row.Scan(&t.ID, &t.RequestID, &integrationID, &t.IntegrationKind,
 		&t.InstanceName, &t.Quality, &t.IsAnime, &t.ExternalID, &t.ExternalStatus,
 		&t.Status, &t.LastError, &t.CreatedAt, &t.UpdatedAt, &t.RouteID, &t.RouteName,
-		&downloadPhase, &bytesTotal, &bytesLeft, &downloadETA, &downloadCount, &downloadUpdatedAt, &t.OperationKey, &t.Job, &t.Dispatch, &t.Variant, &t.Attempt); err != nil {
+		&downloadPhase, &bytesTotal, &bytesLeft, &downloadETA, &downloadCount, &downloadUpdatedAt, &t.OperationKey, &t.Job, &t.Dispatch, &t.Variant, &t.Attempt, &t.Optional); err != nil {
 		return Target{}, err
 	}
 	if integrationID != nil {

@@ -281,8 +281,8 @@ reads withhold details from scoped keys:
 - `/admin/requests` omits `last_error` on each request and its targets, and
   `/admin/requests/{id}/events` omits each event's `message`. Both are free
   text that can name download servers, their addresses and routing rules.
-  `/admin/requests` also omits each target's submission state (`dispatch`)
-  and the names the administrator gave a download server (`instance_name`)
+  `/admin/requests` also omits each target's submission state (`dispatch`),
+  its `optional` flag and the names the administrator gave a download server (`instance_name`)
   and a routing rule (`route_name`). The `integration_kind` field still says
   what kind of server took the target.
 - Nodes are read through `/admin/nodes/summary`, which has no addresses, paths,

@@ -1536,13 +1536,31 @@ func buildRequestListSQL(baseCondition string, baseArgs []any, filter ListFilter
 // itself.
 var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
-// adminViewSQL holds each admin view's condition; CountAdminViews counts
-// with the same ones.
+// A planned request completes only after Silo has verified every required
+// order. Older providers can report completed before a scan; those requests
+// need the catalog check in Service.ListAdmin and Service.CountAdminViews.
+const (
+	plannedAvailableSQL = `(outcome='active' AND status='completed' AND EXISTS (
+		SELECT 1 FROM media_request_targets t WHERE t.request_id=media_requests.id AND t.dispatch='verified'))`
+	sentSQL = `EXISTS (SELECT 1 FROM media_request_targets t WHERE t.request_id=media_requests.id AND (
+		(t.dispatch='accepted' AND (t.job->>'optional') IS DISTINCT FROM 'true')
+		OR (t.operation_key IS NULL AND t.external_id<>'' AND t.status<>'failed')))`
+	legacyPresenceSQL = `(outcome='active' AND status<>'pending'
+		AND (status='completed' OR cardinality(seasons)>0)
+		AND NOT EXISTS (SELECT 1 FROM media_request_targets t
+			WHERE t.request_id=media_requests.id AND t.operation_key IS NOT NULL))`
+	adminViewLegacyPresence AdminView = "legacy_presence"
+)
+
 var adminViewSQL = map[AdminView]string{
-	AdminViewNeedsApproval: "(outcome = 'active' AND status = 'pending')",
-	AdminViewInProgress:    "(outcome = 'active' AND status IN ('approved', 'queued', 'downloading'))",
-	AdminViewFailed:        "(outcome = 'failed')",
-	AdminViewDone:          "((outcome = 'active' AND status = 'completed') OR outcome IN ('declined', 'cancelled'))",
+	AdminViewAll:            "true",
+	AdminViewQueued:         "(outcome='active' AND status<>'pending' AND " + sentSQL + ")",
+	AdminViewAvailable:      "(" + plannedAvailableSQL + " OR " + legacyPresenceSQL + ")",
+	adminViewLegacyPresence: legacyPresenceSQL,
+	AdminViewNeedsApproval:  "(outcome = 'active' AND status = 'pending')",
+	AdminViewInProgress:     "(outcome = 'active' AND status IN ('approved', 'queued', 'downloading'))",
+	AdminViewFailed:         "(outcome = 'failed')",
+	AdminViewDone:           "((outcome = 'active' AND status = 'completed') OR outcome IN ('declined', 'cancelled'))",
 }
 
 func adminViewCondition(view AdminView) string {
@@ -1550,14 +1568,17 @@ func adminViewCondition(view AdminView) string {
 }
 
 // CountAdminViews counts the requests in each admin view.
-func (r *Repository) CountAdminViews(ctx context.Context) (AdminViewCounts, error) {
+func (r *Repository) CountAdminViews(ctx context.Context, fulfillment bool) (AdminViewCounts, error) {
 	var c AdminViewCounts
 	err := r.pool.QueryRow(ctx, `
 		SELECT count(*) FILTER (WHERE `+adminViewSQL[AdminViewNeedsApproval]+`),
 		       count(*) FILTER (WHERE `+adminViewSQL[AdminViewInProgress]+`),
 		       count(*) FILTER (WHERE `+adminViewSQL[AdminViewFailed]+`),
-		       count(*) FILTER (WHERE `+adminViewSQL[AdminViewDone]+`)
-		FROM media_requests`).Scan(&c.NeedsApproval, &c.InProgress, &c.Failed, &c.Done)
+		       count(*) FILTER (WHERE `+adminViewSQL[AdminViewDone]+`),
+		       count(*),
+		       count(*) FILTER (WHERE $1 AND `+adminViewSQL[AdminViewQueued]+` AND NOT `+legacyPresenceSQL+`),
+		       count(*) FILTER (WHERE $1 AND `+plannedAvailableSQL+`)
+		FROM media_requests`, fulfillment).Scan(&c.NeedsApproval, &c.InProgress, &c.Failed, &c.Done, &c.All, &c.Queued, &c.Available)
 	if err != nil {
 		return AdminViewCounts{}, fmt.Errorf("count admin request views: %w", err)
 	}

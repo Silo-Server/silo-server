@@ -53,6 +53,7 @@ const (
 // Target is one fulfillment of a request against a single instance at a single
 // quality. A request fans out to one Target per resolved quality.
 type Target struct {
+	Optional        bool      `json:"-"`
 	OperationKey    string    `json:"-"`
 	Job             []byte    `json:"-"`
 	Dispatch        string    `json:"-"`
@@ -576,6 +577,9 @@ type ListFilter struct {
 type AdminView string
 
 const (
+	AdminViewAll       AdminView = "all"
+	AdminViewQueued    AdminView = "queued"
+	AdminViewAvailable AdminView = "available"
 	// AdminViewNeedsApproval: pending, waiting for an admin.
 	AdminViewNeedsApproval AdminView = "needs_approval"
 	// AdminViewInProgress: approved and on its way to the library.
@@ -589,7 +593,7 @@ const (
 // Valid reports whether v names a view.
 func (v AdminView) Valid() bool {
 	switch v {
-	case AdminViewNeedsApproval, AdminViewInProgress, AdminViewFailed, AdminViewDone:
+	case AdminViewAll, AdminViewQueued, AdminViewAvailable, AdminViewNeedsApproval, AdminViewInProgress, AdminViewFailed, AdminViewDone:
 		return true
 	}
 	return false
@@ -597,6 +601,9 @@ func (v AdminView) Valid() bool {
 
 // AdminViewCounts counts the requests in each admin view.
 type AdminViewCounts struct {
+	All           int
+	Queued        int
+	Available     int
 	NeedsApproval int
 	InProgress    int
 	Failed        int

@@ -4,7 +4,6 @@ import { Link } from "react-router";
 import { AlertTriangle, ExternalLink, Library, X } from "lucide-react";
 import type { MediaRequest } from "@/api/types";
 import LibraryItemLink from "@/components/LibraryItemLink";
-import { RequestDownloadProgress } from "@/components/RequestDownloadProgress";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -207,7 +206,9 @@ function RequestDetail({
                 </Term>
               ) : null}
               <Term label={t("web.admin.requests.detail.state")}>
-                <RequestStateSummary request={request} />
+                <div className="flex flex-col items-start gap-1">
+                  <RequestStateSummary request={request} />
+                </div>
               </Term>
               <Term label={t("web.admin.requests.detail.tmdbId")}>{request.tmdb_id}</Term>
               {request.library_content_id ? (
@@ -298,6 +299,7 @@ function TargetsTable({ request }: { request: MediaRequest }) {
             <TargetRows
               key={target.id}
               target={target}
+              libraryAvailable={request.state === "available"}
               recoverable={
                 request.outcome === "active" &&
                 capabilities.data?.order_recovery === true &&
@@ -312,10 +314,12 @@ function TargetsTable({ request }: { request: MediaRequest }) {
 }
 
 function TargetRows({
+  libraryAvailable,
   target,
   recoverable,
 }: {
   target: NonNullable<MediaRequest["targets"]>[number];
+  libraryAvailable: boolean;
   recoverable: boolean;
 }) {
   return (
@@ -327,19 +331,7 @@ function TargetRows({
         <TableCell>{targetServerName(target)}</TableCell>
         <TableCell className="text-muted-foreground">{target.route_name || NO_ROUTE}</TableCell>
         <TableCell>
-          <div className="flex flex-col items-start gap-0.5">
-            <TargetStatusBadge target={target} />
-            {target.external_status ? (
-              <span className="text-muted-foreground text-xs">{target.external_status}</span>
-            ) : null}
-            {target.download ? (
-              <RequestDownloadProgress
-                download={target.download}
-                admin
-                className="mt-1 w-full min-w-32"
-              />
-            ) : null}
-          </div>
+          <TargetStatusBadge target={target} libraryAvailable={libraryAvailable} />
         </TableCell>
       </TableRow>
       {recoverable ? (

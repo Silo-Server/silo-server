@@ -26320,6 +26320,16 @@ export interface components {
     AdminRequestCounts: {
       /**
        * Format: int64
+       * @description All requests, when fulfillment counts were requested
+       */
+      all?: number;
+      /**
+       * Format: int64
+       * @description Library-confirmed requests, when fulfillment counts were requested
+       */
+      available?: number;
+      /**
+       * Format: int64
        * @description Completed requests, and those closed by a decline or cancellation
        * @example 42
        */
@@ -26342,6 +26352,11 @@ export interface components {
        * @example 3
        */
       needs_approval: number;
+      /**
+       * Format: int64
+       * @description Accepted requests awaiting library confirmation, when fulfillment counts were requested
+       */
+      queued?: number;
       /**
        * @description Whether the server-wide requests switch is on; the queue still answers while it is off
        * @example true
@@ -40702,6 +40717,8 @@ export interface components {
       is_anime: boolean;
       /** @description Admins only, and left out of the admin request list for API keys with scopes: why the download server failed this target */
       last_error?: string;
+      /** @description Unscoped admins only. This extra order does not delay delivery of the required copies. */
+      optional?: boolean;
       /**
        * @description Empty when the order has no exact resolution
        * @example 1080p
@@ -94559,8 +94576,15 @@ export interface operations {
         requested_by_user_id?: string;
         /** @description Only requests in this status */
         status?: "pending" | "approved" | "queued" | "downloading" | "completed";
-        /** @description Only requests in this queue view: needs_approval (pending), in_progress (approved, queued or downloading), failed, or done (completed, or closed by a decline or cancellation) */
-        view?: "needs_approval" | "in_progress" | "failed" | "done";
+        /** @description Only requests in this queue view: all, queued (accepted and awaiting delivery), available (verified in the library), needs_approval (pending), in_progress (approved, queued or downloading), failed, or done (completed, or closed by a decline or cancellation) */
+        view?:
+          | "needs_approval"
+          | "in_progress"
+          | "failed"
+          | "done"
+          | "all"
+          | "queued"
+          | "available";
       };
       header?: {
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
@@ -95812,7 +95836,10 @@ export interface operations {
   };
   getAdminRequestCounts: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Include the all, queued and available totals, checking legacy completions against the catalog */
+        fulfillment?: boolean;
+      };
       header?: {
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;

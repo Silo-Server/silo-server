@@ -970,7 +970,15 @@ func (s *Service) ListAdmin(ctx context.Context, viewer Viewer, filter ListFilte
 	if utf8.RuneCountInString(filter.Query) > maxAdminQueryLength {
 		return nil, fmt.Errorf("%w: search is longer than %d characters", ErrInvalidInput, maxAdminQueryLength)
 	}
-	reqs, err := s.store.ListAdmin(ctx, normalizeListFilter(filter))
+	filter = normalizeListFilter(filter)
+	if filter.View == AdminViewQueued || filter.View == AdminViewAvailable {
+		return s.listDeliveryView(ctx, filter)
+	}
+	return s.adminPage(ctx, filter)
+}
+
+func (s *Service) adminPage(ctx context.Context, filter ListFilter) ([]*Request, error) {
+	reqs, err := s.store.ListAdmin(ctx, filter)
 	if err != nil {
 		return nil, err
 	}
@@ -990,11 +998,15 @@ const maxAdminQueryLength = 200
 const maxRequestEvents = 200
 
 // CountAdminViews counts the requests in each admin queue view.
-func (s *Service) CountAdminViews(ctx context.Context, viewer Viewer) (AdminViewCounts, error) {
+func (s *Service) CountAdminViews(ctx context.Context, viewer Viewer, fulfillment bool) (AdminViewCounts, error) {
 	if !viewer.IsAdmin {
 		return AdminViewCounts{}, ErrForbidden
 	}
-	return s.store.CountAdminViews(ctx)
+	counts, err := s.store.CountAdminViews(ctx, fulfillment)
+	if err != nil || !fulfillment {
+		return counts, err
+	}
+	return s.countLegacyDelivery(withoutPresenceBackfill(ctx), counts)
 }
 
 // ListRequestEvents returns a request's history, newest first, for admins.

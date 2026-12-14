@@ -113,12 +113,18 @@ func TestMonitorScopeWithholdsDeploymentDetails(t *testing.T) {
 	requireProblem(t, do(t, h, "GET", Prefix+"/admin/nodes", "", bearer("sa_monitor")), TypePermissionDenied)
 	// Request failures stay out, and the configuration that names servers
 	// and routing rules is refused outright.
-	if body := do(t, h, "GET", Prefix+"/admin/requests", "", bearer("sa_monitor")).Body.String(); strings.Contains(body, "dispatch") || strings.Contains(body, "last_error") || strings.Contains(body, "radarr.lan") || strings.Contains(body, "instance_name") || strings.Contains(body, "route_name") || !strings.Contains(body, `"id":"r-1"`) {
+	if body := do(t, h, "GET", Prefix+"/admin/requests", "", bearer("sa_monitor")).Body.String(); strings.Contains(body, "optional") || strings.Contains(body, "dispatch") || strings.Contains(body, "last_error") || strings.Contains(body, "radarr.lan") || strings.Contains(body, "instance_name") || strings.Contains(body, "route_name") || !strings.Contains(body, `"id":"r-1"`) {
 		t.Fatal("monitor request list", body)
 	}
 	// The counts carry the requests switch, so the key needs no settings read.
-	if body := do(t, h, "GET", Prefix+"/admin/requests/counts", "", bearer("sa_monitor")).Body.String(); !strings.Contains(body, `"requests_enabled":true`) {
+	if body := do(t, h, "GET", Prefix+"/admin/requests/counts", "", bearer("sa_monitor")).Body.String(); !strings.Contains(body, `"requests_enabled":true`) || strings.Contains(body, `"queued"`) {
 		t.Fatal("monitor request counts", body)
+	}
+	if body := do(t, h, "GET", Prefix+"/admin/requests/counts?fulfillment=true", "", bearer("sa_admin")).Body.String(); !strings.Contains(body, `"queued":0`) || !strings.Contains(body, `"available":0`) {
+		t.Fatal("missing explicit zero delivery totals", body)
+	}
+	if body := do(t, h, "GET", Prefix+"/admin/requests?view=all", "", bearer("sa_admin")).Body.String(); !strings.Contains(body, `"optional":true`) {
+		t.Fatal("unscoped request list", body)
 	}
 	for _, path := range []string{"/admin/request-integrations", "/admin/request-settings", "/admin/request-routes"} {
 		requireProblem(t, do(t, h, "GET", Prefix+path, "", bearer("sa_monitor")), TypePermissionDenied)
@@ -188,7 +194,7 @@ func TestCatalogPathsScopeGatesListingFilePaths(t *testing.T) {
 // Its one event carries the kind of text a failed submission leaves.
 type monitoredRequestQueue struct{ *fakeAdminRequests }
 
-func (monitoredRequestQueue) CountAdminViews(context.Context, mediarequests.Viewer) (mediarequests.AdminViewCounts, error) {
+func (monitoredRequestQueue) CountAdminViews(context.Context, mediarequests.Viewer, bool) (mediarequests.AdminViewCounts, error) {
 	return mediarequests.AdminViewCounts{Failed: 1}, nil
 }
 

@@ -2419,9 +2419,16 @@ Jellyfin compatibility has no corresponding administration contract.
 
 Moderation uses signed `(created_at, id)` cursors scoped to the administrator,
 profile and filters. The v2 queue adds filters v1 never had: a `view`
-(`needs_approval`, `in_progress`, `failed`, `done`), a title or TMDB ID search
+(`all`, `queued`, `available`, `needs_approval`, `in_progress`, `failed`, `done`),
+a title or TMDB ID search
 (`q`), `media_type` and `requested_by_user_id`. Two v2-only reads serve the queue:
-`GET /admin/requests/counts` counts each view, and
+`GET /admin/requests/counts` returns the four moderation totals. Adding
+`?fulfillment=true` also returns `all`, `queued` and `available`, including
+zero counts. These totals count titles across the queue without the list's
+search or account filters. An accepted order awaits a library scan in
+`queued`. Required copies verified by Silo move the title to `available`.
+Unscoped admin reads identify extra copies with `optional: true`.
+
 `GET /admin/requests/{id}/events` returns a request's history, newest first and
 bounded to 200 entries. An access group's request approval and limit
 (`/admin/request-groups/{group_id}/limit`) is v2-only and guarded by `If-Match`

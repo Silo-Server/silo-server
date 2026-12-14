@@ -189,6 +189,7 @@ type DiscoverBrowsePage struct {
 
 // RequestTarget is one order. Two orders can share a quality or omit it.
 type RequestTarget struct {
+	Optional        bool    `json:"optional,omitempty" doc:"Unscoped admins only. This extra order does not delay delivery of the required copies."`
 	ID              ID      `json:"id" example:"42"`
 	RequestID       ID      `json:"request_id" example:"1834729"`
 	IntegrationID   string  `json:"integration_id,omitempty" doc:"Admins only: the download server holding this target"`
@@ -877,6 +878,7 @@ func mediaRequestOf(r *mediarequests.Request, viewer mediarequests.Viewer) Media
 		}
 		if viewer.IsAdmin {
 			target.Dispatch = t.Dispatch
+			target.Optional = t.Optional
 			target.IntegrationID, target.IntegrationKind, target.InstanceName = t.IntegrationID, t.IntegrationKind, t.InstanceName
 			target.ExternalID, target.ExternalStatus, target.LastError, target.RouteName = t.ExternalID, t.ExternalStatus, t.LastError, t.RouteName
 		}
@@ -895,6 +897,7 @@ func withholdRequestDeployment(r *MediaRequest) {
 	r.LastError = ""
 	for i := range r.Targets {
 		r.Targets[i].Dispatch = ""
+		r.Targets[i].Optional = false
 		r.Targets[i].LastError, r.Targets[i].InstanceName, r.Targets[i].RouteName = "", "", ""
 	}
 }

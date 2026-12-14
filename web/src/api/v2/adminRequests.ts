@@ -407,8 +407,8 @@ export async function listAdminRequestQueuePageV2(
     nextCursor: page.page?.has_more ? page.page.next_cursor : undefined,
   };
 }
-export function getAdminRequestCountsV2(): Promise<AdminRequestCounts> {
-  return v2("GET /api/v2/admin/requests/counts");
+export function getAdminRequestCountsV2(fulfillment?: boolean): Promise<AdminRequestCounts> {
+  return v2("GET /api/v2/admin/requests/counts", { query: { fulfillment } });
 }
 /** A request's history, newest first. */
 export function listAdminRequestEventsV2(id: string): Promise<AdminRequestEvent[]> {

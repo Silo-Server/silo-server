@@ -746,8 +746,20 @@ them out.
 
 ## Admin queue
 
-The admin queue groups requests by what an admin does next, from status and
-outcome alone so the database can filter and count them: needs approval
+The admin queue has two delivery views. Queued requires an accepted order
+for a required copy. Available requires library confirmation of the required
+copies. A planned request completes only after those copies are verified.
+Optional copies keep their own state without delaying the title. All includes
+requests outside either delivery view, including work awaiting approval.
+
+A legacy provider's external ID identifies a submitted order. Its completion
+report can precede a library scan. The delivery views check legacy candidates
+against the same catalog and season data used by the request detail page.
+The server continues through candidate pages until it has enough matches for
+the requested page or reaches the end. Only counts with `fulfillment=true`
+run the additional batched catalog checks.
+
+The original moderation views still use status and outcome alone. They cover needs approval
 (pending), in progress (approved, queued or downloading), failed, and done
 (completed, or closed by a decline or cancellation). An admin can retry a
 failed request or close it, which moves it to done. A closed request stays closed: a target that

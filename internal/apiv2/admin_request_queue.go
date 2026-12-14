@@ -17,7 +17,7 @@ const (
 // adminRequestQueue is the queue slice of the request service: view counts
 // and request history.
 type adminRequestQueue interface {
-	CountAdminViews(context.Context, mediarequests.Viewer) (mediarequests.AdminViewCounts, error)
+	CountAdminViews(context.Context, mediarequests.Viewer, bool) (mediarequests.AdminViewCounts, error)
 	ListRequestEvents(context.Context, mediarequests.Viewer, string) ([]mediarequests.RequestEvent, error)
 }
 
@@ -30,7 +30,7 @@ type adminRequestCloser interface {
 type AdminMediaRequestListInput struct {
 	Status            string `query:"status" enum:"pending,approved,queued,downloading,completed" doc:"Only requests in this status" example:"pending"`
 	Outcome           string `query:"outcome" enum:"active,declined,cancelled,failed" doc:"Only requests with this outcome" example:"active"` //nolint:misspell // the store's spelling
-	View              string `query:"view" enum:"needs_approval,in_progress,failed,done" doc:"Only requests in this queue view: needs_approval (pending), in_progress (approved, queued or downloading), failed, or done (completed, or closed by a decline or cancellation)" example:"needs_approval"`
+	View              string `query:"view" enum:"needs_approval,in_progress,failed,done,all,queued,available" doc:"Only requests in this queue view: all, queued (accepted and awaiting delivery), available (verified in the library), needs_approval (pending), in_progress (approved, queued or downloading), failed, or done (completed, or closed by a decline or cancellation)" example:"needs_approval"`
 	Q                 string `query:"q" maxLength:"200" doc:"Only requests whose title contains this text, or whose TMDB ID equals it" example:"severance"`
 	MediaType         string `query:"media_type" enum:"movie,series" doc:"Only requests for this media type" example:"series"`
 	RequestedByUserID string `query:"requested_by_user_id" pattern:"^[1-9][0-9]{0,9}$" doc:"Only requests made by this account; at most 2147483647" example:"7"`
@@ -47,6 +47,9 @@ func (in *AdminMediaRequestListInput) filterKey() string {
 // requests are switched on, so a monitoring key can tell an empty queue from a
 // disabled feature without reading the request settings.
 type AdminRequestCounts struct {
+	All             *int `json:"all,omitempty" doc:"All requests, when fulfillment counts were requested"`
+	Queued          *int `json:"queued,omitempty" doc:"Accepted requests awaiting library confirmation, when fulfillment counts were requested"`
+	Available       *int `json:"available,omitempty" doc:"Library-confirmed requests, when fulfillment counts were requested"`
 	RequestsEnabled bool `json:"requests_enabled" doc:"Whether the server-wide requests switch is on; the queue still answers while it is off" example:"true"`
 	NeedsApproval   int  `json:"needs_approval" doc:"Pending requests waiting for an admin" example:"3"`
 	InProgress      int  `json:"in_progress" doc:"Approved requests on their way to the library" example:"5"`
@@ -94,13 +97,17 @@ func (reg *Registry) adminRequestQueueService() (adminRequestQueue, *Problem) {
 	return s, nil
 }
 
-func (reg *Registry) getAdminRequestCounts(ctx context.Context, _ *struct{}) (*AdminRequestCountsOutput, error) {
+type AdminRequestCountsInput struct {
+	Fulfillment bool `query:"fulfillment" doc:"Include the all, queued and available totals, checking legacy completions against the catalog"`
+}
+
+func (reg *Registry) getAdminRequestCounts(ctx context.Context, in *AdminRequestCountsInput) (*AdminRequestCountsOutput, error) {
 	s, p := reg.adminRequestQueueService()
 	if p != nil {
 		return nil, p
 	}
 	viewer := adminRequestViewer(ctx)
-	c, err := s.CountAdminViews(ctx, viewer)
+	c, err := s.CountAdminViews(ctx, viewer, in.Fulfillment)
 	if err != nil {
 		return nil, requestProblem(err)
 	}
@@ -108,7 +115,11 @@ func (reg *Registry) getAdminRequestCounts(ctx context.Context, _ *struct{}) (*A
 	if err != nil {
 		return nil, requestProblem(err)
 	}
-	return &AdminRequestCountsOutput{Body: AdminRequestCounts{RequestsEnabled: settings.RequestsEnabled, NeedsApproval: c.NeedsApproval, InProgress: c.InProgress, Failed: c.Failed, Done: c.Done}}, nil
+	body := AdminRequestCounts{RequestsEnabled: settings.RequestsEnabled, NeedsApproval: c.NeedsApproval, InProgress: c.InProgress, Failed: c.Failed, Done: c.Done}
+	if in.Fulfillment {
+		body.All, body.Queued, body.Available = &c.All, &c.Queued, &c.Available
+	}
+	return &AdminRequestCountsOutput{Body: body}, nil
 }
 
 func (reg *Registry) listAdminRequestEvents(ctx context.Context, in *MediaRequestGetInput) (*AdminRequestEventsOutput, error) {

@@ -1,12 +1,17 @@
 import type { MediaRequest, RequestMediaType, RequestTarget } from "@/api/types";
-import type { AdminRequestCounts, AdminRequestQueueView } from "@/api/v2/adminRequests";
+import type { AdminRequestQueueView } from "@/api/v2/adminRequests";
 import { serverText, t, type MessageKey } from "@/i18n";
-import { canWithdrawRequest, formatRequestStatus } from "@/lib/mediaRequests";
+import { canWithdrawRequest } from "@/lib/mediaRequests";
 
 export type { AdminRequestQueueView as RequestQueueView };
 
-/** The queue's views, in tab order, with the count each one shows. `label` and `empty` are message ids. */
-export const REQUEST_QUEUE_VIEWS: readonly {
+export const DELIVERY_VIEWS = [
+  { value: "all", label: "web.admin.requests.queue.media.all" },
+  { value: "queued", label: "web.requests.status.queued" },
+  { value: "available", label: "web.requests.status.available" },
+] as const;
+
+export const ADMIN_VIEWS: readonly {
   value: AdminRequestQueueView;
   label: MessageKey;
   empty: MessageKey;
@@ -34,12 +39,7 @@ export const REQUEST_QUEUE_VIEWS: readonly {
 ];
 
 export function parseRequestQueueView(value: string | null): AdminRequestQueueView | undefined {
-  return REQUEST_QUEUE_VIEWS.find((view) => view.value === value)?.value;
-}
-
-/** The view the queue opens on: what needs approval, else what is under way. */
-export function defaultRequestQueueView(counts: AdminRequestCounts): AdminRequestQueueView {
-  return counts.needs_approval > 0 ? "needs_approval" : "in_progress";
+  return [...DELIVERY_VIEWS, ...ADMIN_VIEWS].find((view) => view.value === value)?.value;
 }
 
 /**
@@ -49,7 +49,7 @@ export function defaultRequestQueueView(counts: AdminRequestCounts): AdminReques
  */
 export function requestQueueView(
   request: Pick<MediaRequest, "status" | "outcome">,
-): AdminRequestQueueView {
+): "needs_approval" | "failed" | "done" | "in_progress" {
   switch (request.outcome) {
     case "failed":
       return "failed";
@@ -126,25 +126,6 @@ export function parseRequestQueueUser(value: string | null): number | undefined 
 
 export type RequestQueueMediaFilter = RequestMediaType | "all";
 
-/** A target's status in words; its server's own status is shown beside it. */
-export function formatTargetStatus(status: RequestTarget["status"], dispatch?: string): string {
-  switch (dispatch) {
-    case "prepared":
-      return t("web.requests.status.pending");
-    case "sending":
-      return t("web.requests.card.sending");
-    case "uncertain":
-      return t("web.requests.hub.needsAttention");
-    case "rejected":
-      return t("web.admin.requests.target.failed");
-    case "verified":
-      return t("web.admin.requests.event.inLibrary");
-    case "accepted":
-      if (status === "completed") return t("web.requests.status.processing");
-  }
-  return status === "failed" ? t("web.admin.requests.target.failed") : formatRequestStatus(status);
-}
-
 /** A target's server, falling back to the kind of integration. */
 export function targetServerName(
   target: Pick<RequestTarget, "instance_name" | "integration_kind">,
@@ -170,4 +151,53 @@ export function rejectionAttempt(
   if (dispatch === "uncertain" && lookup?.dispatch === "uncertain" && lookup.attempt > 0)
     return lookup.attempt;
   return undefined;
+}
+
+type Fulfillment = "available" | "queued";
+type Copy = Pick<RequestTarget, "status" | "dispatch" | "external_id" | "optional">;
+
+export function targetFulfillment(target: Copy, libraryAvailable = false): Fulfillment | undefined {
+  if (target.dispatch === "verified") return "available";
+  if (target.status === "failed") return undefined;
+  if (target.dispatch === "accepted") return "queued";
+  if (!target.dispatch) {
+    if (libraryAvailable && target.status === "completed") return "available";
+    if (target.external_id) return "queued";
+  }
+}
+
+/** A provider's completion alone doesn't establish that Silo found the file. */
+export function fulfillmentSummary(
+  request: Pick<MediaRequest, "status" | "outcome" | "state"> & {
+    targets?: readonly Copy[];
+  },
+) {
+  const targets = request.targets ?? [];
+  const libraryAvailable = request.state === "available";
+  const available = targets.filter(
+    (target) => targetFulfillment(target, libraryAvailable) === "available",
+  ).length;
+  const required = targets.filter((target) => !target.optional);
+  let status: Fulfillment | undefined;
+  if (request.outcome === "active" && request.status !== "pending") {
+    const planned = targets.some((target) => target.dispatch);
+    if (
+      planned
+        ? request.status === "completed" && targets.some((target) => target.dispatch === "verified")
+        : libraryAvailable
+    )
+      status = "available";
+    else if (required.some((target) => targetFulfillment(target) === "queued")) status = "queued";
+  }
+  return { status, available, total: targets.length };
+}
+
+export function formatTargetStatus(status: RequestTarget["status"], dispatch?: string): string {
+  const delivery = targetFulfillment({ status, dispatch });
+  if (delivery === "available") return t("web.requests.status.available");
+  if (delivery === "queued") return t("web.requests.status.queued");
+  if (dispatch === "uncertain" || dispatch === "sending")
+    return t("web.requests.hub.needsAttention");
+  if (dispatch === "rejected" || status === "failed") return t("web.admin.requests.target.failed");
+  return t("web.admin.requests.queue.notSent");
 }

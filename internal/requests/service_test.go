@@ -1182,7 +1182,7 @@ func (f *fakeStore) UpsertGroupLimitConditional(_ context.Context, in GroupLimit
 	return &out, nil
 }
 
-func (f *fakeStore) CountAdminViews(context.Context) (AdminViewCounts, error) {
+func (f *fakeStore) CountAdminViews(context.Context, bool) (AdminViewCounts, error) {
 	return f.viewCounts, nil
 }
 
