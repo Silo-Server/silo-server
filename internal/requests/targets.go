@@ -278,7 +278,7 @@ func (r *Repository) UpdateTargetStatus(ctx context.Context, targetID int64, sta
 	}
 	var requestID string
 	if err := tx.QueryRow(ctx, `
-  UPDATE media_request_targets
+		UPDATE media_request_targets
 		SET status=$2,
 		    external_id = CASE WHEN $3 = '' THEN external_id ELSE $3 END,
 		    external_status = CASE WHEN $4 = '' THEN external_status ELSE $4 END,
