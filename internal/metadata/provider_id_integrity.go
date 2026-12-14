@@ -516,11 +516,17 @@ func (r providerOwnerRequest) eligible(item *models.MediaItem, stored map[string
 			return true
 		}
 	}
-	if r.columnFallback {
-		for key, value := range storedIdentityProviderIDs(item) {
-			if value != "" && value == r.ids[key] && stored[key] == "" {
-				return true
-			}
+	if !r.columnFallback {
+		return false
+	}
+	// The column must still match the lookup exactly. A durable row for
+	// that provider may spell the same ID differently (e.g. a TMDB slug).
+	for key, value := range storedIdentityProviderIDs(item) {
+		if value == "" || value != r.ids[key] {
+			continue
+		}
+		if id := stored[key]; id == "" || catalog.SameProviderID(key, value, id) {
+			return true
 		}
 	}
 	return false
