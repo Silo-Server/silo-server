@@ -2094,7 +2094,9 @@ the offers and ask the requester to choose again.
 
 When `request_selections_supported` is true on `GET /api/v2/requests/status`,
 the same options operation also covers titles already requested or in the
-library. An `upgrade` requires explicit intent. Only offer entries in
+library. A viewer can follow existing work even without a grant to
+choose a version. The capability alone grants no version choices.
+An `upgrade` requires explicit intent. Only offer entries in
 `versions` for the current title and season scope. Keep playback available
 when the viewer can already watch the title. An empty version list can
 still carry active `selections` to follow or manage. For a series, use
