@@ -6,6 +6,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useVersionLabel } from "@/hooks/useVersionLabel";
 import { useServerText } from "@/i18n";
 
 export function RequestVersionPolicyFields({
@@ -20,6 +21,7 @@ export function RequestVersionPolicyFields({
   server?: boolean;
 }) {
   const text = useServerText();
+  const versionLabel = useVersionLabel();
   const access = text("web.requests.versions.access", undefined, "Allow requests");
   const approval = text("web.requests.versions.approvalMode", undefined, "Approval");
   const inherit = text("web.requests.versions.inherit", undefined, "Inherit");
@@ -32,10 +34,7 @@ export function RequestVersionPolicyFields({
       )}
       <div className="divide-border @container divide-y rounded-lg border px-3">
         {(["standard", "uhd"] as const).map((version) => {
-          const name =
-            version === "standard"
-              ? text("web.requests.versions.standard", undefined, "Standard")
-              : text("web.requests.versions.uhd", undefined, "4K");
+          const name = versionLabel(version);
           const current = policy[version];
           return (
             <div

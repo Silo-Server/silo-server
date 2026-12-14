@@ -1,23 +1,8 @@
 import { useId } from "react";
 import type { RequestOptionOffer, RequestVersionOffer } from "@/api/types";
+import { useVersionLabel } from "@/hooks/useVersionLabel";
 import { useServerText } from "@/i18n";
 import { cn } from "@/lib/utils";
-
-function useVersionLabel() {
-  const text = useServerText();
-  return (version: string) => {
-    switch (version) {
-      case "both":
-        return text("web.requests.versions.both", undefined, "Standard + 4K");
-      case "standard":
-        return text("web.requests.versions.standard", undefined, "Standard");
-      case "uhd":
-        return text("web.requests.versions.uhd", undefined, "4K");
-      default:
-        return version;
-    }
-  };
-}
 
 function IncludedVersions({ versions }: { versions?: string[] }) {
   const text = useServerText();
