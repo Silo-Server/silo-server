@@ -121,10 +121,11 @@ function RequestDetail({
         </div>
         <div className="relative">
           {backdrop ? (
-            <div className="relative h-36 overflow-hidden sm:h-44">
-              <img src={backdrop} alt="" className="h-full w-full object-cover" />
-              <div className="from-background absolute inset-0 bg-gradient-to-t to-transparent" />
-            </div>
+            <img
+              src={backdrop}
+              alt=""
+              className="h-36 w-full [mask-image:linear-gradient(to_bottom,black,transparent_98%)] object-cover sm:h-44"
+            />
           ) : (
             <div className="h-10" />
           )}
