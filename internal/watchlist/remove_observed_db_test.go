@@ -8,6 +8,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 // A delete reads the original title. Another request removes the last
@@ -79,44 +81,30 @@ func TestRemoveObservedTitleKeepsReplacementDB(t *testing.T) {
 		}
 	}
 
-	// The other profile keeps the title alive. Replace our entry between the
-	// out-of-transaction library insert and acquisition of the title lock.
-	original := observe()
-	library := &interruptedPromotion{memoryWatchlist: memoryWatchlist{}, replace: func() {
-		if removed, err := titles.RemoveObserved(ctx, v, original); err != nil || !removed {
-			t.Fatalf("remove during promotion = %v, %v", removed, err)
+	// Another profile keeps the title alive. The catalog lookup can outlast
+	// both a removal and an import with exactly the same added_at.
+	folder, movie := seedLibraryMovie(ctx, t, pool, v.ProfileID, snap.TMDBID, "")
+	v.Access = catalog.AccessFilter{UserID: v.UserID, ProfileID: v.ProfileID, AllowedLibraryIDs: []int{folder}}
+	titles.catalog = catalog.NewItemRepository(pool)
+	for _, replace := range []bool{true, false} {
+		original := observe()
+		library := memoryWatchlist{}
+		titles.storeFor = func(context.Context, int) (promotionStore, error) {
+			if removed, err := titles.RemoveObserved(ctx, v, original); err != nil || !removed {
+				t.Fatalf("remove during promotion = %v, %v", removed, err)
+			}
+			if replace {
+				add(v, now)
+			}
+			return library, nil
 		}
-		add(v, now)
-	}}
-	moved, _, err := titles.promoteOne(ctx, library, v, original.Title.ID, "synthetic", now)
-	if err != nil || moved {
-		t.Fatalf("promotion of stale version = %v, %v", moved, err)
+		moved, err := titles.PromoteItem(ctx, v, movie)
+		if err != nil || len(moved) != 0 || len(library) != 0 {
+			t.Fatalf("stale promotion (replacement %v) = %v, %v, library %v", replace, moved, err, library)
+		}
+		current := observe()
+		if current == nil || (current.EntryVersion != "") != replace || current.EntryVersion == original.EntryVersion {
+			t.Fatalf("unexpected title after promotion: %+v", current)
+		}
 	}
-	if current := observe(); current == nil || current.EntryVersion == "" || current.EntryVersion == original.EntryVersion {
-		t.Fatalf("lost replacement: %+v", current)
-	}
-	if len(library.memoryWatchlist) != 0 {
-		t.Fatal("retained a stale library addition")
-	}
-}
-
-type interruptedPromotion struct {
-	memoryWatchlist
-	replace func()
-	source  string
-}
-
-func (s *interruptedPromotion) AddPromotedWatchlistEntry(ctx context.Context, profileID, id string, at time.Time, source string) (bool, error) {
-	added, err := s.memoryWatchlist.AddPromotedWatchlistEntry(ctx, profileID, id, at, source)
-	s.source = source
-	s.replace()
-	return added, err
-}
-
-func (s *interruptedPromotion) RemoveObservedWatchlistEntry(_ context.Context, _, id, version string) (bool, error) {
-	if s.source != version {
-		return false, nil
-	}
-	delete(s.memoryWatchlist, id)
-	return true, nil
 }

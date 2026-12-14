@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/userdb"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -29,30 +31,43 @@ func (e *removalEvents) HandleLocalListEvent(_ context.Context, event watchsync.
 
 func TestWatchlistTitleLibraryRemovalDB(t *testing.T) {
 	f := newPagingIntegrationFixture(t)
+	config := f.pool.Config()
+	config.MaxConns = 1
+	pool, err := pgxpool.NewWithConfig(t.Context(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
 	sqlite := userdb.NewSQLiteProvider(userdb.NewUserDBPool(userdb.PoolConfig{DataDir: t.TempDir()}))
 	t.Cleanup(func() { _ = sqlite.Close() })
 	item := f.ids[1]
 	id := 740000000 + f.account
 	f.exec(t, "UPDATE media_items SET tmdb_id=$2 WHERE content_id=$1", item, strconv.Itoa(id))
 	t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), "DELETE FROM watchlist_titles WHERE tmdb_id=$1", id) })
-	for name, provider := range map[string]userstore.UserStoreProvider{"postgres": pgstore.NewPostgresProvider(f.pool), "sqlite": sqlite} {
+	for name, provider := range map[string]userstore.UserStoreProvider{"postgres": pgstore.NewPostgresProvider(pool), "sqlite": sqlite} {
 		t.Run(name, func(t *testing.T) {
-			ctx := t.Context()
+			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			defer cancel()
 			store, err := provider.ForUser(ctx, f.account)
 			if err != nil {
 				t.Fatal(err)
 			}
 			repo := catalog.NewItemRepository(f.pool)
-			titles := watchlist.NewTitles(f.pool, repo, provider, nil, nil)
+			titles := watchlist.NewTitles(pool, repo, provider, nil, nil)
 			at := time.Now().UTC().Truncate(time.Second)
 			for _, tc := range []struct {
 				name                                          string
 				title, library, promote, replace, late, readd bool
+				partial                                       bool
 				wantRemoved, wantExport                       bool
 			}{
 				{name: "late add", late: true},
 				{name: "replacement", library: true, replace: true},
 				{name: "library only", library: true, wantRemoved: true, wantExport: true},
+				{name: "promotion insert before title lock", title: true, partial: true, wantRemoved: true, wantExport: true},
+				{name: "replacement during promotion", title: true, partial: true, replace: true},
+				{name: "promotion retry", title: true, partial: true, promote: true, wantRemoved: true, wantExport: true},
+				{name: "independent add before promotion", title: true, late: true, promote: true},
 				{name: "promotion", title: true, promote: true, wantRemoved: true, wantExport: true},
 				{name: "replacement after promotion", title: true, promote: true, replace: true},
 				{name: "add alongside title", title: true, late: true},
@@ -87,8 +102,21 @@ func TestWatchlistTitleLibraryRemovalDB(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
+					if tc.partial {
+						// A promoter could write through the user store and stop before deleting the source.
+						if ok, err := store.AddPromotedWatchlistEntry(ctx, profile, item, at, observed.PromotionSource()); err != nil || !ok {
+							t.Fatalf("partial promotion = %v, %v", ok, err)
+						}
+					}
+					if tc.late {
+						add()
+					}
 					if tc.promote {
-						if moved, err := titles.PromoteProfile(ctx, viewer.watchlistViewer()); err != nil || len(moved) != 1 {
+						want := 1
+						if tc.late {
+							want = 0
+						}
+						if moved, err := titles.PromoteProfile(ctx, viewer.watchlistViewer()); err != nil || len(moved) != want {
 							t.Fatalf("promotion = %v, %v", moved, err)
 						}
 					}
@@ -96,8 +124,6 @@ func TestWatchlistTitleLibraryRemovalDB(t *testing.T) {
 						if ok, err := store.RemoveFromWatchlist(ctx, profile, item); err != nil || !ok {
 							t.Fatalf("replace = %v, %v", ok, err)
 						}
-						add()
-					} else if tc.late {
 						add()
 					}
 					if err := h.RemoveWatchlistTitle(ctx, viewer, "movie", id, observed); err != nil {

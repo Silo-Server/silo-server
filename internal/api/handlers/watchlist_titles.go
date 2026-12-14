@@ -190,8 +190,8 @@ func (h *PersonalDataHandler) ObserveWatchlistTitle(ctx context.Context, viewer 
 }
 
 // RemoveWatchlistTitle removes the observed library row before the title can
-// lose its aliases. If promotion won the title lock, only its own insert may
-// be removed on the second pass.
+// lose its aliases. Check for the observed title's promotion even when the
+// delete won the lock: an interrupted promotion may have left both rows.
 func (h *PersonalDataHandler) RemoveWatchlistTitle(ctx context.Context, viewer PersonalListViewer, mediaType string, tmdbID int, observed *watchlist.Observation) error {
 	if observed == nil {
 		return nil
@@ -208,12 +208,9 @@ func (h *PersonalDataHandler) RemoveWatchlistTitle(ctx context.Context, viewer P
 	if err != nil {
 		return err
 	}
-	removed, err := titles.RemoveObserved(ctx, viewer.watchlistViewer(), observed)
+	_, err = titles.RemoveObserved(ctx, viewer.watchlistViewer(), observed)
 	if err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to remove from watchlist")
-	}
-	if removed {
-		return nil
 	}
 	// The library may have acquired the title since observation.
 	itemID, err := h.observedLibraryItem(ctx, viewer, titles, mediaType, tmdbID, observed)

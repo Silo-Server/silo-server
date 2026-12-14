@@ -28,12 +28,6 @@ func (m memoryWatchlist) AddPromotedWatchlistEntry(_ context.Context, _, mediaIt
 	return true, nil
 }
 
-func (m memoryWatchlist) RemoveObservedWatchlistEntry(_ context.Context, _, id, _ string) (bool, error) {
-	_, exists := m[id]
-	delete(m, id)
-	return exists, nil
-}
-
 func (m memoryWatchlist) GetWatchlistEntry(_ context.Context, profileID, mediaItemID string) (*userstore.WatchlistEntry, error) {
 	at, ok := m[mediaItemID]
 	if !ok {

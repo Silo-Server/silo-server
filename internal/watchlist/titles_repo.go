@@ -332,13 +332,13 @@ func createTitle(ctx context.Context, tx pgx.Tx, snap Snapshot, now time.Time) (
 // can take it off. moved is true only for the caller whose DELETE removed the
 // entry, which is what makes promotion side effects fire once.
 //
-// add writes through another connection. A node that dies after it rolls the
-// delete back, so the entry stays and the next read finishes the move. add
+// A store outside this pool may commit its insert before the title delete.
+// If interrupted, the next read finishes the move by source version. add
 // reports whether the library entry is new to the user; when it is and this
 // call removed the entry, the move is recorded in watchlist_title_promotions
 // in the same transaction, so the watchlist arrival notice finds the profile
 // whichever user store holds its library watchlist (see Arrivals).
-func (r *titlesRepo) promoteEntry(ctx context.Context, userID int, profileID string, titleID int64, contentID string, add func(ctx context.Context, entryAddedAt time.Time, version string) (bool, error)) (moved, newToUser bool, err error) {
+func (r *titlesRepo) promoteEntry(ctx context.Context, userID int, profileID string, titleID int64, contentID, version string, add func(*pgx.Conn, time.Time) (bool, error)) (moved, newToUser bool, err error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return false, false, fmt.Errorf("beginning watchlist title promotion: %w", err)
@@ -348,22 +348,20 @@ func (r *titlesRepo) promoteEntry(ctx context.Context, userID int, profileID str
 	if err != nil || !locked {
 		return false, false, err
 	}
-	// The entry is read under the title lock: the profile may have removed
-	// and re-added it since the caller listed it, and the library entry
-	// (when add writes it under this lock) and the promotion record must
-	// carry the time of the entry that is moved.
+	// A removal or an import can replace the listing while the catalog
+	// resolves aliases. Require the original row even if added_at matches.
 	var currentAddedAt time.Time
-	var version string
 	err = tx.QueryRow(ctx, `
-		SELECT added_at, xmin::text FROM user_watchlist_titles
-		WHERE user_id = $1 AND profile_id = $2 AND title_id = $3`, userID, profileID, titleID).Scan(&currentAddedAt, &version)
+		SELECT added_at FROM user_watchlist_titles
+		WHERE user_id = $1 AND profile_id = $2 AND title_id = $3 AND xmin::text = $4`,
+		userID, profileID, titleID, version).Scan(&currentAddedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, false, nil
 	}
 	if err != nil {
 		return false, false, fmt.Errorf("reading promoted watchlist title entry: %w", err)
 	}
-	newToUser, err = add(ctx, currentAddedAt, version)
+	newToUser, err = add(tx.Conn(), currentAddedAt)
 	if err != nil {
 		return false, false, err
 	}
@@ -384,17 +382,6 @@ func (r *titlesRepo) promoteEntry(ctx context.Context, userID int, profileID str
 		return false, false, fmt.Errorf("committing watchlist title promotion: %w", err)
 	}
 	return removed, newToUser, nil
-}
-
-// entryVersion reads the source before promotion on a single connection pool.
-func (r *titlesRepo) entryVersion(ctx context.Context, userID int, profileID string, titleID int64, addedAt time.Time) (string, error) {
-	var version string
-	err := r.pool.QueryRow(ctx, `SELECT xmin::text FROM user_watchlist_titles
-        WHERE user_id = $1 AND profile_id = $2 AND title_id = $3 AND added_at = $4`, userID, profileID, titleID, addedAt).Scan(&version)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil
-	}
-	return version, err
 }
 
 // keepSyncTitleIDsLocked adds the title's IDs to the profile's watch
@@ -632,31 +619,16 @@ func collectAliases(rows pgx.Rows, err error) ([]titleAlias, error) {
 
 // profileEntries returns every entry of the profile with its title's aliases.
 // A profile with no entries costs one index probe.
-func (r *titlesRepo) profileEntries(ctx context.Context, userID int, profileID string) (map[int64]time.Time, []titleAlias, error) {
+func (r *titlesRepo) profileEntries(ctx context.Context, userID int, profileID string) (map[int64]string, []titleAlias, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT e.title_id, e.added_at, a.media_type, a.provider, a.provider_id
+		SELECT e.title_id, e.xmin::text, a.media_type, a.provider, a.provider_id
 		FROM user_watchlist_titles e
 		JOIN watchlist_title_aliases a ON a.title_id = e.title_id
 		WHERE e.user_id = $1 AND e.profile_id = $2`, userID, profileID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("reading watchlist title entries: %w", err)
 	}
-	defer rows.Close()
-	addedAt := make(map[int64]time.Time)
-	var aliases []titleAlias
-	for rows.Next() {
-		var a titleAlias
-		var at time.Time
-		if err := rows.Scan(&a.TitleID, &at, &a.MediaType, &a.Provider, &a.ProviderID); err != nil {
-			return nil, nil, fmt.Errorf("scanning watchlist title entry: %w", err)
-		}
-		addedAt[a.TitleID] = at
-		aliases = append(aliases, a)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, nil, fmt.Errorf("reading watchlist title entries: %w", err)
-	}
-	return addedAt, aliases, nil
+	return scanProfileEntries(rows)
 }
 
 // profileHasEntriesSQL reports whether a profile ($1 user, $2 profile) has
@@ -665,39 +637,43 @@ const profileHasEntriesSQL = `SELECT EXISTS (SELECT 1 FROM user_watchlist_titles
 
 // profileEntriesMatching returns the profile's entries whose title holds any
 // of the given provider IDs, with all of those titles' aliases.
-func (r *titlesRepo) profileEntriesMatching(ctx context.Context, userID int, profileID, mediaType string, providers, providerIDs []string) (map[int64]time.Time, []titleAlias, error) {
+func (r *titlesRepo) profileEntriesMatching(ctx context.Context, userID int, profileID, mediaType string, providers, providerIDs []string) (map[int64]string, []titleAlias, error) {
 	rows, err := r.pool.Query(ctx, `
 		WITH matched AS (
-			SELECT DISTINCT e.title_id, e.added_at
+			SELECT DISTINCT e.title_id, e.xmin::text AS version
 			FROM unnest($4::text[], $5::text[]) AS v(provider, provider_id)
 			JOIN watchlist_title_aliases a
 			  ON a.media_type = $3 AND a.provider = v.provider AND a.provider_id = v.provider_id
 			JOIN user_watchlist_titles e
 			  ON e.title_id = a.title_id AND e.user_id = $1 AND e.profile_id = $2
 		)
-		SELECT m.title_id, m.added_at, a.media_type, a.provider, a.provider_id
+		SELECT m.title_id, m.version, a.media_type, a.provider, a.provider_id
 		FROM matched m
 		JOIN watchlist_title_aliases a ON a.title_id = m.title_id`,
 		userID, profileID, mediaType, providers, providerIDs)
 	if err != nil {
 		return nil, nil, fmt.Errorf("matching watchlist title entries: %w", err)
 	}
+	return scanProfileEntries(rows)
+}
+
+func scanProfileEntries(rows pgx.Rows) (map[int64]string, []titleAlias, error) {
 	defer rows.Close()
-	addedAt := make(map[int64]time.Time)
+	versions := make(map[int64]string)
 	var aliases []titleAlias
 	for rows.Next() {
 		var a titleAlias
-		var at time.Time
-		if err := rows.Scan(&a.TitleID, &at, &a.MediaType, &a.Provider, &a.ProviderID); err != nil {
+		var version string
+		if err := rows.Scan(&a.TitleID, &version, &a.MediaType, &a.Provider, &a.ProviderID); err != nil {
 			return nil, nil, fmt.Errorf("scanning watchlist title entry: %w", err)
 		}
-		addedAt[a.TitleID] = at
+		versions[a.TitleID] = version
 		aliases = append(aliases, a)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, nil, fmt.Errorf("matching watchlist title entries: %w", err)
+		return nil, nil, fmt.Errorf("reading watchlist title entries: %w", err)
 	}
-	return addedAt, aliases, nil
+	return versions, aliases, nil
 }
 
 func (r *titlesRepo) aliasesOf(ctx context.Context, titleID int64) ([]titleAlias, error) {

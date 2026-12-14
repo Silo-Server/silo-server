@@ -150,7 +150,7 @@ func (s *PostgresUserStore) GetFavorite(ctx context.Context, profileID, mediaIte
 func (s *PostgresUserStore) GetWatchlistEntry(ctx context.Context, profileID, mediaItemID string) (*userstore.WatchlistEntry, error) {
 	var e userstore.WatchlistEntry
 	var addedAt time.Time
-	err := s.pool.QueryRow(ctx,
+	err := s.db.QueryRow(ctx,
 		`SELECT profile_id, media_item_id, added_at, COALESCE(promotion_source, xmin::text) FROM user_watchlist
 		 WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`,
 		s.userID, profileID, mediaItemID,
@@ -203,7 +203,7 @@ func (s *PostgresUserStore) AddToWatchlistAt(ctx context.Context, profileID, med
 }
 
 func (s *PostgresUserStore) AddPromotedWatchlistEntry(ctx context.Context, profileID, mediaItemID string, addedAt time.Time, source string) (bool, error) {
-	tag, err := s.pool.Exec(ctx,
+	tag, err := s.db.Exec(ctx,
 		`INSERT INTO user_watchlist (user_id, profile_id, media_item_id, added_at, promotion_source)
 		 VALUES ($1, $2, $3, $4, NULLIF($5, ''))
 		 ON CONFLICT DO NOTHING`,

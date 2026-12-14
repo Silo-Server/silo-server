@@ -22,13 +22,12 @@ type PostgresUserStore struct {
 	// (nil resolves every default from the contract).
 	adminDefaults settingsresolve.ServerSettings
 	// db runs the profile reads, the profile update, the preference-settings
-	// transaction and the profile delete. It is the pool, or the connection of
-	// a session the caller holds a lock on (BindSession).
+	// transaction, profile delete, watchlist entry read and promotion insert.
+	// It is the pool or the connection held by the caller (BindSession).
 	db storeExecutor
 }
 
-// storeExecutor is the pool or one connection: what the profile methods that
-// can run on a caller's session need.
+// storeExecutor is the pool or one connection held by the caller.
 type storeExecutor interface {
 	preferenceSettingsExecutor
 	Begin(ctx context.Context) (pgx.Tx, error)
