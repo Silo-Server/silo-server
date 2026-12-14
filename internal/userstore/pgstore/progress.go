@@ -227,7 +227,9 @@ func (s *PostgresUserStore) updateProgress(ctx context.Context, exec func(contex
 			 AND hhi.media_item_id = $3
 		)
 		INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at, resume_at, resume_session_id)
-		SELECT $1, $2, $3, $4, $5, $6, updated_at, written_at, NULLIF($8::text, '')
+		-- An unstamped sample predates stamped samples, even when recovered last.
+		SELECT $1, $2, $3, $4, $5, $6, updated_at,
+		       CASE WHEN $9 THEN written_at ELSE COALESCE($7, 'epoch'::timestamptz) END, NULLIF($8::text, '')
 		FROM visible
 		ON CONFLICT(user_id, profile_id, media_item_id) DO UPDATE SET
 			position_seconds = CASE WHEN excluded.completed THEN 0
@@ -563,7 +565,8 @@ func (s *PostgresUserStore) markBatchProgress(ctx context.Context, tx pgx.Tx, pr
 		)
 		INSERT INTO user_watch_progress
 			(user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at, event_at, resume_at)
-		SELECT $1, $2, media_item_id, 0, duration_seconds, TRUE, updated_at, COALESCE(event_at, updated_at), COALESCE($7::timestamptz, statement_timestamp())
+		SELECT $1, $2, media_item_id, 0, duration_seconds, TRUE, updated_at, COALESCE(event_at, updated_at),
+		       CASE WHEN $8 THEN statement_timestamp() ELSE COALESCE($7, 'epoch'::timestamptz) END
 		FROM visible
  ORDER BY media_item_id
 		ON CONFLICT (user_id, profile_id, media_item_id) DO UPDATE SET

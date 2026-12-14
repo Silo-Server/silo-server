@@ -352,7 +352,8 @@ The attempt store stamps each accepted sample with `accepted_at` after locking
 the attempt. Replays return the original stamp. A replan does not change it.
 The stop receipt copies the stamp to `accepted_sample_at` so another server can
 finish an interrupted expiry. A sample from before stamping began can replace
-only a position that also lacks a stamp.
+only a position that also lacks a stamp. Its ordering time is the Unix
+epoch, so a later stamped sample still wins if it needs recovery too.
 
 Heartbeats and expiry recovery write the resume point and file hints together.
 Both stores compare the original acceptance time with the time of the saved
@@ -379,7 +380,9 @@ an expired play marks the remaining episodes of a combined file watched.
 
 Offline updates still compare the device event dates. If the device clock
 runs ahead, the resume ordering time stops at the server write time, so
-a new native seek can take effect immediately.
+a new native seek can take effect immediately. SQLite uses the attempt
+clock here too. A batch can reuse an earlier reading for events that
+predate it.
 
 If the server cannot read the attempt or confirm that expiry committed,
 it leaves the write to a retry or the lifecycle sweep. Writing the local

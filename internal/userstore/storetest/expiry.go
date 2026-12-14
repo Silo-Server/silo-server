@@ -27,6 +27,7 @@ func RunExpiryOrder(t *testing.T, store userstore.UserStore) {
 	}{
 		{order: [2]time.Time{older, newer}},
 		{order: [2]time.Time{newer, older}},
+		{order: [2]time.Time{{}, newer}},
 		{order: [2]time.Time{newer, {}}}, // An unstamped sample from before the upgrade.
 		{order: [2]time.Time{older, newer}, cutoff: now.Add(time.Hour)},
 		{order: [2]time.Time{older, newer}, finishBetween: true},
@@ -120,7 +121,7 @@ func checkEpisodeSpanExpiry(t *testing.T, store userstore.UserStore, now, older,
 	ctx := t.Context()
 	// A combined play completes episode two. Its newer standalone seek
 	// may already be saved or may itself need recovery.
-	for _, order := range [][2]time.Time{{older, newer}, {newer, older}} {
+	for _, order := range [][2]time.Time{{older, newer}, {newer, older}, {{}, newer}, {newer, {}}} {
 		episode := uuid.NewString()
 		for _, acceptedAt := range order {
 			stop := userstore.PlaybackStopWrite{
@@ -129,7 +130,7 @@ func checkEpisodeSpanExpiry(t *testing.T, store userstore.UserStore, now, older,
 				ReplayUntil: now.Add(time.Hour), PositionSeconds: 300,
 				Expiry: &userstore.PlaybackSample{SessionID: uuid.NewString(), Sequence: 1, AcceptedAt: acceptedAt},
 			}
-			if acceptedAt.Equal(older) {
+			if !acceptedAt.Equal(newer) {
 				stop.Entry.MediaItemID = uuid.NewString()
 				stop.PositionSeconds, stop.Entry.Completed = 3500, true
 				stop.SpannedTargets = []userstore.MarkWatchedTarget{{MediaItemID: episode}}

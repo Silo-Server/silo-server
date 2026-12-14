@@ -36,6 +36,15 @@ const resumeWriteAllowedSQL = `(? OR CASE
  WHEN watch_progress.resume_at_ns IS NOT NULL THEN watch_progress.resume_at_ns < excluded.resume_at_ns
  ELSE julianday(watch_progress.updated_at) < julianday(?) END)`
 
+// As in Postgres, the Unix epoch sorts a recovered legacy sample before
+// every stamped heartbeat, without changing the date shown to the viewer.
+func resumeOrderNS(at time.Time, sample *userstore.PlaybackSample) int64 {
+	if sample != nil && sample.AcceptedAt.IsZero() {
+		return 0
+	}
+	return at.UnixNano()
+}
+
 // Keep the exact sample time separate from the whole-second visible timestamp.
 // For rows without a sample time, julianday handles fractional Jellyfin writes.
 func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID string, position, duration float64, thresholds userstore.ProgressThresholds, sample *userstore.PlaybackSample, hints *userstore.VersionHints, at time.Time) (bool, error) {
@@ -68,7 +77,7 @@ func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID s
 			updated_at = excluded.updated_at,
 			event_at = excluded.updated_at
 		WHERE ` + resumeWriteAllowedSQL
-	result, err := db.Exec(query, profileID, mediaItemID, position, duration, completed, at.UnixNano(), sessionID, stamp, stamp, profileID, mediaItemID, sample == nil, ordered, stamp)
+	result, err := db.Exec(query, profileID, mediaItemID, position, duration, completed, resumeOrderNS(at, sample), sessionID, stamp, stamp, profileID, mediaItemID, sample == nil, ordered, stamp)
 	if err != nil {
 		return false, fmt.Errorf("setting progress: %w", err)
 	}
@@ -125,19 +134,24 @@ func SetProgressIfNewer(db *sql.DB, profileID, mediaItemID string, position, dur
 	return NewSQLiteUserStore(db).SetProgressIfNewer(context.Background(), profileID, mediaItemID, position, duration, completed, updatedAt)
 }
 
-// Keep the device date for offline ordering. Only a future event needs
-// the attempt clock to keep it from blocking a later native seek.
+// Keep the device date for offline ordering. An event older than a clock
+// reading we already have cannot be in the future. This saves a round trip
+// per historical item in an import, even when the API clock runs ahead.
 func (s *SQLiteUserStore) SetProgressIfNewer(ctx context.Context, profileID, mediaItemID string, position, duration float64, completed bool, updatedAt time.Time) (bool, error) {
-	if !updatedAt.After(time.Now()) {
+	if floor := s.offlineClockFloor.Load(); floor != nil && !updatedAt.IsZero() && !updatedAt.After(*floor) {
 		return setProgressIfNewer(s.db, profileID, mediaItemID, position, duration, completed, updatedAt, updatedAt)
 	}
 	var applied bool
 	err := s.withPlaybackWrite(ctx, func(tx preferenceSettingsExecutor, at time.Time) error {
-		if updatedAt.Before(at) {
-			at = updatedAt
+		s.offlineClockFloor.Store(&at)
+		resumeAt := at
+		if updatedAt.IsZero() {
+			updatedAt = at
+		} else if updatedAt.Before(at) {
+			resumeAt = updatedAt
 		}
 		var err error
-		applied, err = setProgressIfNewer(tx, profileID, mediaItemID, position, duration, completed, updatedAt, at)
+		applied, err = setProgressIfNewer(tx, profileID, mediaItemID, position, duration, completed, updatedAt, resumeAt)
 		return err
 	})
 	return applied && err == nil, err
@@ -152,10 +166,6 @@ func setProgressIfNewer(db preferenceSettingsExecutor, profileID, mediaItemID st
 	}
 	if completed {
 		position = 0
-	}
-	if updatedAt.IsZero() {
-		updatedAt = time.Now().UTC()
-		resumeAt = updatedAt
 	}
 	updatedAtText := updatedAt.UTC().Format(time.RFC3339)
 	suppressed, err := historyIsHidden(db, profileID, mediaItemID, updatedAtText)
@@ -312,7 +322,7 @@ func markWatchedBatchTx(ctx context.Context, tx preferenceSettingsExecutor, prof
 		}
 		var markedID string
 		err := tx.QueryRowContext(ctx, markWatchedBatchProgressSQL,
-			profileID, mediaItemID, duration, writtenAt.UnixNano(), now, now, profileID, mediaItemID, target.RecordRewatch, expiry == nil, ordered, now,
+			profileID, mediaItemID, duration, resumeOrderNS(writtenAt, expiry), now, now, profileID, mediaItemID, target.RecordRewatch, expiry == nil, ordered, now,
 		).Scan(&markedID)
 		if expiry != nil && errors.Is(err, sql.ErrNoRows) {
 			// A newer seek can keep its position while this play completes.

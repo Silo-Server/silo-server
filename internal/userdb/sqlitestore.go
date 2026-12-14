@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
@@ -16,11 +17,12 @@ import (
 
 // SQLiteUserStore implements userstore.UserStore using a per-user SQLite database.
 type SQLiteUserStore struct {
-	playbackClock   func(context.Context) (time.Time, error)
-	userID          int
-	cleanup         *partyCleanup
-	db              *sql.DB
-	profileDefaults settingsresolve.ServerSettings
+	playbackClock     func(context.Context) (time.Time, error)
+	offlineClockFloor atomic.Pointer[time.Time]
+	userID            int
+	cleanup           *partyCleanup
+	db                *sql.DB
+	profileDefaults   settingsresolve.ServerSettings
 }
 
 func (s *SQLiteUserStore) WithProfileDefaults(reader settingsresolve.ServerSettings) *SQLiteUserStore {

@@ -160,6 +160,16 @@ func TestSyncProgressUsesAttemptClock(t *testing.T) {
 		t.Fatalf("newer seek written = %t, %v", written, err)
 	}
 
+	// A device event between the two clocks is in the future for the
+	// attempt store, even though it looks old to the API server.
+	if ok, err := store.SetProgressIfNewer(ctx, "p", "offline", 900, 1800, false, at.Add(30*time.Second)); err != nil || !ok {
+		t.Fatalf("offline update = %t, %v", ok, err)
+	}
+	written, _, err = store.WriteSequencedPlaybackProgress(ctx, sample, "p", "offline", 300, 1800, userstore.ProgressThresholds{}, userstore.VersionHints{})
+	if err != nil || !written {
+		t.Fatalf("seek after offline update = %t, %v", written, err)
+	}
+
 	// A clear on the same tick as an explicit write must retain its
 	// ordering time even when the history cutoff lifts the visible date.
 	if err := store.ClearWatchedState(ctx, "p", []string{"episode"}, at.Add(time.Hour)); err != nil {
