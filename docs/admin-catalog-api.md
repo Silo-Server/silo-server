@@ -957,8 +957,9 @@ memory, and stores no server-side snapshot. Provider failures expose generic
 messages. The web drains all pages under one captured authority and refuses
 repeated or invalid continuation rather than publishing a partial list.
 
-The picker sends providers the item's stored external IDs. Populated TMDB,
-TVDB and IMDb fields take precedence over conflicting provider rows. Season
+The picker excludes rejected IDs from both the item's fields and its stored
+provider rows. Of the remaining IDs, populated TMDB, TVDB and IMDb fields
+take precedence over conflicting provider rows. Season
 and episode lookups use the series IDs. The picker uses the episode's own
 IDs separately to match stills.
 

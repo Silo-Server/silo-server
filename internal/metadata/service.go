@@ -11897,37 +11897,34 @@ func primaryProviderID(ids map[string]string) string {
 // ImageProviderIDs builds an artwork lookup for a title or the series that
 // owns a season or episode. Populated columns take precedence over durable IDs.
 func (s *MetadataService) ImageProviderIDs(ctx context.Context, item *models.MediaItem) map[string]string {
-	ids, err := s.imageLookupIDs(ctx, item)
-	if err != nil {
-		// Keep column IDs, local images and uploads available on a read failure.
-		slog.WarnContext(ctx, "metadata: load artwork provider IDs failed", "content_id", item.ContentID, "error", err)
-		ids = make(map[string]string)
-	}
-	for key, value := range storedIdentityProviderIDs(item) {
+	columns := storedIdentityProviderIDs(item)
+	for key, value := range columns {
 		if id := strings.TrimSpace(value); id != "" {
-			ids[key] = id
+			columns[key] = id
+		} else {
+			delete(columns, key)
 		}
 	}
-	return ids
-}
-
-func (s *MetadataService) imageLookupIDs(ctx context.Context, item *models.MediaItem) (map[string]string, error) {
+	stale, err := s.loadRecordedStaleProviderIDs(ctx, item.ContentID)
+	if err != nil {
+		// Preserve the original column-only picker when rejections are unavailable.
+		slog.WarnContext(ctx, "metadata: load rejected artwork IDs failed", "content_id", item.ContentID, "error", err)
+		return columns
+	}
+	// A refresh can record a rejection without clearing the corresponding column.
+	suppressProviderIDValues(columns, stale)
 	if s.providerIDRepo == nil {
-		return make(map[string]string), nil
+		return columns
 	}
 	rows, err := s.providerIDRepo.GetByContentID(ctx, item.ContentID)
 	if err != nil {
-		return nil, err
+		slog.WarnContext(ctx, "metadata: load artwork provider IDs failed", "content_id", item.ContentID, "error", err)
+		return columns
 	}
 	ids := catalog.ExternalProviderIDs(item.Type, rows)
-	if len(ids) > 0 {
-		stale, err := s.loadRecordedStaleProviderIDs(ctx, item.ContentID)
-		if err != nil {
-			return nil, err
-		}
-		suppressProviderIDValues(ids, stale)
-	}
-	return ids, nil
+	suppressProviderIDValues(ids, stale)
+	maps.Copy(ids, columns)
+	return ids
 }
 
 // FetchItemImages queries all enabled ImageProviders for available images.
