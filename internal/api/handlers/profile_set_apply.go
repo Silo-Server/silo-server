@@ -368,6 +368,10 @@ func (r *profileSetRun) apply(ctx context.Context, w userstore.ProfileSetWriter,
 	if err := checkLockedRemovals(w.Removable(), plan.removed); err != nil {
 		return err
 	}
+	return r.writePlan(ctx, w, plan, snap)
+}
+
+func (r *profileSetRun) writePlan(ctx context.Context, w userstore.ProfileSetWriter, plan *profileSetPlan, snap userstore.ProfileSetSnapshot) error {
 	audited, recording := profileAuditWriter(ctx, w)
 	for _, row := range plan.removed {
 		if err := r.removeProfile(ctx, w, audited, recording, row); err != nil {

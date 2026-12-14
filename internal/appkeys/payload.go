@@ -252,35 +252,16 @@ func (p *Payload) checkProfileSetContent() error {
 	if p.SetVersion, err = WholeNumber(set["version"]); err != nil {
 		return err
 	}
-	var items []json.RawMessage
 	// Legacy signatures remain verifiable. Only the revised selection
 	// document is accepted by the profile write endpoint.
 	if raw, legacy := set["items"]; legacy {
+		var items []json.RawMessage
 		if set["selected"] != nil || set["intent"] != nil || set["base_version"] != nil || set["delete_ids"] != nil ||
 			json.Unmarshal(raw, &items) != nil || items == nil {
 			return fail(CodeFieldInvalid)
 		}
-	} else {
-		base, err := WholeNumber(set["base_version"])
-		var intent string
-		var deleteIDs []string
-		if err != nil || base >= p.SetVersion || !decodeJSONString(set["intent"], &intent) ||
-			(intent != "join" && intent != "update" && intent != "detach") ||
-			json.Unmarshal(set["selected"], &items) != nil || items == nil || len(items) > 64 || (len(items) == 0) != (intent == "detach") {
-			return fail(CodeFieldInvalid)
-		}
-		if raw, ok := set["delete_ids"]; ok {
-			if intent != "update" || json.Unmarshal(raw, &deleteIDs) != nil || deleteIDs == nil || len(deleteIDs) > 64 {
-				return fail(CodeFieldInvalid)
-			}
-			seen := map[string]bool{}
-			for _, id := range deleteIDs {
-				if id == "" || seen[id] {
-					return fail(CodeFieldInvalid)
-				}
-				seen[id] = true
-			}
-		}
+	} else if err := p.checkProfileSelection(set); err != nil {
+		return err
 	}
 	if p.Pairs != nil {
 		var pairs []json.RawMessage
@@ -290,6 +271,32 @@ func (p *Payload) checkProfileSetContent() error {
 	}
 	p.EditsSeen, _, err = p.textField("edits_seen", MaxEditsSeenLength, false)
 	return err
+}
+
+func (p *Payload) checkProfileSelection(set map[string]json.RawMessage) error {
+	var items []json.RawMessage
+
+	base, err := WholeNumber(set["base_version"])
+	var intent string
+	var deleteIDs []string
+	if err != nil || base >= p.SetVersion || !decodeJSONString(set["intent"], &intent) ||
+		(intent != "join" && intent != "update" && intent != "detach") ||
+		json.Unmarshal(set["selected"], &items) != nil || items == nil || len(items) > 64 || (len(items) == 0) != (intent == "detach") {
+		return fail(CodeFieldInvalid)
+	}
+	if raw, ok := set["delete_ids"]; ok {
+		if intent != "update" || json.Unmarshal(raw, &deleteIDs) != nil || deleteIDs == nil || len(deleteIDs) > 64 {
+			return fail(CodeFieldInvalid)
+		}
+		seen := map[string]bool{}
+		for _, id := range deleteIDs {
+			if id == "" || seen[id] {
+				return fail(CodeFieldInvalid)
+			}
+			seen[id] = true
+		}
+	}
+	return nil
 }
 
 func (p *Payload) wholeNumberField(name string) (int64, error) {

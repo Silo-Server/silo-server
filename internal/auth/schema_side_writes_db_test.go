@@ -31,6 +31,10 @@ var sideWriteTables = []string{"auth_sessions", "device_login_requests", "auth_d
 type sideWrite struct{ kind, relation, name string }
 
 var allowedSideWrites = map[sideWrite]string{
+	{"trigger", "auth_device_keys", "device_keys_revoke_downloads"}: "revocation holds the grant key before downloads and monitors. " +
+		"Registration, replacement, monitor edits and sync take the account FK lock and key first. " +
+		"Pausing a monitor skips the key trigger, and its active update check never waits on a key.",
+
 	// Trigger on device_login_requests writing auth_sessions.
 	{"trigger", "device_login_requests", "device_login_requests_bind_remote_playback"}: "collecting a remote-playback request binds the session the same " +
 		"transaction just created and named on the request: no other transaction can hold that session row",

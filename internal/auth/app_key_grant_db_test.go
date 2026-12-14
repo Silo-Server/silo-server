@@ -89,21 +89,7 @@ func TestGrantRedeemDB(t *testing.T) {
 		t.Fatalf("app key binding = %v %v, session %v; want the person key's identity %d", identityID, bound, sessionIdentity, env.identityID)
 	}
 
-	// The person's own session reads the list.
-	own, err := env.signIn.ListOwnKeys(ctx, env.loginSession(t, env.user, models.SessionOpenedProvider, &env.identityID))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var listed *models.AppDeviceKey
-	for _, key := range own.Devices {
-		if key.ID == result.DeviceID {
-			listed = key
-		}
-	}
-	if listed == nil || listed.Kind != models.DeviceKeyKindApp || listed.EnrolledVia != models.AppKeyEnrolledGrant ||
-		listed.Name != "Example Player" || listed.Platform != "android" || own.AllowedBy != env.user.Username {
-		t.Fatalf("listed = %+v, allowed by %q", listed, own.AllowedBy)
-	}
+	env.checkListedGrant(t, result.DeviceID)
 
 	ctx = WithClientDevice(ctx, http.Header{ClientDeviceNameHeader: {"Living room TV"}, ClientDeviceIDHeader: {"different-installation"}})
 	again, err := env.signIn.SignIn(ctx, env.request(t, message{purpose: appkeys.PurposeSignIn, signer: app}))
@@ -133,6 +119,26 @@ func TestGrantRedeemDB(t *testing.T) {
 		if env.sessionLive(t, id, env.user.ID) {
 			t.Fatal("a session of the revoked app key stayed live")
 		}
+	}
+}
+
+func (env *keyEnv) checkListedGrant(t *testing.T, deviceID string) {
+	t.Helper()
+	ctx := t.Context()
+	// The person's own session reads the list.
+	own, err := env.signIn.ListOwnKeys(ctx, env.loginSession(t, env.user, models.SessionOpenedProvider, &env.identityID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var listed *models.AppDeviceKey
+	for _, key := range own.Devices {
+		if key.ID == deviceID {
+			listed = key
+		}
+	}
+	if listed == nil || listed.Kind != models.DeviceKeyKindApp || listed.EnrolledVia != models.AppKeyEnrolledGrant ||
+		listed.Name != "Example Player" || listed.Platform != "android" || own.AllowedBy != env.user.Username {
+		t.Fatalf("listed = %+v, allowed by %q", listed, own.AllowedBy)
 	}
 }
 
@@ -383,11 +389,19 @@ func TestGrantRevokesDownloadWorkDB(t *testing.T) {
 	if err := env.pool.QueryRow(ctx, "INSERT INTO media_folders (type, name) VALUES ('movies',$1) RETURNING id", uuid.NewString()).Scan(&folder); err != nil {
 		t.Fatal(err)
 	}
-	defer env.pool.Exec(ctx, "DELETE FROM media_folders WHERE id=$1", folder)
+	defer func() {
+		if _, err := env.pool.Exec(ctx, "DELETE FROM media_folders WHERE id=$1", folder); err != nil {
+			t.Errorf("delete test media folder: %v", err)
+		}
+	}()
 	if err := env.pool.QueryRow(ctx, "INSERT INTO media_files (media_folder_id, file_path) VALUES ($1,$2) RETURNING id", folder, "/tmp/"+uuid.NewString()+".mp4").Scan(&file); err != nil {
 		t.Fatal(err)
 	}
-	defer env.pool.Exec(ctx, "DELETE FROM media_files WHERE id=$1", file)
+	defer func() {
+		if _, err := env.pool.Exec(ctx, "DELETE FROM media_files WHERE id=$1", file); err != nil {
+			t.Errorf("delete test media file: %v", err)
+		}
+	}()
 	register := func() *KeySignInResult {
 		app := newTestKey(t)
 		grant, err := env.redeem(t, app, env.grantEnvelope(t, person, user.ID, app, nil))

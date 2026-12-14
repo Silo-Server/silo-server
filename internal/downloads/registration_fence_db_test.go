@@ -290,6 +290,34 @@ func seedGrantDevice(t *testing.T) managedFixture {
 	return f
 }
 
+// The download foreign key acquires the account row. A transaction already
+// holding that row must be able to revoke the installation before insert.
+func TestGrantRegistrationLockOrderDB(t *testing.T) {
+	f := seedGrantDevice(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	hold, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = hold.Rollback(ctx) }()
+	if _, err := hold.Exec(ctx, `SELECT 1 FROM users WHERE id=$1 FOR UPDATE`, f.userID); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- f.repo.Create(ctx, f.fenceDownload(f.deviceA, f.fileID, f.contentID, true)) }()
+	waitBlockedBy(ctx, t, f.pool, int(hold.Conn().PgConn().PID()))
+	if _, err := hold.Exec(ctx, `SELECT 1 FROM auth_device_keys WHERE user_id=$1 FOR UPDATE NOWAIT`, f.userID); err != nil {
+		t.Errorf("registration took key before account: %v", err)
+	}
+	if err := hold.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
 // A revoker holding the key must still be able to lock the monitor. Otherwise
 // a concurrent edit or sync that needs the key will deadlock with revocation.
 func TestGrantMonitorLockOrderDB(t *testing.T) {
@@ -319,7 +347,7 @@ func TestGrantMonitorLockOrderDB(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer hold.Rollback(ctx)
+			defer func() { _ = hold.Rollback(ctx) }()
 			if _, err := hold.Exec(ctx, `SELECT 1 FROM auth_device_keys WHERE user_id=$1 FOR UPDATE`, f.userID); err != nil {
 				t.Fatal(err)
 			}

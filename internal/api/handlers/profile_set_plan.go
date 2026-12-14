@@ -112,20 +112,7 @@ func planProfileSet(doc *profileSetDoc, rows []userstore.ProfileSetRow, limit in
 			claimed[row.ID] = true
 		}
 	}
-	for i := range rows {
-		row := &rows[i]
-		switch {
-		case claimed[row.ID]:
-		case deleting[row.SyncID]:
-			plan.removed = append(plan.removed, row)
-		default:
-			plan.localOnly = append(plan.localOnly, row)
-			if row.SyncID != "" {
-				plan.detached = append(plan.detached, row)
-			}
-		}
-	}
-	slices.SortFunc(plan.removed, func(a, b *userstore.ProfileSetRow) int { return strings.Compare(a.ID, b.ID) })
+	plan.classifyUnselected(rows, claimed, deleting)
 	occupied := len(plan.localOnly) + len(plan.rowOf)
 	for i := range doc.Items {
 		if _, mapped := plan.rowOf[i]; mapped || isHidden(i) {
@@ -143,6 +130,23 @@ func planProfileSet(doc *profileSetDoc, rows []userstore.ProfileSetRow, limit in
 		plan.refusal = checkProfileSetNames(doc, plan, edits.forItems(doc).finalNames(doc, plan))
 	}
 	return plan, nil
+}
+
+func (plan *profileSetPlan) classifyUnselected(rows []userstore.ProfileSetRow, claimed, deleting map[string]bool) {
+	for i := range rows {
+		row := &rows[i]
+		switch {
+		case claimed[row.ID]:
+		case deleting[row.SyncID]:
+			plan.removed = append(plan.removed, row)
+		default:
+			plan.localOnly = append(plan.localOnly, row)
+			if row.SyncID != "" {
+				plan.detached = append(plan.detached, row)
+			}
+		}
+	}
+	slices.SortFunc(plan.removed, func(a, b *userstore.ProfileSetRow) int { return strings.Compare(a.ID, b.ID) })
 }
 
 // planProfileSetRow finds the row item i updates, nil for a new item.

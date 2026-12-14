@@ -273,12 +273,6 @@ type availableTitleAllowances struct{ TitleAllowanceService }
 func (availableTitleAllowances) Supported(context.Context, int) bool                  { return true }
 func (availableTitleAllowances) ServerCollectionsSupported(context.Context, int) bool { return true }
 
-type availableTrailers struct{ CatalogTrailerService }
-
-func (availableTrailers) TrailerRefreshCapability() handlers.TrailerRefreshCapabilityView {
-	return handlers.TrailerRefreshCapabilityView{Enabled: true, Statuses: []string{}, SupportedTypes: []string{}}
-}
-
 type availableMetadataAI struct{ MetadataAIService }
 
 func (availableMetadataAI) Status(context.Context) handlers.MetadataAIStatusView {

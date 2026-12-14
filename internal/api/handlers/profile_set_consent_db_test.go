@@ -108,12 +108,15 @@ func TestProfileSetSharedPINDB(t *testing.T) {
 	f.mustApply(t, setDoc(t, 1, newSetItem("Parent"), kid))
 	before := f.state(t)
 	id := f.profileBySyncID(t, kid.syncID()).ID
-	for _, actor := range []struct {
-		ctx   context.Context
-		admin bool
-	}{{f.admin(), true}, {actingAs(f.userID, false, &f.adminID), false}} {
+	for _, admin := range []bool{true, false} {
+		var ctx context.Context
+		if admin {
+			ctx = f.admin()
+		} else {
+			ctx = actingAs(f.userID, false, &f.adminID)
+		}
 		for _, pin := range []string{"", "2222"} {
-			_, err := f.handler.UpdateProfile(actor.ctx, ProfileUpdateCommand{UserID: f.userID, ProfileID: id, ActiveProfileID: f.primary, VerifyProfile: noProfileVerification, AccountAdmin: actor.admin, Request: ProfileUpdateRequest{PIN: &pin}})
+			_, err := f.handler.UpdateProfile(ctx, ProfileUpdateCommand{UserID: f.userID, ProfileID: id, ActiveProfileID: f.primary, VerifyProfile: noProfileVerification, AccountAdmin: admin, Request: ProfileUpdateRequest{PIN: &pin}})
 			var apiErr *APIError
 			if !errors.As(err, &apiErr) || apiErr.Status != http.StatusForbidden || f.state(t) != before {
 				t.Fatalf("owner PIN edit: %v", err)

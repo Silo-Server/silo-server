@@ -214,9 +214,9 @@ func (r *Repository) ReplaceManagedEntry(ctx context.Context, existing *Download
 			revoked_at = NULL, revoked_by = NULL, revoked_reason = '',
 			updated_at = now()
 		WHERE id = $1 AND user_id = $2 AND profile_id = $3 AND device_id = $4 AND revision = $5
-		  -- A key revocation can have committed while this replacement
-		  -- was being prepared without changing the registry revision.
-		  AND NOT (status = 'revoked' AND revoked_reason = 'app_key_revoked')
+		  -- A key revocation leaves the revision and any earlier
+		  -- administrator revocation reason intact. Check the key itself.
+		  AND (SELECT public.lock_download_app_key($2, $4))
 		  AND content_id = $16 AND episode_id IS NOT DISTINCT FROM $17
 		  AND EXISTS (SELECT 1 FROM mf WHERE ` + registrableFile("$16", "$17") + `)
 		RETURNING ` + downloadColumns
