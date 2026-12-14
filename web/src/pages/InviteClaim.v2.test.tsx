@@ -104,6 +104,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
   setRefreshToken(null);
 });
+it("keeps the password form when the API node predates the join flags", async () => {
+  lookup = async () => json({ ...invitation, app_join: undefined, password_join: undefined });
+  mount();
+  await fill();
+  send();
+  await screen.findByText("Household setup");
+  expect(posts()).toHaveLength(1);
+});
 it("installs the nested v2 session and continues household setup", async () => {
   mount();
   await fill();

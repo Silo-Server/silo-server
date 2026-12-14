@@ -5,6 +5,8 @@ import { AdminUserSignInLinkDialog } from "@/components/AdminUserSignInLinkDialo
 import { Button } from "@/components/ui/button";
 import { useAdminUserCapabilities, useAdminUsers } from "@/hooks/queries/admin/users";
 import type { AccountAtRisk } from "@/hooks/queries/admin/signInRisk";
+import { useAuth } from "@/hooks/useAuth";
+import { canManageAccount } from "@/lib/accountOwner";
 import { useT } from "@/i18n";
 import { formatDateTime } from "@/lib/datetime";
 
@@ -12,16 +14,6 @@ import { userDetailTabSearch } from "@/pages/admin-users/detail/userDetailTabs";
 import { LOCAL_PASSWORD_OFF_PAGE } from "./LocalPasswordOffDialog";
 
 const P = "web.admin.settings.signIn.appKeys";
-
-/**
- * Whether the account can be made a sign-in link that helps it: a link
- * follows password sign-in's rule, so with password sign-in off only a
- * break-glass account's link signs anyone in (the server refuses the rest,
- * and never counts their links).
- */
-function signInLinkPossible(account: AccountAtRisk, localLoginOn: boolean) {
-  return localLoginOn || account.break_glass;
-}
 
 interface AppKeysAtRiskListProps {
   accounts: AccountAtRisk[];
@@ -49,18 +41,26 @@ export function AppKeysAtRiskList({
   onLinkDialogClosed,
 }: AppKeysAtRiskListProps) {
   const t = useT();
+  const viewerId = useAuth().user?.id;
   const users = useAdminUsers();
+  const byId = new Map(users.data?.map((user) => [String(user.id), user]));
+  const viewerIsOwner = byId.get(String(viewerId))?.is_owner === true;
   const capabilities = useAdminUserCapabilities();
+  const linksConfigured = capabilities.data?.sign_in_links;
   const [shown, setShown] = useState(LOCAL_PASSWORD_OFF_PAGE);
   const [linkFor, setLinkFor] = useState<AccountAtRisk | null>(null);
   const more = accounts.length - shown;
-  const email = (account: AccountAtRisk) =>
-    users.data?.find((user) => String(user.id) === account.id)?.email ?? "";
 
   return (
     <>
       <ul className="m-0 grid gap-2 ps-0">
         {accounts.slice(0, shown).map((account) => {
+          const user = byId.get(account.id);
+          const canIssue =
+            linksConfigured &&
+            user?.enabled &&
+            user.local_password_allowed &&
+            canManageAccount(user, viewerId, viewerIsOwner);
           const expires = account.sign_in_link_expires_at;
           const renew = expires !== null || variant === "off";
           return (
@@ -88,7 +88,20 @@ export function AppKeysAtRiskList({
                   </span>
                 ) : null}
               </div>
-              {signInLinkPossible(account, localLoginOn) ? (
+              {!localLoginOn && !account.break_glass ? (
+                <p className="text-muted-foreground w-full text-xs">
+                  {t(`${P}.linkUnavailable`, {
+                    link: (chunks) => (
+                      <Link
+                        to={`/admin/users/${account.id}${userDetailTabSearch("sign-in")}`}
+                        className="underline underline-offset-4"
+                      >
+                        {chunks}
+                      </Link>
+                    ),
+                  })}
+                </p>
+              ) : capabilities.isPending || users.isPending ? null : canIssue ? (
                 <Button
                   type="button"
                   variant="outline"
@@ -102,16 +115,7 @@ export function AppKeysAtRiskList({
                 </Button>
               ) : (
                 <p className="text-muted-foreground w-full text-xs">
-                  {t(`${P}.linkUnavailable`, {
-                    link: (chunks) => (
-                      <Link
-                        to={`/admin/users/${account.id}${userDetailTabSearch("sign-in")}`}
-                        className="underline underline-offset-4"
-                      >
-                        {chunks}
-                      </Link>
-                    ),
-                  })}
+                  {t(linksConfigured === false ? `${P}.linkNeedsPublicUrl` : `${P}.linkRestricted`)}
                 </p>
               )}
             </li>
@@ -131,7 +135,11 @@ export function AppKeysAtRiskList({
       ) : null}
       {linkFor ? (
         <AdminUserSignInLinkDialog
-          user={{ id: Number(linkFor.id), username: linkFor.username, email: email(linkFor) }}
+          user={{
+            id: Number(linkFor.id),
+            username: linkFor.username,
+            email: byId.get(linkFor.id)?.email ?? "",
+          }}
           emailAvailable={capabilities.data?.sign_in_link_email === true}
           onClose={() => {
             setLinkFor(null);

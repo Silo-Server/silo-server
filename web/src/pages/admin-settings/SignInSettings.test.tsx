@@ -1114,7 +1114,9 @@ describe("SignInSettings password sign-in", () => {
       ),
     ).toBeInTheDocument();
     expect(within(dialog).getByText("Only app keys would sign it in")).toBeInTheDocument();
-    expect(within(dialog).getByText(/could no longer be given a password/)).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/You can still set a password for other accounts/),
+    ).toBeInTheDocument();
     expect(within(dialog).getByText("Couldn't sign in at all")).toBeInTheDocument();
     // One way out for each: that person's page in Users, to link a provider
     // account. No password or sign-in link here: neither keeps them in.
@@ -1125,7 +1127,7 @@ describe("SignInSettings password sign-in", () => {
     }
     expect(
       within(dialog).getByText(
-        "Except for a break-glass administrator, a password alone won’t keep these people signed in once password sign-in is off.",
+        "Only break-glass administrators will be able to sign in with a password while password sign-in is off.",
       ),
     ).toBeInTheDocument();
     expect(

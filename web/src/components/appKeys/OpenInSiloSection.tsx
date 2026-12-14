@@ -46,6 +46,11 @@ export function OpenInSiloSection() {
       else if (error.problemType === "profile_verification_required") setAskPin(true);
       else if (error.problemType === "main_profile_required")
         setFailed(t("web.settings.openInSilo.mainProfileOnly"));
+      else if (
+        error.problemType === "local_login_disabled" ||
+        error.problemType === "provider_sign_in_required"
+      )
+        setFailed(t("web.settings.openInSilo.providerRequired"));
       else if (error.problemType === "permission_denied") {
         setDenied(true);
         void access.refetch();

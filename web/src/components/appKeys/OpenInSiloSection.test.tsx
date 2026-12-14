@@ -137,3 +137,10 @@ it("never puts the session code in a link", async () => {
   expectNoLinkCarrying(container, code.code);
   expect(container.querySelector("a, img, canvas")).toBeNull();
 });
+
+it("directs a surviving password session to the provider when local login is disabled", async () => {
+  state.createSessionAppCode.mockRejectedValueOnce(problem("local_login_disabled", 403));
+  mount();
+  fireEvent.click(screen.getByRole("button", { name: "Get a code for the Silo app" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/sign in with your provider/i);
+});

@@ -19,6 +19,7 @@ import { AppKeysGroup } from "./AppKeysGroup";
 
 const mocks = vi.hoisted(() => ({
   clearLoginSession: vi.fn(),
+  links: true,
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
 }));
@@ -27,8 +28,17 @@ vi.mock("@/hooks/useAuth", () => ({
   useAuth: () => ({ clearLoginSession: mocks.clearLoginSession }),
 }));
 vi.mock("@/hooks/queries/admin/users", () => ({
-  useAdminUsers: () => ({ data: [] }),
-  useAdminUserCapabilities: () => ({ data: { sign_in_link_email: false } }),
+  useAdminUsers: () => ({
+    data: [5, 6, 7, 8].map((id) => ({
+      id,
+      enabled: true,
+      local_password_allowed: id !== 8,
+      role: "user",
+    })),
+  }),
+  useAdminUserCapabilities: () => ({
+    data: { sign_in_links: mocks.links, sign_in_link_email: false },
+  }),
 }));
 vi.mock("sonner", () => ({
   toast: { success: mocks.toastSuccess, error: mocks.toastError },
@@ -71,6 +81,7 @@ type Apply = (values: Record<string, string>) => Promise<unknown>;
 let apply: ReturnType<typeof vi.fn<Apply>>;
 
 beforeEach(() => {
+  mocks.links = true;
   setAccessToken("account");
   setProfileId("owner");
   setProfileToken(null);
@@ -137,6 +148,24 @@ async function openOff(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("turning Silo app sign-in off", () => {
+  it("does not offer a recovery link without a public server URL", async () => {
+    mocks.links = false;
+    atRiskAnswers = [[person(5)]];
+    mount();
+    const dialog = await openOff(userEvent.setup());
+    await within(dialog).findByText("person5");
+    expect(within(dialog).queryByRole("button", { name: /Create a sign-in link/ })).toBeNull();
+    expect(turnOffButton(dialog)).toBeDisabled();
+  });
+  it("offers links only for accounts allowed local sign-in", async () => {
+    atRiskAnswers = [[person(5), person(8)]];
+    mount();
+    const dialog = await openOff(userEvent.setup());
+    await within(dialog).findByRole("button", { name: "Create a sign-in link for person5" });
+    expect(
+      within(dialog).queryByRole("button", { name: "Create a sign-in link for person8" }),
+    ).toBeNull();
+  });
   it("lists who signs in only with the app and won't turn off until each has a live link", async () => {
     const user = userEvent.setup();
     atRiskAnswers = [[person(5), person(6, { sign_in_link_expires_at: LATER })]];
@@ -165,7 +194,9 @@ describe("turning Silo app sign-in off", () => {
     expect(turnOffButton(dialog)).toBeDisabled();
     // What it does and doesn't end, before anyone confirms.
     expect(
-      within(dialog).getByText("Every device signed in with the Silo app is signed out now."),
+      within(dialog).getByText(
+        "Turning this off will sign out every device signed in with the Silo app.",
+      ),
     ).toBeInTheDocument();
     expect(
       within(dialog).getByRole("link", { name: "end that account’s sessions" }),
