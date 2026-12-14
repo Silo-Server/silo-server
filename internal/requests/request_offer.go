@@ -101,16 +101,9 @@ func (s *Service) RequesterOptions(ctx context.Context, viewer Viewer, media Med
 		return RequesterOffer{Selections: summaries, Upgrade: len(summaries) > 0, AutomaticUnavailable: len(summaries) > 0}, nil
 	}
 	detail := s.requestDetail(ctx, input.MediaType, id)
-	var match PresenceMatch
-	if versions || input.MediaType == MediaTypeSeries {
-		if versions && input.MediaType == MediaTypeSeries {
-			s.enrichExternalIDs(ctx, &input)
-		}
-		matches, err := s.lookupPresence(ctx, input.MediaType, []PresenceCandidate{createPresenceCandidate(input)})
-		if err != nil {
-			return RequesterOffer{}, err
-		}
-		match = matches[id]
+	match, err := s.offerPresence(ctx, &input, versions)
+	if err != nil {
+		return RequesterOffer{}, err
 	}
 	upgrade := versions && (len(active) > 0 || match.Available)
 	if input.MediaType == MediaTypeSeries {
@@ -146,6 +139,24 @@ func (s *Service) RequesterOptions(ctx context.Context, viewer Viewer, media Med
 		out.Versions = filterUpgradeOffers(req, s.versionOffers(ctx, req, fc, policy, viewer), candidates, active, files)
 		return out, nil
 	}
+	return s.newTitleOffer(ctx, req, fc, policy, viewer, versions)
+}
+
+func (s *Service) offerPresence(ctx context.Context, input *CreateRequestInput, versions bool) (PresenceMatch, error) {
+	if !versions && input.MediaType != MediaTypeSeries {
+		return PresenceMatch{}, nil
+	}
+	if versions && input.MediaType == MediaTypeSeries {
+		s.enrichExternalIDs(ctx, input)
+	}
+	matches, err := s.lookupPresence(ctx, input.MediaType, []PresenceCandidate{createPresenceCandidate(*input)})
+	if err != nil {
+		return PresenceMatch{}, err
+	}
+	return matches[input.TMDBID], nil
+}
+
+func (s *Service) newTitleOffer(ctx context.Context, req Request, fc *fulfillContext, policy EffectivePolicy, viewer Viewer, versions bool) (RequesterOffer, error) {
 	catalog, automaticErr := s.requestCatalog(ctx, req, fc)
 	out := catalog.displayOffer(ctx, req, viewer, false)
 	if versions {

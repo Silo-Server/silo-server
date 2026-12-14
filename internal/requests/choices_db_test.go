@@ -68,6 +68,12 @@ func TestRequestChoicesDatabase(t *testing.T) {
 		t.Fatalf("approval did not release obsolete reservation: %+v %v", approved, err)
 	}
 
+	checkExplicitVersionApproval(t, repo, actor)
+}
+
+func checkExplicitVersionApproval(t *testing.T, repo *Repository, actor Viewer) {
+	t.Helper()
+	ctx := t.Context()
 	// Automatic approval can be revoked while the selected outcome stays fixed.
 	explicit := newSelectionRecord("review", versionUHD, 1, 300)
 	explicit.RequesterChoices.Intent.Binding = "original"

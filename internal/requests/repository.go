@@ -873,6 +873,22 @@ func lockRequestOrders(ctx context.Context, tx pgx.Tx, id string) (*Request, err
 	return req, err
 }
 
+func retryableOrderIDs(req *Request, replacements int) ([]int64, error) {
+	var ids []int64
+	for _, t := range req.Targets {
+		if t.rejectedRequired() {
+			ids = append(ids, t.ID)
+		}
+		if t.OperationKey != "" && req.Outcome == OutcomeFailed && !t.Optional && t.Status == StatusFailed && !t.rejectedRequired() {
+			return nil, ErrInvalidState
+		}
+	}
+	if replacements > 0 && replacements != len(ids) {
+		return nil, ErrInvalidState
+	}
+	return ids, nil
+}
+
 func (r *Repository) reopenFailed(ctx context.Context, id string, actor Viewer, changes []orderReplacement) (*Request, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -903,17 +919,9 @@ func (r *Repository) reopenFailed(ctx context.Context, id string, actor Viewer, 
 	if err != nil {
 		return nil, err
 	}
-	var ids []int64
-	for _, t := range current.Targets {
-		if t.rejectedRequired() {
-			ids = append(ids, t.ID)
-		}
-		if t.OperationKey != "" && current.Outcome == OutcomeFailed && !t.Optional && t.Status == StatusFailed && !t.rejectedRequired() {
-			return nil, ErrInvalidState
-		}
-	}
-	if len(changes) > 0 && len(changes) != len(ids) {
-		return nil, ErrInvalidState
+	ids, err := retryableOrderIDs(current, len(changes))
+	if err != nil {
+		return nil, err
 	}
 	req, err := scanRequest(tx.QueryRow(ctx, `
 		UPDATE media_requests

@@ -75,6 +75,21 @@ func (a RouteAction) slotError(seen map[string]bool) string {
 	return ""
 }
 
+func (a RouteAction) destinationError(in Integration, media MediaType, desc *IntegrationDescription) string {
+	if desc == nil || !slices.Contains(desc.MediaTypes, string(media)) || !slices.ContainsFunc(desc.Variants, func(v IntegrationVariant) bool { return v.ID == a.VariantID }) {
+		return "This version is unavailable."
+	}
+	if !a.profilesFit(in, media) || a.ProfilePolicy != nil && !desc.acceptsProfilePolicy(profilePolicyKey(media, a.VariantID), *a.ProfilePolicy) {
+		return "Choose available quality profiles permitted by the server."
+	}
+	for k := range a.Overrides {
+		if !slices.Contains(desc.RouteFields, k) {
+			return "This setting cannot be overridden."
+		}
+	}
+	return ""
+}
+
 func (s *Service) validateActions(ctx context.Context, r Route, integrations []Integration, fields map[string]string) error {
 	if len(r.Actions) > fulfillment.MaxJobs || r.HD.IntegrationID != "" || r.UHD.IntegrationID != "" || r.SkipUHD {
 		fields["actions"] = "Use either actions or legacy destinations."
@@ -116,18 +131,8 @@ func (s *Service) validateActions(ctx context.Context, r Route, integrations []I
 			}
 			descriptions[in.ID] = desc
 		}
-		if desc == nil || !slices.Contains(desc.MediaTypes, string(r.MediaType)) || !slices.ContainsFunc(desc.Variants, func(v IntegrationVariant) bool { return v.ID == a.VariantID }) {
-			fields[field] = "This version is unavailable."
-			continue
-		}
-		if !a.profilesFit(in, r.MediaType) || a.ProfilePolicy != nil && !desc.acceptsProfilePolicy(profilePolicyKey(r.MediaType, a.VariantID), *a.ProfilePolicy) {
-			fields[field] = "Choose available quality profiles permitted by the server."
-			continue
-		}
-		for k := range a.Overrides {
-			if !slices.Contains(desc.RouteFields, k) {
-				fields[field] = "This setting cannot be overridden."
-			}
+		if problem := a.destinationError(in, r.MediaType, desc); problem != "" {
+			fields[field] = problem
 		}
 		if fields[field] != "" {
 			continue
