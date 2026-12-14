@@ -239,8 +239,8 @@ each page of unheld sessions in one query.
 - Progress that restarts just as the 31 minutes pass can lose to the end, until the next
   sweep saves it.
 - Admission counts local copies (`activeCountLocked`, #305). After four minutes
-  without local progress, the sweep reads shared progress for those copies in one
-  query. This keeps the slot when another server relays the media. Missing or delayed
+  without local progress, the sweep reads shared progress in batches of up to
+  256 plays. This keeps the slot when another server relays the media. Missing or delayed
   saves and failed reads can still leave a copy behind. A play no server holds uses
   no stream slot, and its reports can keep it that way after a restart.
 - A remux that is open when its play ends is stopped. An open direct or Audiobookshelf

@@ -60,7 +60,7 @@ func (s *Postgres) SaveProgress(ctx context.Context, ages map[string]time.Durati
 	return saved, rows.Err()
 }
 
-// ProgressAges reads one database snapshot for the whole sweep, omitting
+// ProgressAges reads one batch of session IDs, omitting
 // stopped plays and plays with no progress recorded yet.
 func (s *Postgres) ProgressAges(ctx context.Context, ids []string) (map[string]time.Duration, error) {
 	valid := make([]string, 0, len(ids))

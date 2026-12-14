@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -17,6 +18,7 @@ type fakeSharedProgress struct {
 	saved   []map[string]time.Duration
 	saveErr error
 	age     time.Duration
+	maxRead int
 	onAsk   func()
 }
 
@@ -38,6 +40,9 @@ func (f *fakeSharedProgress) ExpireStalled(_ context.Context, sessionID, stopID 
 }
 
 func (f *fakeSharedProgress) ProgressAges(_ context.Context, ids []string) (map[string]time.Duration, error) {
+	if f.maxRead > 0 && len(ids) > f.maxRead {
+		return nil, errors.New("progress read exceeds batch limit")
+	}
 	ages := make(map[string]time.Duration)
 	if f.age > 0 {
 		for _, id := range ids {
@@ -353,4 +358,21 @@ func TestSharedMediaKeepsHeldStreamSlot(t *testing.T) {
 			t.Fatalf("after delivery stopped: held streams = %d, echoed progress = %v", got, store.saved)
 		}
 	})
+}
+
+// A large sweep must still refresh plays beyond the first page.
+func TestSharedProgressReadsBoundedBatches(t *testing.T) {
+	manager := NewSessionManager(0, 0)
+	useSharedProgress(manager, &fakeSharedProgress{age: time.Minute, maxRead: 256})
+	now := time.Now()
+	for i := range 513 {
+		id := strconv.Itoa(i)
+		manager.sessions[id] = &Session{ID: id, LastPlaybackAt: now.Add(-NoProgressSlotGrace)}
+	}
+	manager.refreshSharedProgress()
+	for id, s := range manager.sessions {
+		if s.LastPlaybackAt.Before(now.Add(-time.Minute)) {
+			t.Fatalf("session %s lost its slot despite recent shared progress", id)
+		}
+	}
 }

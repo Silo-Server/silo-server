@@ -3,6 +3,7 @@ package playback
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/httpstream"
@@ -260,19 +261,25 @@ func (m *SessionManager) refreshSharedProgress() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), stalledClaimTimeout)
 	defer cancel()
-	ages, err := store.ProgressAges(ctx, ids)
-	if err != nil {
-		slog.Warn("could not refresh shared playback progress", "component", "playback", "error", err)
-		return
-	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	for id, age := range ages {
-		// Never send the shared clock back as a fresh local observation.
-		at := now.Add(-max(age, 0))
-		if s := m.sessions[id]; s != nil && at.After(s.LastPlaybackAt) {
-			s.LastPlaybackAt = at
+	// Session map keys are unique. Each play has its own clock, so separate
+	// batches can read independent snapshots under the same sweep deadline.
+	const batchSize = 256
+	for batch := range slices.Chunk(ids, batchSize) {
+		readAt := time.Now()
+		ages, err := store.ProgressAges(ctx, batch)
+		if err != nil {
+			slog.Warn("could not refresh shared playback progress", "component", "playback", "error", err)
+			return
 		}
+		m.mu.Lock()
+		for id, age := range ages {
+			// Never send the shared clock back as a fresh local observation.
+			at := readAt.Add(-max(age, 0))
+			if s := m.sessions[id]; s != nil && at.After(s.LastPlaybackAt) {
+				s.LastPlaybackAt = at
+			}
+		}
+		m.mu.Unlock()
 	}
 }
 
