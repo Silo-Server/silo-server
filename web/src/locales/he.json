@@ -2742,7 +2742,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "בחירת שפת הדיבור ש-Silo יעדיף קודם."
+      "value": "בחירת שפת הדיבור ש-Silo יפעיל קודם. באפשרות ”שפת המקור” נבחרת השפה שבה כל פריט הופק."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2754,7 +2754,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "ללא העדפה"
+      "value": "שפת המקור"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [

@@ -2693,7 +2693,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "选择Silo优先使用的语音语言。"
+      "value": "选择Silo优先播放的语音语言。选择“原始语言”时，每部作品都使用其制作时的语言。"
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2705,7 +2705,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "无偏好"
+      "value": "原始语言"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [

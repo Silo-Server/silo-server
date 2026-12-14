@@ -2820,7 +2820,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Виберіть, якій мові озвучення Silo має надавати перевагу."
+      "value": "Виберіть, якій мові озвучення Silo має надавати перевагу. «Мова оригіналу» вибирає мову, якою створено кожен фільм чи серіал."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2832,7 +2832,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Без переваги"
+      "value": "Мова оригіналу"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [

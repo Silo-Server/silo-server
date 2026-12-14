@@ -30,7 +30,7 @@ type AudioPreference struct {
 	ProfileID       ID                   `json:"profile_id" example:"p-1"`
 	SeriesID        ID                   `json:"series_id" doc:"The series content id" example:"series-8f2c1a"`
 	AudioTrackIndex int                  `json:"audio_track_index" doc:"Zero-based index of the chosen track, or -1 for no track" example:"1"`
-	AudioLanguage   string               `json:"audio_language" pattern:"^(?:[a-z]{2,3}(?:-[0-9A-Za-z]{1,8})*|x(?:-[0-9A-Za-z]{1,8})+)?$" doc:"Preferred audio language for the series: BCP 47 tag (en, pt-BR) or x-silo-original; empty means no language preference" example:"en"`
+	AudioLanguage   string               `json:"audio_language" pattern:"^(?:[a-z]{2,3}(?:-[0-9A-Za-z]{1,8})*|x(?:-[0-9A-Za-z]{1,8})+)?$" doc:"Preferred audio language for the series: BCP 47 tag (en, pt-BR) or x-silo-original; empty sets no language for the series, so the wider setting applies" example:"en"`
 	TrackSignature  *AudioTrackSignature `json:"track_signature,omitempty" nullable:"false" doc:"Absent when the client stored none"`
 	UpdatedAt       Instant              `json:"updated_at" doc:"Last update; Unix epoch when an older SQLite track preference has no recorded timestamp" example:"2026-01-02T03:04:05.000Z"`
 }
@@ -40,7 +40,7 @@ type AudioPreference struct {
 // stored as none.
 type AudioPreferenceUpdate struct {
 	AudioTrackIndex int                  `json:"audio_track_index" minimum:"-1" doc:"Zero-based index of the chosen track, or -1 for no track" example:"1"`
-	AudioLanguage   string               `json:"audio_language,omitempty" pattern:"^[\\s\\v\\x85\\p{Z}]*(?:[A-Za-z]{2,3}(?:[-_][0-9A-Za-z]{1,8})*|[XxIi](?:[-_][0-9A-Za-z]{1,8})+)?[\\s\\v\\x85\\p{Z}]*$" doc:"Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks the original language; empty or omitted means no language preference" example:"en"`
+	AudioLanguage   string               `json:"audio_language,omitempty" pattern:"^[\\s\\v\\x85\\p{Z}]*(?:[A-Za-z]{2,3}(?:[-_][0-9A-Za-z]{1,8})*|[XxIi](?:[-_][0-9A-Za-z]{1,8})+)?[\\s\\v\\x85\\p{Z}]*$" doc:"Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks the original language; empty or omitted sets no language for the series, so the wider setting applies" example:"en"`
 	TrackSignature  *AudioTrackSignature `json:"track_signature,omitempty" nullable:"false" doc:"How playback recognizes the track when indexes shift"`
 }
 
@@ -120,7 +120,7 @@ type SubtitlePreferenceOutput struct {
 type LibraryPlaybackPreference struct {
 	ProfileID           ID      `json:"profile_id" example:"p-1"`
 	LibraryID           ID      `json:"library_id" example:"1"`
-	AudioLanguage       *string `json:"audio_language,omitempty" nullable:"false" pattern:"^(?:[a-z]{2,3}(?:-[0-9A-Za-z]{1,8})*|x(?:-[0-9A-Za-z]{1,8})+)?$" doc:"Audio language override: BCP 47 tag (en, pt-BR) or x-silo-original; empty means none" example:"en"`
+	AudioLanguage       *string `json:"audio_language,omitempty" nullable:"false" pattern:"^(?:[a-z]{2,3}(?:-[0-9A-Za-z]{1,8})*|x(?:-[0-9A-Za-z]{1,8})+)?$" doc:"Audio language override: BCP 47 tag (en, pt-BR) or x-silo-original; empty means none, so the profile setting applies" example:"en"`
 	SubtitleLanguage    *string `json:"subtitle_language,omitempty" nullable:"false" pattern:"^(?:[a-z]{2,3}(?:-[0-9A-Za-z]{1,8})*|x(?:-[0-9A-Za-z]{1,8})+)?$" doc:"Subtitle language override: BCP 47 tag (en, pt-BR); empty means none" example:"en"`
 	SubtitleMode        *string `json:"subtitle_mode,omitempty" nullable:"false" doc:"Subtitle mode override. Canonical values: auto, always, off; empty means none" example:"auto"`
 	ShowForcedSubtitles *bool   `json:"show_forced_subtitles,omitempty" nullable:"false" example:"false"`
@@ -150,7 +150,7 @@ type LibraryPlaybackPreferenceInput struct {
 // unchanged; explicit null (or "" on a string member) clears that override;
 // a value sets it. Clearing every override removes the library's row.
 type LibraryPlaybackPreferenceUpdate struct {
-	AudioLanguage       Patch[string] `json:"audio_language,omitzero" pattern:"^[\\s\\v\\x85\\p{Z}]*(?:[A-Za-z]{2,3}(?:[-_][0-9A-Za-z]{1,8})*|[XxIi](?:[-_][0-9A-Za-z]{1,8})+)?[\\s\\v\\x85\\p{Z}]*$" doc:"Audio language override: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks the original language; null or empty clears it" example:"en"`
+	AudioLanguage       Patch[string] `json:"audio_language,omitzero" pattern:"^[\\s\\v\\x85\\p{Z}]*(?:[A-Za-z]{2,3}(?:[-_][0-9A-Za-z]{1,8})*|[XxIi](?:[-_][0-9A-Za-z]{1,8})+)?[\\s\\v\\x85\\p{Z}]*$" doc:"Audio language override: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks the original language; null or empty clears it, so the profile setting applies" example:"en"`
 	SubtitleLanguage    Patch[string] `json:"subtitle_language,omitzero" pattern:"^[\\s\\v\\x85\\p{Z}]*(?:[A-Za-z]{2,3}(?:[-_][0-9A-Za-z]{1,8})*|[XxIi](?:[-_][0-9A-Za-z]{1,8})+)?[\\s\\v\\x85\\p{Z}]*$" doc:"Subtitle language override: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; null or empty clears it" example:"en"`
 	SubtitleMode        Patch[string] `json:"subtitle_mode,omitzero" doc:"Subtitle mode override: auto, always or off; null or empty clears it" example:"always"`
 	ShowForcedSubtitles Patch[bool]   `json:"show_forced_subtitles,omitzero" doc:"Forced-subtitle override; null clears it" example:"true"`

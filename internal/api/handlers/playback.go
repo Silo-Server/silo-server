@@ -1076,32 +1076,28 @@ func (h *PlaybackHandler) playbackPreferenceKey(ctx context.Context, file *model
 	return file.ContentID
 }
 
-// resolveOriginalLanguage fetches the original language for a media file's content item.
-// For episodes, it looks up the parent series. Returns empty string if unavailable.
-func (h *PlaybackHandler) resolveOriginalLanguage(ctx context.Context, file *models.MediaFile) string {
-	if h.OriginalLangLookup == nil {
-		return ""
-	}
-	contentID := file.ContentID
-	if file.EpisodeID != "" {
-		contentID = h.resolveSeriesID(ctx, file)
-	}
-	if contentID == "" {
+// originalLanguage fetches a movie's or series' original language. Returns
+// empty string if unavailable.
+func (h *PlaybackHandler) originalLanguage(ctx context.Context, contentID string) string {
+	if h.OriginalLangLookup == nil || contentID == "" {
 		return ""
 	}
 	lang, err := h.OriginalLangLookup.GetOriginalLanguage(ctx, contentID)
 	if err != nil {
+		// The file's default track still plays; say why it was not the
+		// original-language one.
+		slog.WarnContext(ctx, "original language lookup failed", "component", "api", "content_id", contentID, "error", err)
 		return ""
 	}
 	return lang
 }
 
 // resolvedPlaybackAudioLanguage returns the effective playback.audio_language
-// for one canonical settings context. It may return an original-language
-// preference (playback.IsOriginalLanguagePreference), which the caller
-// resolves to a concrete language. Returns "" when nothing is stored: the contract default is null,
-// "no preference". Resolution and decoding failures are returned so playback
-// does not silently substitute a different track.
+// for one canonical settings context. It returns "" when nothing is stored
+// (the contract default is null) or an original-language alias; the caller
+// resolves both with playback.ResolveAudioLanguage. Resolution and decoding
+// failures are returned so playback does not silently substitute a different
+// track.
 func resolvedPlaybackAudioLanguage(ctx context.Context, store userstore.UserStore, rc settingsresolve.Context) (string, error) {
 	if store == nil || rc.ProfileID == "" {
 		return "", nil

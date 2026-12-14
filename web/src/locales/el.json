@@ -2718,7 +2718,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Επιλέξτε ποια γλώσσα ομιλίας θα προτιμά πρώτα το Silo."
+      "value": "Επιλέξτε ποια γλώσσα ομιλίας θα αναπαράγει πρώτα το Silo. Η επιλογή «Πρωτότυπη γλώσσα» επιλέγει τη γλώσσα στην οποία γυρίστηκε κάθε τίτλος."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2730,7 +2730,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Καμία προτίμηση"
+      "value": "Πρωτότυπη γλώσσα"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [

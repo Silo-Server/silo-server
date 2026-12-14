@@ -2718,7 +2718,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Valitse puhuttu kieli, jota Silo suosii ensisijaisesti."
+      "value": "Valitse puhuttu kieli, jota Silo toistaa ensisijaisesti. Alkuperäinen kieli valitsee kielen, jolla kukin nimike on tehty."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2730,7 +2730,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Ei valintaa"
+      "value": "Alkuperäinen kieli"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [

@@ -2784,7 +2784,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Izberite, kateri govorjeni jezik naj ima Silo na prvem mestu."
+      "value": "Izberite, kateri govorjeni jezik naj Silo predvaja na prvem mestu. Možnost „Izvirni jezik“ izbere jezik, v katerem je bil posnet posamezni naslov."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2796,7 +2796,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Brez prednostne izbire"
+      "value": "Izvirni jezik"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [

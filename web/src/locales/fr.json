@@ -2751,7 +2751,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Choisissez la langue parlée que Silo doit privilégier en premier."
+      "value": "Choisissez la langue parlée que Silo lit en premier. Avec « Langue originale », Silo privilégie la langue de production de chaque titre, si une piste audio dans cette langue est disponible."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2763,7 +2763,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Aucune préférence"
+      "value": "Langue originale"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [

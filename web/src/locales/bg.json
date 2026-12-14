@@ -2718,7 +2718,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Изберете кой говорим език Silo да предпочита първо."
+      "value": "Изберете кой говорим език Silo да пуска първо. При „Оригинален език“ се избира езикът, на който е създадено всяко заглавие."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2730,7 +2730,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Без предпочитание"
+      "value": "Оригинален език"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [

@@ -2726,7 +2726,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Kies welke gesproken taal Silo als eerste moet verkiezen."
+      "value": "Kies welke gesproken taal Silo als eerste afspeelt. Met Oorspronkelijke taal kiest Silo de taal waarin elke titel is gemaakt."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2738,7 +2738,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Geen voorkeur"
+      "value": "Oorspronkelijke taal"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [

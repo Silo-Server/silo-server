@@ -2718,7 +2718,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Chọn ngôn ngữ nói mà Silo ưu tiên trước tiên."
+      "value": "Chọn ngôn ngữ nói mà Silo phát trước tiên. Ngôn ngữ gốc sẽ chọn ngôn ngữ mà từng nội dung được sản xuất."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2730,7 +2730,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Không ưu tiên"
+      "value": "Ngôn ngữ gốc"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [

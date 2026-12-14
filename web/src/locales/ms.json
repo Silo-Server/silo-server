@@ -2685,7 +2685,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Pilih bahasa pertuturan yang patut diutamakan dahulu oleh Silo."
+      "value": "Pilih bahasa pertuturan yang dimainkan dahulu oleh Silo. Bahasa asal memilih bahasa yang digunakan semasa setiap tajuk dihasilkan."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2697,7 +2697,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Tiada pilihan"
+      "value": "Bahasa asal"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [

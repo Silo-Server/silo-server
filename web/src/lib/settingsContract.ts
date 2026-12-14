@@ -629,11 +629,12 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["profile_series", "profile_library", "profile_device", "profile", "default"],
     defaultValue: null,
     label: "Preferred audio language",
-    description: "Choose which spoken language Silo should prefer first.",
+    description:
+      "Choose which spoken language Silo plays first. Original language picks the language each title was made in.",
     category: "playback",
     control: "select",
     suggestedOptions: "playback_audio_languages",
-    unsetLabel: "No preference",
+    unsetLabel: "Original language",
   },
   "playback.auto_play_next": {
     key: "playback.auto_play_next",
