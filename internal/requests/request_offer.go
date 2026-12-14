@@ -283,8 +283,8 @@ func (catalog *optionCatalog) addDestination(ctx context.Context, resolver Fulfi
 		if len(in.RequestOptions) == 0 {
 			if catalog.profiles != nil {
 				catalog.profiles[slot] = func(ctx context.Context) string {
-					d, err := client.DescribeConnection(ctx, lookup)
-					if err != nil || fulfillment.ValidateDescription(d) != nil || len(d.Diagnostics) > 0 {
+					d, err := describeOptionFields(ctx, client, lookup)
+					if err != nil {
 						return ""
 					}
 					return profileDefault(in, d)
@@ -292,9 +292,9 @@ func (catalog *optionCatalog) addDestination(ctx context.Context, resolver Fulfi
 			}
 			continue
 		}
-		d, err := client.DescribeConnection(ctx, lookup)
-		if err != nil || fulfillment.ValidateDescription(d) != nil || len(d.Diagnostics) > 0 {
-			return ErrIntegrationUnreachable
+		d, err := describeOptionFields(ctx, client, lookup)
+		if err != nil {
+			return err
 		}
 		if catalog.profiles != nil {
 			catalog.profiles[slot] = func(context.Context) string { return profileDefault(in, d) }
@@ -304,6 +304,18 @@ func (catalog *optionCatalog) addDestination(ctx context.Context, resolver Fulfi
 		}
 	}
 	return nil
+}
+
+func describeOptionFields(ctx context.Context, client v1.RequestFulfillmentClient, lookup *v1.DescribeConnectionRequest) (*v1.DescribeConnectionResponse, error) {
+	d, err := client.DescribeConnection(ctx, lookup)
+	if err != nil || fulfillment.ValidateDescription(d) != nil || len(d.Diagnostics) > 0 {
+		return nil, ErrIntegrationUnreachable
+	}
+	return d, nil
+}
+
+func privateOptionLabel(in Integration, label, value string) bool {
+	return strings.EqualFold(label, in.Name) || label == in.ID || label == value
 }
 
 func (catalog *optionCatalog) addFields(dest destinationPlan, a *v1.FulfillmentAction, d *v1.DescribeConnectionResponse) error {
@@ -344,7 +356,7 @@ func (catalog *optionCatalog) addFields(dest destinationPlan, a *v1.FulfillmentA
 		field = proto.CloneOf(field)
 		slices.SortFunc(field.Options, func(a, b *v1.AdminFormOption) int { return strings.Compare(a.Value, b.Value) })
 		for i, value := range field.Options {
-			if strings.EqualFold(value.Label, in.Name) || value.Label == in.ID || value.Label == value.Value {
+			if privateOptionLabel(in, value.Label, value.Value) {
 				value.Label = fmt.Sprintf("Option %d", i+1)
 			}
 			if field.Key == "root_folder" {
@@ -470,7 +482,7 @@ func profileDefault(in Integration, d *v1.DescribeConnectionResponse) string {
 		value := f.DefaultValue.GetStringValue()
 		for _, option := range f.Options {
 			label := strings.TrimSpace(option.Label)
-			if value != "" && option.Value == value && !strings.EqualFold(label, in.Name) && label != in.ID && label != value {
+			if value != "" && option.Value == value && !privateOptionLabel(in, label, value) {
 				return safeOptionLabel(label, "")
 			}
 		}

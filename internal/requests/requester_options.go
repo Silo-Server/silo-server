@@ -169,7 +169,6 @@ func (f optionField) previous(req Request) (int, RequesterChoice, bool) {
 		if legacy {
 			c.Label = safeOptionLabel(f.Field.Label, "Setting")
 			c.ValueLabel = f.label(index, false)
-			c.Destination = f.Destination
 		}
 		c.Version, c.Destination = f.Version, f.Destination
 		c.Binding, c.Action = f.Binding, f.Action
