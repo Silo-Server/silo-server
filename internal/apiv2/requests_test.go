@@ -480,3 +480,14 @@ func TestRequestVersionIntent(t *testing.T) {
 		requireProblem(t, do(t, h, "POST", Prefix+"/requests", bad, requestOwner), TypeValidationFailed)
 	}
 }
+
+func TestPreparedSelectionWithdrawalByProfile(t *testing.T) {
+	r := &mediarequests.Request{RequestedByUserID: 1, RequestedByProfileID: "owner", Status: mediarequests.StatusQueued, Outcome: mediarequests.OutcomeActive,
+		Targets: []mediarequests.Target{{Status: mediarequests.StatusQueued, OperationKey: "op", Dispatch: "prepared"}}}
+	for _, v := range []mediarequests.Viewer{{UserID: 1, ProfileID: "owner"}, {UserID: 1, ProfileID: "sibling"}, {UserID: 2, ProfileID: "admin", IsAdmin: true}} {
+		got := mediaRequestOf(t.Context(), r, v)
+		if got.CanWithdrawPrepared != (v.ProfileID == "owner") {
+			t.Errorf("wrong profile withdrawal hint for %s", v.ProfileID)
+		}
+	}
+}

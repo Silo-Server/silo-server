@@ -885,7 +885,8 @@ func mediaRequestOf(ctx context.Context, r *mediarequests.Request, viewer mediar
 		CompletedAt:      instantPtr(r.CompletedAt),
 		Download:         requestDownloadOf(r.Download()),
 	}
-	mayManage := viewer.IsAdmin || viewer.UserID != 0 && viewer.UserID == r.RequestedByUserID
+	owner := viewer.UserID != 0 && viewer.UserID == r.RequestedByUserID
+	mayManage := viewer.IsAdmin || owner
 	if mayManage && !scopedAPIKey(ctx) {
 		if intent := r.RequesterChoices.Intent; intent != nil {
 			out.RequestedVersion = intent.Selection
@@ -893,7 +894,7 @@ func mediaRequestOf(ctx context.Context, r *mediarequests.Request, viewer mediar
 		}
 		out.Options = requestOptionChoicesOf(r.RequesterChoices, viewer)
 	}
-	out.CanWithdrawPrepared = mayManage && r.CanWithdrawPrepared()
+	out.CanWithdrawPrepared = owner && (r.RequestedByProfileID == "" || viewer.ProfileID == r.RequestedByProfileID) && r.CanWithdrawPrepared()
 	if viewer.IsAdmin {
 		out.CanRetryRequired = r.CanRetryRequired()
 		out.IntegrationKind, out.ExternalID, out.ExternalStatus, out.LastError = r.IntegrationKind, r.ExternalID, r.ExternalStatus, r.LastError

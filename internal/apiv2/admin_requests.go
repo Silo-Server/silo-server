@@ -331,7 +331,7 @@ func registerAdminRequests(reg *Registry) {
 			if err != nil {
 				return nil, requestProblem(err)
 			}
-			out := mediaRequestOf(ctx, r, v)
+			out := adminMediaRequestOf(ctx, r, v)
 			reg.setRequestPosterURL(&out, r)
 			return &MediaRequestOutput{Body: out}, nil
 		})
@@ -351,6 +351,13 @@ func registerAdminRequests(reg *Registry) {
 	Register(reg, op(http.MethodDelete, "/admin/request-integrations/{id}", opDeleteRequestIntegration, true), reg.deleteAdminRequestIntegration)
 	Register(reg, op(http.MethodPost, "/admin/request-integrations/{id}/options", opLoadRequestIntegrationOptions, false), reg.loadAdminRequestOptions)
 	Register(reg, op(http.MethodPost, "/admin/request-integrations/{id}/describe", "describeRequestIntegration", false), reg.describeAdminRequestIntegration)
+}
+
+// The admin queue has its own cancellation operation for other profiles.
+func adminMediaRequestOf(ctx context.Context, r *mediarequests.Request, v mediarequests.Viewer) MediaRequest {
+	item := mediaRequestOf(ctx, r, v)
+	item.CanWithdrawPrepared = v.IsAdmin && r.CanWithdrawPrepared()
+	return item
 }
 
 func (reg *Registry) listAdminRequests(ctx context.Context, cursors *Cursors, in *AdminMediaRequestListInput) (*MediaRequestCollectionOutput, error) {
@@ -394,7 +401,7 @@ func (reg *Registry) listAdminRequests(ctx context.Context, cursors *Cursors, in
 	items := make([]MediaRequest, 0, len(rows))
 	withhold := scopedAPIKey(ctx)
 	for _, r := range rows {
-		item := mediaRequestOf(ctx, r, v)
+		item := adminMediaRequestOf(ctx, r, v)
 		reg.setRequestPosterURL(&item, r)
 		if withhold {
 			withholdRequestDeployment(&item)
