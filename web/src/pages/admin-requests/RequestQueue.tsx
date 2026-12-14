@@ -182,12 +182,11 @@ export function RequestQueue() {
     run: (action: RequestQueueAction, request: MediaRequest) => {
       switch (action) {
         case "approve":
-          if (!capabilities.data?.request_options_supported) {
+          if (!capabilities.data?.request_options_supported && !request.options?.length) {
             return track(request, action, () => approve.mutateAsync({ id: request.id }));
           }
           return void approval.start({
             title: request.title,
-            saved: request.options,
             load: (signal) => listAdminRequestOptionsV2(request.id, signal),
             send: async (chosen) => {
               const updated = await approve.mutateAsync({ id: request.id, chosen });

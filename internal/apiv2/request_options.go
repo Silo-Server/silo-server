@@ -26,8 +26,11 @@ type RequestOptionValue struct {
 }
 
 type RequestOptionList struct {
-	Offer   string          `json:"offer" doc:"Send as options_offer alongside selections. Empty if no choices are offered."`
-	Options []RequestOption `json:"options" doc:"Fields the current viewer may choose for this title."`
+	Saved                        []RequestOptionChoice `json:"saved,omitempty" doc:"Last saved selection labels for this approval, read with the offer. A saved choice may require reselection."`
+	ReviewRequired               bool                  `json:"review_required,omitempty" doc:"Saved settings have expired. Confirm the current offer and any required replacement choices before approving. Removed fields use the current locked settings."`
+	RequesterReselectionRequired bool                  `json:"requester_reselection_required,omitempty" doc:"The requester must update a setting before this request can be approved."`
+	Offer                        string                `json:"offer" doc:"Send as options_offer with the selections. For a read-only review, send an empty options object and the returned offer."`
+	Options                      []RequestOption       `json:"options" doc:"Fields the current viewer may choose for this title."`
 }
 
 type RequestOptionListOutput struct{ Body RequestOptionList }
@@ -114,7 +117,16 @@ func (reg *Registry) listAdminRequestOptions(ctx context.Context, in *MediaReque
 	if !ok {
 		return nil, unavailable("approval options")
 	}
-	return requestOptionListOf(source.ApproverOptions(ctx, adminRequestViewer(ctx), string(in.ID)))
+	viewer := adminRequestViewer(ctx)
+	offer, err := source.ApproverOptions(ctx, viewer, string(in.ID))
+	out, err := requestOptionListOf(offer, err)
+	if err != nil {
+		return nil, err
+	}
+	out.Body.Saved = requestOptionChoicesOf(offer.Saved, viewer)
+	out.Body.ReviewRequired = offer.ReviewRequired
+	out.Body.RequesterReselectionRequired = offer.RequesterReselectionRequired
+	return out, nil
 }
 
 type pendingRequestOptions interface {

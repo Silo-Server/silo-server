@@ -286,6 +286,16 @@ responses. Automatic callers use configured defaults or require review when
 a required setting has no valid default. They never select the first value
 merely because it appears first.
 
+An approval offer includes the saved selections read with that request
+revision. Even a read-only review echoes its offer so that a concurrent
+owner edit invalidates approval. A field that was locked or removed after
+selection loses its saved override only on explicit administrator
+confirmation of the current settings. If a replacement belongs to the
+requester, the original account and profile must refresh that choice on the
+pending request. Editing the request leaves it pending. The requester sees
+folder aliases while the approver can see the configured folder paths on
+editable fields.
+
 ## Transitions are guarded
 
 Every status or outcome write made by an admin, a user, or the reconcile pass

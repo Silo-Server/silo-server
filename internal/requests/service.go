@@ -1593,32 +1593,8 @@ func (s *Service) validateViaPlugin(ctx context.Context, in Integration) error {
 	if s.router == nil || in.InstallationID == nil {
 		return s.validateOptionPolicy(ctx, in)
 	}
-	// On UPDATE the client omits api_key_ref ("leave blank to keep saved key"),
-	// so we would otherwise validate against an empty credential. Mirror
-	// LoadIntegrationOptions's backfill: load the stored row by id and reuse the
-	// saved (already-decrypted) api key (and PluginConfig if also blank). The
-	// base URL is validated as sent, since that is what the save stores.
-	// Nil-safe — a brand-new id has no stored row, so just proceed with what the
-	// body carries.
-	if strings.TrimSpace(in.APIKeyRef) == "" && strings.TrimSpace(in.ID) != "" {
-		stored, err := s.store.GetIntegration(ctx, in.ID)
-		if err != nil && !errors.Is(err, ErrNotFound) {
-			return err
-		}
-		if stored != nil {
-			// Don't pair a stored API key with a caller-changed base URL: require the
-			// key to be re-entered when the server URL changes (defense against
-			// exfiltrating a stored, API-unreadable key to an attacker-supplied URL).
-			// A cleared URL is a change too, since the save stores it blank. A
-			// server saved without a key has none to protect.
-			if strings.TrimSpace(stored.APIKeyRef) != "" && !sameIntegrationBaseURL(in.BaseURL, stored.BaseURL) {
-				return &ValidationError{FieldErrors: map[string]string{fieldAPIKey: integrationKeyReentry}}
-			}
-			in.APIKeyRef = stored.APIKeyRef
-			if in.PluginConfig == nil {
-				in.PluginConfig = stored.PluginConfig
-			}
-		}
+	if err := s.resolveRetainedSettings(ctx, &in); err != nil {
+		return err
 	}
 	// in.APIKeyRef is the decrypted literal (from the body, or backfilled from the
 	// stored row above).
@@ -1636,6 +1612,36 @@ func (s *Service) validateViaPlugin(ctx context.Context, in Integration) error {
 		return &ValidationError{FieldErrors: fe, FormError: form}
 	}
 	return s.validateOptionPolicy(ctx, in)
+}
+
+// Validate the same settings the store will keep. Old editors omit the
+// option policy. Blank credentials retain the saved key at the same URL.
+func (s *Service) resolveRetainedSettings(ctx context.Context, in *Integration) error {
+	if strings.TrimSpace(in.ID) == "" || (strings.TrimSpace(in.APIKeyRef) != "" && in.RequestOptions != nil) {
+		return nil
+	}
+	stored, err := s.store.GetIntegration(ctx, in.ID)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	if stored == nil {
+		return nil
+	}
+	if in.RequestOptions == nil {
+		in.RequestOptions = stored.RequestOptions
+	}
+	if strings.TrimSpace(in.APIKeyRef) != "" {
+		return nil
+	}
+	// Never send a retained credential to a changed or cleared URL.
+	if strings.TrimSpace(stored.APIKeyRef) != "" && !sameIntegrationBaseURL(in.BaseURL, stored.BaseURL) {
+		return &ValidationError{FieldErrors: map[string]string{fieldAPIKey: integrationKeyReentry}}
+	}
+	in.APIKeyRef = stored.APIKeyRef
+	if in.PluginConfig == nil {
+		in.PluginConfig = stored.PluginConfig
+	}
+	return nil
 }
 
 // siblingConnections returns the other connections bound to the same plugin

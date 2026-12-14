@@ -285,7 +285,7 @@ func (f *fakeAdminRequests) ApproverOptions(_ context.Context, v mediarequests.V
 	if !v.IsAdmin {
 		return mediarequests.RequesterOffer{}, mediarequests.ErrForbidden
 	}
-	return mediarequests.RequesterOffer{Token: "admin-offer"}, nil
+	return mediarequests.RequesterOffer{Token: "admin-offer", Saved: mediarequests.RequesterChoices{Version: 1, Choices: []mediarequests.RequesterChoice{{Key: "folder", Value: "/private/location", ValueLabel: "Folder 2"}}}, ReviewRequired: true, RequesterReselectionRequired: true}, nil
 }
 
 func (f *fakeAdminRequests) ApproveWithOptions(_ context.Context, v mediarequests.Viewer, id, offer string, picks map[string]string) (*mediarequests.Request, error) {
@@ -301,7 +301,7 @@ func TestRequestOptionApproval(t *testing.T) {
 	path := Prefix + "/admin/requests/r-1/"
 	requireProblem(t, do(t, h, "GET", path+"options", "", requestOwner), TypePermissionDenied)
 	r := do(t, h, "GET", path+"options", "", actingRequestAdmin)
-	if r.Code != 200 || !strings.Contains(r.Body.String(), `"offer":"admin-offer"`) {
+	if r.Code != 200 || !strings.Contains(r.Body.String(), `"offer":"admin-offer"`) || !strings.Contains(r.Body.String(), `"value_label":"Folder 2"`) || strings.Contains(r.Body.String(), "/private/") || !strings.Contains(r.Body.String(), `"review_required":true`) || !strings.Contains(r.Body.String(), `"requester_reselection_required":true`) {
 		t.Fatal(r.Code, r.Body.String())
 	}
 	body := `{"options":{"profile":"balanced"},"options_offer":"outdated"}`

@@ -40776,10 +40776,16 @@ export interface components {
       value_label: string;
     };
     RequestOptionList: {
-      /** @description Send as options_offer alongside selections. Empty if no choices are offered. */
+      /** @description Send as options_offer with the selections. For a read-only review, send an empty options object and the returned offer. */
       offer: string;
       /** @description Fields the current viewer may choose for this title. */
       options: components["schemas"]["RequestOption"][];
+      /** @description The requester must update a setting before this request can be approved. */
+      requester_reselection_required?: boolean;
+      /** @description Saved settings have expired. Confirm the current offer and any required replacement choices before approving. Removed fields use the current locked settings. */
+      review_required?: boolean;
+      /** @description Last saved selection labels for this approval, read with the offer. A saved choice may require reselection. */
+      saved?: components["schemas"]["RequestOptionChoice"][];
     };
     RequestOptionValue: {
       label: string;

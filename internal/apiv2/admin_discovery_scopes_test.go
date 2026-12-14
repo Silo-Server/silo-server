@@ -119,6 +119,7 @@ func TestMonitorScopeWithholdsDeploymentDetails(t *testing.T) {
 	for _, path := range []string{"/admin/requests/r-3/options", "/admin/requests?view=queued", "/admin/requests?view=available", "/admin/requests/counts?fulfillment=true"} {
 		requireProblem(t, do(t, h, "GET", Prefix+path, "", bearer("sa_monitor")), TypePermissionDenied)
 	}
+	requireProblem(t, do(t, h, "POST", Prefix+"/admin/requests/r-3/approve", `{"options":{"profile":"balanced"},"options_offer":"admin-offer"}`, bearer("sa_monitor")), TypePermissionDenied)
 	for key, enabled := range map[string]bool{"sa_monitor": false, "sa_admin": true} {
 		body := do(t, h, "GET", Prefix+"/admin/requests/capabilities", "", bearer(key)).Body.String()
 		if strings.Contains(body, `"fulfillment_views":true`) != enabled || strings.Contains(body, `"request_options_supported":true`) != enabled {
@@ -235,4 +236,5 @@ func TestRequestOptionScope(t *testing.T) {
 	for _, suffix := range []string{"/options/series/123", "/123/options"} {
 		requireProblem(t, do(t, h, "GET", path+suffix, "", headers), TypePermissionDenied)
 	}
+	requireProblem(t, do(t, h, "POST", path+"/123/options", `{"options":{"profile":"balanced"},"options_offer":"pending"}`, headers), TypePermissionDenied)
 }

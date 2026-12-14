@@ -22,6 +22,8 @@ export function RequestOptionsDialog({
   const text = useServerText();
   const { chosen, fields } = useRequestPicks(prompt?.offer, prompt?.stale);
   if (!prompt) return null;
+  const waiting = prompt.offer.requester_reselection_required;
+  const review = approve && (waiting || prompt.offer.review_required || prompt.stale);
   return (
     <Dialog
       open
@@ -64,8 +66,33 @@ export function RequestOptionsDialog({
                 )}
           </DialogDescription>
         </DialogHeader>
-        <SavedRequestOptions choices={prompt.saved} />
-        <RequestOptionFields {...fields} disabled={busy} />
+        <SavedRequestOptions choices={prompt.offer.saved} />
+        {review ? (
+          <p role="alert" className="text-sm text-amber-600 dark:text-amber-400">
+            {waiting
+              ? text(
+                  "web.requests.options.waiting",
+                  undefined,
+                  "The requester must choose new settings in My Requests before you can approve.",
+                )
+              : prompt.offer.review_required
+                ? text(
+                    "web.requests.options.reviewDefaults",
+                    undefined,
+                    "Some saved settings are no longer available. Review the current choices before approving. Locked settings will use the configured defaults.",
+                  )
+                : text(
+                    "web.requests.options.reviewChanges",
+                    undefined,
+                    "This request changed. Review the latest settings before approving.",
+                  )}
+          </p>
+        ) : null}
+        <RequestOptionFields
+          {...fields}
+          stale={!review && fields.stale}
+          disabled={busy || waiting}
+        />
         <DialogFooter>
           <Button variant="outline" onClick={close} disabled={busy}>
             {t("common.cancel")}

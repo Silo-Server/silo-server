@@ -2,6 +2,7 @@ package requests
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 
@@ -26,11 +27,15 @@ type RequesterChoice struct {
 	ProfileID   string `json:"profile_id,omitempty"`
 	Destination string `json:"destination,omitempty"`
 	Binding     string `json:"binding,omitempty"`
+	Action      string `json:"action,omitempty"`
 }
 
 type RequesterOffer struct {
-	Token   string
-	Options []RequesterOption
+	Saved                        RequesterChoices
+	ReviewRequired               bool
+	RequesterReselectionRequired bool
+	Token                        string
+	Options                      []RequesterOption
 }
 
 type RequesterOption struct {
@@ -109,32 +114,70 @@ func (s *Service) selectOptions(ctx context.Context, req Request, viewer Viewer,
 	}
 	catalog, err := s.requestCatalog(ctx, req, fc)
 	if err != nil {
-		if !supplied && !admin {
-			return RequesterChoices{}, true, nil
+		// With no selections to authorize, a temporary outage can use the
+		// normal submission backoff. bindOptions checks all required defaults
+		// before any plan is recorded and returns missing choices to review.
+		if !supplied && len(req.RequesterChoices.Choices) == 0 && errors.Is(err, ErrIntegrationUnreachable) {
+			return RequesterChoices{}, false, nil
 		}
-		return RequesterChoices{}, false, optionError("options", "Request options could not be checked. Try again.")
+		return RequesterChoices{}, false, err
 	}
 	return catalog.selectValues(req, viewer, admin, token, picks)
 }
 
-func (f optionField) saved(req Request) (RequesterChoice, bool) {
-	for _, c := range req.RequesterChoices.Choices {
-		if c.Key != f.Field.Key || !f.allows(c.ByAdmin) {
+// An old pending record can contain raw provider paths as labels. Keep
+// its private value for review without promoting those labels to v1.
+func expiredChoice(req Request, c RequesterChoice) RequesterChoice {
+	if req.RequesterChoices.Version == 0 {
+		c.Label = "Setting"
+		c.ValueLabel = "Needs review"
+		c.Destination = ""
+	}
+	return c
+}
+
+// A binding describes the exact server that issued a choice. The action
+// identifies which field needs reselection if that binding has expired.
+func (f optionField) previous(req Request) (int, RequesterChoice, bool) {
+	for i, c := range req.RequesterChoices.Choices {
+		if c.Key != f.Field.Key {
 			continue
 		}
-		if c.Binding == f.Binding || req.RequesterChoices.Version == 0 && req.RequesterChoices.IntegrationID == f.IntegrationID {
-			if index := slices.IndexFunc(f.Field.Options, func(v *v1.AdminFormOption) bool { return v.Value == c.Value }); index >= 0 {
-				if req.RequesterChoices.Version == 0 {
-					c.Label = safeOptionLabel(f.Field.Label, "Setting")
-					c.ValueLabel = f.label(index, false)
-					c.Destination = f.Destination
-				}
-				c.Binding = f.Binding
-				return c, true
+		legacy := req.RequesterChoices.Version == 0 && req.RequesterChoices.IntegrationID == f.IntegrationID
+		if !legacy && c.Binding != f.Binding {
+			if c.Action != "" && c.Action == f.Action {
+				return i, expiredChoice(req, c), false
 			}
+			continue
 		}
+		index := slices.IndexFunc(f.Field.Options, func(v *v1.AdminFormOption) bool { return v.Value == c.Value })
+		if !f.allows(c.ByAdmin) || index < 0 {
+			return i, expiredChoice(req, c), false
+		}
+		if legacy {
+			c.Label = safeOptionLabel(f.Field.Label, "Setting")
+			c.ValueLabel = f.label(index, false)
+			c.Destination = f.Destination
+		}
+		c.Binding, c.Action = f.Binding, f.Action
+		return i, c, true
 	}
-	return RequesterChoice{}, false
+	return -1, RequesterChoice{}, false
+}
+
+func (f optionField) missingDefault() bool {
+	return f.Field.Required && !slices.ContainsFunc(f.Field.Options, func(v *v1.AdminFormOption) bool { return v.Value == f.Field.DefaultValue.GetStringValue() })
+}
+
+func (f optionField) selected(viewer Viewer, admin bool, token, key, pick string) (RequesterChoice, error) {
+	if !f.allows(admin) || token == "" {
+		return RequesterChoice{}, errStaleOptions
+	}
+	i := slices.IndexFunc(f.Field.Options, func(v *v1.AdminFormOption) bool { return optionID(token, key, v.Value) == pick })
+	if i < 0 {
+		return RequesterChoice{}, errStaleOptions
+	}
+	return RequesterChoice{Key: f.Field.Key, Label: safeOptionLabel(f.Field.Label, "Setting"), Value: f.Field.Options[i].Value, ValueLabel: f.label(i, false), Binding: f.Binding, Action: f.Action, Destination: f.Destination, ByAdmin: admin, ActorID: viewer.UserID, ProfileID: viewer.ProfileID}, nil
 }
 
 func (c *optionCatalog) selectValues(req Request, viewer Viewer, admin bool, token string, picks map[string]string) (RequesterChoices, bool, error) {
@@ -143,61 +186,63 @@ func (c *optionCatalog) selectValues(req Request, viewer Viewer, admin bool, tok
 		return RequesterChoices{}, false, errStaleOptions
 	}
 	var result RequesterChoices
-	var found, kept int
+	var found int
 	var review bool
+	matched := make(map[int]bool)
 	for _, f := range c.Fields {
 		key := optionID(token, f.Binding, f.Field.Key)
 		pick, selected := picks[key]
-		choice, saved := f.saved(req)
-		if saved {
-			kept++
-		}
-		if selected {
-			if !f.allows(admin) || token == "" {
+		index, choice, valid := f.previous(req)
+		if index >= 0 {
+			if matched[index] {
 				return RequesterChoices{}, false, errStaleOptions
 			}
-			i := slices.IndexFunc(f.Field.Options, func(v *v1.AdminFormOption) bool { return optionID(token, key, v.Value) == pick })
-			if i < 0 {
-				return RequesterChoices{}, false, errStaleOptions
+			matched[index] = true
+		}
+		switch {
+		case selected:
+			fresh, err := f.selected(viewer, admin, token, key, pick)
+			if err != nil {
+				return RequesterChoices{}, false, err
 			}
 			found++
-			value := f.Field.Options[i].Value
-			if !saved || choice.Value != value {
-				choice = RequesterChoice{Key: f.Field.Key, Label: safeOptionLabel(f.Field.Label, "Setting"), Value: value, ValueLabel: f.label(i, false), Binding: f.Binding, Destination: f.Destination, ByAdmin: admin, ActorID: viewer.UserID, ProfileID: viewer.ProfileID}
+			if !valid || choice.Value != fresh.Value {
+				choice = fresh
 			}
-		}
-		if saved || selected {
-			result.Version = 1
-			result.Choices = append(result.Choices, choice)
-		} else if f.Field.Required && !slices.ContainsFunc(f.Field.Options, func(v *v1.AdminFormOption) bool { return v.Value == f.Field.DefaultValue.GetStringValue() }) {
+		case index < 0:
+			review = review || f.missingDefault()
+			continue
+		case !valid:
+			// An owner can refresh their settings without changing an expired
+			// approver-only setting. That setting must still block dispatch.
+			if admin || token == "" || f.allows(false) {
+				return RequesterChoices{}, false, errStaleOptions
+			}
 			review = true
 		}
+		result.Choices = append(result.Choices, choice)
 	}
 	if found != len(picks) {
 		return RequesterChoices{}, false, errStaleOptions
 	}
-	if kept != len(req.RequesterChoices.Choices) {
-		// A new selection must explicitly replace every stale choice. A
-		// requester's permission never grants access to the approving admin.
-		if len(picks) == 0 || len(picks) != len(offer.Options) || !canReplaceStale(req, result) {
+	for i, old := range req.RequesterChoices.Choices {
+		if matched[i] {
+			continue
+		}
+		// A locked or removed field may only be dropped by an administrator
+		// who explicitly confirmed the current offer. No background fallback.
+		if token == "" {
 			return RequesterChoices{}, false, errStaleOptions
 		}
-	}
-	return result, review, nil
-}
-
-func canReplaceStale(req Request, fresh RequesterChoices) bool {
-	counts := map[string]int{}
-	for _, c := range fresh.Choices {
-		counts[c.Key]++
-	}
-	for _, old := range req.RequesterChoices.Choices {
-		counts[old.Key]--
-		if counts[old.Key] < 0 {
-			return false
+		if !admin {
+			result.Choices = append(result.Choices, expiredChoice(req, old))
+			review = true
 		}
 	}
-	return true
+	if len(result.Choices) > 0 {
+		result.Version = 1
+	}
+	return result, review, nil
 }
 
 // Resolve only against the original owner, slot and variant. A provider ID

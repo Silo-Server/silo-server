@@ -2153,6 +2153,10 @@ export interface DiscoverBrowseResponse {
 }
 
 export interface RequestOptionOffer {
+  /** Snapshot the approver is confirming, including read-only selections. */
+  saved?: RequestOptionChoice[];
+  review_required?: boolean;
+  requester_reselection_required?: boolean;
   offer: string;
   options: RequestOption[];
 }

@@ -2,14 +2,13 @@ import { requestOptionsToSend, type RequestOptionPicks } from "@/lib/requestOpti
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { captureProfileRequestContext, isCapturedProfileAuthorityActive } from "@/api/client";
-import type { RequestOptionChoice, RequestOptionOffer, RequestOptionsToSend } from "@/api/types";
+import type { RequestOptionOffer, RequestOptionsToSend } from "@/api/types";
 import { V2ProblemError } from "@/api/v2/request";
 import { serverText } from "@/i18n";
 
 interface Intent {
   edit?: boolean;
   title: string;
-  saved?: RequestOptionChoice[];
   load: (signal: AbortSignal) => Promise<RequestOptionOffer>;
   send: (chosen?: RequestOptionsToSend) => Promise<unknown>;
 }
@@ -17,7 +16,6 @@ interface Intent {
 export interface RequestOptionPrompt {
   edit?: boolean;
   title: string;
-  saved?: RequestOptionChoice[];
   offer: RequestOptionOffer;
   stale: boolean;
   submit: (chosen?: RequestOptionsToSend) => Promise<void>;
@@ -92,11 +90,18 @@ export function useRequestOptionPrompt() {
         close();
         return;
       }
-      if (!stale && !offer.options.length && !intent.saved?.length) return submit();
+      if (
+        !stale &&
+        !offer.options.length &&
+        !offer.saved?.length &&
+        !offer.review_required &&
+        !offer.requester_reselection_required
+      ) {
+        return submit(requestOptionsToSend(offer, {}) ?? undefined, true);
+      }
       setPrompt({
         edit: intent.edit,
         title: intent.title,
-        saved: intent.saved,
         offer,
         stale,
         submit,
@@ -105,7 +110,7 @@ export function useRequestOptionPrompt() {
     }
 
     let submitting = false;
-    async function submit(chosen?: RequestOptionsToSend): Promise<void> {
+    async function submit(chosen?: RequestOptionsToSend, immediate = false): Promise<void> {
       if (submitting || !current()) return;
       submitting = true;
       setBusy(true);
@@ -117,7 +122,7 @@ export function useRequestOptionPrompt() {
         // for transient errors, preserving choices that are still valid.
         if (!current()) return;
         if (optionsChanged(error)) await read(true);
-        else if (!chosen && !intent.saved?.length) close();
+        else if (immediate) close();
         else setBusy(false);
       } finally {
         submitting = false;
@@ -140,7 +145,10 @@ export function useRequestPicks(offer?: RequestOptionOffer, stale = false) {
   for (const option of offer?.options ?? []) {
     picks[option.key] = values[option.key] ?? (stale ? "" : (option.default ?? ""));
   }
-  const chosen = stale && !offer?.options.length ? null : requestOptionsToSend(offer, picks);
+  const chosen =
+    offer?.requester_reselection_required || (stale && !offer?.offer)
+      ? null
+      : requestOptionsToSend(offer, picks);
   return {
     chosen,
     reset: () => setPicked(undefined),

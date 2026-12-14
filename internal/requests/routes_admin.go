@@ -380,6 +380,9 @@ func (s *Service) PreviewRoute(ctx context.Context, viewer Viewer, mediaType Med
 func (s *Service) previewActiveOrders(ctx context.Context, req Request, fc *fulfillContext, routes []Route) ([]Target, error) {
 	if fc.activation.plansActive(req.MediaType) {
 		jobs, planned, err := s.planOrders(ctx, req, fc)
+		if errors.Is(err, errStaleOptions) {
+			return nil, &ValidationError{FormError: "A required request setting has no valid default. Choose a default on the server or routing rule before previewing this title."}
+		}
 		if err != nil || planned {
 			return jobs, err
 		}

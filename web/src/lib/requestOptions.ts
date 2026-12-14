@@ -9,7 +9,10 @@ export function requestOptionsToSend(
 ): RequestOptionsToSend | null | undefined {
   if (Object.keys(picks).some((key) => !offer?.options.some((option) => option.key === key)))
     return null;
-  if (!offer?.options.length) return undefined;
+  if (!offer?.options.length) {
+    // Approvals of read-only choices still need the token we just reviewed.
+    return offer?.offer ? { options_offer: offer.offer, options: {} } : undefined;
+  }
   if (!offer.offer) return null;
   const options: Record<string, string> = {};
   for (const option of offer.options) {

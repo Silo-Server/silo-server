@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -118,8 +119,22 @@ func (fc *fulfillContext) optionsEnabled(media MediaType) bool {
 }
 
 func (s *Service) requestCatalog(ctx context.Context, req Request, fc *fulfillContext) (optionCatalog, error) {
+	if !fc.activation.plansActive(req.MediaType) && len(req.RequesterChoices.Choices) > 0 {
+		return optionCatalog{}, &InvalidStateError{Detail: "Request planning is paused. Resume planning to review the saved choices."}
+	}
 	if !fc.optionsEnabled(req.MediaType) {
-		return optionCatalog{}, nil
+		var locked optionCatalog
+		// After the last field is relocked, an explicit review of the
+		// configured defaults still belongs to one routing snapshot.
+		if len(req.RequesterChoices.Choices) > 0 {
+			locked.Scope = []string{optionID(fc.routingRevisions(req.MediaType), fc.settings.Revision, fc.activation.plansActive(req.MediaType))}
+			for _, in := range fc.integrations {
+				if eligibleRouterConnection(in, req.MediaType) {
+					locked.Scope = append(locked.Scope, optionID(in.ID, in.Revision))
+				}
+			}
+		}
+		return locked, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
@@ -233,8 +248,12 @@ func (o optionField) label(index int, admin bool) string {
 	return safeOptionLabel(v.Label, fmt.Sprintf("Option %d", index+1))
 }
 
+// Arr ships quality profiles with paired resolutions. Only accept that
+// slash between complete resolution tokens, never a path separator.
+var pairedResolution = regexp.MustCompile(`(?i)\b(?:480|576|720|1080|2160)p/(?:480|576|720|1080|2160)p\b`)
+
 func safeOptionLabel(label, fallback string) string {
-	if strings.TrimSpace(label) == "" || strings.ContainsAny(label, "/\\:@\r\n") || len(label) > 120 {
+	if strings.TrimSpace(label) == "" || strings.ContainsAny(pairedResolution.ReplaceAllString(label, ""), "/\\:@\r\n") || len(label) > 120 {
 		return fallback
 	}
 	return label
@@ -243,7 +262,21 @@ func safeOptionLabel(label, fallback string) string {
 func (c *optionCatalog) offer(req Request, viewer Viewer, admin bool) RequesterOffer {
 	var out RequesterOffer
 	token := optionID(viewer, admin, req.ID, req.UpdatedAt, req.MediaType, req.TMDBID, nonNilSeasons(req.Seasons), req.AutomaticSeasons, req.RequestedByUserID, req.RequestedByProfileID, req.RequesterChoices, c)
+	// Even a read-only approval must confirm the same version the
+	// administrator reviewed, including owner edits during an open dialog.
+	if admin && (len(req.RequesterChoices.Choices) > 0 || len(c.Fields) > 0) {
+		out.Saved = req.RequesterChoices
+		out.Token = token
+	}
+	validChoices := 0
 	for _, f := range c.Fields {
+		index, pick, valid := f.previous(req)
+		if valid {
+			validChoices++
+		}
+		if admin && !valid && (index >= 0 || f.missingDefault()) && !f.allows(true) {
+			out.RequesterReselectionRequired = true
+		}
 		if !f.allows(admin) {
 			continue
 		}
@@ -251,8 +284,10 @@ func (c *optionCatalog) offer(req Request, viewer Viewer, admin bool) RequesterO
 		key := optionID(token, f.Binding, field.Key)
 		option := RequesterOption{Key: key, Label: safeOptionLabel(field.Label, "Setting"), Destination: f.Destination}
 		current := field.DefaultValue.GetStringValue()
-		if pick, saved := f.saved(req); saved {
+		if valid {
 			current = pick.Value
+		} else if index >= 0 {
+			current = ""
 		}
 		for i, v := range field.Options {
 			value := optionID(token, key, v.Value)
@@ -263,6 +298,9 @@ func (c *optionCatalog) offer(req Request, viewer Viewer, admin bool) RequesterO
 		}
 		out.Token = token
 		out.Options = append(out.Options, option)
+	}
+	if admin {
+		out.ReviewRequired = validChoices != len(req.RequesterChoices.Choices)
 	}
 	return out
 }

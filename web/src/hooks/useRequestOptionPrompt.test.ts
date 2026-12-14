@@ -77,3 +77,13 @@ it("never saves an empty offer when a pending request has no editable settings",
   expect(send).not.toHaveBeenCalled();
   expect(result.current.prompt).toBeNull();
 });
+
+it("allows retry after a transient failure approving a default-only offer", async () => {
+  const load = async () => ({ offer: "defaults", options: [] });
+  const send = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({});
+  const { result } = renderHook(() => useRequestOptionPrompt());
+  await act(() => result.current.start({ title: "Movie", load, send }));
+  await act(() => result.current.start({ title: "Movie", load, send }));
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send).toHaveBeenLastCalledWith({ options_offer: "defaults", options: {} });
+});

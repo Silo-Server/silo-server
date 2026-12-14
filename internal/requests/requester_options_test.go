@@ -3,8 +3,11 @@ package requests
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
 
 	v1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 	"google.golang.org/grpc"
@@ -12,6 +15,7 @@ import (
 )
 
 type optionPlanner struct {
+	offline bool
 	noAdmin bool
 	jobs    map[string]string
 	samplePlanner
@@ -21,6 +25,9 @@ type optionPlanner struct {
 
 func (p *optionPlanner) DescribeConnection(ctx context.Context, in *v1.DescribeConnectionRequest, opts ...grpc.CallOption) (*v1.DescribeConnectionResponse, error) {
 	d, _ := p.samplePlanner.DescribeConnection(ctx, in, opts...)
+	if in.Action != nil && p.offline {
+		return nil, context.DeadlineExceeded
+	}
 	profile := &v1.AdminFormField{Key: "profile_id", Label: "Quality profile", Control: v1.AdminFormControl_ADMIN_FORM_CONTROL_SELECT, Options: []*v1.AdminFormOption{{Value: "7", Label: "Balanced"}, {Value: "9", Label: "Small"}}, DefaultValue: structpb.NewStringValue("7")}
 	folder := &v1.AdminFormField{Key: "root_folder", Label: "Library folder", Control: v1.AdminFormControl_ADMIN_FORM_CONTROL_SELECT, Options: []*v1.AdminFormOption{{Value: "/private/films", Label: "/private/films"}, {Value: "/private/archive", Label: "/private/archive"}}, DefaultValue: structpb.NewStringValue("/private/films")}
 	if p.required {
@@ -310,5 +317,258 @@ func TestMissingDefaultBlocksAutomaticApproval(t *testing.T) {
 	}
 	if _, err = s.Approve(t.Context(), Viewer{UserID: 2, IsAdmin: true}, req.ID); err == nil {
 		t.Fatal("approved absent required default without selection")
+	}
+}
+
+func TestApprovalChecksReadOnlySelections(t *testing.T) {
+	s, st, p := optionFixture()
+	ctx := t.Context()
+	owner := Viewer{UserID: 1, ProfileID: "profile"}
+	admin := Viewer{UserID: 2, IsAdmin: true}
+	for i := range st.integrations {
+		st.integrations[i].RequestOptions = map[string]string{"profile_id": "requester"}
+	}
+	req, err := s.CreateRequest(ctx, owner, fightClubInput)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := func(index int) {
+		t.Helper()
+		offer, err := s.PendingOptions(ctx, owner, req.ID)
+		if err != nil || len(offer.Options) != 2 {
+			t.Fatalf("requester options: %+v %v", offer, err)
+		}
+		field := offer.Options[0]
+		if _, err = s.UpdatePendingOptions(ctx, owner, req.ID, offer.Token, map[string]string{field.Key: field.Choices[index].Value}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	change(0)
+	first, err := s.ApproverOptions(ctx, admin, req.ID)
+	if err != nil || len(first.Options) != 0 || first.Token == "" {
+		t.Fatalf("read-only approval missing offer: %+v %v", first, err)
+	}
+	change(1)
+	if _, err = s.ApproveWithOptions(ctx, admin, req.ID, first.Token, map[string]string{}); err == nil || p.jobs != nil {
+		t.Fatal("approved an unseen requester edit")
+	}
+	next, err := s.ApproverOptions(ctx, admin, req.ID)
+	if err != nil || next.Token == first.Token || len(next.Saved.Choices) != 1 || next.Saved.Choices[0].ValueLabel != "Small" {
+		t.Fatalf("unchanged review: %+v %v", next, err)
+	}
+	if _, err = s.ApproveWithOptions(ctx, admin, req.ID, next.Token, map[string]string{}); err != nil || p.jobs["private-west"] != "9" {
+		t.Fatalf("fresh approval: %v %v", err, p.jobs)
+	}
+}
+
+func TestQualityProfileDisplayLabels(t *testing.T) {
+	for _, tc := range []struct{ name, want string }{
+		{"HD - 720p/1080p", "HD - 720p/1080p"},
+		{"4K/1080p", "Option 1"},
+		{"/private/720p/1080p", "Option 1"},
+		{"720p/1080p/private", "Option 1"},
+		{"https://private/720p/1080p", "Option 1"},
+		{"\\\\private\\folder", "Option 1"},
+	} {
+		field := optionField{Field: &v1.AdminFormField{Key: "profile_id", Options: []*v1.AdminFormOption{{Label: tc.name}}}}
+		if got := field.label(0, false); got != tc.want {
+			t.Errorf("%q became %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestPendingMixedRoleRefresh(t *testing.T) {
+	s, st, p := optionFixture()
+	ctx := t.Context()
+	owner := Viewer{UserID: 1, ProfileID: "profile"}
+	admin := Viewer{UserID: 2, IsAdmin: true}
+	for i := range st.integrations {
+		st.integrations[i].RequestOptions = map[string]string{"profile_id": "requester", "root_folder": "approver"}
+	}
+	offer, err := s.RequesterOptions(ctx, owner, MediaTypeMovie, 550)
+	if err != nil || len(offer.Options) != 2 {
+		t.Fatalf("requester options: %+v %v", offer, err)
+	}
+	input := fightClubInput
+	input.OptionsOffer = offer.Token
+	input.Options = map[string]string{offer.Options[0].Key: offer.Options[0].Choices[1].Value}
+	req, err := s.CreateRequest(ctx, owner, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Both roles chose values before a delayed submission returned the order
+	// to pending. A provider ID on the new upstream means something else.
+	review, err := s.ApproverOptions(ctx, admin, req.ID)
+	if err != nil || len(review.Options) != 2 {
+		t.Fatalf("approval choices: %+v %v", review, err)
+	}
+	old, _, err := s.selectOptions(ctx, *req, admin, true, review.Token, map[string]string{review.Options[0].Key: review.Options[0].Choices[0].Value})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.requests[req.ID].RequesterChoices = old
+	p.version = "changed"
+	blocked, err := s.ApproverOptions(ctx, admin, req.ID)
+	if err != nil || !blocked.ReviewRequired || !blocked.RequesterReselectionRequired || blocked.Options[0].Default != "" {
+		t.Fatalf("stale approval allowed: %+v %v", blocked, err)
+	}
+	next, err := s.PendingOptions(ctx, owner, req.ID)
+	if err != nil || len(next.Options) != 2 || next.Options[0].Default != "" {
+		t.Fatalf("stale owner: %+v %v", next, err)
+	}
+	if _, err = s.UpdatePendingOptions(ctx, owner, req.ID, next.Token, map[string]string{next.Options[1].Key: next.Options[1].Choices[0].Value}); err == nil {
+		t.Fatal("unrelated field replaced the stale choice")
+	}
+	edited, err := s.UpdatePendingOptions(ctx, owner, req.ID, next.Token, map[string]string{next.Options[0].Key: next.Options[0].Choices[0].Value})
+	if err != nil || len(edited.RequesterChoices.Choices) != 2 || edited.LastError == "" {
+		t.Fatalf("owner update erased approver choice: %v %v", edited, err)
+	}
+	if _, err = s.Approve(ctx, admin, req.ID); err == nil {
+		t.Fatal("approved unresolved folder")
+	}
+	next, err = s.ApproverOptions(ctx, admin, req.ID)
+	if err != nil || !next.ReviewRequired || next.RequesterReselectionRequired {
+		t.Fatalf("approver blocked: %+v %v", next, err)
+	}
+	if _, err = s.ApproveWithOptions(ctx, admin, req.ID, next.Token, map[string]string{next.Options[0].Key: next.Options[0].Choices[1].Value}); err != nil || p.jobs["private-west"] != "7" {
+		t.Fatalf("fresh approval: %v %v", err, p.jobs)
+	}
+}
+
+func TestApprovalMustConfirmRelockedDefaults(t *testing.T) {
+	s, st, p := optionFixture()
+	ctx := t.Context()
+	owner := Viewer{UserID: 1, ProfileID: "profile"}
+	admin := Viewer{UserID: 2, IsAdmin: true}
+	offer, err := s.RequesterOptions(ctx, owner, MediaTypeMovie, 550)
+	if err != nil || len(offer.Options) == 0 {
+		t.Fatal(err)
+	}
+	input := fightClubInput
+	input.OptionsOffer = offer.Token
+	input.Options = map[string]string{offer.Options[0].Key: offer.Options[0].Choices[1].Value}
+	req, err := s.CreateRequest(ctx, owner, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range st.integrations {
+		st.integrations[i].RequestOptions = nil
+	}
+	if _, err = s.Approve(ctx, admin, req.ID); err == nil {
+		t.Fatal("batch silently replaced relocked options")
+	}
+	review, err := s.ApproverOptions(ctx, admin, req.ID)
+	if err != nil || !review.ReviewRequired || review.RequesterReselectionRequired || len(review.Options) != 0 || review.Token == "" {
+		t.Fatalf("locked review: %+v %v", review, err)
+	}
+	st.integrations[0].Revision++
+	if _, err = s.ApproveWithOptions(ctx, admin, req.ID, review.Token, map[string]string{}); err == nil {
+		t.Fatal("accepted a changed locked configuration")
+	}
+	refreshed, err := s.ApproverOptions(ctx, admin, req.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ApproveWithOptions(ctx, admin, req.ID, refreshed.Token, map[string]string{})
+	if err != nil || len(got.RequesterChoices.Choices) != 0 || len(p.jobs) != 2 || p.jobs["private-west"] != "" {
+		t.Fatalf("locked approval: %+v %v", got, err)
+	}
+}
+
+func TestRoutePreviewMissingRequiredDefault(t *testing.T) {
+	s, _, p := optionFixture()
+	s.tmdb = &fakeTMDBClient{detail: &tmdb.MediaDetail{ID: 550, Title: "Movie"}}
+	p.required = true
+	_, err := s.PreviewRoute(t.Context(), Viewer{UserID: 1, IsAdmin: true}, MediaTypeMovie, 550, 1)
+	validation, ok := errors.AsType[*ValidationError](err)
+	if !ok || validation.FormError == "" || len(validation.FieldErrors) > 0 || p.jobs != nil {
+		t.Fatalf("preview should explain missing default, not an expired form: %+v", validation)
+	}
+}
+
+func TestRequestOptionOutage(t *testing.T) {
+	s, st, p := optionFixture()
+	ctx := t.Context()
+	owner := Viewer{UserID: 1, ProfileID: "profile"}
+	offer, err := s.RequesterOptions(ctx, owner, MediaTypeMovie, 550)
+	if err != nil || len(offer.Options) == 0 {
+		t.Fatal(err)
+	}
+	input := fightClubInput
+	input.OptionsOffer = offer.Token
+	input.Options = map[string]string{offer.Options[0].Key: offer.Options[0].Choices[1].Value}
+	p.offline = true
+	if _, err = s.CreateRequest(ctx, owner, input); !errors.Is(err, ErrIntegrationUnreachable) {
+		t.Fatalf("outage misreported as stale: %v", err)
+	}
+	st.settings.GlobalAutoApprovalEnabled = true
+	req, err := s.CreateRequest(ctx, owner, fightClubInput)
+	if err != nil || req.Status != StatusApproved || req.NextSubmitAt == nil || p.jobs != nil {
+		t.Fatalf("unavailable options must back off before planning: %+v %v", req, err)
+	}
+}
+
+func TestPausedPlanningDoesNotUnlockSavedChoice(t *testing.T) {
+	s, _, p := optionFixture()
+	ctx := t.Context()
+	owner := Viewer{UserID: 1, ProfileID: "profile"}
+	admin := Viewer{UserID: 2, IsAdmin: true}
+	offer, err := s.RequesterOptions(ctx, owner, MediaTypeMovie, 550)
+	if err != nil || len(offer.Options) == 0 {
+		t.Fatal(err)
+	}
+	input := fightClubInput
+	input.OptionsOffer = offer.Token
+	input.Options = map[string]string{offer.Options[0].Key: offer.Options[0].Choices[1].Value}
+	req, err := s.CreateRequest(ctx, owner, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	activation := s.store.(*previewActivationStore)
+	activation.settings.PlanMovies = false
+	if _, err = s.ApproverOptions(ctx, admin, req.ID); !errors.Is(err, ErrInvalidState) {
+		t.Fatalf("pause interpreted as relocked defaults: %v", err)
+	}
+	if _, err = s.Approve(ctx, admin, req.ID); !errors.Is(err, ErrInvalidState) {
+		t.Fatalf("approved while paused: %v", err)
+	}
+	activation.settings.PlanMovies = true
+	if _, err = s.Approve(ctx, admin, req.ID); err != nil || p.jobs["private-west"] != "9" {
+		t.Fatalf("choice lost during pause: %v %v", p.jobs, err)
+	}
+}
+
+func TestRetainedChoicePolicyRequiresCompatiblePlugin(t *testing.T) {
+	s, st, p := optionFixture()
+	admin := Viewer{UserID: 1, IsAdmin: true}
+	in := st.integrations[0]
+	in.RequestOptions = nil
+	p.noAdmin = true
+	if _, err := s.UpdateIntegration(t.Context(), admin, in); err == nil {
+		t.Fatal("old editor kept unsupported approval rights")
+	}
+	in.RequestOptions = map[string]string{}
+	if _, err := s.UpdateIntegration(t.Context(), admin, in); err != nil {
+		t.Fatalf("explicit lock: %v", err)
+	}
+}
+
+func TestPendingEditKeepsExpiredLegacyLabelsPrivate(t *testing.T) {
+	s, st, _ := optionFixture()
+	owner := Viewer{UserID: 1, ProfileID: "profile"}
+	old := RequesterChoices{IntegrationID: "private-west", Choices: []RequesterChoice{{Key: "removed", Value: "/private/archive", Label: "/private/old", ValueLabel: "/private/archive", ByAdmin: true}}}
+	st.requests["old"] = &Request{ID: "old", RequestedByUserID: 1, RequestedByProfileID: "profile", MediaType: MediaTypeMovie, TMDBID: 550, Status: StatusPending, Outcome: OutcomeActive, RequesterChoices: old}
+	offer, err := s.PendingOptions(t.Context(), owner, "old")
+	if err != nil || len(offer.Options) == 0 {
+		t.Fatal(err)
+	}
+	edited, err := s.UpdatePendingOptions(t.Context(), owner, "old", offer.Token, map[string]string{offer.Options[0].Key: offer.Options[0].Choices[0].Value})
+	if err != nil || len(edited.RequesterChoices.Choices) != 2 {
+		t.Fatalf("owner update: %v %v", edited, err)
+	}
+	for _, c := range edited.RequesterChoices.Choices {
+		if strings.Contains(c.Label+c.Destination+c.ValueLabel, "private") {
+			t.Fatalf("legacy label leaked after edit: %+v", c)
+		}
 	}
 }

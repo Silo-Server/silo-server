@@ -3,6 +3,7 @@ package requests
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	v1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
@@ -39,6 +40,18 @@ func TestOperationRetryDatabase(t *testing.T) {
 	}
 	if ok, err := repo.beginDispatch(ctx, rows[0]); err != nil || !ok {
 		t.Fatal("did not retry", err)
+	}
+	// An expired setting is a terminal rejection, not an outage. A provider
+	// diagnostic is untrusted and may include a private folder path.
+	job.Attempt++
+	results[0].Outcome = v1.FulfillmentOutcome_FULFILLMENT_OUTCOME_REJECTED
+	results[0].Diagnostic = &v1.FulfillmentDiagnostic{Code: "choices", Message: "/private/location"}
+	if err = recordOrderResults(ctx, repo, job, ops, results, true); err != nil {
+		t.Fatal(err)
+	}
+	rows, err = repo.ListTargets(ctx, "retryable")
+	if err != nil || len(rows) != 1 || rows[0].Dispatch != dispatchRejected || strings.Contains(rows[0].LastError, "/private") || !strings.Contains(rows[0].LastError, "new request") {
+		t.Fatalf("expired selection left a retry or unsafe recovery guidance: %v %v", rows, err)
 	}
 }
 
