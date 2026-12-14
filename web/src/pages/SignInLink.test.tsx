@@ -101,7 +101,8 @@ it("copies the code without leaving the page", async () => {
   try {
     mount();
     fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Copy code" }));
+    fireEvent.click(await screen.findByText("Enter the code manually"));
+    fireEvent.click(screen.getByRole("button", { name: "Copy code" }));
     expect(await screen.findByText("Code copied")).toBeTruthy();
     expect(writeText).toHaveBeenCalledWith(redeemed.code);
     expect(screen.queryByRole("alertdialog")).toBeNull();

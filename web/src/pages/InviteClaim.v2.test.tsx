@@ -331,6 +331,12 @@ it("joins a link invitation through the Silo app without creating anything first
   expect(open.getAttribute("href")).toBe(
     "silo://join#v1.aHR0cHM6Ly9tZWRpYS5leGFtcGxlLmNvbQ.2t5oNw5THx0tyCc3SnhX0kz2PYJup7MIdr0Mmx9ps0o",
   );
+  expect(screen.getByText("sam")).toBeVisible();
+  expect(screen.queryByRole("img", { name: "Scan code for the Silo app" })).toBeNull();
+  fireEvent.click(screen.getByText("Scan or enter a code instead"));
+  expect(screen.getByRole("img", { name: "Scan code for the Silo app" })).toBeVisible();
+  fireEvent.click(screen.getByText("Enter the code manually"));
+  expect(screen.getByText(issuedCode.code)).toBeVisible();
   // A join code keeps both forms: the custom scheme and the https link.
   expect(
     screen

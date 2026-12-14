@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { V2ProblemError, v2ErrorText } from "@/api/v2/request";
 import { ProfilePinDialog } from "@/components/profiles/ProfilePinDialog";
+import { CurrentAccountOnServer } from "./AccountOnServer";
 import { SignInAgainNotice } from "@/components/appKeys/SignInAgainNotice";
 import { AppKeyRow, PreapprovalRow, type DevicePreapproval } from "@/components/appKeys/AppKeyRow";
 import { useScrollToDevice } from "@/components/appKeys/useScrollToDevice";
@@ -56,7 +57,7 @@ function Name({ children }: { children: string }) {
  */
 export function OwnAppKeysPanel() {
   const t = useT();
-  const { isImpersonating } = useAuth();
+  const { user, profile, isImpersonating } = useAuth();
   const capability = useAppKeyCapability();
   const state = capability.data?.state;
   // A failed capability read shows the panel's own error, not nothing.
@@ -80,6 +81,7 @@ export function OwnAppKeysPanel() {
       >
         {t(`${P}.title`)}
       </h2>
+      <CurrentAccountOnServer />
       <p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
         {t(`${P}.description`)}
       </p>
@@ -96,6 +98,7 @@ export function OwnAppKeysPanel() {
     return (
       <Section>
         <DeviceLists
+          key={JSON.stringify([user?.id, profile?.id])}
           header={header}
           access={access.data}
           state={state}
@@ -421,7 +424,10 @@ function DeviceLists({
         >
           <AlertDialogHeader>
             <AlertDialogTitle>{dialog.title}</AlertDialogTitle>
-            <AlertDialogDescription>{dialog.description}</AlertDialogDescription>
+            <AlertDialogDescription className="space-y-2 wrap-anywhere">
+              <CurrentAccountOnServer />
+              <span className="block">{dialog.description}</span>
+            </AlertDialogDescription>
           </AlertDialogHeader>
           {error && (
             <p role="alert" className="text-destructive text-sm">

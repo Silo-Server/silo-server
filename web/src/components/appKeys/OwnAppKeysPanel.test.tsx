@@ -17,6 +17,7 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock("@/hooks/useAuth", () => ({
   useAuth: () => ({
+    user: { id: 7, username: "sam-login" },
     isImpersonating: state.impersonating,
     profile: { id: "p1", name: "Sam", has_pin: false, is_primary: state.primary },
     selectProfile: vi.fn(),
@@ -287,6 +288,7 @@ it("explains what happens to saved downloads before a connected app is removed",
   });
   mount();
   fireEvent.click(screen.getByRole("button", { name: "Remove Player" }));
+  expect(screen.getByRole("alertdialog")).toHaveTextContent("sam-login");
   expect(screen.getByRole("alertdialog")).toHaveTextContent(
     "Removing Player signs it out and stops future downloads. Files already saved may remain on the device.",
   );

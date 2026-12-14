@@ -312,7 +312,7 @@ function ClaimForm({ token }: { token: string }) {
     <div className="auth-shell">
       <AuthBackground />
       <AuthLanguagePicker />
-      <Card className="auth-card glass panel-border w-full max-w-sm border-0">
+      <Card className="auth-card glass panel-border w-full max-w-sm border-0 wrap-anywhere">
         <CardHeader>
           {invitation.inviter_name && (
             <p className="text-muted-foreground font-mono text-[0.6875rem] font-semibold tracking-[0.1em] uppercase">
@@ -371,7 +371,7 @@ function ClaimForm({ token }: { token: string }) {
               <Button
                 type="button"
                 size="lg"
-                className="h-12 w-full text-base font-semibold"
+                className="h-auto min-h-12 w-full text-base font-semibold whitespace-normal"
                 onClick={() => setPicked("app")}
               >
                 <Smartphone className="me-2 h-5 w-5" /> {t("web.auth.invite.joinWithApp")}
@@ -379,7 +379,7 @@ function ClaimForm({ token }: { token: string }) {
               <Button
                 type="button"
                 variant="outline"
-                className="w-full"
+                className="h-auto min-h-9 w-full whitespace-normal"
                 onClick={() => setPicked("password")}
               >
                 {t("web.auth.invite.usePassword")}
@@ -392,7 +392,7 @@ function ClaimForm({ token }: { token: string }) {
                 <Button
                   type="button"
                   variant="link"
-                  className="w-full"
+                  className="h-auto min-h-9 w-full whitespace-normal"
                   onClick={() => setPicked("password")}
                 >
                   {t("web.auth.invite.usePassword")}

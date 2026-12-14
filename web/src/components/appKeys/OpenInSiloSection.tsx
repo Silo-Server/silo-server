@@ -1,6 +1,9 @@
 import { useState } from "react";
+import { Link } from "react-router";
+import { ownDevicesPath } from "./devicePaths";
 import { createSessionAppCode, type SessionAppCode } from "@/api/v2/appCodes";
 import { V2ProblemError } from "@/api/v2/request";
+import { CurrentAccountOnServer } from "./AccountOnServer";
 import { SessionCodeStep } from "@/components/appKeys/AppCodeStep";
 import { SignInAgainNotice } from "@/components/appKeys/SignInAgainNotice";
 import { ProfilePinDialog } from "@/components/profiles/ProfilePinDialog";
@@ -18,13 +21,22 @@ import { useT } from "@/i18n";
  * profile makes a code: a PIN it hasn't proven is asked for, as Your Data
  * asks for it, and the request repeated.
  */
-export function OpenInSiloSection() {
+export function OpenInSiloSection({ showDevicesLink = false }: { showDevicesLink?: boolean }) {
+  const { user, profile, isImpersonating } = useAuth();
+  // A code and a pending PIN challenge belong to the original login.
+  if (!user || isImpersonating) return null;
+  return (
+    <AccountCode key={JSON.stringify([user.id, profile?.id])} showDevicesLink={showDevicesLink} />
+  );
+}
+
+function AccountCode({ showDevicesLink }: { showDevicesLink: boolean }) {
   const t = useT();
-  const { isImpersonating, profile, selectProfile, verifyProfilePin } = useAuth();
+  const { profile, selectProfile, verifyProfilePin } = useAuth();
   const capability = useAppKeyCapability();
   const available =
     !capability.isError && capability.data?.state === "available" && capability.data.app_codes;
-  const access = useAppKeySessionAccess(Boolean(available) && !isImpersonating);
+  const access = useAppKeySessionAccess(Boolean(available));
   const [appCode, setAppCode] = useState<SessionAppCode | null>(null);
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -34,7 +46,15 @@ export function OpenInSiloSection() {
   // for this session, with the refreshed answer's sign-in-again choice.
   const [denied, setDenied] = useState(false);
 
-  if (isImpersonating || (!capability.isError && (!available || access.isPending))) return null;
+  const devicesLink = showDevicesLink &&
+    capability.data &&
+    capability.data.state !== "unsupported" && (
+      <Button variant="outline" asChild className="h-auto min-h-9 whitespace-normal">
+        <Link to={ownDevicesPath()}>{t("web.settings.appKeys.title")}</Link>
+      </Button>
+    );
+  if (!capability.isError && !available) return devicesLink ?? null;
+  if (!capability.isError && access.isPending) return null;
 
   async function issue() {
     setPending(true);
@@ -85,19 +105,41 @@ export function OpenInSiloSection() {
     body = <SessionCodeStep appCode={appCode} onRenew={() => void issue()} renewing={pending} />;
   } else {
     body = (
-      <Button type="button" onClick={() => void issue()} disabled={pending}>
+      <Button
+        type="button"
+        className="h-auto min-h-9 whitespace-normal"
+        onClick={() => void issue()}
+        disabled={pending}
+      >
         {t("web.settings.openInSilo.action")}
       </Button>
     );
   }
 
   return (
-    <section aria-labelledby="open-in-silo-title" className="mb-8 space-y-3">
+    <section
+      aria-labelledby="open-in-silo-title"
+      className={
+        showDevicesLink
+          ? "settings-section space-y-3 wrap-anywhere"
+          : "mb-8 space-y-3 wrap-anywhere"
+      }
+    >
       <h2 id="open-in-silo-title" className="text-lg font-semibold">
         {t("web.settings.openInSilo.title")}
       </h2>
-      <p className="text-muted-foreground text-sm">{t("web.settings.openInSilo.description")}</p>
-      {body}
+      <CurrentAccountOnServer />
+      {!appCode && (
+        <p className="text-muted-foreground text-sm">{t("web.settings.openInSilo.description")}</p>
+      )}
+      {showDevicesLink ? (
+        <div className="flex flex-wrap items-center gap-3">
+          {body}
+          {devicesLink}
+        </div>
+      ) : (
+        body
+      )}
       {failed && (
         <p role="alert" className="text-destructive text-sm">
           {failed}

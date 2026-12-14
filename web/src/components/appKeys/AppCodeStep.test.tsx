@@ -64,6 +64,7 @@ it("says a scan code can't be shown for an address in the wrong form", () => {
 it("copies the code alone", async () => {
   copyTextToClipboard.mockResolvedValueOnce(undefined);
   step(known.address!);
+  fireEvent.click(screen.getByText("Enter the code manually"));
   fireEvent.click(screen.getByRole("button", { name: "Copy code" }));
   expect(await screen.findByText("Code copied")).toBeTruthy();
   expect(copyTextToClipboard).toHaveBeenCalledWith(known.app_code);
@@ -74,6 +75,7 @@ it("copies the code alone", async () => {
 it("says when the code can't be copied", async () => {
   copyTextToClipboard.mockRejectedValueOnce(new Error("denied"));
   step(known.address!);
+  fireEvent.click(screen.getByText("Enter the code manually"));
   fireEvent.click(screen.getByRole("button", { name: "Copy code" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t copy the code");
   expect(screen.getByText(known.app_code!)).toBeTruthy();

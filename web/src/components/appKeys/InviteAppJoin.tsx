@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { createInvitationAppCode, linkableJoinCode, type JoinAppCode } from "@/api/v2/appCodes";
 import type { InvitationLookup } from "@/api/v2/publicInvitations";
 import { V2ProblemError } from "@/api/v2/request";
+import { AccountOnServer } from "./AccountOnServer";
 import { JoinCodeStep, JoinLinkStep } from "@/components/appKeys/AppCodeStep";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -183,6 +184,10 @@ export function InviteAppJoin({
     return (
       <>
         {refusalAlert}
+        <AccountOnServer
+          account={username.trim() || invitation.email}
+          server={invitation.server_name}
+        />
         {linkable ? (
           <JoinLinkStep appCode={linkable} onRenew={() => void issue()} renewing={pending} />
         ) : (

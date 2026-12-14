@@ -39,6 +39,7 @@ type StepProps<Code extends AppCode> = {
  */
 export function JoinLinkStep({ appCode, onRenew, renewing }: StepProps<LinkableJoinAppCode>) {
   const t = useT();
+  const [showCode, setShowCode] = useState(false);
   return (
     <AppCodeStep
       key={appCode.code}
@@ -46,8 +47,10 @@ export function JoinLinkStep({ appCode, onRenew, renewing }: StepProps<LinkableJ
       onRenew={onRenew}
       renewing={renewing}
       title={t("web.auth.appCode.title")}
-      instructions={t("web.auth.appCode.instructions")}
     >
+      <p className="text-muted-foreground text-sm leading-6">
+        {t("web.auth.appCode.instructions")}
+      </p>
       <Button asChild size="lg" className="h-12 w-full text-base font-semibold">
         <a href={buildJoinLink(appCode, "silo")}>
           <Smartphone className="me-2 h-5 w-5" /> {t("web.auth.appCode.open")}
@@ -61,6 +64,16 @@ export function JoinLinkStep({ appCode, onRenew, renewing }: StepProps<LinkableJ
           {t("web.auth.appCode.webLink")}
         </a>
       </p>
+      <Button
+        type="button"
+        className="h-auto min-h-10 w-full whitespace-normal"
+        variant="outline"
+        aria-expanded={showCode}
+        onClick={() => setShowCode(!showCode)}
+      >
+        {t("web.auth.appCode.otherDevice")}
+      </Button>
+      {showCode && <CodeToType appCode={appCode} join />}
     </AppCodeStep>
   );
 }
@@ -80,9 +93,8 @@ export function JoinCodeStep({ appCode, onRenew, renewing }: StepProps<JoinAppCo
       onRenew={onRenew}
       renewing={renewing}
       title={t("web.auth.appCode.typeTitle")}
-      instructions={t("web.auth.appCode.typeInstructions")}
     >
-      <CodeToType appCode={appCode} />
+      <CodeToType appCode={appCode} join />
     </AppCodeStep>
   );
 }
@@ -113,7 +125,6 @@ export function SessionCodeStep({
       expiresAt={expiresAt}
       expiredNote={expiredNote}
       title={t("web.settings.openInSilo.codeTitle")}
-      instructions={t("web.settings.openInSilo.codeInstructions")}
     >
       <CodeToType appCode={appCode} />
     </AppCodeStep>
@@ -121,8 +132,7 @@ export function SessionCodeStep({
 }
 
 /**
- * A code whose answer said link_allowed: false, for the person to move by
- * hand: the scan code (a QR code of text for the Silo app's scanner,
+ * A code to move by hand: the scan code (text for the Silo app’s scanner,
  * never a link), the server address and the code as text to type, and Copy
  * code for a device that can't scan. A server address over 128 bytes has no
  * scan code, so the address and the code are all there is. The QR code grows
@@ -131,9 +141,55 @@ export function SessionCodeStep({
  * the box stays centered and reaches into the card's padding rather than
  * shrinking.
  */
-function CodeToType({ appCode }: { appCode: AppCode }) {
+function CodeToType({ appCode, join = false }: { appCode: AppCode; join?: boolean }) {
   const t = useT();
   const scanCode = scanCodeFor(appCode.code, appCode.server_address);
+  const manual = <ManualCode appCode={appCode} />;
+  return (
+    <div className="space-y-3">
+      <p className="text-muted-foreground text-sm leading-6">
+        {scanCode.text !== null
+          ? join
+            ? t("web.auth.appCode.scanJoin")
+            : t("web.auth.appCode.scanSession")
+          : join
+            ? t("web.auth.appCode.typeInstructions")
+            : t("web.settings.openInSilo.codeInstructions")}
+      </p>
+      <dl className="space-y-2">
+        <div>
+          <dt className="text-muted-foreground text-xs">{t("web.auth.appCode.serverAddress")}</dt>
+          <dd dir="ltr" className="font-mono text-sm break-all select-all">
+            <PathText path={appCode.server_address} />
+          </dd>
+        </div>
+      </dl>
+      {scanCode.text !== null ? (
+        <>
+          <ScanCodeImage text={scanCode.text} label={t("web.auth.appCode.scanCodeLabel")} />
+          <details className="space-y-2">
+            <summary className="cursor-pointer py-2 text-center text-sm font-medium">
+              {t("web.auth.appCode.manual")}
+            </summary>
+            {manual}
+          </details>
+        </>
+      ) : (
+        <>
+          <p className="text-muted-foreground text-sm">
+            {scanCode.reason === "too_long"
+              ? t("web.auth.appCode.noScanCode")
+              : t("web.auth.appCode.scanCodeUnavailable")}
+          </p>
+          {manual}
+        </>
+      )}
+    </div>
+  );
+}
+
+function ManualCode({ appCode }: { appCode: AppCode }) {
+  const t = useT();
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
 
   async function copyCode() {
@@ -147,33 +203,20 @@ function CodeToType({ appCode }: { appCode: AppCode }) {
 
   return (
     <div className="space-y-3">
-      {scanCode.text !== null ? (
-        <div className="space-y-2">
-          <ScanCodeImage text={scanCode.text} label={t("web.auth.appCode.scanCodeLabel")} />
-          <p className="text-muted-foreground text-center text-xs">
-            {t("web.auth.appCode.scanHint")}
-          </p>
-        </div>
-      ) : (
-        <p className="text-muted-foreground text-sm">
-          {scanCode.reason === "too_long"
-            ? t("web.auth.appCode.noScanCode")
-            : t("web.auth.appCode.scanCodeUnavailable")}
-        </p>
-      )}
-      <dl className="space-y-2">
-        <div>
-          <dt className="text-muted-foreground text-xs">{t("web.auth.appCode.serverAddress")}</dt>
-          <dd dir="ltr" className="font-mono text-sm break-all select-all">
-            <PathText path={appCode.server_address} />
-          </dd>
-        </div>
+      <dl>
         <div>
           <dt className="text-muted-foreground text-xs">{t("web.auth.appCode.code")}</dt>
-          <dd className="font-mono text-base break-all select-all">{appCode.code}</dd>
+          <dd dir="ltr" className="font-mono text-base break-all select-all">
+            {appCode.code}
+          </dd>
         </div>
       </dl>
-      <Button type="button" variant="outline" className="w-full" onClick={() => void copyCode()}>
+      <Button
+        type="button"
+        variant="outline"
+        className="h-auto min-h-9 w-full whitespace-normal"
+        onClick={() => void copyCode()}
+      >
         <Copy className="me-2 h-4 w-4" aria-hidden="true" />
         {t("web.auth.appCode.copyCode")}
       </Button>
@@ -217,9 +260,8 @@ function AppCodeStep({
   expiresAt,
   expiredNote,
   title,
-  instructions,
   children,
-}: StepProps<AppCode> & { title: string; instructions: string; children: ReactNode }) {
+}: StepProps<AppCode> & { title: string; children: ReactNode }) {
   const t = useT();
   const headingId = useId();
   const [deadline] = useState(() => expiresAt ?? Date.now() + appCode.expires_in * 1000);
@@ -253,11 +295,11 @@ function AppCodeStep({
   }, [renewing, expired]);
 
   return (
-    <section ref={section} aria-labelledby={headingId} className="space-y-3">
+    <section ref={section} aria-labelledby={headingId} className="min-w-0 space-y-3 wrap-anywhere">
       <h2 id={headingId} ref={heading} tabIndex={-1} className="text-lg font-semibold outline-none">
         {title}
       </h2>
-      <p className="text-muted-foreground text-sm leading-6">{instructions}</p>
+
       {expired ? (
         <div role="status" className="space-y-3">
           <p>{t("web.auth.appCode.expired")}</p>
@@ -265,7 +307,7 @@ function AppCodeStep({
             <Button
               ref={renew}
               type="button"
-              className="w-full"
+              className="h-auto min-h-9 w-full whitespace-normal"
               onClick={onRenew}
               disabled={renewing}
             >

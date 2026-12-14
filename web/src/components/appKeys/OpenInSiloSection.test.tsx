@@ -7,6 +7,7 @@ import { expectNoLinkCarrying } from "./codeLinkGuard.test-support";
 import { OpenInSiloSection } from "./OpenInSiloSection";
 
 const state = vi.hoisted(() => ({
+  user: { id: 7, username: "sam" },
   capability: {} as Record<string, unknown>,
   access: {} as Record<string, unknown>,
   createSessionAppCode: vi.fn(),
@@ -15,6 +16,7 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock("@/hooks/useAuth", () => ({
   useAuth: () => ({
+    user: state.user,
     isImpersonating: false,
     profile: { id: "p-main", name: "Main", has_pin: true },
     selectProfile: state.selectProfile,
@@ -57,6 +59,7 @@ function mount() {
 }
 
 beforeEach(() => {
+  state.user = { id: 7, username: "sam" };
   state.capability = { data: { state: "available", app_codes: true } };
   state.access = {
     isPending: false,
@@ -153,4 +156,29 @@ it("retries the failed capability read even while the session query is disabled"
   mount();
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   expect(state.capability.refetch).toHaveBeenCalledOnce();
+});
+
+it("discards a code when the account changes on the settings page", async () => {
+  state.createSessionAppCode.mockResolvedValueOnce(code);
+  const view = render(<OpenInSiloSection />);
+  fireEvent.click(screen.getByRole("button", { name: "Get a code for the Silo app" }));
+  await screen.findByText(code.code);
+  state.user = { id: 8, username: "lee" };
+  view.rerender(<OpenInSiloSection />);
+  expect(screen.queryByText(code.code)).toBeNull();
+  expect(screen.getByText("lee")).toBeVisible();
+  expect(state.createSessionAppCode).toHaveBeenCalledOnce();
+});
+
+it("links to the device list from Account without issuing a code", () => {
+  render(
+    <MemoryRouter>
+      <OpenInSiloSection showDevicesLink />
+    </MemoryRouter>,
+  );
+  expect(screen.getByRole("link", { name: "Silo app devices" })).toHaveAttribute(
+    "href",
+    "/settings/sessions#devices",
+  );
+  expect(state.createSessionAppCode).not.toHaveBeenCalled();
 });
