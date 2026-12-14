@@ -2000,3 +2000,27 @@ func TestMediaRoutesKeepAnotherAppToItsStreams(t *testing.T) {
 		}
 	}
 }
+
+// A replica can receive a stop before the reaper on another server finishes
+// the stalled end. Its live copy may never have seen a progress report.
+func TestReplayedStalledStopUsesSavedWatch(t *testing.T) {
+	f := newPlaybackServiceFixture(t)
+	admin := &savedWatchAdminStore{}
+	start := time.Now().Add(-time.Hour)
+	admin.watch.Observe(0, false, start)
+	admin.watch.Observe(42, false, start.Add(42*time.Second))
+	f.handler.AdminStore = admin
+	f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie-1", Duration: 3600}}
+	store := f.handler.PlanStoreV3.(playback.ProgressStoreV3)
+	stopID := stalledStopID(f.session.ID)
+	if _, _, err := store.StopAttempt(t.Context(), f.session.ID, stopID, &playback.ProgressSampleV3{Sequence: 1, Position: 42}); err != nil {
+		t.Fatal(err)
+	}
+	view, err := f.handler.StopPlaybackV2(f.ctx, f.caller, f.session.ID, PlaybackStopCommand{StopID: uuid.NewString()})
+	if err != nil || view.Outcome != PlaybackOutcomeReplayed || view.StopID != stopID {
+		t.Fatalf("replayed stop = %+v, err=%v", view, err)
+	}
+	if len(admin.history) != 1 || admin.history[0].Watch.PlayedSeconds != 42 {
+		t.Fatalf("replay lost the saved watch: %+v", admin.history)
+	}
+}

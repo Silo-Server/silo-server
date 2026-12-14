@@ -654,7 +654,7 @@ func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.Attem
 		position, paused = accepted.Position, accepted.IsPaused
 	}
 	if session, err := h.sessionMgr.GetSession(sessionID); err == nil && session != nil {
-		result, err := h.stopPlaybackSessionWithResult(ctx, session, reason, accepted)
+		result, err := h.stopPlaybackSessionWithResult(ctx, session, reason, &receipt)
 		if err == nil {
 			return result.HistoryID, result.WatchStateErr
 		}

@@ -1834,10 +1834,7 @@ func (h *PlaybackHandler) expireSessionCopy(ctx context.Context, session *playba
 	}
 	claim.applyAccepted(session)
 	if session.ExpiredStalled && claim.leased() {
-		// Another server may have received the reports and committed a
-		// replan while this copy served retries of the same segment.
-		h.restoreSavedWatch(ctx, session)
-		applyAttemptPlanFacts(session, claim.record, true)
+		h.restoreStalledFacts(ctx, session, claim.record)
 	}
 	if claim.leased() {
 		ctx = withNativeStopHistory(ctx, session.ID, claim.receipt.StopID)
@@ -1962,6 +1959,18 @@ func (h *PlaybackHandler) fillDetachedSession(ctx context.Context, session *play
 	}
 	h.restoreSavedWatch(ctx, session)
 	return fromLiveRow
+}
+
+// Another server may have received the reports and committed a replan
+// while this copy served retries. Only a stopped attempt has the final plan.
+func (h *PlaybackHandler) restoreStalledFacts(ctx context.Context, session *playback.Session, record *playback.AttemptRecordV3) {
+	h.restoreSavedWatch(ctx, session)
+	if record == nil || record.StoppedAt == nil {
+		if latest, err := h.PlanStoreV3.GetAttempt(ctx, session.ID); err == nil && latest != nil {
+			record = latest
+		}
+	}
+	applyAttemptPlanFacts(session, record, true)
 }
 
 func (h *PlaybackHandler) restoreSavedWatch(ctx context.Context, session *playback.Session) {

@@ -51,8 +51,8 @@ type SharedProgressStore interface {
 	// ExpireStalled ends a play that is not Jellyfin's under stopID if no
 	// server has seen it make progress, checking and ending it in one step,
 	// and reports whether the play is over: this call ended it, or it was
-	// already stopped. An error or unknown progress keeps it, and so does a
-	// last accepted sample that was a pause: the paused timeout decides that
+	// already stopped. An error, a busy attempt or unknown progress keeps it.
+	// If the last accepted sample was a pause, the paused timeout decides that
 	// play (see pausedLeftToTimeout).
 	ExpireStalled(ctx context.Context, sessionID, stopID string) (ended bool, err error)
 	// ProgressAge reports how long ago the play last made progress; ok is
