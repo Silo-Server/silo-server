@@ -19,6 +19,7 @@ type RequesterChoices struct {
 }
 
 type RequesterChoice struct {
+	Version     string `json:"version,omitempty"`
 	Key         string `json:"key"`
 	Label       string `json:"label"`
 	Value       string `json:"value"`
@@ -31,7 +32,15 @@ type RequesterChoice struct {
 	Action      string `json:"action,omitempty"`
 }
 
+func (c RequesterChoice) IsQualityProfile() bool { return qualityProfileKey(c.Key) }
+
+type RequestProfile struct {
+	Version, Label, SelectedBy string
+	Editable                   bool
+}
+
 type RequesterOffer struct {
+	Profiles                     []RequestProfile
 	AutomaticUnavailable         bool
 	Versions                     []VersionOffer
 	Saved                        RequesterChoices
@@ -42,8 +51,8 @@ type RequesterOffer struct {
 }
 
 type RequesterOption struct {
-	Key, Label, Destination, Default string
-	Choices                          []RouterOption
+	Key, Label, Destination, Default, Version string
+	Choices                                   []RouterOption
 }
 
 func optionError(field, message string) error {
@@ -67,7 +76,7 @@ func (s *Service) ApproverOptions(ctx context.Context, viewer Viewer, id string)
 	if err != nil {
 		return RequesterOffer{}, err
 	}
-	return catalog.offer(*req, viewer, true), nil
+	return catalog.displayOffer(ctx, *req, viewer, true), nil
 }
 
 func (s *Service) pendingForApproval(ctx context.Context, viewer Viewer, id string) (*Request, error) {
@@ -162,6 +171,7 @@ func (f optionField) previous(req Request) (int, RequesterChoice, bool) {
 			c.ValueLabel = f.label(index, false)
 			c.Destination = f.Destination
 		}
+		c.Version, c.Destination = f.Version, f.Destination
 		c.Binding, c.Action = f.Binding, f.Action
 		return i, c, true
 	}
@@ -180,7 +190,7 @@ func (f optionField) selected(viewer Viewer, admin bool, token, key, pick string
 	if i < 0 {
 		return RequesterChoice{}, errStaleOptions
 	}
-	return RequesterChoice{Key: f.Field.Key, Label: safeOptionLabel(f.Field.Label, "Setting"), Value: f.Field.Options[i].Value, ValueLabel: f.label(i, false), Binding: f.Binding, Action: f.Action, Destination: f.Destination, ByAdmin: admin, ActorID: viewer.UserID, ProfileID: viewer.ProfileID}, nil
+	return RequesterChoice{Version: f.Version, Key: f.Field.Key, Label: safeOptionLabel(f.Field.Label, "Setting"), Value: f.Field.Options[i].Value, ValueLabel: f.label(i, false), Binding: f.Binding, Action: f.Action, Destination: f.Destination, ByAdmin: admin, ActorID: viewer.UserID, ProfileID: viewer.ProfileID}, nil
 }
 
 func (c *optionCatalog) selectValues(req Request, viewer Viewer, admin bool, token string, picks map[string]string) (RequesterChoices, bool, error) {
@@ -335,7 +345,7 @@ func (s *Service) PendingOptions(ctx context.Context, viewer Viewer, id string) 
 	if err != nil {
 		return RequesterOffer{}, err
 	}
-	return catalog.offer(*req, viewer, false), nil
+	return catalog.displayOffer(ctx, *req, viewer, false), nil
 }
 
 func (s *Service) UpdatePendingOptions(ctx context.Context, viewer Viewer, id, offer string, picks map[string]string) (*Request, error) {

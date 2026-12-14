@@ -60798,6 +60798,14 @@
           },
           "label": {
             "type": "string"
+          },
+          "version": {
+            "description": "Copy this field applies to when version profiles are grouped.",
+            "enum": [
+              "standard",
+              "uhd"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -60820,7 +60828,19 @@
           "label": {
             "type": "string"
           },
+          "quality_profile": {
+            "description": "This saved setting selects a quality profile.",
+            "type": "boolean"
+          },
           "value_label": {
+            "type": "string"
+          },
+          "version": {
+            "description": "Copy this field was selected for in a multi-version request.",
+            "enum": [
+              "standard",
+              "uhd"
+            ],
             "type": "string"
           }
         },
@@ -60853,6 +60873,13 @@
             "description": "Fields the current viewer may choose for this title.",
             "items": {
               "$ref": "#/components/schemas/RequestOption"
+            },
+            "type": "array"
+          },
+          "profiles": {
+            "description": "Per-copy profile summaries for multi-version requests. Only options carry selectable references.",
+            "items": {
+              "$ref": "#/components/schemas/RequestProfile"
             },
             "type": "array"
           },
@@ -60908,6 +60935,39 @@
         "required": [
           "value",
           "label"
+        ],
+        "type": "object"
+      },
+      "RequestProfile": {
+        "additionalProperties": false,
+        "properties": {
+          "editable": {
+            "description": "The viewer may select a quality profile using the options for this version.",
+            "type": "boolean"
+          },
+          "label": {
+            "description": "Read-only profile label when safe and known. Otherwise display Server default.",
+            "type": "string"
+          },
+          "selected_by": {
+            "description": "Role responsible for a saved read-only selection. Omitted for server defaults.",
+            "enum": [
+              "requester",
+              "approver"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "enum": [
+              "standard",
+              "uhd"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "editable"
         ],
         "type": "object"
       },
@@ -61120,6 +61180,13 @@
             "description": "Only these fields and opaque choice references apply to this version.",
             "items": {
               "$ref": "#/components/schemas/RequestOption"
+            },
+            "type": "array"
+          },
+          "profiles": {
+            "description": "Per-copy quality profile summaries including mandatory companions.",
+            "items": {
+              "$ref": "#/components/schemas/RequestProfile"
             },
             "type": "array"
           },

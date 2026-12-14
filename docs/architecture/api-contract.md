@@ -2092,6 +2092,15 @@ for `options_offer` when sending its settings. On a `body.intent` error, reload
 the offers and ask the requester to choose again. A request to change an
 existing title or add to an active request is outside this contract.
 
+A Standard and 4K pair can include a `profiles` entry for each copy, including
+a mandatory companion. Group `options` by their `version` within the same
+offer. Only `options` contain selections a client can submit. When a profile
+is read-only, use its `label` if present or display the server default without
+guessing a resolution. A saved read-only profile can identify the role that
+selected it in `selected_by`. Approval and pending edit offers follow the same
+rules. Saved choices can carry `version` and `quality_profile` to distinguish a
+profile from other settings. Older offers and records can lack these fields.
+
 Omit `intent` for the automatic plan and use only the top-level options.
 If `automatic_unavailable` is true, the default plan could not be loaded.
 Only proceed with an explicit choice the requester confirmed. The owner

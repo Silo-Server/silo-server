@@ -46,6 +46,7 @@ type VersionIntent struct {
 }
 
 type VersionOffer struct {
+	Profiles []RequestProfile
 	VersionIntent
 	Token   string
 	Options []RequesterOption
@@ -173,8 +174,8 @@ func (s *Service) versionOffers(ctx context.Context, req Request, fc *fulfillCon
 		if err != nil {
 			continue
 		}
-		offer := catalog.offer(req, viewer, false)
-		versions = append(versions, VersionOffer{VersionIntent: *req.RequesterChoices.Intent, Token: offer.Token, Options: offer.Options})
+		offer := catalog.displayOffer(ctx, req, viewer, false)
+		versions = append(versions, VersionOffer{Profiles: offer.Profiles, VersionIntent: *req.RequesterChoices.Intent, Token: offer.Token, Options: offer.Options})
 	}
 	return versions
 }

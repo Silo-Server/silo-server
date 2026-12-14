@@ -365,7 +365,11 @@ func (f *fakeRequests) RequesterOptions(_ context.Context, v mediarequests.Viewe
 	if v.ProfileID != "p-owner" || media != mediarequests.MediaTypeSeries || id != 123 || !slices.Equal(seasons, []int{1, 3}) {
 		return mediarequests.RequesterOffer{}, mediarequests.ErrForbidden
 	}
-	return mediarequests.RequesterOffer{Token: "offer", Options: []mediarequests.RequesterOption{
+	return mediarequests.RequesterOffer{Token: "offer", Versions: []mediarequests.VersionOffer{{
+		VersionIntent: mediarequests.VersionIntent{Selection: "both"},
+		Profiles:      []mediarequests.RequestProfile{{Version: "standard", Editable: true}, {Version: "uhd", Label: "Ultra-HD"}},
+		Options:       []mediarequests.RequesterOption{{Key: "opaque", Version: "standard", Label: "Quality profile"}},
+	}}, Options: []mediarequests.RequesterOption{
 		{Key: "field", Label: "Profile", Destination: "Destination 1", Choices: []mediarequests.RouterOption{{Value: "opaque", Label: "Balanced"}}},
 	}}, nil
 }
@@ -378,8 +382,9 @@ func TestRequestOptionSeasons(t *testing.T) {
 		t.Fatal(r.Code, r.Body.String())
 	}
 	var body struct {
-		Offer   string
-		Options []struct {
+		Offer    string
+		Versions []RequestVersionOffer
+		Options  []struct {
 			Key, Destination, Default string
 			Choices                   []struct{ Value string }
 		}
@@ -387,6 +392,9 @@ func TestRequestOptionSeasons(t *testing.T) {
 	decodeBody(t, r.Body, &body)
 	if body.Offer != "offer" || len(body.Options) != 1 || body.Options[0].Destination != "Destination 1" || body.Options[0].Default != "" || len(body.Options[0].Choices) != 1 || body.Options[0].Choices[0].Value != "opaque" {
 		t.Fatal(r.Body.String())
+	}
+	if len(body.Versions) != 1 || len(body.Versions[0].Profiles) != 2 || !body.Versions[0].Profiles[0].Editable || body.Versions[0].Profiles[1].Label != "Ultra-HD" || body.Versions[0].Profiles[1].Editable || len(body.Versions[0].Options) != 1 || body.Versions[0].Options[0].Version != "standard" {
+		t.Fatalf("version options: %+v", body.Versions)
 	}
 	for _, suffix := range []string{"1,0", "1,,3", "1,3,garbage"} {
 		requireProblem(t, do(t, h, http.MethodGet, path+suffix, "", requestOwner), TypeValidationFailed)

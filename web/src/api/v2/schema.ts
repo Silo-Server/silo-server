@@ -40789,12 +40789,24 @@ export interface components {
       /** @description Opaque field reference for one destination in this offer. */
       key: string;
       label: string;
+      /**
+       * @description Copy this field applies to when version profiles are grouped.
+       * @enum {string}
+       */
+      version?: "standard" | "uhd";
     };
     RequestOptionChoice: {
       by_admin: boolean;
       destination?: string;
       label: string;
+      /** @description This saved setting selects a quality profile. */
+      quality_profile?: boolean;
       value_label: string;
+      /**
+       * @description Copy this field was selected for in a multi-version request.
+       * @enum {string}
+       */
+      version?: "standard" | "uhd";
     };
     RequestOptionList: {
       /** @description Automatic settings could not be loaded. Only submit an explicit selection the requester has confirmed. */
@@ -40805,6 +40817,8 @@ export interface components {
       offer: string;
       /** @description Fields the current viewer may choose for this title. */
       options: components["schemas"]["RequestOption"][];
+      /** @description Per-copy profile summaries for multi-version requests. Only options carry selectable references. */
+      profiles?: components["schemas"]["RequestProfile"][];
       /**
        * @description Explicit version requested. Absent for automatic routing.
        * @enum {string}
@@ -40823,6 +40837,19 @@ export interface components {
       label: string;
       /** @description Opaque choice reference scoped to the field and offer. */
       value: string;
+    };
+    RequestProfile: {
+      /** @description The viewer may select a quality profile using the options for this version. */
+      editable: boolean;
+      /** @description Read-only profile label when safe and known. Otherwise display Server default. */
+      label?: string;
+      /**
+       * @description Role responsible for a saved read-only selection. Omitted for server defaults.
+       * @enum {string}
+       */
+      selected_by?: "requester" | "approver";
+      /** @enum {string} */
+      version: "standard" | "uhd";
     };
     RequestSeasonProgress: {
       /**
@@ -40929,6 +40956,8 @@ export interface components {
       offer: string;
       /** @description Only these fields and opaque choice references apply to this version. */
       options: components["schemas"]["RequestOption"][];
+      /** @description Per-copy quality profile summaries including mandatory companions. */
+      profiles?: components["schemas"]["RequestProfile"][];
       /** @description The entire selection requires approval. A missing setting can also require manual review. */
       requires_approval: boolean;
       /** @enum {string} */

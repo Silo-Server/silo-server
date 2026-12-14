@@ -225,3 +225,85 @@ func TestVersionApprovalPrecedence(t *testing.T) {
 		})
 	}
 }
+
+func TestVersionProfiles(t *testing.T) {
+	s, st, _ := versionsFixture()
+	st.integrations[0].RequestOptions = map[string]string{"profile_id": "requester"}
+	st.integrations[1].RequestOptions = nil
+	ctx := t.Context()
+	v := Viewer{UserID: 1, ProfileID: "profile"}
+	out, err := s.RequesterOptions(ctx, v, MediaTypeMovie, 550)
+	if err != nil || len(out.Versions) != 3 {
+		t.Fatalf("versions: %+v %v", out, err)
+	}
+	both := out.Versions[2]
+	if len(both.Options) != 1 || both.Options[0].Destination != "Standard" {
+		t.Fatalf("single editable field must identify which of the two copies it changes: %+v", both)
+	}
+
+	if len(both.Profiles) != 2 || both.Profiles[0].Version != "standard" || !both.Profiles[0].Editable ||
+		both.Profiles[1] != (RequestProfile{Version: "uhd", Label: "Balanced"}) || both.Options[0].Version != "standard" {
+		t.Fatalf("wrong profile for locked 4K copy: %+v", both)
+	}
+
+	input := fightClubInput
+	input.Intent = &CreateVersionIntent{Version: 1, Selection: "both", Offer: both.Token}
+	input.OptionsOffer = both.Token
+	input.Options = map[string]string{both.Options[0].Key: both.Options[0].Choices[1].Value}
+	req, err := s.CreateRequest(ctx, v, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin := Viewer{UserID: 2, IsAdmin: true}
+	if len(req.RequesterChoices.Choices) != 1 || req.RequesterChoices.Choices[0].Version != "standard" {
+		t.Fatalf("missing version in saved profile: %+v", req.RequesterChoices)
+	}
+	review, err := s.ApproverOptions(ctx, admin, req.ID)
+	if err != nil || len(review.Options) != 0 || len(review.Profiles) != 2 || review.Profiles[0] != (RequestProfile{Version: "standard", Label: "Small", SelectedBy: "requester"}) || review.Profiles[1] != both.Profiles[1] {
+		t.Fatalf("admin must see requester selection and locked profile: %+v %v", review, err)
+	}
+	edit, err := s.PendingOptions(ctx, v, req.ID)
+	if err != nil || len(edit.Profiles) != 2 || !edit.Profiles[0].Editable || edit.Profiles[1] != both.Profiles[1] || len(edit.Options) != 1 || edit.Options[0].Default != edit.Options[0].Choices[1].Value {
+		t.Fatalf("owner cannot edit the selected version: %+v %v", edit, err)
+	}
+}
+
+func TestMandatoryProfiles(t *testing.T) {
+	s, st, _ := versionsFixture()
+	st.integrations[1].RequestOptions = nil
+	st.routes[0].Actions[1].ExplicitOnly = false
+	st.routes[0].Actions[1].Required = true
+	s.SetEntitlementResolver(fixedCeiling{q: "2160p"})
+	v := Viewer{UserID: 1, ProfileID: "profile"}
+	out, err := s.RequesterOptions(t.Context(), v, MediaTypeMovie, 550)
+	if err != nil || len(out.Versions) != 3 {
+		t.Fatalf("missing versions: %+v %v", out, err)
+	}
+	for _, o := range []VersionOffer{out.Versions[0], {Options: out.Options, Profiles: out.Profiles}} {
+		if len(o.Options) != 2 || o.Options[0].Version != "standard" || o.Options[1].Version != "standard" || len(o.Profiles) != 2 || o.Profiles[1].Label != "Balanced" {
+			t.Fatalf("missing mandatory profiles: %+v", o)
+		}
+	}
+}
+
+func TestLockedProfileDisplayDoesNotAuthorizeOrExposeSettings(t *testing.T) {
+	s, st, p := versionsFixture()
+	st.integrations[0].RequestOptions = nil
+	st.integrations[1].RequestOptions = nil
+	st.integrations[0].Name = "Balanced"
+	st.integrations[1].APIKeyRef = "Balanced"
+	v := Viewer{UserID: 1, ProfileID: "profile"}
+	out, err := s.RequesterOptions(t.Context(), v, MediaTypeMovie, 550)
+	if err != nil || len(out.Versions) != 3 {
+		t.Fatalf("locked versions: %+v %v", out, err)
+	}
+	both := out.Versions[2]
+	if len(both.Profiles) != 2 || len(both.Options) != 0 || both.Profiles[0].Label != "" || both.Profiles[1].Label != "" {
+		t.Fatalf("display leaked private setting: %+v", both)
+	}
+	p.offline = true
+	refreshed, err := s.RequesterOptions(t.Context(), v, MediaTypeMovie, 550)
+	if err != nil || len(refreshed.Versions) != 3 || refreshed.Versions[2].Token != both.Token {
+		t.Fatalf("locked lookup changed authority: %+v %v", refreshed, err)
+	}
+}

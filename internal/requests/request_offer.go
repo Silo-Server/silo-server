@@ -34,11 +34,12 @@ func optionID(parts ...any) string {
 }
 
 type optionField struct {
-	Binding, Action, IntegrationID, Revision, Owner, Destination string
-	Field                                                        *v1.AdminFormField
+	Binding, Action, IntegrationID, Revision, Owner, Destination, Version string
+	Field                                                                 *v1.AdminFormField
 }
 type optionCatalog struct {
 	destinations int
+	profiles     map[string]func(context.Context) string
 	Fields       []optionField
 	Scope        []string
 }
@@ -108,7 +109,7 @@ func (s *Service) RequesterOptions(ctx context.Context, viewer Viewer, media Med
 	}
 	req := optionRequest(viewer, input, s.routingFacts(ctx, detail))
 	catalog, automaticErr := s.requestCatalog(ctx, req, fc)
-	out := catalog.offer(req, viewer, false)
+	out := catalog.displayOffer(ctx, req, viewer, false)
 	if versions && !match.Available {
 		active, err := s.store.ListActiveByTMDB(ctx, input.MediaType, []int{id})
 		if err != nil {
@@ -186,6 +187,9 @@ func (s *Service) requestCatalog(ctx context.Context, req Request, fc *fulfillCo
 		req.Source = Source(RoutingStandard)
 	}
 	var catalog optionCatalog
+	if uhd && profilePair(destinations) {
+		catalog.profiles = make(map[string]func(context.Context) string)
+	}
 	catalog.Scope = []string{optionID(fc.routingRevisions(req.MediaType), fc.settings.Revision, req.Source, uhd)}
 	for _, dest := range destinations {
 		if err := catalog.addDestination(ctx, resolver, req, dest, uhd); err != nil {
@@ -200,39 +204,100 @@ func (s *Service) requestCatalog(ctx context.Context, req Request, fc *fulfillCo
 			return optionCatalog{}, errUnavailableVersion
 		}
 	}
-	if catalog.destinations == 1 {
-		for i := range catalog.Fields {
-			catalog.Fields[i].Destination = ""
+	catalog.groupFields()
+	return catalog, nil
+}
+
+// A custom slot can represent a language or an edition. Only identify
+// Standard and 4K when both are part of the same two-copy plan.
+func profilePair(destinations []destinationPlan) bool {
+	var standard, uhd bool
+	for _, dest := range destinations {
+		for _, action := range dest.chosen {
+			switch action.Slot {
+			case legacyStandardSlot:
+				standard = true
+			case versionUHD:
+				uhd = true
+			default:
+				return false
+			}
 		}
 	}
-	return catalog, nil
+	return standard && uhd
+}
+
+func (c *optionCatalog) groupFields() {
+	if len(c.profiles) != 2 {
+		c.profiles = nil
+	}
+	for i := range c.Fields {
+		f := &c.Fields[i]
+		switch {
+		case c.profiles != nil && f.Version == legacyStandardSlot:
+			f.Destination = "Standard"
+		case c.profiles != nil && f.Version == versionUHD:
+			f.Destination = "4K"
+		default:
+			f.Version = ""
+			if c.destinations == 1 {
+				f.Destination = ""
+			}
+		}
+	}
 }
 
 func (catalog *optionCatalog) addDestination(ctx context.Context, resolver FulfillmentResolver, req Request, dest destinationPlan, uhd bool) error {
 	in := dest.in
 	catalog.Scope = append(catalog.Scope, optionID(in.ID, in.Revision, in.RequestOptions))
-	if len(in.RequestOptions) == 0 && req.RequesterChoices.Intent == nil || dest.delegate {
+	if dest.delegate {
+		return nil
+	}
+	displayOnly := len(in.RequestOptions) == 0 && req.RequesterChoices.Intent == nil
+	if displayOnly && catalog.profiles == nil {
 		return nil
 	}
 	client, err := resolver.FulfillmentClient(ctx, *in.InstallationID, in.CapabilityID)
 	if err != nil {
+		if displayOnly {
+			return nil
+		}
 		return ErrIntegrationUnreachable
 	}
 	plan := &v1.PlanRequest{CapabilityId: in.CapabilityID, Request: &v1.RequestDescriptor{MediaType: string(req.MediaType), IsAnime: req.IsAnime}, Source: string(req.Source)}
 	if err = dest.authorize(ctx, client, plan, uhd, true); err != nil {
+		if displayOnly {
+			return nil
+		}
 		return ErrIntegrationUnreachable
 	}
 	for _, action := range plan.Actions {
 		if req.RequesterChoices.Intent != nil {
 			catalog.Scope = append(catalog.Scope, optionID(action, dest.offers[action.VariantId]))
-			if len(in.RequestOptions) == 0 {
-				continue
-			}
 		}
-
-		d, err := client.DescribeConnection(ctx, &v1.DescribeConnectionRequest{CapabilityId: in.CapabilityID, Connection: plan.Connections[0], Action: action, Request: plan.Request, Source: plan.Source, MediaType: string(req.MediaType)})
+		lookup := &v1.DescribeConnectionRequest{CapabilityId: in.CapabilityID, Connection: plan.Connections[0], Action: action, Request: plan.Request, Source: plan.Source, MediaType: string(req.MediaType)}
+		slot := dest.selected[action.VariantId].Slot
+		if catalog.profiles != nil && (slot == versionUHD) != isUHDVariant(dest.offers[action.VariantId]) {
+			catalog.profiles = nil
+		}
+		if len(in.RequestOptions) == 0 {
+			if catalog.profiles != nil {
+				catalog.profiles[slot] = func(ctx context.Context) string {
+					d, err := client.DescribeConnection(ctx, lookup)
+					if err != nil || fulfillment.ValidateDescription(d) != nil || len(d.Diagnostics) > 0 {
+						return ""
+					}
+					return profileDefault(in, d)
+				}
+			}
+			continue
+		}
+		d, err := client.DescribeConnection(ctx, lookup)
 		if err != nil || fulfillment.ValidateDescription(d) != nil || len(d.Diagnostics) > 0 {
 			return ErrIntegrationUnreachable
+		}
+		if catalog.profiles != nil {
+			catalog.profiles[slot] = func(context.Context) string { return profileDefault(in, d) }
 		}
 		if err = catalog.addFields(dest, action, d); err != nil {
 			return err
@@ -286,7 +351,7 @@ func (catalog *optionCatalog) addFields(dest destinationPlan, a *v1.FulfillmentA
 				value.Label = fmt.Sprintf("Folder %d", i+1)
 			}
 		}
-		catalog.Fields = append(catalog.Fields, optionField{Binding: binding, Action: a.Id, IntegrationID: in.ID, Revision: d.Revision, Owner: in.RequestOptions[field.Key], Destination: name, Field: field})
+		catalog.Fields = append(catalog.Fields, optionField{Version: selection.Slot, Binding: binding, Action: a.Id, IntegrationID: in.ID, Revision: d.Revision, Owner: in.RequestOptions[field.Key], Destination: name, Field: field})
 	}
 	return nil
 }
@@ -340,7 +405,7 @@ func (c *optionCatalog) offer(req Request, viewer Viewer, admin bool) RequesterO
 		}
 		field := f.Field
 		key := optionID(token, f.Binding, field.Key)
-		option := RequesterOption{Key: key, Label: safeOptionLabel(field.Label, "Setting"), Destination: f.Destination}
+		option := RequesterOption{Version: f.Version, Key: key, Label: safeOptionLabel(field.Label, "Setting"), Destination: f.Destination}
 		current := field.DefaultValue.GetStringValue()
 		if valid {
 			current = pick.Value
@@ -361,4 +426,54 @@ func (c *optionCatalog) offer(req Request, viewer Viewer, admin bool) RequesterO
 		out.ReviewRequired = validChoices != len(req.RequesterChoices.Choices)
 	}
 	return out
+}
+
+// Only presentation reads need locked labels. They never authorize a choice
+// and cannot prevent a write or change its token when a provider is offline.
+func (c *optionCatalog) displayOffer(ctx context.Context, req Request, viewer Viewer, admin bool) RequesterOffer {
+	out := c.offer(req, viewer, admin)
+	if c.profiles == nil {
+		return out
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	for _, slot := range []string{legacyStandardSlot, versionUHD} {
+		p := RequestProfile{Version: slot}
+		for _, field := range c.Fields {
+			if field.Version == slot && qualityProfileKey(field.Field.Key) {
+				p.Editable = field.allows(admin)
+				if _, choice, valid := field.previous(req); valid && !p.Editable {
+					p.Label = choice.ValueLabel
+					p.SelectedBy = choiceRequester
+					if choice.ByAdmin {
+						p.SelectedBy = choiceApprover
+					}
+				}
+				break
+			}
+		}
+		if lookup := c.profiles[slot]; !p.Editable && p.SelectedBy == "" && lookup != nil {
+			p.Label = lookup(ctx)
+		}
+		out.Profiles = append(out.Profiles, p)
+	}
+	return out
+}
+
+func qualityProfileKey(key string) bool { return key == "profile_id" || key == "quality_profile_id" }
+
+func profileDefault(in Integration, d *v1.DescribeConnectionResponse) string {
+	for _, f := range d.RequesterFields {
+		if !qualityProfileKey(f.Key) || f.Secret || rejectCredentialEcho(in.APIKeyRef, f) != nil {
+			continue
+		}
+		value := f.DefaultValue.GetStringValue()
+		for _, option := range f.Options {
+			label := strings.TrimSpace(option.Label)
+			if value != "" && option.Value == value && !strings.EqualFold(label, in.Name) && label != in.ID && label != value {
+				return safeOptionLabel(label, "")
+			}
+		}
+	}
+	return ""
 }

@@ -20,11 +20,12 @@ func (in *RequestVersionIntent) domain() *mediarequests.CreateVersionIntent {
 }
 
 type RequestVersionOffer struct {
-	Version          string          `json:"version" enum:"standard,uhd,both"`
-	Offer            string          `json:"offer" doc:"Send in intent.offer and as options_offer when selecting settings."`
-	Options          []RequestOption `json:"options" doc:"Only these fields and opaque choice references apply to this version."`
-	RequiresApproval bool            `json:"requires_approval" doc:"The entire selection requires approval. A missing setting can also require manual review."`
-	Includes         []string        `json:"includes,omitempty" doc:"Additional versions required by the server, beyond the requested selection."`
+	Profiles         []RequestProfile `json:"profiles,omitempty" doc:"Per-copy quality profile summaries including mandatory companions."`
+	Version          string           `json:"version" enum:"standard,uhd,both"`
+	Offer            string           `json:"offer" doc:"Send in intent.offer and as options_offer when selecting settings."`
+	Options          []RequestOption  `json:"options" doc:"Only these fields and opaque choice references apply to this version."`
+	RequiresApproval bool             `json:"requires_approval" doc:"The entire selection requires approval. A missing setting can also require manual review."`
+	Includes         []string         `json:"includes,omitempty" doc:"Additional versions required by the server, beyond the requested selection."`
 }
 
 type versionSupport interface {

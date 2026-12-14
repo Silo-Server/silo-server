@@ -13,6 +13,7 @@ type requesterOptions interface {
 }
 
 type RequestOption struct {
+	Version     string               `json:"version,omitempty" enum:"standard,uhd" doc:"Copy this field applies to when version profiles are grouped."`
 	Key         string               `json:"key" doc:"Opaque field reference for one destination in this offer."`
 	Label       string               `json:"label"`
 	Destination string               `json:"destination,omitempty" doc:"Display label to distinguish destinations when a title has multiple orders."`
@@ -25,7 +26,23 @@ type RequestOptionValue struct {
 	Label string `json:"label"`
 }
 
+type RequestProfile struct {
+	Version    string `json:"version" enum:"standard,uhd"`
+	Editable   bool   `json:"editable" doc:"The viewer may select a quality profile using the options for this version."`
+	Label      string `json:"label,omitempty" doc:"Read-only profile label when safe and known. Otherwise display Server default."`
+	SelectedBy string `json:"selected_by,omitempty" enum:"requester,approver" doc:"Role responsible for a saved read-only selection. Omitted for server defaults."`
+}
+
+func requestProfiles(profiles []mediarequests.RequestProfile) []RequestProfile {
+	var out []RequestProfile
+	for _, p := range profiles {
+		out = append(out, RequestProfile{Version: p.Version, Editable: p.Editable, Label: p.Label, SelectedBy: p.SelectedBy})
+	}
+	return out
+}
+
 type RequestOptionList struct {
+	Profiles             []RequestProfile      `json:"profiles,omitempty" doc:"Per-copy profile summaries for multi-version requests. Only options carry selectable references."`
 	AutomaticUnavailable bool                  `json:"automatic_unavailable,omitempty" doc:"Automatic settings could not be loaded. Only submit an explicit selection the requester has confirmed."`
 	RequestedVersion     string                `json:"requested_version,omitempty" enum:"standard,uhd,both" doc:"Explicit version requested. Absent for automatic routing."`
 	IncludedVersions     []string              `json:"included_versions,omitempty" doc:"Additional versions required by server policy."`
@@ -71,13 +88,13 @@ func requestOptionListOf(offer mediarequests.RequesterOffer, err error) (*Reques
 	if err != nil {
 		return nil, requestProblem(err)
 	}
-	out := RequestOptionList{AutomaticUnavailable: offer.AutomaticUnavailable, Offer: offer.Token, Options: requestOptionFields(offer.Options)}
+	out := RequestOptionList{Profiles: requestProfiles(offer.Profiles), AutomaticUnavailable: offer.AutomaticUnavailable, Offer: offer.Token, Options: requestOptionFields(offer.Options)}
 	if intent := offer.Saved.Intent; intent != nil {
 		out.RequestedVersion = intent.Selection
 		out.IncludedVersions = intent.Includes
 	}
 	for _, v := range offer.Versions {
-		out.Versions = append(out.Versions, RequestVersionOffer{Version: v.Selection, Offer: v.Token, Options: requestOptionFields(v.Options), RequiresApproval: v.RequiresApproval, Includes: v.Includes})
+		out.Versions = append(out.Versions, RequestVersionOffer{Profiles: requestProfiles(v.Profiles), Version: v.Selection, Offer: v.Token, Options: requestOptionFields(v.Options), RequiresApproval: v.RequiresApproval, Includes: v.Includes})
 	}
 	return &RequestOptionListOutput{Body: out}, nil
 }
@@ -89,7 +106,7 @@ func requestOptionFields(options []mediarequests.RequesterOption) []RequestOptio
 		for _, choice := range option.Choices {
 			values = append(values, RequestOptionValue{Value: choice.Value, Label: choice.Label})
 		}
-		fields = append(fields, RequestOption{Key: option.Key, Label: option.Label, Destination: option.Destination, Default: option.Default, Choices: values})
+		fields = append(fields, RequestOption{Version: option.Version, Key: option.Key, Label: option.Label, Destination: option.Destination, Default: option.Default, Choices: values})
 	}
 	return fields
 }
@@ -97,10 +114,12 @@ func requestOptionFields(options []mediarequests.RequesterOption) []RequestOptio
 // RequestOptionChoice contains display text only. Stored choices include
 // private provider identifiers and absolute paths.
 type RequestOptionChoice struct {
-	Label       string `json:"label"`
-	Destination string `json:"destination,omitempty"`
-	ValueLabel  string `json:"value_label"`
-	ByAdmin     bool   `json:"by_admin"`
+	Version        string `json:"version,omitempty" enum:"standard,uhd" doc:"Copy this field was selected for in a multi-version request."`
+	QualityProfile bool   `json:"quality_profile,omitempty" doc:"This saved setting selects a quality profile."`
+	Label          string `json:"label"`
+	Destination    string `json:"destination,omitempty"`
+	ValueLabel     string `json:"value_label"`
+	ByAdmin        bool   `json:"by_admin"`
 }
 
 func requestOptionChoicesOf(saved mediarequests.RequesterChoices, viewer mediarequests.Viewer) []RequestOptionChoice {
@@ -110,7 +129,7 @@ func requestOptionChoicesOf(saved mediarequests.RequesterChoices, viewer mediare
 	}
 	var result []RequestOptionChoice
 	for _, c := range saved.Choices {
-		result = append(result, RequestOptionChoice{Label: c.Label, Destination: c.Destination, ValueLabel: c.ValueLabel, ByAdmin: c.ByAdmin})
+		result = append(result, RequestOptionChoice{Version: c.Version, QualityProfile: c.IsQualityProfile(), Label: c.Label, Destination: c.Destination, ValueLabel: c.ValueLabel, ByAdmin: c.ByAdmin})
 	}
 	return result
 }

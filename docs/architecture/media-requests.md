@@ -303,6 +303,14 @@ changes how an existing action is executed and never adds another order.
 The plugin converts its own typed values and checks the chosen profile
 and folder against the effective server.
 
+When routing resolves both Standard and 4K, identify the copy even if only
+one destination has editable settings. Read-only profile labels come from
+the saved choice or the plugin's effective requester profile default for the
+action (`quality_profile_id` or `profile_id`). A missing or unsafe label falls
+back to the server default. These display lookups never grant permission to
+submit a setting. Providers determine compatibility from their own quality
+metadata. Names alone cannot establish the resolution of a profile.
+
 The server validates the offer against the current viewer, role, title,
 season selection, destination bindings and settings. The stored
 `requester_choices` contain private values and the original selector. Only
