@@ -263,6 +263,8 @@ type EffectivePolicy struct {
 }
 
 type Request struct {
+	// Only the orders reopened by this transaction may be dispatched on Retry.
+	retryOrderIDs        []int64
 	AutomaticSeasons     bool      `json:"-"`
 	ID                   string    `json:"id"`
 	Provider             string    `json:"provider"`
@@ -338,6 +340,7 @@ type StateGuard struct {
 	// UnsentOnly admits an approved request only while nothing has gone
 	// downstream for it: no submission is in flight and every target it has
 	// failed (a retry backing off keeps its failed targets until it resends).
+	// A queued cancellation also requires a plan with zero dispatch attempts.
 	UnsentOnly bool
 }
 

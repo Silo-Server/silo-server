@@ -9,6 +9,10 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
+// Keep the first page cheap when matches are plentiful. Totals and sparse
+// results scan more history, so amortize the catalog round trips there.
+const deliveryScanLimit = 500
+
 // Legacy orders have no durable verification state. Filter them after the
 // batched catalog read, continuing from the last candidate when a page
 // contains too few matches. The HTTP cursor still names the last emitted row.
@@ -37,6 +41,7 @@ func (s *Service) listDeliveryView(ctx context.Context, filter ListFilter) ([]*R
 		if len(page) < filter.Limit {
 			return out, nil
 		}
+		filter.Limit = deliveryScanLimit
 		last := page[len(page)-1]
 		filter.Before = &RequestPageKey{CreatedAt: last.CreatedAt, ID: last.ID}
 	}
@@ -54,7 +59,7 @@ func (r *Request) hasPlannedOrders() bool {
 // The sidebar and monitors skip this pass. Each page uses the existing
 // batched catalog and season lookups, with no writes to the catalog.
 func (s *Service) countLegacyDelivery(ctx context.Context, counts AdminViewCounts) (AdminViewCounts, error) {
-	filter := ListFilter{View: adminViewLegacyPresence, Limit: maxRequestListLimit}
+	filter := ListFilter{View: adminViewLegacyPresence, Limit: deliveryScanLimit}
 	for {
 		page, err := s.adminPage(ctx, filter)
 		if err != nil {

@@ -1076,3 +1076,66 @@ func TestDeleteServerWithLiveOrdersDatabase(t *testing.T) {
 		}
 	}
 }
+
+func TestWithdrawPreparedDatabase(t *testing.T) {
+	repo, pool := lifecycleTestRepository(t)
+	ctx := t.Context()
+	if _, err := pool.Exec(ctx, `CREATE TABLE request_settings (LIKE public.request_settings INCLUDING ALL);
+ INSERT INTO request_settings(id,requests_enabled) VALUES(true,true)`); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewService(repo, nil, nil)
+	admin := Viewer{UserID: 2, IsAdmin: true}
+	owner := Viewer{UserID: 1, ProfileID: "profile"}
+	prepare := func(id string, tmdb int) Target {
+		insertLifecycleRequest(t, repo, id, 1, tmdb, StatusQueued)
+		job, err := repo.CreateTarget(ctx, Target{RequestID: id, Status: StatusQueued, OperationKey: "job-" + id, Job: []byte("{}"), Dispatch: dispatchPrepared})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return job
+	}
+	job := prepare("withdraw", 101)
+	if _, err := svc.Cancel(ctx, Viewer{UserID: 3}, "withdraw", ""); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("unrelated viewer: %v", err)
+	}
+	if _, err := svc.Decline(ctx, admin, "withdraw", ""); !errors.Is(err, ErrInvalidState) {
+		t.Fatalf("decline expanded to queued orders: %v", err)
+	}
+	if got, err := svc.Cancel(ctx, owner, "withdraw", "changed my mind"); err != nil || got.Outcome != OutcomeCancelled || got.OutcomeReason != "changed my mind" {
+		t.Fatalf("owner withdrawal: %v %v", got, err)
+	}
+	if won, err := repo.beginDispatch(ctx, job); won || err != nil {
+		t.Fatalf("sent after withdrawal: %t %v", won, err)
+	}
+	if jobs, err := repo.ListTargets(ctx, "withdraw"); err != nil || len(jobs) != 0 {
+		t.Fatalf("left live orders: %v %v", jobs, err)
+	}
+	for i, dispatch := range []string{"prepared", "sending", "uncertain", "accepted", "verified"} {
+		id := "mixed-" + dispatch
+		prepare(id, 102+i)
+		if _, err := pool.Exec(ctx, `INSERT INTO media_request_targets(request_id, integration_kind, quality, job, operation_key, status, dispatch,attempt)
+ SELECT request_id,integration_kind,quality,'{"optional":true}',operation_key||'-extra','queued',$2,1
+ FROM media_request_targets WHERE request_id=$1`, id, dispatch); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.AdminCancel(ctx, admin, id, ""); !errors.Is(err, ErrInvalidState) {
+			t.Fatalf("withdrew after %s: %v", dispatch, err)
+		}
+	}
+	for i := range 10 {
+		job := prepare(fmt.Sprintf("race-%d", i), 200+i)
+		sent := make(chan bool, 1)
+		go func() {
+			won, err := repo.beginDispatch(ctx, job)
+			if err != nil {
+				t.Error(err)
+			}
+			sent <- won
+		}()
+		_, err := svc.AdminCancel(ctx, admin, job.RequestID, "")
+		if won := <-sent; won != errors.Is(err, ErrInvalidState) || !won && err != nil {
+			t.Fatalf("claim=%t cancellation=%v", won, err)
+		}
+	}
+}

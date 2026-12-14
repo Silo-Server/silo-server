@@ -94,7 +94,11 @@ func scanTarget(row requestScanner) (Target, error) {
 }
 
 func (r *Repository) ListTargets(ctx context.Context, requestID string) ([]Target, error) {
-	rows, err := r.pool.Query(ctx, `SELECT `+targetColumns+`
+	return listTargets(ctx, r.pool, requestID)
+}
+
+func listTargets(ctx context.Context, exec requestExecutor, requestID string) ([]Target, error) {
+	rows, err := exec.Query(ctx, `SELECT `+targetColumns+`
 		FROM media_request_targets t
 		LEFT JOIN request_integrations ri ON ri.id = t.integration_id
 		WHERE t.request_id = $1 ORDER BY CASE WHEN t.operation_key IS NULL THEN t.quality END,t.id`, requestID)

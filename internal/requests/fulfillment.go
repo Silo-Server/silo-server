@@ -585,6 +585,14 @@ func (s *Service) processOrders(ctx context.Context, req Request, fc *fulfillCon
 		if t.OperationKey == "" || t.Status == StatusCompleted || t.Status == StatusFailed {
 			continue
 		}
+		// A dead worker cannot clear its own claim. Expire it before
+		// lookup so an unavailable provider cannot prevent recovery.
+		if t.Dispatch == dispatchSending {
+			if err := repo.expireSending(ctx, &t); err != nil {
+				failures = append(failures, err)
+				continue
+			}
+		}
 		if err := s.processOrder(ctx, repo, req, fc, t); err != nil {
 			failures = append(failures, err)
 		}

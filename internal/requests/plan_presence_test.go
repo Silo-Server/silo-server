@@ -70,6 +70,21 @@ func TestPlannedPresenceDatabase(t *testing.T) {
 	req.Seasons = nil
 	check(uhd, true)
 
+	// A one-click request before the premiere has no season numbers.
+	// Neither a special nor an early file proves a regular episode aired.
+	req.AutomaticSeasons = true
+	seed(`UPDATE episodes SET air_date='2999-01-01' WHERE season_number=1`)
+	check(&v1.FulfillmentAttributes{Height: 1080}, false)
+	check(uhd, false)
+	legacy := req
+	legacy.ID, legacy.AutomaticSeasons = "old", false
+	present, err := svc.presentRequests(ctx, []*Request{&req, &legacy})
+	if err != nil || present[req.ID] || !present[legacy.ID] {
+		t.Fatalf("pre-premiere presence: %v, %v", present, err)
+	}
+	seed(`UPDATE episodes SET air_date='2020-01-01' WHERE season_number=1 AND episode_number<4`)
+	check(uhd, true)
+
 	// One title lookup per media type, then one file query per distinct
 	// requirement. Two requests for the same series have different scopes.
 	store := newFakeStore()

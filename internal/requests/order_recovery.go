@@ -66,7 +66,7 @@ func (s *Service) RecheckOrder(ctx context.Context, viewer Viewer, requestID str
 		lookupErr = s.processOrder(lookup, repo, *req, fc, *t)
 	}
 	if t.Dispatch == dispatchSending {
-		if err = repo.expireSending(ctx, *t); err != nil {
+		if err = repo.expireSending(ctx, t); err != nil {
 			return nil, err
 		}
 	}
@@ -82,12 +82,31 @@ func (s *Service) RecheckOrder(ctx context.Context, viewer Viewer, requestID str
 
 // Submit has a 60-second deadline. Give a worker another minute to record
 // the result. Never supersede a newer attempt or a successful lookup.
-func (r *Repository) expireSending(ctx context.Context, t Target) error {
-	_, err := r.pool.Exec(ctx, `UPDATE media_request_targets
+func (r *Repository) expireSending(ctx context.Context, t *Target) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err = tx.Exec(ctx, `SELECT id FROM media_requests WHERE id=$1 FOR UPDATE`, t.RequestID); err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `UPDATE media_request_targets
  SET dispatch='uncertain', last_error='No acknowledgement. Check the original provider before confirming rejection.',updated_at=now()
  WHERE request_id=$1 AND id=$2 AND operation_key=$3 AND attempt=$4 AND dispatch='sending'
  AND status='queued' AND external_id='' AND updated_at < now() - interval '2 minutes'`, t.RequestID, t.ID, t.OperationKey, t.Attempt)
-	return err
+	if err != nil || tag.RowsAffected() == 0 {
+		return err
+	}
+	message := fmt.Sprintf("Order %d, attempt %d, received no acknowledgement.", t.ID, t.Attempt)
+	if err = r.recordEvent(ctx, tx, t.RequestID, "order_unconfirmed", Viewer{}, message); err != nil {
+		return err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return err
+	}
+	t.Dispatch = dispatchUncertain
+	return nil
 }
 
 // ConfirmOrderRejection records an explicit operator decision, never a

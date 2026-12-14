@@ -879,6 +879,7 @@
 ./internal/requests TestListDownloadingRequestsOrderDatabase
 ./internal/requests TestRecordSubmissionReplacesFailedTargetDatabase
 ./internal/requests TestWithdrawIgnoresFailedTargetsDatabase
+./internal/requests TestWithdrawPreparedDatabase
 ./internal/requests TestUpdateTargetStatusLeavesFinishedTargetDatabase
 ./internal/downloads TestConcurrentArtifactCreatesCannotBypassQuotaDB
 ./internal/downloads TestParkedDownloadIsNotServedOrPreparedFromItsOldFileDB
@@ -2269,8 +2270,10 @@
 ./internal/requests TestOrderProgressDatabase
 ./internal/requests TestLiveOrderProgressDatabase
 ./internal/requests TestUnansweredOrderDatabase
+./internal/requests TestAbandonedDispatchDatabase
 ./internal/requests TestPlanChangeBeforeDispatchDatabase
 ./internal/requests TestStalePreparedOrderDatabase
 ./internal/requests TestAdminReplanDatabase
+./internal/requests TestRetryWithLiveOptionalDatabase
 ./internal/requests TestUnsafeRetryPlansDatabase
 ./internal/requests TestAutomaticRetryRoutingDatabase

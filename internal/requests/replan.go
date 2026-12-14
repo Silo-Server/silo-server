@@ -16,6 +16,31 @@ type orderReplacement struct {
 	next     Target
 }
 
+// CanRetryRequired reports a partial failure while an optional copy is
+// still live. The request keeps its active title reservation during retry.
+func (r Request) CanRetryRequired() bool {
+	if r.Outcome != OutcomeActive || (r.Status != StatusQueued && r.Status != StatusDownloading) {
+		return false
+	}
+	var extra, failed bool
+	for _, t := range r.Targets {
+		if t.OperationKey == "" {
+			return false
+		}
+		if t.Optional && isLiveTarget(t) {
+			extra = true
+		}
+		if t.rejectedRequired() {
+			failed = true
+		}
+	}
+	return extra && failed
+}
+
+func (t Target) rejectedRequired() bool {
+	return !t.Optional && t.OperationKey != "" && t.Dispatch == dispatchRejected && t.Status == StatusFailed
+}
+
 // Only an explicit administrator retry can refresh rejected work. Plan outside
 // the transaction and fence the write against another retry or settings edit.
 func (s *Service) retryChangedPlan(ctx context.Context, repo *Repository, id string, actor Viewer) (*Request, error) {
@@ -23,7 +48,12 @@ func (s *Service) retryChangedPlan(ctx context.Context, repo *Repository, id str
 	if err != nil {
 		return nil, err
 	}
-	if req.Outcome != OutcomeFailed {
+	targets, err := repo.ListTargets(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	req.Targets = targets
+	if req.Outcome != OutcomeFailed && !req.CanRetryRequired() {
 		return nil, ErrInvalidState
 	}
 	policy, err := s.resolvePolicy(ctx, req.RequestedByUserID)
@@ -40,10 +70,7 @@ func (s *Service) retryChangedPlan(ctx context.Context, repo *Repository, id str
 	if req.MediaType == MediaTypeMovie && !fc.activation.PlanMovies || req.MediaType == MediaTypeSeries && !fc.activation.PlanSeries {
 		return nil, errOrderPlanChanged
 	}
-	targets, err := repo.ListTargets(ctx, id)
-	if err != nil {
-		return nil, err
-	}
+	targets = slices.DeleteFunc(targets, func(t Target) bool { return !t.rejectedRequired() })
 	if !sameRetryDestinations(targets, fc, req.MediaType) {
 		return nil, errOrderPlanChanged
 	}
@@ -63,9 +90,6 @@ func (s *Service) retryChangedPlan(ctx context.Context, repo *Repository, id str
 // request for work that was authorized for the previous one.
 func sameRetryDestinations(targets []Target, fc *fulfillContext, mediaType MediaType) bool {
 	for _, t := range targets {
-		if t.Dispatch == "verified" && t.Status == StatusCompleted {
-			continue
-		}
 		var saved plannedJob
 		if t.Dispatch != dispatchRejected || t.Status != StatusFailed || json.Unmarshal(t.Job, &saved) != nil {
 			return false
@@ -82,9 +106,6 @@ func matchRejectedOrders(targets, jobs []Target) ([]orderReplacement, error) {
 	var changes []orderReplacement
 	used := map[int]bool{}
 	for _, old := range targets {
-		if old.Dispatch == "verified" && old.Status == StatusCompleted {
-			continue
-		}
 		if old.Dispatch != dispatchRejected || old.Status != StatusFailed || old.OperationKey == "" {
 			return nil, errOrderPlanChanged
 		}

@@ -216,17 +216,36 @@ func isSeasonRequest(req Request) bool {
 	return req.MediaType == MediaTypeSeries && len(req.Seasons) > 0
 }
 
+// A one-click request before the premiere has no numbered seasons. It
+// needs one regular episode that has aired, or one with no known dates.
+// SeasonCounts.Have already excludes early files once a season starts.
+func (c SeasonCounts) hasPremieredEpisode(n int) bool {
+	return n > 0 && c.Have > 0 && (c.Aired > 0 || c.Upcoming == 0)
+}
+
+func hasPremieredEpisode(counts map[int]SeasonCounts) bool {
+	for n, c := range counts {
+		if c.hasPremieredEpisode(n) {
+			return true
+		}
+	}
+	return false
+}
+
 // requestFulfilled reports whether a request's media is in the library: a
 // movie or a whole-series request when the title is, a season request when
 // every requested season is complete. progress is set for season requests
 // whose series is in the library.
 func (s *Service) requestFulfilled(ctx context.Context, req Request, match PresenceMatch) (bool, []SeasonProgress, error) {
-	if req.MediaType != MediaTypeSeries || len(req.Seasons) == 0 {
+	if req.MediaType != MediaTypeSeries || len(req.Seasons) == 0 && !req.AutomaticSeasons {
 		return match.Available, nil, nil
 	}
 	counts, err := s.seasonCounts(ctx, match)
 	if err != nil || counts == nil {
 		return false, nil, err
+	}
+	if len(req.Seasons) == 0 {
+		return hasPremieredEpisode(counts), nil, nil
 	}
 	progress := seasonProgress(req.Seasons, counts)
 	return seasonsDelivered(progress, req.Status == StatusCompleted), progress, nil

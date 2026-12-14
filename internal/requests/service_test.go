@@ -1199,6 +1199,11 @@ func (f *fakeStore) guardAccepts(g StateGuard, req *Request) bool {
 	if !statusOK || !outcomeOK {
 		return false
 	}
+	if g.UnsentOnly && req.Status == StatusQueued {
+		current := *req
+		current.Targets = f.targets[req.ID]
+		return current.CanWithdrawPrepared()
+	}
 	if g.UnsentOnly && req.Status == StatusApproved {
 		leased := req.SubmitLeaseUntil != nil && req.SubmitLeaseUntil.After(time.Now())
 		sent := slices.ContainsFunc(f.targets[req.ID], func(t Target) bool { return t.Status != StatusFailed })

@@ -2,6 +2,7 @@ package requests
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -194,5 +195,65 @@ func TestAutomaticRetryRoutingDatabase(t *testing.T) {
 				t.Fatalf("automatic retry: sends=%d orders=%+v err=%v", len(planner.sends), jobs, err)
 			}
 		})
+	}
+}
+
+func TestRetryWithLiveOptionalDatabase(t *testing.T) {
+	for _, changed := range []bool{false, true} {
+		svc, repo, planner, before := rejectedPlan(t)
+		ctx := t.Context()
+		_, err := repo.pool.Exec(ctx, `
+			UPDATE media_requests SET outcome='active',status='downloading';
+			UPDATE media_request_targets SET status='downloading',dispatch='accepted',job=job||'{"optional":true}' WHERE external_id='healthy';
+			INSERT INTO media_request_targets(request_id, integration_id, integration_kind, quality, job, operation_key, status, dispatch)
+			  SELECT request_id,integration_id,integration_kind,quality,job||'{"optional":true}','failed-extra','failed','rejected'
+			  FROM media_request_targets WHERE external_id='old-ticket'`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if changed {
+			if _, err := repo.pool.Exec(ctx, `UPDATE request_integrations SET plugin_config='{"root_folder":"corrected"}'`); err != nil {
+				t.Fatal(err)
+			}
+		}
+		admin := Viewer{IsAdmin: true, UserID: 1}
+		var got *Request
+		if changed {
+			got, err = svc.Retry(ctx, admin, "retry")
+		} else {
+			// Two admins may retry the same partial failure concurrently.
+			type result struct {
+				req *Request
+				err error
+			}
+			results := make(chan result, 2)
+			for range 2 {
+				go func() {
+					reopened, e := svc.Retry(ctx, admin, "retry")
+					results <- result{reopened, e}
+				}()
+			}
+			first, second := <-results, <-results
+			if first.err != nil {
+				first, second = second, first
+			}
+			if !errors.Is(second.err, ErrInvalidState) {
+				t.Fatalf("concurrent retry: %v", second.err)
+			}
+			got, err = first.req, first.err
+		}
+		if err != nil || got.Outcome != OutcomeActive || len(planner.sends) != 1 || planner.sends[0].Job.VariantId != "dub" {
+			t.Fatalf("required retry: %v %v sends %v", got, err, planner.sends)
+		}
+		if _, err := svc.Retry(ctx, admin, "retry"); err == nil || len(planner.sends) != 1 {
+			t.Fatalf("repeated retry: %v", err)
+		}
+		if err := repo.observeOperation(ctx, before[1], dispatchAccepted, StatusQueued, "late", ""); err != nil {
+			t.Fatal(err)
+		}
+		after, err := repo.ListTargets(ctx, "retry")
+		if err != nil || len(after) != 3 || after[0].ExternalID != "healthy" || after[0].Status != StatusDownloading || after[1].ExternalID != "new" || after[2].Dispatch != dispatchRejected {
+			t.Fatalf("unexpected targets: %+v %v", after, err)
+		}
 	}
 }

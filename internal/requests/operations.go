@@ -22,14 +22,31 @@ const currentOrderBinding = `(NOT (t.job ? 'integration_revision') OR EXISTS (
  AND i.revision=(t.job->>'integration_revision')::bigint))
  AND (NOT (t.job ? 'routing_revisions') OR t.job->'routing_revisions'=to_jsonb(` + routingRevisionsSQL + `))`
 
+// CanWithdrawPrepared requires every order to be untouched. A provider
+// retry also looks prepared, but has already crossed the dispatch boundary.
+func (r Request) CanWithdrawPrepared() bool {
+	if r.Outcome != OutcomeActive || r.Status != StatusQueued || r.ExternalID != "" || len(r.Targets) == 0 {
+		return false
+	}
+	for _, t := range r.Targets {
+		if t.OperationKey == "" || t.Status != StatusQueued || t.Dispatch != dispatchPrepared || t.Attempt != 0 || t.ExternalID != "" {
+			return false
+		}
+	}
+	return true
+}
+
 // Only the winner can call Submit. A worker that finds sending after a crash
 // must use GetStatus, even if the previous worker left no external ID.
 func (r *Repository) beginDispatch(ctx context.Context, t Target) (bool, error) {
-	tag, err := r.pool.Exec(ctx, `UPDATE media_request_targets t
+	tag, err := r.pool.Exec(ctx, `WITH active_request AS MATERIALIZED (
+ SELECT id,media_type FROM media_requests WHERE id=$4 AND outcome='active' FOR UPDATE
+ )
+ UPDATE media_request_targets t
  SET dispatch='sending',attempt=attempt+1,updated_at=now(),retry_after=NULL
- FROM media_requests m
+ FROM active_request m
  WHERE t.id=$1 AND t.operation_key=$2 AND t.dispatch='prepared' AND t.attempt=$3 AND (t.retry_after IS NULL OR t.retry_after<=now())
- AND m.id=t.request_id AND m.outcome='active' AND `+currentOrderBinding, t.ID, t.OperationKey, t.Attempt)
+ AND m.id=t.request_id AND `+currentOrderBinding, t.ID, t.OperationKey, t.Attempt, t.RequestID)
 	if err != nil || tag.RowsAffected() == 1 {
 		return tag.RowsAffected() == 1, err
 	}
@@ -108,7 +125,7 @@ func (r *Repository) unavailableDestination(ctx context.Context, t Target) error
 
 // A retry reuses the saved job. Lock its destination against removal until
 // the prepared targets are visible to the integration deletion guard.
-func validateOrderRetry(ctx context.Context, tx pgx.Tx, req *Request) error {
+func validateOrderRetry(ctx context.Context, tx pgx.Tx, req *Request, ids []int64) error {
 	rows, err := tx.Query(ctx, `SELECT t.job, coalesce(i.enabled,false), i.installation_id,
 		coalesce(i.revision,0), coalesce(i.plugin_id,''), coalesce(i.capability_id,''),
 		coalesce(i.base_url,''), i.supported_media_types, coalesce(r.revision,0),
@@ -119,7 +136,7 @@ func validateOrderRetry(ctx context.Context, tx pgx.Tx, req *Request) error {
 			SELECT * FROM request_integrations WHERE id=t.integration_id FOR SHARE
 		) i ON true
 		LEFT JOIN request_routes r ON r.id=t.route_id AND r.enabled
-		WHERE t.request_id=$1 AND t.dispatch IN ('rejected','prepared')`, req.ID)
+		WHERE t.request_id=$1 AND t.id=ANY($2)`, req.ID, ids)
 	if err != nil {
 		return err
 	}

@@ -1201,10 +1201,8 @@ func (s *Service) Decline(ctx context.Context, viewer Viewer, id, reason string)
 }
 
 // Cancel withdraws a request that has not been sent to a downstream service:
-// pending, or approved but not yet sent (see guardWithdrawable). Owners can
-// withdraw their own; admins can withdraw any. Once a submission is in flight
-// or a target other than a failed one exists, the request stays in the
-// pipeline until it completes or fails.
+// pending, approved but unsent, or a plan with no dispatch attempts.
+// Owners can withdraw their own requests and admins can withdraw any.
 func (s *Service) Cancel(ctx context.Context, viewer Viewer, id, reason string) (*Request, error) {
 	return s.cancel(ctx, viewer, id, reason, false)
 }
@@ -1247,6 +1245,9 @@ func (s *Service) cancel(ctx context.Context, viewer Viewer, id, reason string, 
 		return nil, err
 	}
 	guard := guardWithdrawable
+	if req.Status == StatusQueued && req.Outcome == OutcomeActive {
+		guard = StateGuard{Statuses: []Status{StatusQueued}, Outcomes: []Outcome{OutcomeActive}, UnsentOnly: true}
+	}
 	if closeFailed && req.Outcome == OutcomeFailed {
 		// Closing a failed request moves it out of the admin's failed view;
 		// nothing more is sent for it.
@@ -1283,7 +1284,7 @@ func (s *Service) Retry(ctx context.Context, viewer Viewer, id string) (*Request
 	if err != nil {
 		return nil, err
 	}
-	if reopened.Status == StatusQueued {
+	if len(reopened.retryOrderIDs) > 0 || reopened.Status == StatusQueued {
 		fc, err := s.newFulfillContext(ctx)
 		if err == nil {
 			return s.dispatchRecorded(ctx, reopened, fc), nil
@@ -3011,7 +3012,7 @@ func (s *Service) presentRequests(ctx context.Context, reqs []*Request) (map[str
 		}
 		for _, req := range group {
 			match := matches[req.TMDBID]
-			if req.MediaType != MediaTypeSeries || len(req.Seasons) == 0 {
+			if req.MediaType != MediaTypeSeries || len(req.Seasons) == 0 && !req.AutomaticSeasons {
 				out[req.ID] = match.Available
 				continue
 			}
@@ -3031,6 +3032,10 @@ func (s *Service) presentRequests(ctx context.Context, reqs []*Request) (map[str
 	}
 	for series, group := range seasonRequests {
 		for _, req := range group {
+			if len(req.Seasons) == 0 {
+				out[req.ID] = hasPremieredEpisode(bySeries[series])
+				continue
+			}
 			progress := seasonProgress(req.Seasons, bySeries[series])
 			out[req.ID] = seasonsDelivered(progress, req.Status == StatusCompleted)
 		}
@@ -3724,6 +3729,11 @@ func (s *Service) tryPlan(ctx context.Context, req Request, actor Viewer, fc *fu
 func (s *Service) dispatchRecorded(ctx context.Context, recorded *Request, fc *fulfillContext) *Request {
 	targets, err := s.store.ListTargets(ctx, recorded.ID)
 	if err == nil {
+		if len(recorded.retryOrderIDs) > 0 {
+			targets = slices.DeleteFunc(targets, func(t Target) bool {
+				return t.Dispatch != dispatchPrepared || !slices.Contains(recorded.retryOrderIDs, t.ID)
+			})
+		}
 		var updated *Request
 		updated, err = s.processOrders(ctx, *recorded, fc, targets)
 		if err == nil {

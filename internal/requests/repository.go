@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -717,6 +718,20 @@ func (r *Repository) SetOutcome(ctx context.Context, id string, from StateGuard,
 	}
 	defer tx.Rollback(ctx)
 
+	if outcome == OutcomeCancelled && from.UnsentOnly && slices.Contains(from.Statuses, StatusQueued) {
+		current, err := lockRequestOrders(ctx, tx, id)
+		if err != nil {
+			return nil, err
+		}
+		if !current.CanWithdrawPrepared() {
+			return nil, ErrInvalidState
+		}
+		// Discard the unsent plan so it cannot block destination removal.
+		// The request and its cancellation event retain the actor and reason.
+		if _, err = tx.Exec(ctx, `DELETE FROM media_request_targets WHERE request_id=$1`, id); err != nil {
+			return nil, err
+		}
+	}
 	statuses, outcomes, unsent := guardArgs(from)
 	req, err := scanRequest(tx.QueryRow(ctx, `
 		UPDATE media_requests
@@ -766,6 +781,20 @@ func (r *Repository) ReopenFailed(ctx context.Context, id string, actor Viewer) 
 	return r.reopenFailed(ctx, id, actor, nil)
 }
 
+// Read orders in a fresh snapshot after locking the request. Dispatch,
+// cancellation and order observations all take this lock first.
+func lockRequestOrders(ctx context.Context, tx pgx.Tx, id string) (*Request, error) {
+	req, err := scanRequest(tx.QueryRow(ctx, requestSelectSQL()+` WHERE id=$1 FOR UPDATE`, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	req.Targets, err = listTargets(ctx, tx, id)
+	return req, err
+}
+
 func (r *Repository) reopenFailed(ctx context.Context, id string, actor Viewer, changes []orderReplacement) (*Request, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -773,6 +802,25 @@ func (r *Repository) reopenFailed(ctx context.Context, id string, actor Viewer, 
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	current, err := lockRequestOrders(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	if current.Outcome != OutcomeFailed && !current.CanRetryRequired() {
+		return nil, ErrInvalidState
+	}
+	var ids []int64
+	for _, t := range current.Targets {
+		if t.rejectedRequired() {
+			ids = append(ids, t.ID)
+		}
+		if t.OperationKey != "" && current.Outcome == OutcomeFailed && !t.Optional && t.Status == StatusFailed && !t.rejectedRequired() {
+			return nil, ErrInvalidState
+		}
+	}
+	if len(changes) > 0 && len(changes) != len(ids) {
+		return nil, ErrInvalidState
+	}
 	req, err := scanRequest(tx.QueryRow(ctx, `
 		UPDATE media_requests
 		SET outcome = 'active',
@@ -784,8 +832,8 @@ func (r *Repository) reopenFailed(ctx context.Context, id string, actor Viewer, 
 		    approved_at = COALESCE(approved_at, now()),
 		    updated_at = now()
 		WHERE id = $1
-		  AND outcome = 'failed'
-		RETURNING `+requestColumns(), id))
+		  AND outcome = $2
+		RETURNING `+requestColumns(), id, current.Outcome))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, guardMiss(ctx, tx, id)
@@ -801,7 +849,7 @@ func (r *Repository) reopenFailed(ctx context.Context, id string, actor Viewer, 
 	if err := refreshRejectedOrders(ctx, tx, id, changes); err != nil {
 		return nil, err
 	}
-	if err := validateOrderRetry(ctx, tx, req); err != nil {
+	if err := validateOrderRetry(ctx, tx, req, ids); err != nil {
 		return nil, err
 	}
 	// A request for the title created after this one failed may have taken
@@ -812,7 +860,7 @@ func (r *Repository) reopenFailed(ctx context.Context, id string, actor Viewer, 
 	// Reuse the frozen operation and its attempt counter. Reopening must
 	// never route a planned failure via the legacy quality-based path.
 	tag, err := tx.Exec(ctx, `UPDATE media_request_targets SET `+prepareOrderRetry+`, updated_at=now()
- WHERE request_id=$1 AND dispatch='rejected' AND status='failed'`, id)
+ WHERE request_id=$1 AND id=ANY($2) AND dispatch='rejected' AND status='failed'`, id, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -822,6 +870,7 @@ func (r *Repository) reopenFailed(ctx context.Context, id string, actor Viewer, 
 			return nil, err
 		}
 	}
+	req.retryOrderIDs = ids
 	if err := r.recordEvent(ctx, tx, id, "retried", actor, ""); err != nil {
 		return nil, err
 	}
@@ -1517,8 +1566,14 @@ func buildRequestListSQL(baseCondition string, baseArgs []any, filter ListFilter
 		args = append(args, filter.Before.CreatedAt, filter.Before.ID)
 		conditions = append(conditions, "(created_at, id) < ($"+strconv.Itoa(len(args)-1)+", $"+strconv.Itoa(len(args))+")")
 	}
+	// The service caps client pages before expanding internal delivery scans.
+	maxLimit := maxRequestListLimit
+	switch filter.View {
+	case AdminViewQueued, AdminViewAvailable, adminViewLegacyPresence:
+		maxLimit = deliveryScanLimit
+	}
 	limit := filter.Limit
-	if limit <= 0 || limit > 100 {
+	if limit <= 0 || limit > maxLimit {
 		limit = 50
 	}
 	offset := filter.Offset

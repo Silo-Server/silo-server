@@ -74,15 +74,19 @@ func (p *CatalogPresence) SeasonAvailability(ctx context.Context, seriesContentI
 	for series, rows := range bySeries {
 		counts := make(map[int]SeasonCounts, len(rows))
 		for season, row := range rows {
-			have := row.Have
-			if row.Aired > 0 {
-				have = row.HaveAired
-			}
-			counts[season] = SeasonCounts{Aired: row.Aired, Upcoming: row.Upcoming, Have: have}
+			counts[season] = catalogSeasonCounts(row)
 		}
 		out[series] = counts
 	}
 	return out, nil
+}
+
+func catalogSeasonCounts(row catalog.SeasonAvailability) SeasonCounts {
+	have := row.Have
+	if row.Aired > 0 {
+		have = row.HaveAired
+	}
+	return SeasonCounts{Aired: row.Aired, Upcoming: row.Upcoming, Have: have}
 }
 
 func (p *CatalogPresence) Lookup(ctx context.Context, mediaType MediaType, candidates []PresenceCandidate) (map[int]PresenceMatch, error) {

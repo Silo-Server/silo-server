@@ -3,7 +3,6 @@ package requests
 import (
 	"context"
 	"errors"
-	"strconv"
 	"testing"
 )
 
@@ -65,7 +64,7 @@ func TestAdminFulfillmentQueueDatabase(t *testing.T) {
 }
 
 func TestAdminLegacyDeliveryDatabase(t *testing.T) {
-	repo, _ := lifecycleTestRepository(t)
+	repo, pool := lifecycleTestRepository(t)
 	ctx := t.Context()
 	admin := Viewer{IsAdmin: true}
 	svc := NewService(repo, nil, &fakePresence{available: map[MediaType]map[int]bool{MediaTypeMovie: {100: true}}})
@@ -79,15 +78,28 @@ func TestAdminLegacyDeliveryDatabase(t *testing.T) {
 	}
 	// More than a page of newer provider completions without library
 	// matches must not hide an older delivery or truncate the total.
-	for i := 0; i < maxRequestListLimit; i++ {
-		insertLifecycleRequest(t, repo, "unscanned-"+strconv.Itoa(i), 1, 1000+i, StatusCompleted)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_requests(id,media_type,tmdb_id,title,status,requested_by_user_id,requested_by_profile_id)
+		SELECT 'unscanned-'||i,'movie',1000+i,'Unscanned','completed',1,'profile'
+		FROM generate_series(1,600) i`); err != nil {
+		t.Fatal(err)
 	}
+	// The catalog is stubbed. Count only the request and target reads,
+	// allowing three batches for this sparse history plus the aggregate.
+	before := pool.Stat().AcquireCount()
 	counts, err := svc.CountAdminViews(ctx, admin, true)
+	if reads := pool.Stat().AcquireCount() - before; reads > 7 {
+		t.Errorf("delivery totals took %d reads, want at most 7", reads)
+	}
 	if err != nil || counts.Queued != 1 || counts.Available != 1 {
 		t.Fatalf("delivery totals: %+v, %v", counts, err)
 	}
 	for view, want := range map[AdminView]string{"queued": "provider-only", "available": "scanned"} {
+		before := pool.Stat().AcquireCount()
 		rows, err := svc.ListAdmin(ctx, admin, ListFilter{View: view, Limit: 1})
+		if reads := pool.Stat().AcquireCount() - before; reads > 6 {
+			t.Errorf("%s took %d reads, want at most 6", view, reads)
+		}
 		if err != nil || len(rows) != 1 || rows[0].ID != want {
 			t.Fatalf("%s: got %+v, %v; want only %s", view, rows, err, want)
 		}

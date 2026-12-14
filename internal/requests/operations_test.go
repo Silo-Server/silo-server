@@ -271,3 +271,67 @@ func TestUnansweredOrderDatabase(t *testing.T) {
 		}
 	}
 }
+
+func TestAbandonedDispatchDatabase(t *testing.T) {
+	repo, pool := lifecycleTestRepository(t)
+	ctx := t.Context()
+	for i, scenario := range []string{"offline", "missing", "disabled"} {
+		req := insertLifecycleRequest(t, repo, scenario, 1, 100+i, StatusQueued)
+		in := routerInst("desk")
+		svc := NewService(repo, nil, nil)
+		svc.SetRouterProvider(groupingProvider{orderProvider{&fakeRouterProvider{}, samplePlanner{}}, missingOrderStatus{outage: scenario == "offline"}})
+		job, err := repo.CreateTarget(ctx, samplePreparedOrder(t, req, &in))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if won, err := repo.beginDispatch(ctx, job); err != nil || !won {
+			t.Fatalf("claim: %v %v", won, err)
+		}
+		in.Enabled = scenario != "disabled"
+		fc := &fulfillContext{integrations: []Integration{in}}
+		check := func(want string) Target {
+			t.Helper()
+			if _, err := svc.reconcileRequest(ctx, *req, fc, false); (err != nil) != (scenario != "missing") {
+				t.Fatalf("%s: %v", scenario, err)
+			}
+			jobs, err := repo.ListTargets(ctx, req.ID)
+			if err != nil || len(jobs) != 1 || jobs[0].Dispatch != want || jobs[0].Attempt != 1 {
+				t.Fatalf("%s wanted %s got %v %v", scenario, want, jobs, err)
+			}
+			return jobs[0]
+		}
+		stale := check(dispatchSending)
+		if _, err := pool.Exec(ctx, `UPDATE media_request_targets SET updated_at=now()-interval '3 minutes' WHERE id=$1`, job.ID); err != nil {
+			t.Fatal(err)
+		}
+		check(dispatchUncertain)
+		if err := repo.observeOperation(ctx, stale, dispatchRejected, StatusFailed, "", "late"); err != nil {
+			t.Fatal(err)
+		}
+		check(dispatchUncertain)
+		events, err := repo.ListEvents(ctx, req.ID, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		count := 0
+		for _, e := range events {
+			if e.EventType == "order_unconfirmed" {
+				count++
+			}
+		}
+		if count != 1 {
+			t.Fatalf("expiry events: %d", count)
+		}
+		in.Enabled = true
+		fc.integrations = []Integration{in}
+		lookup := &lostReply{}
+		svc.SetRouterProvider(recoverProvider{orderProvider{&fakeRouterProvider{}, samplePlanner{}}, lookup})
+		if _, err := svc.reconcileRequest(ctx, *req, fc, false); err != nil {
+			t.Fatal(err)
+		}
+		jobs, err := repo.ListTargets(ctx, req.ID)
+		if err != nil || lookup.sends != 0 || jobs[0].ExternalID != "ticket" || jobs[0].Dispatch != dispatchAccepted {
+			t.Fatalf("recovery: %v %v", jobs, err)
+		}
+	}
+}
