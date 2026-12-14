@@ -102,11 +102,14 @@ func (p *PlexProvider) ParseWebhook(ctx context.Context, conn *Connection, r *ht
 	if payloadRaw == "" {
 		return nil, fmt.Errorf("missing payload")
 	}
-	var payload struct {
-		Event  string `json:"event"`
+	type origin struct {
 		Server struct {
 			UUID string `json:"uuid"`
 		} `json:"Server"`
+	}
+	var payload struct {
+		origin
+		Event   string `json:"event"`
 		Account struct {
 			ID    int64  `json:"id"`
 			Title string `json:"title"`
@@ -117,38 +120,38 @@ func (p *PlexProvider) ParseWebhook(ctx context.Context, conn *Connection, r *ht
 			ViewOffset int64  `json:"viewOffset"`
 		} `json:"Metadata"`
 	}
-	if err := json.Unmarshal([]byte(payloadRaw), &payload); err != nil {
-		return nil, fmt.Errorf("invalid Plex payload")
-	}
-	if payload.Event == "" {
-		return nil, fmt.Errorf("invalid Plex webhook payload")
-	}
 	// Plex sends account-wide webhooks, but rating keys belong to one server.
-	// Only a known mismatch identifies a delivery from another server.
-	uuid, expected := strings.TrimSpace(payload.Server.UUID), strings.TrimSpace(conn.ServerID)
-	if uuid != "" && expected != "" && uuid != expected {
+	foreignServer := func(source origin) bool {
+		uuid, expected := strings.TrimSpace(source.Server.UUID), strings.TrimSpace(conn.ServerID)
+		return uuid != "" && expected != "" && uuid != expected
+	}
+	if err := json.Unmarshal([]byte(payloadRaw), &payload); err != nil {
+		// A bad account or item field can still have a well-formed origin.
+		var source origin
+		foreign := json.Unmarshal([]byte(payloadRaw), &source) == nil && foreignServer(source)
+		return &CanonicalEvent{ForeignServer: foreign}, fmt.Errorf("invalid Plex payload")
+	}
+	foreign := foreignServer(payload.origin)
+	action, completed, supported := plexWebhookAction(payload.Event)
+	missingItem := payload.Account.ID == 0 || payload.Metadata.RatingKey == "" || payload.Metadata.Type == ""
+	if payload.Event == "" || (supported && missingItem) {
+		return &CanonicalEvent{ForeignServer: foreign}, fmt.Errorf("invalid Plex webhook payload")
+	}
+	if supported && !storableID(payload.Metadata.RatingKey) {
+		return &CanonicalEvent{ForeignServer: foreign}, errUnstorableID
+	}
+	if foreign {
 		return &CanonicalEvent{
-			EventKind: payload.Event,
-			Summary:   "Ignored Plex event from another server",
-			Apply:     false,
+			ForeignServer: true,
+			EventKind:     payload.Event,
+			Summary:       "Ignored Plex event from another server",
 		}, nil
 	}
-	action, completed, ok := plexWebhookAction(payload.Event)
-	if !ok {
+	if !supported {
 		return &CanonicalEvent{
 			EventKind: payload.Event,
 			Summary:   "Ignored unsupported Plex event type",
-			Apply:     false,
 		}, nil
-	}
-	// Only the events Silo applies need an account and an item. Plex sends
-	// every event to every webhook, including server events without an item.
-	if payload.Account.ID == 0 || payload.Metadata.RatingKey == "" || payload.Metadata.Type == "" {
-		return nil, fmt.Errorf("invalid Plex webhook payload")
-	}
-	// Checked before the metadata fetch sends the key to the server.
-	if !storableID(payload.Metadata.RatingKey) {
-		return nil, errUnstorableID
 	}
 	userID := strconv.FormatInt(payload.Account.ID, 10)
 	// A playback start only needs the account and item IDs, so it is recorded
