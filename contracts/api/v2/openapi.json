@@ -12682,6 +12682,10 @@
       "AdminHistoryImportMappingUpdateInputBody": {
         "additionalProperties": false,
         "properties": {
+          "expected_profile_name": {
+            "description": "Name of the selected destination profile when reviewed. A mismatch returns 412 without changing the mapping.",
+            "type": "string"
+          },
           "silo_profile_id": {
             "description": "Opaque identifier",
             "examples": [

@@ -25,8 +25,9 @@ type AdminHistoryImportMappingUpdateInput struct {
 	IfMatch     string `header:"If-Match"`
 	IfNoneMatch string `header:"If-None-Match"`
 	Body        struct {
-		SiloUserID    *ID `json:"silo_user_id,omitempty" nullable:"false" pattern:"^[1-9][0-9]*$"`
-		SiloProfileID *ID `json:"silo_profile_id,omitempty" nullable:"false" minLength:"1"`
+		SiloUserID          *ID     `json:"silo_user_id,omitempty" nullable:"false" pattern:"^[1-9][0-9]*$"`
+		SiloProfileID       *ID     `json:"silo_profile_id,omitempty" nullable:"false" minLength:"1"`
+		ExpectedProfileName *string `json:"expected_profile_name,omitempty" nullable:"false" doc:"Name of the selected destination profile when reviewed. A mismatch returns 412 without changing the mapping."`
 	}
 }
 
@@ -95,7 +96,7 @@ func registerAdminHistoryImportMappings(reg *Registry, op func(string, string, s
 			return nil, p
 		}
 		guard := adminHistoryMappingGuard(ctx, in.IfMatch, in.IfNoneMatch)
-		input := historyimport.UpdateMappingInput{}
+		input := historyimport.UpdateMappingInput{ExpectedProfileName: in.Body.ExpectedProfileName}
 		if in.Body.SiloUserID != nil {
 			user, p := adminHistoryID(*in.Body.SiloUserID)
 			if p != nil {

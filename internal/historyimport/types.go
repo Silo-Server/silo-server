@@ -393,8 +393,9 @@ type CreateMappingInput struct {
 }
 
 type UpdateMappingInput struct {
-	SiloUserID    *int    `json:"silo_user_id,omitempty"`
-	SiloProfileID *string `json:"silo_profile_id,omitempty"`
+	ExpectedProfileName *string `json:"expected_profile_name,omitempty"`
+	SiloUserID          *int    `json:"silo_user_id,omitempty"`
+	SiloProfileID       *string `json:"silo_profile_id,omitempty"`
 }
 
 type SetAdminTokenInput struct {

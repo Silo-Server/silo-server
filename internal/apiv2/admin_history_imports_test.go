@@ -400,7 +400,7 @@ func TestAdminImportDestinationGuardsDB(t *testing.T) {
 		tags := []string{readTag(t, first), readTag(t, second)}
 		singleBody, _ := json.Marshal(AdminHistoryImportRunCreate{MappingETags: tags[:1]})
 		bulkBody, _ := json.Marshal(AdminHistoryImportRunCreate{MappingETags: tags})
-		mustExec(t, pool, "UPDATE history_import_user_mappings SET silo_profile_id=CASE WHEN silo_profile_id='a' THEN 'b' ELSE 'a' END WHERE id=$1", first)
+		checkReplacementRename(t, pool, h, user, mapping, tags[0])
 		requireProblem(t, do(t, h, http.MethodPost, mapping+"/run", `{"mapping_etags":null}`, actingRequestAdmin), TypeValidationFailed)
 		single := do(t, h, http.MethodPost, mapping+"/run", string(singleBody), actingRequestAdmin)
 		if single.Code != 409 {
@@ -447,5 +447,23 @@ func checkBusyMappingTargets(t *testing.T, pool *pgxpool.Pool, h http.Handler, u
 				t.Fatalf("mapping lock retained after conflict: %v", err)
 			}
 		})
+	}
+}
+
+func checkReplacementRename(t *testing.T, pool *pgxpool.Pool, h http.Handler, user int, mapping, tag string) {
+	t.Helper()
+	// The mapping still points at a. Renaming b leaves its tag unchanged.
+	mustExec(t, pool, "UPDATE user_profiles SET name='Pat' WHERE user_id=$1 AND id='b'", user)
+	save := func(body string) *httptest.ResponseRecorder {
+		return do(t, h, http.MethodPut, mapping, body, with(actingRequestAdmin, "If-Match", tag))
+	}
+	stale := save(`{"silo_profile_id":"b","expected_profile_name":"Lee"}`)
+	requireProblem(t, stale, TypePreconditionFailed)
+	if stale.Header().Get("ETag") != tag {
+		t.Fatal("a rejected edit changed the mapping")
+	}
+	current := save(`{"silo_profile_id":"b","expected_profile_name":"Pat"}`)
+	if current.Code != http.StatusOK || current.Header().Get("ETag") == tag {
+		t.Fatalf("reviewed replacement: %d %s", current.Code, current.Body.String())
 	}
 }

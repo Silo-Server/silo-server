@@ -86,6 +86,7 @@ import {
 import { useAdminUsers } from "@/hooks/queries/admin/users";
 import { useAdminUserProfiles } from "@/hooks/queries/admin/history";
 import type {
+  AdminUserProfile,
   CreateHistoryImportSourceRequest,
   HistoryImportExternalUser,
   HistoryImportSource,
@@ -1146,19 +1147,24 @@ function MappingProfileDialog({
   // Keep the tag paired with the destination the admin saw, even during a list refresh.
   const [original, setOriginal] = useState(mapping);
   const userMap = useAdminUserNames();
-  const [profileId, setProfileId] = useState(mapping.silo_profile_id);
+  // Keep the name selected by the admin even if the profile list refreshes.
+  const [choice, setChoice] = useState<AdminUserProfile | null>(null);
   const queryClient = useQueryClient();
   const profiles = useAdminUserProfiles(original.silo_user_id);
   const update = useUpdateAdminMapping();
-  const conflict = isAdminImportConflict(update.error);
+  const conflict =
+    isAdminImportConflict(update.error) ||
+    (choice !== null &&
+      profiles.isSuccess &&
+      !profiles.data.some((p) => p.id === choice.id && p.name === choice.name));
   const canSave =
     original.etag &&
     !conflict &&
     !update.isPending &&
     !profiles.isFetching &&
     profiles.isSuccess &&
-    profileId !== original.silo_profile_id &&
-    profiles.data.some((p) => p.id === profileId);
+    choice !== null &&
+    choice.id !== original.silo_profile_id;
 
   return (
     <Dialog open onOpenChange={(open) => !open && !update.isPending && onClose()}>
@@ -1186,15 +1192,17 @@ function MappingProfileDialog({
           <p role="status">{t("common.loading")}</p>
         ) : (
           <Select
-            value={profileId}
-            onValueChange={setProfileId}
+            value={choice?.id ?? original.silo_profile_id}
+            onValueChange={(id) => setChoice(profiles.data.find((p) => p.id === id) ?? null)}
             disabled={update.isPending || conflict}
           >
             <SelectTrigger
               className="w-full"
               aria-label={t("web.admin.historyImport.discover.profile")}
             >
-              <SelectValue />
+              <SelectValue>
+                {choice?.name ?? original.silo_profile_name ?? original.silo_profile_id}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
               {profiles.data.map((p) => (
@@ -1218,7 +1226,7 @@ function MappingProfileDialog({
                 }),
               ]);
               setOriginal(fresh);
-              setProfileId(fresh.silo_profile_id);
+              setChoice(null);
               update.reset();
             }}
           />
@@ -1229,12 +1237,17 @@ function MappingProfileDialog({
           </Button>
           <Button
             disabled={!canSave}
-            onClick={() =>
+            onClick={() => {
+              if (!canSave || !choice) return;
               update.mutate(
-                { id: original.id, etag: original.etag, body: { silo_profile_id: profileId } },
+                {
+                  id: original.id,
+                  etag: original.etag,
+                  body: { silo_profile_id: choice.id, expected_profile_name: choice.name },
+                },
                 { onSuccess: onClose },
-              )
-            }
+              );
+            }}
           >
             {update.isPending
               ? t("web.admin.historyImport.credential.saving")

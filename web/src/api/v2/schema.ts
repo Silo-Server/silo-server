@@ -21621,6 +21621,8 @@ export interface components {
       source_id: string;
     };
     AdminHistoryImportMappingUpdateInputBody: {
+      /** @description Name of the selected destination profile when reviewed. A mismatch returns 412 without changing the mapping. */
+      expected_profile_name?: string;
       /**
        * @description Opaque identifier
        * @example 1

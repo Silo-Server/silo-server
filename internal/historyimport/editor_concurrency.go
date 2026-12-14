@@ -174,13 +174,17 @@ func checkMappingGuard(ctx context.Context, tx pgx.Tx, m *UserMapping, guard Map
 	if guard == nil {
 		return ErrStaleRevision
 	}
+	if err := lockMappingLabels(ctx, tx, m); err != nil {
+		return err
+	}
+	return guard(m)
+}
+
+func lockMappingLabels(ctx context.Context, tx pgx.Tx, m *UserMapping) error {
 	err := tx.QueryRow(ctx, `SELECT COALESCE(u.username,''),p.name FROM users u
 		JOIN user_profiles p ON p.user_id=u.id WHERE u.id=$1 AND p.id=$2
 		FOR SHARE OF u,p NOWAIT`, m.SiloUserID, m.SiloProfileID).Scan(&m.SiloUsername, &m.SiloProfileName)
-	if err != nil {
-		return mappingTargetLockError(err)
-	}
-	return guard(m)
+	return mappingTargetLockError(err)
 }
 
 func lockMappingSource(ctx context.Context, tx pgx.Tx, id int) error {
@@ -283,7 +287,17 @@ func (r *Repository) UpdateMappingConditional(ctx context.Context, id int, in Up
 	if in.SiloProfileID != nil {
 		current.SiloProfileID = *in.SiloProfileID
 	}
-	if err = lockMappingTarget(ctx, tx, current.SiloUserID, current.SiloProfileID, true); err != nil {
+	// The mapping tag covers the old destination. Hold the replacement name
+	// through commit too, so a concurrent rename cannot change the choice.
+	if in.ExpectedProfileName != nil {
+		err = lockMappingLabels(ctx, tx, current)
+		if errors.Is(err, ErrProfileNotFound) || (err == nil && current.SiloProfileName != *in.ExpectedProfileName) {
+			return nil, ErrStaleRevision
+		}
+	} else {
+		err = lockMappingTarget(ctx, tx, current.SiloUserID, current.SiloProfileID, true)
+	}
+	if err != nil {
 		return nil, err
 	}
 	out, err := scanDisplayMapping(tx.QueryRow(ctx, `

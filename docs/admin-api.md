@@ -2751,7 +2751,13 @@ transaction locks as the write. If another transaction holds the account or
 profile for a conflicting change, edits, deletes and single starts return 409.
 Bulk starts report a failed outcome for that mapping. Review the destination
 again before retrying.
-The web editor changes only the profile within the mapped account.
+
+The web editor changes only the profile within the mapped account. It sends
+the selected profile ID and the name the admin saw in `expected_profile_name`.
+The server checks that name under the same lock as the write. If the selected
+profile disappeared or changed names, the edit returns 412 and the mapping
+stays unchanged. Reload the mapping and profiles before selecting again.
+Clients that omit this field retain the existing ID check.
 
 Lists return `items` and `page`; follow the opaque `next_cursor`. Limits default to 50
 and cannot exceed 200. Mapping and run lists optionally filter by `source_id`; without
