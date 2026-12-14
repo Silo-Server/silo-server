@@ -76068,6 +76068,18 @@
       "value": "Mentés a könyvtárba"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Adja meg, hogyan nézzenek ki a feliratok, és mikor jelenjenek meg. A meglévő profilok megtartják a beállításaikat."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Feliratok az új profilokhoz"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -88710,6 +88722,150 @@
       "value": "Felhasználóazonosító"
     }
   ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "Automatikus"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "Átírás és fordítás"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "Feliratművelet megszakítása: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "Nem sikerült megszakítani a feliratműveletet."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "Kész"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "Elmúlt 24 óra"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "Ebben az időszakban nincs kész vagy sikertelen művelet."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "Sikertelen"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "Fájl: "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni a feliratműveletek előzményeit."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "Leggyakoribb nyelvek a kész műveletek alapján"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni a feliratműveleteket."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "Elmúlt 30 nap"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "További műveletek megjelenítése"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "Időszak"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "Legutóbbi műveletek"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "Igényelte: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "MI-alapú feliratműveletek"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "Átírás"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "Fordítás"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "Ismeretlen igénylő"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "Elmúlt 7 nap"
+    }
+  ],
   "web.admin.subtitles.page.loadFailed": [
     {
       "type": 0,
@@ -100804,6 +100960,24 @@
       "value": "Bejelentkezés jóváhagyása"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " a(z) "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": " szerveren"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -100846,6 +101020,12 @@
       "value": "Nyomja meg a Silo megnyitása gombot, hogy ezen az eszközön a Silo alkalmazásban folytassa. Ha az alkalmazás nincs telepítve, telepítse, térjen vissza erre a lapra, és nyomja meg újra a Silo megnyitása gombot."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "A kód kézi megadása"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -100856,6 +101036,12 @@
     {
       "type": 0,
       "value": "Silo megnyitása"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Inkább kód beolvasása vagy megadása"
     }
   ],
   "web.auth.appCode.renew": [
@@ -100880,6 +101066,18 @@
     {
       "type": 0,
       "value": "Olvassa be ezt a Silo alkalmazás kódolvasójával, vagy írja be, illetve másolja ki az alábbi szervercímet és kódot."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Olvassa be a Silo alkalmazással a fiókja létrehozásához. Ezzel a kóddal bárki csatlakozhat Ön helyett. Tartsa titokban."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Olvassa be a Silo alkalmazással a bejelentkezéshez. Ezzel a kóddal bárki bejelentkezhet ebbe a fiókba. Tartsa titokban."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -154400,7 +154598,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Az eszközei kezeléséhez jelentkezzen be újra"
+      "value": "Ha itt szeretné folytatni a megtekintést, kezelje az eszközeit a Silo alkalmazásban, vagy jelentkezzen be erre a szerverre egy privát böngészőablakban."
     }
   ],
   "web.settings.signInAgain.useApp": [

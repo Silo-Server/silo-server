@@ -83720,6 +83720,18 @@
       "value": "Salvar na biblioteca"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Escolha a aparência das legendas e quando elas aparecem. Os perfis existentes mantêm suas configurações."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Legendas para novos perfis"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -96646,6 +96658,150 @@
     {
       "type": 0,
       "value": "ID do usuário"
+    }
+  ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "Automático"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "Transcrição e tradução"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "Cancelar trabalho de legenda de "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "Não foi possível cancelar o trabalho de legenda."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "Concluídos"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "Últimas 24 horas"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "Nenhum trabalho concluído ou com falha neste período."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "Com falha"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "Arquivo "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "Não foi possível carregar o histórico de trabalhos de legenda."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "Principais idiomas por trabalhos concluídos"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "Não foi possível carregar os trabalhos de legenda."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "Últimos 30 dias"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "Mostrar mais trabalhos"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "Período"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "Trabalhos recentes"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "Solicitado por "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "Trabalhos de legenda com IA"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "Transcrição"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "Tradução"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "Solicitante desconhecido"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "Últimos 7 dias"
     }
   ],
   "web.admin.subtitles.page.loadFailed": [
@@ -109726,6 +109882,20 @@
       "value": "Aprovar login"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " em "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -109768,6 +109938,12 @@
       "value": "Selecione Abrir Silo para continuar no app Silo neste dispositivo. Se o app não estiver instalado, instale-o, volte para esta aba e selecione Abrir Silo novamente."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Digitar o código manualmente"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -109778,6 +109954,12 @@
     {
       "type": 0,
       "value": "Abrir Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Escanear ou digitar um código"
     }
   ],
   "web.auth.appCode.renew": [
@@ -109802,6 +109984,18 @@
     {
       "type": 0,
       "value": "Escaneie com o leitor do app Silo ou digite ou copie o endereço do servidor e o código abaixo."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Escaneie com o app Silo para criar sua conta. Qualquer pessoa com este código pode entrar no seu lugar. Mantenha-o em sigilo."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Escaneie com o app Silo para entrar. Qualquer pessoa com este código pode entrar nesta conta. Mantenha-o em sigilo."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -167415,7 +167609,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Entre novamente para gerenciar seus dispositivos"
+      "value": "Para continuar assistindo aqui, gerencie seus dispositivos no app Silo ou entre neste servidor em uma janela anônima do navegador."
     }
   ],
   "web.settings.signInAgain.useApp": [

@@ -76568,6 +76568,18 @@
       "value": "Αποθήκευση στη βιβλιοθήκη"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε την εμφάνιση των υποτίτλων και πότε εμφανίζονται. Τα υπάρχοντα προφίλ διατηρούν τις ρυθμίσεις τους."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Υπότιτλοι για νέα προφίλ"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -89266,6 +89278,150 @@
       "value": "Αναγνωριστικό χρήστη"
     }
   ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "Αυτόματα"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "Μεταγραφή και μετάφραση"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "Ακύρωση της διεργασίας υποτίτλων για το στοιχείο "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η ακύρωση της διεργασίας υποτίτλων."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "Ολοκληρώθηκαν"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "Τελευταίες 24 ώρες"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχουν ολοκληρωμένες ή αποτυχημένες διεργασίες σε αυτό το διάστημα."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "Απέτυχαν"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "Αρχείο "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση του ιστορικού διεργασιών υποτίτλων."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "Κορυφαίες γλώσσες βάσει ολοκληρωμένων διεργασιών"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των διεργασιών υποτίτλων."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "Τελευταίες 30 ημέρες"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "Εμφάνιση περισσότερων διεργασιών"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "Χρονικό διάστημα"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "Πρόσφατες διεργασίες"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "Ζητήθηκε από τον χρήστη "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "Διεργασίες υποτίτλων AI"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "Μεταγραφή"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "Μετάφραση"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "Άγνωστος αιτών"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "Τελευταίες 7 ημέρες"
+    }
+  ],
   "web.admin.subtitles.page.loadFailed": [
     {
       "type": 0,
@@ -101456,6 +101612,20 @@
       "value": "Έγκριση σύνδεσης"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " στον διακομιστή "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -101498,6 +101668,12 @@
       "value": "Πατήστε «Άνοιγμα του Silo» για να συνεχίσετε στην εφαρμογή Silo σε αυτή τη συσκευή. Αν η εφαρμογή δεν είναι εγκατεστημένη, εγκαταστήστε την, επιστρέψτε σε αυτή την καρτέλα και πατήστε ξανά «Άνοιγμα του Silo»."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Χειροκίνητη εισαγωγή του κωδικού"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -101508,6 +101684,12 @@
     {
       "type": 0,
       "value": "Άνοιγμα του Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Σάρωση ή εισαγωγή κωδικού"
     }
   ],
   "web.auth.appCode.renew": [
@@ -101532,6 +101714,18 @@
     {
       "type": 0,
       "value": "Σαρώστε τον με τη λειτουργία σάρωσης της εφαρμογής Silo ή πληκτρολογήστε ή αντιγράψτε τη διεύθυνση του διακομιστή και τον κωδικό παρακάτω."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Σαρώστε με την εφαρμογή Silo για να δημιουργήσετε τον λογαριασμό σας. Όποιος έχει αυτόν τον κωδικό μπορεί να εγγραφεί στη θέση σας. Μην τον κοινοποιείτε."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Σαρώστε με την εφαρμογή Silo για να συνδεθείτε. Όποιος έχει αυτόν τον κωδικό μπορεί να συνδεθεί σε αυτόν τον λογαριασμό. Μην τον κοινοποιείτε."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -155610,7 +155804,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Συνδεθείτε ξανά για να διαχειριστείτε τις συσκευές σας"
+      "value": "Για να συνεχίσετε την παρακολούθηση εδώ, διαχειριστείτε τις συσκευές σας στην εφαρμογή Silo ή συνδεθείτε σε αυτόν τον διακομιστή σε ένα παράθυρο ιδιωτικής περιήγησης."
     }
   ],
   "web.settings.signInAgain.useApp": [
