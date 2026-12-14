@@ -15,9 +15,14 @@ import (
 )
 
 const requestPlansStatus = "status"
+const requestPlansRetire = "retire-order"
 
 const requestPlansUsage = `usage: silo request-plans status [-env file]
        silo request-plans enable|pause -media movie|series -revision N -drained [-env file]
+       silo request-plans retire-order -request ID -target N -attempt N -connection ID -confirm-stopped [-env file]
+Retire an accepted order only after independently confirming external work
+has stopped. This records a local failure without contacting the provider.
+
 Read the routing revision with status. Before changing it, stop all request
 writers and verify every node understands stored plans. Mixed writers can
 duplicate orders. Pass -drained to confirm this coordinated cutover.
@@ -30,20 +35,36 @@ func runRequestPlansCommand(ctx context.Context, args []string, out io.Writer) e
 	flags := flag.NewFlagSet("request-plans", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	env := flags.String("env", "", "database bootstrap file")
-	media := flags.String("media", "", "movie or series")
-	expected := flags.Int64("revision", 0, "routing revision from status")
-	drained := flags.Bool("drained", false, "all request writers have stopped")
+	var retirement requests.OrderRetirement
+	var media string
+	var expected int64
+	var drained bool
+	if args[0] == requestPlansRetire {
+		flags.StringVar(&retirement.RequestID, "request", "", "request ID")
+		flags.Int64Var(&retirement.TargetID, "target", 0, "target ID")
+		flags.IntVar(&retirement.Attempt, "attempt", 0, "accepted attempt number")
+		flags.StringVar(&retirement.ConnectionID, "connection", "", "original connection ID")
+		flags.BoolVar(&retirement.ConfirmStopped, "confirm-stopped", false, "external work has definitively stopped")
+	} else {
+		flags.StringVar(&media, "media", "", "movie or series")
+		flags.Int64Var(&expected, "revision", 0, "routing revision from status")
+		flags.BoolVar(&drained, "drained", false, "all request writers have stopped")
+	}
 	if err := flags.Parse(args[1:]); err != nil || flags.NArg() != 0 {
 		return errors.New(requestPlansUsage)
 	}
-	kind := requests.MediaType(*media)
+	kind := requests.MediaType(media)
 	switch args[0] {
+	case requestPlansRetire:
+		if !retirement.Valid() {
+			return errors.New(requestPlansUsage)
+		}
 	case requestPlansStatus:
-		if *media != "" || *expected != 0 || *drained {
+		if media != "" || expected != 0 || drained {
 			return errors.New(requestPlansUsage)
 		}
 	case "enable", "pause":
-		if !*drained || *expected <= 0 || (kind != requests.MediaTypeMovie && kind != requests.MediaTypeSeries) {
+		if !drained || expected <= 0 || (kind != requests.MediaTypeMovie && kind != requests.MediaTypeSeries) {
 			return errors.New(requestPlansUsage)
 		}
 	default:
@@ -69,11 +90,18 @@ func runRequestPlansCommand(ctx context.Context, args []string, out io.Writer) e
 	}
 	defer database.ClosePool(pool)
 	repo := requests.NewRepository(pool, nil)
+	if args[0] == requestPlansRetire {
+		if err := repo.RetireOrder(ctx, retirement); err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(out, "order=%d attempt=%d status=failed\n", retirement.TargetID, retirement.Attempt)
+		return err
+	}
 	var cfg requests.RoutingSettings
 	if args[0] == requestPlansStatus {
 		cfg, err = repo.GetRoutingSettings(ctx)
 	} else {
-		cfg, err = repo.ChangePlanActivation(ctx, kind, args[0] == "enable", *expected)
+		cfg, err = repo.ChangePlanActivation(ctx, kind, args[0] == "enable", expected)
 	}
 	if err != nil {
 		return err

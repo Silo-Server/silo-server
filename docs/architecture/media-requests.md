@@ -50,6 +50,16 @@ to the sibling `confirm-rejection` endpoint with `confirm_not_accepted: true`
 and the current `attempt`. Only an uncertain order can be rejected this way.
 Both operations are audited. Sending another order requires a separate retry.
 
+An accepted order on a disabled connection or an uninstalled provider can
+block removal of the connection. The local `request-plans retire-order`
+command requires the original connection ID, request ID, target ID and
+attempt number. With `-confirm-stopped` the operator attests that external
+work has definitively stopped. An outage alone cannot establish this.
+The transaction checks the original destination and accepted attempt,
+records an `order_retired` audit event and retains the external reference
+and attempt history. It marks that target failed without contacting the
+provider. The usual retry checks still prevent switching owners.
+
 The `plan_movies` and `plan_series` flags in `GET /api/v2/admin/request-routing`
 indicate which media types support ordered actions. For an enabled type, a
 rule can replace its HD and UHD destinations with `actions`. Each action
