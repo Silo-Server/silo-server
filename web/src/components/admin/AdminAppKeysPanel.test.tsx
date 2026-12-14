@@ -42,6 +42,7 @@ vi.mock("@/hooks/queries/admin/appKeys", () => ({
           enrolled_by: "session",
         },
         devices: [
+          key("app", "Example Player", { kind: "app", enrolled_by: "grant", allowed_by: "Phone" }),
           key("waiting", "New iPad", { status: "pending", waiting_until: "2026-10-06T00:00:00Z" }),
           key("dead", "Old laptop", {
             provider_bound: true,
@@ -130,4 +131,17 @@ it.each([
   });
   expect(Boolean(screen.queryByText(/it signs back in with its key/))).toBe(row.shown);
   mocks.capability = "available";
+});
+
+it.each([
+  { id: 2, username: "Sam" },
+  { id: 3, username: "Alex" },
+])("identifies $username and the approved app before removing it", async (account) => {
+  const viewer = userEvent.setup();
+  render(<AdminAppKeysPanel user={account} manageable />, { wrapper: MemoryRouter });
+  await viewer.click(screen.getByRole("button", { name: "Remove Example Player" }));
+  const dialog = screen.getByRole("alertdialog");
+  expect(dialog).toHaveTextContent(account.username);
+  expect(dialog).toHaveTextContent("Third-party");
+  expect(dialog).toHaveTextContent(/Files already saved may remain/);
 });

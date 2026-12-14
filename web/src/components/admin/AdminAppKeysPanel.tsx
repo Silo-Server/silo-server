@@ -355,9 +355,19 @@ function dialogText(
       return {
         title: t(`${S}.confirm.removeTitle`, { device }),
         description:
-          selection.key.kind === "app"
-            ? t(`${S}.confirm.removeAppDescription`, { device })
-            : t(`${P}.confirm.removeDescription`, { device, username }),
+          selection.key.kind === "app" ? (
+            <>
+              <span className="mb-2 flex flex-wrap items-center gap-2">
+                <Badge variant="outline">{t(`${S}.row.kindApp`)}</Badge>
+                <span className="wrap-anywhere">
+                  {t("web.auth.username")} {username}
+                </span>
+              </span>
+              {t(`${S}.confirm.removeAppDescription`, { device })}
+            </>
+          ) : (
+            t(`${P}.confirm.removeDescription`, { device, username })
+          ),
         confirm: t(`${S}.confirm.remove`),
       };
     }
