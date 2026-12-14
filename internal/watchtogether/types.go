@@ -232,6 +232,8 @@ type SuggestionStore interface {
 // names the profile's seat, not what this session may do.
 func (s Snapshot) WithoutSessionPowers() Snapshot {
 	s.SelfCanControlTransport = false
+	s.SelfCanSeek = false
+	s.ResumePositionSeconds = 0
 	s.SelfCanManageRoom = false
 	s.InvitePath = ""
 	return s

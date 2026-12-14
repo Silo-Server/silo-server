@@ -51,12 +51,16 @@ func (s *Service) partyControl(ctx context.Context, reg *Registration, user int,
 		s.mu.Unlock()
 		return ErrRoomForbidden
 	}
+	if m.otherApp && msg.Type != "party_features" && msg.Type != "party_started" {
+		s.mu.Unlock()
+		return ErrRoomForbidden
+	}
 	host := live.room.HostUserID == user && live.room.HostProfileID == profile
 	switch msg.Type {
 	case "party_features":
 		m.partyFeatures = true
 		m.preparation = msg.Preparation
-		if !msg.Preparation && live.UpNext != nil && slices.Contains(live.Audience, reg.memberKey) {
+		if !m.otherApp && !msg.Preparation && live.UpNext != nil && slices.Contains(live.Audience, reg.memberKey) {
 			u, p := live.room.HostUserID, live.room.HostProfileID
 			s.mu.Unlock()
 			_, err = s.stopPlaybackOnce(ctx, reg.roomID, u, p)
@@ -64,7 +68,8 @@ func (s *Service) partyControl(ctx context.Context, reg *Registration, user int,
 		}
 		var packets []snapshotDispatch
 		if live.UpNext != nil {
-			packets = []snapshotDispatch{{conn: m.connection, payload: map[string]any{clusterMessageTypeKey: snapshotMessageType, roomPayloadKey: s.buildSnapshotLocked(live, user, profile)}}}
+			base := s.buildSnapshotLocked(live, 0, "")
+			packets = []snapshotDispatch{{conn: m.connection, payload: map[string]any{clusterMessageTypeKey: snapshotMessageType, roomPayloadKey: personalizeSnapshot(base, live, m)}}}
 		}
 		s.mu.Unlock()
 		s.sendDispatches(ctx, packets)
