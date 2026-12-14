@@ -449,15 +449,12 @@ only, as a reset link's does. The architecture is in
   `{ "token" }`. Answers `{ "code", "expires_in", "server_address", "link_allowed",
   "set_password_token" }`, every member optional. `code`, `expires_in`,
   `server_address` and `link_allowed` (always `false`) come together while
-  `auth.app_key_sign_in` is on, the server is not in demo mode, and the account is
-  not an administrator's when the link is redeemed. Otherwise the answer has only
-  `set_password_token` and `no_code_reason`: `administrator` (a link gives an
-  administrator the password route only and enrolls no key; the person sets a
-  password, signs in on the site and uses `createAppCode` there), or
-  `app_keys_off` for an account that is not an administrator's. When both apply,
-  `administrator` is sent. The role is the one at redeem: an administrator
-  demoted since the link was made gets a code when the app-code path is
-  available (app keys on, not demo mode). `set_password_token` comes with every successful redeem, which
+  the server offers app codes, allows app key sign-in and is outside demo
+  mode, for accounts without administrator rights. This build returns
+  `set_password_token` and `no_code_reason` only. The reason is
+  `administrator` for an administrator at redemption time. For other
+  accounts, `app_keys_off` means that the link cannot issue a code.
+  Read the sign-in capability separately for devices that already have a key. `set_password_token` comes with every successful redeem, which
   happens only for an account that may sign in with a local password on this
   server (a break-glass account always, so also while the switch is off); it lives
   an hour, never past the link, and works once. The link is spent in the
@@ -1656,9 +1653,18 @@ password. The rules (who decides, the origin rule, revocation, multi-node
 behaviour) are in [app-keys.md](architecture/app-keys.md); this section is the
 operation contract.
 
+This build supports accounts that already use app keys. It reports `false`
+for `enroll`, `app_codes`, `grants` and the invitation's `app_join`. Attempts
+to enroll, issue or redeem a code, redeem a grant or set a first person key
+return 409 `capability_disabled` for otherwise eligible callers. This includes
+codes issued before the update. The original invitation can still be claimed
+by password. Existing person keys can introduce a replacement device, and
+holders can rotate a current key or revoke a device. The operations below
+describe the protocol where the corresponding capability is available.
+
 | Operation | Credential | Notes |
 | --- | --- | --- |
-| `GET /auth/keys/capability` (`getAppKeyCapability`) | none | `state` is `available` while `auth.app_key_sign_in` is on, `disabled` while it is off, and `not_configured` on a server started without a database for app keys. `protocol` is `silo-sync-v1` and `server_id` is the identity every signed payload names. `introduce`, `sign_in`, `enroll`, `app_codes` and `grants` are `true`; `profile_set` is `true` where profiles are kept in PostgreSQL ([The profile set](#the-profile-set)); `sign_in_links` is `true` while sign-in links are served. `signature_suites` is `["ES256"]` and `sealed_reply_suites` is `["P256-HKDF-SHA256-AES256GCM"]`. Conditional like every capability document (`ETag`, `If-None-Match`). |
+| `GET /auth/keys/capability` (`getAppKeyCapability`) | none | `state` is `available` while `auth.app_key_sign_in` is on, `disabled` while it is off, and `not_configured` on a server started without a database for app keys. `protocol` is `silo-sync-v1` and `server_id` is the identity every signed payload names. `introduce` and `sign_in` are `true`. Check `enroll`, `app_codes` and `grants` separately before offering setup. `profile_set` is `true` where profiles are kept in PostgreSQL ([The profile set](#the-profile-set)); `sign_in_links` is `true` while sign-in links are served. `signature_suites` is `["ES256"]` and `sealed_reply_suites` is `["P256-HKDF-SHA256-AES256GCM"]`. Conditional like every capability document (`ETag`, `If-None-Match`). |
 | `POST /auth/keys/challenge` (`createAppKeyChallenge`) | none | Body `{}`. Answers `challenge` (base64url of 32 bytes), `expires_in` (120), `server_id` and `server_time` (Unix seconds). A challenge works for one signed request within two minutes, on any API process. |
 | `POST /auth/keys/introduce` (`introduceAppKey`) | an `introduce` envelope signed by the account's person key, with `device_sig` | Enrolls the payload's `device_key` and opens a session. For an administrator's account the key is stored waiting and the sealed answer is `approval_required`. An account holds at most 10 waiting keys inside their 24 hours: one more is 409 `conflict`, after the challenge is spent. A waiting key past its 24 hours doesn't count, and a retention task later revokes it. Audited as `user.device_key_introduced` with the key's `device_key_id` and `device_key_status` (`active` or `pending`). |
 | `POST /auth/keys/sign-in` (`signInWithAppKey`) | a `sign-in` envelope signed by an enrolled device key, without `device_sig` | Opens a session. A waiting key answers `approval_required`; see below. |
@@ -1988,10 +1994,9 @@ it was issued to the verified main profile and ends with the session that
 issued it. `server_address` is where the app connects, not proof of which
 server answers; the signed `server_id` and the origin rule are.
 
-The invitation lookup (`lookupInvitationLink`) reports `password_join` (a
-password claim works here: local password sign-in is on) and `app_join` (a
-Silo app claim works here: app key sign-in and local password sign-in are both
-on, and `acceptance_available` is true), so the page offers only what works.
+The invitation lookup (`lookupInvitationLink`) reports `password_join` for
+password claims and `app_join` for claims in the Silo app. App claims require
+new enrollment, app key sign-in, local passwords and `acceptance_available`.
 
 **Switch.** While `auth.app_key_sign_in` is off the challenge, `introduce`,
 `sign-in`, `enroll`, `POST /auth/grants/redeem`, both app code issues, app

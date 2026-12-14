@@ -125,7 +125,7 @@ func (reg *Registry) createInvitationAppCode(ctx context.Context, in *Invitation
 	if p := rejectNonNullableNulls(in.RawBody, nil); p != nil {
 		return nil, p
 	}
-	if _, err := reg.appKeysOn(ctx); err != nil {
+	if _, err := reg.appKeyEnrollment(ctx); err != nil {
 		return nil, err
 	}
 	svc, p := reg.invitationService()
@@ -151,6 +151,9 @@ func (reg *Registry) createAppCode(ctx context.Context, in *SessionAppCodeInput)
 	if err != nil {
 		return nil, err
 	}
+	if !svc.AppKeyEnrollmentEnabled() {
+		return nil, CapabilityProblem(StateDisabled, "app key enrollment")
+	}
 	issued, err := svc.IssueSessionAppCode(ctx, claimsFrom(ctx), acting)
 	if err != nil {
 		return nil, appKeyProblem(err)
@@ -162,7 +165,7 @@ func (reg *Registry) redeemAppCode(ctx context.Context, in *RedeemAppCodeInput) 
 	if p := rejectNonNullableNulls(in.RawBody, nil); p != nil {
 		return nil, p
 	}
-	svc, err := reg.appKeysOn(ctx)
+	svc, err := reg.appKeyEnrollment(ctx)
 	if err != nil {
 		return nil, err
 	}

@@ -463,6 +463,7 @@
 ./internal/auth TestKeySignInAdminWaitsForApprovalDB
 ./internal/auth TestSessionAllowsDB
 ./internal/auth TestKeyEnrollRulesDB
+./internal/auth TestExistingAppKeysDB
 ./internal/auth TestPendingKeyApproveDB
 ./internal/auth TestPendingKeyDenyDB
 ./internal/auth TestAdminAppKeyAuthorityDB
@@ -615,6 +616,7 @@
 ./internal/invitations TestInvitationAtomicConcurrentAccept
 ./internal/invitations TestInvitationAtomicRollbackAndExpiry
 ./internal/invitations TestJoinWithAppCodeDB
+./internal/invitations TestPendingInvitationAfterEnrollmentStopsDB
 ./internal/invitations TestJoinWithAppCodeRecordsAddedKeysDB
 ./internal/invitations TestJoinWithAppCodeRefusalsDB
 ./internal/invitations TestJoinWithAppCodeConcurrentRedeemDB

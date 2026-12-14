@@ -14,6 +14,19 @@ operations in `internal/apiv2/app_keys.go`, `app_key_sign_in.go` and
 The server never sees a private key: it stores only public keys, and the
 private halves stay on the devices.
 
+## Returning to an existing account
+
+The API server starts with `ExistingAppKeysOnly`. People who already use
+Sync can sign in, recover with an existing person key, approve a replacement
+device and revoke a lost one. A recovery link lets the recipient choose a
+password. New setup, codes and grant redemption are unavailable. Protocol
+examples for enrollment apply to builds that enable it.
+
+This policy belongs to the API build. Replace all API processes together to
+avoid giving a client conflicting answers during an update. Older processes
+can still enroll accounts and accept unexpired codes. The administrator's
+sign-in switch remains separate. Turning it off ends existing key sessions.
+
 ## Two kinds of key
 
 - **Person key.** One per account at a time. It vouches for the account's

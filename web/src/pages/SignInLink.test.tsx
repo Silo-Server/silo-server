@@ -4,20 +4,15 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setAccessToken } from "@/api/client";
-import { expectNoLinkCarrying } from "@/components/appKeys/codeLinkGuard.test-support";
 import { bodiesSentTo, json, openLink, problemResponse } from "./authPage.test-support";
 import SignInLink from "./SignInLink";
 import policyFixture from "../../../contracts/api/v2/fixtures/get_password_policy_ok.json";
-import redeemed from "../../../contracts/api/v2/fixtures/redeem_sign_in_link_ok.json";
 import redeemedKeysOff from "../../../contracts/api/v2/fixtures/redeem_sign_in_link_keys_off.json";
 import redeemedAdministrator from "../../../contracts/api/v2/fixtures/redeem_sign_in_link_administrator.json";
 
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: null, loading: false }) }));
 vi.mock("@/components/auth/AuthBackground", () => ({ AuthBackground: () => null }));
-vi.mock("react-qr-code", async () =>
-  (await import("@/components/appKeys/codeLinkGuard.test-support")).qrCodeMock(),
-);
-
+const redeemed = { set_password_token: "password-secret" };
 const fetchMock = vi.fn<typeof fetch>();
 let redeem: () => Promise<Response>;
 let setPassword: () => Promise<Response>;
@@ -64,8 +59,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-// The link works once and its code lives ten minutes, so opening the page
-// spends nothing: it explains first, and the token leaves the address bar.
 // A double press of Continue redeems once.
 it("redeems only when Continue is pressed, once", async () => {
   mount();
@@ -75,49 +68,24 @@ it("redeems only when Continue is pressed, once", async () => {
   const button = screen.getByRole("button", { name: "Continue" });
   fireEvent.click(button);
   fireEvent.click(button);
-  expect(await screen.findByText(redeemed.code)).toBeTruthy();
+  expect(await screen.findByLabelText("New password")).toBeTruthy();
   expect(redeems()).toEqual([{ token: "link-secret" }]);
 });
 
-// The code is a session code for an existing account: shown to type or copy
-// and as a scan code, never in a link, a scannable link or anything else a
-// device could open. An app that took such a link would redeem the code with
-// its own keys.
-it("never puts the code in a link", async () => {
-  const { container } = mount();
+it("uses only the password token when an older server also returns an app code", async () => {
+  const code = "A".repeat(43);
+  redeem = async () =>
+    json({ ...redeemed, code, expires_in: 600, server_address: "https://studio.example.test" });
+  mount();
   fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
-  expect(await screen.findByText(redeemed.code)).toBeTruthy();
-  expect(screen.getAllByRole("definition")[0]?.textContent).toBe(redeemed.server_address);
-  expect(screen.getByRole("img", { name: "Scan code for the Silo app" })).toBeTruthy();
-  expectNoLinkCarrying(container, redeemed.code);
-  expect(container.querySelector("a[href^='silo:'], img, canvas")).toBeNull();
+  expect(await screen.findByLabelText("New password")).toBeTruthy();
+  expect(screen.queryByText(code)).toBeNull();
 });
 
-// The page holds a spent link's code and blocks leaving: Copy code copies in
-// place, with no navigation for the leave dialog to catch.
-it("copies the code without leaving the page", async () => {
-  const writeText = vi.fn().mockResolvedValue(undefined);
-  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
-  try {
-    mount();
-    fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Copy code" }));
-    expect(await screen.findByText("Code copied")).toBeTruthy();
-    expect(writeText).toHaveBeenCalledWith(redeemed.code);
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(router.state.location.pathname).toBe("/sign-in-link");
-    expect(screen.getByText(redeemed.code)).toBeTruthy();
-  } finally {
-    Reflect.deleteProperty(navigator, "clipboard");
-  }
-});
-
-// "Set a password instead" sends the redeem's set-password token, not the
-// link's, with the new password.
 it("sets a password with the redeem's token", async () => {
   mount();
   fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Set a password instead" }));
+  await screen.findByLabelText("New password");
   fireEvent.change(screen.getByLabelText("New password"), { target: { value: "margin fossil" } });
   fireEvent.change(screen.getByLabelText("Confirm new password"), {
     target: { value: "margin fossil" },
@@ -130,24 +98,15 @@ it("sets a password with the redeem's token", async () => {
   ]);
 });
 
-// With no code the page goes straight to the password form and says why:
-// an administrator's account gets the password route only, and says what
-// to do next; app key sign-in may be off.
-it.each([
-  ["app keys are off", redeemedKeysOff, "The Silo app can’t sign in on this server right now"],
-  [
-    "the account is an administrator's",
-    redeemedAdministrator,
-    "This is an administrator’s account",
-  ],
-])("offers only a password when %s", async (_case, answer, why) => {
-  redeem = async () => json(answer);
-  mount();
-  fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
-  expect(await screen.findByLabelText("New password")).toBeTruthy();
-  expect(screen.getByText(new RegExp(why))).toBeTruthy();
-  expect(screen.queryByText(redeemed.code)).toBeNull();
-});
+it.each([redeemedKeysOff, redeemedAdministrator])(
+  "accepts a password token with a legacy reason",
+  async (answer) => {
+    redeem = async () => json(answer);
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
+    expect(await screen.findByLabelText("New password")).toBeTruthy();
+  },
+);
 
 // A used or expired link sends the person to the server's owner.
 it("says a used link needs a new one from the owner", async () => {
@@ -159,13 +118,10 @@ it("says a used link needs a new one from the owner", async () => {
   );
 });
 
-// The code and the set-password token live in memory only. While they are
-// on screen the page asks before it is left, and a reload says the link has
-// been used, without asking the server again.
 it("asks before leaving, and says the link is used after a reload", async () => {
   const first = mount();
   fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
-  await screen.findByText(redeemed.code);
+  await screen.findByLabelText("New password");
   expect(screen.getByText(/Keep this page open/)).toBeTruthy();
   const leaving = new Event("beforeunload", { cancelable: true });
   window.dispatchEvent(leaving);
@@ -177,66 +133,19 @@ it("asks before leaving, and says the link is used after a reload", async () => 
   expect(redeems()).toHaveLength(1);
 });
 
-// The code's expiry is fixed when the redeem answers: going to the password
-// form and back doesn't restart it. Once the code runs out, only the code is
-// gone: the password route stays.
-it("keeps the code's expiry across the password form, and keeps the password route after it", async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: true });
-  try {
-    redeem = async () => json({ ...redeemed, expires_in: 2 });
-    mount();
-    fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
-    await screen.findByText(redeemed.code);
-    await act(async () => vi.advanceTimersByTime(1500));
-    fireEvent.click(screen.getByRole("button", { name: "Set a password instead" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Back to the code" }));
-    await act(async () => vi.advanceTimersByTime(700));
-    expect(screen.getByText("This code has expired.")).toBeTruthy();
-    expect(screen.getByText(/Ask an administrator of this server for a new link/)).toBeTruthy();
-    expect(screen.queryByText(redeemed.code)).toBeNull();
-    expect(screen.getByRole("button", { name: "Set a password instead" })).toBeTruthy();
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-// Back to the code is off while a password is being saved.
-it("disables Back while the password is saved", async () => {
-  setPassword = () => new Promise<Response>(() => {});
-  mount();
-  fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Set a password instead" }));
-  fireEvent.change(screen.getByLabelText("New password"), { target: { value: "margin fossil" } });
-  fireEvent.change(screen.getByLabelText("Confirm new password"), {
-    target: { value: "margin fossil" },
-  });
-  fireEvent.submit(screen.getByRole("button", { name: "Save password" }).closest("form")!);
-  await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Back to the code" })).toHaveProperty(
-      "disabled",
-      true,
-    ),
-  );
-});
-
-// In-app navigation (Back, Forward, a link) doesn't unload the page, so the
-// router asks before it leaves while the page holds the code and the
-// set-password token; staying keeps them. Once the password is saved nothing
-// is held, and the page's own way out goes straight on.
 it("asks before an in-app navigation leaves a held result, and not after the password is saved", async () => {
   mount();
   fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
-  await screen.findByText(redeemed.code);
+  await screen.findByLabelText("New password");
   await act(async () => {
     void router.navigate("/login");
   });
   expect(await screen.findByRole("alertdialog")).toHaveTextContent("Leave this page?");
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-  expect(screen.getByText(redeemed.code)).toBeTruthy();
+  expect(screen.getByLabelText("New password")).toBeTruthy();
   expect(router.state.location.pathname).toBe("/sign-in-link");
 
-  fireEvent.click(screen.getByRole("button", { name: "Set a password instead" }));
   fireEvent.change(screen.getByLabelText("New password"), { target: { value: "margin fossil" } });
   fireEvent.change(screen.getByLabelText("Confirm new password"), {
     target: { value: "margin fossil" },
@@ -265,7 +174,7 @@ it("asks before leaving while the redemption is pending, and not after a handled
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   expect(router.state.location.pathname).toBe("/sign-in-link");
   await act(async () => answer(json(redeemed)));
-  expect(await screen.findByText(redeemed.code)).toBeTruthy();
+  expect(await screen.findByLabelText("New password")).toBeTruthy();
 
   cleanup();
   redeem = () => new Promise<Response>((resolve) => (answer = resolve));

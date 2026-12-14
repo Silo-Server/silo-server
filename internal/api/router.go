@@ -3004,7 +3004,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		v2deps.PersonalAPIKeys = newPersonalAPIKeyHandler(apiKeyRepo, deps.UserStoreProvider, deps.Config)
 	}
 	if deps.DB != nil && authHandler != nil && authService != nil {
-		appKeySignIn := auth.NewAppKeySignIn(deps.DB, authService)
+		appKeySignIn := auth.NewAppKeySignIn(deps.DB, authService, auth.ExistingAppKeysOnly)
 		if invitationService != nil {
 			appKeySignIn.SetJoinClaimer(invitationService)
 		}

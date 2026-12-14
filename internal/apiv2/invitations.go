@@ -304,7 +304,7 @@ func registerInvitations(reg *Registry) {
 		}
 		acceptance := !view.CreateProfile || svc.SupportsDefaultProfile()
 		appJoin := false
-		if keys := reg.deps.AppKeys; keys != nil && view.LocalPasswords && acceptance {
+		if keys := reg.deps.AppKeys; keys != nil && keys.AppKeyEnrollmentEnabled() && view.LocalPasswords && acceptance {
 			if appJoin, err = reg.appKeySwitch(ctx, keys); err != nil {
 				return nil, serviceProblem(err)
 			}

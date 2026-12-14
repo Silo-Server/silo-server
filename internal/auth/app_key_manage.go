@@ -132,6 +132,10 @@ func (a *AppKeySignIn) ReplacePersonKey(ctx context.Context, claims *Claims, key
 		if err != nil {
 			return err
 		}
+		// Rotation requires an existing key while new setup is on hold.
+		if current == nil && !a.AppKeyEnrollmentEnabled() {
+			return ErrAppKeySignInDisabled
+		}
 		before := map[string]any{}
 		var denied int64
 		if current != nil {
