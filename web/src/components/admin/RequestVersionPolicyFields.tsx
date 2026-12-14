@@ -100,7 +100,7 @@ export function RequestVersionPolicyFields({
           {text(
             "web.requests.versions.inheritHelp",
             undefined,
-            "Inherit follows the group or server setting. These choices do not affect playback.",
+            "Inherit uses the group or server setting. Manual approval here still applies unless you explicitly choose Automatic for a version. Playback is unchanged.",
           )}
         </p>
       )}
