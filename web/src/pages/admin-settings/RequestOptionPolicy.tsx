@@ -9,10 +9,18 @@ interface Props {
   config: Record<string, unknown>;
   options: RequestIntegrationOptions;
   policy: RequestIntegration["request_options"];
+  profilesRestricted: boolean;
   onChange: (policy: Record<string, string>) => void;
 }
 
-export function RequestOptionPolicy({ description, config, options, policy, onChange }: Props) {
+export function RequestOptionPolicy({
+  description,
+  config,
+  options,
+  policy,
+  profilesRestricted,
+  onChange,
+}: Props) {
   const text = useServerText();
   const request = description.requester_fields ?? [];
   const approve = description.approver_fields ?? [];
@@ -53,9 +61,15 @@ export function RequestOptionPolicy({ description, config, options, policy, onCh
               label={label}
               type="select"
               description={
-                name
-                  ? text("web.admin.requests.options.default", { value: name }, `Default · ${name}`)
-                  : text("web.admin.requests.options.serverDefault", undefined, "Server default")
+                profilesRestricted && (key === "quality_profile_id" || key === "profile_id")
+                  ? undefined
+                  : name
+                    ? text(
+                        "web.admin.requests.options.default",
+                        { value: name },
+                        `Default · ${name}`,
+                      )
+                    : text("web.admin.requests.options.serverDefault", undefined, "Server default")
               }
               value={ownValue(policy, key) ?? "locked"}
               options={allowed}

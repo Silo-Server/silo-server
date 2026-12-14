@@ -1071,6 +1071,7 @@ export function RequestServerEditor({
           config={pluginConfig}
           options={options}
           policy={policy}
+          profilesRestricted={Object.keys(profiles ?? {}).length > 0}
           onChange={(next) => {
             clearSaveErrors();
             setPolicy(next);

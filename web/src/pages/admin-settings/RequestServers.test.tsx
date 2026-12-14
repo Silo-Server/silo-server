@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
+import type { RequestIntegration } from "@/api/types";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { RequestServerEditor } from "./RequestServers";
 
@@ -49,13 +50,13 @@ it("offers only the roles each server field allows and starts every new permissi
   expect(screen.queryByRole("option", { name: "Both" })).toBeNull();
 });
 
-function renderEditor() {
+function renderEditor(source: RequestIntegration | null = null) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <Dialog open>
         <DialogContent>
           <RequestServerEditor
-            source={null}
+            source={source}
             installations={[
               {
                 installationID: 1,
@@ -137,4 +138,38 @@ it("saves selected movie profiles and their default independently for each desti
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it("removes the connection default from permissions when a destination overrides it", async () => {
+  const profiles = [
+    { value: "1", label: "HD-1080p" },
+    { value: "2", label: "HD-720p" },
+  ];
+  describeConnection.mockResolvedValue({
+    display_name: "Desk",
+    media_types: ["movie"],
+    variants: [{ id: "original", label: "Standard" }],
+    requester_fields: [
+      { key: "quality_profile_id", label: "Quality profile", control: "SELECT", options: profiles },
+    ],
+    profile_catalogs: [
+      { media_type: "movie", variant_id: "original", source: "a", profiles, default: "1" },
+    ],
+  });
+  renderEditor({
+    id: "desk",
+    name: "Desk",
+    enabled: true,
+    base_url: "",
+    installation_id: 1,
+    capability_id: "orders",
+    plugin_config: { quality_profile_id: 1 },
+  });
+  const control = await screen.findByRole("combobox", { name: /Movies · Standard/ });
+  expect(screen.getByText("Default · HD-1080p")).toBeVisible();
+  fireEvent.change(control, { target: { value: "selected" } });
+  fireEvent.click(screen.getByRole("radio", { name: "Default · HD-720p" }));
+  expect(screen.queryByText("Default · HD-1080p")).toBeNull();
+  fireEvent.change(control, { target: { value: "all" } });
+  expect(screen.getByText("Default · HD-1080p")).toBeVisible();
 });
