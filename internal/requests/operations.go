@@ -11,7 +11,10 @@ import (
 
 // Compare the entire routing snapshot at the write, including rules with
 // higher priority than the one that originally selected this order.
-const routingRevisionsSQL = `ARRAY(SELECT coalesce((SELECT revision FROM request_routing WHERE id),0)
+// Mode markers must match fulfillContext.routingRevisions.
+const routingRevisionsSQL = `ARRAY(SELECT CASE WHEN EXISTS (
+    SELECT 1 FROM request_routing WHERE id AND mode='standard'
+) THEN -1 ELSE 0 END
 	UNION ALL SELECT revision FROM request_routes WHERE enabled AND media_type=m.media_type ORDER BY 1)`
 
 const currentOrderBinding = `(NOT (t.job ? 'integration_revision') OR EXISTS (
@@ -141,4 +144,17 @@ func validateOrderRetry(ctx context.Context, tx pgx.Tx, req *Request) error {
 		}
 	}
 	return rows.Err()
+}
+
+// Clear only this observation. A concurrent progress report can advance
+// download_updated_at without changing the order's status or updated_at.
+func (r *Repository) expireOrderProgress(ctx context.Context, t Target, now time.Time) error {
+	if t.Download == nil || now.Sub(t.Download.UpdatedAt) <= staleDownloadProgress {
+		return nil
+	}
+	_, err := r.pool.Exec(ctx, `UPDATE media_request_targets SET `+clearTargetDownload+`
+ WHERE id=$1 AND operation_key=$2 AND attempt=$3 AND dispatch='accepted'
+ AND status IN ('queued','downloading') AND updated_at=$4 AND download_updated_at=$5`,
+		t.ID, t.OperationKey, t.Attempt, t.UpdatedAt, t.Download.UpdatedAt)
+	return err
 }

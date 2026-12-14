@@ -1,10 +1,12 @@
 package requests
 
 import (
+	"context"
 	"errors"
 	"testing"
 
 	v1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+	"google.golang.org/grpc"
 )
 
 func TestOperationRetryDatabase(t *testing.T) {
@@ -165,6 +167,12 @@ func TestLiveOrderProgressDatabase(t *testing.T) {
 		}
 		return rows[0]
 	}
+	for _, phase := range []string{"paused", "stalled", "importing"} {
+		job = report(job, "queued", &v1.DownloadProgress{Phase: phase, BytesTotal: 100, BytesLeft: 30, Downloads: 1})
+		if job.Status != StatusQueued || job.Download == nil || string(job.Download.Phase) != phase || job.Download.BytesLeft != 30 {
+			t.Errorf("missing queued %s progress: %v", phase, job.Download)
+		}
+	}
 	active := report(job, "downloading", progress)
 	silent := report(active, "", nil)
 	if silent.Download == nil || silent.Download.BytesLeft != 30 {
@@ -191,5 +199,75 @@ func TestLiveOrderProgressDatabase(t *testing.T) {
 	}
 	if late := report(withProgress, "downloading", progress); late.Download != nil {
 		t.Error("stale worker restored a superseded percentage")
+	}
+}
+
+type missingOrderStatus struct {
+	samplePlanner
+	outage bool
+}
+
+func (p missingOrderStatus) GetStatus(context.Context, *v1.GetStatusRequest, ...grpc.CallOption) (*v1.GetStatusResponse, error) {
+	if p.outage {
+		return nil, context.DeadlineExceeded
+	}
+	return &v1.GetStatusResponse{}, nil
+}
+
+func TestUnansweredOrderDatabase(t *testing.T) {
+	repo, pool := lifecycleTestRepository(t)
+	ctx := t.Context()
+	for i, tc := range []struct {
+		id     string
+		status Status
+		outage bool
+	}{{"missing", StatusQueued, false}, {"outage", StatusDownloading, true}} {
+		req := insertLifecycleRequest(t, repo, tc.id, 1, 100+i, tc.status)
+		in := routerInst("desk")
+		svc := NewService(repo, nil, nil)
+		svc.SetRouterProvider(groupingProvider{orderProvider{&fakeRouterProvider{}, samplePlanner{}}, missingOrderStatus{outage: tc.outage}})
+		fc := &fulfillContext{integrations: []Integration{in}}
+		initial := samplePreparedOrder(t, req, &in)
+		initial.Dispatch, initial.Status = dispatchAccepted, tc.status
+		job, err := repo.CreateTarget(ctx, initial)
+		if err != nil {
+			t.Fatal(err)
+		}
+		read := func() Target {
+			t.Helper()
+			jobs, err := repo.ListTargets(ctx, req.ID)
+			if err != nil || len(jobs) != 1 {
+				t.Fatalf("missing order: %v", err)
+			}
+			return jobs[0]
+		}
+		observe := func(snapshot Target) Target {
+			t.Helper()
+			if err := svc.processOrder(ctx, repo, *req, fc, snapshot); (err != nil) != tc.outage {
+				t.Fatalf("status error: %v", err)
+			}
+			return read()
+		}
+		progress := &DownloadProgress{Phase: DownloadPhasePaused, BytesTotal: 100, BytesLeft: 30, Downloads: 1}
+		if err = repo.UpdateTargetDownload(ctx, job.ID, progress); err != nil {
+			t.Fatal(err)
+		}
+		if got := observe(read()); got.Download == nil {
+			t.Fatalf("%s discarded fresh progress", tc.id)
+		}
+		if _, err = pool.Exec(ctx, `UPDATE media_request_targets SET download_updated_at=now()-interval '16 minutes' WHERE id=$1`, job.ID); err != nil {
+			t.Fatal(err)
+		}
+		old := read()
+		if got := observe(old); got.Download != nil || got.Status != tc.status || got.Dispatch != dispatchAccepted {
+			t.Errorf("%s retained stale progress or changed status: %v", tc.id, got.Download)
+		}
+		progress.BytesLeft = 10
+		if err = repo.UpdateTargetDownload(ctx, job.ID, progress); err != nil {
+			t.Fatal(err)
+		}
+		if got := observe(old); got.Download == nil || got.Download.BytesLeft != 10 {
+			t.Errorf("%s late worker erased new progress", tc.id)
+		}
 	}
 }

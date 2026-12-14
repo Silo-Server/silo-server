@@ -48,6 +48,7 @@ func rejectedPlan(t *testing.T) (*Service, *Repository, *retryPlanner, []Target)
  CREATE TABLE request_settings (LIKE public.request_settings INCLUDING ALL);
  CREATE TABLE request_user_limits (LIKE public.request_user_limits INCLUDING ALL);
  CREATE TRIGGER request_integrations_revision BEFORE INSERT OR UPDATE ON request_integrations FOR EACH ROW EXECUTE FUNCTION public.advance_request_editor_revision();
+ CREATE TRIGGER request_routing_revision BEFORE INSERT OR UPDATE ON request_routing FOR EACH ROW EXECUTE FUNCTION public.advance_request_editor_revision();
  CREATE TRIGGER request_routes_revision BEFORE INSERT OR UPDATE ON request_routes FOR EACH ROW EXECUTE FUNCTION public.advance_request_editor_revision();
  INSERT INTO request_settings(id,requests_enabled) VALUES(true,true);
  INSERT INTO request_routing(mode,plan_movies) VALUES ('advanced',true);
@@ -151,32 +152,47 @@ func TestUnsafeRetryPlansDatabase(t *testing.T) {
 }
 
 func TestAutomaticRetryRoutingDatabase(t *testing.T) {
-	svc, repo, planner, _ := rejectedPlan(t)
-	ctx := t.Context()
-	planner.deferFirst = true
-	req, err := svc.Retry(ctx, Viewer{IsAdmin: true, UserID: 1}, "retry")
-	if err != nil {
-		t.Fatal(err)
-	}
-	jobs, err := repo.ListTargets(ctx, req.ID)
-	if err != nil || len(jobs) != 2 || jobs[1].Dispatch != dispatchPrepared || len(planner.sends) != 1 {
-		t.Fatalf("expected deferred order: %v %v", jobs, err)
-	}
-	fc, err := svc.newFulfillContext(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Simulate an edit after the worker read its routing snapshot.
-	if _, err = repo.pool.Exec(ctx, `INSERT INTO request_routes(id,name,media_type,position,actions)
- VALUES('new','New','movie',0,'[{"slot":"second","skip":true}]');
- UPDATE media_request_targets SET retry_after=now() WHERE dispatch='prepared'`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = svc.reconcileRequest(ctx, *req, fc, false); err != nil {
-		t.Fatal(err)
-	}
-	jobs, err = repo.ListTargets(ctx, req.ID)
-	if err != nil || len(planner.sends) != 1 || jobs[1].Dispatch != dispatchRejected || jobs[1].Attempt != 1 {
-		t.Fatalf("automatic retry ignored skip: sends=%d orders=%+v err=%v", len(planner.sends), jobs, err)
+	for _, tc := range []struct {
+		name, edit string
+		stale      bool
+	}{
+		{"higher priority rule", `INSERT INTO request_routes(id,name,media_type,position,actions)
+ VALUES('new','New','movie',0,'[{"slot":"second","skip":true}]')`, true},
+		{"mode changed", `UPDATE request_routing SET mode='standard'`, true},
+		{"movies paused", `UPDATE request_routing SET plan_movies=false`, false},
+		{"series enabled", `UPDATE request_routing SET plan_series=true`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, repo, planner, _ := rejectedPlan(t)
+			ctx := t.Context()
+			planner.deferFirst = true
+			req, err := svc.Retry(ctx, Viewer{IsAdmin: true, UserID: 1}, "retry")
+			if err != nil {
+				t.Fatal(err)
+			}
+			jobs, err := repo.ListTargets(ctx, req.ID)
+			if err != nil || len(jobs) != 2 || jobs[1].Dispatch != dispatchPrepared || len(planner.sends) != 1 {
+				t.Fatalf("expected deferred order: %v %v", jobs, err)
+			}
+			fc, err := svc.newFulfillContext(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Simulate an edit after the worker read its routing snapshot.
+			if _, err = repo.pool.Exec(ctx, tc.edit+`; UPDATE media_request_targets SET retry_after=now() WHERE dispatch='prepared'`); err != nil {
+				t.Fatal(err)
+			}
+			if _, err = svc.reconcileRequest(ctx, *req, fc, false); err != nil {
+				t.Fatal(err)
+			}
+			jobs, err = repo.ListTargets(ctx, req.ID)
+			wantSends, wantDispatch := 2, dispatchAccepted
+			if tc.stale {
+				wantSends, wantDispatch = 1, dispatchRejected
+			}
+			if err != nil || len(planner.sends) != wantSends || len(jobs) != 2 || jobs[1].Dispatch != wantDispatch || jobs[1].Attempt != wantSends {
+				t.Fatalf("automatic retry: sends=%d orders=%+v err=%v", len(planner.sends), jobs, err)
+			}
+		})
 	}
 }

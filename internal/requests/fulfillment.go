@@ -600,7 +600,12 @@ func (s *Service) processOrder(ctx context.Context, repo *Repository, req Reques
 	if err := json.Unmarshal(t.Job, &saved); err != nil || saved.Job == nil {
 		return errors.New("invalid stored request operation")
 	}
-	if t.Dispatch == "accepted" {
+	if t.Dispatch == dispatchAccepted {
+		// Expire before the lookup so even an offline provider or a timed-out
+		// status call cannot leave a frozen percentage indefinitely.
+		if err := repo.expireOrderProgress(ctx, t, s.now()); err != nil {
+			return err
+		}
 		found, err := s.cachedPlannedPresence(ctx, fc, req, t, saved.Job.Attributes)
 		if err != nil {
 			return err
@@ -702,8 +707,8 @@ func recordOrderResults(ctx context.Context, repo *Repository, t Target, ops []*
 	if r.Outcome == v1.FulfillmentOutcome_FULFILLMENT_OUTCOME_REJECTED || r.Outcome == v1.FulfillmentOutcome_FULFILLMENT_OUTCOME_RETRYABLE || r.Status == "failed" {
 		return repo.observeOperation(ctx, t, dispatchRejected, StatusFailed, r.ExternalId, "The provider could not complete this order")
 	}
-	if r.Status == "downloading" {
-		return repo.observeOrderProgress(ctx, t, dispatchAccepted, StatusDownloading, r.ExternalId, "", downloadProgressFromProto(r.Progress))
+	if status := Status(r.Status); status == StatusQueued || status == StatusDownloading {
+		return repo.observeOrderProgress(ctx, t, dispatchAccepted, status, r.ExternalId, "", downloadProgressFromProto(r.Progress))
 	}
 	return repo.observeOperation(ctx, t, dispatchAccepted, StatusQueued, r.ExternalId, "")
 }

@@ -154,7 +154,14 @@ func refreshRejectedOrders(ctx context.Context, tx pgx.Tx, id string, changes []
 // A higher priority rule can replace a selection without changing the old
 // rule's revision. Compare the routing inputs from the whole media type.
 func (fc *fulfillContext) routingRevisions(mediaType MediaType) []int64 {
-	revisions := []int64{fc.activation.Revision}
+	// The editor revision also changes when planning is paused or enabled.
+	// Bind prepared work to the mode alone. Route revisions are positive,
+	// leaving 0 for Advanced (also the missing-row default) and -1 for Standard.
+	mode := int64(0)
+	if fc.activation.Mode == RoutingStandard {
+		mode = -1
+	}
+	revisions := []int64{mode}
 	for _, r := range fc.routes {
 		if r.MediaType == mediaType && r.Enabled {
 			revisions = append(revisions, r.Revision)
