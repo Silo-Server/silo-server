@@ -76,18 +76,12 @@ export function RequestQueueDialog({
   handlers: RequestQueueActionHandlers;
   onOpenChange: (open: boolean) => void;
 }) {
-  const t = useT();
   return (
     <Dialog open={request !== null} onOpenChange={onOpenChange}>
       <DialogContent
         className="flex max-h-[min(46rem,calc(100dvh-4rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
         showCloseButton={false}
       >
-        {/* Its own close button, with a backing that stays visible over the backdrop. */}
-        <DialogClose className="bg-background/75 hover:bg-background focus-visible:ring-ring absolute end-3 top-3 z-10 rounded-md p-1.5 backdrop-blur transition-colors focus-visible:ring-2 focus-visible:outline-none">
-          <X className="size-4" aria-hidden="true" />
-          <span className="sr-only">{t("web.admin.requests.detail.close")}</span>
-        </DialogClose>
         {request ? (
           <RequestDetail request={request} requesterName={requesterName} handlers={handlers} />
         ) : null}
@@ -117,6 +111,13 @@ function RequestDetail({
   return (
     <>
       <div className="min-h-0 flex-1 overflow-y-auto">
+        {/* Pin the control inside the scrollport so it clears the native scrollbar. */}
+        <div className="sticky top-0 z-10 h-0">
+          <DialogClose className="bg-background/75 hover:bg-background focus-visible:ring-ring absolute end-3 top-3 rounded-md p-1.5 backdrop-blur transition-colors focus-visible:ring-2 focus-visible:outline-none">
+            <X className="size-4" aria-hidden="true" />
+            <span className="sr-only">{t("web.admin.requests.detail.close")}</span>
+          </DialogClose>
+        </div>
         <div className="relative">
           {backdrop ? (
             <div className="relative h-36 overflow-hidden sm:h-44">
