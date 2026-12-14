@@ -1305,6 +1305,7 @@
 ./internal/metadata TestRecoveryPrefersSeriesAnchorColumnPostgres
 ./internal/metadata TestPersistRecoverySkipsUnrelatedHolderPostgres
 ./internal/metadata TestPersistRecoveryChecksSourcePostgres
+./internal/metadata TestPersistRecoveryChecksMergeSourcePostgres
 ./internal/metadata TestPersistRecoveryPreservesEditedSurvivorPostgres
 ./internal/metadata TestPersistRecoveryReportsMergeOnReleaseFailurePostgres
 ./internal/metadata TestPersistRecoveryKeepsOwnerMatchedSinceLookupPostgres

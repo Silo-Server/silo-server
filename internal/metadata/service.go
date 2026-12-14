@@ -4122,9 +4122,9 @@ func (s *MetadataService) persistItemAndProviderIDsTx(
 	steps itemWriteSteps,
 ) (string, error) {
 	contentID := item.ContentID
-	var survivor providerIdentitySnapshot
+	var source, survivor providerIdentitySnapshot
 	first := steps
-	first.captureSource = &survivor
+	first.captureSource = &source
 	err := s.persistItemAndProviderIDsOnceTx(ctx, itemRepo, providerRepo, item, providerIDs, first)
 	if err == nil {
 		return contentID, nil
@@ -4138,7 +4138,7 @@ func (s *MetadataService) persistItemAndProviderIDsTx(
 	// row lacks, so that merge clears them first in its own transaction. A
 	// retry on this row clears them with the identity write.
 	reboundTo, dropped, recoverErr := s.recoverProviderIDConflict(ctx, contentID, providerIDs, contentType, true,
-		conflictMerge{markIdentity: steps.identityChosen, clearSourceLocalizations: steps.clearLocalizations, survivor: &survivor})
+		conflictMerge{source: &source, survivor: &survivor, markIdentity: steps.identityChosen, clearSourceLocalizations: steps.clearLocalizations})
 	if recoverErr != nil {
 		return reboundTo, fmt.Errorf("recovering provider ID conflict for %s: %w", contentID, recoverErr)
 	}
@@ -4153,7 +4153,10 @@ func (s *MetadataService) persistItemAndProviderIDsTx(
 			return reboundTo, fmt.Errorf("choosing artwork for %s after conflict recovery: %w", reboundTo, err)
 		}
 	}
-	steps.survivor = &survivor
+	steps.survivor = &source
+	if survivor.row.contentID != "" {
+		steps.survivor = &survivor
+	}
 	if retryErr := s.persistItemAndProviderIDsOnceTx(ctx, itemRepo, providerRepo, item, providerIDs, steps.forRetry(reboundTo == contentID)); retryErr != nil {
 		// A merge, if any, committed before this retry.
 		return reboundTo, fmt.Errorf("persisting provider IDs after conflict recovery for %s: %w", reboundTo, retryErr)
@@ -4210,7 +4213,7 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 	// whether the retry can insert it, before changing any dependent rows.
 	insertOnly := steps.survivor != nil && steps.survivor.row.contentID == ""
 	if steps.survivor != nil && !insertOnly {
-		if err := steps.survivor.checkRetry(ctx, tx, item.ContentID); err != nil {
+		if err := steps.survivor.checkUnchanged(ctx, tx, item.ContentID); err != nil {
 			return err
 		}
 	}
@@ -10530,8 +10533,20 @@ func (s *MetadataService) recoverProviderIDConflictWith(
 	}
 	if s.dbPool != nil {
 		var sourceStatus string
-		statusErr := s.dbPool.QueryRow(ctx, `SELECT status FROM media_items WHERE content_id = $1`, sourceContentID).Scan(&sourceStatus)
-		if errors.Is(statusErr, pgx.ErrNoRows) {
+		var missing bool
+		if merge.source != nil {
+			// An existing source must go through the two-row lock even if
+			// it has since disappeared. Only a rolled-back insert redirects.
+			sourceStatus = merge.source.row.status
+			missing = merge.source.row.contentID == ""
+		} else {
+			err := s.dbPool.QueryRow(ctx, `SELECT status FROM media_items WHERE content_id = $1`, sourceContentID).Scan(&sourceStatus)
+			missing = errors.Is(err, pgx.ErrNoRows)
+			if err != nil && !missing {
+				return "", fmt.Errorf("loading source status for provider conflict recovery: %w", err)
+			}
+		}
+		if missing {
 			// A rolled-back insert has no source to merge. Still verify the
 			// destination before redirecting the retry to it.
 			tx, err := s.dbPool.BeginTx(ctx, catalog.MetadataCurationTxOptions(ctx))
@@ -10543,13 +10558,19 @@ func (s *MetadataService) recoverProviderIDConflictWith(
 			if err != nil {
 				return "", err
 			}
+			if merge.source != nil {
+				var appeared bool
+				if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_items WHERE content_id = $1)`, sourceContentID).Scan(&appeared); err != nil {
+					return "", fmt.Errorf("checking rolled-back source %s: %w", sourceContentID, err)
+				}
+				if appeared {
+					return "", fmt.Errorf("item %s was created during conflict recovery", sourceContentID)
+				}
+			}
 			if merge.survivor != nil {
 				*merge.survivor = identity
 			}
 			return existing.ContentID, nil
-		}
-		if statusErr != nil {
-			return "", fmt.Errorf("loading source status for provider conflict recovery: %w", statusErr)
 		}
 		if isProvisionalOwnershipStatus(sourceStatus) {
 			canonicalID, err := canonicalizeProviderIDDuplicateInto(ctx, s.dbPool, s.recsStaler, sourceContentID, existing.ContentID, false, merge)

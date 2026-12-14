@@ -302,6 +302,80 @@ func TestPersistRecoveryChecksSourcePostgres(t *testing.T) {
 	}
 }
 
+func TestPersistRecoveryChecksMergeSourcePostgres(t *testing.T) {
+	db := newRecoveryTestDB(t)
+	for _, tc := range []struct {
+		name, status, change string
+	}{
+		{"provisional source edited", "pending", "edit"},
+		{"canonical source edited", "matched", "edit"},
+		{"source disappeared", "pending", "delete"},
+		{"source appeared", "", "insert"},
+		{"rolled back insert redirects", "", ""},
+		{"unchanged source wins", "matched", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			suffix := uuid.NewString()
+			source, target := "source-"+suffix, "target-"+suffix
+			tmdb := "tmdb-" + suffix
+			t.Cleanup(func() {
+				_, _ = db.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{source, target})
+			})
+			db.exec(t, `INSERT INTO media_items (content_id, type, title, status, tmdb_id)
+				VALUES ($1, 'movie', 'Owner', 'matched', $2)`, target, tmdb)
+			db.exec(t, `INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id)
+				VALUES ($1, 'movie', 'tmdb', $2)`, target, tmdb)
+			// The older source wins when both items are matched.
+			insertSource := func(status string) {
+				db.exec(t, `INSERT INTO media_items (content_id, type, title, status, created_at)
+					VALUES ($1, 'movie', 'Original', $2, now() - interval '1 day')`, source, status)
+			}
+			if tc.status != "" {
+				insertSource(tc.status)
+			}
+			svc := db.service()
+			svc.itemRepo = &recoveryLookupRepo{ItemRepository: db.items, onLookup: func() {
+				switch tc.change {
+				case "edit":
+					db.exec(t, `INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id)
+						VALUES ($1, 'movie', 'imdb', $2)`, source, "imdb-"+suffix)
+				case "delete":
+					db.exec(t, `DELETE FROM media_items WHERE content_id = $1`, source)
+				case "insert":
+					insertSource("pending")
+				}
+			}}
+			item := &models.MediaItem{ContentID: source, Type: "movie", Title: "Replacement", Status: "matched", TmdbID: tmdb}
+			got, err := svc.persistItemAndProviderIDsTx(ctx, db.items, db.providers, item,
+				map[string]string{"tmdb": tmdb}, tc.status == "", nil, false, "movie", itemWriteSteps{})
+			if tc.change == "" {
+				want := target
+				if tc.status != "" {
+					want = source
+				}
+				if err != nil || got != want || db.ownerOf(t, "tmdb", tmdb) != want {
+					t.Fatalf("retry returned %q, %v, want success under %q", got, err, want)
+				}
+				return
+			}
+			if err == nil || got != "" || db.ownerOf(t, "tmdb", tmdb) != target {
+				t.Fatalf("recovery returned %q, %v, want refusal before merging", got, err)
+			}
+			saved, err := db.items.GetByID(ctx, target)
+			if err != nil || saved == nil || saved.Title != "Owner" {
+				t.Fatalf("owner after refusal = %v, %v", saved, err)
+			}
+			if tc.change != "delete" {
+				saved, err = db.items.GetByID(ctx, source)
+				if err != nil || saved == nil || saved.Title != "Original" {
+					t.Fatalf("source after refusal = %v, %v", saved, err)
+				}
+			}
+		})
+	}
+}
+
 func TestPersistRecoveryPreservesEditedSurvivorPostgres(t *testing.T) {
 	db := newRecoveryTestDB(t)
 	suffix := uuid.NewString()

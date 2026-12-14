@@ -587,13 +587,13 @@ func (r providerOwnerRequest) checkLocked(ctx context.Context, tx pgx.Tx, conten
 	return identity, nil
 }
 
-// The retry replaces the whole set. Agreement on the title alone would
-// allow it to discard changes to a secondary provider.
+// A merge moves provider IDs and a retry replaces the whole set. Agreement
+// on the title alone would allow either to discard a secondary provider edit.
 func (before providerIdentitySnapshot) matches(current providerIdentitySnapshot) bool {
 	return before.row == current.row && maps.Equal(before.stored, current.stored)
 }
 
-func (before providerIdentitySnapshot) checkRetry(ctx context.Context, tx pgx.Tx, contentID string) error {
+func (before providerIdentitySnapshot) checkUnchanged(ctx context.Context, tx pgx.Tx, contentID string) error {
 	current, err := lockProviderIdentity(ctx, tx, contentID)
 	if err != nil {
 		return err
@@ -608,6 +608,9 @@ func (before providerIdentitySnapshot) checkRetry(ctx context.Context, tx pgx.Tx
 // the merge that resolves it, about the item being written (the source).
 type conflictMerge struct {
 	owner providerOwnerRequest
+	// The first transaction captured the source before writing. A zero
+	// snapshot records absence. Drift repair and legacy writes leave it nil.
+	source *providerIdentitySnapshot
 	// A write retry needs the survivor's identity before commit. Drift
 	// repair has no retry and leaves this nil.
 	survivor *providerIdentitySnapshot
@@ -619,6 +622,18 @@ type conflictMerge struct {
 	// copies them: they describe the match being corrected. The clear
 	// commits or rolls back with the merge.
 	clearSourceLocalizations *localizationClear
+}
+
+// Both item rows are locked. Check the original write target even when
+// canonical selection keeps it and retires the owner instead.
+func (m conflictMerge) checkLocked(ctx context.Context, tx pgx.Tx, sourceID, ownerID string) error {
+	if m.source != nil {
+		if err := m.source.checkUnchanged(ctx, tx, sourceID); err != nil {
+			return err
+		}
+	}
+	_, err := m.owner.checkLocked(ctx, tx, ownerID)
+	return err
 }
 
 func (m conflictMerge) captureSurvivor(ctx context.Context, tx pgx.Tx, contentID string) error {
@@ -679,8 +694,7 @@ func canonicalizeProviderIDDuplicate(
 	if err != nil {
 		return "", err
 	}
-	// The lookup selected the right item, even if the left one wins on content.
-	if _, err := merge.owner.checkLocked(ctx, tx, rightContentID); err != nil {
+	if err := merge.checkLocked(ctx, tx, leftContentID, rightContentID); err != nil {
 		return "", err
 	}
 	if !allowMatchedSource && isConfirmedOwnershipStatus(source.Status) {
@@ -785,7 +799,7 @@ func canonicalizeProviderIDDuplicateInto(
 	if !sourceOK || !canonicalOK {
 		return "", fmt.Errorf("expected two duplicate provider owners, got %d", len(candidates))
 	}
-	if _, err := merge.owner.checkLocked(ctx, tx, canonicalID); err != nil {
+	if err := merge.checkLocked(ctx, tx, sourceID, canonicalID); err != nil {
 		return "", err
 	}
 	if !allowMatchedSource && isConfirmedOwnershipStatus(source.Status) {
