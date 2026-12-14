@@ -26,6 +26,8 @@ type nativeEndClaim struct {
 	// attempt row (an unsequenced bridge play, or a store that keeps none)
 	// cannot be arbitrated, so its caller owns its end as before.
 	owned bool
+	// A failed store operation cannot establish that the attempt is absent.
+	uncertain bool
 	// earlierStopID is the stop id of an end that won the row before this
 	// caller and that another caller finished or is finishing; this caller
 	// holds nothing of it.
@@ -72,6 +74,7 @@ func claimNativeEnd(ctx context.Context, planStore playback.PlanStoreV3, deny *p
 	record, err := planStore.GetAttempt(ctx, sessionID)
 	if err != nil {
 		if !errors.Is(err, playback.ErrSessionNotFound) {
+			claim.uncertain = true
 			slog.WarnContext(ctx, "failed to read playback attempt before ending it", "component", "api", "session", sessionID, "playback_session_id", sessionID, "error", err)
 		}
 		return claim
@@ -80,11 +83,7 @@ func claimNativeEnd(ctx context.Context, planStore playback.PlanStoreV3, deny *p
 	if err != nil {
 		if !errors.Is(err, playback.ErrSessionNotFound) {
 			slog.WarnContext(ctx, "failed to stop playback attempt server-side", "component", "api", "session", sessionID, "playback_session_id", sessionID, "error", err)
-			// A lost reply may hide a committed expiry. Leave its writers
-			// to the sweep or a retry, never a stale local copy.
-			if endReasonForStop(sessionID, stopID) == PlaybackEndExpired {
-				return nativeEndClaim{}
-			}
+			claim.uncertain = true
 		}
 		return claim
 	}

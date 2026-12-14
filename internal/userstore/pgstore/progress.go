@@ -239,8 +239,9 @@ func (s *PostgresUserStore) updateProgress(ctx context.Context, exec func(contex
 			resume_session_id = excluded.resume_session_id,
 			updated_at = excluded.updated_at,
 			event_at = excluded.updated_at
-		WHERE $7::timestamptz IS NULL OR COALESCE(user_watch_progress.resume_at, user_watch_progress.updated_at) < $7`,
-		s.userID, profileID, mediaItemID, position, duration, completed, acceptedAt, sessionID,
+		WHERE $9 OR CASE WHEN $7::timestamptz IS NULL THEN user_watch_progress.resume_at IS NULL
+			ELSE COALESCE(user_watch_progress.resume_at, user_watch_progress.updated_at) < $7 END`,
+		s.userID, profileID, mediaItemID, position, duration, completed, acceptedAt, sessionID, sample == nil,
 	)
 	if err != nil {
 		return false, fmt.Errorf("updating progress: %w", err)
@@ -312,15 +313,17 @@ func (s *PostgresUserStore) SetProgressIfNewer(ctx context.Context, profileID, m
 	}
 	// event_at is the LWW comparison key (the clamped client event time); the
 	// synced_seq cursor is stamped server-side by the user_watch_progress trigger.
+	// A fast device must not put the resume point ahead of the next live seek.
 	tag, err := s.pool.Exec(ctx, `
-		INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at, event_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
+		INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at, event_at, resume_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $7, LEAST($7::timestamptz, clock_timestamp()))
 		ON CONFLICT(user_id, profile_id, media_item_id) DO UPDATE SET
 				position_seconds = EXCLUDED.position_seconds,
 				duration_seconds = EXCLUDED.duration_seconds,
 				completed = user_watch_progress.completed OR EXCLUDED.completed,
 				updated_at = EXCLUDED.updated_at,
-				event_at = EXCLUDED.event_at
+				event_at = EXCLUDED.event_at,
+				resume_at = EXCLUDED.resume_at, resume_session_id = NULL
 			WHERE EXCLUDED.event_at > user_watch_progress.event_at`,
 		s.userID, profileID, mediaItemID, position, duration, completed, updatedAt.UTC(),
 	)
@@ -577,7 +580,8 @@ func (s *PostgresUserStore) markBatchProgress(ctx context.Context, tx pgx.Tx, pr
 			resume_session_id = NULL,
 			updated_at = EXCLUDED.updated_at,
 			event_at = EXCLUDED.event_at
- WHERE ($7::timestamptz IS NULL OR COALESCE(user_watch_progress.resume_at, user_watch_progress.updated_at) < $7)
+ WHERE ($8 OR CASE WHEN $7::timestamptz IS NULL THEN user_watch_progress.resume_at IS NULL
+          ELSE COALESCE(user_watch_progress.resume_at, user_watch_progress.updated_at) < $7 END)
  AND (NOT user_watch_progress.completed
   OR (user_watch_progress.position_seconds > 0 AND user_watch_progress.media_item_id = ANY($6::text[]))
   OR EXISTS (
@@ -586,7 +590,7 @@ func (s *PostgresUserStore) markBatchProgress(ctx context.Context, tx pgx.Tx, pr
   AND hhi.media_item_id = user_watch_progress.media_item_id AND user_watch_progress.updated_at <= hhi.hidden_before
  ))
  RETURNING media_item_id`,
-		s.userID, profileID, mediaItemIDs, durations, eventDates, rewatchIDs, acceptedAt,
+		s.userID, profileID, mediaItemIDs, durations, eventDates, rewatchIDs, acceptedAt, expiry == nil,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("marking watched batch: %w", err)
@@ -597,7 +601,7 @@ func (s *PostgresUserStore) markBatchProgress(ctx context.Context, tx pgx.Tx, pr
 	}
 	// The upsert locked every target. Finish any episode whose newer
 	// position won without moving its date, position or file hints.
-	if acceptedAt != nil && len(marked) < len(mediaItemIDs) {
+	if expiry != nil && len(marked) < len(mediaItemIDs) {
 		rows, err := tx.Query(ctx, `UPDATE user_watch_progress SET completed = TRUE
 			WHERE user_id = $1 AND profile_id = $2 AND media_item_id = ANY($3::text[]) AND NOT completed
 			RETURNING media_item_id`, s.userID, profileID, mediaItemIDs)

@@ -1016,3 +1016,23 @@ func TestLifecycleSweepExpiryKeepsANewerResumePointDB(t *testing.T) {
 		}
 	}
 }
+
+func TestLifecycleSweepRecoversExpiryWithoutSampleDB(t *testing.T) {
+	ctx, pool, account := lifecycleTestDB(t)
+	file := lifecycleTestFile(t, ctx, pool)
+	plans := planstore.NewPostgres(pool)
+	session := uuid.NewString()
+	seedAbandonedNativePlay(t, ctx, pool, plans, account, file, session, 0, false)
+	// The play started past the watched threshold and never reported.
+	h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: &models.MediaFile{ID: file, ContentID: "movie", Duration: 950}})
+	h.PlanStoreV3 = plans
+	admin := NewPGPlaybackAdminStore(pool, nil)
+	h.AdminStore = failingEndAdminStore{admin}
+	h.sweepLifecycle(ctx, pool, time.Now())
+	h.AdminStore = admin
+	h.sweepLifecycle(ctx, pool, time.Now())
+	var completed bool
+	if err := pool.QueryRow(ctx, `SELECT completed FROM admin_playback_history WHERE session_id=$1`, session).Scan(&completed); err != nil || completed {
+		t.Fatalf("recovered admin completion = %v, %v; want incomplete", completed, err)
+	}
+}

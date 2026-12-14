@@ -27,6 +27,7 @@ func RunExpiryOrder(t *testing.T, store userstore.UserStore) {
 	}{
 		{order: [2]time.Time{older, newer}},
 		{order: [2]time.Time{newer, older}},
+		{order: [2]time.Time{newer, {}}}, // An unstamped sample from before the upgrade.
 		{order: [2]time.Time{older, newer}, cutoff: now.Add(time.Hour)},
 		{order: [2]time.Time{older, newer}, finishBetween: true},
 	} {
@@ -72,6 +73,7 @@ func RunExpiryOrder(t *testing.T, store userstore.UserStore) {
 	}
 
 	checkEpisodeSpanExpiry(t, store, now, older, newer)
+	checkOfflineClockSkew(t, store)
 
 	// Marking an item watched may lift its visible date past a restored
 	// history cutoff. A later native rewatch still needs a resume point.
@@ -139,5 +141,31 @@ func checkEpisodeSpanExpiry(t *testing.T, store userstore.UserStore, now, older,
 		if got, err := store.GetProgress(ctx, "p1", episode); err != nil || got == nil || got.PositionSeconds != 300 || !got.Completed {
 			t.Errorf("later episode recovery %v = %+v, %v", order, got, err)
 		}
+	}
+}
+
+// A device can be a minute fast. Its event still orders offline writes,
+// but the next native seek must be recoverable on expiry.
+func checkOfflineClockSkew(t *testing.T, store userstore.UserStore) {
+	t.Helper()
+	ctx := t.Context()
+	now := time.Now().UTC()
+	applied, err := store.SetProgressIfNewer(ctx, "p1", "skew", 900, 3600, false, now.Add(time.Minute))
+	if err != nil || !applied {
+		t.Fatalf("offline update = %v, %v", applied, err)
+	}
+	applied, err = store.SetProgressIfNewer(ctx, "p1", "skew", 600, 3600, false, now.Add(30*time.Second))
+	if err != nil || applied {
+		t.Fatalf("older offline update = %v, %v", applied, err)
+	}
+	_, _, err = userstore.CommitPlaybackStop(ctx, store, userstore.PlaybackStopWrite{
+		Entry:       userstore.WatchHistoryEntry{ID: uuid.NewString(), ProfileID: "p1", MediaItemID: "skew", WatchedAt: now.Format(time.RFC3339), DurationSeconds: 3600, Source: userstore.WatchHistorySourcePlayback},
+		ReplayUntil: now.Add(time.Hour), PositionSeconds: 300,
+		Expiry: &userstore.PlaybackSample{SessionID: uuid.NewString(), Sequence: 1, AcceptedAt: time.Now().Add(time.Second)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := store.GetProgress(ctx, "p1", "skew"); err != nil || got == nil || got.PositionSeconds != 300 {
+		t.Errorf("seek after offline update = %+v, %v", got, err)
 	}
 }

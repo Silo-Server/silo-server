@@ -1844,7 +1844,9 @@ func (h *PlaybackHandler) expireSessionCopy(ctx context.Context, session *playba
 	defer h.forgetProgressSideEffectLock(session.ID)
 	// A row already stopped has its own end; one this copy cannot confirm it
 	// owns through the store is left to that end, never recorded again here.
-	if !claim.owned || (stopped && !claim.leased()) {
+	// A read failure or lost stop reply leaves native expiry to recovery.
+	// A Jellyfin copy has no native attempt to recover.
+	if !claim.owned || (stopped && !claim.leased()) || (claim.uncertain && !session.IsJellyfinCompat) {
 		slog.InfoContext(ctx, "dropped stale local playback session copy", "session", session.ID, "playback_session_id", session.ID)
 		h.closeTranscodeForSession(session)
 		return

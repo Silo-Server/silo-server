@@ -29,6 +29,13 @@ func SetProgress(db *sql.DB, profileID, mediaItemID string, position, duration f
 	return err
 }
 
+// Explicit writes always apply. A heartbeat from before the upgrade can
+// replace only another unstamped row. Fallback dates have second precision.
+const resumeWriteAllowedSQL = `(? OR CASE
+ WHEN NOT ? THEN watch_progress.resume_at_ns IS NULL
+ WHEN watch_progress.resume_at_ns IS NOT NULL THEN watch_progress.resume_at_ns < excluded.resume_at_ns
+ ELSE julianday(watch_progress.updated_at) < julianday(?) END)`
+
 // Keep the exact sample time separate from the whole-second visible timestamp.
 // For rows without a sample time, julianday handles fractional Jellyfin writes.
 func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID string, position, duration float64, thresholds userstore.ProgressThresholds, sample *userstore.PlaybackSample, hints *userstore.VersionHints, at time.Time) (bool, error) {
@@ -60,11 +67,8 @@ func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID s
 			resume_session_id = excluded.resume_session_id,
 			updated_at = excluded.updated_at,
 			event_at = excluded.updated_at
-		WHERE NOT ? OR CASE WHEN watch_progress.resume_at_ns IS NOT NULL
-			THEN watch_progress.resume_at_ns < excluded.resume_at_ns
-			ELSE julianday(watch_progress.updated_at) < julianday(?) END
-	`
-	result, err := db.Exec(query, profileID, mediaItemID, position, duration, completed, at.UnixNano(), sessionID, stamp, stamp, profileID, mediaItemID, ordered, stamp)
+		WHERE ` + resumeWriteAllowedSQL
+	result, err := db.Exec(query, profileID, mediaItemID, position, duration, completed, at.UnixNano(), sessionID, stamp, stamp, profileID, mediaItemID, sample == nil, ordered, stamp)
 	if err != nil {
 		return false, fmt.Errorf("setting progress: %w", err)
 	}
@@ -118,6 +122,28 @@ func SetProgressAt(db *sql.DB, profileID, mediaItemID string, position, duration
 }
 
 func SetProgressIfNewer(db *sql.DB, profileID, mediaItemID string, position, duration float64, completed bool, updatedAt time.Time) (bool, error) {
+	return NewSQLiteUserStore(db).SetProgressIfNewer(context.Background(), profileID, mediaItemID, position, duration, completed, updatedAt)
+}
+
+// Keep the device date for offline ordering. Only a future event needs
+// the attempt clock to keep it from blocking a later native seek.
+func (s *SQLiteUserStore) SetProgressIfNewer(ctx context.Context, profileID, mediaItemID string, position, duration float64, completed bool, updatedAt time.Time) (bool, error) {
+	if !updatedAt.After(time.Now()) {
+		return setProgressIfNewer(s.db, profileID, mediaItemID, position, duration, completed, updatedAt, updatedAt)
+	}
+	var applied bool
+	err := s.withPlaybackWrite(ctx, func(tx preferenceSettingsExecutor, at time.Time) error {
+		if updatedAt.Before(at) {
+			at = updatedAt
+		}
+		var err error
+		applied, err = setProgressIfNewer(tx, profileID, mediaItemID, position, duration, completed, updatedAt, at)
+		return err
+	})
+	return applied && err == nil, err
+}
+
+func setProgressIfNewer(db preferenceSettingsExecutor, profileID, mediaItemID string, position, duration float64, completed bool, updatedAt, resumeAt time.Time) (bool, error) {
 	if position < 0 {
 		position = 0
 	}
@@ -129,6 +155,7 @@ func SetProgressIfNewer(db *sql.DB, profileID, mediaItemID string, position, dur
 	}
 	if updatedAt.IsZero() {
 		updatedAt = time.Now().UTC()
+		resumeAt = updatedAt
 	}
 	updatedAtText := updatedAt.UTC().Format(time.RFC3339)
 	suppressed, err := historyIsHidden(db, profileID, mediaItemID, updatedAtText)
@@ -141,16 +168,17 @@ func SetProgressIfNewer(db *sql.DB, profileID, mediaItemID string, position, dur
 	// event_at is the LWW comparison key (the clamped client event time); the
 	// synced_seq cursor is stamped server-side by the watch_progress triggers.
 	res, err := db.Exec(`
-		INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at, event_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at, event_at, resume_at_ns)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(profile_id, media_item_id) DO UPDATE SET
 			position_seconds = excluded.position_seconds,
 			duration_seconds = excluded.duration_seconds,
 			completed = watch_progress.completed OR excluded.completed,
 			updated_at = excluded.updated_at,
-			event_at = excluded.event_at
+			event_at = excluded.event_at,
+			resume_at_ns = excluded.resume_at_ns, resume_session_id = NULL
 		WHERE excluded.event_at > watch_progress.event_at
-	`, profileID, mediaItemID, position, duration, completed, updatedAtText, updatedAtText)
+	`, profileID, mediaItemID, position, duration, completed, updatedAtText, updatedAtText, resumeAt.UnixNano())
 	if err != nil {
 		return false, fmt.Errorf("setting newer progress: %w", err)
 	}
@@ -208,9 +236,7 @@ const markWatchedBatchProgressSQL = `
   SELECT 1 FROM hidden_history_items hhi
   WHERE hhi.profile_id = watch_progress.profile_id AND hhi.media_item_id = watch_progress.media_item_id
   AND watch_progress.updated_at <= hhi.hidden_before
- )) AND (NOT ? OR CASE WHEN watch_progress.resume_at_ns IS NOT NULL
- THEN watch_progress.resume_at_ns < excluded.resume_at_ns
- ELSE julianday(watch_progress.updated_at) < julianday(?) END)
+ )) AND ` + resumeWriteAllowedSQL + `
  RETURNING media_item_id
 	`
 
@@ -286,9 +312,9 @@ func markWatchedBatchTx(ctx context.Context, tx preferenceSettingsExecutor, prof
 		}
 		var markedID string
 		err := tx.QueryRowContext(ctx, markWatchedBatchProgressSQL,
-			profileID, mediaItemID, duration, writtenAt.UnixNano(), now, now, profileID, mediaItemID, target.RecordRewatch, ordered, now,
+			profileID, mediaItemID, duration, writtenAt.UnixNano(), now, now, profileID, mediaItemID, target.RecordRewatch, expiry == nil, ordered, now,
 		).Scan(&markedID)
-		if ordered && errors.Is(err, sql.ErrNoRows) {
+		if expiry != nil && errors.Is(err, sql.ErrNoRows) {
 			// A newer seek can keep its position while this play completes.
 			err = tx.QueryRowContext(ctx, `UPDATE watch_progress SET completed = 1
 				WHERE profile_id = ? AND media_item_id = ? AND completed = 0 RETURNING media_item_id`, profileID, mediaItemID).Scan(&markedID)
@@ -1292,7 +1318,7 @@ func DeleteHistoryBySource(db *sql.DB, profileID string, mediaItemIDs []string, 
 	return nil
 }
 
-func historyIsHidden(db *sql.DB, profileID, mediaItemID, watchedAt string) (bool, error) {
+func historyIsHidden(db preferenceSettingsExecutor, profileID, mediaItemID, watchedAt string) (bool, error) {
 	var exists bool
 	if err := db.QueryRow(`
 		SELECT EXISTS(

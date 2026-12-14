@@ -269,10 +269,6 @@ func (s *SQLiteUserStore) SetProgressAt(_ context.Context, profileID, mediaItemI
 	return SetProgressAt(s.db, profileID, mediaItemID, position, duration, completed, updatedAt)
 }
 
-func (s *SQLiteUserStore) SetProgressIfNewer(_ context.Context, profileID, mediaItemID string, position, duration float64, completed bool, updatedAt time.Time) (bool, error) {
-	return SetProgressIfNewer(s.db, profileID, mediaItemID, position, duration, completed, updatedAt)
-}
-
 func (s *SQLiteUserStore) UpdateProgressHints(_ context.Context, profileID, mediaItemID string, hints userstore.VersionHints) error {
 	return UpdateProgressHints(s.db, profileID, mediaItemID, hints)
 }

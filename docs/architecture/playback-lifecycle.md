@@ -351,8 +351,8 @@ afterward. Attempt creation therefore cannot date the position.
 The attempt store stamps each accepted sample with `accepted_at` after locking
 the attempt. Replays return the original stamp. A replan does not change it.
 The stop receipt copies the stamp to `accepted_sample_at` so another server can
-finish an interrupted expiry. A sample from before stamping began still follows
-the old write behavior.
+finish an interrupted expiry. A sample from before stamping began can replace
+only a position that also lacks a stamp.
 
 Heartbeats and expiry recovery write the resume point and file hints together.
 Both stores compare the original acceptance time with the time of the saved
@@ -377,7 +377,11 @@ the position only when the session and sample time match. A later rewatch
 keeps its position, timestamp and file hints. The same ordering applies when
 an expired play marks the remaining episodes of a combined file watched.
 
-If the server reads the attempt but cannot confirm that expiry committed,
+Offline updates still compare the device event dates. If the device clock
+runs ahead, the resume ordering time stops at the server write time, so
+a new native seek can take effect immediately.
+
+If the server cannot read the attempt or confirm that expiry committed,
 it leaves the write to a retry or the lifecycle sweep. Writing the local
 copy as a fresh stop could otherwise prevent recovery of a newer seek.
 
