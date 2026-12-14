@@ -7,6 +7,12 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import LibraryItemLink from "@/components/LibraryItemLink";
 import MediaCarousel from "@/components/MediaCarousel";
 import { RequestDownloadProgress } from "@/components/RequestDownloadProgress";
+import { RequestOptionsDialog } from "@/components/RequestOptionsDialog";
+import { useRequestOptionPrompt } from "@/hooks/useRequestOptionPrompt";
+import { listPendingRequestOptionsV2 } from "@/api/v2/requests";
+import { canEditRequestOptions } from "@/lib/requestOptions";
+import { useAuth } from "@/hooks/useAuth";
+import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import RequestPosterCard from "@/components/RequestPosterCard";
 import { RequestStatusBadge } from "@/components/RequestStatusBadge";
 import SearchBar from "@/components/SearchBar";
@@ -24,6 +30,8 @@ import {
   useMyMediaRequests,
   useRemoveFailedMediaRequest,
   useRequestDiscovery,
+  useRequestFeatureStatus,
+  useUpdatePendingRequestOptions,
 } from "@/hooks/queries/useRequests";
 import { useProfileRequestsAllowed } from "@/hooks/useCanRequest";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
@@ -48,7 +56,7 @@ import {
 import { useSectionTitle } from "@/lib/sectionTitle";
 import { carouselCardWidthClasses } from "@/lib/uiCustomization";
 import { cn } from "@/lib/utils";
-import { numberText, useT, type MessageKey } from "@/i18n";
+import { numberText, useT, useServerText, type MessageKey } from "@/i18n";
 
 type RequestTab = "discover" | "yours";
 type RequestGroupKey = "attention" | "on_the_way" | "in_library" | "cancelled";
@@ -323,6 +331,22 @@ function YoursTab({
   onBrowse?: () => void;
 }) {
   const t = useT();
+  const { user } = useAuth();
+  const { profile } = useCurrentProfile();
+  const status = useRequestFeatureStatus({ enabled: !!onBrowse });
+  const editable = onBrowse && status.data?.allowed && status.data.request_options_supported;
+  const edit = useRequestOptionPrompt();
+  const update = useUpdatePendingRequestOptions();
+  function editOptions(request: MediaRequest) {
+    void edit.start({
+      title: request.title,
+      edit: true,
+      load: (signal) => listPendingRequestOptionsV2(request.id, signal),
+      send: async (chosen) => {
+        if (chosen) await update.mutateAsync({ id: request.id, chosen });
+      },
+    });
+  }
   const cancelRequest = useCancelMediaRequest();
   const [cancelTarget, setCancelTarget] = useState<MediaRequest | null>(null);
   const cancellingID = cancelRequest.isPending ? cancelRequest.variables : undefined;
@@ -389,6 +413,12 @@ function YoursTab({
                     onCancel={
                       canCancelOwnRequest(request) ? () => setCancelTarget(request) : undefined
                     }
+                    onEdit={
+                      editable && canEditRequestOptions(request, user?.id, profile?.id)
+                        ? () => editOptions(request)
+                        : undefined
+                    }
+                    isEditing={edit.busy}
                     isCancelling={cancellingID === request.id}
                     onRemove={
                       canRemoveOwnRequest(request) ? () => setRemoveTarget(request) : undefined
@@ -413,6 +443,7 @@ function YoursTab({
         <StatusHelp />
       </div>
       {body}
+      <RequestOptionsDialog {...edit} />
       <CancelRequestDialog
         title={cancelTarget?.title ?? ""}
         open={cancelTarget !== null}
@@ -446,6 +477,8 @@ function YoursTab({
 function RequestRow({
   request,
   linkTitle,
+  onEdit,
+  isEditing,
   onCancel,
   isCancelling,
   onRemove,
@@ -454,6 +487,8 @@ function RequestRow({
   request: MediaRequest;
   /** Links the poster and title to the title's page. */
   linkTitle: boolean;
+  onEdit?: () => void;
+  isEditing: boolean;
   /** Offered only while the request can still be withdrawn. */
   onCancel?: () => void;
   isCancelling: boolean;
@@ -462,6 +497,7 @@ function RequestRow({
   isRemoving: boolean;
 }) {
   const t = useT();
+  const text = useServerText();
   const state = requestDisplayState(request.status, request.outcome, request.state);
   const href = requestDetailHref(request.media_type, request.tmdb_id);
   const poster = tmdbImageURL(request.poster_path, "w154");
@@ -518,6 +554,17 @@ function RequestRow({
             {state ? <RequestStatusBadge state={state} /> : null}
           </div>
           <p className="text-muted-foreground text-xs">{details.join(" · ")}</p>
+          {request.options?.length ? (
+            <p className="text-muted-foreground text-xs wrap-anywhere">
+              {request.options
+                .map((choice) =>
+                  [choice.destination, choice.label, choice.value_label]
+                    .filter(Boolean)
+                    .join(" · "),
+                )
+                .join(" / ")}
+            </p>
+          ) : null}
           {request.download ? (
             <RequestDownloadProgress
               download={request.download}
@@ -557,8 +604,8 @@ function RequestRow({
           ) : null}
         </div>
 
-        {onCancel || onRemove || request.library_content_id ? (
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+        {onEdit || onCancel || onRemove || request.library_content_id ? (
+          <div className="flex flex-wrap items-center gap-2 sm:max-w-[50%] sm:shrink-0 sm:justify-end">
             {request.library_content_id ? (
               <Button asChild variant="outline" size="sm">
                 <LibraryItemLink
@@ -571,13 +618,29 @@ function RequestRow({
                 </LibraryItemLink>
               </Button>
             ) : null}
+            {onEdit ? (
+              <Button
+                variant="outline"
+                size="sm"
+                type="button"
+                disabled={isEditing || isCancelling}
+                onClick={onEdit}
+                aria-label={text(
+                  "web.requests.options.editFor",
+                  { title: request.title },
+                  `Edit options for ${request.title}`,
+                )}
+              >
+                {text("web.requests.options.edit", undefined, "Edit options")}
+              </Button>
+            ) : null}
             {onCancel ? (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={onCancel}
-                disabled={isCancelling}
+                disabled={isCancelling || isEditing}
                 aria-label={t("web.requests.cancel.actionFor", { title: request.title })}
               >
                 {t("web.requests.cancel.action")}

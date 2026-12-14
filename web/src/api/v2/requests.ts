@@ -12,6 +12,8 @@ import type {
   RequestMediaPage,
   RequestMediaResult,
   RequestMediaType,
+  RequestOptionOffer,
+  RequestOptionsToSend,
   RequestSearchMediaType,
   RequestTarget,
   RequestUserState,
@@ -46,6 +48,33 @@ export function mediaRequestFromV2(r: Schemas["MediaRequest"]): MediaRequest {
       : {}),
     targets: targets.map(requestTargetFromV2),
   };
+}
+
+export function listRequestOptionsV2(
+  mediaType: RequestMediaType,
+  tmdbID: number,
+  signal: AbortSignal,
+  seasons?: number[],
+): Promise<RequestOptionOffer> {
+  return v2("GET /api/v2/requests/options/{media_type}/{tmdb_id}", {
+    path: { media_type: mediaType, tmdb_id: tmdbID },
+    query: { seasons: seasons?.join(",") },
+    signal,
+  });
+}
+
+export function listPendingRequestOptionsV2(
+  id: string,
+  signal: AbortSignal,
+): Promise<RequestOptionOffer> {
+  return v2("GET /api/v2/requests/{id}/options", { path: { id }, signal });
+}
+
+export function updatePendingRequestOptionsV2(
+  id: string,
+  body: RequestOptionsToSend,
+): Promise<MediaRequest> {
+  return v2("POST /api/v2/requests/{id}/options", { path: { id }, body }).then(mediaRequestFromV2);
 }
 
 export function createMediaRequestV2(body: V2Body<"POST /api/v2/requests">): Promise<MediaRequest> {

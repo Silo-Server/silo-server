@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { V2ProblemError } from "@/api/v2/request";
-import { t } from "@/i18n";
+import { t, serverText } from "@/i18n";
 import { v2 } from "@/api/v2/request";
 import {
   browseDiscoverV2,
@@ -24,6 +24,8 @@ import {
   listDiscoverStudiosV2,
   getMediaRequestV2,
   listMyMediaRequestsV2,
+  listRequestOptionsV2,
+  updatePendingRequestOptionsV2,
   searchRequestMediaV2,
 } from "@/api/v2/requests";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
@@ -35,6 +37,7 @@ import type {
   RequestDiscoverySection,
   RequestListParams,
   RequestMediaPage,
+  RequestOptionsToSend,
   RequestSearchMediaType,
   RequestMediaType,
 } from "@/api/types";
@@ -280,6 +283,32 @@ function sameSearchOtherPage(previous: readonly unknown[], next: readonly unknow
   return previous.slice(0, 5).every((part, index) => part === next[index]);
 }
 
+/** An offer is scoped to the viewer and the exact set of selected seasons.
+ * Drop it when the picker closes and abort a superseded lookup. */
+export function useSeasonRequestOptions(
+  tmdbID: number,
+  seasons: number[] | undefined,
+  open: boolean,
+) {
+  const status = useRequestFeatureStatus({ enabled: open });
+  const supported = status.data?.request_options_supported === true;
+  const { profile } = useCurrentProfile();
+  const options = useQuery({
+    queryKey: [...requestKeys.options("series", tmdbID, seasons), profile?.id],
+    queryFn: ({ signal }) => listRequestOptionsV2("series", tmdbID, signal, seasons),
+    enabled: open && supported,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  return {
+    offer: open && supported ? options.data : undefined,
+    loading: open && (status.isLoading || (supported && options.isFetching)),
+    failed: open && supported && options.isError,
+    refresh: options.refetch,
+  };
+}
+
 export function useCreateMediaRequest() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -322,6 +351,30 @@ export function useToggleRequestFollow() {
     },
     onError: (err) => {
       toast.error(err instanceof Error ? err.message : t("requests.error.follow"));
+    },
+  });
+}
+
+export function useUpdatePendingRequestOptions() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    retry: false,
+    mutationFn: ({ id, chosen }: { id: string; chosen: RequestOptionsToSend }) =>
+      updatePendingRequestOptionsV2(id, chosen),
+    onSuccess: () => {
+      toast.success(serverText("web.requests.options.saved", undefined, "Request options saved."));
+    },
+    onSettled: () => invalidateRequestSurfaces(queryClient),
+    onError: (err) => {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : serverText(
+              "web.requests.options.saveFailed",
+              undefined,
+              "Could not update this request.",
+            ),
+      );
     },
   });
 }

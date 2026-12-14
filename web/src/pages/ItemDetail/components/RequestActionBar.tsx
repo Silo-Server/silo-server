@@ -16,10 +16,11 @@ import {
 import type { MediaRequest, RequestMediaDetail } from "@/api/types";
 import { CancelRequestDialog } from "@/components/CancelRequestDialog";
 import { RequestDownloadProgress } from "@/components/RequestDownloadProgress";
+import { RequestOptionsDialog } from "@/components/RequestOptionsDialog";
+import { useSubmitMediaRequest } from "@/hooks/useSubmitMediaRequest";
 import { RequestSeasonsDialog } from "@/components/RequestSeasonsDialog";
 import {
   useCancelMediaRequest,
-  useCreateMediaRequest,
   useMediaRequest,
   useMyMediaRequests,
   useRequestFeatureStatus,
@@ -34,7 +35,6 @@ import {
   formatRequestDisplayState,
   formatRequestReason,
   requestDisplayState,
-  requestInputFromMediaResult,
   type RequestDisplayState,
 } from "@/lib/mediaRequests";
 import { watchlistTitlesAvailable } from "@/lib/watchlistTitles";
@@ -76,7 +76,7 @@ interface RequestActionBarProps {
 export default function RequestActionBar({ item, libraryHref }: RequestActionBarProps) {
   const t = useT();
   const navigate = useViewTransitionNavigate();
-  const createRequest = useCreateMediaRequest();
+  const createRequest = useSubmitMediaRequest();
   const cancelRequest = useCancelMediaRequest();
   const toggleFollow = useToggleRequestFollow();
   const toggleWatchlist = useToggleWatchlistTitle();
@@ -107,10 +107,8 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
           ? t("web.detail.request.requestSeries")
           : t("web.detail.request.requestMovie"),
       icon: Plus,
-      pending: createRequest.isPending,
-      onClick: seasonPicker
-        ? () => setPickSeasons(true)
-        : () => createRequest.mutate(requestInputFromMediaResult(item)),
+      pending: createRequest.isSubmitting(item),
+      onClick: seasonPicker ? () => setPickSeasons(true) : () => void createRequest.submit(item),
     };
   } else if (inLibrary) {
     primaryAction = libraryHref
@@ -228,6 +226,7 @@ export default function RequestActionBar({ item, libraryHref }: RequestActionBar
           isPending={cancelRequest.isPending}
         />
       ) : null}
+      <RequestOptionsDialog {...createRequest.options} />
       {seasonPicker ? (
         <RequestSeasonsDialog
           open={pickSeasons}

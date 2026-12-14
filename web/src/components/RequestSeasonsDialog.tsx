@@ -1,6 +1,8 @@
 import { useId, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import type { RequestMediaDetail, RequestMediaSeason } from "@/api/types";
+import { RequestOptionFields } from "@/components/RequestOptionFields";
+import { optionsChanged, useRequestPicks } from "@/hooks/useRequestOptionPrompt";
 import { LineTitle, TitleLineParts } from "@/components/TitleLine";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,7 +14,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
-import { useCreateMediaRequest, useRequestMediaDetail } from "@/hooks/queries/useRequests";
+import {
+  useCreateMediaRequest,
+  useRequestMediaDetail,
+  useSeasonRequestOptions,
+} from "@/hooks/queries/useRequests";
 import {
   defaultRequestSeasons,
   formatRequestReason,
@@ -25,7 +31,7 @@ import {
   upcomingRequestSeasons,
 } from "@/lib/mediaRequests";
 import { cn } from "@/lib/utils";
-import { useT, type Translate } from "@/i18n";
+import { useT, useServerText, type Translate } from "@/i18n";
 
 interface RequestSeasonsDialogProps {
   open: boolean;
@@ -80,8 +86,22 @@ export function RequestSeasonsDialog({
   const latest = requestable ? latestRequestSeason(seasons) : null;
   const upcoming = upcomingRequestSeasons(choices);
 
+  const text = useServerText();
+  const [stale, setStale] = useState(false);
+  const scope = serverChooses ? undefined : selected;
+  const settings = useSeasonRequestOptions(
+    tmdbID,
+    scope,
+    open && requestable && !refreshing && (serverChooses || selected.length > 0),
+  );
+  const { fields, chosen, reset } = useRequestPicks(settings.offer, stale);
+
   const close = (next: boolean) => {
-    if (!next) setPicked(null);
+    if (!next) {
+      setPicked(null);
+      setStale(false);
+      reset();
+    }
     onOpenChange(next);
   };
   const toggle = (season: number, on: boolean) =>
@@ -89,10 +109,19 @@ export function RequestSeasonsDialog({
       on ? [...selected, season].sort((a, b) => a - b) : selected.filter((s) => s !== season),
     );
   const submit = () => {
-    if (!detail) return;
+    if (!detail || chosen === null || settings.loading || settings.failed) return;
     createRequest.mutate(
-      { ...requestInputFromMediaResult(detail), ...(!serverChooses && { seasons: selected }) },
-      { onSuccess: () => close(false) },
+      { ...requestInputFromMediaResult(detail), seasons: scope, ...chosen },
+      {
+        onSuccess: () => close(false),
+        onError: (error) => {
+          if (optionsChanged(error)) {
+            reset();
+            setStale(true);
+            void settings.refresh();
+          }
+        },
+      },
     );
   };
 
@@ -202,6 +231,25 @@ export function RequestSeasonsDialog({
           </>
         )}
 
+        {settings.failed ? (
+          <div className="flex items-center justify-between gap-2 text-sm" role="alert">
+            {text(
+              "web.requests.options.failure",
+              undefined,
+              "Could not load request options. Try again.",
+            )}
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={settings.loading}
+              onClick={() => void settings.refresh()}
+            >
+              {t("common.retry")}
+            </Button>
+          </div>
+        ) : settings.offer ? (
+          <RequestOptionFields {...fields} disabled={createRequest.isPending || settings.loading} />
+        ) : null}
         <DialogFooter>
           <Button variant="outline" onClick={() => close(false)}>
             {t("common.cancel")}
@@ -215,12 +263,17 @@ export function RequestSeasonsDialog({
               !detail ||
               !requestable ||
               refreshing ||
+              settings.loading ||
+              settings.failed ||
+              chosen === null ||
               (!serverChooses && selected.length === 0) ||
               createRequest.isPending
             }
             className="min-w-0 shrink gap-2"
           >
-            {(createRequest.isPending || refreshing) && <Loader2 className="size-4 animate-spin" />}
+            {(createRequest.isPending || refreshing || settings.loading) && (
+              <Loader2 className="size-4 animate-spin" />
+            )}
             <span className="flex min-w-0 whitespace-pre">
               {selected.length > 0 ? (
                 t("web.requests.seasons.requestSeasons", {

@@ -18,6 +18,38 @@ it("can still save when an admin undoes a draft change before its probe starts",
     variants: [{ id: "ticket", label: "Manual order" }],
     suggested_config: {},
   });
+  renderEditor();
+  await screen.findByText("Manual order");
+  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Library" } });
+  const url = screen.getByLabelText("URL (optional)");
+  fireEvent.change(url, { target: { value: "http://other.test" } });
+  fireEvent.change(url, { target: { value: "" } });
+  await screen.findByText("Manual order");
+  expect(screen.getByRole("button", { name: "Add server" })).toBeEnabled();
+});
+
+it("offers only the roles each server field allows and starts every new permission locked", async () => {
+  const profile = { key: "profile", label: "Profile", control: "SELECT" };
+  const folder = { key: "folder", label: "Folder", control: "SELECT" };
+  describeConnection.mockResolvedValue({
+    display_name: "Desk",
+    media_types: ["movie"],
+    variants: [],
+    suggested_config: {},
+    requester_fields: [profile],
+    approver_fields: [profile, folder],
+  });
+  renderEditor();
+  const control = await screen.findByRole("combobox", { name: "Folder" });
+  expect(control).toHaveTextContent("Locked");
+  HTMLElement.prototype.scrollIntoView ??= () => {};
+  fireEvent.keyDown(control, { key: "ArrowDown" });
+  expect(await screen.findByRole("option", { name: "Approver" })).toBeVisible();
+  expect(screen.queryByRole("option", { name: "Requester" })).toBeNull();
+  expect(screen.queryByRole("option", { name: "Both" })).toBeNull();
+});
+
+function renderEditor() {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <Dialog open>
@@ -49,11 +81,4 @@ it("can still save when an admin undoes a draft change before its probe starts",
       </Dialog>
     </QueryClientProvider>,
   );
-  await screen.findByText("Manual order");
-  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Library" } });
-  const url = screen.getByLabelText("URL (optional)");
-  fireEvent.change(url, { target: { value: "http://other.test" } });
-  fireEvent.change(url, { target: { value: "" } });
-  await screen.findByText("Manual order");
-  expect(screen.getByRole("button", { name: "Add server" })).toBeEnabled();
-});
+}

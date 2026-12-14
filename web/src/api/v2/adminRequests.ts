@@ -9,6 +9,8 @@ import type {
   MediaRequest,
   RequestIntegration,
   RequestMediaType,
+  RequestOptionsToSend,
+  RequestOptionOffer,
   RequestSettings,
   RequestUserLimit,
 } from "@/api/types";
@@ -279,6 +281,7 @@ function integrationBody(
     installation_id: String(integration.installation_id ?? ""),
     supported_media_types: integration.supported_media_types ?? [],
     plugin_config: integration.plugin_config ?? {},
+    request_options: integration.request_options,
   };
 }
 export async function getAdminRequestIntegrationV2(
@@ -423,8 +426,14 @@ export function cancelAdminRequestV2(id: string, reason?: string) {
     mediaRequestFromV2,
   );
 }
-export function approveAdminRequestV2(id: string) {
-  return v2("POST /api/v2/admin/requests/{id}/approve", { path: { id }, body: {} }).then(
+export function listAdminRequestOptionsV2(
+  id: string,
+  signal: AbortSignal,
+): Promise<RequestOptionOffer> {
+  return v2("GET /api/v2/admin/requests/{id}/options", { path: { id }, signal });
+}
+export function approveAdminRequestV2(id: string, chosen?: RequestOptionsToSend) {
+  return v2("POST /api/v2/admin/requests/{id}/approve", { path: { id }, body: chosen ?? {} }).then(
     mediaRequestFromV2,
   );
 }

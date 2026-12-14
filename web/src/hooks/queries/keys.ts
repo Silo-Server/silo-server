@@ -156,6 +156,8 @@ export const collectionKeys = {
 export const requestKeys = {
   all: ["requests"] as const,
   status: () => ["requests", "status"] as const,
+  options: (mediaType: string, tmdbID: number, seasons?: number[]) =>
+    ["requests", "options", mediaType, tmdbID, seasons] as const,
   discovery: () => ["requests", "discovery"] as const,
   discoverySection: (section: string) => ["requests", "discovery", section] as const,
   discoverStudios: () => ["requests", "discover", "studios"] as const,

@@ -112,6 +112,8 @@ const EVENT_LABELS: Record<string, MessageKey> = {
 
 /** A history entry's type in plain words; a type this client doesn't know shows as it is. */
 export function formatRequestEventType(type: string): string {
+  if (type === "options_updated")
+    return serverText("web.admin.requests.options.updated", undefined, "Request options updated");
   if (type === "order_unconfirmed")
     return serverText(
       "web.admin.requests.order.unconfirmed",

@@ -2152,7 +2152,33 @@ export interface DiscoverBrowseResponse {
   results: RequestMediaResult[];
 }
 
-export interface CreateMediaRequestInput {
+export interface RequestOptionOffer {
+  offer: string;
+  options: RequestOption[];
+}
+
+export interface RequestOption {
+  /** Opaque and scoped to one destination within this offer. */
+  key: string;
+  label: string;
+  destination?: string;
+  default?: string;
+  choices: { value: string; label: string }[];
+}
+
+export interface RequestOptionsToSend {
+  options: Record<string, string>;
+  options_offer: string;
+}
+
+export interface RequestOptionChoice {
+  label: string;
+  value_label: string;
+  destination?: string;
+  by_admin?: boolean;
+}
+
+export interface CreateMediaRequestInput extends Partial<RequestOptionsToSend> {
   media_type: RequestMediaType;
   tmdb_id: number;
   tvdb_id?: number;
@@ -2195,6 +2221,7 @@ export interface RequestTarget {
 
 /** integration_kind, external_id, external_status and last_error reach admins only. */
 export interface MediaRequest {
+  options?: RequestOptionChoice[];
   can_withdraw_prepared?: boolean;
   can_retry_required?: boolean;
   id: string;
@@ -2277,6 +2304,8 @@ export interface RequestUserLimit {
 }
 
 export interface RequestIntegration {
+  /** Missing keys stay locked. An empty map explicitly clears all permissions. */
+  request_options?: Record<string, string>;
   /** Validator captured when this editor representation was loaded. */
   etag?: string;
   id: string;

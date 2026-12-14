@@ -78,7 +78,13 @@ export default function ExternalTitleContent({ item, libraryHref }: ExternalTitl
               jobLabel={isSeries ? t("web.detail.overview.createdBy") : undefined}
             />
           }
-          actions={<RequestActionBar item={item} libraryHref={libraryHref} />}
+          actions={
+            <RequestActionBar
+              key={`${item.media_type}-${item.tmdb_id}`}
+              item={item}
+              libraryHref={libraryHref}
+            />
+          }
         />
       }
     >

@@ -1,0 +1,42 @@
+import type { MediaRequest, RequestOptionOffer, RequestOptionsToSend } from "@/api/types";
+
+export type RequestOptionPicks = Record<string, string>;
+
+/** Undefined means no settings. Null blocks submission until every choice is valid. */
+export function requestOptionsToSend(
+  offer: RequestOptionOffer | undefined,
+  picks: RequestOptionPicks,
+): RequestOptionsToSend | null | undefined {
+  if (Object.keys(picks).some((key) => !offer?.options.some((option) => option.key === key)))
+    return null;
+  if (!offer?.options.length) return undefined;
+  if (!offer.offer) return null;
+  const options: Record<string, string> = {};
+  for (const option of offer.options) {
+    const value = picks[option.key] ?? option.default;
+    if (!value || !option.choices.some((choice) => choice.value === value)) return null;
+    options[option.key] = value;
+  }
+  return { options, options_offer: offer.offer };
+}
+
+/** The account list includes other household profiles. Only the original
+ * requesting profile can revise a pending selection. */
+export function canEditRequestOptions(
+  request: Pick<
+    MediaRequest,
+    "status" | "outcome" | "requested_by_user_id" | "requested_by_profile_id" | "targets"
+  >,
+  userId?: number,
+  profileId?: string,
+): boolean {
+  return (
+    request.status === "pending" &&
+    request.outcome === "active" &&
+    !request.targets?.length &&
+    !!userId &&
+    request.requested_by_user_id === userId &&
+    !!profileId &&
+    request.requested_by_profile_id === profileId
+  );
+}

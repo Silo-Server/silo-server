@@ -3,7 +3,9 @@ import type { MouseEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ChevronDown, Maximize2, RefreshCw, Search, X } from "lucide-react";
 import type { MediaRequest } from "@/api/types";
-import type { AdminRequestCounts } from "@/api/v2/adminRequests";
+import { RequestOptionsDialog } from "@/components/RequestOptionsDialog";
+import { useRequestOptionPrompt } from "@/hooks/useRequestOptionPrompt";
+import { listAdminRequestOptionsV2, type AdminRequestCounts } from "@/api/v2/adminRequests";
 import { BulkSelectionCheckbox } from "@/components/BulkSelectionCheckbox";
 import { RequestCopies, VersionSummary } from "./RequestCopies";
 import { Badge } from "@/components/ui/badge";
@@ -137,6 +139,7 @@ export function RequestQueue() {
   const [prompt, setPrompt] = useState<ReasonPrompt | null>(null);
   const [busy, setBusy] = useState<ReadonlyMap<string, RequestQueueAction>>(() => new Map());
   const approve = useApproveMediaRequest();
+  const approval = useRequestOptionPrompt();
   const decline = useDeclineMediaRequest();
   const retry = useRetryMediaRequest();
   const cancel = useAdminCancelMediaRequest();
@@ -173,12 +176,25 @@ export function RequestQueue() {
   }
 
   const handlers: RequestQueueActionHandlers = {
-    locked: bulk.isRunning,
+    locked: bulk.isRunning || approval.busy,
     busyAction: (id) => busy.get(id),
     run: (action: RequestQueueAction, request: MediaRequest) => {
       switch (action) {
         case "approve":
-          return track(request, action, () => approve.mutateAsync(request.id));
+          if (!capabilities.data?.request_options_supported) {
+            return track(request, action, () => approve.mutateAsync({ id: request.id }));
+          }
+          return void approval.start({
+            title: request.title,
+            saved: request.options,
+            load: (signal) => listAdminRequestOptionsV2(request.id, signal),
+            send: async (chosen) => {
+              const updated = await approve.mutateAsync({ id: request.id, chosen });
+              setOpened((open) =>
+                open?.id === updated.id ? { id: open.id, acted: updated } : open,
+              );
+            },
+          });
         case "retry":
           return track(request, action, () => retry.mutateAsync(request.id));
         case "decline":
@@ -362,9 +378,13 @@ export function RequestQueue() {
         requesterName={username(openRequest?.requested_by_user_id)}
         handlers={handlers}
         onOpenChange={(open) => {
-          if (!open) setOpened(null);
+          if (!open) {
+            approval.close();
+            setOpened(null);
+          }
         }}
       />
+      <RequestOptionsDialog {...approval} approve={t("web.admin.requests.action.approve")} />
       <ReasonDialog
         open={prompt !== null}
         {...reasonDialogText(t, prompt)}
@@ -757,6 +777,17 @@ function QueueRow({
                 </span>
               ) : null}
             </p>
+            {request.options?.length && !targets.length ? (
+              <p className="text-muted-foreground text-xs wrap-anywhere">
+                {request.options
+                  .map((choice) =>
+                    [choice.destination, choice.label, choice.value_label]
+                      .filter(Boolean)
+                      .join(" · "),
+                  )
+                  .join(" / ")}
+              </p>
+            ) : null}
             {!expanded && targets.length ? <VersionSummary targets={targets} /> : null}
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:max-w-[42%] sm:flex-col sm:items-end sm:text-end">

@@ -1,0 +1,155 @@
+import { requestOptionsToSend, type RequestOptionPicks } from "@/lib/requestOptions";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { captureProfileRequestContext, isCapturedProfileAuthorityActive } from "@/api/client";
+import type { RequestOptionChoice, RequestOptionOffer, RequestOptionsToSend } from "@/api/types";
+import { V2ProblemError } from "@/api/v2/request";
+import { serverText } from "@/i18n";
+
+interface Intent {
+  edit?: boolean;
+  title: string;
+  saved?: RequestOptionChoice[];
+  load: (signal: AbortSignal) => Promise<RequestOptionOffer>;
+  send: (chosen?: RequestOptionsToSend) => Promise<unknown>;
+}
+
+export interface RequestOptionPrompt {
+  edit?: boolean;
+  title: string;
+  saved?: RequestOptionChoice[];
+  offer: RequestOptionOffer;
+  stale: boolean;
+  submit: (chosen?: RequestOptionsToSend) => Promise<void>;
+}
+
+export function optionsChanged(error: unknown) {
+  return (
+    error instanceof V2ProblemError &&
+    error.problemType === "validation_failed" &&
+    error.problem.errors?.some(
+      ({ location }) => location === "body.options_offer" || location === "body.options",
+    )
+  );
+}
+
+/** A click can open a settings form or submit immediately. A refreshed offer
+ * after a validation failure must never submit on its own. */
+export function useRequestOptionPrompt() {
+  const active = useRef<AbortController | null>(null);
+  const [prompt, setPrompt] = useState<RequestOptionPrompt | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => () => active.current?.abort(), []);
+
+  function close() {
+    active.current?.abort();
+    active.current = null;
+    setPrompt(null);
+    setBusy(false);
+  }
+
+  async function start(intent: Intent) {
+    if (active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
+    const context = captureProfileRequestContext();
+    function current() {
+      if (controller.signal.aborted) return false;
+      if (context && !isCapturedProfileAuthorityActive(context)) {
+        close();
+        return false;
+      }
+      return true;
+    }
+
+    async function read(stale: boolean) {
+      setBusy(true);
+      let offer: RequestOptionOffer;
+      try {
+        offer = await intent.load(controller.signal);
+      } catch {
+        if (current()) {
+          toast.error(
+            serverText(
+              "web.requests.options.failure",
+              undefined,
+              "Could not load request options. Try again.",
+            ),
+          );
+          close();
+        }
+        return;
+      }
+      if (!current()) return;
+      if (intent.edit && !offer.options.length) {
+        toast.info(
+          serverText(
+            "web.requests.options.none",
+            undefined,
+            "There are no settings you can change for this request.",
+          ),
+        );
+        close();
+        return;
+      }
+      if (!stale && !offer.options.length && !intent.saved?.length) return submit();
+      setPrompt({
+        edit: intent.edit,
+        title: intent.title,
+        saved: intent.saved,
+        offer,
+        stale,
+        submit,
+      });
+      setBusy(false);
+    }
+
+    let submitting = false;
+    async function submit(chosen?: RequestOptionsToSend): Promise<void> {
+      if (submitting || !current()) return;
+      submitting = true;
+      setBusy(true);
+      try {
+        await intent.send(chosen);
+        if (current()) close();
+      } catch (error) {
+        // The mutation already reports the failure. Keep the dialog open
+        // for transient errors, preserving choices that are still valid.
+        if (!current()) return;
+        if (optionsChanged(error)) await read(true);
+        else if (!chosen && !intent.saved?.length) close();
+        else setBusy(false);
+      } finally {
+        submitting = false;
+      }
+    }
+    await read(false);
+  }
+
+  return { start, prompt, busy, close };
+}
+
+/** No labels or IDs from an old offer can choose a value in a new one. */
+export function useRequestPicks(offer?: RequestOptionOffer, stale = false) {
+  const [picked, setPicked] = useState<{
+    offer?: RequestOptionOffer;
+    values: RequestOptionPicks;
+  }>();
+  const values = picked?.offer === offer && picked ? picked.values : {};
+  const picks: RequestOptionPicks = {};
+  for (const option of offer?.options ?? []) {
+    picks[option.key] = values[option.key] ?? (stale ? "" : (option.default ?? ""));
+  }
+  const chosen = stale && !offer?.options.length ? null : requestOptionsToSend(offer, picks);
+  return {
+    chosen,
+    reset: () => setPicked(undefined),
+    fields: {
+      offer,
+      stale,
+      picks,
+      onPick: (key: string, value: string) =>
+        setPicked({ offer, values: { ...picks, [key]: value } }),
+    },
+  };
+}

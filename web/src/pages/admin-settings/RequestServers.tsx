@@ -63,6 +63,7 @@ import {
 import { numberText, useT, type Translate } from "@/i18n";
 import { cn } from "@/lib/utils";
 
+import { RequestOptionPolicy } from "./RequestOptionPolicy";
 import { RequestServerBadge } from "./RequestServerBadge";
 import { FieldError } from "./RequestRouteFields";
 import { supportedMediaTypesForConfig } from "./requestIntegrationMediaTypes";
@@ -548,6 +549,7 @@ export function RequestServerEditor({
   const [pluginConfig, setPluginConfig] = useState<Record<string, unknown>>(() => ({
     ...(source?.plugin_config ?? {}),
   }));
+  const [policy, setPolicy] = useState(source?.request_options);
   const [etag, setETag] = useState(source?.etag);
   const [conflict, setConflict] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -730,6 +732,7 @@ export function RequestServerEditor({
       has_api_key: false,
     });
     setPluginConfig({});
+    setPolicy(source?.request_options ? {} : undefined);
   }
 
   async function reload() {
@@ -737,6 +740,7 @@ export function RequestServerEditor({
       const latest = await getAdminRequestIntegrationV2(form.id);
       setForm(serverForm(latest, sole));
       setPluginConfig({ ...(latest.plugin_config ?? {}) });
+      setPolicy(latest.request_options);
       setETag(latest.etag);
       setConflict(false);
       clearSaveErrors();
@@ -815,6 +819,7 @@ export function RequestServerEditor({
       supported_media_types:
         description?.media_types ?? supportedMediaTypesForConfig(nextConfig, source),
       plugin_config: nextConfig,
+      request_options: policy,
     };
     setFieldErrors({});
     setFormError(null);
@@ -1054,6 +1059,18 @@ export function RequestServerEditor({
         </p>
       )}
 
+      {description ? (
+        <RequestOptionPolicy
+          description={description}
+          config={pluginConfig}
+          options={options}
+          policy={policy}
+          onChange={(next) => {
+            clearSaveErrors();
+            setPolicy(next);
+          }}
+        />
+      ) : null}
       {optionsStatus === "error" &&
       !test &&
       (probeError?.message || Object.keys(probeError?.fields ?? {}).length === 0) ? (

@@ -42,6 +42,7 @@ import {
 import { v2 } from "@/api/v2/request";
 import type {
   LoadRequestIntegrationOptionsRequest,
+  RequestOptionsToSend,
   MediaRequest,
   RequestIntegration,
 } from "@/api/types";
@@ -181,7 +182,8 @@ export function useApproveMediaRequest() {
   const queryClient = useQueryClient();
   return useMutation({
     retry: false,
-    mutationFn: (id: string) => approveAdminRequestV2(id),
+    mutationFn: ({ id, chosen }: { id: string; chosen?: RequestOptionsToSend }) =>
+      approveAdminRequestV2(id, chosen),
     onSuccess: () => {
       toast.success(t("web.admin.requests.toast.approved"));
     },

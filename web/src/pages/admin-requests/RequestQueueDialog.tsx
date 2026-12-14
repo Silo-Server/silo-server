@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Library, X } from "lucide-react";
 import type { MediaRequest } from "@/api/types";
+import { SavedRequestOptions } from "@/components/RequestOptionFields";
 import LibraryItemLink from "@/components/LibraryItemLink";
 import { Button } from "@/components/ui/button";
 import {
@@ -238,6 +239,7 @@ function RequestDetail({
                 </Term>
               ) : null}
             </dl>
+            <SavedRequestOptions choices={request.options} />
           </Section>
 
           {request.targets?.length ? (
