@@ -8,7 +8,10 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
+	"github.com/Silo-Server/silo-server/internal/auth"
 	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/recommendations"
 )
 
@@ -185,6 +188,9 @@ func TestDiscoverRefreshScope(t *testing.T) {
 	policy := &access.Scope{}
 	deps := scopedViewerDeps(t, policy, nil, nil)
 	deps.CursorSecret = []byte("test-discover-scope")
+	sessions := fakeSessions{roles: map[string]string{"s1": "user"}}
+	tokens := fakeTokens{claims: map[string]*auth.Claims{memberToken: {UserID: 1, Role: "user", SessionID: "s1", TokenType: auth.TokenTypeAccess}}}
+	deps.Auth = apimw.NewAuthMiddleware(tokens, sessions, fakeAPIKeys{}, fakeUsers{users: map[int]*models.User{1: {ID: 1, Enabled: true}}})
 	svc := &fakeRecommendations{}
 	deps.Recommendations = svc
 	h := newTestHandler(t, deps)
@@ -206,9 +212,20 @@ func TestDiscoverRefreshScope(t *testing.T) {
 		t.Fatal("a policy change during discovery must prevent confirmation")
 	}
 	svc.onDiscover = nil
-	if read(503) == first {
+	if limited := read(503); limited == "" || limited == first {
 		t.Fatal("a changed rating limit must invalidate the earlier scope")
 	}
+	policy.AllowUnratedContent = true
+	if read(503) != "" {
+		t.Error("a cached allowance cannot confirm a limited profile")
+	}
+	policy.AllowUnratedContent = false
+	svc.onDiscover = func() { delete(sessions.roles, "s1") }
+	if read(503) != "" {
+		t.Error("an ended session cannot confirm cached rows")
+	}
+	svc.onDiscover = nil
+	sessions.roles["s1"] = "user"
 	svc.err = NewProblem(TypePermissionDenied, "Denied")
 	if read(403) != "" {
 		t.Fatal("refusal must not confirm access")

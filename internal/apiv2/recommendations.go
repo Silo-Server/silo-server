@@ -57,8 +57,9 @@ type RecommendationRowCollectionOutput struct {
 // DiscoverInput is the getDiscover request.
 type DiscoverInput struct {
 	ArtworkQuery
-	// The viewer gate already documents this header.
-	ProfileToken string `header:"X-Profile-Token" hidden:"true"`
+	// The viewer gate already documents these headers.
+	Authorization string `header:"Authorization" hidden:"true"`
+	ProfileToken  string `header:"X-Profile-Token" hidden:"true"`
 }
 
 // RecommendationLimitParam is the page size of a recommendation list.
@@ -427,7 +428,13 @@ func (reg *Registry) confirmDiscoverScope(ctx context.Context, in *DiscoverInput
 		UserID: claims.UserID, ProfileID: profileID, SessionID: claims.SessionID,
 		ProfileToken: in.ProfileToken, SkipPINVerification: claims.SkipsProfilePIN(),
 	})
-	return err == nil && reg.discoverScope(access.SetScope(ctx, current)) == initial
+	// The server can serve its last known allowance for unrated titles.
+	// For a viewer with a rating ceiling, require a successful read instead.
+	if err != nil || (current.AllowUnratedContent && access.HasCeiling(current.MaxContentRating)) {
+		return false
+	}
+	return reg.discoverScope(access.SetScope(ctx, current)) == initial &&
+		reg.deps.Auth.RevalidateCurrent(ctx, in.Authorization, claims, http.MethodGet, Prefix+"/recommendations/discover") == nil
 }
 
 func (reg *Registry) getDiscover(ctx context.Context, in *DiscoverInput) (*DiscoverOutput, error) {
