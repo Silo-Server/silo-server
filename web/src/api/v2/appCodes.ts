@@ -120,10 +120,7 @@ export interface SignInLinkRedeemed {
  * an existing account, so it is a session code: shown to type, never put in a
  * link, whatever link_allowed says.
  */
-export async function redeemSignInLink(
-  token: string,
-  allowCode: boolean,
-): Promise<SignInLinkRedeemed> {
+export async function redeemSignInLink(token: string): Promise<SignInLinkRedeemed> {
   const result = await v2("POST /api/v2/auth/sign-in-links/redeem", {
     body: { token },
     retryAuthentication: false,
@@ -148,7 +145,7 @@ export async function redeemSignInLink(
   }
   const reason = result?.no_code_reason;
   return {
-    appCode: allowCode && code ? ({ ...code, link_allowed: false } as SessionAppCode) : null,
+    appCode: code ? ({ ...code, link_allowed: false } as SessionAppCode) : null,
     setPasswordToken,
     noCodeReason:
       !code && (reason === "administrator" || reason === "app_keys_off") ? reason : null,

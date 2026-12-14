@@ -57,8 +57,6 @@ export default function SignInLink() {
   const token = useLinkToken();
   const capability = useAppKeyCapability();
   const canOfferCode = appCodesAvailable(capability);
-  // Only discard a code from the single-use link when setup is confirmed off.
-  const keepCode = !capability.isSuccess || canOfferCode;
   const t = useT();
   useDocumentTitle(t("web.auth.signInLink.documentTitle"));
   const [stage, setStage] = useState<Stage>(() =>
@@ -73,7 +71,10 @@ export default function SignInLink() {
   // the page asks before it is left then too; after a handled failure it
   // holds nothing.
   const needsCode = stage.kind === "redeemed" && !stage.redeemed.setPasswordToken;
-  const holding = pending || (stage.kind === "redeemed" && (!needsCode || keepCode));
+  const checkingCode =
+    needsCode && !canOfferCode && (!capability.isSuccess || capability.isFetching);
+  const holding =
+    pending || (stage.kind === "redeemed" && (!needsCode || canOfferCode || checkingCode));
   useEffect(() => {
     if (!holding) return;
     const ask = (event: BeforeUnloadEvent) => event.preventDefault();
@@ -93,11 +94,12 @@ export default function SignInLink() {
     setPending(true);
     setError("");
     try {
-      const redeemed = await redeemSignInLink(token, keepCode);
+      const redeemed = await redeemSignInLink(token);
       markLinkTokenSpent();
-      if (!redeemed.appCode && !redeemed.setPasswordToken) {
-        setStage({ kind: "unavailable" });
-        return;
+      // Enrollment may have opened since the page loaded. Keep the one-time
+      // result and refresh a conflicting capability before offering the code.
+      if (redeemed.appCode && capability.isSuccess && !canOfferCode) {
+        void capability.refetch();
       }
       setStage({
         kind: "redeemed",
@@ -121,7 +123,7 @@ export default function SignInLink() {
     }
   }
 
-  if (needsCode && !capability.isSuccess) {
+  if (checkingCode) {
     return (
       <AuthCard title={t("web.auth.signInLink.title")}>
         {capability.isError ? (

@@ -158,6 +158,29 @@ it.each([
   expect(await screen.findByRole("alertdialog")).not.toHaveTextContent("the code for the Silo app");
 });
 
+it("rechecks a stale disabled response when the single-use link returns a code", async () => {
+  const { client } = await mountWithCodes();
+  capability = async () => json({ ...available, app_codes: false });
+  await act(async () => client.refetchQueries());
+  await waitFor(() => expect(screen.queryByText(/Install the Silo app/)).toBeNull());
+
+  // The operator opened enrollment between the last capability read and Continue.
+  let finish: (response: Response) => void = () => {};
+  capability = () => new Promise((resolve) => (finish = resolve));
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  const password = await screen.findByLabelText("New password");
+  fireEvent.change(password, { target: { value: "draft" } });
+  expect(screen.queryByText(redeemed.code)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Back to the code" })).toBeNull();
+
+  await act(async () => finish(json(available)));
+  const back = await screen.findByRole("button", { name: "Back to the code" });
+  expect(screen.getByLabelText("New password")).toHaveValue("draft");
+  fireEvent.click(back);
+  expect(await screen.findByText(redeemed.code)).toBeTruthy();
+  expect(redeems()).toHaveLength(1);
+});
+
 // Continue spends the link even when a capability refresh just failed.
 async function redeemAfterCapabilityError() {
   const { client } = await mountWithCodes();
