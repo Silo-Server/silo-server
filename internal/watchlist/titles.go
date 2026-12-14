@@ -199,6 +199,7 @@ type TitleTMDB interface {
 // Pass the notification-wrapped provider so a promoted series queues an
 // interest recompute.
 type promotionStore interface {
+	RemoveObservedWatchlistEntry(ctx context.Context, profileID, mediaItemID, version string) (bool, error)
 	AddPromotedWatchlistEntry(ctx context.Context, profileID, mediaItemID string, addedAt time.Time, source string) (bool, error)
 	GetWatchlistEntry(ctx context.Context, profileID, mediaItemID string) (*userstore.WatchlistEntry, error)
 	ListWatchlistByMediaItems(ctx context.Context, profileID string, mediaItemIDs []string) (map[string]bool, error)
@@ -588,20 +589,32 @@ func (s *Titles) promoteOne(ctx context.Context, store promotionStore, v Viewer,
 		}
 		return existing != nil && sameStoredTime(existing.AddedAt, addedAt), nil
 	}
-	if !s.addUnderLock {
-		// Skip an entry a remove already took, so the window in which a
-		// remove can race the write shrinks to the moments before the lock.
-		version, err := s.repo.entryVersion(ctx, v.UserID, v.ProfileID, titleID)
-		if err != nil || version == "" {
-			return false, false, err
-		}
-		added, err := addToLibrary(ctx, entryAddedAt, version)
-		if err != nil {
-			return false, false, err
-		}
-		return s.repo.promoteEntry(ctx, v.UserID, v.ProfileID, titleID, contentID, func(context.Context, time.Time, string) (bool, error) { return added, nil })
+	if s.addUnderLock {
+		return s.repo.promoteEntry(ctx, v.UserID, v.ProfileID, titleID, contentID, addToLibrary)
 	}
-	return s.repo.promoteEntry(ctx, v.UserID, v.ProfileID, titleID, contentID, addToLibrary)
+	// One connection cannot write to the library while holding the title
+	// lock. Recheck the source under that lock before deleting anything.
+	version, err := s.repo.entryVersion(ctx, v.UserID, v.ProfileID, titleID, entryAddedAt)
+	if err != nil || version == "" {
+		return false, false, err
+	}
+	added, err := addToLibrary(ctx, entryAddedAt, version)
+	if err != nil {
+		return false, false, err
+	}
+	replaced := errors.New("watchlist entry replaced during promotion")
+	moved, newToUser, err = s.repo.promoteEntry(ctx, v.UserID, v.ProfileID, titleID, contentID, func(_ context.Context, _ time.Time, locked string) (bool, error) {
+		if locked != version {
+			return false, replaced
+		}
+		return added, nil
+	})
+	if errors.Is(err, replaced) {
+		// The transaction has released the only connection. A replacement in
+		// the library must survive as well, even if it has the same timestamp.
+		_, err = store.RemoveObservedWatchlistEntry(ctx, v.ProfileID, contentID, promotionSource(titleID, version))
+	}
+	return moved, newToUser, err
 }
 
 // sameStoredTime reports whether a user store timestamp is t. Stores keep

@@ -387,10 +387,10 @@ func (r *titlesRepo) promoteEntry(ctx context.Context, userID int, profileID str
 }
 
 // entryVersion reads the source before promotion on a single connection pool.
-func (r *titlesRepo) entryVersion(ctx context.Context, userID int, profileID string, titleID int64) (string, error) {
+func (r *titlesRepo) entryVersion(ctx context.Context, userID int, profileID string, titleID int64, addedAt time.Time) (string, error) {
 	var version string
 	err := r.pool.QueryRow(ctx, `SELECT xmin::text FROM user_watchlist_titles
-        WHERE user_id = $1 AND profile_id = $2 AND title_id = $3`, userID, profileID, titleID).Scan(&version)
+        WHERE user_id = $1 AND profile_id = $2 AND title_id = $3 AND added_at = $4`, userID, profileID, titleID, addedAt).Scan(&version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}

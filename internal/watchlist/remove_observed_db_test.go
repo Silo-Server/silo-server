@@ -18,7 +18,12 @@ func TestRemoveObservedTitleKeepsReplacementDB(t *testing.T) {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
 	}
 	ctx := t.Context()
-	pool, err := pgxpool.New(ctx, dsn)
+	config, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config.MaxConns = 1
+	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,4 +78,45 @@ func TestRemoveObservedTitleKeepsReplacementDB(t *testing.T) {
 			t.Fatalf("shared %v, replacement = %+v", shared, got)
 		}
 	}
+
+	// The other profile keeps the title alive. Replace our entry between the
+	// out-of-transaction library insert and acquisition of the title lock.
+	original := observe()
+	library := &interruptedPromotion{memoryWatchlist: memoryWatchlist{}, replace: func() {
+		if removed, err := titles.RemoveObserved(ctx, v, original); err != nil || !removed {
+			t.Fatalf("remove during promotion = %v, %v", removed, err)
+		}
+		add(v, now)
+	}}
+	moved, _, err := titles.promoteOne(ctx, library, v, original.Title.ID, "synthetic", now)
+	if err != nil || moved {
+		t.Fatalf("promotion of stale version = %v, %v", moved, err)
+	}
+	if current := observe(); current == nil || current.EntryVersion == "" || current.EntryVersion == original.EntryVersion {
+		t.Fatalf("lost replacement: %+v", current)
+	}
+	if len(library.memoryWatchlist) != 0 {
+		t.Fatal("retained a stale library addition")
+	}
+}
+
+type interruptedPromotion struct {
+	memoryWatchlist
+	replace func()
+	source  string
+}
+
+func (s *interruptedPromotion) AddPromotedWatchlistEntry(ctx context.Context, profileID, id string, at time.Time, source string) (bool, error) {
+	added, err := s.memoryWatchlist.AddPromotedWatchlistEntry(ctx, profileID, id, at, source)
+	s.source = source
+	s.replace()
+	return added, err
+}
+
+func (s *interruptedPromotion) RemoveObservedWatchlistEntry(_ context.Context, _, id, version string) (bool, error) {
+	if s.source != version {
+		return false, nil
+	}
+	delete(s.memoryWatchlist, id)
+	return true, nil
 }
