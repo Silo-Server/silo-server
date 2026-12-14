@@ -9,9 +9,11 @@ export function RequestVersionDropdown({
   prompt,
   busy,
   onSeasons,
+  inDialog = false,
 }: {
   prompt: RequestOptionPrompt | null;
   busy: boolean;
+  inDialog?: boolean;
   onSeasons?: (version: RequestVersion) => void;
 }) {
   const text = useServerText();
@@ -34,15 +36,15 @@ export function RequestVersionDropdown({
           : t("web.requests.request");
 
   return (
-    <div className="shrink-0">
-      <div className="p-3">
+    <div className={inDialog ? "grid gap-4" : "shrink-0"}>
+      <div className={inDialog ? undefined : "p-3"}>
         <RequestOptionFields
           {...fields}
           disabled={busy}
           offer={onSeasons ? undefined : fields.offer}
         />
       </div>
-      <div className="bg-popover sticky bottom-0 border-t p-3">
+      <div className={inDialog ? undefined : "bg-popover sticky bottom-0 border-t p-3"}>
         <Button
           className="w-full"
           disabled={busy || (onSeasons ? !version : !chosen)}

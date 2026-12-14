@@ -1,6 +1,12 @@
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
-import type { RequestMediaDetail, RequestMediaSeason, RequestVersion } from "@/api/types";
+import type {
+  RequestMediaDetail,
+  RequestMediaSeason,
+  RequestVersion,
+  RequestVersionOffer,
+} from "@/api/types";
+import { RequestVersionPicker } from "@/components/RequestVersion";
 import { RequestOptionFields } from "@/components/RequestOptionFields";
 import { optionsChanged, useRequestPicks } from "@/hooks/useRequestOptionPrompt";
 import { LineTitle, TitleLineParts } from "@/components/TitleLine";
@@ -35,9 +41,10 @@ import { useT, useServerText, type Translate } from "@/i18n";
 
 interface RequestSeasonsDialogProps {
   open: boolean;
+  children?: ReactNode;
   initialVersion?: RequestVersion;
   /** A different version can be requested even when the title already plays. */
-  availableSeasons?: number[];
+  upgrade?: { versions: RequestVersionOffer[]; busy: boolean; refresh: () => unknown };
   onOpenChange: (open: boolean) => void;
   tmdbID: number;
   /** Names the series while its detail loads. */
@@ -55,24 +62,32 @@ interface RequestSeasonsDialogProps {
  */
 export function RequestSeasonsDialog({
   open,
+  children,
   onOpenChange,
   tmdbID,
   title,
   detail: givenDetail,
   initialVersion,
-  availableSeasons,
+  upgrade,
 }: RequestSeasonsDialogProps) {
   const t = useT();
   const loaded = useRequestMediaDetail("series", tmdbID, { enabled: open && !givenDetail });
   const detail = givenDetail ?? loaded.data;
   // A reopened dialog can show the detail from before a request until the
   // refetch lands; don't send from it.
-  const refreshing = !givenDetail && loaded.isFetching;
+  const refreshing = (!givenDetail && loaded.isFetching) || !!upgrade?.busy;
   const rowID = useId();
   const createRequest = useRequestDialogSubmit();
   // null keeps the default pick, so it follows the detail as it loads.
   const [picked, setPicked] = useState<number[] | null>(null);
 
+  // The title offer determines eligible seasons. Only the scoped offer
+  // below may supply profile choices and a submission token.
+  const [tier, setTier] = useState(
+    upgrade?.versions.length === 1 ? upgrade.versions[0]?.version : undefined,
+  );
+  const version = upgrade?.versions.find((candidate) => candidate.version === tier);
+  const availableSeasons = upgrade ? (version?.available_seasons ?? []) : undefined;
   const regular = detail?.seasons ?? [];
   const seasons = availableSeasons
     ? regular
@@ -110,23 +125,11 @@ export function RequestSeasonsDialog({
   const [requireVersion, setRequireVersion] = useState(false);
   if (open && settings.offer?.automatic_unavailable && !requireVersion) setRequireVersion(true);
   if (!open && requireVersion) setRequireVersion(false);
-  // This season list belongs to one version. A different version needs
-  // its own list, and a fresh token for those exact seasons.
-  const offer = useMemo(
-    () =>
-      availableSeasons && settings.offer
-        ? {
-            ...settings.offer,
-            versions: settings.offer.versions?.filter((v) => v.version === initialVersion),
-          }
-        : settings.offer,
-    [availableSeasons, settings.offer, initialVersion],
-  );
   const { fields, chosen, reset } = useRequestPicks(
-    offer,
+    settings.offer,
     stale,
-    !!initialVersion || requireVersion,
-    initialVersion,
+    !!upgrade || !!initialVersion || requireVersion,
+    version?.version ?? initialVersion,
   );
 
   const close = (next: boolean) => {
@@ -151,7 +154,11 @@ export function RequestSeasonsDialog({
           if (optionsChanged(error)) {
             reset();
             setStale(true);
-            void settings.refresh();
+            if (upgrade) {
+              setTier(undefined);
+              setPicked(null);
+              void upgrade.refresh();
+            } else void settings.refresh();
           }
         },
       },
@@ -169,6 +176,21 @@ export function RequestSeasonsDialog({
               : unavailableReason(t, detail.request.reason)}
           </DialogDescription>
         </DialogHeader>
+        {children}
+        {upgrade && (
+          <RequestVersionPicker
+            versions={upgrade.versions}
+            selected={fields.version ?? version}
+            stale={stale}
+            disabled={upgrade.busy || createRequest.isPending}
+            onVersion={(value) => {
+              setTier(upgrade.versions.find((v) => v.version === value)?.version);
+              setPicked(null);
+              setStale(false);
+              reset();
+            }}
+          />
+        )}
 
         {!detail ? (
           <div className="text-muted-foreground flex items-center justify-center gap-2 py-10 text-sm">
@@ -181,7 +203,7 @@ export function RequestSeasonsDialog({
               </>
             )}
           </div>
-        ) : seasons.length === 0 ? (
+        ) : upgrade && !version ? null : seasons.length === 0 ? (
           requestable ? (
             <p className="text-muted-foreground py-6 text-center text-sm">
               {t("web.requests.seasons.noSeasons")}
@@ -281,7 +303,12 @@ export function RequestSeasonsDialog({
             </Button>
           </div>
         ) : settings.offer ? (
-          <RequestOptionFields {...fields} disabled={createRequest.isPending || settings.loading} />
+          <RequestOptionFields
+            {...fields}
+            versions={upgrade ? undefined : fields.versions}
+            stale={upgrade ? !fields.version : fields.stale}
+            disabled={createRequest.isPending || settings.loading}
+          />
         ) : null}
         <DialogFooter>
           <Button variant="outline" onClick={() => close(false)}>

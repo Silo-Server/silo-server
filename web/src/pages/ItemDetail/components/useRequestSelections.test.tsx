@@ -81,79 +81,106 @@ it("follows only the other selection and requires an explicit version before cre
   expect(writes).toEqual(["PUT /api/v2/requests/selections/17/follow", "POST /api/v2/requests"]);
 });
 
-it("requests only offered seasons of the chosen version with a new scoped token even on an available series", async () => {
-  let body: unknown;
-  let submissions = 0;
-  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(
-      input instanceof Request ? input.url : String(input),
-      "http://example.test",
-    );
-    if (url.pathname.endsWith("/status"))
+it.each(["single", "switch", "removed"])(
+  "sends only eligible seasons with a scoped offer in one series dialog (%s)",
+  async (mode) => {
+    let body: unknown;
+    let submissions = 0;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(
+        input instanceof Request ? input.url : String(input),
+        "http://example.test",
+      );
+      if (url.pathname.endsWith("/status"))
+        return Response.json({
+          request_versions_supported: true,
+          request_selections_supported: true,
+        });
+      if (url.pathname.includes("/options/"))
+        return Response.json({
+          upgrade: true,
+          automatic_unavailable: true,
+          offer: "",
+          options: [],
+          versions: [
+            ...(mode === "switch" && url.searchParams.get("seasons") !== "2"
+              ? [
+                  {
+                    version: "standard",
+                    available_seasons: [1],
+                    offer: "standard",
+                    options: [],
+                    requires_approval: false,
+                  },
+                ]
+              : []),
+            {
+              version: mode === "removed" && url.searchParams.has("seasons") ? "standard" : "uhd",
+              offer: url.searchParams.get("seasons") === "2" ? "second-only" : "unscoped",
+              available_seasons: [2],
+              options: [],
+              requires_approval: true,
+            },
+          ],
+        });
+      if (init?.method === "POST") {
+        submissions++;
+        body = JSON.parse(String(init.body));
+        return Response.json({ id: "18", targets: [] });
+      }
       return Response.json({
-        request_versions_supported: true,
-        request_selections_supported: true,
-      });
-    if (url.pathname.includes("/options/"))
-      return Response.json({
-        upgrade: true,
-        automatic_unavailable: true,
-        offer: "",
-        options: [],
-        versions: [
-          {
-            version: "uhd",
-            offer: url.searchParams.get("seasons") === "2" ? "second-only" : "unscoped",
-            available_seasons: [2],
-            options: [],
-            requires_approval: true,
-          },
-        ],
-      });
-    if (init?.method === "POST") {
-      submissions++;
-      body = JSON.parse(String(init.body));
-      return Response.json({ id: "18", targets: [] });
-    }
-    return Response.json({
-      media_type: "series",
-      tmdb_id: 42,
-      title: "Example",
-      availability: "available",
-      recommendations: [],
-      request: { requestable: false, reason: "already_available" },
-      seasons: [1, 2].map((season_number) => ({
-        season_number,
-        episode_count: 3,
-        air_date: "2020-01-01",
+        media_type: "series",
+        tmdb_id: 42,
+        title: "Example",
         availability: "available",
-        requested: false,
-      })),
+        recommendations: [],
+        request: { requestable: false, reason: "already_available" },
+        seasons: [1, 2].map((season_number) => ({
+          season_number,
+          episode_count: 3,
+          air_date: "2020-01-01",
+          availability: "available",
+          requested: false,
+        })),
+      });
     });
-  });
-  render(
-    <QueryClientProvider client={client}>
-      <Title series />
-    </QueryClientProvider>,
-  );
-  fireEvent.click(await screen.findByText("Request another version"));
-  fireEvent.click(screen.getByRole("radio"));
-  fireEvent.click(screen.getByText("Choose seasons"));
-  expect(await screen.findByRole("switch", { name: "Season 2" })).toBeChecked();
-  expect(screen.queryByRole("switch", { name: "Season 1" })).toBeNull();
-  const submit = await screen.findByRole("button", { name: /Request Season 2/i });
-  await waitFor(() => expect(submit).toBeEnabled());
-  expect(body).toBeUndefined();
-  fireEvent.click(submit);
-  fireEvent.click(submit);
-  await waitFor(() =>
-    expect(body).toMatchObject({
-      seasons: [2],
-      intent: { selection: "uhd", offer: "second-only" },
-    }),
-  );
-  expect(submissions).toBe(1);
-});
+    render(
+      <QueryClientProvider client={client}>
+        <Title series />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByText("Request another version"));
+    if (mode === "switch") {
+      const dialog = screen.getByRole("dialog");
+      fireEvent.click(screen.getByRole("radio", { name: "Standard" }));
+      expect(await screen.findByRole("switch", { name: "Season 1" })).toBeChecked();
+      expect(screen.queryByRole("switch", { name: "Season 2" })).toBeNull();
+      fireEvent.click(screen.getByRole("radio", { name: "4K" }));
+      expect(screen.getByRole("dialog")).toBe(dialog);
+    }
+    expect(await screen.findByRole("switch", { name: "Season 2" })).toBeChecked();
+    expect(screen.queryByRole("switch", { name: "Season 1" })).toBeNull();
+    expect(await screen.findByRole("radio", { name: "4K" })).toBeChecked();
+    const submit = await screen.findByRole("button", { name: /Request Season 2/i });
+    if (mode === "removed") {
+      expect(await screen.findByRole("alert")).toBeVisible();
+      expect(submit).toBeDisabled();
+      expect(submissions).toBe(0);
+      return;
+    }
+    await waitFor(() => expect(submit).toBeEnabled());
+    expect(body).toBeUndefined();
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+    await waitFor(() =>
+      expect(body).toMatchObject({
+        seasons: [2],
+        intent: { selection: "uhd", offer: "second-only" },
+      }),
+    );
+    expect(submissions).toBe(1);
+  },
+);
 
 it("allows a profile with no version grants to cancel only their own selection", async () => {
   const writes: string[] = [];
