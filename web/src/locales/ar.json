@@ -2832,7 +2832,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "اختر اللغة المنطوقة التي يفضّلها Silo أولًا."
+      "value": "اختر اللغة المنطوقة التي يشغّلها Silo أولًا. يختار خيار «اللغة الأصلية» اللغة التي أُنتج بها كل عنوان."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2844,7 +2844,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "بلا تفضيل"
+      "value": "اللغة الأصلية"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [

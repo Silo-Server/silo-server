@@ -33115,7 +33115,7 @@
         "additionalProperties": false,
         "properties": {
           "audio_language": {
-            "description": "Preferred audio language for the series: BCP 47 tag (en, pt-BR) or x-silo-original; empty means no language preference",
+            "description": "Preferred audio language for the series: BCP 47 tag (en, pt-BR) or x-silo-original; empty sets no language for the series, so the wider setting applies",
             "examples": [
               "en"
             ],
@@ -33174,7 +33174,7 @@
         "additionalProperties": false,
         "properties": {
           "audio_language": {
-            "description": "Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks the original language; empty or omitted means no language preference",
+            "description": "Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks the original language; empty or omitted sets no language for the series, so the wider setting applies",
             "examples": [
               "en"
             ],
@@ -44753,7 +44753,7 @@
             "type": "string"
           },
           "effective_audio_language": {
-            "description": "Language of the audio track playback will pick (BCP 47, from the file), or the item's original language (normally ISO 639-1) when the preference is original; absent when unknown",
+            "description": "Language of the audio track playback will pick (BCP 47, from the file), or the item's original language (normally ISO 639-1) for an untagged track when the preference is unset or original; absent when unknown",
             "type": "string"
           },
           "effective_audio_track_index": {
@@ -47990,7 +47990,7 @@
         "additionalProperties": false,
         "properties": {
           "audio_language": {
-            "description": "Audio language override: BCP 47 tag (en, pt-BR) or x-silo-original; empty means none",
+            "description": "Audio language override: BCP 47 tag (en, pt-BR) or x-silo-original; empty means none, so the profile setting applies",
             "examples": [
               "en"
             ],
@@ -48076,7 +48076,7 @@
         "additionalProperties": false,
         "properties": {
           "audio_language": {
-            "description": "Audio language override: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks the original language; null or empty clears it",
+            "description": "Audio language override: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks the original language; null or empty clears it, so the profile setting applies",
             "examples": [
               "en"
             ],
@@ -57474,7 +57474,7 @@
             "type": "boolean"
           },
           "language": {
-            "description": "Preferred audio language: BCP 47 tag, ISO 639-1 where one exists (en, pt-BR), or x-silo-original for each item's original language; empty inherits",
+            "description": "Preferred audio language: BCP 47 tag, ISO 639-1 where one exists (en, pt-BR), or x-silo-original for each item's original language; empty plays each item's original language too",
             "examples": [
               "en"
             ],
@@ -57756,7 +57756,7 @@
             "type": "boolean"
           },
           "language": {
-            "description": "Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks each item's original language; omitted or empty inherits",
+            "description": "Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks each item's original language; omitted or empty plays each item's original language too",
             "examples": [
               "en"
             ],
@@ -58365,7 +58365,7 @@
             "type": "boolean"
           },
           "language": {
-            "description": "Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks each item's original language; null inherits",
+            "description": "Preferred audio language: BCP 47 tag or ISO 639 code, any case (en, eng, pt-BR), stored in canonical form; x-silo-original picks each item's original language; null clears it, which plays each item's original language too",
             "examples": [
               "en"
             ],
@@ -66537,7 +66537,7 @@
             "type": "string"
           },
           "effective_audio_language": {
-            "description": "Language of the audio track playback will pick (BCP 47, from the file), or the item's original language (normally ISO 639-1) when the preference is original; absent when unknown",
+            "description": "Language of the audio track playback will pick (BCP 47, from the file), or the item's original language (normally ISO 639-1) for an untagged track when the preference is unset or original; absent when unknown",
             "type": "string"
           },
           "effective_audio_track_index": {

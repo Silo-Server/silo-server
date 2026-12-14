@@ -33,7 +33,7 @@ import { SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import { useT } from "@/i18n";
 import { optionsFor } from "@/lib/settingsDisplay";
 import { settingLabel, settingUnsetLabel } from "@/lib/settingsText";
-import { namedLanguageOptionsFor } from "@/lib/languageOptions";
+import { languagePickerValue, namedLanguageOptionsFor } from "@/lib/languageOptions";
 import {
   normalizeMetadataLanguageOverrides,
   type MetadataLanguageOverrides,
@@ -185,7 +185,11 @@ function ProfileSubtitleAppearanceSettings() {
   // control can read its value straight off the answer without a local literal.
   const read = <T,>(key: SettingKey) =>
     (profileValues?.[key]?.value ?? SETTING_DEFINITIONS[key].defaultValue) as T;
-  const audioLanguage = read<string | null>(SETTING_KEYS.PLAYBACK_AUDIO_LANGUAGE);
+  // A stored x-silo-original shows as the "Original language" row it equals.
+  const audioLanguage = languagePickerValue(
+    SETTING_KEYS.PLAYBACK_AUDIO_LANGUAGE,
+    read<string | null>(SETTING_KEYS.PLAYBACK_AUDIO_LANGUAGE),
+  );
   const metadataLanguage = read<string | null>(SETTING_KEYS.CATALOG_METADATA_LANGUAGE);
   const audioLanguageOptions = namedLanguageOptionsFor(
     SETTING_KEYS.PLAYBACK_AUDIO_LANGUAGE,
@@ -214,7 +218,7 @@ function ProfileSubtitleAppearanceSettings() {
    * member added to the manifest appears here without a matching edit.
    */
   const subtitleModes = optionsFor(SETTING_DEFINITIONS[SETTING_KEYS.PLAYBACK_SUBTITLE_MODE]);
-  const noAudioLanguage = settingUnsetLabel(
+  const originalLanguageLabel = settingUnsetLabel(
     SETTING_DEFINITIONS[SETTING_KEYS.PLAYBACK_AUDIO_LANGUAGE],
   );
   const noSubtitleLanguage = settingUnsetLabel(
@@ -348,18 +352,18 @@ function ProfileSubtitleAppearanceSettings() {
                 value={audioLanguage ?? "none"}
                 options={audioLanguageOptions}
                 disabled={profilePending}
-                placeholder={noAudioLanguage}
+                placeholder={originalLanguageLabel}
                 className="w-full"
                 onValueChange={(value) =>
-                  // The contract spells "no preference" as null, where the
-                  // legacy profile column spelled it as the empty string.
+                  // The contract spells "Original language" as null, where
+                  // the legacy profile column spelled it as the empty string.
                   saveLanguage(
                     SETTING_KEYS.PLAYBACK_AUDIO_LANGUAGE,
                     value === "none" ? null : value,
                   )
                 }
               >
-                <SelectItem value="none">{noAudioLanguage}</SelectItem>
+                <SelectItem value="none">{originalLanguageLabel}</SelectItem>
               </LanguageSelect>
             </div>
           )}

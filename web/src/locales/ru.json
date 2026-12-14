@@ -2832,7 +2832,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Выберите, какой язык озвучки Silo должен выбирать в первую очередь."
+      "value": "Выберите, какой язык озвучки Silo должен выбирать в первую очередь. При выборе «Язык оригинала» используется язык, на котором снят каждый фильм или сериал."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2844,7 +2844,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Без предпочтений"
+      "value": "Язык оригинала"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [

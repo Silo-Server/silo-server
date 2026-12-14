@@ -88,7 +88,7 @@ type WatchFileVersion struct {
 	MultiEpisodeStart        int                  `json:"multi_episode_start,omitempty"`
 	MultiEpisodeEnd          int                  `json:"multi_episode_end,omitempty"`
 	EffectiveAudioTrackIndex *int                 `json:"effective_audio_track_index,omitempty"`
-	EffectiveAudioLanguage   string               `json:"effective_audio_language,omitempty" doc:"Language of the audio track playback will pick (BCP 47, from the file), or the item's original language (normally ISO 639-1) when the preference is original; absent when unknown"`
+	EffectiveAudioLanguage   string               `json:"effective_audio_language,omitempty" doc:"Language of the audio track playback will pick (BCP 47, from the file), or the item's original language (normally ISO 639-1) for an untagged track when the preference is unset or original; absent when unknown"`
 	VideoTracks              []WatchVideoTrack    `json:"video_tracks,omitempty"`
 	AudioTracks              []WatchAudioTrack    `json:"audio_tracks,omitempty"`
 	SubtitleTracks           []WatchSubtitleTrack `json:"subtitle_tracks,omitempty"`

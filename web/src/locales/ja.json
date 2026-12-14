@@ -2693,7 +2693,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Siloが最初に優先する音声の言語を選択します。"
+      "value": "Siloが最初に再生する音声の言語を選択します。「元の言語」を選ぶと、各タイトルが制作された言語になります。"
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2705,7 +2705,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "指定なし"
+      "value": "元の言語"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [

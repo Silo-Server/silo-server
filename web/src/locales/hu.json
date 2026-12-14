@@ -2718,7 +2718,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Válassza ki, melyik beszélt nyelvet részesítse előnyben elsőként a Silo."
+      "value": "Válassza ki, melyik beszélt nyelvet játssza le elsőként a Silo. Az Eredeti nyelv lehetőség minden címnél azt a nyelvet választja, amelyen készült."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2730,7 +2730,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Nincs preferencia"
+      "value": "Eredeti nyelv"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [

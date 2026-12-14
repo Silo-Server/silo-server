@@ -2751,7 +2751,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Odaberite koji govorni jezik Silo treba prvo preferirati."
+      "value": "Odaberite koji govorni jezik Silo prvo reproducira. Opcija Izvorni jezik bira jezik na kojem je svaki naslov snimljen."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2763,7 +2763,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Bez preferencije"
+      "value": "Izvorni jezik"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [

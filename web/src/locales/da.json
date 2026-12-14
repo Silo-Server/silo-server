@@ -2718,7 +2718,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Vælg, hvilket talesprog Silo skal foretrække først."
+      "value": "Vælg, hvilket talesprog Silo skal afspille først. Originalsprog vælger det sprog, hver titel er lavet på."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2730,7 +2730,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Ingen præference"
+      "value": "Originalsprog"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [

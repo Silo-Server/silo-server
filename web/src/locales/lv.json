@@ -2767,7 +2767,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Izvēlieties, kurai runātajai valodai Silo jādod priekšroka vispirms."
+      "value": "Izvēlieties, kuru runāto valodu Silo atskaņo vispirms. Opcija „Oriģinālvaloda” izvēlas valodu, kurā katrs nosaukums ir veidots."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2779,7 +2779,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Bez preferences"
+      "value": "Oriģinālvaloda"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [

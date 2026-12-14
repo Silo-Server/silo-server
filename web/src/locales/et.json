@@ -2718,7 +2718,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Valige, millist kõnekeelt Silo peaks esmajärjekorras eelistama."
+      "value": "Valige, millist kõnekeelt Silo esmajärjekorras esitab. Valiku „Originaalkeel“ korral valitakse keel, milles iga pealkiri on tehtud."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2730,7 +2730,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Eelistus puudub"
+      "value": "Originaalkeel"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [

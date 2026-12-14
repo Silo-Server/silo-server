@@ -2751,7 +2751,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Tria quin idioma parlat ha de preferir Silo en primer lloc."
+      "value": "Tria quin idioma parlat reprodueix Silo en primer lloc. L’opció Idioma original tria l’idioma en què es va fer cada títol."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2763,7 +2763,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Sense preferència"
+      "value": "Idioma original"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [

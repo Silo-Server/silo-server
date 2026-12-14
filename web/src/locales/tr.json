@@ -2738,7 +2738,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Silo’nun öncelikle tercih edeceği konuşma dilini seçin."
+      "value": "Silo’nun öncelikle oynatacağı konuşma dilini seçin. “Orijinal dil” seçeneği, her içeriğin yapıldığı dili seçer."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2750,7 +2750,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Tercih yok"
+      "value": "Orijinal dil"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
