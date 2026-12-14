@@ -86,20 +86,7 @@ func TestProfileSetConsentDB(t *testing.T) {
 	if _, err := f.apply(t, legacy); err == nil {
 		t.Fatal("legacy writer rejoined")
 	}
-	got := f.held(t)
-	if got.Participating || len(got.LocalOnly) != 2 || len(got.Items) != 0 || got.Version != 3 || detached != f.state(t) {
-		t.Fatalf("detach left %d local profiles and %d shared at version %d, participating %t", len(got.LocalOnly), len(got.Items), got.Version, got.Participating)
-	}
-	for _, profile := range got.LocalOnly {
-		if profile.ID == local.ID {
-			if !profile.HasPIN || !profile.IsChild || profile.MaxContentRating != "PG" || profile.MaxAdvisoryAge != 10 || !profile.RequireAdvisoryAge || !profile.RequestsBlocked || string(profile.Settings[settingskeys.PlaybackAudioLanguage]) != `"fr"` {
-				t.Fatalf("local import lost restrictions or preferences: %+v", profile)
-			}
-		}
-		if profile.IsPrimary != (profile.ID == f.primary) || (profile.ID != f.primary && profile.ID != local.ID) {
-			t.Fatal("detachment changed the main profile or local identity")
-		}
-	}
+	requireDetachedHousehold(t, f, local.ID, detached)
 	pairs, _ := json.Marshal([]map[string]string{{"sync_id": other.syncID(), "local_id": local.ID}})
 	_, err = f.handler.ApplyProfileSet(ctx, ProfileSetCommand{UserID: f.userID, Signed: true, Set: selectedSet(t, "join", 3, 8, []setItem{main, other}), Pairs: pairs})
 	if err != nil || f.profileBySyncID(t, other.syncID()).ID != local.ID {
@@ -108,6 +95,24 @@ func TestProfileSetConsentDB(t *testing.T) {
 	var progress int
 	if err := f.pool.QueryRow(ctx, `SELECT count(*) FROM user_watch_progress WHERE user_id=$1 AND profile_id=$2`, f.userID, local.ID).Scan(&progress); err != nil || progress != 1 {
 		t.Fatalf("retained progress rows = %d, err %v", progress, err)
+	}
+}
+
+func requireDetachedHousehold(t *testing.T, f *editsFixture, childID, detached string) {
+	t.Helper()
+	got := f.held(t)
+	if got.Participating || len(got.LocalOnly) != 2 || len(got.Items) != 0 || got.Version != 3 || detached != f.state(t) {
+		t.Fatalf("detach left %d local profiles and %d shared at version %d, participating %t", len(got.LocalOnly), len(got.Items), got.Version, got.Participating)
+	}
+	for _, profile := range got.LocalOnly {
+		if profile.ID == childID {
+			if !profile.HasPIN || !profile.IsChild || profile.MaxContentRating != "PG" || profile.MaxAdvisoryAge != 10 || !profile.RequireAdvisoryAge || !profile.RequestsBlocked || string(profile.Settings[settingskeys.PlaybackAudioLanguage]) != `"fr"` {
+				t.Fatalf("local import lost restrictions or preferences: %+v", profile)
+			}
+		}
+		if profile.IsPrimary != (profile.ID == f.primary) || (profile.ID != f.primary && profile.ID != childID) {
+			t.Fatal("detachment changed the main profile or local identity")
+		}
 	}
 }
 

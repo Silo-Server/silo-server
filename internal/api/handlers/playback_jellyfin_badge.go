@@ -6,26 +6,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
-// Older sessions lack a stored compatibility origin. Use the client name or
-// user agent for those rows, excluding generic browser markers shared with
-// the Silo web player.
-var jellyfinClientTokens = []string{
-	"jellyfin",
-	"findroid",
-	"streamyfin",
-	"swiftfin",
-	"jellycon",
-	"wholphin",
-	"fladder",
-	"vidhub",
-	"senplayer",
-	"infuse",
-	"delfin",
-	"finamp",
-	"kodi",
-	"mpv",
-}
-
 // isJellyfinEcosystemClient reports whether the session's client metadata
 // matches a known Jellyfin-ecosystem client. This heuristic remains a fallback
 // for rows created before compat-origin identity was persisted.

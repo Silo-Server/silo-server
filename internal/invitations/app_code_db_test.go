@@ -304,23 +304,7 @@ func TestJoinWithAppCodeRefusalsDB(t *testing.T) {
 			}
 		}
 	})
-	t.Run("app keys off after initial issue", func(t *testing.T) {
-		t.Cleanup(restoreSetting(t, env.pool, config.AuthAppKeySignInSettingKey))
-		token, _ := env.invite(t, models.RoleUser)
-		request := AppCodeRequest{Token: token, Username: env.name("switch")}
-		first, err := env.svc.IssueAppCode(ctx, request)
-		if err != nil {
-			t.Fatal(err)
-		}
-		setSetting(t, env.pool, config.AuthAppKeySignInSettingKey, "false")
-		if _, err := env.svc.IssueAppCode(ctx, request); !errors.Is(err, auth.ErrAppKeySignInDisabled) {
-			t.Errorf("reissue while off: %v", err)
-		}
-		setSetting(t, env.pool, config.AuthAppKeySignInSettingKey, "true")
-		if _, err := env.redeem(t, first.Code); err != nil {
-			t.Fatalf("original code: %v", err)
-		}
-	})
+	t.Run("app keys off after initial issue", env.checkAppKeyReissue)
 	t.Run("local passwords off", func(t *testing.T) {
 		t.Cleanup(restoreSetting(t, env.pool, config.AuthLocalPasswordLoginSettingKey))
 		username := env.name("localoff")
@@ -337,6 +321,26 @@ func TestJoinWithAppCodeRefusalsDB(t *testing.T) {
 			t.Fatalf("issue: %v", err)
 		}
 	})
+}
+
+func (env *joinEnv) checkAppKeyReissue(t *testing.T) {
+	t.Helper()
+	ctx := t.Context()
+	t.Cleanup(restoreSetting(t, env.pool, config.AuthAppKeySignInSettingKey))
+	token, _ := env.invite(t, models.RoleUser)
+	request := AppCodeRequest{Token: token, Username: env.name("switch")}
+	first, err := env.svc.IssueAppCode(ctx, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	setSetting(t, env.pool, config.AuthAppKeySignInSettingKey, "false")
+	if _, err := env.svc.IssueAppCode(ctx, request); !errors.Is(err, auth.ErrAppKeySignInDisabled) {
+		t.Errorf("reissue while off: %v", err)
+	}
+	setSetting(t, env.pool, config.AuthAppKeySignInSettingKey, "true")
+	if _, err := env.redeem(t, first.Code); err != nil {
+		t.Fatalf("original code: %v", err)
+	}
 }
 
 // Two apps redeeming one code at once: exactly one gets the account.
