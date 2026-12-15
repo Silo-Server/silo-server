@@ -593,11 +593,12 @@ func TestRetryUnmatchedItems_SkipsItemsRekeyedSinceListing(t *testing.T) {
 		rekeyed    = "local-rekeyed"
 		midProcess = "local-rekeyed-mid-process"
 		matched    = "local-matched"
+		pinned     = "local-pinned"
 		noMatch    = "local-placeholder"
 		failing    = "local-provider-error"
 		danglingNF = "local-dangling-not-found"
 	)
-	for _, id := range []string{midProcess, matched, noMatch, failing, danglingNF} {
+	for _, id := range []string{midProcess, matched, pinned, noMatch, failing, danglingNF} {
 		h.itemRepo.items[id] = &models.MediaItem{ContentID: id, Type: "series", Status: "unmatched"}
 	}
 	// rekeyed is listed but already gone from media_items, as after a
@@ -619,6 +620,8 @@ func TestRetryUnmatchedItems_SkipsItemsRekeyedSinceListing(t *testing.T) {
 			return &ProcessResult{Updated: false}, nil
 		case matched:
 			return &ProcessResult{Updated: true}, nil
+		case pinned:
+			return &ProcessResult{Pinned: true}, nil
 		case noMatch:
 			return &ProcessResult{Updated: false}, nil
 		case failing:
@@ -632,18 +635,18 @@ func TestRetryUnmatchedItems_SkipsItemsRekeyedSinceListing(t *testing.T) {
 		return nil, nil
 	}
 
-	h.itemRepo.unmatchedIDs = []string{rekeyed, midProcess, matched, noMatch, failing, danglingNF}
+	h.itemRepo.unmatchedIDs = []string{rekeyed, midProcess, matched, pinned, noMatch, failing, danglingNF}
 	worker := NewMatchWorker(h.service, h.fileRepo, 1, 10, 0)
 
 	retried, stillUnmatched, err := worker.RetryUnmatchedItemsByFolderAndPathPrefix(ctx, 1, "/media/tv")
 	if err != nil {
 		t.Fatalf("RetryUnmatchedItemsByFolderAndPathPrefix: %v", err)
 	}
-	if len(processed) != 6 {
+	if len(processed) != 7 {
 		t.Fatalf("processed = %v, want every listed item attempted", processed)
 	}
 	if retried != 4 {
-		t.Errorf("retried = %d, want 4 (rekeyed items excluded)", retried)
+		t.Errorf("retried = %d, want 4 (rekeyed and pinned items excluded)", retried)
 	}
 	if stillUnmatched != 3 {
 		t.Errorf("stillUnmatched = %d, want 3 (placeholder, provider error, dangling not-found)", stillUnmatched)

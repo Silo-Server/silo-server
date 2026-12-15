@@ -882,7 +882,7 @@ func (s *MetadataService) reapplyChangedLocalItem(
 		record.ProviderIDs = previous.ProviderIDs
 		return record, localReapplyNone, nil
 	}
-	outcome, declared, err := s.reapplyLocalItem(ctx, record.FolderID, item, sources, req, imageReq, previous.ProviderIDs)
+	outcome, declared, err := s.applyLocalItem(ctx, record.FolderID, item, sources, req, imageReq, previous.ProviderIDs, nil)
 	if err != nil {
 		return record, localReapplyNone, err
 	}

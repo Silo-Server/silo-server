@@ -206,7 +206,7 @@ func (s *MetadataService) reconcileLocalItem(ctx context.Context, folderID int, 
 	}
 	defer unlock()
 	ctx = withHeldArtworkFence(withArtworkOnly(ctx), item.ContentID)
-	_, _, err = s.reapplyLocalItem(ctx, folderID, item, sources, req, imageReq, nil)
+	_, _, err = s.applyLocalItem(ctx, folderID, item, sources, req, imageReq, nil, nil)
 	return err
 }
 

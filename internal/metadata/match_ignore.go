@@ -34,9 +34,9 @@ func (s *MetadataService) matchIgnored(ctx context.Context, contentID string) (b
 // pinnedUnmatched reports whether an admin left contentID unmatched on
 // purpose, by ignoring it or by an unmatched split, so automatic matching
 // must leave it alone.
-func (s *MetadataService) pinnedUnmatched(ctx context.Context, contentID string) (bool, error) {
+func (s *MetadataService) pinnedUnmatched(ctx context.Context, contentID string) (pinned, wholeRoots bool, err error) {
 	if ignored, err := s.matchIgnored(ctx, contentID); err != nil || ignored {
-		return ignored, err
+		return ignored, false, err
 	}
 	return s.pinnedUnmatchedBySplit(ctx, contentID)
 }

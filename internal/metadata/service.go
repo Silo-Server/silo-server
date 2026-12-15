@@ -892,9 +892,12 @@ func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*Pro
 	ctx = catalog.WithSearchIndexProviderMemo(ctx)
 
 	if req.Mode != ModeIdentify {
-		pinned, err := s.pinnedUnmatched(ctx, req.ContentID)
+		pinned, wholeRoots, err := s.pinnedUnmatched(ctx, req.ContentID)
 		if err != nil {
 			return nil, err
+		}
+		if pinned && wholeRoots {
+			return s.processPinnedMovie(ctx, req)
 		}
 		if pinned {
 			return &ProcessResult{ContentID: req.ContentID, Pinned: true}, nil

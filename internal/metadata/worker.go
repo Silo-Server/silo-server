@@ -1117,7 +1117,7 @@ func (w *MatchWorker) applyQueuedGroupOverride(ctx context.Context, file *models
 	if override == nil || !isProvisionalOwnershipStatus(skeleton.ItemStatus) {
 		return false, nil
 	}
-	if pinned, err := w.service.pinnedUnmatched(ctx, skeleton.ContentID); err != nil || pinned {
+	if pinned, _, err := w.service.pinnedUnmatched(ctx, skeleton.ContentID); err != nil || pinned {
 		return false, err
 	}
 	owned, err := w.itemOwnsContentGroup(ctx, file)
@@ -1979,6 +1979,9 @@ func (w *MatchWorker) RetryUnmatchedItemsByFolderAndPathPrefix(ctx context.Conte
 			FolderID:  formatFolderID(folderID),
 			Mode:      ModeScheduledRefresh,
 		})
+		if processErr == nil && result != nil && result.Pinned {
+			continue
+		}
 		unresolved := processErr != nil || result == nil || !result.Updated
 		if unresolved && w.retryItemGone(ctx, contentID, processErr) {
 			slog.DebugContext(ctx, "metadata: scoped retry skipped item resolved since listing", "component", "metadata",

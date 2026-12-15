@@ -143,7 +143,10 @@ func newIngestHarness(t *testing.T, providers ...metadata.Provider) *ingestHarne
 		catalog.NewLibraryItemRepository(pool), folders,
 		nil, files, skipped, nil, catalog.NewRootClaimRepository(pool))
 	service.SetLibraryRootResolver(folders)
-	metadata.MatchWithProvidersForTest(service, "en", providers...)
+	// Leave Process intact for tests that exercise its identity guards.
+	if len(providers) > 0 {
+		metadata.MatchWithProvidersForTest(service, "en", providers...)
+	}
 
 	movieQueue := metadata.NewMovieMatchQueueRepository(pool, files)
 	worker := metadata.NewMatchWorker(service, files, 2, 10, time.Hour)
@@ -496,5 +499,58 @@ func TestRescanResolvesRejectedMovieFromNewNFODB(t *testing.T) {
 	}
 	if got := h.itemOf(t, other); got.status != "unmatched" {
 		t.Fatalf("provider outage should leave the second movie unmatched, got %+v", got)
+	}
+}
+
+func TestRescanPinnedMovieUsesLocalMetadataDB(t *testing.T) {
+	h := newIngestHarness(t)
+	folder := h.movieLibrary(t, t.TempDir())
+	remote := &stubTMDB{movies: []catalogMovie{batman}}
+	metadata.SetChainForTest(h.service, folder.ID, nfo.NewProvider(), remote)
+	h.service.SetAutoCacheImages(true)
+	h.service.SetImageCacheJobEnqueuer(metadata.NewImageCacheJobRepository(h.pool))
+	h.service.SetLocalSidecarStore(metadata.NewLocalSidecarRepository(h.pool))
+	dir := filepath.Join(folder.Paths[0], taggedName(batman))
+	file := writeMovieFile(t, dir, taggedName(batman)+".mkv")
+	if _, err := h.pool.Exec(t.Context(), `
+ INSERT INTO media_identity_overrides (media_folder_id, scope, root_path, forced_type, forced_title)
+ VALUES ($1, 'root', $2, 'movie', 'Batman')`, folder.ID, dir); err != nil {
+		t.Fatal(err)
+	}
+	h.ingest(t, folder)
+	initial := h.itemOf(t, file)
+	if !contentid.IsLocal(initial.contentID) || initial.status == "matched" {
+		t.Fatalf("expected a provisional split, got %+v", initial)
+	}
+	poster := filepath.Join(dir, "poster.jpg")
+	writeFixtureFile(t, poster, "poster")
+	writeFixtureFile(t, filepath.Join(dir, "movie.nfo"), "<movie><title>Quiet Orbit</title></movie>")
+	h.ingest(t, folder)
+	item, err := catalog.NewItemRepository(h.pool).GetByID(t.Context(), initial.contentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item.Status != "matched" || item.Title != "Quiet Orbit" || fileOf(item.PosterSourcePath) != poster {
+		t.Fatalf("split movie = %s %q poster %q", item.Status, item.Title, item.PosterSourcePath)
+	}
+
+	// An edited NFO naming the source cannot undo the split, including on
+	// a second edit with the same ID or a manual refresh.
+	for _, title := range []string{"Batman", "Batman Special"} {
+		writeNewerFile(t, filepath.Join(dir, "movie.nfo"), movieNFO(title, "Source", tmdbID(batman.tmdb)))
+		if _, err := h.service.CheckLocalSidecars(t.Context(), folder.ID, folder.Paths[0], scanner.ReadSidecarListing([]string{folder.Paths[0], dir})); err != nil {
+			t.Fatal(err)
+		}
+		h.ingest(t, folder)
+	}
+	if err := h.service.RefreshTargetForLibrary(t.Context(), metadata.RefreshTargetItem, initial.contentID, folder.ID); err != nil {
+		t.Fatal(err)
+	}
+	item, err = catalog.NewItemRepository(h.pool).GetByID(t.Context(), initial.contentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := h.itemOf(t, file); got.contentID != initial.contentID || got.tmdb != "" || item.Title != "Quiet Orbit" || remote.searches != 0 {
+		t.Fatalf("split rematched: %+v title %q searches %d", got, item.Title, remote.searches)
 	}
 }

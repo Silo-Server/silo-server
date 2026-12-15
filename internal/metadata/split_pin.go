@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"strings"
+
+	"github.com/Silo-Server/silo-server/internal/contentid"
 )
 
 // pinnedUnmatchedBySplit reports whether an admin split deliberately left
@@ -13,51 +15,72 @@ import (
 // library Root Override feature uses media_root_overrides), so a providerless
 // row there means an unmatched split; a new writer must keep that true.
 //
-// While such an item is still provisional and every one of its present files
-// sits under one of those overrides, automatic matching must leave it alone:
-// a provider tag in the folder name, or the source's title, would otherwise
-// match it straight back to the item it was split from. Identify still works,
-// and once the item is matched this no longer applies.
-func (s *MetadataService) pinnedUnmatchedBySplit(ctx context.Context, contentID string) (bool, error) {
+// A locally matched movie still needs its pin. Otherwise a later refresh
+// could match the source's title or folder tag. Identify bypasses the pin.
+func (s *MetadataService) pinnedUnmatchedBySplit(ctx context.Context, contentID string) (pinned, wholeRoots bool, err error) {
 	contentID = strings.TrimSpace(contentID)
 	if s == nil || s.dbPool == nil || contentID == "" {
-		return false, nil
+		return false, false, nil
 	}
-	var pinned bool
-	if err := s.dbPool.QueryRow(ctx, `
-		WITH provisional AS (
-			SELECT content_id
-			FROM media_items
-			WHERE content_id = $1
-			  AND lower(trim(status)) IN ('pending', 'unmatched', 'ambiguous')
-		),
-		present AS (
-			SELECT mf.media_folder_id, mf.file_path, mf.observed_root_path
-			FROM media_files mf
-			JOIN provisional ON provisional.content_id = mf.content_id
-			WHERE mf.missing_since IS NULL
-		)
-		SELECT EXISTS (SELECT 1 FROM present)
-		   AND NOT EXISTS (
-			SELECT 1
-			FROM present
-			WHERE NOT EXISTS (
-				SELECT 1
-				FROM media_identity_overrides o
-				WHERE o.media_folder_id = present.media_folder_id
-				  AND o.forced_tmdb_id = ''
-				  AND o.forced_imdb_id = ''
-				  AND o.forced_tvdb_id = ''
-				  AND (
-					(o.scope = 'root' AND o.root_path = present.observed_root_path) OR
-					(o.scope = 'file' AND o.file_path = present.file_path)
-				  )
-			)
-		   )
-	`, contentID).Scan(&pinned); err != nil {
-		return false, fmt.Errorf("checking split identity pin for %s: %w", contentID, err)
+	err = s.dbPool.QueryRow(ctx, `
+		SELECT COALESCE(bool_and(o.id IS NOT NULL), false),
+		       COALESCE(bool_and(o.scope = 'root'), false)
+		FROM media_items mi
+		JOIN media_files mf ON mf.content_id = mi.content_id
+		LEFT JOIN media_identity_overrides o ON o.media_folder_id = mf.media_folder_id
+		  AND o.forced_tmdb_id = '' AND o.forced_imdb_id = '' AND o.forced_tvdb_id = ''
+		  AND ((o.scope = 'root' AND o.root_path = mf.observed_root_path)
+		    OR (o.scope = 'file' AND o.file_path = mf.file_path AND mi.status <> 'matched'))
+		WHERE mi.content_id = $1 AND mf.missing_since IS NULL
+		  AND (lower(trim(mi.status)) IN ('pending', 'unmatched', 'ambiguous')
+		    OR ($2 AND mi.type = 'movie' AND mi.status = 'matched'
+		        AND COALESCE(mi.tmdb_id,'') = '' AND COALESCE(mi.imdb_id,'') = '' AND COALESCE(mi.tvdb_id,'') = ''))
+	`, contentID, contentid.IsLocal(contentID)).Scan(&pinned, &wholeRoots)
+	if err != nil {
+		return false, false, fmt.Errorf("checking split identity pin for %s: %w", contentID, err)
 	}
-	return pinned, nil
+	return pinned, wholeRoots, nil
+}
+
+// A file split shares its folder with the original movie. Only a whole
+// root can safely use that folder's NFO and artwork.
+func (s *MetadataService) processPinnedMovie(ctx context.Context, req ProcessRequest) (*ProcessResult, error) {
+	skipped := &ProcessResult{ContentID: req.ContentID, Pinned: true}
+	folderID := parseProcessFolderID(req.FolderID)
+	if folderID <= 0 || !contentid.IsLocal(req.ContentID) || (req.Mode != ModeInitialMatch && req.Mode != ModeScheduledRefresh) {
+		return skipped, nil
+	}
+	item, err := s.itemRepo.GetByID(ctx, req.ContentID)
+	if err != nil {
+		return nil, err
+	}
+	if item.Type != matchContentTypeMovie || !isProvisionalOwnershipStatus(item.Status) {
+		return skipped, nil
+	}
+	sources, err := s.localSidecarProviders(ctx, folderID, item.Type)
+	if err != nil || len(sources) == 0 {
+		return skipped, err
+	}
+	local, images, err := s.localItemRequests(ctx, item, folderID)
+	if err != nil {
+		return nil, err
+	}
+	match := ProcessRequest{
+		ContentID: req.ContentID, FolderID: req.FolderID, Mode: ModeInitialMatch,
+		Hints: &MatchHints{
+			FilePath:                  local.FilePath,
+			RepresentativeFilePath:    local.RepresentativeFilePath,
+			ObservedRootPath:          local.ObservedRootPath,
+			AllGroupFilePaths:         local.AllGroupFilePaths,
+			PrimarySidecarSearchPaths: local.PrimarySidecarSearchPaths,
+		},
+	}
+	match.sidecarMatch = s.snapshotMatchSidecars(ctx, match, item.Type, folderID, nil)
+	outcome, _, err := s.applyLocalItem(ctx, folderID, item, sources, local, images, nil, &match)
+	if err != nil || outcome != localReapplyMerged {
+		return skipped, err
+	}
+	return &ProcessResult{ContentID: req.ContentID, Updated: true}, nil
 }
 
 // splitPinForFile reports whether an unmatched split's identity override
