@@ -165,7 +165,9 @@ RUN sh /tmp/configure-intel-qsv-runtime.sh "${INTEL_QSV_RUNTIME}" "${TARGETARCH}
 # current NEO + legacy1 runtimes on amd64 so QSV/VAAPI OpenCL tone mapping
 # works across Gen8-Gen11 and Gen12+/Arc/Flex/Arrow Lake. Other architectures
 # retain software tone mapping unless their own hardware executor probes clean.
-COPY scripts/intel-opencl.sha256 /tmp/intel-opencl.sha256
+# Supply the matching manifest when overriding any Intel version above.
+ARG INTEL_OPENCL_CHECKSUMS=scripts/intel-opencl.sha256
+COPY ${INTEL_OPENCL_CHECKSUMS} /tmp/intel-opencl.sha256
 RUN if [ "${TARGETARCH}" = "amd64" ]; then \
       runtime_dir="$(mktemp -d)" && \
       cd "${runtime_dir}" && \
@@ -176,7 +178,9 @@ RUN if [ "${TARGETARCH}" = "amd64" ]; then \
       curl -fsSLO --retry 5 --retry-all-errors "https://github.com/intel/intel-graphics-compiler/releases/download/igc-${INTEL_IGC_LEGACY_VERSION}/intel-igc-core_${INTEL_IGC_LEGACY_VERSION}_amd64.deb" && \
       curl -fsSLO --retry 5 --retry-all-errors "https://github.com/intel/intel-graphics-compiler/releases/download/igc-${INTEL_IGC_LEGACY_VERSION}/intel-igc-opencl_${INTEL_IGC_LEGACY_VERSION}_amd64.deb" && \
       curl -fsSLO --retry 5 --retry-all-errors "https://github.com/intel/compute-runtime/releases/download/${INTEL_NEO_LEGACY_VERSION}/intel-opencl-icd-legacy1_${INTEL_NEO_LEGACY_VERSION}_amd64.deb" && \
-      sha256sum -c /tmp/intel-opencl.sha256 && \
+      sha256sum -- *.deb > downloaded.sha256 && \
+      LC_ALL=C sort /tmp/intel-opencl.sha256 > expected.sha256 && \
+      LC_ALL=C sort downloaded.sha256 | diff -u expected.sha256 - && \
       apt-get update && \
       apt-get install -y --no-install-recommends ./*.deb && \
       cd / && \
