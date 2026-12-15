@@ -828,3 +828,26 @@ func TestStartDoesNotCountFromTheSavedScheduleWhenHistoryIsUnreadable(t *testing
 		t.Fatalf("next run = %v, want a week after startup (%v or later)", tasks[0].NextRunAt, earliest)
 	}
 }
+
+func TestManualOnlyKeepsSavedScheduleAndManualRun(t *testing.T) {
+	const key = "refresh_metadata"
+	config := []taskmanager.TriggerConfig{{Type: taskmanager.TriggerTypeInterval, IntervalMs: 60000}}
+	repo := &fakeTriggerRepository{triggers: map[string][]taskmanager.TriggerConfig{key: config}}
+	manager := taskmanager.New(repo, fakeExecutionRepository{}, func(cfg taskmanager.TriggerConfig) taskmanager.Trigger {
+		t.Error("scheduled trigger armed in manual mode")
+		return newFakeTrigger(cfg)
+	}, slog.New(slog.DiscardHandler))
+	manager.SetManualOnly(true)
+	manager.Register(stubTask{key: key})
+	manager.Start(t.Context())
+	defer manager.Stop()
+	if err := manager.UpdateTriggers(key, config); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.RunTask(t.Context(), key); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.triggers[key]) != 1 {
+		t.Fatal("saved schedule was lost")
+	}
+}

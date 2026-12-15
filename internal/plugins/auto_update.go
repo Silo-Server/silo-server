@@ -130,6 +130,7 @@ type autoUpdateInstaller interface {
 type AutoUpdateOptions struct {
 	SeedDefaultRepository bool
 	AutoInstallDefaults   bool
+	RequiredOnly          bool // Provision missing required plugins without checking installed versions.
 }
 
 type AutoUpdateSummary struct {
@@ -253,6 +254,9 @@ func (s *AutoUpdateService) Check(ctx context.Context, opts AutoUpdateOptions) (
 	}
 	latestByRepositoryPlugin := latestCatalogEntriesByRepository(entries)
 	clearedNotice := false
+	if opts.RequiredOnly {
+		installed = nil
+	}
 	for _, existing := range installed {
 		if existing == nil {
 			continue

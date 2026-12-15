@@ -158,7 +158,7 @@ func (w *taskWorker) setTriggers(configs []TriggerConfig, factory func(TriggerCo
 	w.triggerGen++
 	configs = normalizedTriggers(configs)
 	w.schedule = configs
-	if w.isRetired() {
+	if w.isRetired() || w.manager.manualOnly {
 		configs = nil
 	}
 	// A run that completed after the caller chose lastResult rearmed no

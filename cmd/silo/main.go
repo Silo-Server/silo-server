@@ -816,6 +816,9 @@ func addRedisBootstrapSettings(redisURL, redisURLVar string, configured map[stri
 
 // main starts the Silo server or a requested maintenance command.
 func main() {
+	// Disposable UI environments keep the precomputed catalog and run
+	// maintenance explicitly. Never persist this switch in the database.
+	quietSandbox := os.Getenv("SILO_SANDBOX_QUIET") == "1"
 	// A node build has no image processing or web app, so it runs no
 	// subcommand but its own; flags still reach the transcode node.
 	if nodebuild.Node && len(os.Args) > 1 && os.Args[1] != "node" && !strings.HasPrefix(os.Args[1], "-") {
@@ -2351,6 +2354,13 @@ func main() {
 			})
 		}
 		go func() {
+			if quietSandbox {
+				_, err := pluginAutoUpdater.Check(appCtx, plugins.AutoUpdateOptions{RequiredOnly: true})
+				if err != nil {
+					slog.Warn("required plugin provisioning failed", "error", err)
+				}
+				return
+			}
 			if err := pluginAutoUpdater.Run(appCtx); err != nil {
 				slog.Error("plugin auto-update failed", "error", err)
 			}
@@ -3695,6 +3705,7 @@ func main() {
 		triggerRepo := taskrepository.NewPgTriggerRepository(deps.DB)
 		historyRepo := taskrepository.NewPgExecutionRepository(deps.DB)
 		taskMgr := taskmanager.New(triggerRepo, historyRepo, triggers.New, slog.Default())
+		taskMgr.SetManualOnly(quietSandbox)
 		taskMgr.SetFiringClaims(taskrepository.NewPgFiringClaims(deps.DB))
 		if deps.EventsHub != nil {
 			taskMgr.AddObserver(evt.NewTaskObserver(deps.EventsHub))
@@ -4448,7 +4459,7 @@ func main() {
 		// RefreshWorker is kept as a RefreshCandidateFinder for the task manager's
 		// RefreshMetadataTask but no longer runs its own background loop.
 		// Scanning is handled exclusively by the task manager's ScanLibrariesTask.
-		if personRefreshWorker != nil {
+		if personRefreshWorker != nil && !quietSandbox {
 			personRefreshWorker.Start()
 			defer personRefreshWorker.Stop()
 		}
@@ -4515,7 +4526,7 @@ func main() {
 		defer adminJobRunner.Stop()
 
 		// Start recommendation worker if enabled (reuse worker created above).
-		if recWorker != nil {
+		if recWorker != nil && !quietSandbox {
 			recWorker.Start()
 			defer recWorker.Stop()
 

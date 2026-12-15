@@ -35,6 +35,7 @@ type TaskManager struct {
 	triggerRepo    TriggerRepository
 	historyRepo    ExecutionRepository
 	triggerFactory TriggerFactory
+	manualOnly     bool
 	logger         *slog.Logger
 	observers      []Observer
 	libraryTypes   LibraryTypesFunc
@@ -191,6 +192,12 @@ func (m *TaskManager) removeRetiredWorker(w *taskWorker) {
 	if m.tasks[key] == w && w.state == TaskStateIdle {
 		delete(m.tasks, key)
 	}
+}
+
+// SetManualOnly keeps saved schedules editable without arming timers. Call it
+// before registering tasks. Manual runs and stale execution recovery still work.
+func (m *TaskManager) SetManualOnly(enabled bool) {
+	m.manualOnly = enabled
 }
 
 // Start loads triggers from the repository and begins all scheduling loops.
