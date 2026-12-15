@@ -431,3 +431,4 @@
 # setup writes do not leak into a measured interval.
 ./internal/metadata TestScanCostCounterSeesNestedWritesDB
 ./internal/historyimport TestMappingTargetsInOneRead
+./internal/historyimport TestMatchAllEpisodeReadBudget

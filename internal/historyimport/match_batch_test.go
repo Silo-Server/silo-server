@@ -123,3 +123,59 @@ func TestMatchAllAgreesWithMatchDB(t *testing.T) {
 		}
 	}
 }
+
+// A batch can use one statement and still read the entire series per play.
+// Count tuples in this transaction so the budget is independent of timing.
+func TestMatchAllEpisodeReadBudget(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := t.Context()
+	conn, err := pgx.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(context.Background()) }()
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	_, err = tx.Exec(ctx, `
+		SET LOCAL plan_cache_mode = force_generic_plan;
+		INSERT INTO media_items (content_id, type, title, tvdb_id, status)
+		VALUES ('budget-series', 'series', 'Long series', 'budget-tvdb', 'matched');
+		INSERT INTO episodes (content_id, series_id, season_number, episode_number, title)
+		SELECT 'budget-' || n, 'budget-series', 1, n, 'Episode'
+		FROM generate_series(1, 2000) n;
+		INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, provider_season_number, provider_episode_number)
+		VALUES ('provider', 'budget-series', 2, 1, 'Reordered', 1, 1);
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reads := func() int {
+		t.Helper()
+		var n int
+		if err := tx.QueryRow(ctx, `SELECT seq_tup_read + idx_tup_fetch FROM pg_stat_xact_user_tables WHERE relid = 'episodes'::regclass`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	records := make([]Record, 100)
+	for i := range records {
+		records[i] = Record{Kind: KindEpisode, SeriesTVDBID: "budget-tvdb", SeasonNumber: 1, EpisodeNumber: i + 1}
+	}
+	before := reads()
+	matches, err := MatchAllOn(ctx, tx, records)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if matches[0] == nil || matches[0].MediaItemID != "provider" {
+		t.Fatalf("provider number should win over displayed number, got %+v", matches[0])
+	}
+	if got := reads() - before; got > 10*len(records) {
+		t.Fatalf("read %d episode rows for %d plays", got, len(records))
+	}
+}
