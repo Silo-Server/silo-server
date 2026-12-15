@@ -12,6 +12,7 @@
   "chapter_thumbnails_supported": true,
   "intro_detection_enabled": false,
   "trickplay_enabled": false,
+  "trickplay_generate": false,
   "trickplay_supported": true,
   "box_sets_enabled": false,
   "box_set_min_movies": 0,

@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/select";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { languageOptions } from "@/player/utils/languageNames";
+import { subtitleLanguageOptions } from "@/player/utils/languageNames";
 import { providerOptionLabel, SUBTITLE_PROVIDER_OPTIONS } from "./subtitleAdminStyles";
 
 const ALL = "all";
@@ -93,7 +93,7 @@ export default function AdminSubtitlesFilters({
               <SelectItem value={ALL}>
                 {t("web.admin.common.subtitles.filters.allLanguages")}
               </SelectItem>
-              {languageOptions().map((lang) => (
+              {subtitleLanguageOptions().map((lang) => (
                 <SelectItem key={lang.code} value={lang.code}>
                   {lang.label}
                 </SelectItem>

@@ -3,7 +3,8 @@
 How a series' seasons and episode numbers are chosen, how stored episodes
 follow a change of order, and how files find their episodes. The code is the
 source of truth; the main pieces are `internal/metadata/series_structure.go`,
-`episode_order.go`, `episode_order_custom.go` and `episode_renumber.go`.
+`episode_order.go`, `episode_order_custom.go`, `episode_renumber.go` and
+`default_order_listing.go`.
 
 ## Who numbers a series
 
@@ -15,6 +16,30 @@ first remote provider of its Episodes chain, or while a listed episode still
 records numbers an earlier order gave it (file or provider numbers, or another
 provider's numbering); a series returned to the default order keeps it for the
 one refresh that clears those numbers.
+
+Providers can number one series differently in their default orders: an anime
+season TVDB splits in two can stay one long season on TMDB, so TVDB's S2E10 is
+TMDB's S1E35, and merging by number stores both. Such a series still lists
+only the numbering of the provider that numbers it: the first remote episode
+provider of its Episodes chain, a plugin included, taken from the combined
+chain of its enabled libraries (`seriesDefaultStructureProvider`). After a
+canonical write, `reconcileDefaultOrderListing` marks the rows that provider
+doesn't list `unlisted`, in each season it returned episodes for and, when its
+seasons call answered, in each season it doesn't have; a season refresh marks
+its own season (`listScoped`); a localization write, full or scoped, leaves
+the other rows alone and unlists only the ones it created that the provider
+doesn't list (`unlistCreatedEpisodes`). A row with an `episode_libraries` link
+is always listed. Unlisted rows keep their text and IDs. The calendar,
+upcoming lists and series air dates skip an unlisted row unless a library
+holds its file (`episodeShownSQL`); a season's finale follows its listed rows.
+Nothing is marked when that provider failed, has no episodes, or isn't the
+series' provider because the refreshing library's chain lacks it, and nothing
+is unlisted while its own seasons are unknown (`defaultOrderMarking`): a full
+refresh needs its seasons call to have answered, and a season refresh needs it
+in the Seasons chain, since episodes are fetched only for the seasons the
+Seasons chain and the files name. A full refresh then still lists the rows at
+its numbers. When a scan finds a file named for an unlisted row's numbers, it
+lists the row again so the file links to it (`relistDefaultOrderEpisodeSlot`).
 
 One provider numbers a series with an explicit order: its **structure
 provider**. A metadata refresh fetches every remote provider's seasons and

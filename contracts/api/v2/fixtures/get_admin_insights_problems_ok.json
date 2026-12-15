@@ -1,0 +1,124 @@
+{
+  "from": "2025-12-04T03:04:05.678Z",
+  "to": "2026-01-02T03:04:05.678Z",
+  "tz": "UTC",
+  "coverage": {
+    "sessions": 1240,
+    "reporting_sessions": 1102,
+    "pictured_sessions": 1060,
+    "unreported_sessions": 138,
+    "unverified_web_sessions": 3,
+    "reports_since": "2025-12-13T03:04:05.678Z",
+    "refusals_since": "2025-10-04T03:04:05.678Z"
+  },
+  "totals": {
+    "problems": 37,
+    "failed_starts": 12,
+    "refused_starts": {
+      "fault": 5,
+      "not_supported": 14,
+      "policy": 18
+    },
+    "heavy_buffering": 20,
+    "ended_before_picture": 21
+  },
+  "not_supported_reasons": [
+    {
+      "reason": "client_hls_unsupported",
+      "count": 14,
+      "clients": [
+        "Silo Roku"
+      ]
+    }
+  ],
+  "group_by": "client",
+  "groups": [
+    {
+      "key": "Silo Apple TV",
+      "sessions": 410,
+      "pictured_sessions": 402,
+      "failed_starts": 3,
+      "ended_before_picture": 6,
+      "heavy_buffering": 9,
+      "unverified_web_sessions": 0,
+      "refused_starts": 1
+    }
+  ],
+  "groups_truncated": false,
+  "problems": [
+    {
+      "kind": "heavy_buffering",
+      "session_id": "sess-1",
+      "started_at": "2026-01-02T02:56:05.678Z",
+      "ended_at": "2026-01-02T03:03:05.678Z",
+      "media_item_id": "ep-1",
+      "media_type": "episode",
+      "title": "Good News About Hell",
+      "series_title": "Severance",
+      "season_number": 1,
+      "episode_number": 2,
+      "user_id": "7",
+      "user_name": "alex",
+      "profile_id": "p-main",
+      "profile_name": "Alex",
+      "client_name": "Silo Android",
+      "device_platform": "android",
+      "device_model": "Pixel 9",
+      "play_method": "direct",
+      "adaptation_reasons": [],
+      "end_reason": "stopped",
+      "played_ms": 410000,
+      "stall_total_ms": 52000,
+      "stall_count": 3,
+      "failure_classification": null
+    },
+    {
+      "kind": "failed_start",
+      "session_id": "sess-2",
+      "started_at": "2026-01-02T00:04:05.678Z",
+      "ended_at": "2026-01-02T00:04:05.678Z",
+      "media_item_id": "movie-1",
+      "media_type": "movie",
+      "title": "Dune",
+      "series_title": "",
+      "season_number": null,
+      "episode_number": null,
+      "user_id": "7",
+      "user_name": "alex",
+      "profile_id": "p-main",
+      "profile_name": "Alex",
+      "client_name": "Silo Web",
+      "device_platform": "web",
+      "device_model": "",
+      "play_method": "transcode",
+      "adaptation_reasons": [
+        "bandwidth_limit"
+      ],
+      "end_reason": "stopped",
+      "played_ms": 0,
+      "stall_total_ms": 0,
+      "stall_count": 0,
+      "failure_classification": "decode_error"
+    }
+  ],
+  "problems_truncated": false,
+  "refusals": [
+    {
+      "reason": "client_hls_unsupported",
+      "kind": "not_supported",
+      "count": 14,
+      "last_at": "2026-01-01T23:04:05.678Z",
+      "media_item_id": "movie-1",
+      "media_type": "movie",
+      "title": "Dune",
+      "user_id": "7",
+      "user_name": "alex",
+      "profile_id": "p-main",
+      "profile_name": "Alex",
+      "client_name": "Silo Roku",
+      "device_platform": "roku",
+      "device_model": "Ultra"
+    }
+  ],
+  "refusals_truncated": false
+}

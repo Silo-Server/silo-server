@@ -22,11 +22,11 @@ type AdminHistoryImportService interface {
 	DeleteSourceConditional(context.Context, int, int64) error
 	SetSourceAdminTokenConditional(context.Context, int, string, int64) (*historyimport.Source, error)
 	ClearSourceAdminTokenConditional(context.Context, int, int64) (*historyimport.Source, error)
-	ListMappings(context.Context, int) ([]historyimport.UserMapping, error)
+	ListMappings(context.Context, *int) ([]historyimport.UserMapping, error)
 	GetMapping(context.Context, int) (*historyimport.UserMapping, error)
 	CreateMapping(context.Context, historyimport.CreateMappingInput) (*historyimport.UserMapping, error)
-	UpdateMappingConditional(context.Context, int, historyimport.UpdateMappingInput, int64) (*historyimport.UserMapping, error)
-	DeleteMappingConditional(context.Context, int, int64) error
+	UpdateMappingConditional(context.Context, int, historyimport.UpdateMappingInput, historyimport.MappingGuard) (*historyimport.UserMapping, error)
+	DeleteMappingConditional(context.Context, int, historyimport.MappingGuard) error
 	DiscoverExternalUsers(context.Context, int) ([]historyimport.ExternalUser, error)
 	AuthenticatePlex(context.Context, string, string) (string, error)
 	CreateAdminRun(context.Context, int, historyimport.AdminRunOptions) (*historyimport.Run, error)
@@ -35,8 +35,7 @@ type AdminHistoryImportService interface {
 	CancelAdminRun(context.Context, string) error
 }
 
-// Canonical editors contain only configuration. Bookkeeping and enriched user
-// labels do not participate in their validators; credentials are never returned.
+// Source editors exclude bookkeeping and saved credentials.
 type AdminHistoryImportSource struct {
 	NeedsReconfiguration bool   `json:"needs_reconfiguration" doc:"Legacy source address contains unsupported credential or URL components; review and save a safe address."`
 	ID                   ID     `json:"id"`
@@ -55,6 +54,9 @@ type AdminHistoryImportMapping struct {
 	ExternalUserName string `json:"external_user_name"`
 	SiloUserID       ID     `json:"silo_user_id"`
 	SiloProfileID    ID     `json:"silo_profile_id"`
+	SiloUsername     string `json:"silo_username,omitempty"`
+	SiloProfileName  string `json:"silo_profile_name,omitempty"`
+	ETag             string `json:"etag,omitempty" doc:"Strong validator for this mapping. Send it unchanged in If-Match for updates and deletes."`
 }
 type AdminHistoryImportIDInput struct {
 	ID ID `path:"id" pattern:"^[1-9][0-9]*$"`
@@ -79,9 +81,28 @@ func adminHistorySourceOf(s *historyimport.Source) AdminHistoryImportSource {
 	safeURL, needsReview := adminHistorySafeSourceURL(s.BaseURL)
 	return AdminHistoryImportSource{NeedsReconfiguration: needsReview, ID: ID(strconv.Itoa(s.ID)), Name: s.Name, SourceType: s.SourceType, BaseURL: safeURL, SystemID: s.SystemID, Enabled: s.Enabled, SortOrder: s.SortOrder, HasAdminToken: s.HasAdminToken}
 }
-func adminHistoryMappingOf(m *historyimport.UserMapping) AdminHistoryImportMapping {
-	return AdminHistoryImportMapping{ID: ID(strconv.Itoa(m.ID)), SourceID: ID(strconv.Itoa(m.SourceID)), ExternalUserID: m.ExternalUserID, ExternalUserName: m.ExternalUserName, SiloUserID: ID(strconv.Itoa(m.SiloUserID)), SiloProfileID: ID(m.SiloProfileID)}
+
+// A rename changes the representation without advancing the mapping revision.
+// PostgreSQL text cannot contain NUL, so the two labels are unambiguous.
+func adminHistoryMappingTag(ctx context.Context, m *historyimport.UserMapping) EntityTag {
+	return adminHistoryTag(ctx, "mapping\x00"+m.SiloUsername+"\x00"+m.SiloProfileName, m.ID, m.Revision)
 }
+
+func adminHistoryMappingOf(ctx context.Context, m *historyimport.UserMapping) AdminHistoryImportMapping {
+	return AdminHistoryImportMapping{
+		ID: ID(strconv.Itoa(m.ID)), SourceID: ID(strconv.Itoa(m.SourceID)),
+		ExternalUserID: m.ExternalUserID, ExternalUserName: m.ExternalUserName,
+		SiloUserID: ID(strconv.Itoa(m.SiloUserID)), SiloProfileID: ID(m.SiloProfileID),
+		SiloUsername: m.SiloUsername, SiloProfileName: m.SiloProfileName,
+		ETag: adminHistoryMappingTag(ctx, m).String(),
+	}
+}
+
+func mappingOutput(ctx context.Context, m *historyimport.UserMapping) *AdminHistoryImportMappingOutput {
+	body := adminHistoryMappingOf(ctx, m)
+	return &AdminHistoryImportMappingOutput{ETag: body.ETag, Body: body}
+}
+
 func adminHistoryTag(ctx context.Context, kind string, id int, revision int64) EntityTag {
 	return RenderETag("admin-history-imports/"+strconv.Itoa(claimsFrom(ctx).UserID)+"/"+profileFrom(ctx)+"/"+kind, strconv.Itoa(id), revision)
 }
@@ -140,9 +161,16 @@ func adminHistoryUpstreamError(err error) error {
 }
 
 func adminHistoryProblem(err error) *Problem {
+	if p, ok := errors.AsType[*Problem](err); ok {
+		return p
+	}
 	switch {
 	case errors.Is(err, historyimport.ErrSourceNotFound), errors.Is(err, historyimport.ErrMappingNotFound), errors.Is(err, historyimport.ErrRunNotFound):
 		return NewProblem(TypeNotFound, "The history import resource was not found.")
+	case errors.Is(err, historyimport.ErrMappingTargetBusy):
+		return NewProblem(TypeConflict, "The destination account or profile is being updated. Review the mapping and try again.")
+	case errors.Is(err, historyimport.ErrRunConfigurationChanged):
+		return NewProblem(TypeConflict, "The mapping changed. Review its destination before starting the import.")
 	case errors.Is(err, historyimport.ErrStaleRevision):
 		return NewProblem(TypePreconditionFailed, "The configuration changed; reload before saving.")
 	case errors.Is(err, historyimport.ErrCredentialScopeChanged):
@@ -203,6 +231,8 @@ type AdminHistoryImportCapabilitiesOutputBody struct {
 	Available            bool `json:"available"`
 	GuardedConfiguration bool `json:"guarded_configuration"`
 	DurableRuns          bool `json:"durable_runs"`
+	GuardedRuns          bool `json:"guarded_runs,omitempty" doc:"Run and bulk-run accept mapping_etags to check each destination before queueing."`
+	GuardedProfileEdits  bool `json:"guarded_profile_edits,omitempty" doc:"Mapping updates accept expected_profile_name and check the replacement profile name before saving."`
 	MaxBulkMappings      int  `json:"max_bulk_mappings"`
 	PlayedLookback       bool `json:"played_lookback" doc:"Run and bulk-run accept lookback_hours for Jellyfin sources."`
 	MaxLookbackHours     int  `json:"max_lookback_hours" doc:"Largest accepted lookback_hours."`
@@ -214,6 +244,18 @@ func adminHistoryID(id ID) (int, *Problem) {
 		return 0, NewProblem(TypeValidationFailed, "Invalid history import identifier.")
 	}
 	return n, nil
+}
+
+// adminHistoryOptionalID parses an optional source_id filter; absent is nil.
+func adminHistoryOptionalID(id ID) (*int, *Problem) {
+	if id == "" {
+		return nil, nil
+	}
+	n, p := adminHistoryID(id)
+	if p != nil {
+		return nil, p
+	}
+	return &n, nil
 }
 func (reg *Registry) getAdminHistorySource(ctx context.Context, in *AdminHistoryImportIDInput) (*AdminHistoryImportSourceOutput, error) {
 	s, p := reg.adminHistoryImports()
@@ -243,7 +285,7 @@ func (reg *Registry) getAdminHistoryMapping(ctx context.Context, in *AdminHistor
 	if err != nil {
 		return nil, adminHistoryProblem(err)
 	}
-	return &AdminHistoryImportMappingOutput{ETag: adminHistoryTag(ctx, "mapping", id, row.Revision).String(), Body: adminHistoryMappingOf(row)}, nil
+	return mappingOutput(ctx, row), nil
 }
 func (reg *Registry) adminHistorySourceVersion(ctx context.Context, id int, match, none string) (int64, *Problem) {
 	s, p := reg.adminHistoryImports()
@@ -321,6 +363,8 @@ func registerAdminHistoryImports(reg *Registry) {
 		out.Body.Available = available
 		out.Body.GuardedConfiguration = available
 		out.Body.DurableRuns = available
+		out.Body.GuardedRuns = available
+		out.Body.GuardedProfileEdits = available
 		out.Body.MaxBulkMappings = 200
 		out.Body.PlayedLookback = available
 		out.Body.MaxLookbackHours = adminHistoryMaxLookbackHours

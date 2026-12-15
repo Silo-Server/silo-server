@@ -1,0 +1,19 @@
+{
+  "format": "Ogg",
+  "bitRate": 112000,
+  "codec": "opus",
+  "timeBase": "1/48000",
+  "channels": 2,
+  "channelLayout": "stereo",
+  "language": null,
+  "embeddedCoverArt": null,
+  "trackNumFromMeta": null,
+  "discNumFromMeta": null,
+  "trackNumFromFilename": null,
+  "discNumFromFilename": null,
+  "metaTags": {
+    "tagArtist": "Opus Author",
+    "tagTitle": "The Opus Book",
+    "tagEncoder": "Lavc60.31.102 libopus"
+  }
+}

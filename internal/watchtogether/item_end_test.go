@@ -92,8 +92,13 @@ func TestPlayingRoomReturnsToTheLobbyOnceItsClockReachesTheEnd(t *testing.T) {
 	}
 	f.now = f.now.Add(4 * time.Second)
 	f.reconcile(t)
+	if f.phase() != RoomPhasePlaying {
+		t.Fatal("the clock cut the last second off a playing episode")
+	}
+	f.now = f.now.Add(2 * time.Second)
+	f.reconcile(t)
 	if f.phase() != RoomPhaseLobby {
-		t.Fatalf("room at 99s of 100s = %s, want lobby", f.phase())
+		t.Fatal("expected the lobby after the last frame")
 	}
 }
 
@@ -142,15 +147,4 @@ func TestAnotherServerFinishesTheItemForEveryonePG(t *testing.T) {
 			t.Fatalf("%s was not sent the lobby", name)
 		}
 	}
-}
-
-// deadlineFiles records whether a lookup could be abandoned.
-type deadlineFiles struct {
-	filesByID
-	hadDeadline *bool
-}
-
-func (f deadlineFiles) GetByID(ctx context.Context, id int) (*models.MediaFile, error) {
-	_, *f.hadDeadline = ctx.Deadline()
-	return f.filesByID.GetByID(ctx, id)
 }

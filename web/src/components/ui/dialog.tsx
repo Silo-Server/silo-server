@@ -5,6 +5,7 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { DialogPortalsSuspended } from "./portal-container-context";
 
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
@@ -15,7 +16,11 @@ function DialogTrigger({ ...props }: React.ComponentProps<typeof DialogPrimitive
 }
 
 function DialogPortal({ ...props }: React.ComponentProps<typeof DialogPrimitive.Portal>) {
-  return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />;
+  const suspended = React.useContext(DialogPortalsSuspended);
+  const portal = <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />;
+  // Disconnect the focus trap without unmounting forms inside the portal.
+  if (suspended === null) return portal;
+  return <React.Activity mode={suspended ? "hidden" : "visible"}>{portal}</React.Activity>;
 }
 
 function DialogClose({ ...props }: React.ComponentProps<typeof DialogPrimitive.Close>) {

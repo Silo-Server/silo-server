@@ -192,6 +192,7 @@ function SubtitleProviderTile({
   const [loadingEditor, setLoadingEditor] = useState(false);
   const [saveAttempted, setSaveAttempted] = useState(false);
   const [feedback, setFeedback] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
   const loadGeneration = useRef(0);
   const updateProvider = useUpdateSubtitleProvider();
   const testProvider = useTestSubtitleProvider();
@@ -245,10 +246,12 @@ function SubtitleProviderTile({
     setApiKey(next);
   }
 
-  async function loadEditor() {
+  /** `status` stays up while the editor loads, e.g. the result of a save. */
+  async function loadEditor(status = "") {
     const generation = ++loadGeneration.current;
     setLoadingEditor(true);
-    setFeedback("");
+    setFeedback(status);
+    setLoadFailed(false);
     try {
       const intent = captureProviderEditIntent(providerName, scope);
       const loaded = await getProviderEditor(intent);
@@ -259,7 +262,9 @@ function SubtitleProviderTile({
     } catch {
       if (generation === loadGeneration.current) {
         setEditor(null);
-        setFeedback(t("web.admin.settings.providers.subtitles.loadFailed"));
+        // A save that landed stays reported on its own line: losing the
+        // reload after it must not read as the save itself failing.
+        setLoadFailed(true);
       }
     } finally {
       if (generation === loadGeneration.current) setLoadingEditor(false);
@@ -269,6 +274,11 @@ function SubtitleProviderTile({
   function save(clear: boolean) {
     if (!editor || saveAttempted || loadingEditor || updateProvider.isPending) return;
     setSaveAttempted(true);
+    const savedBody = clear
+      ? { ...editor.body, enabled: false, has_api_key: false, has_credentials: false }
+      : usesAccount
+        ? { ...editor.body, enabled, has_credentials: configured || credentialTyped }
+        : { ...editor.body, enabled, has_api_key: configured || credentialTyped };
     updateProvider.mutate(
       {
         editor,
@@ -279,7 +289,14 @@ function SubtitleProviderTile({
           if (!providerIntentActive(editor.intent)) return;
           resetDrafts();
           onTested(undefined);
-          setFeedback(providerSaveMessage(saved));
+          // The editor still holds the state and validator from before the
+          // save; reload them so the tile shows the stored account, the
+          // switch follows the saved value, and the next save is accepted.
+          // Until the reload lands, the locked tile shows what this save
+          // stored; its stale validator can't be sent, since the tile stays
+          // locked until the reload replaces it.
+          setEditor({ ...editor, body: savedBody });
+          void loadEditor(providerSaveMessage(saved));
         },
         onError: () => {
           if (!providerIntentActive(editor.intent)) return;
@@ -370,6 +387,7 @@ function SubtitleProviderTile({
       }
     >
       {feedback && <p role="status">{feedback}</p>}
+      {loadFailed && <p role="status">{t("web.admin.settings.providers.subtitles.loadFailed")}</p>}
       {loadingEditor && (
         <p role="status">{t("web.admin.settings.providers.subtitles.loadingEditor")}</p>
       )}
@@ -380,6 +398,7 @@ function SubtitleProviderTile({
               label={t("web.admin.settings.providers.subtitles.username")}
               value={username}
               onChange={handleUsernameChange}
+              autoComplete="off"
               description={
                 canonical.has_credentials
                   ? t("web.admin.settings.providers.subtitles.usernameKeep")

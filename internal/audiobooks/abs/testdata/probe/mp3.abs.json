@@ -1,0 +1,26 @@
+{
+  "format": "MP2/3 (MPEG audio layer 2/3)",
+  "bitRate": 49103,
+  "codec": "mp3",
+  "timeBase": "1/14112000",
+  "channels": 2,
+  "channelLayout": "stereo",
+  "language": null,
+  "embeddedCoverArt": null,
+  "trackNumFromMeta": 1,
+  "discNumFromMeta": 2,
+  "trackNumFromFilename": 1,
+  "discNumFromFilename": 2,
+  "metaTags": {
+    "tagAlbum": "The Disc Book",
+    "tagArtist": "Ada Lab",
+    "tagTitle": "Part 1",
+    "tagSeries": "Lab Saga",
+    "tagSeriesPart": "2",
+    "tagTrack": "1",
+    "tagDisc": "2",
+    "tagAlbumArtist": "Ada Lab",
+    "tagComposer": "Noah Reader",
+    "tagEncoder": "Lavf60.16.100"
+  }
+}

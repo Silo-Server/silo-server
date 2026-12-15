@@ -114,6 +114,13 @@ func DefaultConfig() Config {
 			// to the GET start, and a native start off the public origin
 			// resumes there. Hence twice device_start.
 			"oauth_start": {RequestsPerMinute: 40, Burst: 20},
+			// App key sign-in. Every signed request is on a challenge, and a
+			// device waiting for an administrator's approval asks again every
+			// five seconds (12 a minute), so both allow a few such devices
+			// behind one address.
+			"key_challenge": {RequestsPerMinute: 60, Burst: 20},
+			"key_sign_in":   {RequestsPerMinute: 60, Burst: 20},
+			"profile_set":   {RequestsPerMinute: 20, Burst: 10},
 			// A dashboard can request several hundred posters when it opens.
 			ItemPosterBucket: {RequestsPerMinute: 600, Burst: 400},
 			// Invitation claim lookups and accepts: single-use tokens with
@@ -129,6 +136,11 @@ func DefaultConfig() Config {
 			// Public autoscan webhook intake. Generous: arr fires one delivery
 			// per imported file, so season packs are legitimate bursts.
 			"autoscan_webhook": {RequestsPerMinute: 60, Burst: 30},
+			// Pairing a Mac as a transcode node: the binary download and the
+			// redeem. The pairing's 128-bit ID and 256-bit secret are the
+			// guard (and a pairing closes after ten wrong secrets); this is
+			// anti-probe hygiene.
+			"node_pairing": {RequestsPerMinute: 20, Burst: 10},
 			// Session-less Apple push retirement. The 256-bit installation
 			// key is the guard; this is anti-probe hygiene.
 			"apple_push_retire": {RequestsPerMinute: 20, Burst: 10},

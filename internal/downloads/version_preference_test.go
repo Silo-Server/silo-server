@@ -3,6 +3,7 @@ package downloads
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"testing"
 
@@ -96,4 +97,110 @@ func TestAutomaticPickSkipsVersionsTheProfileCannotPlay(t *testing.T) {
 	if file.ID != 1 {
 		t.Fatalf("resolveFile = file %d, want the allowed 1080p file 1", file.ID)
 	}
+}
+
+func TestTemplatePreferenceTieBreaksByBitrateAndSize(t *testing.T) {
+	const gb = int64(1_000_000_000)
+	tests := []struct {
+		name     string
+		template *models.MediaFile
+		files    []*models.MediaFile
+		wantID   int
+	}{
+		{
+			name:     "prefers 1 GB encode over lower-ID 6 GB remux at equal traits",
+			template: &models.MediaFile{ID: 11, EpisodeID: "ep-1", Resolution: "1080p", CodecVideo: "h264", Bitrate: 3000, Duration: 2700, FileSize: 1 * gb},
+			files: []*models.MediaFile{
+				{ID: 20, EpisodeID: "ep-2", Resolution: "1080p", CodecVideo: "h264", Bitrate: 18000, Duration: 2700, FileSize: 6 * gb},
+				{ID: 21, EpisodeID: "ep-2", Resolution: "1080p", CodecVideo: "h264", Bitrate: 3200, Duration: 2700, FileSize: 1_080_000_000},
+			},
+			wantID: 21,
+		},
+		{
+			name:     "prefers high-grain remux over lower-ID encode by multiplicative ratio",
+			template: &models.MediaFile{ID: 10, EpisodeID: "ep-1", Resolution: "1080p", CodecVideo: "h264", Bitrate: 18000, Duration: 2700, FileSize: 6 * gb},
+			files: []*models.MediaFile{
+				{ID: 20, EpisodeID: "ep-2", Resolution: "1080p", CodecVideo: "h264", Bitrate: 3000, Duration: 2700, FileSize: 1 * gb},
+				{ID: 21, EpisodeID: "ep-2", Resolution: "1080p", CodecVideo: "h264", Bitrate: 35000, Duration: 2700, FileSize: 11_800_000_000},
+			},
+			wantID: 21,
+		},
+		{
+			name:     "derives bitrate from size and duration when bitrate is missing across episode lengths",
+			template: &models.MediaFile{ID: 11, EpisodeID: "ep-1", Resolution: "1080p", CodecVideo: "h264", Duration: 5400, FileSize: 2 * gb},
+			files: []*models.MediaFile{
+				// 22-minute remux is closer in raw bytes (2.5 GB vs 2 GB) but ~5x higher bitrate.
+				{ID: 20, EpisodeID: "ep-2", Resolution: "1080p", CodecVideo: "h264", Duration: 1320, FileSize: 2_500_000_000},
+				{ID: 21, EpisodeID: "ep-2", Resolution: "1080p", CodecVideo: "h264", Duration: 1320, FileSize: 500_000_000},
+			},
+			wantID: 21,
+		},
+		{
+			name:     "unmeasured third candidate does not reverse measured bitrate ranking",
+			template: &models.MediaFile{ID: 11, EpisodeID: "ep-1", Resolution: "1080p", CodecVideo: "h264", Duration: 5400, FileSize: 2 * gb},
+			files: []*models.MediaFile{
+				{ID: 19, EpisodeID: "ep-2", Resolution: "1080p", CodecVideo: "h264", FileSize: 2 * gb},
+				{ID: 20, EpisodeID: "ep-2", Resolution: "1080p", CodecVideo: "h264", Duration: 1320, FileSize: 2_500_000_000},
+				{ID: 21, EpisodeID: "ep-2", Resolution: "1080p", CodecVideo: "h264", Duration: 1320, FileSize: 500_000_000},
+			},
+			wantID: 21,
+		},
+		{
+			name:     "falls back to file size ratio when bitrate and duration are absent",
+			template: &models.MediaFile{ID: 11, EpisodeID: "ep-1", Resolution: "1080p", CodecVideo: "h264", FileSize: 1 * gb},
+			files: []*models.MediaFile{
+				{ID: 20, EpisodeID: "ep-2", Resolution: "1080p", CodecVideo: "h264", FileSize: 6 * gb},
+				{ID: 21, EpisodeID: "ep-2", Resolution: "1080p", CodecVideo: "h264", FileSize: 1_050_000_000},
+			},
+			wantID: 21,
+		},
+		{
+			name:     "normalizes legacy bps bitrate values against kbps template",
+			template: &models.MediaFile{ID: 10, EpisodeID: "ep-1", Resolution: "1080p", CodecVideo: "h264", Bitrate: 18000, FileSize: 6 * gb},
+			files: []*models.MediaFile{
+				{ID: 20, EpisodeID: "ep-2", Resolution: "1080p", CodecVideo: "h264", Bitrate: 3000, FileSize: 1 * gb},
+				{ID: 21, EpisodeID: "ep-2", Resolution: "1080p", CodecVideo: "h264", Bitrate: 17_000_000, FileSize: 5_700_000_000},
+			},
+			wantID: 21,
+		},
+		{
+			name:     "preserves seriesScore priority over closer bitrate",
+			template: &models.MediaFile{ID: 11, EpisodeID: "ep-1", EditionKey: "extended", Resolution: "1080p", HDR: true, CodecVideo: "hevc", Bitrate: 3000, FileSize: 1 * gb},
+			files: []*models.MediaFile{
+				{ID: 20, EpisodeID: "ep-2", EditionKey: "", Resolution: "1080p", HDR: true, CodecVideo: "hevc", Bitrate: 3000, FileSize: 1 * gb},
+				{ID: 21, EpisodeID: "ep-2", EditionKey: "extended", Resolution: "1080p", HDR: true, CodecVideo: "hevc", Bitrate: 18000, FileSize: 6 * gb},
+			},
+			wantID: 21,
+		},
+		{
+			name:     "preserves codec priority over closer bitrate",
+			template: &models.MediaFile{ID: 11, EpisodeID: "ep-1", Resolution: "1080p", CodecVideo: "hevc", Bitrate: 3000, FileSize: 1 * gb},
+			files: []*models.MediaFile{
+				{ID: 20, EpisodeID: "ep-2", Resolution: "1080p", CodecVideo: "h264", Bitrate: 3000, FileSize: 1 * gb},
+				{ID: 21, EpisodeID: "ep-2", Resolution: "1080p", CodecVideo: "hevc", Bitrate: 18000, FileSize: 6 * gb},
+			},
+			wantID: 21,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pref := templatePreference(tt.template)
+			if got := pref.pick("ep-2", tt.files); got == nil || got.ID != tt.wantID {
+				t.Fatalf("pick(forward) = %v, want ID %d", fileIDOrZero(got), tt.wantID)
+			}
+			rev := slices.Clone(tt.files)
+			slices.Reverse(rev)
+			if got := pref.pick("ep-2", rev); got == nil || got.ID != tt.wantID {
+				t.Fatalf("pick(reverse) = %v, want ID %d", fileIDOrZero(got), tt.wantID)
+			}
+		})
+	}
+}
+
+func fileIDOrZero(f *models.MediaFile) int {
+	if f == nil {
+		return 0
+	}
+	return f.ID
 }

@@ -77,8 +77,10 @@ func transcodeNodeMode(envFile string) bool {
 // transcodeNodeEnv is what a transcode node reads from its environment.
 type transcodeNodeEnv struct {
 	coreURL string
-	nodeKey string
-	listen  string
+	// coreSPKI pins the core's TLS key (transcodenode.EnvCoreSPKI).
+	coreSPKI string
+	nodeKey  string
+	listen   string
 	// ignored names the set variables a transcode node does not use.
 	ignored []string
 	// insecureCoreURL reports a plain-HTTP core URL off this host.
@@ -100,7 +102,8 @@ func loadTranscodeNodeEnv(getenv func(string) string) (transcodeNodeEnv, error) 
 	if !ok {
 		return transcodeNodeEnv{}, fmt.Errorf("%s must be an absolute http or https URL", transcodenode.EnvCoreURL)
 	}
-	env.insecureCoreURL = parsed.Scheme == "http" && !loopbackHost(parsed.Hostname())
+	env.coreSPKI = strings.TrimSpace(getenv(transcodenode.EnvCoreSPKI))
+	env.insecureCoreURL = parsed.Scheme == "http" && env.coreSPKI == "" && !loopbackHost(parsed.Hostname())
 	key, err := transcodeNodeKey(getenv)
 	if err != nil {
 		return transcodeNodeEnv{}, err
@@ -150,6 +153,9 @@ func runTranscodeNode() {
 			"so the network between them must be trusted, or the URL must use HTTPS", "core_url", env.coreURL)
 	}
 	client, err := nodecontrol.NewClient(env.coreURL, env.nodeKey)
+	if err == nil {
+		err = client.PinCoreKey(env.coreSPKI)
+	}
 	if err != nil {
 		slog.Error("transcode node cannot start", "error", err)
 		os.Exit(1)
@@ -167,6 +173,7 @@ func runTranscodeNode() {
 	remote := nodeconfig.NewRemote(client, env.listen)
 	// The node runs with what it declares, whatever its row says.
 	remote.SetDeclared(nodecontrol.RegistrationFrom(env.declaration))
+	remote.OnLoad(adaptNodeConfigToHost)
 	remote.OnLoad(normalizeLoadedConfig)
 	// A 401 from the core means the key was rotated or the node deleted:
 	// health says so, which takes the node out of placement, until a
@@ -200,15 +207,20 @@ func runTranscodeNode() {
 	// Every job's input opens through the core with the grant the job
 	// carries: at the approved path on this node's own mount, or with core
 	// source access over HTTP from the core through a loopback relay. The
-	// mode is read at each open, so a change applies to new jobs.
+	// mode and path mappings are read together at each open, so a change
+	// applies to new jobs.
 	opener := nodesource.NewOpener(client.OpenSource, nil)
-	opener.EnableCoreAccess(nodesource.CoreAccess{Fetch: client.ReadSource, Mode: remote.SourceAccess})
+	opener.EnableCoreAccess(nodesource.CoreAccess{Fetch: client.ReadSource})
+	opener.SetAccess(remote.Access)
 	defer func() { _ = opener.Close() }()
 
 	tracker := nodesessions.NewLocalTracker()
 	streamTelemetry := newNodeStreamTelemetry(nodeName)
 
 	srv := transcodenode.NewServer(remote, tracker)
+	// Health reports mapped folders this node cannot see, such as a share
+	// its host has not mounted; the mappings apply only to local access.
+	srv.CheckPathMappings(func() []nodesource.PathMapping { return remote.Access().PathMappings })
 	applyDeclaredLimits(srv, env.declaration)
 	srv.SetNodeKey(env.nodeKey)
 	srv.SetKeyRejected(remote.KeyRejected)
@@ -265,6 +277,10 @@ func runTranscodeNode() {
 		Congestion: tuningCfg.TCPCongestion == tuning.TCPCongestionBBR,
 		SendBuffer: tuningCfg.TCPSendBuffer,
 	}
+	// A Mac tells the core its own address, so a paired node is confirmed
+	// and a node whose address changes is followed (nodepairing).
+	go reportNodeAddress(appCtx, client, cfg.Server.Listen, srv.SetPairingState)
+	go keepMacAwake(appCtx, srv.ActiveJobs)
 	startStandaloneServer(transcodenode.Mode, cfg.Server.Listen, srv.Handler(), appCancel, shutdown,
 		standaloneServerHooks{drain: newTranscodeNodeDrain(srv, remote.KeyRejected)}, opts)
 }
@@ -368,7 +384,7 @@ func configureTranscodeNodeLogging(ctx context.Context, cfg *config.Config, remo
 
 	buffer := logstream.NewBuffer[opslog.Entry](logstream.StreamApp, logBufferSize)
 	stopShipping := startLogDrain(func(ctx context.Context) {
-		opslog.Ship(ctx, buffer.Chan(), nodecontrol.MaxLogBatchEntries, transcodeNodeLogInterval, client.ShipLogs)
+		opslog.Ship(ctx, buffer.Chan(), nodecontrol.MaxLogBatchEntries, transcodeNodeLogInterval, logDrainStopTimeout, client.ShipLogs)
 	})
 	// Outermost, so stderr, telemetry and the log shipped to the core all see
 	// relay URLs, which are capabilities on this host, replaced by the name

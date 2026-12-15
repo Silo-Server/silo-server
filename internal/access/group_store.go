@@ -495,6 +495,9 @@ func (s *GroupStore) DeleteConditional(ctx context.Context, id int64, guard Grou
 	if row.IsDefault {
 		return ErrDefaultGroupRequired
 	}
+	if err = refuseSignInMappedGroup(ctx, tx, id); err != nil {
+		return err
+	}
 	if _, err = tx.Exec(ctx, `DELETE FROM access_groups WHERE id=$1`, id); err != nil {
 		return err
 	}
@@ -534,6 +537,9 @@ func (s *GroupStore) DeleteMovingMembers(ctx context.Context, id int64, guard Gr
 	}
 	if row.IsDefault {
 		return ErrDefaultGroupRequired
+	}
+	if err = refuseSignInMappedGroup(ctx, tx, id); err != nil {
+		return err
 	}
 	memberAudits, err := moveGroupMembersToDefault(ctx, tx, id)
 	if err != nil {
@@ -591,6 +597,45 @@ func moveGroupMembersToDefault(ctx context.Context, tx pgx.Tx, id int64) ([]*aud
 	}
 	return auditmutation.RecordMutations(ctx, tx, "user.updated", "user", targets, 204,
 		auditmutation.Changes(map[string]any{"access_group_id": id}, map[string]any{"access_group_id": defaultID}))
+}
+
+// ErrGroupUsedBySignIn reports a delete of an access group a sign-in
+// provider's group mapping assigns, as a rule's target or its fallback group.
+var ErrGroupUsedBySignIn = errors.New("access group is used by a sign-in provider's group mapping")
+
+// GroupUsedBySignInError names the plugins whose group mappings use the
+// group. It matches ErrGroupUsedBySignIn.
+type GroupUsedBySignInError struct {
+	PluginIDs []string
+}
+
+func (e *GroupUsedBySignInError) Error() string {
+	return ErrGroupUsedBySignIn.Error() + ": " + strings.Join(e.PluginIDs, ", ")
+}
+
+func (e *GroupUsedBySignInError) Unwrap() error { return ErrGroupUsedBySignIn }
+
+// refuseSignInMappedGroup refuses deleting group id while a sign-in
+// provider's group mapping uses it: its accounts would lose the group the
+// mapping places them in. The foreign keys refuse it too; this names the
+// provider first.
+func refuseSignInMappedGroup(ctx context.Context, tx pgx.Tx, id int64) error {
+	rows, err := tx.Query(ctx, `SELECT DISTINCT p.plugin_id FROM plugin_auth_group_mappings m
+		JOIN plugin_installations p ON p.id = m.plugin_installation_id
+		WHERE m.fallback_access_group_id = $1
+			OR EXISTS (SELECT 1 FROM plugin_auth_group_rules r WHERE r.plugin_installation_id = m.plugin_installation_id AND r.access_group_id = $1)
+		ORDER BY p.plugin_id`, id)
+	if err != nil {
+		return fmt.Errorf("checking sign-in group mappings: %w", err)
+	}
+	plugins, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return fmt.Errorf("checking sign-in group mappings: %w", err)
+	}
+	if len(plugins) > 0 {
+		return &GroupUsedBySignInError{PluginIDs: plugins}
+	}
+	return nil
 }
 
 // MemberIDs lists the accounts in access group id.

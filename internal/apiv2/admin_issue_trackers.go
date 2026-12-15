@@ -32,6 +32,8 @@ type AdminIssueTrackerKind struct {
 	APIKeyOptional          bool                     `json:"api_key_optional"`
 	BaseURLOptional         bool                     `json:"base_url_optional"`
 	MatchesReportersByEmail bool                     `json:"matches_reporters_by_email" doc:"The tracker can file an issue as its own user for the reporter, matched by email; only then may match_by_email be on"`
+	RelaysMessages          bool                     `json:"relays_messages" doc:"The tracker exchanges messages: only then may relay_comments and show_tracker_messages be on"`
+	Categories              []string                 `json:"categories" doc:"The issue categories the tracker takes; empty takes every one. Issues in other categories stay on this server"`
 	ConnectionSchema        *AdminPluginConfigSchema `json:"connection_schema" doc:"The plugin's connection form, beside the base URL and API key the server asks for itself; null when it declares none"`
 }
 
@@ -54,6 +56,10 @@ type AdminIssueTrackerConnection struct {
 	SecretConfigSet      []string        `json:"secret_config_set" doc:"Secret settings that hold a stored value. Secret settings are stored encrypted and never returned"`
 	RequestIntegrationID ID              `json:"request_integration_id,omitempty" doc:"The request server whose URL and key this connection uses, when it borrows them"`
 	MatchByEmail         bool            `json:"match_by_email" doc:"Reporters' email addresses are shared with the tracker to file issues as its matching users"`
+	RelayComments        bool            `json:"relay_comments" doc:"Comments are shared with the tracker: reporters' comments written knowing it, later reports' descriptions, and replies to every reporter"`
+	ShowTrackerMessages  bool            `json:"show_tracker_messages" doc:"Reporters see the tracker's messages that it wrote for them; administrators always see every message"`
+	RelaysMessages       bool            `json:"relays_messages" doc:"The tracker's plugin exchanges messages, as it last declared"`
+	Categories           []string        `json:"categories" doc:"The issue categories the tracker's plugin last declared it takes; empty takes every one"`
 	Namespace            string          `json:"namespace" doc:"Where the tracker says this connection's issues live, such as its base URL"`
 	LastCheckAt          NullableInstant `json:"last_check_at"`
 	LastCheckOK          *bool           `json:"last_check_ok"`
@@ -81,6 +87,8 @@ type AdminIssueTrackerConnectionWrite struct {
 	ClearSecrets         []string        `json:"clear_secrets,omitempty" maxItems:"64" doc:"Secret settings to remove"`
 	RequestIntegrationID *string         `json:"request_integration_id,omitempty" maxLength:"64" doc:"Borrow this request server's URL and key; it must belong to the same plugin. An empty string stops borrowing"`
 	MatchByEmail         *bool           `json:"match_by_email,omitempty"`
+	RelayComments        *bool           `json:"relay_comments,omitempty" doc:"Share comments with the tracker; needs a tracker that relays messages"`
+	ShowTrackerMessages  *bool           `json:"show_tracker_messages,omitempty" doc:"Show reporters the tracker's messages written for them; needs a tracker that relays messages"`
 }
 
 type AdminIssueTrackerConnectionCreateBody struct {
@@ -131,6 +139,8 @@ func adminIssueTrackerConnectionOf(c issues.Connection) AdminIssueTrackerConnect
 		CapabilityID: c.CapabilityID, Enabled: c.Enabled, BaseURL: c.BaseURL, APIKeySet: c.APIKeySet, Config: config,
 		SecretConfigSet:      NonNil(c.SecretConfigSet),
 		RequestIntegrationID: ID(c.RequestIntegrationID), MatchByEmail: c.MatchByEmail, Namespace: c.Namespace,
+		RelayComments: c.RelayComments, ShowTrackerMessages: c.ShowTrackerMessages, RelaysMessages: c.RelaysMessages,
+		Categories:  NonNil(c.Categories),
 		LastCheckAt: nullableInstantOf(c.LastCheckAt), LastCheckOK: c.LastCheckOK, LastCheckMessage: c.LastCheckMessage,
 		CreatedAt: NewInstant(c.CreatedAt),
 	}
@@ -138,7 +148,8 @@ func adminIssueTrackerConnectionOf(c issues.Connection) AdminIssueTrackerConnect
 
 func (w AdminIssueTrackerConnectionWrite) input() issues.ConnectionInput {
 	in := issues.ConnectionInput{Name: w.Name, Enabled: w.Enabled, BaseURL: w.BaseURL, APIKey: w.APIKey,
-		ClearSecrets: w.ClearSecrets, RequestIntegrationID: w.RequestIntegrationID, MatchByEmail: w.MatchByEmail}
+		ClearSecrets: w.ClearSecrets, RequestIntegrationID: w.RequestIntegrationID, MatchByEmail: w.MatchByEmail,
+		RelayComments: w.RelayComments, ShowTrackerMessages: w.ShowTrackerMessages}
 	if w.Config != nil {
 		in.Config = map[string]any(w.Config)
 	}
@@ -200,7 +211,8 @@ func registerAdminIssueTrackerReads(reg *Registry) {
 			for _, k := range kinds {
 				item := AdminIssueTrackerKind{PluginID: k.PluginID, CapabilityID: k.CapabilityID, DisplayName: k.DisplayName,
 					Description: k.Description, APIKeyOptional: k.Descriptor.GetApiKeyOptional(),
-					BaseURLOptional: k.Descriptor.GetBaseUrlOptional(), MatchesReportersByEmail: k.Descriptor.GetMatchesReportersByEmail()}
+					BaseURLOptional: k.Descriptor.GetBaseUrlOptional(), MatchesReportersByEmail: k.Descriptor.GetMatchesReportersByEmail(),
+					RelaysMessages: k.Descriptor.GetRelaysMessages(), Categories: NonNil(k.Descriptor.GetCategories())}
 				if k.ConnectionSchema != nil {
 					schemas, err := adminPluginConfigSchemasOf(plugins.ConfigSchemaViews([]*pluginv1.ConfigSchema{k.ConnectionSchema}))
 					if err != nil {

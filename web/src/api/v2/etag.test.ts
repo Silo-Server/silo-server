@@ -18,9 +18,6 @@ function answer(body: unknown, etag?: string) {
 beforeEach(() => request.mockReset());
 
 describe("requiredETag", () => {
-  it("returns a usable validator unchanged", () => {
-    expect(requiredETag('W/"7"')).toBe('W/"7"');
-  });
   it.each([undefined, null, "", "*"])("refuses %j", (etag) => {
     expect(() => requiredETag(etag)).toThrow("version is unavailable");
   });

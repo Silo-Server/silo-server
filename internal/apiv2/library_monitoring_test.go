@@ -17,22 +17,6 @@ func (f *fakeLibraryMonitoring) RealtimeMonitoringStatus(context.Context) (libra
 	return f.snap, f.err
 }
 
-type monitoringEntry struct {
-	LibraryID   string  `json:"library_id"`
-	Enabled     bool    `json:"enabled"`
-	State       string  `json:"state"`
-	Backend     string  `json:"backend"`
-	Detail      string  `json:"detail"`
-	Directories int     `json:"directories"`
-	NodeID      *string `json:"node_id"`
-	UpdatedAt   *string `json:"updated_at"`
-}
-
-type monitoringBody struct {
-	ServerEnabled bool              `json:"server_enabled"`
-	Libraries     []monitoringEntry `json:"libraries"`
-}
-
 const monitoringPath = Prefix + "/libraries/realtime-monitoring"
 
 func monitoredFolder(id, sortOrder int) *models.MediaFolder {

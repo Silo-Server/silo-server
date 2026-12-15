@@ -14,7 +14,7 @@ import (
 	"github.com/darthShadow/shunpike/coordination/protocol"
 	"github.com/darthShadow/shunpike/coordination/server"
 	"github.com/darthShadow/shunpike/engine"
-	"github.com/darthShadow/shunpike/engine/n4"
+	"github.com/darthShadow/shunpike/engine/peerhttp3"
 
 	"github.com/Silo-Server/silo-server/internal/lantls"
 	"github.com/Silo-Server/silo-server/internal/tuning"
@@ -82,7 +82,7 @@ func newShutdownRig(t *testing.T) *shutdownRig {
 		}
 		return e, nil
 	}
-	cfg.newServer = func(e engineHandle, policy n4.Policy) engineServer {
+	cfg.newServer = func(e engineHandle, policy peerhttp3.Policy) engineServer {
 		lookup := func(ctx context.Context, k protocol.NodeKey) (server.PeerEntry, bool) {
 			return rig.coord.directory.Lookup(ctx, k)
 		}

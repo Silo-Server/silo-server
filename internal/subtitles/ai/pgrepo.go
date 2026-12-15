@@ -50,11 +50,39 @@ const transcribeQuotaCountSQL = `SELECT count(*) FROM subtitle_ai_jobs
 	AND kind IN ('transcribe', 'transcribe_translate')
 	AND NOT (status IN ('failed', 'cancelled') AND progress = 0)`
 
-// transcribeQuotaLockNamespace partitions advisory locks so the transcription
-// quota's per-user lock cannot collide with advisory locks held elsewhere in
-// the database (media requests use 139, autoscan 900173). The value is
-// arbitrary; what matters is that it is stable.
-const transcribeQuotaLockNamespace = 412
+// translateQuotaCountSQL counts a user's translation jobs. Progress moves only
+// after a whole batch succeeds, and the translator can make several billed
+// calls on the first batch before it fails or the user cancels, so failed and
+// canceled jobs count at any progress. A job that failed before its first model
+// call (an unusable source track, speech-to-text unavailable) counts too, since
+// nothing persisted tells it apart. Two markers prove no provider work began:
+// cancellation before start ($3) or failure of the worker's admission write
+// ($4). Only workers that enforce admission can record the latter. The
+// markers survive a rollback that drops and recreates start_guarded.
+// transcribe_translate jobs count only when they were admitted under this cap
+// (no transcription quota is set); otherwise the transcription quota bounds
+// them and they don't use up plain translations.
+const (
+	translateQuotaCountSQL = `SELECT count(*) FROM subtitle_ai_jobs
+	WHERE requested_by = $1 AND created_at >= $2
+	AND kind = 'translate'
+	AND NOT (status = 'cancelled' AND error_message = $3)
+	AND NOT (status = 'failed' AND error_message = $4)`
+	translateAndChainedQuotaCountSQL = `SELECT count(*) FROM subtitle_ai_jobs
+	WHERE requested_by = $1 AND created_at >= $2
+	AND kind IN ('translate', 'transcribe_translate')
+	AND NOT (status = 'cancelled' AND error_message = $3)
+	AND NOT (status = 'failed' AND error_message = $4)`
+)
+
+// transcribeQuotaLockNamespace and translateQuotaLockNamespace partition
+// advisory locks so per-user job caps cannot collide with each other or with
+// advisory locks held elsewhere in the database (media requests use 139,
+// autoscan 900173).
+const (
+	transcribeQuotaLockNamespace = 412
+	translateQuotaLockNamespace  = 413
+)
 
 func (r *PgJobRepository) InsertJob(ctx context.Context, job *Job, quota *JobQuota) error {
 	if job.Engine == "" {
@@ -73,18 +101,30 @@ func (r *PgJobRepository) InsertJob(ctx context.Context, job *Job, quota *JobQuo
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // no-op after commit
 
+	lockNS := transcribeQuotaLockNamespace
+	countSQL := transcribeQuotaCountSQL
+	countArgs := []any{quota.UserID, quota.Since}
+	if quota.Kind == JobKindTranslate {
+		lockNS = translateQuotaLockNamespace
+		countSQL = translateQuotaCountSQL
+		if quota.CountsTranscribeTranslate {
+			countSQL = translateAndChainedQuotaCountSQL
+		}
+		countArgs = append(countArgs, storedCancelledBeforeStart, storedAdmissionFailed)
+	}
+
 	// Serialize check-and-insert per user so concurrent requests cannot race
 	// past the limit (same pattern as the media-request quota).
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1::int4, $2::int4)`,
-		transcribeQuotaLockNamespace, quota.UserID); err != nil {
-		return fmt.Errorf("acquire transcription quota lock: %w", err)
+		lockNS, quota.UserID); err != nil {
+		return fmt.Errorf("acquire subtitle ai quota lock: %w", err)
 	}
 	var used int
-	if err := tx.QueryRow(ctx, transcribeQuotaCountSQL, quota.UserID, quota.Since).Scan(&used); err != nil {
-		return fmt.Errorf("count transcribe jobs for quota: %w", err)
+	if err := tx.QueryRow(ctx, countSQL, countArgs...).Scan(&used); err != nil {
+		return fmt.Errorf("count subtitle ai jobs for quota: %w", err)
 	}
 	if used >= quota.Limit {
-		return &QuotaExceededError{Limit: quota.Limit, Used: used, Period: quota.Period}
+		return &QuotaExceededError{Kind: quota.Kind, Limit: quota.Limit, Used: used, Period: quota.Period}
 	}
 	if err := r.insertJob(ctx, tx, job); err != nil {
 		return err
@@ -101,11 +141,13 @@ type rowQuerier interface {
 }
 
 func (r *PgJobRepository) insertJob(ctx context.Context, q rowQuerier, job *Job) error {
+	// The inserting process also owns dispatch. Only workers that enforce
+	// the transition to running may opt in to pre-start quota refunds.
 	return q.QueryRow(ctx,
 		`INSERT INTO subtitle_ai_jobs
 			(media_file_id, kind, source_index, source_language, target_language,
-			 engine, model, status, progress, progress_message, idempotency_key, requested_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+			 engine, model, status, progress, progress_message, idempotency_key, requested_by, start_guarded)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, true)
 		RETURNING id, created_at, updated_at, heartbeat_at`,
 		job.MediaFileID, job.Kind, job.SourceIndex, job.SourceLanguage, job.TargetLanguage,
 		job.Engine, job.Model, job.Status, job.Progress, job.ProgressMessage, job.IdempotencyKey, job.RequestedBy,
@@ -188,12 +230,15 @@ func (r *PgJobRepository) CountTranscribeJobsByUserSince(ctx context.Context, us
 // terminal row, so a job that was cancelled or reaped as stale can never be
 // resurrected by a late write from its own worker goroutine.
 func (r *PgJobRepository) UpdateProgress(ctx context.Context, id int64, status JobStatus, progress float64, message string) error {
-	_, err := r.pool.Exec(ctx,
+	tag, err := r.pool.Exec(ctx,
 		`UPDATE subtitle_ai_jobs
 		SET status = $2, progress = $3, progress_message = $4, updated_at = now(), heartbeat_at = now()
 		WHERE id = $1 AND status IN ('pending', 'running')`, id, status, progress, message)
 	if err != nil {
 		return fmt.Errorf("update subtitle ai job progress: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return jobrunner.ErrJobTerminal
 	}
 	return nil
 }
@@ -211,10 +256,15 @@ func (r *PgJobRepository) CompleteJob(ctx context.Context, id int64, subtitleID 
 }
 
 func (r *PgJobRepository) FailJob(ctx context.Context, id int64, status JobStatus, message string) error {
+	// Decide against the row we lock, since the worker can start between
+	// Cancel's initial read and this update. Running at zero may be billable.
 	_, err := r.pool.Exec(ctx,
 		`UPDATE subtitle_ai_jobs
-		SET status = $2, error_message = $3, updated_at = now(), heartbeat_at = now()
-		WHERE id = $1 AND status IN ('pending', 'running')`, id, status, message)
+		SET status = $2, error_message = CASE
+			WHEN $2 = 'cancelled' AND status = 'pending' AND start_guarded THEN $4
+			ELSE $3 END,
+			updated_at = now(), heartbeat_at = now()
+		WHERE id = $1 AND status IN ('pending', 'running')`, id, status, message, storedCancelledBeforeStart)
 	if err != nil {
 		return fmt.Errorf("fail subtitle ai job: %w", err)
 	}

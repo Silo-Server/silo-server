@@ -587,6 +587,17 @@
         "hdr_details": {
           "$ref": "#/$defs/hdr_capabilities"
         },
+        "dv8_base_layer_compatibility_ids": {
+          "type": "array",
+          "description": "Narrows client_dv8_base_layer_fallback_v1 to the Dolby Vision Profile 8 base-layer compatibility ids this executor presents. Absent or empty keeps every standard id. Send it only to a server that advertises dv8_base_layer_compatibility_ids_v1.",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 15
+          }
+        },
         "subtitles": {
           "type": "object",
           "properties": {

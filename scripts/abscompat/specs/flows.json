@@ -1,0 +1,558 @@
+{
+ "items": {
+  "bk1": "Arthur Conan Doyle/Sherlock Holmes/1 - The Adventures of Sherlock Holmes",
+  "bk2": "Arthur Conan Doyle/Sherlock Holmes/2 - The Memoirs of Sherlock Holmes",
+  "alice": "Lewis Carroll/Alice's Adventures in Wonderland",
+  "tm": "H. G. Wells/The Time Machine",
+  "wotw": "H. G. Wells/The War of the Worlds"
+ },
+ "calls": [
+  {
+   "name": "play bk1 directplay (AVPlayer)",
+   "method": "POST",
+   "path": "/api/items/{bk1}/play",
+   "body": {
+    "deviceInfo": {
+     "clientName": "absdiff",
+     "clientVersion": "1.0.0",
+     "deviceId": "absdiff-dev-1",
+     "manufacturer": "Test",
+     "model": "Harness",
+     "sdkVersion": 34
+    },
+    "forceDirectPlay": true,
+    "forceTranscode": false,
+    "mediaPlayer": "AVPlayer",
+    "supportedMimeTypes": [
+     "audio/flac",
+     "audio/mpeg",
+     "audio/mp4",
+     "audio/ogg",
+     "audio/aac",
+     "audio/webm"
+    ]
+   },
+   "capture": {
+    "sid": "id",
+    "track1url": "audioTracks.0.contentUrl"
+   }
+  },
+  {
+   "name": "public session track 1 (HEAD-ish range)",
+   "method": "GET",
+   "path": "/public/session/{sid}/track/1",
+   "raw": true,
+   "headers": {
+    "Range": "bytes=0-1023"
+   },
+   "auth": false
+  },
+  {
+   "name": "public session track 2",
+   "method": "GET",
+   "path": "/public/session/{sid}/track/2",
+   "raw": true,
+   "headers": {
+    "Range": "bytes=0-1023"
+   },
+   "auth": false
+  },
+  {
+   "name": "public session track 0 (out of range)",
+   "method": "GET",
+   "path": "/public/session/{sid}/track/0",
+   "raw": true,
+   "auth": false
+  },
+  {
+   "name": "sync session 1",
+   "method": "POST",
+   "path": "/api/session/{sid}/sync",
+   "body": {
+    "currentTime": 120.5,
+    "timeListened": 20,
+    "duration": "{bk1_dur}"
+   }
+  },
+  {
+   "name": "progress bk1 after sync",
+   "method": "GET",
+   "path": "/api/me/progress/{bk1}"
+  },
+  {
+   "name": "sync session 2 (cross track boundary)",
+   "method": "POST",
+   "path": "/api/session/{sid}/sync",
+   "body": {
+    "currentTime": 1700.25,
+    "timeListened": 20,
+    "duration": "{bk1_dur}"
+   }
+  },
+  {
+   "name": "items-in-progress after sync",
+   "method": "GET",
+   "path": "/api/me/items-in-progress"
+  },
+  {
+   "name": "personalized after sync",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/personalized"
+  },
+  {
+   "name": "close session",
+   "method": "POST",
+   "path": "/api/session/{sid}/close",
+   "body": {
+    "currentTime": 1710.0,
+    "timeListened": 9.75,
+    "duration": "{bk1_dur}"
+   }
+  },
+  {
+   "name": "close session again (already closed)",
+   "method": "POST",
+   "path": "/api/session/{sid}/close",
+   "body": {
+    "currentTime": 1710.0,
+    "timeListened": 0
+   }
+  },
+  {
+   "name": "sync after close",
+   "method": "POST",
+   "path": "/api/session/{sid}/sync",
+   "body": {
+    "currentTime": 1711.0,
+    "timeListened": 1
+   }
+  },
+  {
+   "name": "progress bk1 after close",
+   "method": "GET",
+   "path": "/api/me/progress/{bk1}"
+  },
+  {
+   "name": "listening-sessions after close",
+   "method": "GET",
+   "path": "/api/me/listening-sessions"
+  },
+  {
+   "name": "listening-stats after close",
+   "method": "GET",
+   "path": "/api/me/listening-stats"
+  },
+  {
+   "name": "me after playback",
+   "method": "GET",
+   "path": "/api/me"
+  },
+  {
+   "name": "item bk1 include=progress",
+   "method": "GET",
+   "path": "/api/items/{bk1}?expanded=1&include=progress"
+  },
+  {
+   "name": "play bk2 m4b (ExoPlayer, no forceDirectPlay)",
+   "method": "POST",
+   "path": "/api/items/{bk2}/play",
+   "body": {
+    "deviceInfo": {
+     "clientName": "absdiff",
+     "clientVersion": "1.0.0",
+     "deviceId": "absdiff-dev-2"
+    },
+    "mediaPlayer": "exo-player",
+    "forceDirectPlay": false,
+    "forceTranscode": false,
+    "supportedMimeTypes": [
+     "audio/mpeg",
+     "audio/mp4",
+     "audio/aac"
+    ]
+   },
+   "capture": {
+    "sid2": "id"
+   }
+  },
+  {
+   "name": "close bk2 session no body",
+   "method": "POST",
+   "path": "/api/session/{sid2}/close"
+  },
+  {
+   "name": "play bk1 forceTranscode (HLS)",
+   "method": "POST",
+   "path": "/api/items/{bk1}/play",
+   "body": {
+    "deviceInfo": {
+     "clientName": "absdiff",
+     "deviceId": "absdiff-dev-3"
+    },
+    "mediaPlayer": "html5",
+    "forceTranscode": true,
+    "supportedMimeTypes": [
+     "audio/mpeg"
+    ]
+   },
+   "capture": {
+    "sid3": "id",
+    "hlsurl": "audioTracks.0.contentUrl"
+   }
+  },
+  {
+   "name": "close hls session",
+   "method": "POST",
+   "path": "/api/session/{sid3}/close",
+   "body": {
+    "currentTime": 1710.0,
+    "timeListened": 0
+   }
+  },
+  {
+   "name": "progress PATCH alice",
+   "method": "PATCH",
+   "path": "/api/me/progress/{alice}",
+   "body": {
+    "currentTime": 600.5,
+    "duration": "{alice_dur}",
+    "progress": 0.1466,
+    "isFinished": false
+   }
+  },
+  {
+   "name": "progress GET alice",
+   "method": "GET",
+   "path": "/api/me/progress/{alice}",
+   "capture": {
+    "alice_pid": "id"
+   }
+  },
+  {
+   "name": "progress PATCH alice finished",
+   "method": "PATCH",
+   "path": "/api/me/progress/{alice}",
+   "body": {
+    "isFinished": true
+   }
+  },
+  {
+   "name": "progress GET alice finished",
+   "method": "GET",
+   "path": "/api/me/progress/{alice}"
+  },
+  {
+   "name": "items filter progress.finished after",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/items?filter=progress.ZmluaXNoZWQ%3D&limit=50&minified=1"
+  },
+  {
+   "name": "items filter progress.in-progress",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/items?filter=progress.aW4tcHJvZ3Jlc3M%3D&limit=50&minified=1"
+  },
+  {
+   "name": "items filter progress.not-started",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/items?filter=progress.bm90LXN0YXJ0ZWQ%3D&limit=50&minified=1"
+  },
+  {
+   "name": "progress batch update",
+   "method": "PATCH",
+   "path": "/api/me/progress/batch/update",
+   "body": [
+    {
+     "libraryItemId": "{tm}",
+     "currentTime": 30,
+     "duration": "{tm_dur}",
+     "progress": 0.002,
+     "isFinished": false
+    }
+   ]
+  },
+  {
+   "name": "progress GET tm after batch",
+   "method": "GET",
+   "path": "/api/me/progress/{tm}"
+  },
+  {
+   "name": "remove-from-continue-listening (progress id)",
+   "method": "GET",
+   "path": "/api/me/progress/{alice_pid}/remove-from-continue-listening"
+  },
+  {
+   "name": "items-in-progress after hide",
+   "method": "GET",
+   "path": "/api/me/items-in-progress"
+  },
+  {
+   "name": "progress DELETE alice (progress id)",
+   "method": "DELETE",
+   "path": "/api/me/progress/{alice_pid}"
+  },
+  {
+   "name": "progress GET alice after delete",
+   "method": "GET",
+   "path": "/api/me/progress/{alice}"
+  },
+  {
+   "name": "progress DELETE unknown",
+   "method": "DELETE",
+   "path": "/api/me/progress/does-not-exist"
+  },
+  {
+   "name": "bookmark create",
+   "method": "POST",
+   "path": "/api/me/item/{bk2}/bookmark",
+   "body": {
+    "time": 300,
+    "title": "First bookmark"
+   }
+  },
+  {
+   "name": "bookmark create 2",
+   "method": "POST",
+   "path": "/api/me/item/{bk2}/bookmark",
+   "body": {
+    "time": 1234.5,
+    "title": "Second"
+   }
+  },
+  {
+   "name": "bookmark update",
+   "method": "PATCH",
+   "path": "/api/me/item/{bk2}/bookmark",
+   "body": {
+    "time": 300,
+    "title": "Renamed"
+   }
+  },
+  {
+   "name": "me bookmarks",
+   "method": "GET",
+   "path": "/api/me"
+  },
+  {
+   "name": "bookmark delete",
+   "method": "DELETE",
+   "path": "/api/me/item/{bk2}/bookmark/300"
+  },
+  {
+   "name": "bookmark delete float time",
+   "method": "DELETE",
+   "path": "/api/me/item/{bk2}/bookmark/1234.5"
+  },
+  {
+   "name": "bookmark delete missing",
+   "method": "DELETE",
+   "path": "/api/me/item/{bk2}/bookmark/999"
+  },
+  {
+   "name": "collection create (a user is refused; collections-admin.json covers the writes)",
+   "method": "POST",
+   "path": "/api/collections",
+   "body": {
+    "libraryId": "{lib}",
+    "name": "Audit Collection",
+    "description": "made by absdiff",
+    "books": [
+     "{bk1}"
+    ]
+   }
+  },
+  {
+   "name": "collections list",
+   "method": "GET",
+   "path": "/api/collections"
+  },
+  {
+   "name": "library collections",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/collections"
+  },
+  {
+   "name": "playlist create",
+   "method": "POST",
+   "path": "/api/playlists",
+   "body": {
+    "libraryId": "{lib}",
+    "name": "Audit Playlist",
+    "description": "pl",
+    "items": [
+     {
+      "libraryItemId": "{bk1}"
+     }
+    ]
+   },
+   "capture": {
+    "pid": "id"
+   }
+  },
+  {
+   "name": "playlist get",
+   "method": "GET",
+   "path": "/api/playlists/{pid}"
+  },
+  {
+   "name": "playlist add item",
+   "method": "POST",
+   "path": "/api/playlists/{pid}/item",
+   "body": {
+    "libraryItemId": "{alice}"
+   }
+  },
+  {
+   "name": "playlist batch add",
+   "method": "POST",
+   "path": "/api/playlists/{pid}/batch/add",
+   "body": {
+    "items": [
+     {
+      "libraryItemId": "{tm}"
+     },
+     {
+      "libraryItemId": "{wotw}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "playlist batch remove",
+   "method": "POST",
+   "path": "/api/playlists/{pid}/batch/remove",
+   "body": {
+    "items": [
+     {
+      "libraryItemId": "{wotw}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "playlist update",
+   "method": "PATCH",
+   "path": "/api/playlists/{pid}",
+   "body": {
+    "name": "Audit Playlist Renamed",
+    "items": [
+     {
+      "libraryItemId": "{tm}"
+     },
+     {
+      "libraryItemId": "{bk1}"
+     },
+     {
+      "libraryItemId": "{alice}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "playlist remove item",
+   "method": "DELETE",
+   "path": "/api/playlists/{pid}/item/{alice}"
+  },
+  {
+   "name": "playlists list",
+   "method": "GET",
+   "path": "/api/playlists"
+  },
+  {
+   "name": "library playlists",
+   "method": "GET",
+   "path": "/api/libraries/{lib}/playlists"
+  },
+  {
+   "name": "playlist delete",
+   "method": "DELETE",
+   "path": "/api/playlists/{pid}"
+  },
+  {
+   "name": "playlist get deleted",
+   "method": "GET",
+   "path": "/api/playlists/{pid}"
+  },
+  {
+   "name": "local session sync (single)",
+   "method": "POST",
+   "path": "/api/session/local",
+   "body": {
+    "id": "absdiff-local-1-{now}",
+    "userId": "{user}",
+    "libraryId": "{lib}",
+    "libraryItemId": "{wotw}",
+    "episodeId": null,
+    "mediaType": "book",
+    "displayTitle": "The War of the Worlds",
+    "displayAuthor": "H. G. Wells",
+    "duration": "{wotw_dur}",
+    "playMethod": 3,
+    "mediaPlayer": "exo-player",
+    "deviceInfo": {
+     "clientName": "absdiff",
+     "deviceId": "absdiff-local"
+    },
+    "date": "2026-12-02",
+    "dayOfWeek": "Wednesday",
+    "timeListening": 45,
+    "startTime": 100,
+    "currentTime": 145,
+    "startedAt": 1796200000000,
+    "updatedAt": 1796200045000
+   }
+  },
+  {
+   "name": "progress wotw after local",
+   "method": "GET",
+   "path": "/api/me/progress/{wotw}"
+  },
+  {
+   "name": "local session sync all",
+   "method": "POST",
+   "path": "/api/session/local-all",
+   "body": {
+    "sessions": [
+     {
+      "id": "absdiff-local-2-{now}",
+      "userId": "{user}",
+      "libraryId": "{lib}",
+      "libraryItemId": "{wotw}",
+      "episodeId": null,
+      "mediaType": "book",
+      "displayTitle": "The War of the Worlds",
+      "displayAuthor": "H. G. Wells",
+      "duration": "{wotw_dur}",
+      "playMethod": 3,
+      "mediaPlayer": "exo-player",
+      "deviceInfo": {
+       "clientName": "absdiff",
+       "deviceId": "absdiff-local"
+      },
+      "date": "2026-12-02",
+      "dayOfWeek": "Wednesday",
+      "timeListening": 30,
+      "startTime": 145,
+      "currentTime": 175,
+      "startedAt": 1796200100000,
+      "updatedAt": 1796200130000
+     }
+    ]
+   }
+  },
+  {
+   "name": "progress wotw after local-all",
+   "method": "GET",
+   "path": "/api/me/progress/{wotw}"
+  },
+  {
+   "name": "listening-sessions final",
+   "method": "GET",
+   "path": "/api/me/listening-sessions"
+  },
+  {
+   "name": "series hide from continue listening",
+   "method": "GET",
+   "path": "/api/me/series/{bk1_series}/remove-from-continue-listening"
+  }
+ ]
+}

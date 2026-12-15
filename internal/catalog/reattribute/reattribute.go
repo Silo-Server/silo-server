@@ -22,6 +22,8 @@ package reattribute
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -186,6 +188,37 @@ var intentTables = []struct {
 	{"profile_series_notification_mutes", colSeriesID, []string{colUserID, colProfileID}},
 }
 
+// itemStateColumns are the columns outside intentTables through which
+// movePairs moves a title's user state.
+var itemStateColumns = [][2]string{
+	{"admin_playback_history", colMediaItemID},
+	{"user_downloads", colMediaItemID},
+	{"downloads", "content_id"},
+	{"downloads", "episode_id"},
+	{"user_watch_history", colMediaItemID},
+	{"user_watch_progress", colMediaItemID},
+	{"watch_provider_rating_items", colMediaItemID},
+}
+
+// HasUserStateSQL is an SQL condition that holds when user state MovePairs
+// would move references the content id idExpr gives (a column or parameter of
+// the caller's query). A caller deleting a title row checks it first: none of
+// those references is a foreign key, so the state would be left pointing at
+// nothing.
+func HasUserStateSQL(idExpr string) string {
+	refs := slices.Clone(itemStateColumns)
+	for _, intent := range intentTables {
+		if intent.idColumn != colSeriesID {
+			refs = append(refs, [2]string{intent.table, intent.idColumn})
+		}
+	}
+	conditions := make([]string, len(refs))
+	for i, ref := range refs {
+		conditions[i] = fmt.Sprintf("EXISTS (SELECT 1 FROM %s WHERE %s = %s)", ref[0], ref[1], idExpr)
+	}
+	return "(" + strings.Join(conditions, " OR ") + ")"
+}
+
 // MovePairs moves all episode-level user state for each pair on the caller's
 // transaction, for episodes merged within one series (an episode order
 // change finding two rows for one episode). Run covers moves between items.
@@ -223,6 +256,13 @@ func movePairs(ctx context.Context, tx pgx.Tx, pairs []IDPair, report *Report) (
 		return fmt.Errorf("reattribute: admin_playback_history pairs: %w", err)
 	}
 	report.PlaybackSessionLog += int(tag.RowsAffected())
+
+	if _, err := tx.Exec(ctx, `
+		UPDATE playback_start_refusals r SET media_item_id = p.to_id
+		FROM `+pairsCTE+` WHERE r.media_item_id = p.from_id
+	`, fromIDs, toIDs); err != nil {
+		return fmt.Errorf("reattribute: playback_start_refusals pairs: %w", err)
+	}
 
 	tag, err = tx.Exec(ctx, `
 		UPDATE user_downloads t SET media_item_id = p.to_id
@@ -506,6 +546,13 @@ func moveFileSubset(ctx context.Context, tx pgx.Tx, opts Options, report *Report
 		return fmt.Errorf("reattribute: admin_playback_history subset: %w", err)
 	}
 	report.PlaybackSessionLog = int(tag.RowsAffected())
+
+	if _, err := tx.Exec(ctx, `
+		UPDATE playback_start_refusals SET media_item_id = $3
+		WHERE media_item_id = $1 AND media_file_id = ANY($2::bigint[])
+	`, opts.FromContentID, opts.MovedFileIDs, opts.ToContentID); err != nil {
+		return fmt.Errorf("reattribute: playback_start_refusals subset: %w", err)
+	}
 
 	// Downloads: exact (history rows and managed offline downloads).
 	tag, err = tx.Exec(ctx, `

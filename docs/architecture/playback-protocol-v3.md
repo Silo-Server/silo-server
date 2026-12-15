@@ -152,6 +152,7 @@ These are the protocol-v3 feature strings this server version advertises:
 | `hls_transport_marker_v1` | Sent by the client in `deliveries.hls.features` rather than `client_features`. The client accepts `silo_transport` on the HLS URLs a plan publishes and follows the playlist's URIs as given; a request from a playlist a replan replaced then answers `404 playback_transport_superseded` instead of driving the new transport. Without it the URLs stay unmarked (§6, superseded transports) |
 | `parallel_range_origin_v1` | The client sends it in `client_features`; the plan's `stream.parallel_range_url` may then name where to read the file's ranges over several connections (§4.2), unless the client also sends `header_authenticated_media_v1`. The client promises to use that URL exactly as given, adding no account token to it, and to read `stream.url` when the plan has none |
 | `paused_timeout_v1` | The client sends it in `client_features` and promises to leave the player, with its own notice, on `410 playback_session_paused_timeout`: the server ended the session because it stayed paused longer than the administrator allows (§6.3). A client without it gets `410 playback_session_ended` for the same end. Attempt-sticky |
+| `dv8_base_layer_compatibility_ids_v1` | The server honors `dv8_base_layer_compatibility_ids` on an `original_http` delivery, which limits `client_dv8_base_layer_fallback_v1` to the base-layer compatibility ids it names (§3). A server without it does not honor the list, and one whose delivery schema is closed rejects it as an unknown field, so a client sends the list only when this is advertised |
 
 `plan_source_duration_v1` is the reason feature detection is a list and not a version
 number: without it, a client cannot tell a server that never sends the runtime
@@ -268,7 +269,7 @@ body cap: 256 KiB. Body: `ReplanRequestV3`
 | `404` | `not_found` | No such session, or its session has ended |
 | `409` | `conflict` | `failed_plan_id` is not the session's current plan, `playback_attempt_id` is not the session's attempt, or a newer replacement is already active (`detail` names which); this `replan_request_id` was used for a different replan; or an earlier request with this `replan_request_id` left an unexpired lease without finishing, for example because its server stopped mid-replan |
 | `409` | `installation_changed` | `installation_id` is not this server's (§2) |
-| `410` | `playback_session_ended` | An administrator ended the session, or the server ended it after it stayed paused too long and the attempt did not list `paused_timeout_v1` ([Playback API](../playback-api.md#progress-and-stop)) |
+| `410` | `playback_session_ended` | An administrator ended the session (`reason: "admin"`), the server ended it after 30 minutes without playback progress (`reason: "no_progress"`), or the server ended it after it stayed paused too long and the attempt did not list `paused_timeout_v1` (no `reason`) ([Playback API](../playback-api.md#progress-and-stop)) |
 | `410` | `playback_session_paused_timeout` | The server ended the session after it stayed paused too long, and the attempt listed `paused_timeout_v1` (§6.3) |
 | `422` | `validation_failed` | Failed validation, or no `X-Profile-Id` |
 | `500` | `internal_error` | Store outage |
@@ -349,23 +350,53 @@ own stop.
 Every 15 seconds the server ends each session that has shown no activity for
 **45 seconds**, or for **30 minutes** when the client's latest progress report
 said the player was paused. A session that has never sent a progress report is
-on the 45-second window. A session is never ended within **90 seconds** of its
+on the 45-second window. Neither window ends a session within **90 seconds** of its
 `start`, of a `replan` that returned a playable plan, or of being rebuilt on
 another server, however long it has been idle: a player that cannot start a
 plan has no position to report, and this window lets it wait out a startup
 timeout of up to 60 seconds and still ask for the next fallback. The windows are
 fixed.
 
-A paused session counts toward the account's stream limit only while it has
-shown activity within the last **2 minutes** (or is inside the 90-second startup
-window). A client that keeps reporting progress stays inside it, even from a
-background browser tab whose timers are throttled to about once a minute. Past
-that it keeps its 30-minute paused grace, so a client that comes back can still
-resume, but it no longer holds a stream slot: a player closed while paused frees
-its slot within about two minutes. It still counts toward the transcode limit
-until it ends, because its encoder is kept for it. Limits are checked when a
-stream starts: a paused session that reports again after another stream took
-its slot keeps playing, even if the account is then over its stream limit.
+Activity alone does not keep a session. The server also tracks its playback
+progress: media reaching the client or, for `original_http` and
+`server_remux_progressive`, reports that show playback moving forward.
+
+Media is body bytes of a successful response for an HLS media segment or for the
+`stream.url`, from the server or a proxy node. An open `stream.url` response counts while it is sending, and a segment
+counts once. A segment whose index is among the last four distinct ones sent
+for the session does not count; a loop over five or more segments still does.
+
+Reports answered `applied` show playback moving forward when, over at least 5
+seconds of playing, added up across pauses, the position advances by at least a
+quarter of that time. An advance between two reports of more than three times the time
+between them plus 2 seconds is a seek and adds nothing. The position must also be
+within the runtime the plan's source gives; without one, no report counts. This keeps a
+client that has already downloaded the rest of its file. The server goes by when
+reports arrive, and each server compares only the reports it received. For the
+HLS deliveries, no report counts.
+
+Nothing else counts: not a repeated position, a larger jump, a resume, a `replan`, a
+request that fails, an open response that sends nothing, an init segment, a
+playlist, a control-socket frame or any other activity below.
+
+- After **5 minutes** without progress, the session stops counting toward the
+  account's stream limit, paused or not. It stays open, and counts again once
+  it progresses. A paused session also stops counting toward it **2 minutes**
+  after its last activity, outside the 90-second startup window.
+- Either way it still counts toward the transcode limit until it ends, because
+  its encoder is kept for it. Limits are checked when a stream starts: a
+  session that progresses again after another stream took its slot keeps
+  playing, even if the account is then over its stream limit.
+- After **30 minutes** without progress, plus up to about a minute so that
+  progress on every server is counted, the session ends, however often its
+  client reports. The 90-second window does not extend this. Its progress,
+  replan and media requests then answer `410 playback_session_ended` (step 3).
+- A pause in the latest accepted report or a confirmed remote pause protects
+  the session from this end. After a resume the server allows five minutes for
+  media or a moving position to reach the shared store. The paused timeout (§6.3) decides when it ends, with its setting (which
+  can be off or longer than 30 minutes) and its Watch Together, Cast and
+  audio-only exemptions, and the 30-minute paused window above still ends it
+  once its client stops reporting.
 
 These count as activity:
 
@@ -383,12 +414,15 @@ These count as activity:
 not count.
 
 When a proxy node serves the media, this server does not see the media
-requests. Instead the node records delivery in Redis
-(`silo:playback-delivery:{session_id}`) as media bytes reach the client: only
-a playlist, segment, or progressive response with a 2xx status that actually
-sends bytes counts, and a long progressive response keeps counting while it
-flows. The node writes at most once every 20 seconds per session, and a record
-expires six minutes after its last write. Delivery writes use a two-second
+requests. Instead the node records delivery in Redis as bytes of a playlist,
+segment, or progressive response with a 2xx status reach the client, and a long
+progressive response keeps counting while it flows. Media that is playback
+progress goes to `silo:playback-progress:{session_id}`; a playlist, an init
+segment or a segment sent again goes to `silo:playback-contact:{session_id}`.
+Both count as activity. Each record lasts 36 minutes and is written at most once
+every 20 seconds per session. Nodes also write the six minute
+`silo:playback-delivery:{session_id}` record for media so older API servers can
+see it. Older nodes use that record for every delivery. Delivery writes use a two-second
 deadline that also bounds socket I/O, even when Redis socket timeouts are
 disabled. On every sweep this server reads the records of its proxy-served
 sessions and counts a live record as activity at
@@ -396,14 +430,17 @@ the time it was written. Such a session therefore ends five minutes after its
 last delivery or other activity, give or take the 20-second write interval and
 the sweep interval, or after the paused grace if its last progress report was a
 pause. A record lives longer than five minutes so that even a late sweep still
-finds the last delivery. The pause state still comes only from progress reports.
+finds the last delivery. The paused timeout still requires a paused progress report.
 A client that fetches media without reporting progress, such as a Cast receiver
 whose sender phone went to sleep, therefore keeps its session while it plays.
 If Redis cannot be read, the sweep falls back to the other activity. Sessions
 created through the Jellyfin compatibility layer are not marked as
-proxy-served and do not read these records. Whether progress reports
-alone should keep alive a session whose media requests have stopped is raised
-in [#666](https://github.com/Silo-Server/silo-server/issues/666).
+proxy-served and do not get its longer graces. Any session, Jellyfin's
+included, reads these records once it has gone a minute without progress, so
+media a proxy sends counts for the two limits above. Reports that do not show
+playback moving forward keep a session for about 30 minutes after its last
+progress at most, unless the latest one said paused
+([#666](https://github.com/Silo-Server/silo-server/issues/666)).
 
 A client therefore:
 
@@ -416,14 +453,19 @@ A client therefore:
    Otherwise both wait until the session expires: 45 to 60 seconds after its
    last activity but no sooner than 90 seconds after its latest plan, about
    five minutes for proxy-served media, or about 30 minutes if the last
-   progress report said paused.
+   progress report said paused. An unpaused client that keeps reporting the
+   same position waits about 30 minutes from its last playback progress.
 3. Treats `404 not_found` from `replan` or progress as the end of the session
    and, if the viewer is still watching, starts a new attempt (§6.2). A
-   `410 playback_session_ended` means an administrator ended it, and the
-   client leaves playback instead. So does
+   `410 playback_session_ended` means an administrator ended it, or the server
+   ended it after 30 minutes without playback progress, and the client leaves
+   playback instead: it does not start a new attempt by itself. The problem's
+   `reason` member (`admin` or `no_progress`) says which, so the client can tell
+   the viewer; an absent or unknown `reason` is the plain end. So does
    `410 playback_session_paused_timeout` (§6.3). Media requests for an ended
    session answer the same way: `410 playback_session_ended` after an
-   administrator's or the paused timeout's end, `404` after any other
+   administrator's, the paused timeout's or a no-progress end, `404` after any
+   other
    ([Playback API](../playback-api.md#revocation)). A proxy node, and a
    request authorized only by the plan URL's `st`, answer every ended session
    `410`, so a client confirms a media `404` or `410` with a replan or
@@ -451,7 +493,7 @@ Both can answer these errors:
 | `404` | `not_found` | No such session, (progress only) it has ended, or `X-Profile-Id` names no profile on this account |
 | `409` | `progress_conflict` | (progress only) The sequence was already used for a different sample |
 | `409` | `installation_changed` | `installation_id` is not this server's (§2) |
-| `410` | `playback_session_ended` | (progress only) An administrator ended the session, or the server ended it after it stayed paused too long and the attempt did not list `paused_timeout_v1` |
+| `410` | `playback_session_ended` | (progress only) An administrator ended the session (`reason: "admin"`), the server ended it after 30 minutes without playback progress (`reason: "no_progress"`), or the server ended it after it stayed paused too long and the attempt did not list `paused_timeout_v1` (no `reason`) |
 | `410` | `playback_session_paused_timeout` | (progress only) The server ended the session after it stayed paused too long, and the attempt listed `paused_timeout_v1` (§6.3) |
 | `422` | `validation_failed` | Failed validation (a non-positive sequence, a `stop_id` that is not a canonical UUID or is one the server reserves, a final sample missing `sequence` or `position`), or no `X-Profile-Id` |
 | `503` | `dependency_unavailable` | Store outage |
@@ -718,7 +760,15 @@ not natively advertise the source range.
 The narrower claim `client_dv8_base_layer_fallback_v1`, also `original_http`
 only, asserts that the executor decodes a single-layer Dolby Vision Profile 8
 stream through an ordinary HEVC decoder and presents its standards-compatible
-base layer when the output lacks native Dolby Vision. The server keeps every
+base layer when the output lacks native Dolby Vision. The delivery may narrow
+the claim with `dv8_base_layer_compatibility_ids`, the base-layer
+compatibility ids its executor has been shown to present (at most 16, each
+0–15, no repeats); a source whose id it does not name is refused, and an
+absent or empty list keeps every standard id. Only a server that advertises
+`dv8_base_layer_compatibility_ids_v1` honors the list, and an older server
+with a closed delivery schema rejects the field, so a client sends the list,
+and a client that has shown only some ids to work makes the claim, only when
+that feature is advertised. The server keeps every
 other gate: the source must be Profile 8 with no enhancement layer and a
 compatibility id in the standard Profile 8 set (`1` is HDR10, `4` is HLG,
 `2` is BT.709 SDR; `0`, `3`, `5`, `6`, and unknown ids fail closed), scan-proven
@@ -1042,7 +1092,7 @@ parameter, and never carries a parameter across families.
 
 | Route family | Routes | Query parameters |
 | --- | --- | --- |
-| Media | `/stream/{session_id}`, `/playback/transcode/{session_id}/master.m3u8` and its segments | `seek` — the progressive-remux start offset in seconds, present only when it is non-zero — `origin` — the plan's `stream_origin_seconds`, alongside `seek` when the plan asked for the resume leading-picture drop (§ resume leading-picture drop) — and `remux_range=refuse` on a progressive remux whose start or replan request listed `progressive_range_refusal_v1` (`seek_reanchor` and `seek_failure_recovery` keep the opt-in of the attempt's stored request; a client that drops the feature on any other replan gets an unmarked URL), plus `silo_rendition=video` or `silo_rendition=subtitles` on the `master.m3u8` URIs that a subtitle rendition's multivariant playlist emits (§8), and `silo_transport` on the HLS URLs (§6, superseded transports) |
+| Media | `/stream/{session_id}`, `/playback/transcode/{session_id}/master.m3u8` and its segments, and the same HLS routes under `/playback/transcode/{session_id}/st/{st}/` | `seek` — the progressive-remux start offset in seconds, present only when it is non-zero — `origin` — the plan's `stream_origin_seconds`, alongside `seek` when the plan asked for the resume leading-picture drop (§ resume leading-picture drop) — and `remux_range=refuse` on a progressive remux whose start or replan request listed `progressive_range_refusal_v1` (`seek_reanchor` and `seek_failure_recovery` keep the opt-in of the attempt's stored request; a client that drops the feature on any other replan gets an unmarked URL), plus `silo_rendition=video` or `silo_rendition=subtitles` on the `master.m3u8` URIs that a subtitle rendition's multivariant playlist emits (§8), and `silo_transport` on the HLS URLs (§6, superseded transports) |
 | Media on a designated origin | `{proxy}/stream/v3/{session_id}`, `{proxy}/stream/v3/{session_id}/master.m3u8` and its `segment/{name}` children (§4.1) | `seek` and `remux_range`, with the same meaning, plus `silo_rendition` on the multivariant playlist's own `master.m3u8` URIs and `silo_transport` on the HLS URLs as above; these routes never accept a credential parameter of any kind |
 | Subtitle artifact | `/stream/{session_id}/subtitles/{combined_index}{.ext}`, `/stream/{session_id}/subtitles/{combined_index}/fonts` | `file_id`, always; one identity pin: `embedded_stream_index`, `external_subtitle_key`, or `downloaded_subtitle_id` (§8); `original=1` on an original-SRT `.srt` URL (§8). VTT receivers may explicitly request `timestamp_offset` in seconds |
 
@@ -1079,11 +1129,24 @@ HTTP/1.1 origin and not to an HTTP/2 or HTTP/3 one. The web player stripes on
 the page's own origin only when the page loaded over HTTP/1.1; it stripes on a
 node's URL and on a media origin as named. The stream answers of the API and of
 a node carry `Timing-Allow-Origin: *`, so the player can read which protocol a
-completed range came over: on HTTP/2 or HTTP/3 it goes back to reading
-`stream.url` over one connection. A browser that does not say leaves it
-striping. A plan without `parallel_range_url`
-is read from `stream.url`. `stream.url` stays valid; a client may also read the
-warm head, overflow ranges, or a natively played file from it.
+response came over. When `parallel_range_url` is another URL than `stream.url`,
+it asks `parallel_range_url` for byte 1, the file's second byte, while it reads
+the first bytes of `stream.url`, because a range from byte 0 starts a play in
+the activity log. It starts striping on
+`parallel_range_url` only once that answer is a `206` for byte 1 with a body of
+exactly that byte and did not come over HTTP/2 or HTTP/3; until then, and when the answer is anything else or never
+comes, it reads every range from `stream.url` and starts playback without
+waiting for the answer. It holds back speculative read-ahead until that answer
+settles (it comes, fails or times out) or the first bytes of `stream.url` end,
+whichever is first, then reads ahead, striping when the answer qualifies. Reads
+playback is already waiting for may use `stream.url` meanwhile. Later responses
+are not checked, and a browser that
+does not say leaves it striping. When both fields name the same URL there is
+nothing to stripe on, so it sends no such request and reads every range from
+that URL. A plan without
+`parallel_range_url` is read from `stream.url`. `stream.url` stays valid; a
+client may also read the warm head, overflow ranges, or a natively played file
+from it.
 
 A media route never carries `file_id` or `downloaded_subtitle_id` — the session
 already names the file it plays, and the media timeline is anchored by `seek`
@@ -1097,10 +1160,30 @@ space `{combined_index}` addresses. `embedded_stream_index` pins the probed FFmp
 An attempt that did not opt into `header_authenticated_media_v1` additionally
 carries the signed stream token `st` on its media URLs — never on subtitle or
 font-bundle routes. It is an opaque transport credential rather than a playback
-parameter, and it is outside the table above.
+parameter, and it is outside the table above. A progressive URL carries it as
+the `st` query parameter. An API-local HLS URL carries it as a path segment,
+`/playback/transcode/{session_id}/st/{st}/master.m3u8`, because a playlist's
+relative URIs inherit the playlist URL's path but not its query: the segment,
+init and rendition URIs then resolve under the token path, so every request
+they make carries the token while no playlist line repeats it. A ~1 KB token on
+every line of a two-hour title's playlist came to several MB, past the 4 MiB a
+Roku accepts, and clients re-fetch a growing playlist about once a second. The
+path segment has the meaning and authority of the query parameter
+(reconstruction, authorizing a receiver that sends no credential, the same
+24-hour expiry), and the API relaying a transcode node's playlist forwards it to the
+node the same way. An attempt that lists `hls_variable_substitution_v1` keeps
+`?st=` on its HLS URL: its playlist names the token once (below), and a client
+may compare two plans of one stream by URL with only that query removed. So
+does an attempt whose `client_playback_context.output.sink_type` is `cast`: a
+Cast sender signs the receiver's sidecar subtitle URLs with the token it reads
+from the plan URL's query; its playlists keep the query form described below. An HLS
+URL that carries `?st=`, issued before the path form, is still served and its
+playlist still repeats the query on every URI, as below. These exceptions apply
+to URLs served through the API. A proxy serving a signed HLS URL uses
+`/stream/transcode/{token}/master.m3u8` even for Cast.
 
-A media playlist whose segment URIs would repeat a credential-sized query (the
-`st` token, or a media-element account token) can carry that value once through
+A media playlist whose segment URIs would repeat a credential-sized query (a
+`?st=` token, or a media-element account token) can carry that value once through
 HLS variable substitution: an `EXT-X-DEFINE` at `EXT-X-VERSION:8`, referenced
 as `{$name}` in each URI. The resolved URIs are byte-identical to the literal
 form. Without it a long title's playlist exceeds 4 MiB, which some players
@@ -1268,6 +1351,28 @@ routes every seek back through the server as a reanchor (§6), which is correct
 because the playlist has no bytes for positions FFmpeg has not reached yet.
 `seek_restoration` is `source_position`.
 
+A copy remux the server plans from the source's keyframe index serves one
+complete VOD playlist instead (`#EXT-X-PLAYLIST-TYPE:VOD`, every segment and
+`#EXT-X-ENDLIST` from the first fetch). Every MPEG-TS copy of H.264 or HEVC
+asks for a plan; an fMP4 copy asks when `playback.copy_keyframe_playlist`, off
+by default, is on ([transcode node API](../transcode-node-api.md)). Its segments are
+cut at fixed keyframes, so FFmpeg can restart anywhere and still write the
+listed bytes. Once the executor reports that it serves the plan, the timeline
+says so:
+
+| Planned copy | Timeline |
+| --- | --- |
+| From the source's start | `stream_origin`, `timeline_offset` 0, `player_start` the requested position, `can_seek_anywhere: true`, both `seek_window_*` absent, `seek_restoration: player_position`: the encoded VOD shape |
+| Resume (origin > 0) | `seek_window_start_seconds` the origin and `seek_window_end_seconds` the origin plus the playlist's length, `can_seek_anywhere: false`, `seek_restoration: source_position`: a seek inside the window is local, one before the origin reanchors |
+| From the start, but the playlist is more than one segment shorter than the source (audio starts early or ends late) | The resume shape, with the window from 0 to the playlist's length |
+| Not planned | The open window above |
+
+Both shapes need the playlist's length, which a transcode node reports as
+`keyframe_plan_seconds`; a copy on a node that predates the field keeps the
+open window. The subtitle rendition's `X-TIMESTAMP-MAP` follows the planned
+segments' timeline, including the B-frame delay a run from the source's start
+carries, since its origin is read from a served segment.
+
 **Progressive remux** is a freshly generated chunked response with no byte-range
 support, so it uses the same resolved keyframe origin and player pre-roll offset;
 the window is open-ended and seeks go through the server. The response ends
@@ -1356,8 +1461,12 @@ omitted `selected_tracks.subtitle` the explicit meaning "subtitles off".
 
 The attempt also keeps the audio and subtitle the viewer asked for, apart from
 what the current plan could deliver (`desired_tracks` on the attempt row). A
-start records the audio resolved on the requested file and the subtitle the
-client named there (or, when it named none, the one the plan selected). A
+start records the audio resolved on the requested file. If the server
+refines an automatic choice on a different version to avoid a forbidden
+conversion, it also records the playable track for that version. Returning
+to the requested file restores its original choice. A new audio selection
+replaces both choices. The start also records the subtitle the client named on the
+requested file or, when it named none, the one the plan selected. A
 `track_change`, `quality_change` or `output_change` (or a failure replan
 classified `audio_track_changed` or `subtitle_track_changed`) changes that
 intent, and only where its `selected_tracks` name a track other than the
@@ -1694,8 +1803,10 @@ administrator's `playback.paused_session_timeout_minutes` (default 15 minutes,
 transcode. It ends only a session whose client still reports progress: one that
 went quiet is the idle expiry's (§2.5). Watch Together members, Cast receivers
 (`output.current_sink: "cast_receiver"`) and audio-only files are never ended
-this way. [Playback lifecycle](playback-lifecycle.md#paused-timeout) gives the
-server side.
+this way. The no-progress end of §2.5 does not apply to a paused session either,
+so this setting and these exemptions decide how long a paused session lasts while
+its client reports. [Playback lifecycle](playback-lifecycle.md#paused-timeout)
+gives the server side.
 
 The end is recorded as `expired`, and the session's requests answer `410`:
 
@@ -1769,6 +1880,7 @@ help. Delivered inside a `201` (start) or `200` (replan), never a 4xx.
 `source_metadata_incomplete`, `source_unavailable`, `source_unreadable`,
 `audio_conversion_unsupported`, `video_conversion_unsupported`,
 `dv_conversion_unsupported`, `transcoding_disabled`,
+`audio_transcoding_disabled` (also a session refusal, below),
 `subtitle_conversion_unsupported`, `bitrate_policy_unavailable` (no route fits
 the administrator's local or remote per-stream bitrate limit). `audio_conversion_unsupported` is not
 retryable when the selected audio track has no codec FFmpeg can name, and so
@@ -1778,9 +1890,13 @@ the file has not been probed yet or lacks a field a route needs.
 `source_unreadable` is not: ffprobe rejected the effective file (empty,
 corrupt, truncated) and it carries no stream metadata. The scanner and the
 playback-time probe repair record the rejection in `media_files.probe_failed_at`
-only for a non-zero ffprobe exit with the caller's context still live, when
-ffprobe's error output names no operating-system read failure and the server
-can read the start and end of the file. A timeout, cancellation, missing
+only for a non-zero ffprobe exit, or for an MP4 or Matroska file whose audio and
+video stop well before the end its header gives (cut short behind an intact
+header, which ffprobe reads without an error; two reads of its end must agree),
+with the caller's context still live, when ffprobe's error output names no
+operating-system read failure and the server can read the start and end of the
+file. When that read of the end fails or times out, the file's mark stays as
+it was. A timeout, cancellation, missing
 binary, or an access failure (permission denied, I/O error or timeout on a
 mount, stale handle, vanished file) never marks a file and keeps the retryable
 `source_metadata_incomplete`; an empty file is readable and is marked. A
@@ -1860,7 +1976,8 @@ every value is truncated to 256 characters.
 `network_metered`, `network_validated`, `bandwidth_estimate_kbps`,
 `link_downstream_kbps`, `target_source_position_seconds`, `reason`,
 `played_ms`, `stall_count`, `stall_total_ms`, `stall_longest_ms`,
-`delivered_kbps`, `buffering_mode`, `buffering_action`, `throughput_kbps`.
+`delivered_kbps`, `buffering_mode`, `buffering_action`, `throughput_kbps`,
+`headroom_kbps`, `clean_played_ms`, `stall_basis`.
 
 On a `first_frame` event, `first_frame_ms` is the whole milliseconds from the
 viewer's request to play (the tap, or the in-player action that started the
@@ -2392,7 +2509,15 @@ needs HLS and transcoding enabled on the server; otherwise the menu stays as
 it was. With transcoding off, for the server or the viewer's account, a source
 that needs a transcode is refused with `transcoding_disabled`, and the
 alternate-version fallback plays a version the device plays as it is, when
-there is one.
+there is one. When the viewer's account may not convert audio either (video
+and audio transcoding both off, the case session admission refuses), the
+planner passes over every route that converts audio, including a surround
+bitstream conversion. A version with no other route is refused with
+`audio_transcoding_disabled`, and the fallback looks for a version whose
+audio the device plays as it is. Once a version is skipped for this reason,
+the replacement must match the selected track's primary language when
+known. An untagged track cannot establish a match. This also applies
+when Auto searches for a smaller copy.
 
 | label | display_name | height | kbps |
 | --- | --- | --- | --- |
@@ -2919,8 +3044,14 @@ account is deleted, in either user store: forgetting the device and deleting a
 profile check the account's registry after their delete commits.
 
 Only a start or replan that the client sent with
-`bandwidth_estimate_source: "observed_rebuffer"` on Auto records a limit, and
-recording restarts its 24 hours. `observed_throughput_kbps` is the throughput
+`bandwidth_estimate_source: "observed_rebuffer"` on Auto records a limit.
+Learned limit TTLs escalate across repeated stall episodes within a 6-hour
+strike window (`20m` → `4h` → `24h`), with a 10-minute deduplication cooldown
+so multiple step-downs within one outage keep the same strike count while
+refreshing the lower limit and expiry. Only a first-strike limit can be cleared
+automatically, by a recovery probe or by playback headroom; a limit on its
+second or third strike holds until it expires, a **Test speed** result beats
+it, or the viewer resets it. `observed_throughput_kbps` is the throughput
 the plan that kept buffering received, timed from first byte to last as
 `plan_summary` `throughput_kbps` is, even where the client sends no such
 sample; the server plans with, and records, the lower of it and
@@ -2997,16 +3128,40 @@ field when the plan it replaces had it.
 `playback_plan_summary_v1` advertises the `plan_summary` route event. It adds
 `played_ms`, `stall_count`, `stall_total_ms`, `stall_longest_ms`,
 `delivered_kbps`, `buffering_mode`, `buffering_action` and `throughput_kbps`
-to the diagnostics allowlist; the existing `bandwidth_estimate_kbps` key
-reports the requested estimate. `throughput_kbps`, the rate the plan's media
-arrived at, becomes the connection's `playback_sample` when it is higher than
-the kept one or the kept one has outlived the reading lifetime; a **Test
-speed** result (`manual: true`) clears it. Clients send a summary when a plan stops playing, whether it was
-replaced, stopped or failed. A newly inserted summary becomes its connection's
+to the diagnostics allowlist; `connection_recovery_v1` adds `headroom_kbps`
+and `clean_played_ms` for post-stall recovery; the existing
+`bandwidth_estimate_kbps` key reports the requested estimate. `throughput_kbps`,
+the rate the plan's media arrived at, becomes the connection's `playback_sample`
+when it is higher than the kept one or the kept one has outlived the reading
+lifetime; a **Test speed** result (`manual: true`) clears it. When a trusted
+single-entry plan reports `headroom_kbps` and `clean_played_ms >= 120000`, the
+server, before it answers, clears an active first-strike learned limit (keeping
+strike history) and replaces a stale sub-target settled probe with a lower
+bound at `headroom_kbps` measured now, for each constraint that predates the
+server-anchored clean interval (`observed_at` or `measured_at <=
+min(now(), plan_end_at) - clean_played_ms`) and is outgrown (`headroom_kbps >=
+ceil(constraint_kbps * 1.25)`). The
+[Playback API](../playback-api.md#buffering-quality) defines the clean window,
+which starts over at adoption, a counted stall, a viewer's pause (not the
+media's end) and its resume, and an outage's start, and the segment rule for
+`headroom_kbps`. Clients send a
+summary when a plan stops playing, whether it was replaced, stopped or failed,
+and send the ending plan's summary before the next start. A start and a
+connection read wait up to 1000 ms in total for the summaries in flight. A
+summary whose `event_id` is already recorded is not applied again; one the
+server recorded but could not queue is finished before the server answers. A newly inserted summary becomes its connection's
 latest and feeds `silo_playback_stall_ratio{client,delivery}` and
 `silo_playback_buffering_actions_total{mode,action}`; a retried event counts
 once. The delivery is the reported plan's, read from the stored start or replan
 response, not its replacement's; an unresolvable plan reports `unknown`.
+
+A `plan_summary` may carry the optional diagnostic `stall_basis` with the value
+`playing`: stall time counts only while the player is trying to play, so a
+start the player leaves paused, as when the browser refuses autoplay, ends its
+wait uncounted, as a pause does. The server keeps the key as sent. A newly inserted `first_frame`, `plan_failed` or
+`plan_summary` event, or a server route event that carries a route snapshot (the
+start and replan events), also updates the plan's outcome row, which the admin
+Problems view reads; a retried event updates it once.
 
 The connection endpoints, probe results and the admin view are in the
 [Playback API](../playback-api.md#buffering-quality). The

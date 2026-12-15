@@ -120,7 +120,7 @@ func (h *RecommendationsHandler) HandleRecommendations(w http.ResponseWriter, r 
 	r = r.WithContext(recommendations.WithWatchedSetMemo(r.Context()))
 
 	if h.reader == nil || h.items == nil {
-		writeJSON(w, http.StatusOK, []recommendationDTO{})
+		writeJSONWithETag(w, r, []recommendationDTO{})
 		return
 	}
 
@@ -159,7 +159,7 @@ func (h *RecommendationsHandler) HandleRecommendations(w http.ResponseWriter, r 
 	if raw := strings.TrimSpace(q.Get("ParentId")); raw != "" {
 		libraryID, err := h.codec.DecodeIntID(EncodedIDLibrary, raw)
 		if err != nil || libraryID <= 0 || !narrowAccessToLibrary(&filter, int(libraryID)) {
-			writeJSON(w, http.StatusOK, []recommendationDTO{})
+			writeJSONWithETag(w, r, []recommendationDTO{})
 			return
 		}
 	}
@@ -181,7 +181,7 @@ func (h *RecommendationsHandler) HandleRecommendations(w http.ResponseWriter, r 
 		return
 	}
 	if len(rows) == 0 {
-		writeJSON(w, http.StatusOK, []recommendationDTO{})
+		writeJSONWithETag(w, r, []recommendationDTO{})
 		return
 	}
 
@@ -281,7 +281,7 @@ func (h *RecommendationsHandler) HandleRecommendations(w http.ResponseWriter, r 
 		result = append(result, category)
 	}
 
-	writeJSON(w, http.StatusOK, result)
+	writeJSONWithETag(w, r, result)
 }
 
 // clusterRowType is the type of a taste-cluster row on the recommendations

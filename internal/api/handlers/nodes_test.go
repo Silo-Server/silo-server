@@ -2,10 +2,7 @@ package handlers
 
 import (
 	"context"
-	"errors"
-	"sync"
 
-	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 )
@@ -50,48 +47,4 @@ func (s *stubNodeRepository) Delete(context.Context, int) error { return nil }
 
 func (s *stubNodeRepository) UpdateHealth(context.Context, int, string, bool, int, int, []byte, netaccess.NodeNetworkAccess) error {
 	return nil
-}
-
-// recordingEventBus captures publications so a test can assert the pool change
-// actually reached the other replicas.
-type recordingEventBus struct {
-	mu     sync.Mutex
-	events []cache.Event
-}
-
-func (b *recordingEventBus) Publish(_ context.Context, _ string, event cache.Event) error {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.events = append(b.events, event)
-	return nil
-}
-
-func (b *recordingEventBus) Subscribe(context.Context, string, cache.EventHandler) error { return nil }
-func (b *recordingEventBus) Close() error                                                { return nil }
-
-func (b *recordingEventBus) types() []string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	types := make([]string, 0, len(b.events))
-	for _, event := range b.events {
-		types = append(types, event.Type)
-	}
-	return types
-}
-
-// ctxAwareLister answers only for a live context, the way a database read does.
-type ctxAwareLister struct{ nodes []*nodepool.Node }
-
-func (l *ctxAwareLister) ListEnabled(ctx context.Context, _ string) ([]*nodepool.Node, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	return l.nodes, nil
-}
-
-// failingLister fails every read, as a database outage does.
-type failingLister struct{}
-
-func (failingLister) ListEnabled(context.Context, string) ([]*nodepool.Node, error) {
-	return nil, errors.New("database unavailable")
 }

@@ -31,7 +31,6 @@ type CatalogItem struct {
 	Year                   int                       `json:"year,omitempty" example:"1995"`
 	Runtime                int                       `json:"runtime,omitempty" doc:"Minutes" example:"170"`
 	Genres                 []string                  `json:"genres" doc:"Empty, never null"`
-	Keywords               []string                  `json:"keywords" doc:"Empty, never null"`
 	Studios                []string                  `json:"studios,omitempty"`
 	Networks               []string                  `json:"networks,omitempty"`
 	ContentRating          string                    `json:"content_rating,omitempty" example:"R"`
@@ -51,7 +50,7 @@ type CatalogItem struct {
 	ReleaseDate            *string                   `json:"release_date,omitempty" format:"date" doc:"Calendar date, YYYY-MM-DD" example:"1995-12-15"`
 	LastAirDate            *string                   `json:"last_air_date,omitempty" format:"date" doc:"Calendar date, YYYY-MM-DD"`
 	AddedAt                *Instant                  `json:"added_at,omitempty"`
-	PositionSeconds        *float64                  `json:"position_seconds,omitempty" doc:"The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true); other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card"`
+	PositionSeconds        *float64                  `json:"position_seconds,omitempty" doc:"The profile's resume position, in seconds. On a Continue Watching card, and on a catalog browse or box set card for a title the profile has started and not finished (absent while user_state.played is true). Shuffle cards include it for unfinished episodes only when both position_seconds and duration_seconds are positive. Other listings leave it absent. Series, seasons, and ebooks never carry it on a browse card"`
 	DurationSeconds        *float64                  `json:"duration_seconds,omitempty" doc:"The length position_seconds is measured against, in seconds, as the progress record holds it. Present with position_seconds; a card draws its progress bar and time left from the pair"`
 	ProgressUpdatedAt      *Instant                  `json:"progress_updated_at,omitempty"`
 	PosterIsEpisodeStill   *bool                     `json:"poster_is_episode_still,omitempty" doc:"Whether poster_url is an episode still. False for series or season artwork; absent when provenance is unavailable."`
@@ -218,7 +217,7 @@ func catalogItemOfSection(v handlers.SectionItemView, sel ratingsources.Selectio
 	item := CatalogItem{
 		ContentID: v.ContentID, PlayContentID: v.PlayContentID, Type: v.Type, Title: v.Title,
 		SeriesID: v.SeriesID, SeriesTitle: v.SeriesTitle, SeasonNumber: v.SeasonNumber, EpisodeNumber: v.EpisodeNumber,
-		Year: v.Year, Runtime: v.Runtime, Genres: NonNil(v.Genres), Keywords: NonNil(v.Keywords), Studios: v.Studios, Networks: v.Networks,
+		Year: v.Year, Runtime: v.Runtime, Genres: NonNil(v.Genres), Studios: v.Studios, Networks: v.Networks,
 		ContentRating: v.ContentRating, AdvisoryAge: v.AdvisoryAge, AdvisorySource: v.AdvisorySource,
 		Status: v.Status, ShowStatus: v.ShowStatus, EpisodeLabels: v.EpisodeLabels, AirDate: datePtr(calendarDate(v.AirDate)),
 		RatingIMDB: v.RatingIMDB, RatingTMDB: v.RatingTMDB, RatingRTCritic: v.RatingRTCritic, RatingRTAudience: v.RatingRTAudience,
@@ -267,7 +266,7 @@ func catalogItemOfListing(v handlers.CollectionItemView, sel ratingsources.Selec
 	item := CatalogItem{
 		ContentID: v.ContentID, PlayContentID: v.PlayContentID, Type: v.Type, Title: v.Title,
 		SeriesID: v.SeriesID, SeriesTitle: v.SeriesTitle, SeasonNumber: v.SeasonNumber, EpisodeNumber: v.EpisodeNumber,
-		Year: v.Year, Runtime: v.Runtime, Genres: NonNil(v.Genres), Keywords: NonNil(v.Keywords), Studios: v.Studios, Networks: v.Networks,
+		Year: v.Year, Runtime: v.Runtime, Genres: NonNil(v.Genres), Studios: v.Studios, Networks: v.Networks,
 		ContentRating: v.ContentRating, AdvisoryAge: v.AdvisoryAge, AdvisorySource: v.AdvisorySource,
 		Status: v.Status, ShowStatus: v.ShowStatus, EpisodeLabels: v.EpisodeLabels, AirDate: datePtr(calendarDate(v.AirDate)),
 		RatingIMDB: v.RatingIMDB, RatingTMDB: v.RatingTMDB, RatingRTCritic: v.RatingRTCritic, RatingRTAudience: v.RatingRTAudience,

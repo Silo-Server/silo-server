@@ -79,32 +79,9 @@ func (r *ItemAliasRepository) writeProviderAliases(
 	if len(aliases) == 0 && !replace {
 		return nil
 	}
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin alias replacement: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if replace {
-		deleteSQL := `DELETE FROM media_item_aliases WHERE content_id = $1 AND provider = $2`
-		deleteArgs := []any{contentID, provider}
-		if !replaceProvider {
-			// NULL is legacy provenance from before request-scope tracking.
-			// Adopt only the rows the old scoped replacement contract could
-			// authoritatively replace; other localized legacy aliases may
-			// belong to an independent library-language refresh.
-			deleteSQL += ` AND (
-				snapshot_language = $3 OR
-				(
-					snapshot_language IS NULL AND
-					(language = '' OR kind = 'original' OR language = $3)
-				)
-			)`
-			deleteArgs = append(deleteArgs, snapshotLanguage)
-		}
-		if _, err := tx.Exec(ctx, deleteSQL, deleteArgs...); err != nil {
-			return fmt.Errorf("delete provider aliases: %w", err)
-		}
-	}
+	titles := make([]string, 0, len(aliases))
+	languages := make([]string, 0, len(aliases))
+	kinds := make([]string, 0, len(aliases))
 	for _, alias := range aliases {
 		title := strings.TrimSpace(alias.Title)
 		if title == "" {
@@ -116,26 +93,74 @@ func (r *ItemAliasRepository) writeProviderAliases(
 		default:
 			kind = itemAliasKindAlternate
 		}
-		language := normalizeAliasLanguage(alias.Language)
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO media_item_aliases (content_id, title, language, kind, provider, snapshot_language)
-			VALUES ($1, $2, $3, $4, $5, $6)
-			ON CONFLICT (content_id, normalized_title, language, kind, provider, snapshot_language)
-			DO UPDATE SET title = EXCLUDED.title, updated_at = now()
-		`, contentID, title, language, kind, provider, snapshotLanguage); err != nil {
-			return fmt.Errorf("insert provider alias: %w", err)
-		}
+		titles = append(titles, title)
+		languages = append(languages, normalizeAliasLanguage(alias.Language))
+		kinds = append(kinds, kind)
 	}
-	if r.events != nil {
-		if err := r.events.EnqueueUpsert(ctx, tx, contentID); err != nil {
-			return fmt.Errorf("enqueue alias search index update: %w", err)
+	args := []any{contentID, provider, titles, languages, kinds, snapshotLanguage, replace, replaceProvider}
+
+	// The write is one statement, so with no search event to queue it needs no
+	// transaction of its own.
+	if r.events == nil || r.events.enqueueKnownDisabled(ctx) {
+		if _, err := r.pool.Exec(ctx, writeProviderAliasesSQL, args...); err != nil {
+			return fmt.Errorf("write provider aliases: %w", err)
 		}
+		return nil
+	}
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin alias replacement: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, writeProviderAliasesSQL, args...); err != nil {
+		return fmt.Errorf("write provider aliases: %w", err)
+	}
+	if err := r.events.EnqueueUpsert(ctx, tx, contentID); err != nil {
+		return fmt.Errorf("enqueue alias search index update: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit alias replacement: %w", err)
 	}
 	return nil
 }
+
+// writeProviderAliasesSQL stores one provider response's aliases in a single
+// statement. Arguments: $1 content_id, $2 provider, $3-$5 the aliases' titles,
+// languages and kinds, $6 the snapshot language, $7 whether the response
+// replaces its scope, $8 whether that scope is the whole provider.
+//
+// incoming keeps the last alias for each unique key, as sequential upserts
+// would. When replacing, removed deletes the scope's rows the response no
+// longer names; NULL snapshot_language is legacy provenance from before
+// request-scope tracking, and a scoped replacement adopts only the legacy rows
+// the old contract could authoritatively replace, since other localized legacy
+// aliases may belong to an independent library-language refresh. A row the
+// response still names is kept, so an unchanged alias is not rewritten. The
+// deleted and upserted keys are disjoint, so the two never touch the same row.
+const writeProviderAliasesSQL = `
+	WITH incoming AS (
+		SELECT DISTINCT ON (normalize_search_text(n.title), n.language, n.kind) n.title, n.language, n.kind
+		FROM unnest($3::text[], $4::text[], $5::text[]) WITH ORDINALITY AS n(title, language, kind, ord)
+		ORDER BY normalize_search_text(n.title), n.language, n.kind, n.ord DESC
+	), removed AS (
+		DELETE FROM media_item_aliases a
+		WHERE $7::bool
+		  AND a.content_id = $1 AND a.provider = $2
+		  AND ($8::bool OR a.snapshot_language = $6 OR (
+				a.snapshot_language IS NULL AND
+				(a.language = '' OR a.kind = 'original' OR a.language = $6)
+		  ))
+		  AND NOT (a.snapshot_language IS NOT DISTINCT FROM $6 AND EXISTS (
+				SELECT 1 FROM incoming i
+				WHERE a.normalized_title = normalize_search_text(i.title)
+				  AND a.language = i.language AND a.kind = i.kind
+		  ))
+	)
+	INSERT INTO media_item_aliases (content_id, title, language, kind, provider, snapshot_language)
+	SELECT $1, i.title, i.language, i.kind, $2, $6 FROM incoming i
+	ON CONFLICT (content_id, normalized_title, language, kind, provider, snapshot_language)
+	DO UPDATE SET title = EXCLUDED.title, updated_at = now()
+	WHERE media_item_aliases.title IS DISTINCT FROM EXCLUDED.title`
 
 // BackfillBatch seeds aliases from existing original and localized titles.
 // Its cursor is persisted in the same transaction as every batch, making an

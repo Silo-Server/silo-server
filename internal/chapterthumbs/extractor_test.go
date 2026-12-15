@@ -51,8 +51,10 @@ func TestRemoteExtractTimeoutBudgetsOnlyAllowedAttempts(t *testing.T) {
 
 	hardwareHDRBudget := extractTimeoutForAttempt(true, true)
 	softwareHDRBudget := extractTimeoutForAttempt(false, true)
-	if got := remoteExtractTimeout(true, tonemap.SourcePQ, false); got <= hardwareHDRBudget || got >= hardwareHDRBudget+softwareHDRBudget {
-		t.Fatalf("remoteExtractTimeout(HDR hardware only) = %s, want hardware plus overhead without CPU budget", got)
+	hardwareOnlyHDR := remoteExtractTimeout(true, tonemap.SourcePQ, false)
+	withSoftwareHDR := remoteExtractTimeout(true, tonemap.SourcePQ, true)
+	if hardwareOnlyHDR <= hardwareHDRBudget+softwareToneMapProbeTimeout || withSoftwareHDR-hardwareOnlyHDR != softwareHDRBudget {
+		t.Fatalf("remoteExtractTimeout(HDR hardware only) = %s (with CPU = %s), want hardware plus probe and overhead without CPU budget %s", hardwareOnlyHDR, withSoftwareHDR, softwareHDRBudget)
 	}
 
 	hdrExtractBudget := hardwareHDRBudget + softwareHDRBudget

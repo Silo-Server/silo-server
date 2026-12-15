@@ -1,0 +1,80 @@
+{
+  "from": "2025-12-04T00:00:00.000Z",
+  "to": "2026-01-02T03:04:05.678Z",
+  "tracking_since": "2025-11-23",
+  "summary": {
+    "requests": 848,
+    "input_tokens": 1640000,
+    "cached_input_tokens": 610000,
+    "output_tokens": 1280000,
+    "total_tokens": 2920000,
+    "audio_seconds": 14400
+  },
+  "models": [
+    {
+      "requests": 812,
+      "input_tokens": 1640000,
+      "cached_input_tokens": 610000,
+      "output_tokens": 1280000,
+      "total_tokens": 2920000,
+      "audio_seconds": 0,
+      "key": "openai-1/gpt-5-mini",
+      "provider_id": "openai-1",
+      "provider_name": "OpenAI",
+      "provider_type": "openai",
+      "model": "gpt-5-mini"
+    },
+    {
+      "requests": 36,
+      "input_tokens": 0,
+      "cached_input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "audio_seconds": 14400,
+      "key": "groq-1/whisper-large-v3-turbo",
+      "provider_id": "groq-1",
+      "provider_name": "Groq",
+      "provider_type": "groq",
+      "model": "whisper-large-v3-turbo"
+    }
+  ],
+  "features": [
+    {
+      "requests": 812,
+      "input_tokens": 1640000,
+      "cached_input_tokens": 610000,
+      "output_tokens": 1280000,
+      "total_tokens": 2920000,
+      "audio_seconds": 0,
+      "feature": "subtitle_translation",
+      "models": [
+        "gpt-5-mini"
+      ]
+    },
+    {
+      "requests": 36,
+      "input_tokens": 0,
+      "cached_input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0,
+      "audio_seconds": 14400,
+      "feature": "transcription",
+      "models": [
+        "whisper-large-v3-turbo"
+      ]
+    }
+  ],
+  "points": [
+    {
+      "date": "2026-01-02",
+      "input_tokens": 1640000,
+      "output_tokens": 1280000,
+      "tokens_by_model": {
+        "openai-1/gpt-5-mini": 2920000
+      },
+      "tokens_by_feature": {
+        "subtitle_translation": 2920000
+      }
+    }
+  ]
+}

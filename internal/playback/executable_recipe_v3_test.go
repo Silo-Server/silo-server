@@ -13,7 +13,7 @@ func TestExecutableRecipeV3RoundTripPreservesOperationalFields(t *testing.T) {
 	want := PlannerResultV3{
 		Plan: plan, PlayMethod: PlayTranscode, TranscodeAudio: true,
 		TargetVideoCodec: "h264", TargetAudioCodec: "aac", SourceAudioChannels: 8, TargetAudioChannels: 6, TargetAudioBitrateKbps: 320,
-		TargetResolution: "1080p", TargetBitrateKbps: 18_000,
+		TargetResolution: "1080p", TargetBitrateKbps: 18_000, TranscodePreset: TranscodePresetQuality,
 		ToneMapPolicy: tonemap.PolicyHardwareThenSoftware, ToneMapMode: tonemap.ModeHardware,
 		ToneMapSourceKind: tonemap.SourceSDRBT709, ToneMapRecipeVersion: TransformationHDRToSDRToneMapRecipeVersionV3,
 		ToneMapPreflightRequired: true, ToneMapSourceRevision: revision,
@@ -37,7 +37,7 @@ func TestExecutableRecipeV3RoundTripPreservesOperationalFields(t *testing.T) {
 	if got.Plan != plan || got.PlayMethod != want.PlayMethod || got.TranscodeAudio != want.TranscodeAudio ||
 		got.TargetVideoCodec != want.TargetVideoCodec || got.TargetAudioCodec != want.TargetAudioCodec ||
 		got.SourceAudioChannels != want.SourceAudioChannels || got.TargetAudioChannels != want.TargetAudioChannels || got.TargetAudioBitrateKbps != want.TargetAudioBitrateKbps || got.TargetResolution != want.TargetResolution ||
-		got.TargetBitrateKbps != want.TargetBitrateKbps || got.SubtitleTrackIndex != want.SubtitleTrackIndex ||
+		got.TargetBitrateKbps != want.TargetBitrateKbps || got.TranscodePreset != want.TranscodePreset || got.SubtitleTrackIndex != want.SubtitleTrackIndex ||
 		got.ToneMapPolicy != want.ToneMapPolicy || got.ToneMapMode != want.ToneMapMode ||
 		got.ToneMapSourceKind != want.ToneMapSourceKind || got.ToneMapRecipeVersion != want.ToneMapRecipeVersion || got.ToneMapPreflightRequired != want.ToneMapPreflightRequired || got.ToneMapSourceRevision != revision ||
 		got.SubtitleTransportTrackIndex != want.SubtitleTransportTrackIndex || got.SubtitleBurnIn != want.SubtitleBurnIn ||
@@ -53,6 +53,9 @@ func TestExecutableRecipeV3RejectsToneMapFieldsOnLegacyVersion(t *testing.T) {
 	recipe := ExecutableRecipeV3{Version: executableRecipeVersionLegacyV3, PlanID: "plan:legacy", PlayMethod: PlayTranscode}
 	if !recipe.Valid() {
 		t.Fatal("non-tone-mapped version 1 recipe should remain valid")
+	}
+	if got := recipe.PlannerResult(&PlanV3{PlanID: "plan:legacy"}).TranscodePreset; got != TranscodePresetBalanced {
+		t.Fatalf("legacy recipe PlannerResult().TranscodePreset = %q, want %q", got, TranscodePresetBalanced)
 	}
 	recipe.ToneMapMode = tonemap.ModeSoftware
 	if recipe.Valid() {

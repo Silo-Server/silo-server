@@ -1,9 +1,13 @@
 package catalog
 
 import (
+	"context"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/access"
 )
@@ -195,4 +199,39 @@ func TestQueryExecutorMatchesNothingOutsideTheViewersLibraries(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestMatchTitleIDsPlanFiltersTypesWhenUncappedAndValidatesOnZeroLimit(t *testing.T) {
+	executor := &QueryExecutor{}
+	// Uncapped mixed-scope query filters mi.type in SQL before LIMIT so ebooks/
+	// audiobooks cannot push movies and series out of the scan cap.
+	plan, err := executor.buildPreviewPagePlan(QueryDefinition{}, AccessFilter{}, 50, 0)
+	if err != nil {
+		t.Fatalf("build plan: %v", err)
+	}
+	sqlFiltered, _ := plan.titleIDsSQL(true)
+	if !strings.Contains(sqlFiltered, "mi.type = ANY(") {
+		t.Fatalf("uncapped titleIDsSQL missing mi.type filter:\n%s", sqlFiltered)
+	}
+	sqlCapped, _ := plan.titleIDsSQL(false)
+	if strings.Contains(sqlCapped, "mi.type = ANY(") {
+		t.Fatalf("explicitly capped titleIDsSQL must not pre-filter mi.type:\n%s", sqlCapped)
+	}
+	// limit <= 0 must still validate personalized rules when ProfileID is empty.
+	personalized := QueryDefinition{
+		Match: "all",
+		Groups: []QueryGroup{{
+			Match: "all",
+			Rules: []QueryRule{{Field: "watched", Op: "is", Value: "true"}},
+		}},
+	}
+	if _, err := executor.MatchTitleIDsWith(t.Context(), nopQueryRowRunner{}, personalized, AccessFilter{}, 0); err == nil {
+		t.Fatal("MatchTitleIDsWith(limit=0) accepted personalized rule without profile")
+	}
+}
+
+type nopQueryRowRunner struct{}
+
+func (nopQueryRowRunner) Query(context.Context, string, ...any) (pgx.Rows, error) {
+	return nil, errors.New("unexpected query")
 }

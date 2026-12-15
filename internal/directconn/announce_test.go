@@ -25,7 +25,7 @@ type recordingSetter struct {
 	calls []setterCall
 }
 
-func (r *recordingSetter) SetStaticEndpoints(list []netip.AddrPort) error {
+func (r *recordingSetter) SetAdvertisedEndpoints(list []netip.AddrPort) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.calls = append(r.calls, setterCall{at: time.Now(), list: slices.Clone(list)})

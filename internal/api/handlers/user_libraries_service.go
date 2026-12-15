@@ -20,6 +20,9 @@ type UserLibraryView struct {
 	PosterURL string `json:"poster_url,omitempty"`
 	// BoxSetsEnabled is served by v2 only; the frozen v1 shape leaves it out.
 	BoxSetsEnabled bool `json:"-"`
+	// HiddenByProfile marks a library the profile hid from its own browsing
+	// (ui.disabled_library_ids); only ListProfileLibraries sets it.
+	HiddenByProfile bool `json:"-"`
 }
 
 // ListUserLibraries uses the resolved viewer scope, or the account policy when
@@ -67,7 +70,53 @@ func (h *LibraryHandler) ListUserLibraries(ctx context.Context, userID int, incl
 		slog.ErrorContext(ctx, "listing user libraries", "component", "api", "error", err)
 		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to list libraries")
 	}
+	return h.userLibraryViews(ctx, folders), nil
+}
 
+// ListProfileLibraries lists the libraries a profile browses, from a scope
+// the caller resolved for it without ContentAccessOnly (an administrator
+// reading another account's profile). Unlike ListUserLibraries it leaves out
+// the libraries the profile hid (ui.disabled_library_ids) for an
+// unrestricted scope too, so the answer needs no client-side filtering.
+// includeHidden lists those as well, marked HiddenByProfile.
+func (h *LibraryHandler) ListProfileLibraries(ctx context.Context, scope access.Scope, includeHidden bool) ([]UserLibraryView, error) {
+	var (
+		folders []*models.MediaFolder
+		hidden  []int
+		err     error
+	)
+	if scope.LibrariesRestricted {
+		// A restricted scope has already subtracted the hidden libraries
+		// from AllowedLibraryIDs and kept them in HiddenLibraryIDs.
+		ids := scope.AllowedLibraryIDs
+		if includeHidden {
+			ids = append(slices.Clone(ids), scope.HiddenLibraryIDs...)
+			hidden = scope.HiddenLibraryIDs
+		}
+		folders, err = h.folderRepo.ListByIDs(ctx, ids)
+	} else {
+		// An unrestricted scope sees every enabled library and carries the
+		// hidden ones in DisabledLibraryIDs.
+		hidden = scope.DisabledLibraryIDs
+		folders, err = h.folderRepo.GetEnabled(ctx)
+		if err == nil && !includeHidden {
+			folders = slices.DeleteFunc(folders, func(f *models.MediaFolder) bool { return slices.Contains(hidden, f.ID) })
+		}
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "listing profile libraries", "component", "api", "error", err)
+		return nil, apiError(http.StatusInternalServerError, "internal_error", "Failed to list libraries")
+	}
+	views := h.userLibraryViews(ctx, folders)
+	for i := range views {
+		views[i].HiddenByProfile = slices.Contains(hidden, views[i].ID)
+	}
+	return views, nil
+}
+
+// userLibraryViews renders folders for a viewer, without administrator
+// storage metadata.
+func (h *LibraryHandler) userLibraryViews(ctx context.Context, folders []*models.MediaFolder) []UserLibraryView {
 	resp := make([]UserLibraryView, 0, len(folders))
 	for _, f := range folders {
 		entry := UserLibraryView{
@@ -82,6 +131,5 @@ func (h *LibraryHandler) ListUserLibraries(ctx context.Context, userID int, incl
 		}
 		resp = append(resp, entry)
 	}
-
-	return resp, nil
+	return resp
 }

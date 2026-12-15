@@ -54,6 +54,7 @@ type AdminPlaybackSession struct {
 	StartedAt                Instant                                 `json:"started_at"`
 	UpdatedAt                Instant                                 `json:"updated_at"`
 	PositionSeconds          float64                                 `json:"position_seconds"`
+	PositionUpdatedAt        *Instant                                `json:"position_updated_at,omitempty" doc:"When position_seconds was observed or the pause state last changed. While the session plays, the player is near position_seconds plus the time since this instant, so a client can advance the position between reads. Absent when the server does not know; a client must then show position_seconds as is."`
 	IsPaused                 bool                                    `json:"is_paused"`
 	HasPlaybackControl       bool                                    `json:"has_playback_control"`
 	ClientIP                 string                                  `json:"client_ip,omitempty"`
@@ -157,6 +158,7 @@ func adminPlaybackSessionOf(v handlers.AdminPlaybackSessionView) AdminPlaybackSe
 		StartedAt:                NewInstant(v.StartedAt),
 		UpdatedAt:                NewInstant(v.UpdatedAt),
 		PositionSeconds:          v.PositionSeconds,
+		PositionUpdatedAt:        instantPtr(v.PositionUpdatedAt),
 		IsPaused:                 v.IsPaused,
 		HasPlaybackControl:       v.HasPlaybackControl,
 		ClientIP:                 v.ClientIP,
@@ -249,6 +251,7 @@ type AdminPlaybackSessionCapabilitiesOutputBody struct {
 	OutputFormat              bool     `json:"output_format" doc:"Rows may carry output_container and output_protocol"`
 	SourceVideoHeight         bool     `json:"source_video_height" doc:"Rows may carry source_video_height"`
 	DeviceIdentity            bool     `json:"device_identity" doc:"Rows may carry device_id and device_platform"`
+	PositionUpdatedAt         bool     `json:"position_updated_at" doc:"Rows may carry position_updated_at"`
 	LifecycleEvents           bool     `json:"lifecycle_events" doc:"The admin sessions channel carries session.started, session.paused, session.resumed and session.stopped, and rows may carry lifecycle_seq"`
 	AdaptationReasons         bool     `json:"adaptation_reasons" doc:"Rows may carry adaptation_reasons"`
 	Subtitle                  bool     `json:"subtitle" doc:"Rows and admin playback history entries carry subtitle"`
@@ -288,6 +291,7 @@ func registerAdminPlaybackSessions(reg *Registry) {
 		out.Body.OutputFormat = true
 		out.Body.SourceVideoHeight = true
 		out.Body.DeviceIdentity = true
+		out.Body.PositionUpdatedAt = true
 		out.Body.AdaptationReasons = true
 		out.Body.Subtitle = true
 		out.Body.AdaptationReasonValues = slices.Clone(playback.AdaptationReasons)

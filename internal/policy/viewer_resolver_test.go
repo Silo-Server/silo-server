@@ -524,15 +524,6 @@ type viewerResolverUserRepo struct {
 	err  error
 }
 
-type viewerResolverGroupProvider struct {
-	group *access.GroupPolicy
-	err   error
-}
-
-func (p viewerResolverGroupProvider) GetPolicyForUser(context.Context, int) (*access.GroupPolicy, error) {
-	return p.group, p.err
-}
-
 func (r viewerResolverUserRepo) GetByID(_ context.Context, id int) (*models.User, error) {
 	if r.err != nil {
 		return nil, r.err
@@ -575,18 +566,6 @@ type viewerResolverTestStore struct {
 	// through ListSettingValuesForResolution. Scope matching is the
 	// resolver's job, so the store returns them unfiltered.
 	settingValues []userstore.SettingValue
-}
-
-type countingViewerResolverStore struct {
-	viewerResolverTestStore
-	resolutionReads int
-}
-
-func (s *countingViewerResolverStore) ListSettingValuesForResolution(
-	ctx context.Context, query userstore.SettingResolutionQuery,
-) ([]userstore.SettingValue, error) {
-	s.resolutionReads++
-	return s.viewerResolverTestStore.ListSettingValuesForResolution(ctx, query)
 }
 
 func (s viewerResolverTestStore) GetProfile(_ context.Context, id string) (*userstore.Profile, error) {

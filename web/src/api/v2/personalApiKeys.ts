@@ -3,6 +3,12 @@ import { v2 } from "./request";
 
 export type PersonalAPIKey = components["schemas"]["PersonalAPIKeyListItem"];
 export type PersonalAPIKeyScopes = components["schemas"]["PersonalAPIKeyScopesOutputBody"];
+
+/** Whether the server lets every account and profile create keys with user scopes. */
+export function userApiKeysEnabled(scopes: PersonalAPIKeyScopes | undefined): boolean {
+  return scopes?.available === true && scopes.user_keys_enabled;
+}
+
 export type PersonalAPIKeyPage = { items: PersonalAPIKey[]; nextCursor?: string };
 
 /** Which scopes exist and whether this server lets users create keys. */

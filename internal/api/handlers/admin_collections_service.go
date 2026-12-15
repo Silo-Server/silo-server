@@ -305,7 +305,21 @@ func (h *LibraryCollectionHandler) updateAdminCollection(ctx context.Context, co
 		return none, apiError(http.StatusInternalServerError, "internal_error", "Failed to load collection")
 	}
 	if len(queryDefinition) > 0 || req.CollectionType != nil {
-		h.refreshSmartCountAsync(collectionID)
+		// LibraryCollectionRepository.Update advanced smart_rule_generation in
+		// its transaction so older smart-member rows stopped matching
+		// immediately; refresh members synchronously before answering, then
+		// update the cached count off-request (or schedule a full count+member
+		// retry if the synchronous refresh failed).
+		if h.SmartCountRefresher != nil {
+			if err := h.SmartCountRefresher.RefreshSmartMembers(ctx, collectionID); err != nil {
+				slog.WarnContext(ctx, "smart member refresh failed after collection update", "collection_id", collectionID, "error", err)
+				h.refreshSmartCountAsync(collectionID)
+			} else {
+				h.refreshSmartCountOnlyAsync(collectionID)
+			}
+		} else {
+			h.refreshSmartCountAsync(collectionID)
+		}
 	}
 	return h.libraryCollectionResponseOf(ctx, h.withViewerPoster(ctx, updated)), nil
 }
@@ -679,6 +693,24 @@ func (h *LibraryCollectionHandler) QueueAdminCollectionTemplate(ctx context.Cont
 	publishEventJob(ctx, h.EventsHub, "job.created", job)
 	return job, nil
 }
+
+// collectionRows is the part of catalog.LibraryCollectionRepository that an
+// artwork upload uses: the existence check before any object is written, and
+// the commit after.
+type collectionRows interface {
+	GetByID(ctx context.Context, id string) (*models.LibraryCollection, error)
+	Update(ctx context.Context, input catalog.UpdateLibraryCollectionInput) error
+}
+
+// uploadRows returns the collection rows an artwork upload reads and commits:
+// the handler's repository, or the test replacement.
+func (h *LibraryCollectionHandler) uploadRows() collectionRows {
+	if h.collectionRowsOverride != nil {
+		return h.collectionRowsOverride
+	}
+	return h.repo
+}
+
 func (h *LibraryCollectionHandler) UploadAdminCollectionArtwork(ctx context.Context, id, kind string, data []byte) error {
 	if kind != collectionImagePoster && kind != adminCollectionBackdrop {
 		return apiError(400, "bad_request", "Artwork kind must be poster or backdrop")
@@ -686,14 +718,17 @@ func (h *LibraryCollectionHandler) UploadAdminCollectionArtwork(ctx context.Cont
 	if len(data) == 0 || len(data) > collectionImageMaxBytes {
 		return apiError(400, "bad_request", "Artwork must be nonempty and at most 10 MiB")
 	}
-	oldPath, err := h.adminCollectionImagePath(ctx, id, kind)
-	if err != nil {
+	// A collection that does not exist answers before any object is reserved
+	// or written, so no objects wait for the collector.
+	rows := h.uploadRows()
+	if _, err := rows.GetByID(ctx, id); err != nil {
 		return err
 	}
 	// Revisioned keys (issue #1258) mean the replacement uploads to a new key
 	// that cannot collide with the current artwork, so upload and commit it
 	// first. A failed upload or update then leaves the last valid image
-	// untouched. The previous revision is cleaned up only after the commit.
+	// untouched. The row's update trigger queues the revision it replaces for
+	// the revision collector.
 	path, hash, err := h.processCollectionImage(ctx, id, kind, data)
 	if err != nil {
 		return err
@@ -708,11 +743,7 @@ func (h *LibraryCollectionHandler) UploadAdminCollectionArtwork(ctx context.Cont
 		input.BackdropURL = &path
 		input.BackdropThumbhash = &hash
 	}
-	if err := h.repo.Update(ctx, input); err != nil {
-		return err
-	}
-	h.cleanUpReplacedCollectionImage(ctx, id, kind, oldPath)
-	return nil
+	return rows.Update(ctx, input)
 }
 func (h *LibraryCollectionHandler) SetAdminCollectionArtworkSource(ctx context.Context, id, kind, url string) error {
 	if _, err := h.repo.GetByID(ctx, id); err != nil {
@@ -728,13 +759,8 @@ func (h *LibraryCollectionHandler) DeleteAdminCollectionArtwork(ctx context.Cont
 	if kind != collectionImagePoster && kind != adminCollectionBackdrop {
 		return apiError(400, "bad_request", "Artwork kind must be poster or backdrop")
 	}
-	collection, err := h.repo.GetByID(ctx, id)
-	if err != nil {
+	if _, err := h.repo.GetByID(ctx, id); err != nil {
 		return err
-	}
-	oldPath := collection.PosterURL
-	if kind == adminCollectionBackdrop {
-		oldPath = collection.BackdropURL
 	}
 	input := catalog.UpdateLibraryCollectionInput{ID: id}
 	if kind == collectionImagePoster {
@@ -749,7 +775,6 @@ func (h *LibraryCollectionHandler) DeleteAdminCollectionArtwork(ctx context.Cont
 	if err := h.repo.Update(ctx, input); err != nil {
 		return err
 	}
-	h.cleanUpReplacedCollectionImage(ctx, id, kind, oldPath)
 	if kind == collectionImagePoster && h.service != nil {
 		h.service.MaybeGenerateCollage(ctx, id)
 	}

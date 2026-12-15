@@ -156,8 +156,8 @@ func seedUnchangedBooks(t testing.TB, pool *pgxpool.Pool, folder *models.MediaFo
 	}{
 		{`INSERT INTO media_items (content_id,type,title,status,genres) SELECT id,$2,id,'local','{}'::text[] FROM unnest($1::text[]) id`, []any{ids, kind}},
 		{`INSERT INTO media_item_libraries (content_id,media_folder_id) SELECT unnest($1::text[]),$2`, []any{ids, folder.ID}},
-		{`INSERT INTO media_files (content_id,media_folder_id,file_path,observed_root_path,canonical_root_path,file_size,file_modified_at,group_key_version)
-    SELECT id,$1,path,root,canonical,4,mtime,$7 FROM unnest($2::text[],$3::text[],$4::text[],$5::text[],$6::timestamptz[]) AS f(id,path,root,canonical,mtime)`, []any{folder.ID, ids, paths, roots, canonicalRoots, mtimes, ebookGroupKeyVersion}},
+		{`INSERT INTO media_files (content_id,media_folder_id,file_path,observed_root_path,canonical_root_path,file_size,file_modified_at,group_key_version,audio_details)
+    SELECT id,$1,path,root,canonical,4,mtime,$7,jsonb_build_object('version',$8::int) FROM unnest($2::text[],$3::text[],$4::text[],$5::text[],$6::timestamptz[]) AS f(id,path,root,canonical,mtime)`, []any{folder.ID, ids, paths, roots, canonicalRoots, mtimes, ebookGroupKeyVersion, models.AudioFileDetailsVersion}},
 	} {
 		if _, err := pool.Exec(ctx, stmt.sql, stmt.args...); err != nil {
 			t.Fatal(err)
@@ -195,34 +195,6 @@ func TestUnchangedBooksDoNotQueryLiteraryWorks(t *testing.T) {
 			}
 		})
 	}
-}
-
-// Run against an otherwise idle migrated Postgres, e.g. -run '^$' -bench
-// BenchmarkUnchangedEbookScan -benchtime=3000x -count=3. Fixtures are outside timing.
-func BenchmarkUnchangedEbookScan(b *testing.B) {
-	pool := newBookScanTestPool(b)
-	folder := newBookScanTestFolder(b, pool, "ebooks")
-	paths := seedUnchangedBooks(b, pool, folder, 3000)
-	s := NewScanner(NewFileRepository(pool), "ffprobe", nil, 1, false, 0)
-	s.SetLiteraryWorkLinker(literaryworks.NewService(literaryworks.NewRepository(pool)))
-	groupLocks := newEbookGroupLocks()
-	counts := &bookQueryCounts{}
-	ctx := context.WithValue(context.Background(), bookQueryTraceKey{}, counts)
-	var skipped int64
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		if err := s.reconcileEbookFile(ctx, folder, paths[i%len(paths)], &skipped, groupLocks); err != nil {
-			b.Fatal(err)
-		}
-	}
-	b.StopTimer()
-	if skipped != int64(b.N) {
-		b.Fatalf("skipped=%d, want %d", skipped, b.N)
-	}
-	b.ReportMetric(float64(counts.total)/float64(b.N), "queries/file")
-	b.ReportMetric(float64(counts.literary)/float64(b.N), "literary-queries/file")
-	b.ReportMetric(float64(counts.elapsed-counts.literaryElapsed)/float64(b.N)/1e3, "skip-query-us/file")
-	b.ReportMetric(float64(counts.literaryElapsed)/float64(b.N)/1e3, "literary-query-us/file")
 }
 
 func TestEbookScanBatchesSkipQueries(t *testing.T) {
@@ -302,41 +274,6 @@ func TestEbookSkipPreloadPreservesEligibility(t *testing.T) {
 			}
 		})
 	}
-}
-
-func BenchmarkUnchangedEbookBatch(b *testing.B) {
-	pool := newBookScanTestPool(b)
-	folder := newBookScanTestFolder(b, pool, "ebooks")
-	paths := seedUnchangedBooks(b, pool, folder, 3000)
-	s := NewScanner(NewFileRepository(pool), "ffprobe", nil, 1, false, 0)
-	s.SetLiteraryWorkLinker(literaryworks.NewService(literaryworks.NewRepository(pool)))
-	groupLocks := newEbookGroupLocks()
-	counts := &bookQueryCounts{}
-	ctx := context.WithValue(context.Background(), bookQueryTraceKey{}, counts)
-	var skipped int64
-	b.ResetTimer()
-	for start := 0; start < b.N; {
-		offset := start % len(paths)
-		count := min(ebookSkipBatchSize, b.N-start, len(paths)-offset)
-		batch := paths[offset : offset+count]
-		state, err := s.fileRepo.loadEbookSkipState(ctx, folder.ID, batch)
-		if err != nil {
-			b.Fatal(err)
-		}
-		for _, path := range batch {
-			if err := s.reconcileEbookFileWithSkipState(ctx, folder, path, &skipped, nil, groupLocks, state); err != nil {
-				b.Fatal(err)
-			}
-		}
-		start += count
-	}
-	b.StopTimer()
-	if skipped != int64(b.N) {
-		b.Fatalf("skipped=%d, want %d", skipped, b.N)
-	}
-	b.ReportMetric(float64(counts.total)/float64(b.N), "queries/file")
-	b.ReportMetric(float64(counts.literary)/float64(b.N), "literary-queries/file")
-	b.ReportMetric(float64(counts.elapsed-counts.literaryElapsed)/float64(b.N)/1e3, "skip-query-us/file")
 }
 
 // Duplicate copies of one recording share an item, and the book's runtime is
