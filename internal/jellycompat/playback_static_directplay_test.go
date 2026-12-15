@@ -2,10 +2,12 @@ package jellycompat
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -242,6 +244,8 @@ func TestStaticStreamTagSelectsNegotiatedPlay(t *testing.T) {
 			t.Errorf("token %q: got %d %q, want %d", tc.token, rec.Code, rec.Header().Get("Content-Type"), tc.want)
 		}
 	}
+	h.tm = &playback.TranscodeManager{}
+	checkStaticReports(t, h, "F23606BEE72040A48FD1C149823DBEEB")
 }
 
 func TestStaticStreamRejectsConflictingPlayMarkers(t *testing.T) {
@@ -281,7 +285,7 @@ func TestStaticRemuxFollowupWithCap(t *testing.T) {
 	}
 }
 
-func TestStaticStreamReplacedTag(t *testing.T) {
+func TestStaticStreamReplacedNegotiation(t *testing.T) {
 	const first = "f23606be-e720-40a4-8fd1-c149823dbeeb"
 	const second = "a23606be-e720-40a4-8fd1-c149823dbeeb"
 	for _, direct := range []bool{true, false} {
@@ -301,7 +305,11 @@ func TestStaticStreamReplacedTag(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		rec := requestStaticStream(h, "HEAD", item, "Static=true&deviceId=web-device&mediaSourceId="+source.ID+"&Tag="+oldTag)
+		marker := "&Tag=" + oldTag
+		if direct {
+			marker = "&PlaySessionId=" + first
+		}
+		rec := requestStaticStream(h, "HEAD", item, "Static=true&deviceId=web-device&mediaSourceId="+source.ID+marker)
 		if wrong := requestStaticStream(h, "HEAD", item, "Static=true&MediaSourceId="+other.ID+"&Tag="+oldTag); wrong.Code != 404 {
 			t.Errorf("replaced tag switched version: %d", wrong.Code)
 		}
@@ -312,6 +320,7 @@ func TestStaticStreamReplacedTag(t *testing.T) {
 		if rec.Code != 200 || rec.Header().Get("Content-Type") != want {
 			t.Errorf("direct %v got %d %q want %s", direct, rec.Code, rec.Header().Get("Content-Type"), want)
 		}
+		checkStaticReports(t, h, first)
 	}
 }
 
@@ -326,6 +335,79 @@ func TestStaticStreamExpiredTagUsesCurrentOriginal(t *testing.T) {
 		rec := serveStaticStream(h, item, query+marker)
 		if rec.Code != 200 || rec.Body.String() != body {
 			t.Fatalf("expired tag retry %q: got %d %q, want original file", marker, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestStaticStreamClientIDReports(t *testing.T) {
+	h, item, _ := newStaticDirectPlayHandler(t)
+	h.tm = &playback.TranscodeManager{}
+	const id = "F23606BEE72040A48FD1C149823DBEEB"
+	if rec := serveStaticStream(h, item, "Static=true&PlaySessionId="+id); rec.Code != 200 {
+		t.Fatal(rec.Code)
+	}
+	checkStaticReports(t, h, id)
+}
+
+func checkStaticReports(t *testing.T, h *PlaybackHandler, id string) {
+	t.Helper()
+	post := func(handler http.HandlerFunc, token string, ticks string) int {
+		req := httptest.NewRequest("POST", "/?PlaySessionId="+id, strings.NewReader(`{"PlaySessionId":"`+id+`","PositionTicks":`+ticks+`}`))
+		rec := httptest.NewRecorder()
+		handler(rec, req.WithContext(context.WithValue(req.Context(), compatSessionKey, &Session{Token: token, StreamAppUserID: 1, ProfileID: "profile-1"})))
+		return rec.Code
+	}
+	mgr := h.sessionMgr.(*testCompatSessionManager)
+	if post(h.HandleSessionPlayingPing, "other", "0") != 404 {
+		t.Error("foreign ping succeeded")
+	}
+	post(h.HandleSessionPlayingStopped, "other", "0")
+	if code := post(h.HandleSessionPlayingPing, "token-1", "0"); code != 204 {
+		t.Errorf("ping = %d", code)
+	}
+	post(h.HandleSessionPlayingProgress, "token-1", "110000000")
+	post(h.HandleSessionPlayingStopped, "token-1", "230000000")
+	if got := mgr.progressUpdates; len(got) != 2 || got[0].position != 11 || got[1].position != 23 || len(mgr.stopCalls) != 1 {
+		t.Errorf("progress = %+v, stops = %v", got, mgr.stopCalls)
+	}
+	if post(h.HandleSessionPlayingPing, "token-1", "0") != 404 {
+		t.Error("ended play still active")
+	}
+}
+
+type unavailableStaticLookup struct {
+	CompatPlaybackStore
+	failID bool
+}
+
+func (s unavailableStaticLookup) Lookup(id string) (*PlaybackSession, bool, error) {
+	if s.failID {
+		return nil, false, context.DeadlineExceeded
+	}
+	return s.CompatPlaybackStore.Lookup(id)
+}
+
+func (s unavailableStaticLookup) LookupReplacement(string, string) (*PlaybackSession, error) {
+	return nil, context.DeadlineExceeded
+}
+
+func TestStaticStreamCachedAliasDuringOutage(t *testing.T) {
+	h, item, _ := newStaticDirectPlayHandler(t)
+	const id = "F23606BEE72040A48FD1C149823DBEEB"
+	query := "Static=true&PlaySessionId=" + id
+	if rec := serveStaticStream(h, item, query); rec.Code != 200 {
+		t.Fatal(rec.Code)
+	}
+	store := h.playbackStore
+	for _, failID := range []bool{true, false} {
+		h.playbackStore = unavailableStaticLookup{store, failID}
+		if rec := requestStaticStream(h, "HEAD", item, query); rec.Code != 200 {
+			t.Errorf("failID=%v: retry = %d", failID, rec.Code)
+		}
+		for _, bad := range []string{query + "&MediaSourceId=another", query + "&Tag=" + compatPlayTag(id, "0123456789abcdef"), "Static=true&PlaySessionId=other"} {
+			if rec := requestStaticStream(h, "HEAD", item, bad); rec.Code != 503 {
+				t.Errorf("failID=%v: %s = %d, want 503", failID, bad, rec.Code)
+			}
 		}
 	}
 }

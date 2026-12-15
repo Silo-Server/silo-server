@@ -647,7 +647,7 @@ func (h *PlaybackHandler) HandleVideoStream(w http.ResponseWriter, r *http.Reque
 		// lookup must be case-insensitive: SenPlayer sends "static=true"
 		// (lowercase) and a case-sensitive Get("Static") would miss it, dropping
 		// the client to a 404 "Playback session not found" on every direct play.
-		playSession, source, err = h.createStaticPlaySession(r.Context(), session, routeID, mediaSourceID, clientPlaySessionID)
+		playSession, source, err = h.createStaticPlaySession(r.Context(), session, routeID, mediaSourceID, query.Get("PlaySessionId"))
 	}
 	if err != nil {
 		if writeIfPlaySessionUnreadable(w, r, err) {
@@ -4283,6 +4283,20 @@ func (play *PlaybackSession) namesNegotiation(id string) bool {
 	return id != "" && (play.ID == id || play.ReplacedNegotiationID == id)
 }
 
+// A failed negotiation lookup need not interrupt a direct player's range
+// retry. Require its existing alias and bound file, never a new route binding.
+func (h *PlaybackHandler) cachedDirectStream(token, rawID, routeID, sourceID string) (*PlaybackSession, *PlaybackMediaSource) {
+	play, ok := h.playbackStore.FindByClientPlaySessionID(token, rawID)
+	if !ok || play.ClientPlaySessionID != rawID || play.UpstreamSessionID == "" || play.UpstreamPlayMethod != string(playback.PlayDirect) {
+		return nil, nil
+	}
+	source, matched := resolvePlaybackSessionRouteSource(play, routeID, sourceID, true, true)
+	if !matched || source == nil || play.UpstreamMediaFileID != source.FileID {
+		return nil, nil
+	}
+	return play, source
+}
+
 // A duplicate PlaybackInfo retires the first grant. Only an independently
 // authenticated request can follow its replacement.
 func (h *PlaybackHandler) resolveNamedStaticStream(r *http.Request, session *Session, routeID, sourceID, id, tag string) (*PlaybackSession, *PlaybackMediaSource, error) {
@@ -4291,14 +4305,17 @@ func (h *PlaybackHandler) resolveNamedStaticStream(r *http.Request, session *Ses
 		return nil, nil, errPlaybackRouteMismatch
 	}
 	play, ok, err := h.playbackStore.Lookup(id)
-	if err != nil {
-		return nil, nil, &playSessionReadError{playSessionID: id, err: err}
-	}
-	if !ok && grant == nil {
+	if err == nil && !ok && grant == nil {
 		play, err = h.playbackStore.LookupReplacement(session.Token, id)
-		if err != nil {
-			return nil, nil, &playSessionReadError{playSessionID: id, err: err}
+	}
+	if err != nil {
+		if grant == nil && tag == "" {
+			rawID := newCaseInsensitiveQuery(r.URL.Query()).Get("PlaySessionId")
+			if cached, source := h.cachedDirectStream(session.Token, rawID, routeID, sourceID); cached != nil {
+				return cached, source, nil
+			}
 		}
+		return nil, nil, &playSessionReadError{playSessionID: id, err: err}
 	}
 	if play == nil && grant == nil {
 		// A paused client may outlive its grant. Require an exact file for
@@ -4318,6 +4335,14 @@ func (h *PlaybackHandler) resolveNamedStaticStream(r *http.Request, session *Ses
 	}
 	if tag != "" && play.ID != id && (source == nil || tag != compatPlayTag(id, mediaSourceETag(source.Version))) {
 		return nil, nil, errPlaybackRouteMismatch
+	}
+	if play.ID != id && source != nil && !play.ReportsByReplacedID {
+		if err := h.playbackStore.Update(play.ID, func(current *PlaybackSession) error {
+			current.ReportsByReplacedID = true
+			return nil
+		}); err != nil {
+			return nil, nil, &playSessionReadError{playSessionID: play.ID, err: err}
+		}
 	}
 	return play, source, nil
 }
