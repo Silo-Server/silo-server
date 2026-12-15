@@ -50,9 +50,8 @@ jobs:
             gh cache delete "$cache_id"
           done <<< "$cache_ids"
 
-  # Selection runs on a hosted runner and uses trusted tools from main, even
-  # when a PR checks out an older or modified copy of those tools. Every
-  # private-runner job waits for it, so it does nothing else.
+  # Select jobs with the tools from main even when a PR changes them.
+  # The Go and web jobs wait for this step.
   #
   # The tools come from a sparse checkout of this workflow's own commit on
   # main rather than `uses: Silo-Server/silo-server/...@main`, which downloads
@@ -98,8 +97,7 @@ jobs:
         with:
           operation: plan
 
-  # These gate every run but do not feed job selection, so they run beside
-  # it instead of delaying the private-runner jobs.
+  # Repository checks run alongside job selection on every run.
   repo-checks:
     name: Repository checks
     runs-on: ubuntu-24.04
