@@ -46,9 +46,11 @@ current PostgreSQL and Redis packages.
 
 Two versions are load-bearing for existing installs:
 
-- `MEILISEARCH_VERSION` pins the bundled Meilisearch. Meilisearch refuses data
-  written by another version, so a bump needs `MEILI_UPGRADE_DB=true` for one
-  start of each install that enabled it.
+- Keep `MEILISEARCH_VERSION`, both Linux binary checksums and the default
+  `MEILISEARCH_IMAGE` in `docker-compose.advanced.yml` on the same release.
+  The upgrade from 1.54.0 to 1.60.1 needs `MEILI_UPGRADE_DB=true` for the
+  first start with an existing index. Leave the flag off by default so an
+  image update alone cannot rewrite the database.
 - `PG_MAJOR` is the PostgreSQL major version. `init-postgres` refuses to open a
   data directory written by another major version, so a bump makes every
   existing omnibus install dump and restore. Treat it as a breaking change and
@@ -244,6 +246,14 @@ Rewriting `pg_hba.conf` matters for a data directory from the official
 PostgreSQL image, whose file trusts every local connection.
 
 ## Search settings
+
+When testing a Meilisearch version change, stop the old process and save a
+copy of its data directory before upgrading. Check the `upgradeDatabase` task
+through `/tasks` until it succeeds. The `/health` check used by s6 can report
+`available` while the upgrade is still running. Compare filtered search
+results and ranking before and after the upgrade, then restart without
+`MEILI_UPGRADE_DB` and check again. Test rollback by starting the previous
+binary with a restored copy of the original data.
 
 Meilisearch search keeps its paging sessions in process for a single-node
 deployment without Redis. Redis provides shared paging sessions for multi-node

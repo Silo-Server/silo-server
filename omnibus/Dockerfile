@@ -24,9 +24,9 @@ ARG PG_MAJOR=18
 ARG PGDG_KEY_SHA256=0144068502a1eddd2a0280ede10ef607d1ec592ce819940991203941564e8e76
 # Pinned: Meilisearch will not open data written by another version. See
 # "Two versions are load-bearing" in docs/architecture/omnibus-image.md.
-ARG MEILISEARCH_VERSION=v1.54.0
-ARG MEILISEARCH_AMD64_SHA256=4c039396c19436c248d3429935559c990f6606d4ada781e7079325f32bbb7a3c
-ARG MEILISEARCH_AARCH64_SHA256=b7817c408620383b56e5b516df5bcf55ed1267dc755cadb79e6f97038fcded7c
+ARG MEILISEARCH_VERSION=v1.60.1
+ARG MEILISEARCH_AMD64_SHA256=26c0be1309175050ce9b4d86b0f7653575af77595c1c4504a9892c1d1ecf7a27
+ARG MEILISEARCH_AARCH64_SHA256=c5a527e4b6eef3e1e31d557439388669711a4443f978899349cb50d8a47772a1
 
 # Service accounts with fixed ids, created before the packages so the packages
 # reuse them. /config/<service> then keeps a valid owner across image updates
