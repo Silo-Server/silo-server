@@ -709,32 +709,12 @@ func writeTarFile(tw *tar.Writer, name string, data []byte, at time.Time) error 
 // writeBlobPart copies the section blobs after the snapshot closed. A key
 // gone by then is left out; the reader reports it as missing.
 func (b *restoreSetBuild) writeBlobPart(ctx context.Context, tw *tar.Writer, stores blobStores) error {
-	written := map[string]bool{}
-	var result blobCopyResult
+	copies := make([]blobCopy, 0, len(b.blobs))
 	for _, ref := range b.blobs {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		store := stores[ref.store]
-		if store == nil {
-			continue
-		}
-		found, err := copyBlobAs(ctx, tw, store, restoreSetBlobDir+ref.key, ref.key, written, &result)
-		if err != nil {
-			return err
-		}
-		if !found || !ref.ladder {
-			continue
-		}
-		siblings, err := ladderSiblings(ctx, store, ref.key)
-		if err != nil {
-			return err
-		}
-		for _, key := range siblings {
-			if _, err := copyBlobAs(ctx, tw, store, restoreSetBlobDir+key, key, written, &result); err != nil {
-				return err
-			}
+		if store := stores[ref.store]; store != nil {
+			copies = append(copies, blobCopy{ref: ref, store: store, dir: restoreSetBlobDir})
 		}
 	}
-	return nil
+	var result blobCopyResult
+	return copyBlobs(ctx, tw, copies, blobReadAheadBytes, &result, func(blobRef) {})
 }
