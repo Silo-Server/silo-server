@@ -144,6 +144,9 @@ func TestMatchAllEpisodeReadBudget(t *testing.T) {
 	defer func() { _ = tx.Rollback(context.Background()) }()
 	_, err = tx.Exec(ctx, `
 		SET LOCAL plan_cache_mode = force_generic_plan;
+		-- A bitmap OR can mask the full-series scan on small fixtures.
+		-- Exercise the ordinary index scans used on large libraries.
+		SET LOCAL enable_bitmapscan = off;
 		INSERT INTO media_items (content_id, type, title, tvdb_id, status)
 		VALUES ('budget-series', 'series', 'Long series', 'budget-tvdb', 'matched');
 		INSERT INTO episodes (content_id, series_id, season_number, episode_number, title)
@@ -151,6 +154,8 @@ func TestMatchAllEpisodeReadBudget(t *testing.T) {
 		FROM generate_series(1, 2000) n;
 		INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, provider_season_number, provider_episode_number)
 		VALUES ('provider', 'budget-series', 2, 1, 'Reordered', 1, 1);
+		ANALYZE episodes;
+		ANALYZE media_items;
 	`)
 	if err != nil {
 		t.Fatal(err)
