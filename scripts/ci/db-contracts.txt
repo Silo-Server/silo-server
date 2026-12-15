@@ -2538,3 +2538,5 @@
 ./internal/metadata TestSplitMovieRescanYieldsToIdentifyDB
 ./internal/metadata TestMixedSplitMovieKeepsLocalIdentityDB
 ./internal/metadata TestSplitMovieRescanLosesRootDB
+./internal/metadata TestSplitMovieSpecialistIdentifyDB
+./internal/metadata TestSplitMovieArtworkConflictDB

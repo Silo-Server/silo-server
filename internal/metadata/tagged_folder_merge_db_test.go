@@ -729,3 +729,82 @@ func checkEmptySplitReset(t *testing.T, h *ingestHarness, folder *models.MediaFo
 		}
 	}
 }
+
+type movieSpecialist struct{ *stubSpecialist }
+
+func (*movieSpecialist) ForTypes() []string { return []string{"movie"} }
+
+func TestSplitMovieSpecialistIdentifyDB(t *testing.T) {
+	h, folder, _, file, initial := provisionalSplitMovie(t)
+	writeFixtureFile(t, filepath.Join(filepath.Dir(file), "movie.nfo"), "<movie><title>Quiet Orbit</title></movie>")
+	h.ingest(t, folder)
+	specialist := &movieSpecialist{&stubSpecialist{sportarr: "race-6304"}}
+	req := metadata.ProcessRequest{ContentID: initial.contentID, FolderID: strconv.Itoa(folder.ID), Mode: metadata.ModeManualRefresh}
+	local := &changeDuringRead{Provider: nfo.NewProvider(), change: func() {
+		choice := req
+		choice.Mode = metadata.ModeIdentify
+		choice.ProviderIDs = map[string]string{"sportarr": specialist.sportarr}
+		metadata.SetChainForTest(h.service, folder.ID, specialist)
+		result, err := h.service.Process(t.Context(), choice)
+		if err != nil || result.ContentID != initial.contentID || !result.Updated {
+			t.Fatalf("Identify: %+v, %v", result, err)
+		}
+	}}
+	metadata.SetChainForTest(h.service, folder.ID, local, specialist)
+	result, err := h.service.Process(t.Context(), req)
+	if err != nil || result.Updated {
+		t.Errorf("stale refresh after Identify: %+v, %v", result, err)
+	}
+	req.Mode = metadata.ModeScheduledRefresh
+	result, err = h.service.Process(t.Context(), req)
+	if err != nil || result.Pinned {
+		t.Fatalf("scheduled refresh after Identify: %+v, %v", result, err)
+	}
+	item, err := catalog.NewItemRepository(h.pool).GetByID(t.Context(), initial.contentID)
+	if err != nil || item.Title != "Race Series" {
+		t.Fatalf("identified movie: %+v, %v", item, err)
+	}
+}
+
+func TestSplitMovieArtworkConflictDB(t *testing.T) {
+	h, folder, _, file, initial := provisionalSplitMovie(t)
+	writeFixtureFile(t, filepath.Join(filepath.Dir(file), "movie.nfo"), "<movie><title>Quiet Orbit</title></movie>")
+	h.ingest(t, folder)
+	other := h.movieLibrary(t, t.TempDir())
+	metadata.SetChainForTest(h.service, other.ID, nfo.NewProvider())
+	dir := filepath.Join(other.Paths[0], "Other")
+	extra := writeMovieFile(t, dir, "Other.mkv")
+	ctx := t.Context()
+	if _, err := h.pool.Exec(ctx, `
+ INSERT INTO media_files (content_id, media_folder_id, file_path, observed_root_path, file_size)
+ VALUES ($1, $2, $3, $4, 1)`, initial.contentID, other.ID, extra, dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, initial.contentID, other.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.pool.Exec(ctx, `
+ INSERT INTO media_identity_overrides (media_folder_id, scope, root_path, forced_type, forced_title)
+ VALUES ($1, 'root', $2, 'movie', 'Quiet Orbit')`, other.ID, dir); err != nil {
+		t.Fatal(err)
+	}
+	poster := filepath.Join(dir, "nfo-art.jpg")
+	writeFixtureFile(t, poster, "poster")
+	path := filepath.Join(dir, "Other.nfo")
+	for _, id := range []string{tmdbID(batman.tmdb), ""} {
+		writeNewerFile(t, path, movieNFO("Quiet Orbit", "Plot", id+`<thumb aspect="poster">nfo-art.jpg</thumb>`))
+		if _, err := h.service.CheckLocalSidecars(ctx, other.ID, other.Paths[0], scanner.ReadSidecarListing([]string{other.Paths[0], dir})); err != nil {
+			t.Fatal(err)
+		}
+		item, err := catalog.NewItemRepository(h.pool).GetByID(ctx, initial.contentID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if id != "" && item.PosterSourcePath != "" {
+			t.Errorf("conflicting NFO supplied %q", item.PosterSourcePath)
+		}
+		if id == "" && fileOf(item.PosterSourcePath) != poster {
+			t.Errorf("ID-free NFO poster = %q", item.PosterSourcePath)
+		}
+	}
+}

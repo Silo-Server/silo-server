@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -595,9 +596,21 @@ func (p *artworkPlan) commit(ctx context.Context, s *MetadataService) error {
 	return nil
 }
 
+// A pinned movie rejects even the first ID an NFO declares. Apply that
+// rule to both fresh artwork and observations from another library.
+func (s *MetadataService) artworkIdentityConflicts(ctx context.Context, declared map[string]string, item *models.MediaItem) (bool, error) {
+	if len(declared) > 0 && item.Type == matchContentTypeMovie && contentid.IsLocal(item.ContentID) {
+		pinned, _, err := s.pinnedUnmatchedBySplit(ctx, item.ContentID)
+		if err != nil || pinned {
+			return pinned, err
+		}
+	}
+	return s.seriesLocalIdentityConflicts(ctx, declared, item)
+}
+
 // conflictingArtworkLibraries returns the libraries among folders whose files,
 // as their last check recorded them, name another title than the one item
-// keeps (seriesLocalIdentityConflicts). Their art describes that title, so, as
+// keeps (artworkIdentityConflicts). Their art describes that title, so, as
 // their own writes skip local metadata, their observations take no part in the
 // selection of the item's or its children's art.
 func (s *MetadataService) conflictingArtworkLibraries(ctx context.Context, item *models.MediaItem, folders []int) (map[int]bool, error) {
@@ -611,7 +624,7 @@ func (s *MetadataService) conflictingArtworkLibraries(ctx context.Context, item 
 		if !ok {
 			continue
 		}
-		conflicts, err := s.seriesLocalIdentityConflicts(ctx, record.ProviderIDs, item)
+		conflicts, err := s.artworkIdentityConflicts(ctx, record.ProviderIDs, item)
 		if err != nil {
 			return nil, err
 		}

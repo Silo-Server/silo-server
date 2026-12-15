@@ -19,7 +19,9 @@ import (
 // row there means an unmatched split; a new writer must keep that true.
 //
 // A locally matched movie still needs its pin. Otherwise a later refresh
-// could match the source's title or folder tag. Identify bypasses the pin.
+// could match the source's title or folder tag.
+// Identify can leave a local content ID when only a specialist provider
+// knows the movie. Its choice releases the pin even in that case.
 func (s *MetadataService) pinnedUnmatchedBySplit(ctx context.Context, contentID string) (pinned, wholeRoots bool, err error) {
 	contentID = strings.TrimSpace(contentID)
 	if s == nil || s.dbPool == nil || contentID == "" {
@@ -40,7 +42,7 @@ func splitPin(ctx context.Context, db rowQuerier, contentID string) (pinned, who
 		    OR (o.scope = 'file' AND o.file_path = mf.file_path))
 		WHERE mi.content_id = $1 AND mf.missing_since IS NULL
 		  AND (lower(trim(mi.status)) IN ('pending', 'unmatched', 'ambiguous')
-		    OR ($2 AND mi.type = 'movie' AND mi.status = 'matched'
+		    OR ($2 AND mi.type = 'movie' AND mi.status = 'matched' AND mi.identity_chosen_at IS NULL
 		        AND COALESCE(mi.tmdb_id,'') = '' AND COALESCE(mi.imdb_id,'') = '' AND COALESCE(mi.tvdb_id,'') = ''))
 	`, contentID, contentid.IsLocal(contentID)).Scan(&pinned, &wholeRoots)
 	if err != nil {

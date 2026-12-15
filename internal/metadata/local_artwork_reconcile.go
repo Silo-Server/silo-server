@@ -188,7 +188,7 @@ func (s *MetadataService) reconcileLocalItem(ctx context.Context, folderID int, 
 	if err != nil {
 		return err
 	}
-	conflicts, err := s.seriesLocalIdentityConflicts(ctx, declared, item)
+	conflicts, err := s.artworkIdentityConflicts(ctx, declared, item)
 	if err != nil {
 		return err
 	}
