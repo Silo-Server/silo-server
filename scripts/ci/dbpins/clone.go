@@ -19,6 +19,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/Silo-Server/silo-server/internal/database/pgurl"
 )
 
 // Every package's tests run against their own copy of the migrated database.
@@ -311,10 +313,10 @@ func withDatabase(dsn, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	query := u.Query()
+	query := pgurl.Query(u)
 	query.Del("dbname")
 	query.Del("database")
-	u.RawQuery = query.Encode()
+	u.RawQuery = pgurl.Encode(query)
 	u.Path, u.RawPath = "/"+name, ""
 	return u.String(), nil
 }
