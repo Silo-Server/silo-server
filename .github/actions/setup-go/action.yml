@@ -57,6 +57,16 @@ runs:
         restore-keys: |
           go-mod-${{ runner.os }}-${{ steps.go.outputs.version }}-
 
+    # During lint, go list can compile internal/apiv2 with and without tests
+    # at the same time. Both compilers together nearly fill the runner's
+    # 16 GiB. Build one package at a time and keep the build cache on disk.
+    - name: Limit memory use during Go lint
+      if: runner.environment == 'github-hosted' && inputs.cache-name == 'lint'
+      shell: bash
+      run: |
+        echo "GOFLAGS=-p=1" >> "$GITHUB_ENV"
+        echo "GOMEMLIMIT=10GiB" >> "$GITHUB_ENV"
+
     # The restore below unpacks the build cache while libvips installs in the
     # background. On tmpfs, those writes and the job's compile output stay off
     # the disk the install writes to. The path, and so the cache key, is unchanged.
@@ -69,7 +79,7 @@ runs:
     # a cgo file list it could not write. The decision lives here, not in the
     # workflow, because pull requests run main's workflow but their own actions.
     - name: Keep the Go build cache in memory
-      if: runner.environment == 'github-hosted' && inputs.cache-name != 'vet'
+      if: runner.environment == 'github-hosted' && inputs.cache-name != 'vet' && inputs.cache-name != 'lint'
       shell: bash
       run: |
         mkdir -p ~/.cache/go-build
