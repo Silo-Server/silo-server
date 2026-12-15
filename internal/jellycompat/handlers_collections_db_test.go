@@ -527,6 +527,28 @@ func TestBoxSetChildrenResolvedOrderDB(t *testing.T) {
 		t.Cleanup(func() { f.clearSort(t, f.smartID) })
 		expect(t, f.smart, "&Filters=IsNotFolder", []string{"Echo"}, 1)
 	})
+	t.Run("folder exclusion preserves the source of the date added sort", func(t *testing.T) {
+		f.dateTitlesAdded(t)
+		pool := f.h.compatPool()
+		// Alpha entered L in January, then V in May. It is the oldest
+		// movie across the viewer's libraries but the newest in V.
+		alpha := f.seeded.small[1]
+		jellyfin12Exec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at)
+			VALUES ($1, $2, '2024-01-01')`, alpha, f.libs.l)
+		jellyfin12Exec(t, pool, `UPDATE media_item_libraries SET first_seen_at = '2024-05-01'
+			WHERE content_id = $1 AND media_folder_id = $2`, alpha, f.libs.v)
+		def := fmt.Sprintf(`{"media_scope":"video","library_ids":[%d],"sort":{"field":"added_at","order":"desc"}}`, f.libs.v)
+		jellyfin12Exec(t, pool, `UPDATE library_collections SET query_definition = $1, sort_config = $2 WHERE id = $3`,
+			def, `{"field":"added_at","order":"desc"}`, f.smartID)
+		viewerOrder := []string{"Delta", "Echo", "Charlie", "Alpha"}
+		expect(t, f.smart, "", viewerOrder, 4)
+		expect(t, f.smart, "&IsFolder=false", viewerOrder, 4)
+		f.saveSort(t, f.smartID, "added_at", "desc")
+		t.Cleanup(func() { f.clearSort(t, f.smartID) })
+		expect(t, f.smart, "&Filters=IsNotFolder", viewerOrder, 4)
+		f.saveSort(t, f.smartID, "", "")
+		expect(t, f.smart, "&IsFolder=false", []string{"Alpha", "Delta", "Echo", "Charlie"}, 4)
+	})
 }
 
 // expect lists parent with query and asserts the names in order and the

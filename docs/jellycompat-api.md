@@ -341,9 +341,10 @@ When `Limit` is omitted, episode listings on this route and series/season
 requested page size, subject to the 1,000-row cap; `Limit=0` requests only the
 count. Longer lists still require paging using `TotalRecordCount` and
 `StartIndex`. An `/Items?Ids=` request without `Limit` returns every named
-item the viewer can see, as in Jellyfin. When it names no collection and also
-filters, searches, or sorts, that list is capped at 1,000 rows. Other `/Items`
-browsing retains the 24-row default.
+item the viewer can see, as in Jellyfin. Filtered, searched, or sorted lookups are
+capped at 1,000 rows when only media IDs remain. Collection and view IDs
+discarded by a collection parent or a folder exclusion do not bypass this cap.
+Other `/Items` browsing retains the 24-row default.
 
 `/Items?ParentId={boxSetId}` lists a collection's members (movies, series, and
 the episodes of episode-scoped smart collections) in the order the native API

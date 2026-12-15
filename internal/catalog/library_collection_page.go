@@ -27,16 +27,23 @@ import (
 // total. A sort on viewer state the selected user store does not hold answers
 // ErrCatalogStorageUnsupported, unwrapped, before any query.
 func (r *CatalogResolver) LibraryCollectionPage(ctx context.Context, c *models.LibraryCollection, access AccessFilter, qs QuerySort, offset, limit int) ([]string, int, error) {
-	return r.libraryCollectionPage(ctx, c, access, qs, offset, limit, false)
+	return r.LibraryCollectionPageWithOptions(ctx, c, CollectionPageOptions{Access: access, Sort: qs}, offset, limit)
 }
 
-// LibraryCollectionMoviePage filters the resolved membership before paging.
-// A capped smart collection cannot replace excluded series with later movies.
-func (r *CatalogResolver) LibraryCollectionMoviePage(ctx context.Context, c *models.LibraryCollection, access AccessFilter, qs QuerySort, offset, limit int) ([]string, int, error) {
-	return r.libraryCollectionPage(ctx, c, access, qs, offset, limit, true)
+// CollectionPageOptions describes the viewer, ordering and folder filter for a
+// collection page. OwnOrder uses the smart query's libraries for date added.
+// A viewer or creator can choose the same sort but still use catalog dates.
+type CollectionPageOptions struct {
+	Access     AccessFilter
+	Sort       QuerySort
+	OwnOrder   bool
+	MoviesOnly bool
 }
 
-func (r *CatalogResolver) libraryCollectionPage(ctx context.Context, c *models.LibraryCollection, access AccessFilter, qs QuerySort, offset, limit int, moviesOnly bool) ([]string, int, error) {
+// LibraryCollectionPageWithOptions applies MoviesOnly after the smart query's
+// membership limit so later movies cannot replace excluded series.
+func (r *CatalogResolver) LibraryCollectionPageWithOptions(ctx context.Context, c *models.LibraryCollection, opts CollectionPageOptions, offset, limit int) ([]string, int, error) {
+	access, qs := opts.Access, opts.Sort
 	if r == nil || r.itemRepo == nil || r.itemRepo.pool == nil {
 		return nil, 0, errors.New("library collection page requires a database pool")
 	}
@@ -51,10 +58,10 @@ func (r *CatalogResolver) libraryCollectionPage(ctx context.Context, c *models.L
 	}
 	// The collection's own order and the fallback for hidden ratings read
 	// date added from the libraries named by the query.
-	if membership.Live && (r.isHiddenOwnFallback(ctx, c, qs) || (moviesOnly && qs == membership.Query.Sort)) {
+	if membership.Live && (r.isHiddenOwnFallback(ctx, c, qs) || opts.OwnOrder) {
 		def.LibraryIDs = membership.Query.LibraryIDs
 	}
-	if moviesOnly {
+	if opts.MoviesOnly {
 		executor.SourceWhere += " AND mi.type = 'movie'"
 	}
 

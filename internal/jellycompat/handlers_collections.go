@@ -613,7 +613,7 @@ func (h *ItemsHandler) handleBoxSetChildren(w http.ResponseWriter, r *http.Reque
 	// A type filter keeps the catalog browse paths below, which sort the
 	// members themselves.
 	if order != nil {
-		order.moviesOnly = query.isNotFolder && !membersAreLeaves
+		order.MoviesOnly = query.isNotFolder && !membersAreLeaves
 	}
 	if order != nil && !query.hasItemTypeFilter && h.writeResolvedCollectionPage(w, r, session, query, collection, order) {
 		return
@@ -635,7 +635,11 @@ func (h *ItemsHandler) handleBoxSetChildren(w http.ResponseWriter, r *http.Reque
 		// Filter outside a mixed smart query's own limit, even when the
 		// viewer keeps its own sort. Without a resolver, filter locally below.
 		if h.resolver != nil {
-			own := &collectionOrder{sort: catalog.LibraryCollectionOwnSort(collection), access: h.collectionViewerAccess(r.Context(), session), moviesOnly: true}
+			own := &catalog.CollectionPageOptions{
+				Sort:       catalog.LibraryCollectionOwnSort(collection),
+				Access:     h.collectionViewerAccess(r.Context(), session),
+				MoviesOnly: true, OwnOrder: true,
+			}
 			if h.writeResolvedCollectionPage(w, r, session, query, collection, own) {
 				return
 			}
@@ -824,14 +828,6 @@ func (h *ItemsHandler) writeSmartCollectionPage(w http.ResponseWriter, r *http.R
 	h.writeListItemsPage(w, r, session, query, routeID, ordered, episodeTargets, total)
 }
 
-// collectionOrder is the order the native API lists a collection in for this
-// viewer when the request carries no sort, with the viewer it was resolved for.
-type collectionOrder struct {
-	moviesOnly bool
-	sort       catalog.QuerySort
-	access     catalog.AccessFilter
-}
-
 // resolveCollectionOrder resolves the order the native API lists collection in
 // for the session's viewer: their saved sort, then the collection's default,
 // never a sort by a rating the administrator hides. It returns nil when the
@@ -839,7 +835,7 @@ type collectionOrder struct {
 // resolver, or when the collection keeps its own order (stored order, or a
 // smart query's own sort), which the paths in handleBoxSetChildren already
 // serve.
-func (h *ItemsHandler) resolveCollectionOrder(ctx context.Context, session *Session, collection *models.LibraryCollection, query itemsQuery) *collectionOrder {
+func (h *ItemsHandler) resolveCollectionOrder(ctx context.Context, session *Session, collection *models.LibraryCollection, query itemsQuery) *catalog.CollectionPageOptions {
 	if h.resolver == nil || query.sortExplicit || query.hasMemberFilters() {
 		return nil
 	}
@@ -848,7 +844,7 @@ func (h *ItemsHandler) resolveCollectionOrder(ctx context.Context, session *Sess
 	if !ok {
 		return nil
 	}
-	return &collectionOrder{sort: qs, access: access}
+	return &catalog.CollectionPageOptions{Sort: qs, Access: access}
 }
 
 // hiddenOwnOrder is the order a smart collection keeps when a request keeps
@@ -856,7 +852,7 @@ func (h *ItemsHandler) resolveCollectionOrder(ctx context.Context, session *Sess
 // item-type filter) and its query sorts by a rating clients are not shown:
 // date added, newest first, as the native API lists it. It returns nil for
 // any other collection, whose own order the query or storage gives.
-func (h *ItemsHandler) hiddenOwnOrder(ctx context.Context, session *Session, collection *models.LibraryCollection) *collectionOrder {
+func (h *ItemsHandler) hiddenOwnOrder(ctx context.Context, session *Session, collection *models.LibraryCollection) *catalog.CollectionPageOptions {
 	if h.resolver == nil {
 		return nil
 	}
@@ -864,7 +860,7 @@ func (h *ItemsHandler) hiddenOwnOrder(ctx context.Context, session *Session, col
 	if !ok {
 		return nil
 	}
-	return &collectionOrder{sort: qs, access: h.collectionViewerAccess(ctx, session)}
+	return &catalog.CollectionPageOptions{Sort: qs, Access: h.collectionViewerAccess(ctx, session)}
 }
 
 // collectionViewerAccess is the session's access filter with its user and
@@ -887,12 +883,9 @@ func (h *ItemsHandler) collectionViewerAccess(ctx context.Context, session *Sess
 // viewer gets, so its hidden sort never ranks the list. Any other collection
 // reports ok false, listing nothing: the caller serves it as it does without a
 // resolved order, which keeps its stored order or its query's own shown sort.
-func (h *ItemsHandler) libraryCollectionPage(ctx context.Context, collection *models.LibraryCollection, order *collectionOrder, offset, limit int) (ids []string, total int, ok bool, err error) {
-	page := h.resolver.LibraryCollectionPage
-	if order.moviesOnly {
-		page = h.resolver.LibraryCollectionMoviePage
-	}
-	ids, total, err = page(ctx, collection, order.access, order.sort, offset, limit)
+func (h *ItemsHandler) libraryCollectionPage(ctx context.Context, collection *models.LibraryCollection, order *catalog.CollectionPageOptions, offset, limit int) (ids []string, total int, ok bool, err error) {
+	opts := *order
+	ids, total, err = h.resolver.LibraryCollectionPageWithOptions(ctx, collection, opts, offset, limit)
 	if !errors.Is(err, catalog.ErrCatalogStorageUnsupported) {
 		return ids, total, true, err
 	}
@@ -900,7 +893,8 @@ func (h *ItemsHandler) libraryCollectionPage(ctx context.Context, collection *mo
 	if !hidden {
 		return nil, 0, false, nil
 	}
-	ids, total, err = page(ctx, collection, order.access, fallback, offset, limit)
+	opts.Sort = fallback
+	ids, total, err = h.resolver.LibraryCollectionPageWithOptions(ctx, collection, opts, offset, limit)
 	return ids, total, true, err
 }
 
@@ -909,7 +903,7 @@ func (h *ItemsHandler) libraryCollectionPage(ctx context.Context, collection *mo
 // false, writing nothing, when the selected user store cannot run the order
 // and the collection has no order to use instead (libraryCollectionPage); the
 // caller then serves the listing as it does without a resolved order.
-func (h *ItemsHandler) writeResolvedCollectionPage(w http.ResponseWriter, r *http.Request, session *Session, query itemsQuery, collection *models.LibraryCollection, order *collectionOrder) bool {
+func (h *ItemsHandler) writeResolvedCollectionPage(w http.ResponseWriter, r *http.Request, session *Session, query itemsQuery, collection *models.LibraryCollection, order *catalog.CollectionPageOptions) bool {
 	ctx := r.Context()
 	pageIDs, total, ok, err := h.libraryCollectionPage(ctx, collection, order, query.startIndex, query.limit)
 	if !ok {
@@ -941,7 +935,7 @@ func (h *ItemsHandler) writeResolvedCollectionPage(w http.ResponseWriter, r *htt
 // see, in the resolved order. A store that cannot run the order lists them as
 // libraryCollectionPage describes, or as collectionMemberIDs does when the
 // collection has no order to use instead.
-func (h *ItemsHandler) resolvedCollectionMemberIDs(ctx context.Context, session *Session, collection *models.LibraryCollection, order *collectionOrder) ([]string, error) {
+func (h *ItemsHandler) resolvedCollectionMemberIDs(ctx context.Context, session *Session, collection *models.LibraryCollection, order *catalog.CollectionPageOptions) ([]string, error) {
 	ids, _, ok, err := h.libraryCollectionPage(ctx, collection, order, 0, 0)
 	if !ok {
 		return h.collectionMemberIDs(ctx, session, collection)
@@ -1092,7 +1086,7 @@ func (q itemsQuery) wantsCollectionLeaves() bool {
 // SortBy=Random shuffles the whole set; any other sort keeps collection order.
 // leafType is set for smart collections scoped to movies or episodes, whose
 // members are all leaves already.
-func (h *ItemsHandler) handleBoxSetLeaves(w http.ResponseWriter, r *http.Request, session *Session, query itemsQuery, collection *models.LibraryCollection, leafType string, order *collectionOrder) {
+func (h *ItemsHandler) handleBoxSetLeaves(w http.ResponseWriter, r *http.Request, session *Session, query itemsQuery, collection *models.LibraryCollection, leafType string, order *catalog.CollectionPageOptions) {
 	ctx := r.Context()
 	if !query.allowsVideo() || (leafType != "" && !query.allowsItemType(leafType)) {
 		writeJSON(w, http.StatusOK, emptyQueryResult(query.startIndex))
@@ -1400,7 +1394,7 @@ func (h *ItemsHandler) prepareSmartCollectionQuery(ctx context.Context, session 
 // hiddenOwnOrder instead.
 func (h *ItemsHandler) smartCollectionContentIDPage(ctx context.Context, session *Session, c *models.LibraryCollection, offset, limit int) (contentIDs []string, total int, ok bool, err error) {
 	if order := h.hiddenOwnOrder(ctx, session, c); order != nil {
-		contentIDs, total, err = h.resolver.LibraryCollectionPage(ctx, c, order.access, order.sort, offset, limit)
+		contentIDs, total, err = h.resolver.LibraryCollectionPageWithOptions(ctx, c, *order, offset, limit)
 		return contentIDs, total, err == nil, err
 	}
 	def, access, prepared := h.prepareSmartCollectionQuery(ctx, session, c)
@@ -1429,7 +1423,7 @@ func (h *ItemsHandler) smartCollectionContentIDPage(ctx context.Context, session
 // uses smartCollectionContentIDPage to page directly in SQL.
 func (h *ItemsHandler) smartCollectionContentIDs(ctx context.Context, session *Session, c *models.LibraryCollection) ([]string, error) {
 	if order := h.hiddenOwnOrder(ctx, session, c); order != nil {
-		ids, _, err := h.resolver.LibraryCollectionPage(ctx, c, order.access, order.sort, 0, 0)
+		ids, _, err := h.resolver.LibraryCollectionPageWithOptions(ctx, c, *order, 0, 0)
 		return ids, err
 	}
 	def, access, ok := h.prepareSmartCollectionQuery(ctx, session, c)

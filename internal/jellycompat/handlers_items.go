@@ -207,7 +207,7 @@ func (q *itemsQuery) excludeFolders() {
 	}
 	q.specificCollectionIDs, q.specificView = nil, false
 	q.wantsBoxSets, q.wantsViews = false, false
-	if q.hasIDs && len(q.specificIDs) == 0 {
+	if !q.allowsVideo() || (q.hasIDs && len(q.specificIDs) == 0) {
 		q.itemTypes = nil
 		return
 	}
