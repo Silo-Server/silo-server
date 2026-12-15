@@ -124,6 +124,18 @@ type ingestHarness struct {
 
 func newIngestHarness(t *testing.T, providers ...metadata.Provider) *ingestHarness {
 	t.Helper()
+	return newMovieIngestHarness(t, true, providers...)
+}
+
+// finalPassMatcher leaves the movie queue untouched until the walk finishes.
+type finalPassMatcher struct{ libraryingest.Matcher }
+
+func (finalPassMatcher) ProcessBatchByFolderAndPathPrefix(context.Context, int, string, time.Time) (int, error) {
+	return 0, nil
+}
+
+func newMovieIngestHarness(t *testing.T, concurrent bool, providers ...metadata.Provider) *ingestHarness {
+	t.Helper()
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
@@ -153,11 +165,15 @@ func newIngestHarness(t *testing.T, providers ...metadata.Provider) *ingestHarne
 	scan.SetMetadataQueueProducer(metadata.NewMatchQueueCoordinator(movieQueue, metadata.NewSeriesRootMatchQueueRepository(pool)))
 	scan.SetMovieQueueSyncer(movieQueue)
 
+	var matcher libraryingest.Matcher = worker
+	if !concurrent {
+		matcher = finalPassMatcher{worker}
+	}
 	return &ingestHarness{
 		pool:     pool,
 		service:  service,
 		folders:  folders,
-		executor: libraryingest.NewExecutor(scan, worker, folders, skipped, nil, nil),
+		executor: libraryingest.NewExecutor(scan, matcher, folders, skipped, nil, nil),
 	}
 }
 
@@ -496,5 +512,25 @@ func TestRescanResolvesRejectedMovieFromNewNFODB(t *testing.T) {
 	}
 	if got := h.itemOf(t, other); got.status != "unmatched" {
 		t.Fatalf("provider outage should leave the second movie unmatched, got %+v", got)
+	}
+}
+
+func TestFirstScanAttachesTrailerAfterMovieMatchDB(t *testing.T) {
+	h := newMovieIngestHarness(t, false, &stubTMDB{movies: []catalogMovie{batman}})
+	folder := h.movieLibrary(t, t.TempDir())
+	dir := filepath.Join(folder.Paths[0], taggedName(batman))
+	movie := writeMovieFile(t, dir, taggedName(batman)+".mkv")
+	writeMovieFile(t, filepath.Join(dir, "Trailers"), "First Look.mkv")
+	extras := catalog.NewExtraRepository(h.pool)
+	for _, step := range []string{"first scan", "rescan"} {
+		h.ingest(t, folder)
+		item := h.expectMatched(t, movie, batman)
+		got, err := extras.ListWithFilesByParentID(t.Context(), item.contentID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 1 || got[0].Kind != models.ExtraKindTrailer {
+			t.Fatalf("%s: got %+v, want one trailer", step, got)
+		}
 	}
 }

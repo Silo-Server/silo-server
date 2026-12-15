@@ -431,15 +431,35 @@ type extrasScanStats struct {
 	New       int
 	Updated   int
 	Unchanged int
-	Skipped   int
+	Deferred  []extraCandidate
 	Errors    int
+}
+
+func (stats extrasScanStats) addTo(result *ScanResult) {
+	result.New += stats.New
+	result.Updated += stats.Updated
+	result.Unchanged += stats.Unchanged
+	result.Errors += stats.Errors
+	result.deferredExtras = append(result.deferredExtras, stats.Deferred...)
+}
+
+// RetryDeferredExtras gives files whose parent was unknown during the walk
+// one more chance after the match queue drains. Ambiguous owners still wait
+// for a future scan.
+func (s *Scanner) RetryDeferredExtras(ctx context.Context, folder *models.MediaFolder, result *ScanResult) error {
+	if result == nil || len(result.deferredExtras) == 0 {
+		return nil
+	}
+	extras := result.deferredExtras
+	result.deferredExtras = nil
+	return s.processScopeExtras(ctx, folder, extras, result.Sidecars, result)
 }
 
 // processExtraFiles ingests classified extras: bind to a parent item, upsert
 // the media_extras entity, and upsert the backing media_files row (probe data
 // included) with extra_id set and content/episode ids cleared. Files whose
 // parent cannot be resolved yet (parent unmatched or ambiguous) are skipped;
-// the next scan retries once the parent has a content id. sidecars is the
+// library ingest retries these after matching. sidecars is the
 // walk's directory listing, used to find extras' images; nil reads each
 // extras folder instead.
 func (s *Scanner) processExtraFiles(
@@ -504,7 +524,7 @@ func (s *Scanner) processExtraFiles(
 		if parentID == "" {
 			slog.DebugContext(ctx, "scanner: extra parent unresolved, deferring", "component", "scanner",
 				"path", candidate.Path, "kind", candidate.Kind)
-			stats.Skipped++
+			stats.Deferred = append(stats.Deferred, candidate)
 			continue
 		}
 		existing := existingByPath[candidate.Path]
@@ -572,13 +592,13 @@ func (s *Scanner) processExtraFiles(
 		}
 	}
 
-	if stats.New+stats.Updated+stats.Skipped+stats.Errors > 0 {
+	if stats.New+stats.Updated+len(stats.Deferred)+stats.Errors > 0 {
 		slog.InfoContext(ctx, "scanner: processed extras", "component", "scanner",
 			"folder_id", folder.ID,
 			"new", stats.New,
 			"updated", stats.Updated,
 			"unchanged", stats.Unchanged,
-			"deferred", stats.Skipped,
+			"deferred", len(stats.Deferred),
 			"errors", stats.Errors,
 		)
 	}

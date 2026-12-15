@@ -161,6 +161,10 @@ func (s *settleStubScanner) ObserveFileRoot(_ context.Context, _ int, filePath, 
 	return observation, ok, nil
 }
 
+func (s *settleStubScanner) RetryDeferredExtras(context.Context, *models.MediaFolder, *scanner.ScanResult) error {
+	return nil
+}
+
 func (s *settleStubScanner) FinalizeVariantsByPathPrefix(context.Context, *models.MediaFolder, string) error {
 	return nil
 }
@@ -203,6 +207,10 @@ func (s *finalizeRecordingScanner) ScanFile(context.Context, string, *models.Med
 func (s *finalizeRecordingScanner) ObserveFileRoot(_ context.Context, _ int, filePath, libraryType string, libraryRoots ...string) (scanner.RootObservation, bool, error) {
 	observation, ok := scanner.ObserveRoot(filePath, libraryType, libraryRoots...)
 	return observation, ok, nil
+}
+
+func (s *finalizeRecordingScanner) RetryDeferredExtras(context.Context, *models.MediaFolder, *scanner.ScanResult) error {
+	return nil
 }
 
 func (s *finalizeRecordingScanner) FinalizeVariantsByPathPrefix(context.Context, *models.MediaFolder, string) error {

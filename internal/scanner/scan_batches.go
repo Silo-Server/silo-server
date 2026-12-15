@@ -386,10 +386,7 @@ func (s *Scanner) processScopeExtras(
 		return nil
 	}
 	stats := s.processExtraFiles(ctx, folder, extras, existingByPath, sidecars)
-	result.New += stats.New
-	result.Updated += stats.Updated
-	result.Unchanged += stats.Unchanged
-	result.Errors += stats.Errors
+	stats.addTo(result)
 	return nil
 }
 

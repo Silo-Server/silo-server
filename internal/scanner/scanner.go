@@ -1391,10 +1391,7 @@ func (s *Scanner) scanPaths(
 	}
 
 	extraStats := s.processExtraFiles(ctx, folder, extraCandidates, existingByPath, result.Sidecars)
-	result.New += extraStats.New
-	result.Updated += extraStats.Updated
-	result.Unchanged += extraStats.Unchanged
-	result.Errors += extraStats.Errors
+	extraStats.addTo(result)
 
 	if err := s.syncPresentPathState(ctx, folder.ID, reconcileRoots[0]); err != nil {
 		return nil, fmt.Errorf("syncing present library state for folder %d: %w", folder.ID, err)
@@ -2261,6 +2258,7 @@ func mergeScanResult(dst *ScanResult, src *ScanResult) {
 	if dst == nil || src == nil {
 		return
 	}
+	dst.deferredExtras = append(dst.deferredExtras, src.deferredExtras...)
 	dst.New += src.New
 	dst.Updated += src.Updated
 	dst.Unchanged += src.Unchanged
