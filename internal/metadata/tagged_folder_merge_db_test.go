@@ -549,11 +549,12 @@ func (q *heldMovieClaim) Claim(context.Context, int) ([]models.MovieMatchJob, er
 }
 
 func TestFirstScanAttachesTrailerWithIndependentMovieLeaseDB(t *testing.T) {
-	t.Run("flat siblings", func(t *testing.T) { checkFlatMovieTrailer(t, false) })
-	t.Run("owner already matched", func(t *testing.T) { checkFlatMovieTrailer(t, true) })
+	t.Run("dotted siblings", func(t *testing.T) { checkFlatMovieTrailer(t, false, true) })
+	t.Run("flat siblings", func(t *testing.T) { checkFlatMovieTrailer(t, false, false) })
+	t.Run("owner already matched", func(t *testing.T) { checkFlatMovieTrailer(t, true, false) })
 	for _, scenario := range []string{
 		"slow match", "worker lost after linking", "provider backoff", "attachment interrupted",
-		"extra stat failed", "owner unavailable", "trailer offline", "symlink offline", "root quality suffix", "parked match", "parked attachment",
+		"extra stat failed", "owner unavailable", "trailer offline", "directory offline", "symlink offline", "root quality suffix", "parked match", "parked attachment",
 	} {
 		t.Run(scenario, func(t *testing.T) { checkIndependentMovieLease(t, scenario) })
 	}
@@ -630,7 +631,7 @@ func checkIndependentMovieLease(t *testing.T, scenario string) {
 	}
 	independent := scanner.NewScanner(files, "", nil, 1, false, 0)
 	switch scenario {
-	case "attachment interrupted", "extra stat failed", "owner unavailable", "trailer offline", "symlink offline":
+	case "attachment interrupted", "extra stat failed", "owner unavailable", "trailer offline", "directory offline", "symlink offline":
 		queue.SetExtraAttacher(failedExtraAttachment(t, independent, dir, scenario))
 		worker.SetMovieFileClaimer(&heldMovieClaim{queue, jobs[0]})
 		if n, err := worker.ProcessBatch(ctx); err != nil || n != 1 {
@@ -660,6 +661,13 @@ func checkIndependentMovieLease(t *testing.T, scenario string) {
 func failedExtraAttachment(t *testing.T, independent *scanner.Scanner, dir, scenario string) func(context.Context, int, []string) error {
 	t.Helper()
 	return func(ctx context.Context, id int, paths []string) error {
+		if scenario == "directory offline" {
+			link := filepath.Join(dir, "Extras")
+			if err := os.Symlink(link+".missing", link); err != nil {
+				t.Fatal(err)
+			}
+			return independent.AttachMovieExtras(ctx, id, []string{filepath.Join(link, "First Look.mkv")})
+		}
 		if scenario == "trailer offline" {
 			link := filepath.Join(filepath.Dir(paths[0]), "Offline.mkv")
 			if err := os.Symlink(link+".missing", link); err != nil {
@@ -766,13 +774,18 @@ func (h *ingestHarness) reclaimMovie(t *testing.T, queue *metadata.MovieMatchQue
 	return jobs[0]
 }
 
-func checkFlatMovieTrailer(t *testing.T, ownerReady bool) {
+func checkFlatMovieTrailer(t *testing.T, ownerReady, dotted bool) {
 	h := newIngestHarness(t, &stubTMDB{movies: []catalogMovie{batman, monk}})
 	folder := h.movieLibrary(t, t.TempDir())
 	dir := filepath.Join(folder.Paths[0], "Collection")
-	owner := writeMovieFile(t, dir, taggedName(batman)+".mkv")
-	other := writeMovieFile(t, dir, taggedName(monk)+".mkv")
-	writeMovieFile(t, dir, taggedName(batman)+"-trailer.mkv")
+	title, sibling := taggedName(batman), taggedName(monk)
+	if dotted {
+		title = "Batman"
+		sibling = title + "." + sibling
+	}
+	owner := writeMovieFile(t, dir, title+".mkv")
+	other := writeMovieFile(t, dir, sibling+".mkv")
+	writeMovieFile(t, dir, title+"-trailer.mkv")
 	writeMovieFile(t, filepath.Join(dir, "Trailers"), "Teaser.mkv")
 	ctx := t.Context()
 	result, err := h.scan.ScanFolder(ctx, folder)

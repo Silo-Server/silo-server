@@ -3485,23 +3485,24 @@ func (r *FileRepository) GetByExtraID(ctx context.Context, extraID string) ([]*m
 	return scanMediaFiles(rows)
 }
 
-// FindParentContentIDForStem finds the owning content id of a primary file in
-// dir whose filename stem matches exactly ("Movie A" matches "Movie A.mkv").
-// Used to bind suffix-classified extras ("Movie A-trailer.mkv") in flat
-// multi-item directories.
+// Prefer an exact filename stem to dotted variants such as Movie.1080p.mkv.
+// Within the winning group every primary must agree, including pending files.
 func (r *FileRepository) FindParentContentIDForStem(ctx context.Context, folderID int, dir, stem string) (string, error) {
-	pattern := pathscope.EscapeLike(filepath.Join(dir, stem)) + ".%"
+	base := filepath.Join(dir, stem)
 	var parentID *string
 	err := r.pool.QueryRow(ctx, `
-		SELECT COALESCE(e.series_id, mf.content_id)
-		FROM media_files mf
-		LEFT JOIN episodes e ON e.content_id = mf.episode_id
-		WHERE mf.media_folder_id = $1
-		  AND mf.file_path LIKE $2 ESCAPE '\'
-		  AND mf.extra_id IS NULL
-		  AND (mf.content_id IS NOT NULL OR mf.episode_id IS NOT NULL)
-		ORDER BY mf.id ASC
-		LIMIT 1`, folderID, pattern).Scan(&parentID)
+		WITH candidates AS (
+			SELECT COALESCE(e.series_id, mf.content_id) AS owner,
+			       substr(mf.file_path, length($3::text) + 2) AS suffix
+			FROM media_files mf LEFT JOIN episodes e ON e.content_id = mf.episode_id
+			WHERE mf.media_folder_id = $1 AND mf.file_path LIKE $2 ESCAPE '\'
+			  AND mf.extra_id IS NULL
+			  AND (mf.missing_since IS NULL OR mf.content_id IS NOT NULL OR mf.episode_id IS NOT NULL)
+		)
+		SELECT CASE WHEN count(owner) = count(*) AND min(owner) = max(owner) THEN min(owner) END
+		FROM candidates WHERE strpos(suffix, '/') = 0
+		GROUP BY strpos(suffix, '.') = 0
+		ORDER BY (strpos(suffix, '.') = 0) DESC LIMIT 1`, folderID, pathscope.EscapeLike(base)+".%", base).Scan(&parentID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}

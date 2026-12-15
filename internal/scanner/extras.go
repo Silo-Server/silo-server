@@ -531,6 +531,23 @@ func (s *Scanner) linkedExtraOwner(ctx context.Context, folderID int, dir, stem 
 	return err == nil && id != ""
 }
 
+// A missing entry can also mean that an ancestor symlink lost its target.
+// Check the nearest surviving directory entry before retiring the path.
+func checkMissingExtra(extra extraCandidate) error {
+	owner := extraParentLookupDir(extra)
+	for dir := filepath.Dir(extra.Path); dir != owner && filepath.Dir(dir) != dir; dir = filepath.Dir(dir) {
+		if _, err := fspath.Lstat(dir); os.IsNotExist(err) {
+			continue
+		} else if err != nil {
+			return err
+		}
+		_, err := fspath.Stat(dir)
+		return err
+	}
+	_, err := fspath.Stat(owner)
+	return err
+}
+
 // AttachMovieExtras processes only the paths discovered by the original walk.
 // Recheck the current roots, ignore rules and ownership before acknowledgement.
 func (s *Scanner) AttachMovieExtras(ctx context.Context, folderID int, paths []string) error {
@@ -565,7 +582,7 @@ func (s *Scanner) AttachMovieExtras(ctx context.Context, folderID int, paths []s
 		// A missing entry is obsolete. Keep symlinks so a failed target
 		// lookup in processExtraFiles triggers a retry.
 		if _, err := fspath.Lstat(path); os.IsNotExist(err) {
-			if _, err := fspath.Stat(extraParentLookupDir(extra)); err != nil {
+			if err := checkMissingExtra(extra); err != nil {
 				return err
 			}
 			continue
