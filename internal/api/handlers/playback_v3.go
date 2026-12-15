@@ -2232,17 +2232,15 @@ func (p planningV3) selectedAudioLanguage(file *models.MediaFile, index int) str
 // reason another version can avoid, with the first authorized version that
 // plans. A version that drops the viewer's subtitle is held back in case none
 // keeps it; when every version that plays drops it, planned's own file without
-// the subtitle comes first. When none plays, keep the audio permission
-// refusal of the planned file or report the first alternate's failure.
+// the subtitle comes first. When none plays, keep the planned file's refusal.
 func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternateFallbackV3, planned alternateCandidateV3) (chosen alternateCandidateV3, subtitleDegraded, subtitleNotShown bool) {
 	// Audio permission alone blocked this track. A copy in another language
 	// cannot replace it, even when the client can decode that copy.
 	selectedLanguage := f.planning.selectedAudioLanguage(planned.file, planned.audioIndex)
-	audioRefused := planned.result.Terminal != nil && planned.result.Terminal.Reason == playback.TerminalAudioTranscodingDisabledV3
-	if audioRefused {
+	if planned.result.Terminal != nil && planned.result.Terminal.Reason == playback.TerminalAudioTranscodingDisabledV3 {
 		f.planning.audioLanguage = selectedLanguage
 	}
-	var firstFailure, droppedSubtitle, matchingAudio *alternateCandidateV3
+	var droppedSubtitle, matchingAudio *alternateCandidateV3
 	for _, alternate := range f.alternates {
 		// Parts of a presentation share the item and edition, but play different content.
 		if alternate == nil || alternate.PresentationPartIndex != planned.file.PresentationPartIndex {
@@ -2257,9 +2255,6 @@ func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternat
 			// A video refusal can also lead to a copy that needs audio conversion.
 			if candidate.result.Terminal.Reason == playback.TerminalAudioTranscodingDisabledV3 {
 				f.planning.audioLanguage = selectedLanguage
-			}
-			if firstFailure == nil {
-				firstFailure = &candidate
 			}
 		case subtitleDropped:
 			// Prefer a version that keeps the viewer's subtitle; hold this one
@@ -2290,18 +2285,10 @@ func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternat
 			return *candidate, true, true
 		}
 	}
-	switch {
-	case droppedSubtitle != nil:
+	if droppedSubtitle != nil {
 		return *droppedSubtitle, true, false
-	case audioRefused:
-		// This file would play except for the account's audio permission.
-		// A failed sibling must not replace the refusal admission would give.
-		return planned, false, false
-	case firstFailure != nil:
-		return *firstFailure, false, false
-	default:
-		return planned, false, false
 	}
+	return planned, false, false
 }
 
 // planAlternateCandidateV3 plans alternate with request's selection moved onto

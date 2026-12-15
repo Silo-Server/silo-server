@@ -88,6 +88,14 @@ func TestStartV3TranscodingOffPlaysAnotherVersion(t *testing.T) {
 			if refused.Terminal == nil || refused.Terminal.Reason != playback.TerminalTranscodingDisabledV3 {
 				t.Fatalf("start without another version = %+v; want terminal %s", refused, playback.TerminalTranscodingDisabledV3)
 			}
+			// An unprobed alternate's retryable failure must not mask the
+			// requested version's non-retryable refusal.
+			alternate.CodecVideo = ""
+			alternate.VideoTracks = nil
+			refused = start(source, alternate)
+			if refused.Terminal == nil || refused.Terminal.Reason != playback.TerminalTranscodingDisabledV3 || refused.Terminal.Retryable {
+				t.Fatalf("start with an unprobed alternate = %+v; want non-retryable %s", refused.Terminal, playback.TerminalTranscodingDisabledV3)
+			}
 		})
 	}
 }
