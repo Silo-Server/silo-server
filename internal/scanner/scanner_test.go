@@ -16,7 +16,7 @@ type recordingQueueSyncer struct {
 	scope    string
 }
 
-func (s *recordingQueueSyncer) LeasedUnlinkedMoviePaths(context.Context, int) ([]string, error) {
+func (s *recordingQueueSyncer) DeferMovieExtras(context.Context, int, func(string) []string) ([]string, error) {
 	return nil, nil
 }
 

@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -451,68 +452,73 @@ func (s *Scanner) RetryDeferredExtras(ctx context.Context, folder *models.MediaF
 		return nil
 	}
 	extras := result.deferredExtras
-	result.deferredExtras = nil
 	kind := librarykind.Of(folder.Type)
 	if s.movieQueueSyncer != nil && (kind.Movie || kind.Mixed) {
-		s.waitForExtraParents(ctx, folder, extras)
+		handedOff, err := s.movieQueueSyncer.DeferMovieExtras(ctx, folder.ID, extraPathsForMovie(folder.Paths, extras))
+		if err != nil {
+			slog.WarnContext(ctx, "scanner: deferring extras to movie matcher", "folder_id", folder.ID, "error", err)
+		}
+		pending := make(map[string]bool, len(handedOff))
+		for _, path := range handedOff {
+			pending[path] = true
+		}
+		extras = slices.DeleteFunc(extras, func(e extraCandidate) bool { return pending[e.Path] })
 	}
 	err := s.processScopeExtras(ctx, folder, extras, result.Sidecars, result)
 	result.deferredExtras = nil
 	return err
 }
 
-// A scheduled matcher on another node can hold a job the scoped drain
-// couldn't claim. Wait only for possible parents, with one budget for the
-// whole scan so a dead worker cannot stall ingest until its lease expires.
-func (s *Scanner) waitForExtraParents(ctx context.Context, folder *models.MediaFolder, extras []extraCandidate) {
-	roots := walkRootSet(folder.Paths)
-	dirs, stems := make(map[string]bool), make(map[string]bool)
+// Only a matching stem can own a suffix extra at a library root. Elsewhere
+// the directory lookup includes movies nested below the title directory.
+func extraPathsForMovie(roots []string, extras []extraCandidate) func(string) []string {
+	rootSet := walkRootSet(roots)
+	dirs, stems := map[string][]string{}, map[string][]string{}
 	for _, extra := range extras {
 		dir := extraParentLookupDir(extra)
-		if !roots[dir] {
-			dirs[dir] = true
+		if !rootSet[dir] {
+			dirs[dir] = append(dirs[dir], extra.Path)
 		} else if extra.SupplementalDir == "" {
-			stems[filepath.Join(dir, extraParentStem(extra.Path))] = true
+			key := filepath.Join(dir, extraParentStem(extra.Path))
+			stems[key] = append(stems[key], extra.Path)
 		}
 	}
-	if len(dirs)+len(stems) == 0 {
-		return
-	}
-	relevant := func(paths []string) bool {
-		for _, path := range paths {
-			if stems[strings.TrimSuffix(path, filepath.Ext(path))] {
-				return true
-			}
-			for dir := filepath.Dir(path); ; dir = filepath.Dir(dir) {
-				if dirs[dir] {
-					return true
-				}
-				if filepath.Dir(dir) == dir {
-					break
-				}
+	return func(movie string) []string {
+		paths := slices.Clone(stems[strings.TrimSuffix(movie, filepath.Ext(movie))])
+		for dir := filepath.Dir(movie); ; dir = filepath.Dir(dir) {
+			paths = append(paths, dirs[dir]...)
+			if filepath.Dir(dir) == dir {
+				return paths
 			}
 		}
-		return false
 	}
-	waitCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	for delay := 50 * time.Millisecond; ; delay = min(2*delay, time.Second) {
-		paths, err := s.movieQueueSyncer.LeasedUnlinkedMoviePaths(waitCtx, folder.ID)
-		if err != nil {
-			if waitCtx.Err() == nil {
-				slog.WarnContext(ctx, "scanner: checking extra parent leases", "folder_id", folder.ID, "error", err)
-			}
-			return
+}
+
+// AttachMovieExtras processes only the paths discovered by the original walk.
+// Recheck the current roots, ignore rules and ownership after the lease ends.
+func (s *Scanner) AttachMovieExtras(ctx context.Context, folderID int, paths []string) error {
+	folder, err := s.folderRepo.GetByID(ctx, folderID)
+	if err != nil || folder == nil || !folder.Enabled {
+		return err
+	}
+	kind := librarykind.Of(folder.Type)
+	if !kind.Movie && !kind.Mixed {
+		return nil
+	}
+	classifier := newWatchExtrasClassifier(folder.Type, folder.Paths)
+	var extras []extraCandidate
+	for _, path := range paths {
+		if !pathWithinAnyRoot(path, folder.Paths) {
+			continue
 		}
-		if !relevant(paths) {
-			return
+		if ignored, err := FileIgnored(path, folder.Paths); err != nil || ignored {
+			continue
 		}
-		select {
-		case <-waitCtx.Done():
-			return
-		case <-time.After(delay):
+		if extra, ok := classifier.classify(path); ok {
+			extras = append(extras, extra)
 		}
 	}
+	return s.processScopeExtras(ctx, folder, extras, nil, &ScanResult{})
 }
 
 // processExtraFiles ingests classified extras: bind to a parent item, upsert

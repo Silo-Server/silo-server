@@ -482,7 +482,7 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 	}
 
 	// Check availability after matching so releases have resolved items.
-	// The detector uses its own deadline to avoid blocking the scan queue.
+	// The detector detaches from scanCtx and uses its own deadline.
 	if e.availability != nil {
 		lk := librarykind.Of(folder.Type)
 		// Audiobook/ebook are dedicated library types, never part of "mixed"

@@ -17,8 +17,9 @@ import (
 )
 
 type MovieMatchQueueRepository struct {
-	pool     *pgxpool.Pool
-	fileRepo *scannerrepo.FileRepository
+	pool         *pgxpool.Pool
+	fileRepo     *scannerrepo.FileRepository
+	attachExtras func(context.Context, int, []string) error
 }
 
 func NewMovieMatchQueueRepository(pool *pgxpool.Pool, fileRepo *scannerrepo.FileRepository) *MovieMatchQueueRepository {
@@ -72,7 +73,7 @@ const movieQueueFileEligibleCond = movieQueueFileBaseEligibleCond + `
 	  AND ` + movieQueueFileNeedsMatchCond
 
 const movieQueueClaimEligibleCond = movieQueueFileBaseEligibleCond + `
-	  AND (q.rerun_requested OR q.lease_forced_rerun OR ` + movieQueueFileNeedsMatchCond + `)`
+	  AND (q.rerun_requested OR q.lease_forced_rerun OR q.deferred_extra_paths IS NOT NULL OR ` + movieQueueFileNeedsMatchCond + `)`
 
 func (r *MovieMatchQueueRepository) EnqueueMovieFile(ctx context.Context, fileID int) error {
 	if err := r.requireConfigured(); err != nil {
@@ -480,7 +481,7 @@ func (r *MovieMatchQueueRepository) Delete(ctx context.Context, mediaFileID int,
 	if strings.TrimSpace(leaseToken) == "" {
 		return errors.New("lease token is required")
 	}
-	if _, err := r.pool.Exec(ctx, `
+	row := r.pool.QueryRow(ctx, `
 		WITH rerun AS (
 			UPDATE movie_match_queue
 			SET available_at = NOW(),
@@ -490,16 +491,17 @@ func (r *MovieMatchQueueRepository) Delete(ctx context.Context, mediaFileID int,
 			WHERE media_file_id = $1
 			  AND lease_token = $2
 			  AND rerun_requested
-			RETURNING media_file_id
-		)
+			RETURNING media_folder_id, deferred_extra_paths
+        ), finished AS (
 		DELETE FROM movie_match_queue
 		WHERE media_file_id = $1
 		  AND lease_token = $2
 		  AND NOT rerun_requested
-	`, mediaFileID, leaseToken); err != nil {
-		return fmt.Errorf("deleting movie queue row: %w", err)
-	}
-	return nil
+	        RETURNING media_folder_id, deferred_extra_paths
+        )
+        SELECT * FROM rerun UNION ALL SELECT * FROM finished
+    `, mediaFileID, leaseToken)
+	return r.finishExtras(ctx, row)
 }
 
 func (r *MovieMatchQueueRepository) DeleteByFolder(ctx context.Context, folderID int) (int, error) {
@@ -547,7 +549,7 @@ func (r *MovieMatchQueueRepository) UpdateFailure(ctx context.Context, mediaFile
 	if err != nil {
 		return fmt.Errorf("encoding movie queue failure: %w", err)
 	}
-	if _, err := r.pool.Exec(ctx, `
+	row := r.pool.QueryRow(ctx, `
 		UPDATE movie_match_queue
 		SET last_error = CASE WHEN rerun_requested THEN last_error ELSE left($2, 2000) END,
 			failure_kind = CASE WHEN rerun_requested THEN failure_kind ELSE $3 END,
@@ -577,10 +579,9 @@ func (r *MovieMatchQueueRepository) UpdateFailure(ctx context.Context, mediaFile
 			lease_forced_rerun = false,
 			updated_at = NOW()
 		WHERE media_file_id = $1 AND lease_token = $7
-	`, mediaFileID, message, kind, detail, intervalLiteral(movieQueueRetryDelay), intervalLiteral(matchQueueRetryMaxDelay), leaseToken); err != nil {
-		return fmt.Errorf("updating movie queue error: %w", err)
-	}
-	return nil
+	 RETURNING media_folder_id, deferred_extra_paths
+    `, mediaFileID, message, kind, detail, intervalLiteral(movieQueueRetryDelay), intervalLiteral(matchQueueRetryMaxDelay), leaseToken)
+	return r.finishExtras(ctx, row)
 }
 
 // RetryNowByFolder explicitly wakes every queued row, including parked and
@@ -919,20 +920,4 @@ func scanClaimedMovies(rows pgx.Rows) ([]claimedMovie, error) {
 
 func intervalLiteral(d time.Duration) string {
 	return fmt.Sprintf("%.0f seconds", d.Seconds())
-}
-
-// LeasedUnlinkedMoviePaths returns only jobs still awaiting a content ID.
-// A worker may keep its lease through enrichment long after linking the file.
-func (r *MovieMatchQueueRepository) LeasedUnlinkedMoviePaths(ctx context.Context, folderID int) ([]string, error) {
-	rows, err := r.pool.Query(ctx, `
-  SELECT mf.file_path
-  FROM movie_match_queue q
-  JOIN media_files mf ON mf.id = q.media_file_id
-  WHERE q.media_folder_id = $1 AND q.state = 'pending'
-    AND q.lease_token <> '' AND q.available_at > NOW()
-    AND (mf.content_id IS NULL OR mf.content_id = '')`, folderID)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowTo[string])
 }

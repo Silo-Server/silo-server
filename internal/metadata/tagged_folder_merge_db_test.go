@@ -537,31 +537,35 @@ func TestFirstScanAttachesTrailerAfterMovieMatchDB(t *testing.T) {
 	}
 }
 
-// Complete the independent worker's claim on the second observation. This
-// keeps the parent unlinked through the scoped drain and the first check,
-// without relying on the scheduler or a sleep.
-type leasedMovieQueue struct {
+// Hold a real claim until ingest has exhausted its retries. Releasing it
+// then models a slow pre-link lookup without depending on wall time.
+type heldMovieClaim struct {
 	*metadata.MovieMatchQueueRepository
-	worker   *metadata.MatchWorker
-	job      models.MovieMatchJob
-	observed bool
+	job models.MovieMatchJob
 }
 
-func (q *leasedMovieQueue) LeasedUnlinkedMoviePaths(ctx context.Context, folderID int) ([]string, error) {
-	if q.observed {
-		q.worker.ProcessFile(ctx, q.job.File)
-	}
-	paths, err := q.MovieMatchQueueRepository.LeasedUnlinkedMoviePaths(ctx, folderID)
-	q.observed = len(paths) > 0
-	return paths, err
+func (q *heldMovieClaim) Claim(context.Context, int) ([]models.MovieMatchJob, error) {
+	return []models.MovieMatchJob{q.job}, nil
 }
 
 func TestFirstScanAttachesTrailerWithIndependentMovieLeaseDB(t *testing.T) {
+	t.Run("slow match", func(t *testing.T) { checkIndependentMovieLease(t, false) })
+	t.Run("worker lost after linking", func(t *testing.T) { checkIndependentMovieLease(t, true) })
+}
+
+func checkIndependentMovieLease(t *testing.T, lostWorker bool) {
+	t.Helper()
 	h := newIngestHarness(t, &stubTMDB{movies: []catalogMovie{batman}})
 	folder := h.movieLibrary(t, t.TempDir())
 	dir := filepath.Join(folder.Paths[0], taggedName(batman))
-	movie := writeMovieFile(t, dir, taggedName(batman)+".mkv")
-	writeMovieFile(t, filepath.Join(dir, "Trailers"), "First Look.mkv")
+	movieDir := dir
+	trailer := filepath.Join(dir, "Trailers", "First Look.mkv")
+	if lostWorker {
+		trailer = filepath.Join(dir, taggedName(batman)+"-trailer.mkv")
+		movieDir = filepath.Join(dir, "1080p")
+	}
+	movie := writeMovieFile(t, movieDir, taggedName(batman)+".mkv")
+	writeMovieFile(t, filepath.Dir(trailer), filepath.Base(trailer))
 	ctx := t.Context()
 	result, err := h.scan.ScanFolder(ctx, folder)
 	if err != nil {
@@ -578,13 +582,48 @@ func TestFirstScanAttachesTrailerWithIndependentMovieLeaseDB(t *testing.T) {
 	if n, err := worker.ProcessAllByFolderAndPathPrefix(ctx, folder.ID, dir, time.Time{}); err != nil || n != 0 {
 		t.Fatalf("scoped drain processed %d: %v", n, err)
 	}
-	h.scan.SetMovieQueueSyncer(&leasedMovieQueue{MovieMatchQueueRepository: queue, worker: worker, job: jobs[0]})
+
 	if err := h.scan.RetryDeferredExtras(ctx, folder, result); err != nil {
 		t.Fatal(err)
+	}
+	if lostWorker {
+		// The first worker linked the movie but stopped before acknowledging
+		// the job. A queue sync must leave the pending attachment recoverable.
+		worker.ProcessFile(ctx, jobs[0].File)
+		h.expectMatched(t, movie, batman)
+		jobs[0] = h.reclaimMovie(t, queue, dir, jobs[0])
+	}
+	independent := scanner.NewScanner(files, "", nil, 1, false, 0)
+	queue.SetExtraAttacher(independent.AttachMovieExtras)
+	worker.SetMovieFileClaimer(&heldMovieClaim{queue, jobs[0]})
+	if n, err := worker.ProcessBatch(ctx); err != nil || n != 1 {
+		t.Fatalf("independent match processed %d: %v", n, err)
 	}
 	item := h.expectMatched(t, movie, batman)
 	got, err := catalog.NewExtraRepository(h.pool).ListWithFilesByParentID(ctx, item.contentID)
 	if err != nil || len(got) != 1 || got[0].Kind != models.ExtraKindTrailer {
 		t.Fatalf("first scan with leased movie: got %+v, %v", got, err)
 	}
+	if n, err := queue.CountByFolderAndState(ctx, folder.ID, "pending"); err != nil || n != 0 {
+		t.Fatalf("pending after match: %d, %v", n, err)
+	}
+}
+
+func (h *ingestHarness) reclaimMovie(t *testing.T, queue *metadata.MovieMatchQueueRepository, dir string, stale models.MovieMatchJob) models.MovieMatchJob {
+	t.Helper()
+	ctx := t.Context()
+	if _, err := h.pool.Exec(ctx, "UPDATE movie_match_queue SET available_at = NOW() WHERE media_file_id = $1", stale.File.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := queue.SyncForFolder(ctx, stale.File.MediaFolderID); err != nil {
+		t.Fatal(err)
+	}
+	jobs, err := queue.ClaimByFolderAndPathPrefix(ctx, stale.File.MediaFolderID, dir, 1, time.Time{})
+	if err != nil || len(jobs) != 1 {
+		t.Fatalf("reclaim pending attachment: %v, %v", jobs, err)
+	}
+	if err := queue.Delete(ctx, stale.File.ID, stale.LeaseToken); err != nil {
+		t.Fatal(err)
+	}
+	return jobs[0]
 }
