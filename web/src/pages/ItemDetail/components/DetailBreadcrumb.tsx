@@ -34,14 +34,15 @@ export default function DetailBreadcrumb({ segments }: DetailBreadcrumbProps) {
                   to={segment.href}
                   itemType={segment.itemType}
                   up
+                  replace
                   dir="auto"
-                  className="bidi-text text-muted-foreground hover:text-foreground text-[0.8125rem] transition-colors"
+                  className="bidi-text text-foreground/90 hover:text-foreground text-[0.8125rem] transition-colors"
                 >
                   {segment.label}
                 </ViewTransitionLink>
               ) : (
                 <span
-                  className="text-muted-foreground/60 text-[0.8125rem]"
+                  className="text-foreground/80 text-[0.8125rem]"
                   {...(isLast ? { "aria-current": "page" as const } : {})}
                 >
                   {segment.label}

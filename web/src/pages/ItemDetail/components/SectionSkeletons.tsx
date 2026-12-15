@@ -37,33 +37,6 @@ export function CrewSkeleton({ rows = 3 }: { rows?: number }) {
   );
 }
 
-/** Skeleton for the season poster carousel (portrait cards + title) */
-export function SeasonCarouselSkeleton({ count = 6 }: { count?: number }) {
-  return (
-    <section>
-      <div className="mb-5 flex items-end justify-between gap-4">
-        <Skeleton className="h-6 w-24" />
-        <Skeleton className="h-4 w-14" />
-      </div>
-      <div className="relative">
-        <div className="overflow-hidden pb-5">
-          <div className="flex gap-4">
-            {Array.from({ length: count }, (_, i) => (
-              <div key={i} className="w-[160px] shrink-0 sm:w-[170px]">
-                <Skeleton className="aspect-[2/3] w-full rounded-xl" />
-                <div className="px-0.5 pt-2.5">
-                  <Skeleton className="h-3.5 w-[70%]" />
-                  <Skeleton className="mt-1 h-3 w-[50%]" />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
 /** Skeleton for the "More Like This" poster carousel. */
 export function RecommendationGridSkeleton({ count = 6 }: { count?: number }) {
   const { cardPresentation } = useUICustomization();
@@ -92,20 +65,6 @@ function EpisodeCaptionSkeleton() {
       <Skeleton className="h-3 w-full" />
       <Skeleton className="h-3 w-full" />
       <Skeleton className="h-3 w-2/3" />
-    </div>
-  );
-}
-
-/** Skeleton for the episode grid on a season page (landscape cards + text) */
-export function EpisodeGridSkeleton({ count = 10 }: { count?: number }) {
-  return (
-    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-      {Array.from({ length: count }, (_, i) => (
-        <div key={i}>
-          <Skeleton className="aspect-video w-full rounded-lg" />
-          <EpisodeCaptionSkeleton />
-        </div>
-      ))}
     </div>
   );
 }

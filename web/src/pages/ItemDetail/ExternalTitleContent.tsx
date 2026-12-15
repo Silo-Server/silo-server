@@ -22,7 +22,7 @@ import HeroCrewLine from "./components/HeroCrewLine";
 import MetadataBadges from "./components/MetadataBadges";
 import RequestActionBar from "./components/RequestActionBar";
 import ScoreRow from "./components/ScoreRow";
-import { SeasonRail } from "./SeasonCarousel";
+import { SeasonRail } from "./SeasonRail";
 import { useT } from "@/i18n";
 
 interface ExternalTitleContentProps {

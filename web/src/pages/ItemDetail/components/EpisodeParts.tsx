@@ -14,6 +14,7 @@ import { hasMachineTranslation } from "./machineTranslation";
  */
 export default function EpisodeParts({
   episode,
+  initialPartId,
   hideOverviews,
   firstHidden = hideOverviews,
   onRevealOverview,
@@ -24,6 +25,7 @@ export default function EpisodeParts({
   machineTranslated,
 }: {
   episode: EpisodeListItem;
+  initialPartId?: string;
   /** Spoiler protection for the episodes' descriptions. */
   hideOverviews: boolean;
   /**
@@ -52,7 +54,7 @@ export default function EpisodeParts({
     overview: firstOverview ?? episode.overview,
   };
   const parts = [first, ...(episode.spanned_episodes ?? [])];
-  const [selectedId, setSelectedId] = useState(first.content_id);
+  const [selectedId, setSelectedId] = useState(initialPartId ?? first.content_id);
   const selected = parts.find((part) => part.content_id === selectedId) ?? first;
   const titleOf = (part: (typeof parts)[number]) =>
     part.title?.trim() || t("web.detail.episodes.numbered", { episode: part.episode_number });

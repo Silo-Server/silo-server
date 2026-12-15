@@ -451,16 +451,17 @@ export default function ActionBar({
   const showPlayChoiceDialog =
     !hasMultipleVersions && playLabel === resumeLabel && !!playHref && !!restartHref;
   const displayedPlayLabel = showPlayChoiceDialog ? t("web.detail.actions.play") : playLabel;
-  const playText = compactMobile ? (
-    <>
-      <span className="detail-full-label">{displayedPlayLabel}</span>
-      <span className="detail-short-label">
-        {displayedPlayLabel === resumeLabel ? resumeLabel : t("web.detail.actions.play")}
-      </span>
-    </>
-  ) : (
-    displayedPlayLabel
-  );
+  const playText =
+    compactMobile && reportKind !== "series" ? (
+      <>
+        <span className="detail-full-label">{displayedPlayLabel}</span>
+        <span className="detail-short-label">
+          {displayedPlayLabel === resumeLabel ? resumeLabel : t("web.detail.actions.play")}
+        </span>
+      </>
+    ) : (
+      displayedPlayLabel
+    );
 
   // A thin bar in the pill's bottom padding, under the label, so the label
   // stays on the solid accent. The fill is the label color (it reads wherever
@@ -1250,8 +1251,9 @@ export default function ActionBar({
           <Button
             variant="glass"
             onClick={onToggleWatched}
+            aria-label={watchedLabel}
             disabled={isUpdatingWatched}
-            className={`${responsivePrimaryActionClass} h-11 min-w-[161px] rounded-full px-5 text-[0.875rem] font-semibold enabled:cursor-pointer`}
+            className={`${responsivePrimaryActionClass} detail-watched-action h-11 min-w-[161px] rounded-full px-5 text-[0.875rem] font-semibold enabled:cursor-pointer`}
           >
             <Check className="size-[18px]" />
             {compactMobile ? (
