@@ -110,21 +110,21 @@ type blobCopy struct {
 }
 
 // blobRead is what a worker read for one ref: the referenced object, then
-// its ladder variants. err is a failed listing of the variants.
+// its ladder variants. err is a failed read or listing, which fails the copy.
 type blobRead struct {
 	objects []readObject
 	err     error
 }
 
 // readObject is one object read ahead of its turn. data is nil for an
-// object too large to read ahead. err is a failed read, which fails the copy
-// only if no earlier ref wrote the object.
+// object too large to read ahead. shared marks an object another ref reads
+// and writes: this ref leaves it alone.
 type readObject struct {
-	key   string
-	found bool
-	info  blobstore.ObjectInfo
-	data  []byte
-	err   error
+	key    string
+	found  bool
+	shared bool
+	info   blobstore.ObjectInfo
+	data   []byte
 }
 
 // copyBlobs writes each copy's object, and a ladder ref's variants, into tw
@@ -132,7 +132,8 @@ type readObject struct {
 // keeping about budgetBytes (blobReadAheadBytes) read and not yet written.
 // missing is called, in order, for each ref whose object is gone; a variant
 // gone between the listing and the read is left out. An object two refs
-// share is written once.
+// share (legacy originals in one directory share their variants) is read
+// and written once, by the ref that claims it first.
 func copyBlobs(ctx context.Context, tw *tar.Writer, copies []blobCopy, budgetBytes int64, result *blobCopyResult, missing func(blobRef)) error {
 	ctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
@@ -141,6 +142,7 @@ func copyBlobs(ctx context.Context, tw *tar.Writer, copies []blobCopy, budgetByt
 		wg.Wait()
 	}()
 	budget := newReadBudget(ctx, budgetBytes)
+	var claimed sync.Map
 	reads := make([]chan blobRead, len(copies))
 	for i := range reads {
 		reads[i] = make(chan blobRead, 1)
@@ -165,7 +167,7 @@ func copyBlobs(ctx context.Context, tw *tar.Writer, copies []blobCopy, budgetByt
 	for range blobReadWorkers {
 		wg.Go(func() {
 			for i := range next {
-				reads[i] <- readBlobs(ctx, i, copies[i], budget)
+				reads[i] <- readBlobs(ctx, i, copies[i], budget, &claimed)
 			}
 		})
 	}
@@ -264,16 +266,29 @@ func (b *readBudget) setHead(i int) {
 }
 
 // readBlobs reads ref i's object and, for a ladder ref whose object exists,
-// its variants. A failed read is recorded and the rest are still read: the
-// writer fails the copy on it only when no earlier ref wrote that object, and
-// a variant listed after it may not be written yet.
-func readBlobs(ctx context.Context, i int, c blobCopy, budget *readBudget) blobRead {
+// its variants, skipping any object another ref claimed in claimed. Every
+// object it reads is one only this ref writes, so the first failed read
+// fails the copy and ends the ref's reads.
+func readBlobs(ctx context.Context, i int, c blobCopy, budget *readBudget, claimed *sync.Map) blobRead {
 	var read blobRead
 	if c.store == nil {
 		return read
 	}
-	read.objects = append(read.objects, readRecorded(ctx, i, c.store, c.dir, c.ref.key, budget))
-	if first := read.objects[0]; (first.err == nil && !first.found) || !c.ref.ladder {
+	claim := func(key string) bool {
+		_, taken := claimed.LoadOrStore(c.dir+key, struct{}{})
+		return !taken
+	}
+	first := readObject{key: c.ref.key, shared: true}
+	if claim(c.ref.key) {
+		obj, err := readAhead(ctx, i, c.store, c.dir+c.ref.key, c.ref.key, budget)
+		if err != nil {
+			read.err = err
+			return read
+		}
+		first = obj
+	}
+	read.objects = append(read.objects, first)
+	if (!first.shared && !first.found) || !c.ref.ladder {
 		return read
 	}
 	siblings, err := ladderSiblings(ctx, c.store, c.ref.key)
@@ -282,18 +297,17 @@ func readBlobs(ctx context.Context, i int, c blobCopy, budget *readBudget) blobR
 		return read
 	}
 	for _, key := range siblings {
-		read.objects = append(read.objects, readRecorded(ctx, i, c.store, c.dir, key, budget))
+		if !claim(key) {
+			continue
+		}
+		obj, err := readAhead(ctx, i, c.store, c.dir+key, key, budget)
+		if err != nil {
+			read.err = err
+			return read
+		}
+		read.objects = append(read.objects, obj)
 	}
 	return read
-}
-
-// readRecorded is readAhead with a failure kept on the object.
-func readRecorded(ctx context.Context, i int, store blobstore.Store, dir, key string, budget *readBudget) readObject {
-	obj, err := readAhead(ctx, i, store, dir+key, key, budget)
-	if err != nil {
-		return readObject{key: key, err: err}
-	}
-	return obj
 }
 
 // readAhead reads one object of ref i into memory, holding its size in the
@@ -369,13 +383,8 @@ func writeRead(ctx context.Context, tw *tar.Writer, c blobCopy, read blobRead, w
 	for i, obj := range read.objects {
 		name := c.dir + obj.key
 		switch {
-		case written[name]:
-			// Shared with an earlier ref (legacy originals in one directory
-			// share their variants): already copied, so a failed read of it
-			// here does not matter.
+		case obj.shared || written[name]:
 			continue
-		case obj.err != nil:
-			return obj.err
 		case obj.data == nil && obj.found:
 			found, err := copyBlobAs(ctx, tw, c.store, name, obj.key, written, result)
 			if err != nil {

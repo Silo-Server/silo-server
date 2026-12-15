@@ -240,79 +240,57 @@ func TestWriteBlobsStopsReadingWhenTheUploadFails(t *testing.T) {
 	}
 }
 
-// TestWriteReadSkipsAFailedReadOfAWrittenObject: legacy originals in one
-// directory share their variants, so a later ref can read an object an
-// earlier ref already wrote. A failed read of that copy fails nothing; a
-// failed read of an object not yet written does.
-func TestWriteReadSkipsAFailedReadOfAWrittenObject(t *testing.T) {
-	ctx := context.Background()
-	dir := "local/movies/m1/abcd1234/poster/"
-	failed := errors.New("connection reset")
-	c := blobCopy{ref: blobRef{store: storeAssets, key: dir + "original.webp", ladder: true}, store: blobstoretest.New(), dir: storeAssets + "/"}
-	read := blobRead{objects: []readObject{
-		{key: dir + "original.webp", found: true, info: blobstore.ObjectInfo{Size: 1}, data: []byte("o")},
-		{key: dir + "w500.jpg", err: failed},
-	}}
-	written := map[string]bool{storeAssets + "/" + dir + "w500.jpg": true}
-	var out bytes.Buffer
-	tw := tar.NewWriter(&out)
-	var result blobCopyResult
-	noMissing := func(ref blobRef) { t.Errorf("%s reported missing", ref.key) }
-	if err := writeRead(ctx, tw, c, read, written, &result, noMissing); err != nil {
-		t.Fatalf("a failed read of a written object failed the copy: %v", err)
-	}
-	if result.count != 1 {
-		t.Errorf("count = %d, want the original only", result.count)
-	}
-
-	delete(written, storeAssets+"/"+dir+"w500.jpg")
-	delete(written, storeAssets+"/"+dir+"original.webp")
-	if err := writeRead(ctx, tw, c, read, written, &result, noMissing); !errors.Is(err, failed) {
-		t.Fatalf("writeRead = %v, want the failed read of an object not yet written", err)
-	}
-}
-
-// failingStore fails every read of one key.
-type failingStore struct {
+// countingStore counts the reads of each key.
+type countingStore struct {
 	*blobstoretest.Memory
-	key string
-	err error
+	mu    sync.Mutex
+	reads map[string]int
 }
 
-func (s failingStore) Get(ctx context.Context, key string) (io.ReadCloser, blobstore.ObjectInfo, error) {
-	if key == s.key {
-		return nil, blobstore.ObjectInfo{}, s.err
-	}
+func (s *countingStore) Get(ctx context.Context, key string) (io.ReadCloser, blobstore.ObjectInfo, error) {
+	s.mu.Lock()
+	s.reads[key]++
+	s.mu.Unlock()
 	return s.Memory.Get(ctx, key)
 }
 
-// TestReadBlobsReadsVariantsPastAFailedRead: a failed read of a variant an
-// earlier ref already wrote does not end the ref's ladder, so a variant
-// listed after it is still read and written.
-func TestReadBlobsReadsVariantsPastAFailedRead(t *testing.T) {
+// TestCopyBlobsReadsASharedObjectOnce: legacy originals in one directory
+// list each other and their variants as one ladder. Each object is read and
+// written once, so a second read of an object already copied can neither
+// fail the copy nor hold it up.
+func TestCopyBlobsReadsASharedObjectOnce(t *testing.T) {
 	ctx := context.Background()
 	dir := "local/movies/m1/abcd1234/poster/"
-	store := failingStore{Memory: blobstoretest.New(), key: dir + "w300.jpg", err: errors.New("connection reset")}
-	for _, name := range []string{"original.webp", "w300.jpg", "w500.jpg"} {
+	store := &countingStore{Memory: blobstoretest.New(), reads: map[string]int{}}
+	var want []string
+	for _, name := range []string{"original.jpg", "original.webp", "w300.jpg", "w500.jpg"} {
 		if err := store.Put(ctx, dir+name, []byte(name)); err != nil {
 			t.Fatal(err)
 		}
+		want = append(want, storeAssets+"/"+dir+name)
 	}
-	c := blobCopy{ref: blobRef{store: storeAssets, key: dir + "original.webp", ladder: true}, store: store, dir: storeAssets + "/"}
-	read := readBlobs(ctx, 0, c, newReadBudget(ctx, 1<<20))
+	var copies []blobCopy
+	for _, name := range []string{"original.jpg", "original.webp"} {
+		copies = append(copies, blobCopy{ref: blobRef{store: storeAssets, key: dir + name, ladder: true}, store: store, dir: storeAssets + "/"})
+	}
 
-	written := map[string]bool{storeAssets + "/" + dir + "w300.jpg": true}
 	var out bytes.Buffer
 	tw := tar.NewWriter(&out)
 	var result blobCopyResult
-	if err := writeRead(ctx, tw, c, read, written, &result, func(ref blobRef) { t.Errorf("%s reported missing", ref.key) }); err != nil {
-		t.Fatalf("writeRead: %v", err)
+	if err := copyBlobs(ctx, tw, copies, blobReadAheadBytes, &result, func(ref blobRef) { t.Errorf("%s reported missing", ref.key) }); err != nil {
+		t.Fatalf("copying: %v", err)
 	}
 	if err := tw.Close(); err != nil {
 		t.Fatal(err)
 	}
 	names, _ := tarEntries(t, out.Bytes())
-	if want := []string{storeAssets + "/" + dir + "original.webp", storeAssets + "/" + dir + "w500.jpg"}; !slices.Equal(names, want) {
-		t.Fatalf("entries = %v, want %v", names, want)
+	slices.Sort(names)
+	if !slices.Equal(names, want) {
+		t.Fatalf("entries = %v, want each object once: %v", names, want)
+	}
+	for key, n := range store.reads {
+		if n != 1 {
+			t.Errorf("%s read %d times", key, n)
+		}
 	}
 }
