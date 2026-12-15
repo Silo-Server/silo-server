@@ -733,7 +733,9 @@ export function reportProfileUnverified(
     return;
   }
 
-  // A reload while the prompt is open must also require a fresh selection.
+  // Only the mounted prompt keeps the profile. A reload or a new request
+  // must not restore the rejected selection before verification succeeds.
+  setProfileId(null);
   storage.remove(storage.KEYS.CURRENT_PROFILE);
   const session = captureSessionIdentity();
   const generation = getProfileTokenGeneration();
@@ -742,7 +744,7 @@ export function reportProfileUnverified(
     () => {
       if (
         isSessionIdentityCurrent(session) &&
-        getProfileId() === requestProfileId &&
+        getProfileId() === null &&
         getProfileTokenGeneration() === generation
       ) {
         profileUnverifiedListener?.();

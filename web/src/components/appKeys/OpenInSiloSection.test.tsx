@@ -130,7 +130,10 @@ it.each([null, "expired"])(
   async (initial) => {
     const { pin, send, clear } = await requestWithRejectedProof(initial);
     state.verifyProfilePin.mockResolvedValueOnce({ valid: true, profile_token: "renewed" });
-    state.selectProfile.mockImplementationOnce((_, proof) => setProfileToken(proof));
+    state.selectProfile.mockImplementationOnce((profile, proof) => {
+      setProfileId(profile.id);
+      setProfileToken(proof);
+    });
     fireEvent.change(pin, { target: { value: "1234" } });
     fireEvent.submit(pin.closest("form")!);
     await screen.findByText(code.code);

@@ -219,6 +219,21 @@ it("retries only the capability check while holding a code without a password to
   expect(redeems()).toHaveLength(1);
 });
 
+it("accepts a disabled answer from an explicit Retry without another request", async () => {
+  redeem = async () => json({ ...redeemed, set_password_token: undefined });
+  await redeemAfterCapabilityError();
+  const retry = await screen.findByRole("button", { name: "Retry" });
+  capability = vi
+    .fn()
+    .mockResolvedValueOnce(json({ ...available, app_codes: false }))
+    .mockImplementation(async () => problemResponse(503, "dependency_unavailable"));
+  fireEvent.click(retry);
+  await screen.findByText(/Ask an administrator of this server for a new one/);
+  expect(capability).toHaveBeenCalledOnce();
+  expect(redeems()).toHaveLength(1);
+  expect(screen.queryByText(redeemed.code)).toBeNull();
+});
+
 it("confirms a stale disabled retry after a failed background capability read", async () => {
   const { client } = await mountWithCodes();
   capability = async () => problemResponse(503, "dependency_unavailable");

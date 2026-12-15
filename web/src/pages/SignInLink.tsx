@@ -71,16 +71,16 @@ export default function SignInLink() {
   // A failed or unfinished refresh can still carry the previous answer.
   // Only a successful, completed read can settle the check for an issued code.
   const hasCode = stage.kind === "redeemed" && !!stage.redeemed.appCode;
-  const [checkedCode, setCheckedCode] = useState(false);
+  const [needsConfirmation, setNeedsConfirmation] = useState(true);
   const { refetch } = capability;
   const settled = capability.isSuccess && capability.fetchStatus === "idle";
   useEffect(() => {
-    if (!hasCode || checkedCode || !settled) return;
+    if (!hasCode || !needsConfirmation || !settled) return;
     if (!canOfferCode) void refetch();
-    setCheckedCode(true);
-  }, [hasCode, checkedCode, settled, canOfferCode, refetch]);
+    setNeedsConfirmation(false);
+  }, [hasCode, needsConfirmation, settled, canOfferCode, refetch]);
 
-  const checkingCode = needsCode && !canOfferCode && (!settled || !checkedCode);
+  const checkingCode = needsCode && !canOfferCode && (!settled || needsConfirmation);
   // From Continue until the answer settles the link may already be spent, so
   // the page asks before it is left then too; after a handled failure it
   // holds nothing.
@@ -141,7 +141,11 @@ export default function SignInLink() {
               type="button"
               className="w-full"
               disabled={capability.isFetching}
-              onClick={() => void capability.refetch()}
+              onClick={() => {
+                // Retry starts after redemption, so its answer is already fresh.
+                setNeedsConfirmation(false);
+                void refetch();
+              }}
             >
               {t("common.retry")}
             </Button>
