@@ -1406,6 +1406,13 @@ func localMediaReachable(content localSidecarContent) bool {
 // localDeclaredProviderIDs returns the provider IDs the local files declare
 // for an item.
 func (s *MetadataService) localDeclaredProviderIDs(ctx context.Context, providers localSources, req MetadataRequest) (map[string]string, error) {
+	ids, _, err := localDocumentIdentity(ctx, providers, req)
+	return ids, err
+}
+
+// A URL-only NFO declares IDs without supplying a metadata document.
+func localDocumentIdentity(ctx context.Context, providers localSources, req MetadataRequest) (map[string]string, bool, error) {
+	var hasDocument bool
 	declared := map[string]string{}
 	for _, provider := range providers {
 		mp, ok := provider.(MetadataProvider)
@@ -1414,11 +1421,12 @@ func (s *MetadataService) localDeclaredProviderIDs(ctx context.Context, provider
 		}
 		result, err := mp.GetMetadata(ctx, req)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", provider.Slug(), err)
+			return nil, false, fmt.Errorf("%s: %w", provider.Slug(), err)
 		}
+		hasDocument = hasDocument || (result != nil && result.HasMetadata)
 		addDeclaredProviderIDs(declared, localResultProviderIDs(ctx, provider, req, result))
 	}
-	return declared, nil
+	return declared, hasDocument, nil
 }
 
 // localResultProviderIDs returns the provider IDs a local provider's files

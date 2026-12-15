@@ -59,6 +59,12 @@ func (s *MetadataService) applyLocalItem(
 		}
 		req.Language, imageReq.Language = language, language
 	}
+	if split != nil {
+		rejected, err := s.filterSplitSources(ctx, item.ContentID, folderID, &req, &imageReq)
+		if err != nil || len(req.AllGroupFilePaths) == 0 {
+			return localReapplyNone, rejected, err
+		}
+	}
 	accumulator := &MetadataResult{}
 	declared := map[string]string{}
 	var images []RemoteImage

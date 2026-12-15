@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -175,4 +176,76 @@ func (s *MetadataService) splitPinForFile(ctx context.Context, folderID int, obs
 		return false, false, fmt.Errorf("checking split identity pin for %s: %w", observedRootPath, err)
 	}
 	return rootWide || fileScope, rootWide, nil
+}
+
+// Metadata and artwork have independent search orders. Check each version's
+// identity before either search so a higher-priority NFO cannot hide another
+// movie's standalone poster.
+func (s *MetadataService) filterSplitSources(ctx context.Context, id string, folderID int, req *MetadataRequest, images *ImageRequest) (map[string]string, error) {
+	// With one file in a verified folder, both searches already use the
+	// same source. The regular declared-ID check covers that case.
+	if len(req.AllGroupFilePaths) == 1 && len(req.PrimarySidecarSearchPaths) == 1 {
+		return nil, nil
+	}
+	lister, ok := s.fileRepo.(metadataContentFileLister)
+	if !ok {
+		return nil, errSplitChanged
+	}
+	versions, err := lister.GetByContentID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	scope := itemChainScopeFolders(ctx)
+	if folderID > 0 {
+		scope = []int{folderID}
+	}
+	rejected := map[string]string{}
+	var files, roots []string
+	for _, file := range versions {
+		if file == nil || !slices.Contains(req.AllGroupFilePaths, file.FilePath) {
+			continue
+		}
+		if !slices.Contains(scope, file.MediaFolderID) {
+			continue
+		}
+		sources, err := s.localSidecarProviders(ctx, file.MediaFolderID, req.ContentType)
+		if err != nil {
+			return nil, err
+		}
+		if len(sources) == 0 {
+			continue
+		}
+		one := *req
+		one.FilePath, one.RepresentativeFilePath = file.FilePath, file.FilePath
+		one.AllGroupFilePaths = []string{file.FilePath}
+		one.ObservedRootPath, one.PrimarySidecarSearchPaths = "", nil
+		if slices.Contains(req.PrimarySidecarSearchPaths, file.ObservedRootPath) {
+			one.ObservedRootPath = file.ObservedRootPath
+			one.PrimarySidecarSearchPaths = []string{file.ObservedRootPath}
+		}
+		ids, hasDocument, err := localDocumentIdentity(ctx, sources, one)
+		if err != nil {
+			return nil, err
+		}
+		// In a folder unsafe for directory lookup, only a file-specific
+		// document can vouch for a standalone poster.
+		if len(ids) != 0 {
+			addDeclaredProviderIDs(rejected, ids)
+		} else if hasDocument || one.ObservedRootPath != "" {
+			if len(files) == 0 {
+				req.ObservedRootPath = one.ObservedRootPath
+			}
+			files = append(files, file.FilePath)
+			roots = append(roots, one.PrimarySidecarSearchPaths...)
+		}
+	}
+	req.AllGroupFilePaths = files
+	if len(files) == 0 {
+		return rejected, nil
+	}
+	req.FilePath, req.RepresentativeFilePath = files[0], files[0]
+	req.PrimarySidecarSearchPaths = compactUniqueFilePaths(roots)
+	images.RepresentativeFilePath, images.AllGroupFilePaths = files[0], files
+	images.PrimarySidecarSearchPaths = req.PrimarySidecarSearchPaths
+	return nil, nil
 }

@@ -768,7 +768,8 @@ func TestSplitMovieSpecialistIdentifyDB(t *testing.T) {
 
 func TestSplitMovieArtworkConflictDB(t *testing.T) {
 	h, folder, _, file, initial := provisionalSplitMovie(t)
-	writeFixtureFile(t, filepath.Join(filepath.Dir(file), "movie.nfo"), "<movie><title>Quiet Orbit</title></movie>")
+	primary := strings.TrimSuffix(file, ".mkv") + ".nfo"
+	writeFixtureFile(t, primary, "<movie><title>Quiet Orbit</title></movie>")
 	h.ingest(t, folder)
 	other := h.movieLibrary(t, t.TempDir())
 	metadata.SetChainForTest(h.service, other.ID, nfo.NewProvider())
@@ -788,23 +789,80 @@ func TestSplitMovieArtworkConflictDB(t *testing.T) {
  VALUES ($1, 'root', $2, 'movie', 'Quiet Orbit')`, other.ID, dir); err != nil {
 		t.Fatal(err)
 	}
-	poster := filepath.Join(dir, "nfo-art.jpg")
-	writeFixtureFile(t, poster, "poster")
-	path := filepath.Join(dir, "Other.nfo")
-	for _, id := range []string{tmdbID(batman.tmdb), ""} {
-		writeNewerFile(t, path, movieNFO("Quiet Orbit", "Plot", id+`<thumb aspect="poster">nfo-art.jpg</thumb>`))
+	// An item-wide refresh can find the title in one library and the
+	// standalone poster in another, before any sidecar observations exist.
+	standalone := filepath.Join(dir, "Other-poster.jpg")
+	writeFixtureFile(t, standalone, "poster")
+	generic := filepath.Join(dir, "movie.nfo")
+	writeFixtureFile(t, generic, movieNFO("Wrong", "Source", tmdbID(batman.tmdb)))
+	repo := catalog.NewItemRepository(h.pool)
+	if err := h.service.RefreshItem(ctx, initial.contentID); err != nil {
+		t.Fatal(err)
+	}
+	item, err := repo.GetByID(ctx, initial.contentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item.Title != "Quiet Orbit" || item.PosterSourcePath != "" {
+		t.Errorf("refresh: title %q poster %q", item.Title, item.PosterSourcePath)
+	}
+	checkSidecars := func(want string) {
+		t.Helper()
 		if _, err := h.service.CheckLocalSidecars(ctx, other.ID, other.Paths[0], scanner.ReadSidecarListing([]string{other.Paths[0], dir})); err != nil {
 			t.Fatal(err)
 		}
-		item, err := catalog.NewItemRepository(h.pool).GetByID(ctx, initial.contentID)
+		item, err := repo.GetByID(ctx, initial.contentID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if id != "" && item.PosterSourcePath != "" {
-			t.Errorf("conflicting NFO supplied %q", item.PosterSourcePath)
-		}
-		if id == "" && fileOf(item.PosterSourcePath) != poster {
-			t.Errorf("ID-free NFO poster = %q", item.PosterSourcePath)
+		if fileOf(item.PosterSourcePath) != want {
+			t.Fatalf("sidecars: poster %q, want %q", item.PosterSourcePath, want)
 		}
 	}
+	checkSidecars("")
+	writeNewerFile(t, standalone, "changed poster")
+	checkSidecars("")
+	// Once the scanner confirms a single-content folder, its NFO is
+	// readable. Reset must reject its old provider ID too.
+	if _, err := h.pool.Exec(ctx, `INSERT INTO observed_media_locations
+		(media_folder_id, observed_root_path, content_group_count, observed_file_count)
+		VALUES ($1, $2, 1, 1)`, other.ID, dir); err != nil {
+		t.Fatal(err)
+	}
+	checkReset := func(wantPoster string) {
+		t.Helper()
+		if err := h.service.ResetTargetForLibrary(ctx, metadata.RefreshTargetItem, initial.contentID, 0); err != nil {
+			t.Fatal(err)
+		}
+		item, err := repo.GetByID(ctx, initial.contentID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if item.Title != "Quiet Orbit" || fileOf(item.PosterSourcePath) != wantPoster {
+			t.Fatalf("reset: title %q poster %q, want %q", item.Title, item.PosterSourcePath, wantPoster)
+		}
+	}
+	checkReset("")
+	if err := os.Remove(generic); err != nil {
+		t.Fatal(err)
+	}
+	metadata.SetChainForTest(h.service, other.ID)
+	checkReset("")
+	metadata.SetChainForTest(h.service, other.ID, nfo.NewProvider())
+	if err := os.Remove(standalone); err != nil {
+		t.Fatal(err)
+	}
+	poster := filepath.Join(dir, "nfo-art.jpg")
+	writeFixtureFile(t, poster, "poster")
+	path := filepath.Join(dir, "Other.nfo")
+	const thumb = `<thumb aspect="poster">nfo-art.jpg</thumb>`
+	writeNewerFile(t, path, movieNFO("Quiet Orbit", "Plot", tmdbID(batman.tmdb)+thumb))
+	checkSidecars("")
+	writeNewerFile(t, path, movieNFO("Quiet Orbit", "Plot", thumb))
+	checkSidecars(poster)
+	// Reverse the order: the first version now names the original movie.
+	// An eligible later version must still supply both its fields and art.
+	writeNewerFile(t, primary, movieNFO("Wrong", "Source", tmdbID(batman.tmdb)))
+	writeFixtureFile(t, standalone, "poster")
+	checkReset(standalone)
 }
