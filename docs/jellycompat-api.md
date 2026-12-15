@@ -607,6 +607,12 @@ routing policy admits a progressive-remux transport. It evaluates container
 constraints against its MP4 output; direct play evaluates them against the
 original source container.
 
+Jellyfin Web and Swiftfin can build their own `Static=true` URLs. When the
+request names the `PlaySessionId` returned by `PlaybackInfo` and the selected
+version offers only a progressive remux, Silo serves that MP4 remux. A static
+request with a client-generated or missing play session ID still requests the
+original file, even if a recent negotiation exists for the same item.
+
 `EnableDirectStream=false` rules out serving the source streams unchanged but
 not copying video, which only `AllowVideoStreamCopy=false` forbids: such a
 request gets a video copy with the audio encoded when the profile accepts it

@@ -97,6 +97,37 @@ func TestHandleVideoStream_StaticBypassesNegotiatedCapabilityRejection(t *testin
 	}
 }
 
+func TestStaticStreamUsesNegotiatedProgressiveRemux(t *testing.T) {
+	for _, tc := range []struct {
+		sessionQuery string
+		capKbps      int
+		wantStatus   int
+		wantType     string
+	}{
+		{"&PlaySessionId=play-1", 0, 200, "video/mp4"},
+		{"&PlaySessionId=play-1", 10000, 200, "video/mp4"},
+		// A route lookup can find the same source for a client that skipped PlaybackInfo.
+		{"", 0, 200, "video/x-matroska"},
+		{"&PlaySessionId=client-generated", 0, 200, "video/x-matroska"},
+		{"&PlaySessionId=client-generated", 10000, 400, ""},
+	} {
+		handler, itemID, _ := newStaticDirectPlayHandler(t)
+		source := testCompatSource(handler.codec, testCompatVersion())
+		source.SupportsDirectPlay = false
+		source.SupportsTranscoding = false
+		source.ServerBitrateCapKbps = tc.capKbps
+		handler.playbackStore.Put(PlaybackSession{
+			ID: "play-1", CompatToken: "token-1", RouteItemID: itemID, MediaSources: []PlaybackMediaSource{source},
+		})
+
+		query := "Static=true&MediaSourceId=" + source.ID + tc.sessionQuery
+		rec := requestStaticStream(handler, "HEAD", itemID, query)
+		if rec.Code != tc.wantStatus || (tc.wantType != "" && rec.Header().Get("Content-Type") != tc.wantType) {
+			t.Errorf("%s cap %d = %d %q, want %d %s", query, tc.capKbps, rec.Code, rec.Header().Get("Content-Type"), tc.wantStatus, tc.wantType)
+		}
+	}
+}
+
 // serveStaticStream is requestStaticStream for a GET.
 func serveStaticStream(handler *PlaybackHandler, encodedID, rawQuery string) *httptest.ResponseRecorder {
 	return requestStaticStream(handler, "GET", encodedID, rawQuery)

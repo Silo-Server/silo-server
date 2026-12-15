@@ -3377,8 +3377,8 @@ func (h *PlaybackHandler) mediaSourceDTO(routeItemID, playSessionID string, sour
 	// alone, so only a transcode-only source reports hls. Swiftfin plays any
 	// TranscodingUrl before the direct URL and builds its own Static=true URL
 	// when there is none, so a source it can direct play carries no
-	// TranscodingUrl, while a direct-stream-only source keeps the HLS route:
-	// without it Swiftfin would fetch the original file instead of the remux.
+	// TranscodingUrl. HandleVideoStream honors a progressive remux for
+	// Static=true URLs that name the negotiated play.
 	dto.TranscodingSubProtocol = compatStreamProtocolHTTP
 	if source.SupportsTranscoding && !source.SupportsDirectPlay && !source.SupportsDirectStream {
 		dto.TranscodingSubProtocol = compatStreamProtocolHLS

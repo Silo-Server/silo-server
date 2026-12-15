@@ -591,7 +591,9 @@ func (h *PlaybackHandler) HandleVideoStream(w http.ResponseWriter, r *http.Reque
 
 	routeID := chiURLParam(r, "id")
 	mediaSourceID := firstNonEmpty(r.URL.Query().Get("mediaSourceId"), r.URL.Query().Get("MediaSourceId"))
-	staticRequest := strings.EqualFold(newCaseInsensitiveQuery(r.URL.Query()).Get("Static"), "true")
+	query := newCaseInsensitiveQuery(r.URL.Query())
+	staticRequest := strings.EqualFold(query.Get("Static"), "true")
+	clientPlaySessionID := query.Get("PlaySessionId")
 	playSession, source, err := h.resolvePlaybackRoute(r, session, routeID, mediaSourceID)
 	if errors.Is(err, ErrSessionNotFound) && staticRequest {
 		// Infuse uses Static=true for direct play without calling PlaybackInfo first.
@@ -599,7 +601,6 @@ func (h *PlaybackHandler) HandleVideoStream(w http.ResponseWriter, r *http.Reque
 		// lookup must be case-insensitive: SenPlayer sends "static=true"
 		// (lowercase) and a case-sensitive Get("Static") would miss it, dropping
 		// the client to a 404 "Playback session not found" on every direct play.
-		clientPlaySessionID := newCaseInsensitiveQuery(r.URL.Query()).Get("PlaySessionId")
 		playSession, source, err = h.createStaticPlaySession(r.Context(), session, routeID, mediaSourceID, clientPlaySessionID)
 	}
 	if err != nil {
@@ -621,15 +622,21 @@ func (h *PlaybackHandler) HandleVideoStream(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadRequest, "BadRequest", "Media source is required")
 		return
 	}
-	if staticRequest && source.ServerBitrateCapKbps > 0 && !source.SupportsDirectPlay {
-		writeError(w, http.StatusBadRequest, "PlaybackUnavailable", "This stream exceeds the server bitrate limit; this direct-play request cannot transcode it")
-		return
-	}
+	// Jellyfin Web and Swiftfin build Static=true URLs even for a remux-only
+	// offer. A route match alone can reuse another play for an original-file
+	// request, so require the session ID returned by PlaybackInfo.
+	negotiatedRemux := clientPlaySessionID == playSession.ID && source.SupportsDirectStream && !source.SupportsTranscoding
 	method := "direct"
-	if !staticRequest && !source.SupportsDirectPlay {
-		if source.SupportsDirectStream {
+	if !source.SupportsDirectPlay {
+		switch {
+		case staticRequest && !negotiatedRemux:
+			if source.ServerBitrateCapKbps > 0 {
+				writeError(w, http.StatusBadRequest, "PlaybackUnavailable", "This stream exceeds the server bitrate limit; this direct-play request cannot transcode it")
+				return
+			}
+		case source.SupportsDirectStream:
 			method = "remux"
-		} else {
+		default:
 			writeError(w, http.StatusBadRequest, "BadRequest", "Media source requires transcoding")
 			return
 		}
