@@ -68,20 +68,19 @@ export default function SignInLink() {
   // the first redeem spent the link.
   const busy = useRef(false);
   const needsCode = stage.kind === "redeemed" && !stage.redeemed.setPasswordToken;
-  // Continue and the first capability read can finish in either order.
-  // Reconcile the first settled answer with the issued code exactly once.
+  // A failed or unfinished refresh can still carry the previous answer.
+  // Only a successful, completed read can settle the check for an issued code.
   const hasCode = stage.kind === "redeemed" && !!stage.redeemed.appCode;
   const [checkedCode, setCheckedCode] = useState(false);
-  const { isPending, isSuccess, refetch } = capability;
-  const confirmDisabled = hasCode && !checkedCode && isSuccess && !canOfferCode;
+  const { refetch } = capability;
+  const settled = capability.isSuccess && capability.fetchStatus === "idle";
   useEffect(() => {
-    if (!hasCode || checkedCode || isPending) return;
-    if (confirmDisabled) void refetch();
+    if (!hasCode || checkedCode || !settled) return;
+    if (!canOfferCode) void refetch();
     setCheckedCode(true);
-  }, [hasCode, checkedCode, isPending, confirmDisabled, refetch]);
+  }, [hasCode, checkedCode, settled, canOfferCode, refetch]);
 
-  const checkingCode =
-    needsCode && !canOfferCode && (confirmDisabled || !isSuccess || capability.isFetching);
+  const checkingCode = needsCode && !canOfferCode && (!settled || !checkedCode);
   // From Continue until the answer settles the link may already be spent, so
   // the page asks before it is left then too; after a handled failure it
   // holds nothing.

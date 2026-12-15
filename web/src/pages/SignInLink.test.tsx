@@ -219,6 +219,32 @@ it("retries only the capability check while holding a code without a password to
   expect(redeems()).toHaveLength(1);
 });
 
+it("confirms a stale disabled retry after a failed background capability read", async () => {
+  const { client } = await mountWithCodes();
+  capability = async () => problemResponse(503, "dependency_unavailable");
+  await act(async () => client.refetchQueries());
+  await waitFor(() => expect(screen.queryByText(/Install the Silo app/)).toBeNull());
+
+  // The retry starts before enrollment opens, but finishes after redemption.
+  let finish!: (response: Response) => void;
+  const retry = new Promise<Response>((resolve) => (finish = resolve));
+  capability = () => retry;
+  const refreshing = client.refetchQueries();
+  redeem = async () => json({ ...redeemed, set_password_token: undefined });
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  expect(await screen.findByRole("button", { name: "Retry" })).toBeDisabled();
+  expect(screen.queryByText(redeemed.code)).toBeNull();
+
+  capability = vi.fn(async () => json(available));
+  await act(async () => {
+    finish(json({ ...available, app_codes: false }));
+    await refreshing;
+  });
+  expect(await screen.findByText(redeemed.code)).toBeTruthy();
+  expect(capability).toHaveBeenCalledOnce();
+  expect(redeems()).toHaveLength(1);
+});
+
 it("keeps the password draft and a valid code when Continue beats the capability read", async () => {
   let finish: (response: Response) => void = () => {};
   capability = () => new Promise((resolve) => (finish = resolve));
