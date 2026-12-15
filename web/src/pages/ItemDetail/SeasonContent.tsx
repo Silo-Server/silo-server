@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { episodeSubtitle } from "@/lib/episodeCardLabels";
 import { useNavigate } from "react-router";
 import type { ItemDetail } from "@/api/types";
 import { isNotFoundProblem } from "@/api/v2/request";
 import { useStartShuffle } from "@/hooks/queries/shuffles";
 import { useItemEpisodes } from "@/hooks/queries/episodes";
+import { catalogKeys } from "@/hooks/queries/keys";
 import { useRefreshItemMetadata } from "@/hooks/queries/items";
 import { useAmbientColor } from "@/hooks/useAmbientColor";
 import { useAuth } from "@/hooks/useAuth";
@@ -45,6 +47,7 @@ export default function SeasonContent({
   const { translating: overviewTranslating, onTranslate: onTranslateOverview } =
     useOnViewTranslation(item);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { startShuffle } = useStartShuffle();
   useAmbientColor(item.backdrop_thumbhash);
   const { user } = useAuth();
@@ -70,6 +73,17 @@ export default function SeasonContent({
     shown?.episodes.length && cachedEpisodes === shown && !isNotFoundProblem(episodesError);
   const episodesData = !episodesError || keepShown ? cachedEpisodes : undefined;
   if (shown !== episodesData) setShown(episodesData);
+
+  // A 404 on the episodes means the season itself is gone or out of reach.
+  // Read the season again so the item page's own 404 rule replaces the page,
+  // rather than leaving its actions up next to a retry that cannot succeed.
+  useEffect(() => {
+    if (!isNotFoundProblem(episodesError)) return;
+    void queryClient.invalidateQueries({
+      queryKey: catalogKeys.itemDetail(item.content_id, libraryId),
+      exact: true,
+    });
+  }, [episodesError, queryClient, item.content_id, libraryId]);
 
   const episodes = episodesData?.episodes ?? [];
   // The season's pending language also covers its episodes. While an episode

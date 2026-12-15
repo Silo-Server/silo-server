@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EpisodeListItem } from "@/api/types";
 import { V2ProblemError, V2TimeoutError } from "@/api/v2/request";
+import { catalogKeys } from "@/hooks/queries/keys";
 import SeasonContent from "./SeasonContent";
 import { makeItemDetail } from "./itemDetail.test-support";
 
@@ -151,14 +152,23 @@ describe("SeasonContent", () => {
       .mockRejectedValueOnce(new V2TimeoutError("GET /api/v2/catalog/items/{id}/episodes", 30000))
       .mockResolvedValueOnce({ items: [{ content_id: "episode-2", title: "Return" }] });
     const client = renderSeason();
+    // The season detail the item page shows; a 404 must send the page back to it.
+    const seasonKey = catalogKeys.itemDetail(season.content_id);
+    client.setQueryDefaults(seasonKey, { queryFn: () => season });
+    client.setQueryData(seasonKey, season);
     expect(await screen.findByText("Pilot")).toBeTruthy();
 
     await act(() => client.refetchQueries());
+    // Let the query deliver the failure before checking the list stayed.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
     expect(screen.getByText("Pilot")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(client.getQueryState(seasonKey)?.isInvalidated).toBe(false);
 
     await act(() => client.refetchQueries());
     const retry = await screen.findByRole("button", { name: "Try again" });
     expect(screen.queryByText("Pilot")).toBeNull();
+    await waitFor(() => expect(client.getQueryState(seasonKey)?.isInvalidated).toBe(true));
 
     // A second click before the timeout settles must not replace that request.
     fireEvent.click(retry);
