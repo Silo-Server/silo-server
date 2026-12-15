@@ -450,8 +450,8 @@ only, as a reset link's does. The architecture is in
   "set_password_token" }`, every member optional. `code`, `expires_in`,
   `server_address` and `link_allowed` (always `false`) come together while
   the server offers app codes, allows app key sign-in and is outside demo
-  mode, for accounts without administrator rights. This build returns
-  `set_password_token` and `no_code_reason` only. The reason is
+  mode, for accounts without administrator rights. Otherwise the response
+  contains only `set_password_token` and `no_code_reason`. The reason is
   `administrator` for an administrator at redemption time. For other
   accounts, `app_keys_off` means that the link cannot issue a code.
   Read the sign-in capability separately for devices that already have a key. `set_password_token` comes with every successful redeem, which
@@ -1653,11 +1653,17 @@ password. The rules (who decides, the origin rule, revocation, multi-node
 behaviour) are in [app-keys.md](architecture/app-keys.md); this section is the
 operation contract.
 
-This build supports accounts that already use app keys. It reports `false`
-for `enroll`, `app_codes`, `grants` and the invitation's `app_join`. Attempts
+New enrollment is off by default. The server reads `SILO_SYNC_ENABLED`
+at startup. When enabled, the web client may offer setup if the capability
+state is `available` and the operation flag is true. Invitations use the
+lookup's `app_join` field. See [enrollment and returning devices](architecture/app-keys.md#enrollment-and-returning-devices)
+for the policy on replicas and its interaction with app key sign-in.
+
+With enrollment off, the server reports `false` for `enroll`, `app_codes`,
+`grants` and the invitation's `app_join`. Attempts
 to enroll, issue or redeem a code, redeem a grant or set a first person key
 return 409 `capability_disabled` for otherwise eligible callers. This includes
-codes issued before the update. The original invitation can still be claimed
+codes issued before enrollment closed. The original invitation can still be claimed
 by password. Existing person keys can introduce a replacement device, and
 holders can rotate a current key or revoke a device. After removal, a
 session opened by one of the account's own enrolled device keys can set a
@@ -1898,27 +1904,20 @@ too, verify the profile's PIN again for a new `X-Profile-Token`; if it gets
 a PIN can get the first answer too, when a PIN was added or the profile was
 being written at that moment.
 
-**Codes and links.** Both issuing operations answer `link_allowed`. When it is
-true (only an ordinary invitation's code: redeeming it creates an account with
-no administrator power) a page may put the code in the join link. When it is
-false, a client shows the server address and the code as text for the person
-to type or copy, and the scan code (`docs/architecture/app-keys.md`, "The scan
-code"), and never builds a link, a scannable link or anything a device could
-open from them: a link can be received by an app other than Silo, which would
-redeem the code first. A scan code is not such a link: it is text with no
-scheme, written for the Silo app's scanner, that any QR reader can read, and a
-server address over 128 bytes has none. For an ordinary invitation that risk is accepted (the
-intercepting app gets a new, empty account the invited person notices at
-once); for an administrator's invitation or a session code it is not.
+**Codes and links.** Both issuing operations answer `link_allowed`.
+It can be true only for an ordinary invitation. A false or absent value
+prohibits putting the code in a link. A true value gives no assurance
+about the app that would receive a link. Even an ordinary invitation can
+grant library access. The web client keeps all app codes out of URLs.
+It shows the server address, a code to enter or copy and, for addresses
+up to 128 bytes, a scan code for the Silo app. See
+[App codes](architecture/app-keys.md#app-codes) for the scan format.
 
-**App codes.** A server's web page hands the Silo app a one-time code, and
-the app redeems it to enroll its keys (`docs/architecture/app-keys.md`, "App
-codes"). A code is base64url of 32 random bytes, good once for ten minutes, and
-never past its invitation's expiry. `server_address` is what the page puts in
-the link that opens the app, `silo://join#v1.<base64url of server_address>.<code>`
-or the same fragment after `https://siloserver.org/join`: `server.public_url`
-when the request arrived on that address's origin, otherwise the address the
-request arrived on.
+**App codes.** The Silo app redeems the code to enroll its keys. A code
+is base64url of 32 random bytes, good once for ten minutes and never past
+its invitation's expiry. The page displays `server_address`, which is
+`server.public_url` when the request arrived on that address's origin
+and the request origin otherwise.
 
 - `POST /invitations/app-code` is the invite page's "Join with the Silo app". It
   checks the invitation as `acceptInvitationLink` does (404 `not_found` for an

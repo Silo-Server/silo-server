@@ -146,7 +146,7 @@ func NewAppKeySignIn(pool *pgxpool.Pool, service *Service, enrollment AppKeyEnro
 	}
 }
 
-// AppKeyEnrollmentEnabled reports whether this build accepts new accounts
+// AppKeyEnrollmentEnabled reports whether this process accepts new accounts
 // into Sync. The administrator's sign-in setting still applies separately.
 func (a *AppKeySignIn) AppKeyEnrollmentEnabled() bool { return a.enrollment == AllowAppKeyEnrollment }
 

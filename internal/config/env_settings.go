@@ -8,6 +8,17 @@ import (
 	"github.com/Silo-Server/silo-server/internal/envutil"
 )
 
+// ReadSyncEnabled reads the startup flag separately from server settings so
+// it cannot be persisted or surfaced as an administrator setting.
+func ReadSyncEnabled(getenv func(string) string) (bool, error) {
+	const name = "SILO_SYNC_ENABLED"
+	raw := strings.TrimSpace(getenv(name))
+	if raw == "" {
+		return false, nil
+	}
+	return parseSettingBool(name, raw)
+}
+
 // EnvScope says where a setting set by an environment variable applies.
 type EnvScope int
 

@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { V2ProblemError, v2ErrorText } from "@/api/v2/request";
 import { ProfilePinDialog } from "@/components/profiles/ProfilePinDialog";
+import { CurrentAccountOnServer } from "./AccountOnServer";
 import { SignInAgainNotice } from "@/components/appKeys/SignInAgainNotice";
 import { AppKeyRow, PreapprovalRow, type DevicePreapproval } from "@/components/appKeys/AppKeyRow";
 import { useScrollToDevice } from "@/components/appKeys/useScrollToDevice";
@@ -56,9 +57,11 @@ function Name({ children }: { children: string }) {
  */
 export function OwnAppKeysPanel() {
   const t = useT();
-  const { isImpersonating } = useAuth();
+  const { user, profile, isImpersonating } = useAuth();
   const capability = useAppKeyCapability();
   const state = capability.data?.state;
+  const enrollment =
+    !capability.isError && state === "available" && capability.data?.enroll === true;
   // A failed capability read shows the panel's own error, not nothing.
   const shown =
     !isImpersonating && (capability.isError || (capability.isSuccess && state !== "unsupported"));
@@ -80,6 +83,7 @@ export function OwnAppKeysPanel() {
       >
         {t(`${P}.title`)}
       </h2>
+      {enrollment && <CurrentAccountOnServer />}
       <p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
         {t(`${P}.description`)}
       </p>
@@ -91,14 +95,19 @@ export function OwnAppKeysPanel() {
   else if (access.isPending) body = <Loading />;
   else if (access.isError)
     body = <LoadFailed onRetry={() => void access.refetch()} busy={access.isFetching} />;
-  else if (!access.data.list) body = <SignInAgainNotice signInAgain={access.data.sign_in_again} />;
+  else if (!access.data.list)
+    body = (
+      <SignInAgainNotice signInAgain={access.data.sign_in_again} preserveSession={enrollment} />
+    );
   else
     return (
       <Section>
         <DeviceLists
+          key={JSON.stringify([user?.id, profile?.id])}
           header={header}
           access={access.data}
           state={state}
+          enrollment={enrollment}
           heading={heading}
           onRefused={access.refetch}
         />
@@ -150,12 +159,14 @@ function DeviceLists({
   header,
   access,
   state,
+  enrollment,
   heading,
   onRefused,
 }: {
   header: ReactNode;
   access: AppKeySessionAccess;
   state: CapabilityState | undefined;
+  enrollment: boolean;
   heading: React.RefObject<HTMLHeadingElement | null>;
   /** Stable across renders (the access query's refetch). */
   onRefused: () => unknown;
@@ -287,7 +298,11 @@ function DeviceLists({
               <div className="flex flex-wrap items-center gap-3 py-2">
                 <KeyRound className="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
                 <p className="min-w-0 flex-1 basis-60 text-sm">
-                  {formatDateTime(data.person_key.enrolled_at, { seconds: false })}
+                  {enrollment
+                    ? t(`${P}.personKey.description`, {
+                        date: formatDateTime(data.person_key.enrolled_at, { seconds: false }),
+                      })
+                    : formatDateTime(data.person_key.enrolled_at, { seconds: false })}
                   {data.person_key.enrolled_ip_address && (
                     <span className="text-muted-foreground block text-xs">
                       {t("web.settings.appKeys.row.enrolledFrom", {
@@ -298,6 +313,9 @@ function DeviceLists({
                 </p>
               </div>
             </SettingsGroup>
+          )}
+          {enrollment && !data.person_key && (
+            <p className="text-muted-foreground text-sm">{t(`${P}.personKey.none`)}</p>
           )}
           {waiting.length > 0 && (
             <SettingsGroup
@@ -416,7 +434,14 @@ function DeviceLists({
         >
           <AlertDialogHeader>
             <AlertDialogTitle>{dialog.title}</AlertDialogTitle>
-            <AlertDialogDescription>{dialog.description}</AlertDialogDescription>
+            {enrollment ? (
+              <AlertDialogDescription className="space-y-2 wrap-anywhere">
+                <CurrentAccountOnServer />
+                <span className="block">{dialog.description}</span>
+              </AlertDialogDescription>
+            ) : (
+              <AlertDialogDescription>{dialog.description}</AlertDialogDescription>
+            )}
           </AlertDialogHeader>
           {error && (
             <p role="alert" className="text-destructive text-sm">
