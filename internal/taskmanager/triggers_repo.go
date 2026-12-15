@@ -16,6 +16,10 @@ type TriggerRepository interface {
 	SetTriggers(ctx context.Context, taskKey string, triggers []TriggerConfig) error
 }
 
+type defaultRegistrationStore interface {
+	RecordDefaultFirstSeen(context.Context, string) (time.Time, error)
+}
+
 // Schedule is the persisted configuration, independent of live worker state.
 // Revision zero means the task has never had a persisted schedule.
 type Schedule struct {

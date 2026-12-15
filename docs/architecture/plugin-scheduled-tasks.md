@@ -55,9 +55,16 @@ history determines the next interval. Disabling a task keeps its first
 registration time. Re-enabling the same task under the same installation
 can therefore run it immediately if its first interval has elapsed.
 
-If Silo cannot read the history or record the first registration time for
-an unsaved default, the registry retries on the next sync. Until then a new
-task has no automatic runs and a changed default keeps its previous schedule.
+Daily, weekly and startup defaults run even if Silo cannot read history or
+record the registration time. Silo still tries to record that time so a
+later switch to an interval can use it.
+
+For an unsaved interval, the registry retries a failed history read or
+registration on the next sync. Until then, a task loading at startup or
+registering for the first time has no automatic runs. A changed default
+keeps its previous schedule. On retry, a task that has never run counts
+from its first recorded registration. If the retry finds a previous run,
+the interval counts from the retry.
 
 Migration `20261106015045_plugin_tasks_follow_manifest_default` cleared the
 two kinds of stored row that predate this rule and would otherwise outrank the

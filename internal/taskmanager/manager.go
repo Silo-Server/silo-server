@@ -242,11 +242,11 @@ func (m *TaskManager) loadWorker(ctx context.Context, w *taskWorker) error {
 	configs, unsaved, err := m.savedSchedule(ctx, w)
 	// Unread history may hold a recent run. The plugin registry retries
 	// unsaved defaults on the next sync.
-	if unsaved && historyErr != nil {
+	if unsaved && historyErr != nil && hasInterval(configs) {
 		err = historyErr
 	}
-	if base == nil && historyErr == nil && err == nil {
-		base, err = m.firstRunBase(ctx, key, unsaved)
+	if base == nil && err == nil && (unsaved || historyErr == nil) {
+		base, err = m.firstRunBase(ctx, key, unsaved, configs)
 	}
 	if err == nil {
 		w.setTriggers(configs, m.triggerFactory, base, false)
@@ -281,13 +281,9 @@ func (m *TaskManager) scheduleBase(ctx context.Context, key string, latest *Exec
 	return &ExecutionResult{TaskKey: key, CompletedAt: recent[len(recent)-1].StartedAt}
 }
 
-type defaultRegistrationStore interface {
-	RecordDefaultFirstSeen(context.Context, string) (time.Time, error)
-}
-
 // A task's first interval counts from its schedule edit or, for unsaved
 // defaults, from first registration. Neither moves on restart.
-func (m *TaskManager) firstRunBase(ctx context.Context, key string, unsaved bool) (*ExecutionResult, error) {
+func (m *TaskManager) firstRunBase(ctx context.Context, key string, unsaved bool, configs []TriggerConfig) (*ExecutionResult, error) {
 	var base time.Time
 	var err error
 	if unsaved {
@@ -300,10 +296,10 @@ func (m *TaskManager) firstRunBase(ctx context.Context, key string, unsaved bool
 		base = schedule.SavedAt
 	}
 	if err != nil {
-		if unsaved {
+		if unsaved && hasInterval(configs) {
 			return nil, err
 		}
-		m.logger.WarnContext(ctx, "failed to read when a task's schedule was saved", "task", key, "error", err)
+		m.logger.WarnContext(ctx, "failed to determine first interval start", "task", key, "error", err)
 		return nil, nil
 	}
 	if base.IsZero() {
@@ -365,12 +361,14 @@ func (m *TaskManager) ReloadSchedule(ctx context.Context, key string, presentati
 	scheduleChanged := err == nil && !w.runsSchedule(configs)
 	var base *ExecutionResult
 	if scheduleChanged && unsaved {
-		err = m.reloadLastResult(ctx, w)
+		if historyErr := m.reloadLastResult(ctx, w); hasInterval(configs) {
+			err = historyErr
+		}
 		w.mu.RLock()
 		neverRun := w.lastResult == nil
 		w.mu.RUnlock()
 		if err == nil && neverRun {
-			base, err = m.firstRunBase(ctx, key, true)
+			base, err = m.firstRunBase(ctx, key, true, configs)
 		}
 	}
 	installed := scheduleChanged && err == nil

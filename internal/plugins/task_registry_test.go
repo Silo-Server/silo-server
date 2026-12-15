@@ -292,6 +292,36 @@ func (s *registrationStore) GetLatest(context.Context, string) (*taskmanager.Exe
 	return nil, s.historyErr
 }
 
+func TestTaskRegistryCalendarDefaultsDuringOutage(t *testing.T) {
+	ctx := t.Context()
+	const key = "plugin:1:sync"
+	daily := &pluginv1.ScheduledTaskTrigger{Type: "daily", TimeOfDay: "03:30"}
+	installations := &fakeInstallationStore{
+		installations: []*Installation{{ID: 1, PluginID: "example"}},
+		capabilities:  map[int][]*Capability{1: {scheduledTaskCapability(t, "sync", "Sync", daily)}},
+	}
+	store := &registrationStore{registrationErr: errors.New("registration unavailable")}
+	manager := taskmanager.New(store, store, triggers.New, slog.New(slog.DiscardHandler))
+	defer manager.Stop()
+	registry := NewTaskRegistry(installations, &fakeTaskBindingStore{}, nil, manager)
+	if err := registry.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	manager.Start(ctx)
+	if got := manager.GetTaskInfo(key).NextRunAt; got == nil {
+		t.Error("daily default was not scheduled during registration outage")
+	}
+	weekly := &pluginv1.ScheduledTaskTrigger{Type: "weekly", TimeOfDay: "04:00"}
+	installations.capabilities[1] = []*Capability{scheduledTaskCapability(t, "sync", "Sync", weekly)}
+	store.historyErr = errors.New("history unavailable")
+	if err := registry.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := manager.GetTaskInfo(key); got.NextRunAt == nil || got.Triggers[0].Type != taskmanager.TriggerTypeWeekly {
+		t.Fatalf("weekly default was not scheduled during history outage: %+v", got)
+	}
+}
+
 func TestTaskRegistryRetriesFirstInterval(t *testing.T) {
 	unavailable := errors.New("database unavailable")
 	for _, tc := range []struct {
