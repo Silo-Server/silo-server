@@ -52,7 +52,7 @@ services:
 
   meilisearch:
     # Pinned: Meilisearch will not open data written by another version.
-    image: ${MEILISEARCH_IMAGE:-getmeili/meilisearch:v1.60.1}
+    image: ${MEILISEARCH_IMAGE:-getmeili/meilisearch:v1.54.0}
     restart: unless-stopped
     profiles: [search]
     entrypoint:
