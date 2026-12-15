@@ -255,3 +255,24 @@ func (s *MetadataService) filterSplitSources(ctx context.Context, id string, fol
 	images.PrimarySidecarSearchPaths = req.PrimarySidecarSearchPaths
 	return nil, nil
 }
+
+// A split can reject the first document and read a later version.
+// Track the same eligible files on the initial match and on later scans.
+func (s *MetadataService) localItemFingerprint(ctx context.Context, folderID int, id string, sources localSources, req MetadataRequest) (string, error) {
+	if req.ContentType != matchContentTypeMovie || len(req.AllGroupFilePaths) <= 1 || !contentid.IsLocal(id) {
+		return itemSidecarFingerprint(ctx, sources, req)
+	}
+	pinned, whole, err := s.pinnedUnmatchedBySplit(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	if pinned && whole {
+		if _, err := s.filterSplitSources(ctx, id, folderID, &req, &ImageRequest{}); err != nil {
+			return "", err
+		}
+		if len(req.AllGroupFilePaths) == 0 {
+			return emptySidecarFingerprint, nil
+		}
+	}
+	return itemSidecarFingerprint(ctx, sources, req)
+}

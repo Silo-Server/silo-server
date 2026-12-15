@@ -782,7 +782,46 @@ func TestSplitMovieSpecialistIdentifyDB(t *testing.T) {
 	}
 }
 
+func checkSplitSelectedDocument(t *testing.T) {
+	t.Helper()
+	h, folder, _, file, initial := provisionalSplitMovie(t)
+	writeFixtureFile(t, strings.TrimSuffix(file, ".mkv")+".nfo", movieNFO("Wrong", "Source", tmdbID(batman.tmdb)))
+	dir := filepath.Join(folder.Paths[0], "Other")
+	extra := writeMovieFile(t, dir, "Other.mkv")
+	ctx := t.Context()
+	if _, err := h.pool.Exec(ctx, `
+ INSERT INTO media_files (content_id, media_folder_id, file_path, observed_root_path, file_size)
+ VALUES ($1, $2, $3, $4, 1)`, initial.contentID, folder.ID, extra, dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.pool.Exec(ctx, `
+ INSERT INTO media_identity_overrides (media_folder_id, scope, root_path, forced_type, forced_title)
+ VALUES ($1, 'root', $2, 'movie', 'Quiet Orbit')`, folder.ID, dir); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "Other.nfo")
+	writeFixtureFile(t, path, "<movie><title>Quiet Orbit</title></movie>")
+	req := metadata.ProcessRequest{ContentID: initial.contentID, FolderID: strconv.Itoa(folder.ID), Mode: metadata.ModeScheduledRefresh}
+	if _, err := h.service.Process(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+	for _, title := range []string{"Quiet Orbit", "Quiet Orbit Revised"} {
+		writeFixtureFile(t, path, "<movie><title>"+title+"</title></movie>")
+		if _, err := h.service.CheckLocalSidecars(ctx, folder.ID, folder.Paths[0], scanner.ReadSidecarListing([]string{folder.Paths[0], filepath.Dir(file), dir})); err != nil {
+			t.Fatal(err)
+		}
+		item, err := catalog.NewItemRepository(h.pool).GetByID(ctx, initial.contentID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if item.Title != title {
+			t.Fatalf("got %q want %q", item.Title, title)
+		}
+	}
+}
+
 func TestSplitMovieArtworkConflictDB(t *testing.T) {
+	t.Run("edit eligible document", checkSplitSelectedDocument)
 	h, folder, _, file, initial := provisionalSplitMovie(t)
 	primary := strings.TrimSuffix(file, ".mkv") + ".nfo"
 	writeFixtureFile(t, primary, "<movie><title>Quiet Orbit</title></movie>")
