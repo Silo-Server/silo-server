@@ -267,6 +267,32 @@ it("keeps a usable password token when optional code metadata is invalid", async
   expect(redeems()).toHaveLength(1);
 });
 
+it("rechecks a disabled answer that arrives between Continue and a code-only redemption", async () => {
+  let finishLookup!: (response: Response) => void;
+  let finishRedeem!: (response: Response) => void;
+  const initial = new Promise<Response>((resolve) => (finishLookup = resolve));
+  const result = new Promise<Response>((resolve) => (finishRedeem = resolve));
+  capability = () => initial;
+  redeem = () => result;
+  const { client } = mount();
+  fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
+  await waitFor(() => expect(redeems()).toHaveLength(1));
+  await act(async () => finishLookup(json({ ...available, app_codes: false })));
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+
+  let confirm!: (response: Response) => void;
+  const fresh = new Promise<Response>((resolve) => (confirm = resolve));
+  capability = vi.fn(() => fresh);
+  await act(async () => finishRedeem(json({ ...redeemed, set_password_token: undefined })));
+  await waitFor(() => expect(capability).toHaveBeenCalledOnce());
+  expect(screen.queryByText(/Ask an administrator/)).toBeNull();
+  expect(screen.queryByText(redeemed.code)).toBeNull();
+  await act(async () => confirm(json(available)));
+  expect(await screen.findByText(redeemed.code)).toBeTruthy();
+  expect(redeems()).toHaveLength(1);
+  expect(capability).toHaveBeenCalledOnce();
+});
+
 it("hides a code-only result while checking support and lets the person leave when disabled", async () => {
   let finish: (response: Response) => void = () => {};
   capability = () => new Promise((resolve) => (finish = resolve));
@@ -275,8 +301,10 @@ it("hides a code-only result while checking support and lets the person leave wh
   fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
   await waitFor(() => expect(redeems()).toHaveLength(1));
   expect(screen.queryByText(redeemed.code)).toBeNull();
+  capability = vi.fn(async () => json({ ...available, app_codes: false }));
   await act(async () => finish(json({ ...available, app_codes: false })));
   await screen.findByText(/Ask an administrator of this server for a new one/);
+  expect(capability).toHaveBeenCalledOnce();
   expect(screen.queryByText(redeemed.code)).toBeNull();
   fireEvent.click(screen.getByRole("link", { name: "Sign in" }));
   expect(await screen.findByText("Ordinary login")).toBeVisible();

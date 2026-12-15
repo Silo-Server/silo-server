@@ -67,12 +67,24 @@ export default function SignInLink() {
   // A second press, or a second render's handler, must not redeem again:
   // the first redeem spent the link.
   const busy = useRef(false);
+  const needsCode = stage.kind === "redeemed" && !stage.redeemed.setPasswordToken;
+  // Continue and the first capability read can finish in either order.
+  // Reconcile the first settled answer with the issued code exactly once.
+  const hasCode = stage.kind === "redeemed" && !!stage.redeemed.appCode;
+  const [checkedCode, setCheckedCode] = useState(false);
+  const { isPending, isSuccess, refetch } = capability;
+  const confirmDisabled = hasCode && !checkedCode && isSuccess && !canOfferCode;
+  useEffect(() => {
+    if (!hasCode || checkedCode || isPending) return;
+    if (confirmDisabled) void refetch();
+    setCheckedCode(true);
+  }, [hasCode, checkedCode, isPending, confirmDisabled, refetch]);
+
+  const checkingCode =
+    needsCode && !canOfferCode && (confirmDisabled || !isSuccess || capability.isFetching);
   // From Continue until the answer settles the link may already be spent, so
   // the page asks before it is left then too; after a handled failure it
   // holds nothing.
-  const needsCode = stage.kind === "redeemed" && !stage.redeemed.setPasswordToken;
-  const checkingCode =
-    needsCode && !canOfferCode && (!capability.isSuccess || capability.isFetching);
   const holding =
     pending || (stage.kind === "redeemed" && (!needsCode || canOfferCode || checkingCode));
   useEffect(() => {
@@ -96,16 +108,10 @@ export default function SignInLink() {
     try {
       const redeemed = await redeemSignInLink(token);
       markLinkTokenSpent();
-      // Enrollment may have opened since the page loaded. Keep the one-time
-      // result and refresh a conflicting capability before offering the code.
-      if (redeemed.appCode && capability.isSuccess && !canOfferCode) {
-        void capability.refetch();
-      }
       setStage({
         kind: "redeemed",
         redeemed,
-        // Keep a password draft in place if support is confirmed later.
-        view: redeemed.appCode && canOfferCode ? "code" : "password",
+        view: redeemed.appCode ? "code" : "password",
         codeExpiresAt: redeemed.appCode
           ? Date.now() + redeemed.appCode.expires_in * 1000
           : undefined,
