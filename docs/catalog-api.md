@@ -879,12 +879,14 @@ from the watchlist instead. Both follow the profile's
 
 Reads of the stored list still count these series:
 `GET /api/v2/watchlist/{item_id}` and its `/membership` read, an item's
-`user_state.in_watchlist`, and the `in_watchlist` rule in catalog queries and
-smart filters. The watchlist listing can therefore hold fewer entries than an
-`in_watchlist is true` query counts, and the difference is the finished series.
-A client that syncs the watchlist with another service should compare against
-the membership read or the `in_watchlist` rule, not the listing, or it will
-keep adding series that are already on the list.
+`user_state.in_watchlist`, and the `in_watchlist` rule in smart filters and in
+catalog queries over the whole catalog (the default `source=query`). With
+`source=watchlist` the source still leaves them out, whatever the rules say.
+The watchlist listing can therefore hold fewer entries than an
+`in_watchlist is true` query over the whole catalog counts, and the difference
+is the finished series. A client that syncs the watchlist with another service
+should compare against the membership read or that query, not the listing or
+`source=watchlist`, or it will keep adding series that are already on the list.
 
 ## Not interested
 
