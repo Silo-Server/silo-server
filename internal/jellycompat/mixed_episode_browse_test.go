@@ -260,6 +260,8 @@ func TestFavoritesAndIdsWithEpisodeAndOtherTypesIncludeEpisodes(t *testing.T) {
 		{"IsFolder=false", []string{"season-2"}, "", nil},
 		{"Filters=IsUnplayed&Filters=IsNotFolder", []string{"series", "movie-1"}, "", []string{"movie-1"}},
 		{"Filters=IsNotFolder&Filters=IsUnplayed", []string{"series", "movie-1"}, "", []string{"movie-1"}},
+		{"ExcludeItemTypes=BoxSet", []string{"season-1"}, "", nil},
+		{"ExcludeItemTypes=BoxSet&Limit=0", []string{"library"}, "", nil},
 		{"ExcludeItemTypes=BoxSet", []string{"movie-1"}, "", []string{"movie-1"}},
 		{"ExcludeItemTypes=BoxSet&SortBy=SortName", []string{"movie-1"}, "", []string{"movie-1"}},
 		{"ExcludeItemTypes=BoxSet&Recursive=true", []string{"movie-1", "movie-2"}, "collection-1", []string{"movie-1"}},
@@ -304,6 +306,10 @@ func TestFavoritesAndIdsWithEpisodeAndOtherTypesIncludeEpisodes(t *testing.T) {
 			if len(tc.ids) > 0 {
 				encoded := make([]string, len(tc.ids))
 				for i, id := range tc.ids {
+					if id == "library" {
+						encoded[i] = h.codec.EncodeIntID(EncodedIDLibrary, 1)
+						continue
+					}
 					kind := EncodedIDItem
 					if strings.HasPrefix(id, "collection") {
 						kind = EncodedIDCollection
