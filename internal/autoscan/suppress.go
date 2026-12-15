@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -13,7 +14,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-// Suppressor debounces repeated reports of the same observed change. A claim
+// suppressor debounces repeated reports of the same observed change. A claim
 // is keyed by (folder ID, reported path), matching the scanqueue dedup
 // granularity so two distinct paths under one library folder are never
 // collapsed into a single claim, and it records the path's observed state.
@@ -23,8 +24,8 @@ import (
 // been queued for. A report that observes a different state (the file was
 // deleted, or its size or modification time changed since the claim) claims
 // again and scans.
-type Suppressor interface {
-	// ShouldScan replaces any different or unfinished observation with a
+type suppressor interface {
+	// ShouldScan tries to claim a different or unfinished observation with a
 	// pending claim. Only a confirmed match suppresses a report.
 	ShouldScan(ctx context.Context, claim suppressClaim, ttl time.Duration) bool
 	// Confirm marks the claims still owned by this enqueue as covered.
@@ -62,14 +63,19 @@ func waitForEnqueue(ctx context.Context) error {
 var claimStateScript = redis.NewScript(`
 local current = redis.call('GET', KEYS[1])
 if current == 'queued:' .. ARGV[1] then
-  return 0
+  return 'covered'
+end
+-- If the claim changed during the wait, still scan but leave the newer
+-- observation alone. Confirmation only succeeds for our own pending ID.
+if ARGV[5] ~= '' and current ~= ARGV[5] then
+  return 'scan'
 end
 local prefix = 'pending:' .. ARGV[1] .. ':'
 if ARGV[4] == '0' and current and string.sub(current, 1, #prefix) == prefix then
-  return 2
+  return current
 end
 redis.call('SET', KEYS[1], prefix .. ARGV[2], 'PX', ARGV[3])
-return 1
+return 'scan'
 `)
 
 func (s *redisSuppressor) ShouldScan(ctx context.Context, claim suppressClaim, ttl time.Duration) bool {
@@ -77,14 +83,14 @@ func (s *redisSuppressor) ShouldScan(ctx context.Context, claim suppressClaim, t
 		return true
 	}
 	keys := []string{suppressRedisKey(claim.key)}
-	try := func(skipWait bool) (int, error) {
-		return claimStateScript.Run(ctx, s.client, keys, claim.state, claim.pending, max(ttl.Milliseconds(), 1), skipWait).Int()
+	try := func(skipWait bool, expected string) (string, error) {
+		return claimStateScript.Run(ctx, s.client, keys, claim.state, claim.pending, max(ttl.Milliseconds(), 1), skipWait, expected).Text()
 	}
-	result, err := try(claim.skipWait)
-	if err == nil && result == 2 && s.wait(ctx) == nil {
-		result, err = try(true)
+	result, err := try(claim.skipWait, "")
+	if err == nil && strings.HasPrefix(result, "pending:") && s.wait(ctx) == nil {
+		result, err = try(true, result)
 	}
-	return err != nil || result != 0 // Redis failures must not block scans.
+	return err != nil || result != "covered" // Redis failures must not block scans.
 }
 
 // A late completion must neither replace a newer observation nor restart the

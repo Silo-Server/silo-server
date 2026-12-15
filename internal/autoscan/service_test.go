@@ -338,6 +338,7 @@ func (denySuppressor) ShouldScan(context.Context, suppressClaim, time.Duration) 
 func (denySuppressor) Confirm(context.Context, []suppressClaim) error { return nil }
 
 type recordingQueuer struct {
+	afterEnqueue   func()
 	enqueued       []scantrigger.Target
 	batches        [][]scantrigger.Target
 	autoscanEvents []int64
@@ -365,6 +366,9 @@ func (q *recordingQueuer) EnqueueAutoscanScans(_ context.Context, targets []scan
 	outcomes := make([]scantrigger.EnqueueOutcome, len(targets))
 	for i := range targets {
 		outcomes[i] = scantrigger.EnqueueOutcome{RunID: "run-" + strconv.Itoa(offset+i), Created: i < created}
+	}
+	if q.afterEnqueue != nil {
+		q.afterEnqueue()
 	}
 	return outcomes, nil
 }
@@ -399,7 +403,7 @@ func (failingQueuer) EnqueueAutoscanScans(context.Context, []scantrigger.Target,
 	return nil, context.DeadlineExceeded
 }
 
-func newService(store Store, provider ScanSourceProvider, queue Queuer, suppress Suppressor) *Service {
+func newService(store Store, provider ScanSourceProvider, queue Queuer, suppress suppressor) *Service {
 	svc := NewService(store, provider, passthroughConnRes{}, fakeResolver{}, queue, suppress, nil)
 	svc.observe = observeUnchangedFile
 	return svc

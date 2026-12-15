@@ -93,7 +93,7 @@ type Service struct {
 	connres  connectionResolver
 	resolver Resolver
 	queue    Queuer
-	suppress Suppressor
+	suppress suppressor
 	lister   ScanSourceLister
 
 	// observe reads a reported path's debounce state (observePathState);
@@ -127,7 +127,7 @@ func NewService(
 	connres connectionResolver,
 	resolver Resolver,
 	queue Queuer,
-	suppress Suppressor,
+	suppress suppressor,
 	lister ScanSourceLister,
 ) *Service {
 	return &Service{
@@ -419,7 +419,11 @@ func (s *Service) consumeSourceChanges(ctx context.Context, src Source, changes 
 			return result, eerr // do NOT advance marker
 		}
 		if len(claimed) > 0 {
-			if err := s.suppress.Confirm(ctx, claimed); err != nil {
+			// The enqueue committed even if the webhook client disconnected.
+			confirmCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+			err := s.suppress.Confirm(confirmCtx, claimed)
+			cancel()
+			if err != nil {
 				slog.WarnContext(ctx, "autoscan: confirm debounce claims failed", "component", "autoscan", "err", err)
 			}
 		}
@@ -962,7 +966,7 @@ func rewriteChanges(changes []Change, rewrites []PathRewrite) []Change {
 // changes are left pending until the enqueue reports which run covers them.
 //
 // Every claim is keyed on the path the source reported, not the scan target,
-// together with that path's observed state (see Suppressor). A video file
+// together with that path's observed state (see suppressor). A video file
 // resolves to a scan of its directory, and two different files landing in one
 // directory a few seconds apart are two events that both need serving; the
 // queue coalesces the second into the running scan and owes it a follow-up,

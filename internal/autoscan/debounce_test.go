@@ -42,7 +42,7 @@ func (f *fakeFS) observe(path string) (string, bool) {
 	return stateAbsent, true
 }
 
-func newDebounceService(store Store, q Queuer, sup Suppressor, fs *fakeFS) *Service {
+func newDebounceService(store Store, q Queuer, sup suppressor, fs *fakeFS) *Service {
 	svc := NewService(store, &fakeProvider{}, passthroughConnRes{}, fakeResolver{}, q, sup, nil)
 	svc.observe = fs.observe
 	return svc
@@ -172,6 +172,36 @@ func TestDebounceScansSecondDeleteAfterDirectoryRecreated(t *testing.T) {
 	report("re-created")
 	delete(fs.dirs, dir)
 	report("second delete")
+}
+
+func TestDebounceSecondDeleteAfterDirectoryRecreatedDuringRetry(t *testing.T) {
+	const dir = "/mnt/media/Show"
+	server := miniredis.RunT(t)
+	fs := newFakeFS()
+	in := ChangeIngest{SourceID: "s1", ProviderEventType: "Download", Changes: []Change{
+		{SourcePath: dir, Scope: ChangeScopeSubtree},
+	}}
+	first := newDebounceService(webhookTestStore(), failingQueuer{}, testRedisSuppressor(t, server), fs)
+	if r, err := first.IngestChanges(t.Context(), in); err != nil || !r.Pending {
+		t.Fatalf("first delete = %+v, %v", r, err)
+	}
+
+	sup := testRedisSuppressor(t, server)
+	second := newDebounceService(webhookTestStore(), &recordingQueuer{}, sup, fs)
+	sup.wait = func(ctx context.Context) error {
+		fs.dirs[dir] = true
+		if r, err := second.IngestChanges(ctx, in); err != nil || r.Enqueued != 1 {
+			t.Fatalf("recreated directory = %+v, %v", r, err)
+		}
+		return nil
+	}
+	if _, err := second.IngestChanges(t.Context(), in); err != nil || !fs.dirs[dir] {
+		t.Fatalf("retry did not observe concurrent recreation: %v", err)
+	}
+	delete(fs.dirs, dir)
+	if r, err := second.IngestChanges(t.Context(), in); err != nil || r.Enqueued != 1 {
+		t.Fatalf("second delete = %+v, %v, want one scan", r, err)
+	}
 }
 
 func TestPollOnceLegacyPathsClaimEachReportedPath(t *testing.T) {
@@ -367,5 +397,20 @@ func TestDebounceAbandonedBatchWaitsOnlyOnce(t *testing.T) {
 	second := newDebounceService(webhookTestStore(), &recordingQueuer{}, sup, fs)
 	if r, err := second.IngestChanges(t.Context(), in); err != nil || r.Enqueued != 2 || waits > 1 {
 		t.Fatalf("retry = %+v, %v, waits = %d", r, err, waits)
+	}
+}
+
+func TestDebounceConfirmsEnqueueAfterWebhookDisconnect(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	svc := newDebounceService(webhookTestStore(), &recordingQueuer{afterEnqueue: cancel}, newStateSuppressor(t), newFakeFS())
+	in := ChangeIngest{SourceID: "s1", ProviderEventType: "MovieFileDelete", Changes: []Change{
+		{SourcePath: "/mnt/media/Movie/a.mkv", Scope: ChangeScopeFile},
+	}}
+	if r, err := svc.IngestChanges(ctx, in); err != nil || r.Enqueued != 1 {
+		t.Fatalf("first delivery = %+v, %v", r, err)
+	}
+	if r, err := svc.IngestChanges(t.Context(), in); err != nil || r.Suppressed != 1 {
+		t.Fatalf("repeat after disconnect = %+v, %v, want suppressed", r, err)
 	}
 }
