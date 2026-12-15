@@ -891,15 +891,19 @@ func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*Pro
 	// The passes below share one catalog search provider lookup.
 	ctx = catalog.WithSearchIndexProviderMemo(ctx)
 
+	var refreshSplit bool
 	if req.Mode != ModeIdentify {
 		pinned, wholeRoots, err := s.pinnedUnmatched(ctx, req.ContentID)
 		if err != nil {
 			return nil, err
 		}
 		if pinned && wholeRoots {
-			return s.processPinnedMovie(ctx, req)
-		}
-		if pinned {
+			if req.Mode != ModeManualRefresh {
+				return s.processPinnedMovie(ctx, req)
+			}
+			// Manual refreshes still use the library's language and lock policy.
+			refreshSplit = true
+		} else if pinned {
 			return &ProcessResult{ContentID: req.ContentID, Pinned: true}, nil
 		}
 	}
@@ -975,7 +979,15 @@ func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*Pro
 		langReq := req
 		langReq.Language = language
 		langReq.AdoptLanguage = adoptTarget != "" && strings.EqualFold(language, adoptTarget)
-		result, err := s.processInternal(ctx, langReq, resolveChain)
+		var result *ProcessResult
+		if refreshSplit {
+			result, err = s.processPinnedMovie(ctx, langReq)
+			if err == nil && result.Pinned {
+				return result, nil
+			}
+		} else {
+			result, err = s.processInternal(ctx, langReq, resolveChain)
+		}
 		if err != nil {
 			if result != nil && result.ContentID != "" {
 				final.ContentID = result.ContentID
@@ -3504,13 +3516,14 @@ func (s *MetadataService) mergeAndPersist(
 			delete(existingResult.ProviderIDs, key)
 		}
 		// A skeleton's title and year came from the filename, so the match
-		// replaces them, unless an admin locked them.
+		// replaces them, unless an admin locked them. A partial NFO may
+		// have no replacement for the title or year of a split.
 		if req.Mode == ModeInitialMatch && isSkeletonLikeStatus(existingItem.Status) {
-			if !isFieldLocked(locked, FieldName) {
+			if (req.splitStatus == "" || strings.TrimSpace(accumulator.Title) != "") && !isFieldLocked(locked, FieldName) {
 				existingResult.Title = ""
 				existingResult.SortTitle = ""
 			}
-			if !isFieldLocked(locked, FieldReleaseDates) {
+			if (req.splitStatus == "" || accumulator.Year != 0) && !isFieldLocked(locked, FieldReleaseDates) {
 				existingResult.Year = 0
 			}
 		}
@@ -3741,6 +3754,7 @@ func (s *MetadataService) mergeAndPersist(
 		contentType,
 		itemWriteSteps{
 			sidecar:            sidecarRecord,
+			splitStatus:        req.splitStatus,
 			identityChosen:     req.Mode == ModeIdentify,
 			clearLocalizations: clearLocalizations,
 			clearChildEdits:    replacesShow,
@@ -4031,6 +4045,7 @@ type itemWriteSteps struct {
 	// read, in the transaction that moves the item to matched, when the row was
 	// absent or a skeleton (writeItemWithMatchRecord).
 	sidecar        *matchSidecars
+	splitStatus    string
 	identityChosen bool
 	// clearLocalizations empties the localized text and artwork a correction
 	// replaces (ClearMatchText); nil leaves them.
@@ -4194,6 +4209,11 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 	if err := catalog.GuardMetadataCurationItems(ctx, tx, item.ContentID); err != nil {
 		return err
 	}
+	if steps.splitStatus != "" {
+		if err := guardSplitMovie(ctx, tx, item.ContentID, steps.splitStatus); err != nil {
+			return err
+		}
+	}
 	// A Reset to Provider drops the stored locks before the upsert, whose
 	// artwork columns read them, and commits or fails with the reset's values.
 	if steps.resetLocks {
@@ -4344,7 +4364,7 @@ func (s *MetadataService) refreshItem(ctx context.Context, req ProcessRequest, i
 	if result != nil && result.Pinned && reset {
 		// A pinned item has no provider values to reset to, and reporting
 		// success would claim its edits and locks were replaced.
-		return fmt.Errorf("metadata: reset to provider: %s is pinned unmatched, so no provider describes it", contentID)
+		return fmt.Errorf("metadata: reset to provider: %s is pinned and has no eligible provider metadata", contentID)
 	}
 	if result != nil && result.Pinned {
 		// An admin left the item unmatched on purpose: there is nothing to

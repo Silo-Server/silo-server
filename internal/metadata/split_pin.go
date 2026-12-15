@@ -2,8 +2,12 @@ package metadata
 
 import (
 	"context"
+	"errors"
+
 	"fmt"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/contentid"
 )
@@ -22,7 +26,11 @@ func (s *MetadataService) pinnedUnmatchedBySplit(ctx context.Context, contentID 
 	if s == nil || s.dbPool == nil || contentID == "" {
 		return false, false, nil
 	}
-	err = s.dbPool.QueryRow(ctx, `
+	return splitPin(ctx, s.dbPool, contentID)
+}
+
+func splitPin(ctx context.Context, db rowQuerier, contentID string) (pinned, wholeRoots bool, err error) {
+	err = db.QueryRow(ctx, `
 		SELECT COALESCE(bool_and(o.id IS NOT NULL), false),
 		       COALESCE(bool_and(o.scope = 'root'), false)
 		FROM media_items mi
@@ -42,19 +50,47 @@ func (s *MetadataService) pinnedUnmatchedBySplit(ctx context.Context, contentID 
 	return pinned, wholeRoots, nil
 }
 
+var errSplitChanged = errors.New("split movie changed while reading local metadata")
+
+// Identify can move the row while a scan reads the NFO. Lock the original
+// row and check its ownership before the upsert can recreate or replace it.
+func guardSplitMovie(ctx context.Context, tx pgx.Tx, id, status string) error {
+	var found bool
+	err := tx.QueryRow(ctx, `SELECT true FROM media_items
+		WHERE content_id = $1 AND status = $2 AND type = 'movie' AND match_ignored_at IS NULL
+		AND COALESCE(tmdb_id,'') = '' AND COALESCE(imdb_id,'') = '' AND COALESCE(tvdb_id,'') = ''
+		FOR UPDATE`, id, status).Scan(&found)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errSplitChanged
+	}
+	if err != nil {
+		return err
+	}
+	pinned, roots, err := splitPin(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if !pinned || !roots {
+		return errSplitChanged
+	}
+	return nil
+}
+
+// processPinnedMovie applies local metadata to a whole-root movie split.
 // A file split shares its folder with the original movie. Only a whole
 // root can safely use that folder's NFO and artwork.
 func (s *MetadataService) processPinnedMovie(ctx context.Context, req ProcessRequest) (*ProcessResult, error) {
 	skipped := &ProcessResult{ContentID: req.ContentID, Pinned: true}
 	folderID := parseProcessFolderID(req.FolderID)
-	if folderID <= 0 || !contentid.IsLocal(req.ContentID) || (req.Mode != ModeInitialMatch && req.Mode != ModeScheduledRefresh) {
+	manual := req.Mode == ModeManualRefresh
+	if !contentid.IsLocal(req.ContentID) || (!manual && folderID <= 0) {
 		return skipped, nil
 	}
 	item, err := s.itemRepo.GetByID(ctx, req.ContentID)
 	if err != nil {
 		return nil, err
 	}
-	if item.Type != matchContentTypeMovie || !isProvisionalOwnershipStatus(item.Status) {
+	if item.Type != matchContentTypeMovie || (manual && !isConfirmedOwnershipStatus(item.Status)) || (!manual && !isProvisionalOwnershipStatus(item.Status)) {
 		return skipped, nil
 	}
 	sources, err := s.localSidecarProviders(ctx, folderID, item.Type)
@@ -65,18 +101,24 @@ func (s *MetadataService) processPinnedMovie(ctx context.Context, req ProcessReq
 	if err != nil {
 		return nil, err
 	}
-	match := ProcessRequest{
-		ContentID: req.ContentID, FolderID: req.FolderID, Mode: ModeInitialMatch,
-		Hints: &MatchHints{
+	req.splitStatus = item.Status
+	if manual {
+		local.Language, images.Language = req.Language, req.Language
+	} else {
+		req.Mode = ModeInitialMatch
+		req.Hints = &MatchHints{
 			FilePath:                  local.FilePath,
 			RepresentativeFilePath:    local.RepresentativeFilePath,
 			ObservedRootPath:          local.ObservedRootPath,
 			AllGroupFilePaths:         local.AllGroupFilePaths,
 			PrimarySidecarSearchPaths: local.PrimarySidecarSearchPaths,
-		},
+		}
+		req.sidecarMatch = s.snapshotMatchSidecars(ctx, req, item.Type, folderID, nil)
 	}
-	match.sidecarMatch = s.snapshotMatchSidecars(ctx, match, item.Type, folderID, nil)
-	outcome, _, err := s.applyLocalItem(ctx, folderID, item, sources, local, images, nil, &match)
+	outcome, _, err := s.applyLocalItem(ctx, folderID, item, sources, local, images, nil, &req)
+	if errors.Is(err, errSplitChanged) {
+		return skipped, nil
+	}
 	if err != nil || outcome != localReapplyMerged {
 		return skipped, err
 	}

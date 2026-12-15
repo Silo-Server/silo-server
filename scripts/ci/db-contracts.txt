@@ -2535,3 +2535,4 @@
 ./internal/watchtogether TestPartyHistoryRemovalOrdersPendingCheckpointPG
 ./internal/watchtogether TestPendingSQLiteRemovalCannotResurfacePG
 ./internal/metadata TestRescanPinnedMovieUsesLocalMetadataDB
+./internal/metadata TestSplitMovieRescanYieldsToIdentifyDB

@@ -125,6 +125,7 @@ type ProcessRequest struct {
 	// stamped before and after its reads; nil records nothing. See
 	// local_sidecar_match.go.
 	sidecarMatch *matchSidecars
+	splitStatus  string // Status the split must still have when its local metadata is written.
 }
 
 // writesFieldsOnly reports whether the request merges provider fields into an

@@ -2,9 +2,11 @@ package metadata_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -502,7 +504,8 @@ func TestRescanResolvesRejectedMovieFromNewNFODB(t *testing.T) {
 	}
 }
 
-func TestRescanPinnedMovieUsesLocalMetadataDB(t *testing.T) {
+func provisionalSplitMovie(t *testing.T) (*ingestHarness, *models.MediaFolder, *stubTMDB, string, fileItem) {
+	t.Helper()
 	h := newIngestHarness(t)
 	folder := h.movieLibrary(t, t.TempDir())
 	remote := &stubTMDB{movies: []catalogMovie{batman}}
@@ -522,16 +525,100 @@ func TestRescanPinnedMovieUsesLocalMetadataDB(t *testing.T) {
 	if !contentid.IsLocal(initial.contentID) || initial.status == "matched" {
 		t.Fatalf("expected a provisional split, got %+v", initial)
 	}
-	poster := filepath.Join(dir, "poster.jpg")
-	writeFixtureFile(t, poster, "poster")
-	writeFixtureFile(t, filepath.Join(dir, "movie.nfo"), "<movie><title>Quiet Orbit</title></movie>")
-	h.ingest(t, folder)
-	item, err := catalog.NewItemRepository(h.pool).GetByID(t.Context(), initial.contentID)
+	return h, folder, remote, file, initial
+}
+
+type identifyDuringRead struct {
+	*nfo.Provider
+	identify func()
+}
+
+func (p *identifyDuringRead) GetMetadata(ctx context.Context, req metadata.MetadataRequest) (*metadata.MetadataResult, error) {
+	result, err := p.Provider.GetMetadata(ctx, req)
+	if identify := p.identify; identify != nil {
+		p.identify = nil
+		identify()
+	}
+	return result, err
+}
+
+func TestSplitMovieRescanYieldsToIdentifyDB(t *testing.T) {
+	h, folder, remote, file, initial := provisionalSplitMovie(t)
+	writeFixtureFile(t, filepath.Join(filepath.Dir(file), "movie.nfo"), "<movie><title>Quiet Orbit</title></movie>")
+	req := metadata.ProcessRequest{ContentID: initial.contentID, FolderID: strconv.Itoa(folder.ID), Mode: metadata.ModeScheduledRefresh}
+	local := &identifyDuringRead{Provider: nfo.NewProvider(), identify: func() {
+		choice := req
+		choice.Mode = metadata.ModeIdentify
+		choice.ProviderIDs = batman.ids()
+		result, err := h.service.Process(t.Context(), choice)
+		if err != nil || result.ContentID == initial.contentID {
+			t.Fatalf("Identify did not move the split: %+v, %v", result, err)
+		}
+	}}
+	metadata.SetChainForTest(h.service, folder.ID, local, remote)
+	result, err := h.service.Process(t.Context(), req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if item.Status != "matched" || item.Title != "Quiet Orbit" || fileOf(item.PosterSourcePath) != poster {
-		t.Fatalf("split movie = %s %q poster %q", item.Status, item.Title, item.PosterSourcePath)
+	if got := h.itemOf(t, file); got.tmdb != batman.tmdb {
+		t.Fatalf("Identify lost: %+v", got)
+	}
+	if _, err := catalog.NewItemRepository(h.pool).GetByID(t.Context(), initial.contentID); !errors.Is(err, catalog.ErrItemNotFound) || result.Updated {
+		t.Fatalf("stale match recreated the split: %+v, lookup error %v", result, err)
+	}
+}
+
+func TestRescanPinnedMovieUsesLocalMetadataDB(t *testing.T) {
+	h, folder, remote, file, initial := provisionalSplitMovie(t)
+	dir := filepath.Dir(file)
+	poster := filepath.Join(dir, "poster.jpg")
+	writeFixtureFile(t, poster, "poster")
+	repo := catalog.NewItemRepository(h.pool)
+	before, err := repo.GetByID(t.Context(), initial.contentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFixtureFile(t, filepath.Join(dir, "movie.nfo"), "<movie><plot>Independent production.</plot></movie>")
+	h.ingest(t, folder)
+	item, err := repo.GetByID(t.Context(), initial.contentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item.Status != "matched" || item.Title == "" || item.Title != before.Title || item.Year != before.Year || item.Overview != "Independent production." || fileOf(item.PosterSourcePath) != poster {
+		t.Fatalf("split movie = %s %q (%d) plot %q poster %q", item.Status, item.Title, item.Year, item.Overview, item.PosterSourcePath)
+	}
+
+	writeNewerFile(t, filepath.Join(dir, "movie.nfo"), "<movie><title>Quiet Orbit</title></movie>")
+	if _, err := h.service.CheckLocalSidecars(t.Context(), folder.ID, folder.Paths[0], scanner.ReadSidecarListing([]string{folder.Paths[0], dir})); err != nil {
+		t.Fatal(err)
+	}
+	h.ingest(t, folder)
+
+	locked := []int{int(metadata.FieldName)}
+	if err := repo.UpdateMetadata(t.Context(), initial.contentID, &catalog.MetadataUpdate{LockedFields: &locked}); err != nil {
+		t.Fatal(err)
+	}
+	writeNewerFile(t, filepath.Join(dir, "movie.nfo"), "<movie><title>Orbit Revised</title><plot>New plot.</plot></movie>")
+	if err := h.service.RefreshItemForLibrary(t.Context(), initial.contentID, folder.ID); err != nil {
+		t.Fatal(err)
+	}
+	item, err = repo.GetByID(t.Context(), initial.contentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item.Title != "Quiet Orbit" || item.Overview != "New plot." || len(item.LockedFields) == 0 {
+		t.Fatalf("manual refresh: title %q plot %q locks %v", item.Title, item.Overview, item.LockedFields)
+	}
+	writeNewerFile(t, filepath.Join(dir, "movie.nfo"), "<movie><title>Quiet Orbit Final</title></movie>")
+	if err := h.service.ResetTargetForLibrary(t.Context(), metadata.RefreshTargetItem, initial.contentID, folder.ID); err != nil {
+		t.Fatal(err)
+	}
+	item, err = repo.GetByID(t.Context(), initial.contentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item.Title != "Quiet Orbit Final" || item.Overview != "" || len(item.LockedFields) != 0 {
+		t.Fatalf("reset: title %q plot %q locks %v", item.Title, item.Overview, item.LockedFields)
 	}
 
 	// An edited NFO naming the source cannot undo the split, including on
@@ -546,11 +633,14 @@ func TestRescanPinnedMovieUsesLocalMetadataDB(t *testing.T) {
 	if err := h.service.RefreshTargetForLibrary(t.Context(), metadata.RefreshTargetItem, initial.contentID, folder.ID); err != nil {
 		t.Fatal(err)
 	}
-	item, err = catalog.NewItemRepository(h.pool).GetByID(t.Context(), initial.contentID)
+	item, err = repo.GetByID(t.Context(), initial.contentID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := h.itemOf(t, file); got.contentID != initial.contentID || got.tmdb != "" || item.Title != "Quiet Orbit" || remote.searches != 0 {
+	if err := h.service.ResetTargetForLibrary(t.Context(), metadata.RefreshTargetItem, initial.contentID, folder.ID); err == nil {
+		t.Fatal("reset accepted the original movie's NFO")
+	}
+	if got := h.itemOf(t, file); got.contentID != initial.contentID || got.tmdb != "" || item.Title != "Quiet Orbit Final" || remote.searches != 0 {
 		t.Fatalf("split rematched: %+v title %q searches %d", got, item.Title, remote.searches)
 	}
 }

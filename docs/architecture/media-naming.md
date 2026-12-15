@@ -195,7 +195,9 @@ override typed as a series (or untyped). Tests: `TestStaleFlatSeriesQueueDoesNot
     - An ambiguous item is stored as `pending`, so the match replaces its scanned title.
     - A matched item keeps its identity, even when its queue row runs again, and so does an
       item that a split pinned as unmatched or that an admin ignored, while it stays pinned or
-      ignored. An ignored item's files also leave the matcher queues, so its override applies
+      ignored. A [whole-root movie split](local-nfo-metadata.md#movies-split-to-an-unmatched-local-item)
+      keeps its identity pin even after an ID-free NFO supplies a local match.
+      An ignored item's files also leave the matcher queues, so its override applies
       only after the item is restored, when it is matched like any other unmatched item,
       re-anchoring included ([unmatched items](../libraries-api.md#unmatched-items)).
     - Roots that are different titles can share a group key (two bare `Season` folders, or one
