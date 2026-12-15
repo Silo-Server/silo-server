@@ -2481,8 +2481,9 @@ same-edition candidates with non-4K versions first, then continue through the
 remaining candidates until one produces a plan. A refused lower-resolution
 candidate therefore does not hide a later 4K version that can direct-play or
 remux without video encoding. If no alternate plays, start and replan report
-the refusal and retryability of the file they tried first. On a replan this
-can be the mounted version.
+the refusal and retryability of the file that triggered the alternate search.
+On a replan this can be the mounted version. If the planner tries that file
+again without a lower version, the final attempt determines the refusal.
 
 Playback uses the same edition alias groups as the native catalog. It checks
 the viewer's live, authorized file inventory and stored durations before
