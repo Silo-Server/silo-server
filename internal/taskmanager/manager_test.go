@@ -850,6 +850,10 @@ func TestQuietModeKeepsSavedScheduleAndManualRun(t *testing.T) {
 	if len(repo.triggers[key]) != 1 {
 		t.Fatal("saved schedule was lost")
 	}
+	info := manager.GetTaskInfo(key)
+	if !slices.Equal(info.Triggers, config) || info.NextRunAt != nil {
+		t.Fatalf("quiet task schedule = %v, next run = %v; want saved triggers with no next run", info.Triggers, info.NextRunAt)
+	}
 }
 
 func TestQuietModeKeepsIdentityRechecksScheduled(t *testing.T) {
