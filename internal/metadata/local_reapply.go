@@ -47,6 +47,10 @@ func (s *MetadataService) applyLocalItem(
 	previousIDs map[string]string,
 	splitMatch *ProcessRequest,
 ) (localReapplyOutcome, map[string]string, error) {
+	split, skip, err := s.localSplitRead(ctx, item, folderID, req, splitMatch)
+	if err != nil || skip {
+		return localReapplyNone, nil, err
+	}
 	language := req.Language
 	if language == "" {
 		var err error
@@ -55,7 +59,6 @@ func (s *MetadataService) applyLocalItem(
 		}
 		req.Language, imageReq.Language = language, language
 	}
-	hasMetadata := false
 	accumulator := &MetadataResult{}
 	declared := map[string]string{}
 	var images []RemoteImage
@@ -68,7 +71,6 @@ func (s *MetadataService) applyLocalItem(
 			}
 			addDeclaredProviderIDs(declared, localResultProviderIDs(ctx, provider, req, result))
 			if result != nil && result.HasMetadata {
-				hasMetadata = true
 				_, isIdentityHinter := provider.(IdentityHintProvider)
 				foldProviderResult(accumulator, result, language, provider.Slug(), isIdentityHinter, nil)
 			}
@@ -95,9 +97,10 @@ func (s *MetadataService) applyLocalItem(
 	if splitMatch != nil {
 		// A provider ID might name the very movie the admin split away.
 		// Only an ID-free document can establish a local match.
-		if !hasMetadata || len(declared) > 0 {
+		if len(declared) > 0 || !hasSplitMovieMetadata(accumulator) {
 			return localReapplyNone, nil, nil
 		}
+		splitMatch.split = split
 		splitMatch.Language = language
 		splitMatch.sidecarMatch.settle(ctx, 0)
 		if _, err := s.mergeAndPersist(ctx, *splitMatch, accumulator, images, nil, nil, item.Type); err != nil {
@@ -106,6 +109,9 @@ func (s *MetadataService) applyLocalItem(
 		return localReapplyMerged, nil, nil
 	}
 	if len(declared) > 0 {
+		if split != nil {
+			return localReapplyNone, declared, nil
+		}
 		outcome, err := s.localItemIdentityOutcome(ctx, folderID, item, declared, previousIDs)
 		if err != nil || outcome != localReapplyMerged {
 			return outcome, declared, err
@@ -121,12 +127,41 @@ func (s *MetadataService) applyLocalItem(
 		Language:     language,
 		Mode:         ModeScheduledRefresh,
 		localReapply: true,
+		split:        split,
 	}, accumulator, images, nil, nil, item.Type); err != nil {
 		return localReapplyNone, nil, err
 	}
 	slog.InfoContext(ctx, "metadata: re-applied changed local metadata", "component", "metadata",
 		"content_id", item.ContentID, "folder_id", folderID)
 	return localReapplyMerged, declared, nil
+}
+
+// Sidecar checks can reach an already matched split without Process.
+// A later file split can add a shared folder whose fields are unsafe.
+func (s *MetadataService) localSplitRead(ctx context.Context, item *models.MediaItem, folderID int, req MetadataRequest, splitMatch *ProcessRequest) (read *splitMovieRead, skip bool, err error) {
+	if splitMatch == nil {
+		if item.Type != matchContentTypeMovie || !contentid.IsLocal(item.ContentID) {
+			return nil, false, nil
+		}
+		pinned, wholeRoots, err := s.pinnedUnmatchedBySplit(ctx, item.ContentID)
+		if err != nil || !pinned || !wholeRoots {
+			return nil, pinned, err
+		}
+	}
+	return &splitMovieRead{
+		status: item.Status, folderID: folderID,
+		files: req.AllGroupFilePaths, roots: req.PrimarySidecarSearchPaths,
+	}, false, nil
+}
+
+// A parsed movie document can contain only artwork or unsupported tags.
+// Neither supplies movie fields to replace the stored metadata on reset.
+func hasSplitMovieMetadata(m *MetadataResult) bool {
+	return firstNonEmpty(m.Title, m.OriginalTitle, m.SortTitle, m.Overview, m.Tagline,
+		m.ReleaseDate, m.OriginalLanguage, m.ContentRating) != "" ||
+		m.Year > 0 || m.Runtime > 0 || m.Ratings != (Ratings{}) ||
+		len(m.Genres)+len(m.Studios)+len(m.Networks)+len(m.Countries)+len(m.Keywords)+
+			len(m.People)+len(m.Videos)+len(m.RatingSources) > 0
 }
 
 // localItemIdentityOutcome decides what the IDs an item's changed local
@@ -137,13 +172,6 @@ func (s *MetadataService) applyLocalItem(
 // a corrected identity, and localReapplyNone when the files describe another
 // title.
 func (s *MetadataService) localItemIdentityOutcome(ctx context.Context, folderID int, item *models.MediaItem, declared, previousIDs map[string]string) (localReapplyOutcome, error) {
-	// A split's local match does not give a later NFO permission to
-	// replace its identity or apply another movie's fields.
-	if item.Type == matchContentTypeMovie && contentid.IsLocal(item.ContentID) {
-		if pinned, _, err := s.pinnedUnmatchedBySplit(ctx, item.ContentID); err != nil || pinned {
-			return localReapplyNone, err
-		}
-	}
 	durable, err := s.loadDurableProviderIDs(ctx, item.ContentID)
 	if err != nil {
 		return localReapplyNone, err

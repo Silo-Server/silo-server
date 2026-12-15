@@ -3,7 +3,6 @@ package metadata
 import (
 	"context"
 	"errors"
-
 	"fmt"
 	"strings"
 
@@ -38,7 +37,7 @@ func splitPin(ctx context.Context, db rowQuerier, contentID string) (pinned, who
 		LEFT JOIN media_identity_overrides o ON o.media_folder_id = mf.media_folder_id
 		  AND o.forced_tmdb_id = '' AND o.forced_imdb_id = '' AND o.forced_tvdb_id = ''
 		  AND ((o.scope = 'root' AND o.root_path = mf.observed_root_path)
-		    OR (o.scope = 'file' AND o.file_path = mf.file_path AND mi.status <> 'matched'))
+		    OR (o.scope = 'file' AND o.file_path = mf.file_path))
 		WHERE mi.content_id = $1 AND mf.missing_since IS NULL
 		  AND (lower(trim(mi.status)) IN ('pending', 'unmatched', 'ambiguous')
 		    OR ($2 AND mi.type = 'movie' AND mi.status = 'matched'
@@ -52,14 +51,20 @@ func splitPin(ctx context.Context, db rowQuerier, contentID string) (pinned, who
 
 var errSplitChanged = errors.New("split movie changed while reading local metadata")
 
+type splitMovieRead struct {
+	status       string
+	folderID     int
+	files, roots []string
+}
+
 // Identify can move the row while a scan reads the NFO. Lock the original
 // row and check its ownership before the upsert can recreate or replace it.
-func guardSplitMovie(ctx context.Context, tx pgx.Tx, id, status string) error {
+func guardSplitMovie(ctx context.Context, tx pgx.Tx, id string, read *splitMovieRead) error {
 	var found bool
 	err := tx.QueryRow(ctx, `SELECT true FROM media_items
 		WHERE content_id = $1 AND status = $2 AND type = 'movie' AND match_ignored_at IS NULL
 		AND COALESCE(tmdb_id,'') = '' AND COALESCE(imdb_id,'') = '' AND COALESCE(tvdb_id,'') = ''
-		FOR UPDATE`, id, status).Scan(&found)
+		FOR UPDATE`, id, read.status).Scan(&found)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errSplitChanged
 	}
@@ -71,6 +76,21 @@ func guardSplitMovie(ctx context.Context, tx pgx.Tx, id, status string) error {
 		return err
 	}
 	if !pinned || !roots {
+		return errSplitChanged
+	}
+	// The split can still own whole roots after losing the one that
+	// supplied the metadata. Check all paths the provider could read.
+	var ownsPaths bool
+	err = tx.QueryRow(ctx, `
+		SELECT COALESCE(array_agg(file_path::text) @> $3::text[]
+		   AND array_agg(observed_root_path::text) @> COALESCE($4::text[], '{}'), false)
+		FROM media_files
+		WHERE content_id = $1 AND ($2 = 0 OR media_folder_id = $2) AND missing_since IS NULL
+	`, id, read.folderID, read.files, read.roots).Scan(&ownsPaths)
+	if err != nil {
+		return err
+	}
+	if !ownsPaths {
 		return errSplitChanged
 	}
 	return nil
@@ -101,7 +121,6 @@ func (s *MetadataService) processPinnedMovie(ctx context.Context, req ProcessReq
 	if err != nil {
 		return nil, err
 	}
-	req.splitStatus = item.Status
 	if manual {
 		local.Language, images.Language = req.Language, req.Language
 	} else {

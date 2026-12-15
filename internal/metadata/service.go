@@ -3519,11 +3519,11 @@ func (s *MetadataService) mergeAndPersist(
 		// replaces them, unless an admin locked them. A partial NFO may
 		// have no replacement for the title or year of a split.
 		if req.Mode == ModeInitialMatch && isSkeletonLikeStatus(existingItem.Status) {
-			if (req.splitStatus == "" || strings.TrimSpace(accumulator.Title) != "") && !isFieldLocked(locked, FieldName) {
+			if (req.split == nil || strings.TrimSpace(accumulator.Title) != "") && !isFieldLocked(locked, FieldName) {
 				existingResult.Title = ""
 				existingResult.SortTitle = ""
 			}
-			if (req.splitStatus == "" || accumulator.Year != 0) && !isFieldLocked(locked, FieldReleaseDates) {
+			if (req.split == nil || accumulator.Year != 0) && !isFieldLocked(locked, FieldReleaseDates) {
 				existingResult.Year = 0
 			}
 		}
@@ -3754,7 +3754,7 @@ func (s *MetadataService) mergeAndPersist(
 		contentType,
 		itemWriteSteps{
 			sidecar:            sidecarRecord,
-			splitStatus:        req.splitStatus,
+			split:              req.split,
 			identityChosen:     req.Mode == ModeIdentify,
 			clearLocalizations: clearLocalizations,
 			clearChildEdits:    replacesShow,
@@ -4045,7 +4045,7 @@ type itemWriteSteps struct {
 	// read, in the transaction that moves the item to matched, when the row was
 	// absent or a skeleton (writeItemWithMatchRecord).
 	sidecar        *matchSidecars
-	splitStatus    string
+	split          *splitMovieRead
 	identityChosen bool
 	// clearLocalizations empties the localized text and artwork a correction
 	// replaces (ClearMatchText); nil leaves them.
@@ -4209,8 +4209,8 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 	if err := catalog.GuardMetadataCurationItems(ctx, tx, item.ContentID); err != nil {
 		return err
 	}
-	if steps.splitStatus != "" {
-		if err := guardSplitMovie(ctx, tx, item.ContentID, steps.splitStatus); err != nil {
+	if steps.split != nil {
+		if err := guardSplitMovie(ctx, tx, item.ContentID, steps.split); err != nil {
 			return err
 		}
 	}

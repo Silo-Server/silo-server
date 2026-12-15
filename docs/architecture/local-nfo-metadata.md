@@ -238,15 +238,17 @@ A split with no provider ID pins the movie's identity. When the override
 covers the whole observed root of every present file, a scan can match
 the movie locally from an enabled NFO provider and load its local artwork.
 The NFO must supply metadata and declare no provider IDs. A partial NFO
-keeps the split's title and year when it omits them. Artwork alone cannot
-establish a match. A file-only split can share the original movie's folder,
-so it cannot take that folder's metadata.
+keeps the split's title and year when it omits them. An empty or artwork-only NFO cannot
+establish a match or reset stored metadata. Adding a file from a shared
+folder keeps the identity pin but stops folder metadata updates, even if
+the other files still have whole-root overrides.
 
 The local match keeps the pin. Later ID-free edits and manual refreshes
 can update the movie, but a document with a provider ID cannot change its
 identity or supply another movie's fields. Identify can change the identity.
 Before writing a split match or manual refresh, the transaction locks the
-item and checks its status and root overrides again. A scan that read the
+item and checks its status, root overrides and ownership of the files and
+roots used for the read. A scan that read the
 NFO before Identify moved the item cannot recreate the old row.
 
 ## Identity: hint-first, never candidate-first
