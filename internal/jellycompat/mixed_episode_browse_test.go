@@ -169,8 +169,11 @@ func TestNonRecursiveMixedBrowseFollowsJellyfinScope(t *testing.T) {
 		wantIDs      []string
 		wantEpisodes bool
 	}{
+		{"library excludes folders and movies", "IsFolder=false&ExcludeItemTypes=Movie", true, nil, false},
+		{"library leaf filter excludes movies", "Filters=IsNotFolder&ExcludeItemTypes=Movie", true, nil, false},
 		{"library exclude only", "ExcludeItemTypes=Season", true, []string{"movie-1", "movie-2"}, false},
 		{"library include", "IncludeItemTypes=Movie,Episode", true, []string{"movie-1", "movie-2", "ep-1", "ep-2", "ep-3"}, true},
+		{"root views are folders", "IsFolder=false", false, nil, false},
 		{"user root exclude only", "ExcludeItemTypes=Season", false, []string{"movie-1", "movie-2", "ep-1", "ep-2", "ep-3"}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -252,8 +255,11 @@ func TestFavoritesAndIdsWithEpisodeAndOtherTypesIncludeEpisodes(t *testing.T) {
 		{"Recursive=true", []string{"movie-2", "movie-1"}, "collection-1", []string{"movie-1"}},
 		{"Recursive=true", []string{"collection-1", "movie-2", "movie-1"}, "collection-mixed", []string{"movie-1"}},
 		{"IsFolder=false&Recursive=true", []string{"collection-1", "series", "movie-2", "movie-1", "ep-1"}, "collection-mixed", []string{"movie-1", "ep-1"}},
+		{"IsFolder=false", nil, "series", nil},
 		{"Filters=IsNotFolder", []string{"collection-1"}, "", nil},
 		{"IsFolder=false", []string{"season-2"}, "", nil},
+		{"Filters=IsUnplayed&Filters=IsNotFolder", []string{"series", "movie-1"}, "", []string{"movie-1"}},
+		{"Filters=IsNotFolder&Filters=IsUnplayed", []string{"series", "movie-1"}, "", []string{"movie-1"}},
 		{"IsFolder=false", []string{"series", "movie-1"}, "", []string{"movie-1"}},
 		{"IsFolder=false&IncludeItemTypes=Series", []string{"series"}, "", nil},
 		{"Filters=IsNotFolder&IncludeItemTypes=BoxSet", nil, "", nil},

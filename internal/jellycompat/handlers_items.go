@@ -196,6 +196,34 @@ func (h *ItemsHandler) libraryViews(libraries []upstreamUserLibrary) []baseItemD
 	return items
 }
 
+// excludeFolders narrows /Items only. Latest and the facet endpoints share
+// the parser and keep their original types. Keep hasItemTypeFilter for
+// explicit types so folder exclusion alone does not change collection order.
+func (q *itemsQuery) excludeFolders() {
+	// A bare user root holds views and a series directly holds seasons.
+	if !q.hasIDs && (q.listsUserRootViews() || (q.parentItemID != "" && !q.recursive && !q.includesEpisode)) {
+		q.itemTypes = nil
+		return
+	}
+	q.specificCollectionIDs, q.specificView = nil, false
+	q.wantsBoxSets, q.wantsViews = false, false
+	if q.hasIDs && len(q.specificIDs) == 0 {
+		q.itemTypes = nil
+		return
+	}
+	var leaves []string
+	if q.allowsItemType(compatMovieType) {
+		leaves = append(leaves, compatMovieType)
+	}
+	if q.allowsItemType(compatEpisodeType) && (q.recursive || q.parentLibraryID == 0 || q.includesEpisode) {
+		leaves = append(leaves, compatEpisodeType)
+	}
+	q.itemTypes = leaves
+	if len(leaves) > 0 {
+		q.itemType = leaves[0]
+	}
+}
+
 // HandleItems serves GET /Items.
 func (h *ItemsHandler) HandleItems(w http.ResponseWriter, r *http.Request) {
 	session := SessionFromContext(r.Context())
@@ -209,7 +237,10 @@ func (h *ItemsHandler) HandleItems(w http.ResponseWriter, r *http.Request) {
 	}
 
 	query := h.parseItemsQuery(r)
-	if query.matchesNothing() {
+	if query.isNotFolder {
+		query.excludeFolders()
+	}
+	if query.matchesNothing() || (query.isNotFolder && len(query.itemTypes) == 0) {
 		// A genre, person, studio, or item filter whose IDs name nothing
 		// matches nothing, rather than falling back to an unfiltered browse
 		// or the Collections view's BoxSet list.
@@ -228,7 +259,7 @@ func (h *ItemsHandler) HandleItems(w http.ResponseWriter, r *http.Request) {
 		// filter still lists BoxSets; but an explicit filter that excludes
 		// BoxSet (e.g. IncludeItemTypes=Movie) has no direct children here and
 		// returns empty rather than the BoxSet list.
-		if query.hasItemTypeFilter && !query.wantsBoxSets {
+		if query.isNotFolder || (query.hasItemTypeFilter && !query.wantsBoxSets) {
 			writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
 			return
 		}
@@ -2409,7 +2440,13 @@ func (h *ItemsHandler) idsUnderParent(ctx context.Context, session *Session, que
 		if err != nil || collection == nil {
 			return query, false, err
 		}
-		members, err := h.collectionMemberIDs(ctx, session, collection)
+		var members []string
+		if h.resolver != nil {
+			includeSeries := query.wantsCollectionLeaves() && query.allowsItemType(compatEpisodeType)
+			members, err = h.resolver.MatchingLibraryCollectionIDs(ctx, collection, h.resolveAccessFilter(ctx, session), query.specificIDs, includeSeries)
+		} else {
+			members, err = h.collectionMemberIDs(ctx, session, collection)
+		}
 		if err != nil {
 			return query, false, err
 		}
@@ -3436,7 +3473,7 @@ func (h *ItemsHandler) handleSearchItems(w http.ResponseWriter, r *http.Request,
 
 func (h *ItemsHandler) handleSpecificItems(w http.ResponseWriter, r *http.Request, session *Session, query itemsQuery) {
 	mixed := len(query.specificCollectionIDs) > 0 || query.specificView
-	browse := !mixed && (query.hasMemberFilters() || query.hasItemTypeFilter || query.sortExplicit)
+	browse := !mixed && (query.hasMemberFilters() || query.hasItemTypeFilter || query.isNotFolder || query.sortExplicit)
 	if browse || query.parentCollectionID != "" {
 		narrowed, ok, err := h.idsUnderParent(r.Context(), session, query)
 		if err != nil {

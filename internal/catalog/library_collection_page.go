@@ -27,6 +27,16 @@ import (
 // total. A sort on viewer state the selected user store does not hold answers
 // ErrCatalogStorageUnsupported, unwrapped, before any query.
 func (r *CatalogResolver) LibraryCollectionPage(ctx context.Context, c *models.LibraryCollection, access AccessFilter, qs QuerySort, offset, limit int) ([]string, int, error) {
+	return r.libraryCollectionPage(ctx, c, access, qs, offset, limit, false)
+}
+
+// LibraryCollectionMoviePage filters the resolved membership before paging.
+// A capped smart collection cannot replace excluded series with later movies.
+func (r *CatalogResolver) LibraryCollectionMoviePage(ctx context.Context, c *models.LibraryCollection, access AccessFilter, qs QuerySort, offset, limit int) ([]string, int, error) {
+	return r.libraryCollectionPage(ctx, c, access, qs, offset, limit, true)
+}
+
+func (r *CatalogResolver) libraryCollectionPage(ctx context.Context, c *models.LibraryCollection, access AccessFilter, qs QuerySort, offset, limit int, moviesOnly bool) ([]string, int, error) {
 	if r == nil || r.itemRepo == nil || r.itemRepo.pool == nil {
 		return nil, 0, errors.New("library collection page requires a database pool")
 	}
@@ -35,40 +45,17 @@ func (r *CatalogResolver) LibraryCollectionPage(ctx context.Context, c *models.L
 		return nil, 0, err
 	}
 
-	membership, err := r.catalogLibraryCollectionMembership(ctx, c, access)
-	if err != nil {
-		if errors.Is(err, ErrInvalidCatalogRequest) {
-			// A stored query that no longer parses lists nothing, as every
-			// other reader of a collection's members does; its page reports it.
-			slog.DebugContext(ctx, "library collection query is unusable", "component", "catalog",
-				"collection_id", c.ID, "error", err)
-			return []string{}, 0, nil
-		}
+	executor, membership, err := r.libraryCollectionSource(ctx, c, access)
+	if err != nil || executor == nil {
 		return nil, 0, err
 	}
-	if membership.OutOfScope {
-		return []string{}, 0, nil
+	// The collection's own order and the fallback for hidden ratings read
+	// date added from the libraries named by the query.
+	if membership.Live && (r.isHiddenOwnFallback(ctx, c, qs) || (moviesOnly && qs == membership.Query.Sort)) {
+		def.LibraryIDs = membership.Query.LibraryIDs
 	}
-
-	// A smart collection reads its query's media scope; a stored one reads the
-	// media items relation with no type test.
-	executor := r.queryExecutorForScope(membership.Query.MediaScope, nil)
-	if membership.Live {
-		if r.isHiddenOwnFallback(ctx, c, qs) {
-			// The fallback keeps the libraries the query names, so date added
-			// reads the date each title entered them, as the query's own
-			// listing does. A sort someone chose reads the catalog dates.
-			def.LibraryIDs = membership.Query.LibraryIDs
-		}
-		predicate, args, err := collectionDefinitionPredicate(
-			r.queryExecutorForScope(membership.Query.MediaScope, nil), membership.Query, stripCatalogUserScope(access))
-		if err != nil {
-			return nil, 0, err
-		}
-		executor.SourceWhere, executor.SourceArgs = predicate, args
-	} else {
-		executor.SourceWhere = "EXISTS (SELECT 1 FROM library_collection_items cursor_membership WHERE cursor_membership.collection_id=$1 AND cursor_membership.media_item_id=mi.content_id)"
-		executor.SourceArgs = []any{c.ID}
+	if moviesOnly {
+		executor.SourceWhere += " AND mi.type = 'movie'"
 	}
 
 	tx, err := r.itemRepo.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
@@ -117,6 +104,62 @@ func (r *CatalogResolver) LibraryCollectionPage(ctx context.Context, c *models.L
 		return nil, 0, fmt.Errorf("listing library collection members: %w", err)
 	}
 	return ids, total, nil
+}
+
+// libraryCollectionSource keeps the same membership predicate for listing
+// and named lookups. A nil executor means no members are visible.
+func (r *CatalogResolver) libraryCollectionSource(ctx context.Context, c *models.LibraryCollection, access AccessFilter) (*QueryExecutor, LibraryCollectionMembership, error) {
+	membership, err := r.catalogLibraryCollectionMembership(ctx, c, access)
+	if err != nil {
+		if errors.Is(err, ErrInvalidCatalogRequest) {
+			// A stored query that no longer parses lists nothing, as every
+			// other reader of a collection's members does; its page reports it.
+			slog.DebugContext(ctx, "library collection query is unusable", "component", "catalog",
+				"collection_id", c.ID, "error", err)
+			return nil, membership, nil
+		}
+		return nil, membership, err
+	}
+	if membership.OutOfScope {
+		return nil, membership, nil
+	}
+
+	// A smart collection reads its query's media scope; a stored one reads the
+	// media items relation with no type test.
+	executor := r.queryExecutorForScope(membership.Query.MediaScope, nil)
+	if membership.Live {
+		predicate, args, err := collectionDefinitionPredicate(
+			r.queryExecutorForScope(membership.Query.MediaScope, nil), membership.Query, stripCatalogUserScope(access))
+		if err != nil {
+			return nil, membership, err
+		}
+		executor.SourceWhere, executor.SourceArgs = predicate, args
+	} else {
+		executor.SourceWhere = "EXISTS (SELECT 1 FROM library_collection_items cursor_membership WHERE cursor_membership.collection_id=$1 AND cursor_membership.media_item_id=mi.content_id)"
+		executor.SourceArgs = []any{c.ID}
+	}
+	return executor, membership, nil
+}
+
+// MatchingLibraryCollectionIDs intersects named candidates with the complete
+// membership, including a smart query's order and limit. Recursive lookups
+// also need the parent series to check the visibility of named episodes.
+func (r *CatalogResolver) MatchingLibraryCollectionIDs(ctx context.Context, c *models.LibraryCollection, access AccessFilter, ids []string, includeSeries bool) ([]string, error) {
+	source, _, err := r.libraryCollectionSource(ctx, c, access)
+	if err != nil || source == nil {
+		return nil, err
+	}
+	args := append(source.SourceArgs, ids)
+	candidates := fmt.Sprintf("SELECT unnest($%d::text[]) AS content_id", len(args))
+	if includeSeries {
+		candidates += fmt.Sprintf(" UNION SELECT series_id FROM episodes WHERE content_id = ANY($%d)", len(args))
+	}
+	sql := "SELECT mi.content_id FROM (" + candidates + ") mi WHERE " + source.SourceWhere
+	rows, err := r.itemRepo.pool.Query(ctx, sql, ruleQueryArgs(r.itemRepo.pool, sql, args)...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
 // idPageSQL renders the plan's window as a list of content ids, exactly limit

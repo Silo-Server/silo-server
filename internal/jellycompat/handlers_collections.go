@@ -612,6 +612,9 @@ func (h *ItemsHandler) handleBoxSetChildren(w http.ResponseWriter, r *http.Reque
 
 	// A type filter keeps the catalog browse paths below, which sort the
 	// members themselves.
+	if order != nil {
+		order.moviesOnly = query.isNotFolder && !membersAreLeaves
+	}
 	if order != nil && !query.hasItemTypeFilter && h.writeResolvedCollectionPage(w, r, session, query, collection, order) {
 		return
 	}
@@ -625,8 +628,18 @@ func (h *ItemsHandler) handleBoxSetChildren(w http.ResponseWriter, r *http.Reque
 	// explicit-sort case falls through to the browse allowlist path below, which
 	// re-sorts the whole membership.
 	if catalog.IsLiveQueryType(collection.CollectionType) && !query.sortExplicit && !query.hasItemTypeFilter && !query.hasMemberFilters() {
-		h.writeSmartCollectionPage(w, r, session, query, collection)
-		return
+		if !query.isNotFolder || membersAreLeaves {
+			h.writeSmartCollectionPage(w, r, session, query, collection)
+			return
+		}
+		// Filter outside a mixed smart query's own limit, even when the
+		// viewer keeps its own sort. Without a resolver, filter locally below.
+		if h.resolver != nil {
+			own := &collectionOrder{sort: catalog.LibraryCollectionOwnSort(collection), access: h.collectionViewerAccess(r.Context(), session), moviesOnly: true}
+			if h.writeResolvedCollectionPage(w, r, session, query, collection, own) {
+				return
+			}
+		}
 	}
 
 	routeID := h.codec.EncodeStringID(EncodedIDCollection, collection.ID)
@@ -698,6 +711,9 @@ func (h *ItemsHandler) handleBoxSetChildren(w http.ResponseWriter, r *http.Reque
 		writeCompatUpstreamError(w, err)
 		return
 	}
+	if query.isNotFolder {
+		ordered = slices.DeleteFunc(ordered, func(item upstreamListItem) bool { return !isPlayableItemType(item.Type) })
+	}
 	page := slicePage(ordered, query.startIndex, query.limit)
 	h.writeListItemsPage(w, r, session, query, routeID, page, episodeTargets, len(ordered))
 }
@@ -716,7 +732,7 @@ func (h *ItemsHandler) writeCollectionBrowsePage(w http.ResponseWriter, r *http.
 // writeStoredCollectionPage writes one page of a stored collection in curated
 // order, paged in SQL over the members the viewer can see.
 func (h *ItemsHandler) writeStoredCollectionPage(w http.ResponseWriter, r *http.Request, session *Session, query itemsQuery, routeID string, pool *pgxpool.Pool, collectionID string) {
-	pageIDs, total, err := h.storedCollectionContentIDPage(r.Context(), session, pool, collectionID, query.startIndex, query.limit)
+	pageIDs, total, err := h.storedCollectionContentIDPage(r.Context(), session, pool, collectionID, query)
 	if err != nil {
 		writeCompatUpstreamError(w, err)
 		return
@@ -741,9 +757,13 @@ func (h *ItemsHandler) writeStoredCollectionPage(w http.ResponseWriter, r *http.
 // count only members the viewer can see, with the same access rules as
 // loadCompatItemsByContentIDs, so a hidden member neither shortens a page nor
 // shifts later pages. limit <= 0 means no cap.
-func (h *ItemsHandler) storedCollectionContentIDPage(ctx context.Context, session *Session, pool *pgxpool.Pool, collectionID string, offset, limit int) ([]string, int, error) {
+func (h *ItemsHandler) storedCollectionContentIDPage(ctx context.Context, session *Session, pool *pgxpool.Pool, collectionID string, query itemsQuery) ([]string, int, error) {
 	access := h.resolveAccessFilter(ctx, session)
+	offset, limit := query.startIndex, query.limit
 	conditions := []string{"lci.collection_id = $1"}
+	if query.isNotFolder {
+		conditions = append(conditions, "mi.type = 'movie'")
+	}
 	args := []any{collectionID}
 	argIdx := 2
 	if !applyCompatLibraryAccess(&access, nil, "mi.content_id", &conditions, &args, &argIdx) {
@@ -807,8 +827,9 @@ func (h *ItemsHandler) writeSmartCollectionPage(w http.ResponseWriter, r *http.R
 // collectionOrder is the order the native API lists a collection in for this
 // viewer when the request carries no sort, with the viewer it was resolved for.
 type collectionOrder struct {
-	sort   catalog.QuerySort
-	access catalog.AccessFilter
+	moviesOnly bool
+	sort       catalog.QuerySort
+	access     catalog.AccessFilter
 }
 
 // resolveCollectionOrder resolves the order the native API lists collection in
@@ -867,7 +888,11 @@ func (h *ItemsHandler) collectionViewerAccess(ctx context.Context, session *Sess
 // reports ok false, listing nothing: the caller serves it as it does without a
 // resolved order, which keeps its stored order or its query's own shown sort.
 func (h *ItemsHandler) libraryCollectionPage(ctx context.Context, collection *models.LibraryCollection, order *collectionOrder, offset, limit int) (ids []string, total int, ok bool, err error) {
-	ids, total, err = h.resolver.LibraryCollectionPage(ctx, collection, order.access, order.sort, offset, limit)
+	page := h.resolver.LibraryCollectionPage
+	if order.moviesOnly {
+		page = h.resolver.LibraryCollectionMoviePage
+	}
+	ids, total, err = page(ctx, collection, order.access, order.sort, offset, limit)
 	if !errors.Is(err, catalog.ErrCatalogStorageUnsupported) {
 		return ids, total, true, err
 	}
@@ -875,7 +900,7 @@ func (h *ItemsHandler) libraryCollectionPage(ctx context.Context, collection *mo
 	if !hidden {
 		return nil, 0, false, nil
 	}
-	ids, total, err = h.resolver.LibraryCollectionPage(ctx, collection, order.access, fallback, offset, limit)
+	ids, total, err = page(ctx, collection, order.access, fallback, offset, limit)
 	return ids, total, true, err
 }
 

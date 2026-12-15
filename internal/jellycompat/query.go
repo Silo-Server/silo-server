@@ -25,6 +25,7 @@ type itemsQuery struct {
 	parentCollectionID     string
 	specificIDs            []string
 	specificCollectionIDs  []string
+	hasIDs                 bool
 	specificView           bool // Ids names the synthetic Collections view
 	itemTypes              []string
 	genreName              string
@@ -41,7 +42,7 @@ type itemsQuery struct {
 	isNotFolder            bool   // Filters=IsNotFolder or IsFolder=false: leaf items only
 	includesOnlyLeafTypes  bool   // IncludeItemTypes names Episode and no Series or Season
 	includesEpisode        bool   // IncludeItemTypes names Episode
-	hasItemTypeFilter      bool   // true for an explicit type filter or a folder exclusion
+	hasItemTypeFilter      bool   // true for an explicit IncludeItemTypes or ExcludeItemTypes
 	wantsBoxSets           bool   // true when IncludeItemTypes contains BoxSet
 	wantsViews             bool   // true when IncludeItemTypes contains CollectionFolder
 	sortExplicit           bool   // true when SortBy was present in the request
@@ -134,16 +135,16 @@ func parseItemsQuery(r *http.Request, codec *ResourceIDCodec) itemsQuery {
 		}
 	}
 
-	result.isNotFolder = hasFilter(q.Get("Filters"), "IsNotFolder") || strings.EqualFold(strings.TrimSpace(q.Get("IsFolder")), "false")
+	result.isNotFolder = hasFilter(strings.Join(q.Values("Filters"), ","), "IsNotFolder") || strings.EqualFold(strings.TrimSpace(q.Get("IsFolder")), "false")
 	// Every repeated Ids value counts.
 	if ids := splitCommaValues(q.Values("Ids")); len(ids) > 0 {
+		result.hasIDs = true
 		keepsRouting := false
 		for _, raw := range ids {
 			if decoded, err := decodeItemID(codec, raw); err == nil && decoded != "" {
 				result.specificIDs = append(result.specificIDs, decoded)
-			} else if result.isNotFolder || result.parentCollectionID != "" {
-				// Neither a leaf lookup nor a collection can include a
-				// library view, a BoxSet, or a season ID.
+			} else if result.parentCollectionID != "" {
+				// A collection holds no views, BoxSets, or seasons.
 				continue
 			} else if collectionID, collErr := codec.DecodeStringID(EncodedIDCollection, raw); collErr == nil && collectionID != "" {
 				result.specificCollectionIDs = append(result.specificCollectionIDs, collectionID)
@@ -222,13 +223,10 @@ func parseItemsQuery(r *http.Request, codec *ResourceIDCodec) itemsQuery {
 
 	rawItemTypes := q.Values("IncludeItemTypes")
 	rawExcludedItemTypes := q.Values("ExcludeItemTypes")
-	if result.isNotFolder {
-		rawExcludedItemTypes = append(rawExcludedItemTypes, "Series", "Season")
-	}
 	result.hasItemTypeFilter = hasNonEmptyValues(rawItemTypes) || hasNonEmptyValues(rawExcludedItemTypes)
 	result.itemTypes = effectiveItemTypes(rawItemTypes, rawExcludedItemTypes)
-	result.wantsBoxSets = !result.isNotFolder && includeItemTypesContain(rawItemTypes, "boxset")
-	result.wantsViews = !result.isNotFolder && includeItemTypesContain(rawItemTypes, "collectionfolder")
+	result.wantsBoxSets = includeItemTypesContain(rawItemTypes, "boxset")
+	result.wantsViews = includeItemTypesContain(rawItemTypes, "collectionfolder")
 	includedTypes := mapIncludeItemTypes(rawItemTypes)
 	result.includesEpisode = itemTypesContain(includedTypes, "episode")
 	result.includesOnlyLeafTypes = result.includesEpisode &&
@@ -959,7 +957,7 @@ func (q itemsQuery) hasIntersectingFilters() bool {
 // with no other filter still lists the library views, as Jellyfin does for an
 // Ids value that is not a GUID.
 func (q itemsQuery) matchesNothing() bool {
-	return (q.isNotFolder && len(q.itemTypes) == 0) || q.unmatchedIDFilter || (q.unmatchedItemIDs && !q.listsUserRootViews())
+	return q.unmatchedIDFilter || (q.unmatchedItemIDs && !q.listsUserRootViews())
 }
 
 // listsUserRootViews reports whether a /Items request with no parent, type,

@@ -308,8 +308,15 @@ such a lookup to its own episodes, as in Jellyfin, and a collection
 episode-scoped smart collection included. This also applies to unsorted
 lookups and lists that name another collection or the Collections view.
 `Filters=IsNotFolder` and `IsFolder=false` exclude series, seasons, BoxSets,
-and library views before paging and counting. A recursive lookup that
-asks for the collection's playable leaves (an
+and library views before paging and counting on `/Items`. They preserve
+collection order and the membership limit of a smart collection. A bare
+`IsFolder=false` at the user root leaves no library views. As with other
+`Filters` values, `Filters=IsNotFolder` at the root searches the catalog.
+A recursive browse with either folder filter can list episodes without
+an explicit type. A non-recursive library browse still needs an explicit
+`IncludeItemTypes` naming `Episode` to return episodes.
+
+A recursive lookup that asks for the collection's playable leaves (an
 `IncludeItemTypes` that names `Episode` but no `Series` or `Season`, or
 `Filters=IsNotFolder` or `IsFolder=false`) keeps only the members that listing
 returns: movies and episodes, and, when it allows `Episode`, the episodes of
@@ -320,7 +327,8 @@ keeps it to the direct members, as it does the listing. Without
 a favorites request at the user root or a recursive one under a library
 `ParentId`, and an `Ids` lookup that also filters or sorts, ask for every type,
 as in Jellyfin, so they return favorite or named episodes the same way. A
-browse without a type filter, favorites or `Ids` still lists no episodes.
+catalog browse without a type filter, folder filter, favorites or `Ids`
+still lists no episodes.
 
 `/Shows/{id}/Episodes` accepts numeric `Season`, `SeasonId`, `StartItemId`,
 `StartIndex`, and `Limit`. As in Jellyfin 12.1, an explicit `SeasonId` selects

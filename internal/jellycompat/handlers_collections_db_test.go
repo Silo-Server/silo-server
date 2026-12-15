@@ -83,6 +83,9 @@ func seedBoxSetPageCollection(t *testing.T) (*ItemsHandler, string) {
 	items := make([]catalog.LibraryCollectionItemInput, 0, len(members))
 	for i, m := range members {
 		jellyfin12Exec(t, pool, `INSERT INTO media_items (content_id, type, title, sort_title, content_rating, content_rating_age) VALUES ($1, 'movie', $2, $2, 'PG', $3)`, m.id, m.title, m.ratingAge)
+		if i == 1 {
+			jellyfin12Exec(t, pool, `UPDATE media_items SET type = 'series' WHERE content_id = $1`, m.id)
+		}
 		if m.library != 0 {
 			jellyfin12Exec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, m.id, m.library)
 		}
@@ -132,6 +135,11 @@ func TestBoxSetChildrenPageVisibleMembersDB(t *testing.T) {
 			names = append(names, item.Name)
 		}
 		return names, result.TotalRecordCount
+	}
+
+	// Title G is a series. Skip it before paging in curated order.
+	if names, total := page("&Filters=IsNotFolder&Limit=2"); !slices.Equal(names, []string{"Title H", "Title E"}) || total != 4 {
+		t.Errorf("leaf page = %v (total %d), want H, E (total 4)", names, total)
 	}
 
 	// Visible members in curated order: positions 0, 1, 3, 5, 6.
@@ -503,6 +511,21 @@ func TestBoxSetChildrenResolvedOrderDB(t *testing.T) {
 
 	t.Run("a hidden own sort never ranks the list when the saved sort cannot run", func(t *testing.T) {
 		f.checkHiddenOwnSort(t, releaseOrder)
+	})
+	t.Run("folder exclusion follows the collection default and counts only movies", func(t *testing.T) {
+		jellyfin12Exec(t, f.h.compatPool(), `INSERT INTO library_collection_items (collection_id, media_item_id, position) VALUES ($1, $2, 20)`, f.smallID, f.seeded.series)
+		expect(t, f.small, "&IsFolder=false&Limit=2", releaseOrder[:2], 4)
+	})
+	t.Run("folder exclusion follows the smart limit", func(t *testing.T) {
+		// In descending title order the first two are Order Series and Echo.
+		def := fmt.Sprintf(`{"media_scope":"video","library_ids":[%d,%d],"limit":2,"sort":{"field":"title","order":"desc"}}`, f.libs.v, f.libs.tv)
+		jellyfin12Exec(t, f.h.compatPool(), `UPDATE library_collections SET query_definition = $1 WHERE id = $2`, def, f.smartID)
+		expect(t, f.smart, "&IsFolder=false", []string{"Echo"}, 1)
+		movie := func(id string) string { return f.h.codec.EncodeStringID(EncodedIDItem, f.prefix+"-"+id) }
+		expect(t, f.smart, "&IncludeItemTypes=Movie&Ids="+movie("echo")+","+movie("delta"), []string{"Echo"}, 1)
+		f.saveSort(t, f.smartID, "", "")
+		t.Cleanup(func() { f.clearSort(t, f.smartID) })
+		expect(t, f.smart, "&Filters=IsNotFolder", []string{"Echo"}, 1)
 	})
 }
 
