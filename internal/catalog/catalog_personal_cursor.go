@@ -38,10 +38,29 @@ func (r *CatalogResolver) resolvePersonalCursor(ctx context.Context, req Catalog
 		if req.Source == CatalogSourceWatchlist {
 			table = "user_watchlist"
 		}
-		membership := fmt.Sprintf("FROM %s personal_source WHERE personal_source.user_id=$1 AND personal_source.profile_id=$2 AND personal_source.media_item_id=mi.content_id", table)
-		executor.SourceWhere = "EXISTS (SELECT 1 " + membership + ")"
+		const member = "personal_source.user_id=$1 AND personal_source.profile_id=$2 AND personal_source.media_item_id=mi.content_id"
 		if req.UseSourceOrder || req.Query.Sort.Field == defaultSortField {
-			executor.SourceOrder = personalSourceOrder("(SELECT added_at "+membership+")", req.Query.Sort.Order != querySortAsc)
+			// Join each member's row by primary key and order by its added_at.
+			// A correlated added_at subquery per candidate row can go to the
+			// profile's (user_id, profile_id) index once pgx's cached statement
+			// switches to a generic plan, reading the whole list for every
+			// member. TRUE keeps the watchlist predicate and collection search
+			// able to AND onto the source predicate.
+			executor.SourceWhere = cursorTruePredicate
+			executor.SourceJoin = "JOIN " + table + " personal_source ON " + member
+			descending := req.Query.Sort.Order != querySortAsc
+			order := personalSourceOrder("personal_source.added_at", descending)
+			// added_at is NOT NULL. Ordering NULLs where the list's
+			// (user_id, profile_id, added_at DESC) index keeps them lets that
+			// index supply the page order, so a page reads about its own rows
+			// and a continuation starts at the cursor.
+			order[0].notNull = true
+			order[0].nullsLast = !descending
+			executor.SourceOrder = order
+		} else {
+			// Other sorts order by catalog columns and only test membership,
+			// which stays as it was.
+			executor.SourceWhere = "EXISTS (SELECT 1 FROM " + table + " personal_source WHERE " + member + ")"
 		}
 		if req.Source == CatalogSourceWatchlist {
 			hideWatched, err := store.RemoveWatchedFromWatchlist(ctx, access.ProfileID)
@@ -87,6 +106,11 @@ func applyHistoryCursorSource(executor *QueryExecutor, req CatalogRequest, acces
 // Available episodes and completion match WatchlistVisibility: a series with
 // no available episodes remains visible, and a newly available unwatched
 // episode makes a previously completed series visible again.
+//
+// The OFFSET 0 fence keeps the completion check a primary-key lookup per
+// episode. Unfenced, the generic plan that pgx's cached statement switches to
+// can read the profile's whole completed progress once and rescan it for
+// every episode, which timed the page out for a profile with a long history.
 const watchlistVisibleSeriesPredicate = `(mi.type <> 'series' OR NOT EXISTS (
  SELECT 1 FROM episodes ep WHERE ep.series_id=mi.content_id
  AND EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id=ep.content_id)
@@ -94,7 +118,8 @@ const watchlistVisibleSeriesPredicate = `(mi.type <> 'series' OR NOT EXISTS (
  SELECT 1 FROM episodes ep WHERE ep.series_id=mi.content_id
  AND EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id=ep.content_id)
  AND NOT EXISTS (SELECT 1 FROM user_watch_progress progress WHERE progress.user_id=$1 AND progress.profile_id=$2 AND progress.media_item_id=ep.content_id AND progress.completed
- AND NOT EXISTS (SELECT 1 FROM user_history_hidden_items hidden WHERE hidden.user_id=progress.user_id AND hidden.profile_id=progress.profile_id AND hidden.media_item_id=progress.media_item_id AND progress.updated_at <= hidden.hidden_before))
+ AND NOT EXISTS (SELECT 1 FROM user_history_hidden_items hidden WHERE hidden.user_id=progress.user_id AND hidden.profile_id=progress.profile_id AND hidden.media_item_id=progress.media_item_id AND progress.updated_at <= hidden.hidden_before)
+ OFFSET 0)
 ))`
 
 // historyCursorCTE and historyCursorAlias name the projected history relation
