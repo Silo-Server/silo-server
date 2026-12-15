@@ -2721,6 +2721,7 @@ func main() {
 		deps.StaleIDRepo = staleIDRepo
 		deps.PersonRepo = personRepo
 		personRefreshConfig := worker.DefaultPersonRefreshWorkerConfig()
+		personRefreshConfig.OnDemandOnly = quietSandbox
 		personRefreshConfig.ClaimLease = catalog.PersonRefreshAttemptLease
 		personRefreshQueue := worker.NewPersonRefreshWorker(personRefreshService, personRefreshConfig)
 		personRefreshQueue.SetRatePerMinute(cfg.Metadata.PersonRefreshPerMinute)
@@ -4459,7 +4460,7 @@ func main() {
 		// RefreshWorker is kept as a RefreshCandidateFinder for the task manager's
 		// RefreshMetadataTask but no longer runs its own background loop.
 		// Scanning is handled exclusively by the task manager's ScanLibrariesTask.
-		if personRefreshWorker != nil && !quietSandbox {
+		if personRefreshWorker != nil {
 			personRefreshWorker.Start()
 			defer personRefreshWorker.Stop()
 		}
@@ -4526,7 +4527,9 @@ func main() {
 		defer adminJobRunner.Stop()
 
 		// Start recommendation worker if enabled (reuse worker created above).
-		if recWorker != nil && !quietSandbox {
+		if recWorker != nil && quietSandbox {
+			go recWorker.RunProfileRefreshes(appCtx)
+		} else if recWorker != nil {
 			recWorker.Start()
 			defer recWorker.Stop()
 
