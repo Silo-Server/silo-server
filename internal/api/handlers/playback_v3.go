@@ -421,8 +421,8 @@ type transportErrorV3 struct {
 	// definitely cannot run the recipe, so nothing was attempted there.
 	// combineTransportErrorsV3 lets an attempted route's verdict win over it.
 	executorIneligible bool
-	// nodeStartConflict marks a mount or subtitle staging refusal from
-	// /transcode/start that changing the tone-map mode cannot resolve.
+	// nodeStartConflict marks a mount refusal from /transcode/start
+	// that changing the tone-map mode cannot resolve.
 	nodeStartConflict bool
 	// attemptPersisted marks a failure raised after the attempt record was
 	// saved, when the playback attempt ID can no longer start another route.
@@ -5138,12 +5138,15 @@ func (h *PlaybackHandler) prepareRemoteTransportV3(r *http.Request, session *pla
 	}
 	if status != http.StatusAccepted {
 		h.tm.StopRemoteTranscode(transportID, node.URL)
+		// A worker reading through the core can return 409 when a temporary
+		// read failure prevents staging text subtitles. Keep its software retry.
+		relayedText := node.SourceAccess == nodepool.SourceAccessCore && req.SubtitleBurnIn && !playback.NeedsBurnIn(req.SubtitleCodec)
 		return preparedTransportV3{}, &transportErrorV3{
 			reason:            transcodeStartFailedReasonV3,
 			message:           "The selected transcode node rejected the playback transport.",
 			retryable:         true,
 			cause:             err,
-			nodeStartConflict: status == http.StatusConflict || mountUnresponsive,
+			nodeStartConflict: status == http.StatusConflict && !relayedText || mountUnresponsive,
 		}
 	}
 	if err := transcodenode.ValidateAudioRecipeAttestation(req, nodeResp); err != nil {

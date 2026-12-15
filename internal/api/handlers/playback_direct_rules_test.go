@@ -490,7 +490,7 @@ func TestDirectStartAfterMountRefusal(t *testing.T) {
 		{"lost proxy and preflight rejection", true, http.StatusUnprocessableEntity, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			response := startAfterMountRefusal(t, tc.loseProxy, tc.softwareStatus)
+			response := startAfterWorkerRefusal(t, tc.loseProxy, tc.softwareStatus, nodepool.SourceAccessLocal)
 			if tc.wantPrefix == "" {
 				if response.Terminal == nil || response.Terminal.Reason != transcodeStartFailedReasonV3 || !response.Terminal.Retryable {
 					t.Fatalf("want retryable worker refusal, got %+v", response.Terminal)
@@ -502,7 +502,16 @@ func TestDirectStartAfterMountRefusal(t *testing.T) {
 	}
 }
 
-func startAfterMountRefusal(t *testing.T, loseProxy bool, softwareStatus int) playback.DecisionResponseV3 {
+// A worker reading from the core can stage a text track on the next
+// attempt after a temporary read failure. There is no other executor.
+func TestDirectStartRetriesRelayedSubtitleStaging(t *testing.T) {
+	response := startAfterWorkerRefusal(t, false, 0, nodepool.SourceAccessCore)
+	if response.PlaybackPlan == nil || response.PlaybackPlan.Subtitle.Mode != playback.SubtitleBurnInV3 {
+		t.Fatalf("want a playable burn-in after retry, got plan=%+v terminal=%+v", response.PlaybackPlan, response.Terminal)
+	}
+}
+
+func startAfterWorkerRefusal(t *testing.T, loseProxy bool, softwareStatus int, sourceAccess string) playback.DecisionResponseV3 {
 	t.Helper()
 	f := newDirectStartV3(t, &directStateV3{enrolled: true, device: directconn.DeviceDirect{Policy: "automatic", APIReady: true, ConnectionKey: "direct:path-1", PathGeneration: 3}}, 1)
 	file := stableToneMapTransportFileV3(t)
@@ -518,6 +527,10 @@ func startAfterMountRefusal(t *testing.T, loseProxy bool, softwareStatus int) pl
 	video.DVBLCompatIDPresent = false
 	video.DVBLPresent = false
 	video.DVRPUPresent = false
+	if sourceAccess == nodepool.SourceAccessCore {
+		file.SubtitleTracks = []models.SubtitleTrack{{Index: 0, Codec: "ass"}}
+		f.request.SubtitleTrackIndex = new(0)
+	}
 	f.handler.fileResolver = mapPlaybackFileResolver{files: map[int]*models.MediaFile{file.ID: file}}
 	f.handler.FileVersionFetcher = nil
 	f.request.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = playback.DeliveryCapabilityV3{Enabled: true, SupportedOnDevice: true, VideoCodecs: []string{"h264"}, AudioDecodeCodecs: []string{"aac"}}
@@ -547,7 +560,7 @@ func startAfterMountRefusal(t *testing.T, loseProxy bool, softwareStatus int) pl
 			case "/hw-capabilities":
 				writeJSON(w, http.StatusOK, playback.HWAccelInfo{Transformations: registry.Advertised(), ToneMapCapabilities: caps})
 			case "/transcode/start":
-				if hardware {
+				if hardware && (sourceAccess != nodepool.SourceAccessCore || refusals.Load() == 0) {
 					refusals.Add(1)
 					if loseProxy {
 						proxies.SetNodes(nil)
@@ -572,7 +585,7 @@ func startAfterMountRefusal(t *testing.T, loseProxy bool, softwareStatus int) pl
 		return node
 	}
 	transcodes := nodepooltest.NewTranscodePool()
-	nodes := []*nodepool.Node{{ID: 1, URL: worker(true).URL, Enabled: true, Healthy: true}}
+	nodes := []*nodepool.Node{{ID: 1, URL: worker(true).URL, SourceAccess: sourceAccess, Enabled: true, Healthy: true}}
 	if softwareStatus != 0 {
 		nodes = append(nodes, &nodepool.Node{ID: 2, URL: worker(false).URL, Enabled: true, Healthy: true})
 	} else {
