@@ -154,7 +154,7 @@ func backfillCandidateIDs(t *testing.T, ctx context.Context, b *MatroskaTrackBac
 	}
 }
 
-// A pass reads only files with a SubRip or ASS track lacking an ID, and
+// A pass reads only files with a SubRip, ASS or PGS track lacking an ID, and
 // records each file it reads, so the next pass reads none of them again until
 // the row changes. Storage that cannot open a file, and a file that differs
 // from its row until a scan rewrites it, are not recorded.
@@ -198,28 +198,28 @@ func TestMatroskaTrackBackfillReadsEachFileOnce(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE media_files SET file_size = NULL WHERE id = $1`, noSize); err != nil {
 		t.Fatal(err)
 	}
-	// No client plays a PGS track by its Matroska track number, so the file
-	// is never read.
+	// The server reads a PGS track through the index only by its Matroska
+	// track number, so a file with only PGS tracks is read too.
 	path, info = writeFile("PGS Only (2020).mkv", fixture)
 	pgsOnly := insertMatroskaBackfillRow(t, ctx, pool, path, info.Size(), new(info.ModTime()),
 		`[{"index":2,"codec":"hdmv_pgs_subtitle","language":"eng"}]`)
 
 	backfiller := NewMatroskaTrackBackfiller(NewFileRepository(pool))
 	before := backfillCandidateIDs(t, ctx, backfiller)
-	for _, id := range []int{matched, unmatched, unmatchedAgain, changed, notMatroska, missing} {
+	for _, id := range []int{matched, unmatched, unmatchedAgain, changed, notMatroska, missing, pgsOnly} {
 		if !before[id] {
 			t.Fatalf("file %d is not a candidate before its first pass", id)
 		}
 	}
-	if before[pgsOnly] || before[noSize] {
-		t.Fatalf("PGS-only file %d or sizeless file %d is a candidate", pgsOnly, noSize)
+	if before[noSize] {
+		t.Fatalf("sizeless file %d is a candidate", noSize)
 	}
 
 	if _, err := backfiller.Run(ctx, nil); err != nil {
 		t.Fatal(err)
 	}
 	after := backfillCandidateIDs(t, ctx, backfiller)
-	for _, id := range []int{matched, unmatched, unmatchedAgain, notMatroska} {
+	for _, id := range []int{matched, unmatched, unmatchedAgain, notMatroska, pgsOnly} {
 		if after[id] {
 			t.Fatalf("file %d is still a candidate after its pass", id)
 		}
