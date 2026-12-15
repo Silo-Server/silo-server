@@ -1092,11 +1092,8 @@ func (r *fakeGroupClaimRepo) ClaimGroup(_ context.Context, folderID int, groupKe
 	return nil
 }
 
-func (r *fakeGroupClaimRepo) ClaimAndRelinkFiles(_ context.Context, folderID int, groupKeyVersion int, contentGroupKey, contentID string) (int, error) {
-	if err := r.ClaimGroup(context.Background(), folderID, groupKeyVersion, contentGroupKey, contentID); err != nil {
-		return 0, err
-	}
-	return 1, nil
+func (r *fakeGroupClaimRepo) ClaimAndRelinkFiles(ctx context.Context, folderID int, groupKeyVersion int, contentGroupKey, contentID string, _ *models.MediaFile) error {
+	return r.ClaimGroup(ctx, folderID, groupKeyVersion, contentGroupKey, contentID)
 }
 
 // fakeSkippedRootRepo implements metadataSkippedRootRepo.

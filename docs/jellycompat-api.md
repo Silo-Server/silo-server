@@ -39,11 +39,36 @@ A Jellyfin user is one household profile on one account. Its `Id` is a
 deterministic UUID derived from the account and profile. It is sent the way
 Jellyfin serializes a Guid: 32 lowercase hex digits without dashes, in the user
 DTO, `SessionInfo.UserId`, `/Sessions`, and `UserDataChanged` socket messages.
-Seerr's avatar proxy rejects any other shape. Routes and queries that take a
+Seerr's avatar proxy rejects any other shape.
+
+A password sign-in (`POST /Users/AuthenticateByName`) names the profile as
+`account#Profile`. The bare account name picks a profile only in two cases:
+exactly one profile is named like the account (compared without case), or,
+failing that, exactly one profile has no PIN. Otherwise it is refused and the
+person types `account#Profile`. So adding a second profile with no PIN can
+make the bare name stop working at the next sign-in; sessions already open
+keep working. `GET /api/v2/profiles/set` and the `putProfileSet` answer say
+which way it goes (`jellyfin_bare_name_sign_in`, see
+[auth-api.md](auth-api.md#the-profile-set)). The first case compares with the
+name the person typed, so it never applies to someone who signs in with their
+email address.
+
+Routes and queries that take a
 user ID also accept the dashed form, which clients that signed in before this
 format still send. Media-source IDs take the same form (see
 [Playback negotiation and media](#playback-negotiation-and-media)). Item,
 library, and server IDs keep the dashed form.
+
+`HasPassword` and `HasConfiguredPassword` are `true` when a password signs the
+account in here: its own Silo password, or a directory (LDAP) sign-in that takes
+its name (`auth.Service.PasswordSignInFor`, read once per response). They are
+`false` for an account with no password, such as one that signs in only with
+Silo app keys or an external provider, and while the account holds a temporary
+password. Jellyfin Web's sign-in screen opens a user without a password without
+asking for one; such an account signs in with [Quick Connect](#quick-connect).
+`HasConfiguredEasyPassword` stays `false`, `Configuration.EnableLocalPassword`
+stays `false`, and the policy's `AuthenticationProviderId` and
+`PasswordResetProviderId` stay `silo-local`.
 
 The user DTO carries `PrimaryImageTag` when the profile has a preset or uploaded avatar
 and the caller signed in (a session for an `sa_` API key is never stored, so
@@ -162,9 +187,10 @@ BCP 47 tags. Returning an unchanged language choice preserves a native region or
 script preference, such as `pt-BR`; selecting a different language replaces it,
 and an empty or null preference clears it.
 
-`AudioLanguagePreference` `OriginalLanguage` stores the settings-contract tag
-`x-silo-original` and reads back as `OriginalLanguage`; playback then prefers
-each item's original-language audio, as native clients do.
+Setting `AudioLanguagePreference` to `OriginalLanguage` selects each title's
+original language. Silo uses the native tag `x-silo-original` for this choice.
+An unset or cleared audio preference also reads back as `OriginalLanguage`.
+Sending that value back unchanged leaves the stored preference alone.
 
 Movie and episode detail responses select `DefaultSubtitleStreamIndex` from the
 viewer's effective subtitle mode and language, including downloaded subtitles.
@@ -186,7 +212,13 @@ empty `SubtitleStreamIndex` when playback starts from a series page. An explicit
 `PlaybackInfo` defaults follow the viewer's settings. `DefaultAudioStreamIndex`
 is the audio track Silo selects for the viewer (audio language preference,
 original language, and the series' remembered track), falling back to the
-file's default track. `DefaultSubtitleStreamIndex` follows Jellyfin 12.1's
+file's default track when no language matches. If transcoding is disabled and
+the selected track cannot play, Silo checks for a compatible track in the same
+language. When only a dub can play, `PlaybackInfo` returns `NoCompatibleStream`
+for a single version. A client can request the dub explicitly with
+`AudioStreamIndex`.
+
+`DefaultSubtitleStreamIndex` follows Jellyfin 12.1's
 `MediaStreamSelector` for the effective subtitle mode and language, judged
 against the starting audio track, with one change: Jellyfin sorts external files
 first, while Silo ranks them by Jellyfin's remaining rules and uses the source
@@ -1005,6 +1037,12 @@ An explicit suffix selects the named profile. Only local accounts can use
 `password#PIN` to sign in to a PIN-protected profile.
 Directory sign-in sends the password as typed.
 
+A failed `AuthenticateByName` answers `401` with `Error: "InvalidUsernameOrPassword"`
+and the same message, "Invalid username or password. Accounts without a password
+sign in with Quick Connect.", whether the name has no account, the password is
+wrong, or the account has no password. All three take the same work, so neither
+the answer nor its timing tells a stranger which names exist or have a password. Refusals of the server's sign-in policy keep their own messages, below.
+
 Sign-in refuses an account holding a temporary password with `401` and a message to
 sign in to Silo first: Jellyfin clients cannot run the password change it requires
 (see [temporary passwords](auth-api.md#temporary-passwords)). The account's other
@@ -1119,7 +1157,17 @@ Shared expiry and pings are serialized: a successful ping prevents stale cleanup
 while an already-retired session rejects the ping. A shared-store failure defers
 compat session cleanup instead of treating unknown activity as inactivity.
 Retained compatibility sessions count toward stream and transcode limits until
-removal; shared-store failures conservatively retain that capacity.
+removal; shared-store failures conservatively retain that capacity. The one
+exception is a session that makes no playback progress, whatever its client
+pings or reports. Progress is media reaching the client or, for a direct or
+progressive remux play, reports that show playback moving forward. After 5
+minutes without it, a session stops counting toward the stream limit but stays
+resumable and keeps its transcode slot. After 30 minutes it is offered to the
+shared expiry claim, which retires the play once no server has saved progress for
+31 minutes, and refuses one whose last progress is unknown or being saved. A
+session offered because its contact stopped is judged by `UpdatedAt`. See
+[playback lifecycle](architecture/playback-lifecycle.md#liveness-and-playback-progress).
+
 Pings do not extend the absolute playback-grant lifetime; expiry requires fresh
 playback negotiation. `/socket` uses the Jellyfin keepalive
 exchange: `ForceKeepAlive` with a 60-second timeout and `KeepAlive`

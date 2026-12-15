@@ -57,6 +57,7 @@ services:
       JF_PORT: "8096"
       ABS_PORT: "13378"
       SILO_NET_DIRECT_UDP_PORT: ${SILO_NET_DIRECT_UDP_PORT:-8094}
+      SILO_SYNC_ENABLED: ${SILO_SYNC_ENABLED:-false}
       # The account that runs Silo, owns /config/silo, and reads the media.
       PUID: ${PUID:-1000}
       PGID: ${PGID:-1000}

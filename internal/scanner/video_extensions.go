@@ -64,11 +64,14 @@ var unsupportedVideoExtensions = map[string]string{
 // disc folder.
 const discStructureSkipReason = "Blu-ray and AVCHD disc folders (BDMV/STREAM) are not cataloged; remux the disc title to a single file"
 
+// hiddenFileSkipReason is logged for a hidden video file (SkippedFileName).
+const hiddenFileSkipReason = "hidden files, such as macOS ._ files, are not cataloged"
+
 // SupportsVideoFile reports whether the given path is a video file the
-// scanner catalogs: it uses a recognized video extension and is not a stream
-// inside a disc folder structure.
+// scanner catalogs: it uses a recognized video extension, is not hidden
+// (SkippedFileName), and is not a stream inside a disc folder structure.
 func SupportsVideoFile(filePath string) bool {
-	return videoExtensions[strings.ToLower(filepath.Ext(filePath))] && !inDiscStreamDir(filePath)
+	return videoExtensions[strings.ToLower(filepath.Ext(filePath))] && !SkippedFileName(filePath) && !inDiscStreamDir(filePath)
 }
 
 // unsupportedVideoFileReason explains why a file that looks like video is not
@@ -77,6 +80,9 @@ func SupportsVideoFile(filePath string) bool {
 func unsupportedVideoFileReason(filePath string) string {
 	ext := strings.ToLower(filepath.Ext(filePath))
 	if videoExtensions[ext] {
+		if SkippedFileName(filePath) {
+			return hiddenFileSkipReason
+		}
 		if inDiscStreamDir(filePath) {
 			return discStructureSkipReason
 		}
