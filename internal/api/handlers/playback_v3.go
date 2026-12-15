@@ -3216,11 +3216,15 @@ func (h *PlaybackHandler) prepareTransportWithPolicyAndExclusionsV3(
 	// Only start conflicts survive the switch to software. A node that
 	// lacks hardware or failed to use it can still run the new recipe.
 	conflictingNodes := make(map[string]struct{})
-	retry := keyRetryFromContext(r.Context())
-	if retry != nil && retry.unkeyed && retry.refusedFileID == file.ID {
-		maps.Copy(excludedNodes, retry.refusedNodes)
-	}
 	var lastErr *transportErrorV3
+	retry := keyRetryFromContext(r.Context())
+	// Restore the pinned attempt once. The software pass inherits its
+	// exclusions below and the caller combines the two verdicts.
+	if initialExcludedNodes == nil && retry != nil && retry.unkeyed && retry.refusedFileID == file.ID {
+		maps.Copy(conflictingNodes, retry.refusedNodes)
+		maps.Copy(excludedNodes, conflictingNodes)
+		lastErr = retry.refusal
+	}
 	for attempts := 0; attempts < 32; attempts++ {
 		decision := h.resolveHLSRouteWithPolicyV3(r.Context(), session, result, policy, proxyAllowed, excludedNodes, excludedShapes)
 		if !decision.Selected() {
@@ -3233,6 +3237,7 @@ func (h *PlaybackHandler) prepareTransportWithPolicyAndExclusionsV3(
 						return preparedTransportV3{}, lastErr
 					}
 					retry.refusedFileID, retry.refusedNodes = file.ID, conflictingNodes
+					retry.refusal = lastErr
 				}
 				return fallback, combineTransportErrorsV3(lastErr, fallbackErr)
 			}
@@ -5116,7 +5121,8 @@ func (h *PlaybackHandler) prepareRemoteTransportV3(r *http.Request, session *pla
 		"status", status,
 		"outcome", remoteOutcome,
 	)
-	if err != nil && !errors.Is(err, nodesource.ErrMountUnresponsive) {
+	mountUnresponsive := errors.Is(err, nodesource.ErrMountUnresponsive)
+	if err != nil && !mountUnresponsive {
 		if req.ToneMapMode != "" && (errors.Is(err, tonemap.ErrSourceRevisionChanged) ||
 			errors.Is(err, tonemap.ErrSourcePreflightRejected) ||
 			errors.Is(err, playback.ErrToneMapSourceValidationUnavailable) ||
@@ -5132,7 +5138,13 @@ func (h *PlaybackHandler) prepareRemoteTransportV3(r *http.Request, session *pla
 	}
 	if status != http.StatusAccepted {
 		h.tm.StopRemoteTranscode(transportID, node.URL)
-		return preparedTransportV3{}, &transportErrorV3{reason: transcodeStartFailedReasonV3, message: "The selected transcode node rejected the playback transport.", retryable: true, nodeStartConflict: status == http.StatusConflict || errors.Is(err, nodesource.ErrMountUnresponsive)}
+		return preparedTransportV3{}, &transportErrorV3{
+			reason:            transcodeStartFailedReasonV3,
+			message:           "The selected transcode node rejected the playback transport.",
+			retryable:         true,
+			cause:             err,
+			nodeStartConflict: status == http.StatusConflict || mountUnresponsive,
+		}
 	}
 	if err := transcodenode.ValidateAudioRecipeAttestation(req, nodeResp); err != nil {
 		h.tm.StopRemoteTranscode(transportID, node.URL)

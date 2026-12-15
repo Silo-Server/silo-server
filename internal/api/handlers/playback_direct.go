@@ -383,6 +383,7 @@ type keyRetryV3 struct {
 	// unavailable on workers that refused it during the pinned commit.
 	refusedFileID int
 	refusedNodes  map[string]struct{}
+	refusal       *transportErrorV3
 	// direct is the device's direct state the first run read; the second run
 	// plans on it, so a request reads the state once.
 	direct *directRequestV3

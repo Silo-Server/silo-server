@@ -475,14 +475,34 @@ func TestSourceRefusedRecoveryPlansUnderTheServingHostsKeyDB(t *testing.T) {
 	}
 }
 
-// The only hardware worker refuses the file while the proxy drops out.
-// The software worker can still serve it through the API.
+// A worker that refused the mount remains a retryable option for a later
+// request, even if this start loses its proxy or runs out of alternatives.
 func TestDirectStartAfterMountRefusal(t *testing.T) {
-	t.Run("lost proxy", func(t *testing.T) { checkDirectMountRefusal(t, true, "/") })
-	t.Run("healthy proxy", func(t *testing.T) { checkDirectMountRefusal(t, false, testLANProxyURL) })
+	for _, tc := range []struct {
+		name           string
+		loseProxy      bool
+		softwareStatus int
+		wantPrefix     string
+	}{
+		{"lost proxy", true, http.StatusAccepted, "/"},
+		{"healthy proxy", false, http.StatusAccepted, testLANProxyURL},
+		{"no other worker", false, 0, ""},
+		{"lost proxy and preflight rejection", true, http.StatusUnprocessableEntity, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			response := startAfterMountRefusal(t, tc.loseProxy, tc.softwareStatus)
+			if tc.wantPrefix == "" {
+				if response.Terminal == nil || response.Terminal.Reason != transcodeStartFailedReasonV3 || !response.Terminal.Retryable {
+					t.Fatalf("want retryable worker refusal, got %+v", response.Terminal)
+				}
+			} else if response.PlaybackPlan == nil || !strings.HasPrefix(response.PlaybackPlan.Stream.URL, tc.wantPrefix) {
+				t.Fatalf("want prefix %q, got plan=%+v terminal=%+v", tc.wantPrefix, response.PlaybackPlan, response.Terminal)
+			}
+		})
+	}
 }
 
-func checkDirectMountRefusal(t *testing.T, loseProxy bool, wantPrefix string) {
+func startAfterMountRefusal(t *testing.T, loseProxy bool, softwareStatus int) playback.DecisionResponseV3 {
 	t.Helper()
 	f := newDirectStartV3(t, &directStateV3{enrolled: true, device: directconn.DeviceDirect{Policy: "automatic", APIReady: true, ConnectionKey: "direct:path-1", PathGeneration: 3}}, 1)
 	file := stableToneMapTransportFileV3(t)
@@ -531,8 +551,16 @@ func checkDirectMountRefusal(t *testing.T, loseProxy bool, wantPrefix string) {
 					refusals.Add(1)
 					if loseProxy {
 						proxies.SetNodes(nil)
+						w.Header().Set(transcodenode.SourceErrorHeader, transcodenode.MountUnresponsiveCode)
+						w.WriteHeader(http.StatusServiceUnavailable)
+					} else {
+						w.WriteHeader(http.StatusConflict)
 					}
-					w.WriteHeader(http.StatusConflict)
+					return
+				}
+				if softwareStatus == http.StatusUnprocessableEntity {
+					w.Header().Set(transcodenode.ToneMapExecutionErrorHeader, transcodenode.ToneMapSourcePreflightRejectedCode)
+					w.WriteHeader(softwareStatus)
 					return
 				}
 				writeJSON(w, http.StatusAccepted, transcodenode.TranscodeStartResponse{ThrottleSeconds: playback.DefaultTranscodeThrottleSeconds, ToneMapMode: tonemap.ModeSoftware})
@@ -544,13 +572,20 @@ func checkDirectMountRefusal(t *testing.T, loseProxy bool, wantPrefix string) {
 		return node
 	}
 	transcodes := nodepooltest.NewTranscodePool()
-	transcodes.SetNodes([]*nodepool.Node{{ID: 1, URL: worker(true).URL, Enabled: true, Healthy: true}, {ID: 2, URL: worker(false).URL, Enabled: true, Healthy: true}})
+	nodes := []*nodepool.Node{{ID: 1, URL: worker(true).URL, Enabled: true, Healthy: true}}
+	if softwareStatus != 0 {
+		nodes = append(nodes, &nodepool.Node{ID: 2, URL: worker(false).URL, Enabled: true, Healthy: true})
+	} else {
+		proxyOnlyRoutingV3(f.handler)
+	}
+	transcodes.SetNodes(nodes)
 	f.handler.NodePlanner = nodepool.NewPlanner(proxies, transcodes)
 	response, err := f.handler.StartPlaybackV2(newAuthorizedPlaybackContext(), f.caller, f.request)
-	if err != nil || response.PlaybackPlan == nil || !strings.HasPrefix(response.PlaybackPlan.Stream.URL, wantPrefix) {
-		t.Fatalf("want prefix %q, got err=%v plan=%+v refusals=%d", wantPrefix, err, response.PlaybackPlan, refusals.Load())
+	if err != nil {
+		t.Fatal(err)
 	}
 	if refusals.Load() != 1 {
 		t.Fatalf("mount refusals = %d, want one", refusals.Load())
 	}
+	return response
 }
