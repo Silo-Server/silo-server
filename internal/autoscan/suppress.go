@@ -11,6 +11,8 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
+	"github.com/Silo-Server/silo-server/internal/cache"
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -37,13 +39,23 @@ type suppressClaim struct {
 	skipWait            bool
 }
 
-type redisSuppressor struct {
+type RedisSuppressor struct {
 	client *redis.Client
 	wait   func(context.Context) error
 }
 
-func NewRedisSuppressor(client *redis.Client) *redisSuppressor {
-	return &redisSuppressor{client: client, wait: waitForEnqueue}
+// NewRedisSuppressor shares one client across polling and webhook delivery.
+// Confirmation must bound socket I/O even when the Redis URL has no read timeout.
+func NewRedisSuppressor(cfg config.RedisConfig) (*RedisSuppressor, error) {
+	client, err := cache.NewDeadlineRedisClientForRole(cfg, "api")
+	if err != nil {
+		return nil, err
+	}
+	return &RedisSuppressor{client: client, wait: waitForEnqueue}, nil
+}
+
+func (s *RedisSuppressor) Close() error {
+	return cache.CloseRedisClient(s.client)
 }
 
 // Allow a concurrent enqueue to finish, but never drop a retry just because
@@ -78,8 +90,8 @@ redis.call('SET', KEYS[1], prefix .. ARGV[2], 'PX', ARGV[3])
 return 'scan'
 `)
 
-func (s *redisSuppressor) ShouldScan(ctx context.Context, claim suppressClaim, ttl time.Duration) bool {
-	if s.client == nil || ttl <= 0 {
+func (s *RedisSuppressor) ShouldScan(ctx context.Context, claim suppressClaim, ttl time.Duration) bool {
+	if s == nil || s.client == nil || ttl <= 0 {
 		return true
 	}
 	keys := []string{suppressRedisKey(claim.key)}
@@ -102,8 +114,8 @@ end
 return 0
 `
 
-func (s *redisSuppressor) Confirm(ctx context.Context, claims []suppressClaim) error {
-	if s.client == nil {
+func (s *RedisSuppressor) Confirm(ctx context.Context, claims []suppressClaim) error {
+	if s == nil || s.client == nil {
 		return nil
 	}
 	_, err := s.client.Pipelined(ctx, func(pipe redis.Pipeliner) error {

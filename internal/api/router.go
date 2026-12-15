@@ -295,6 +295,7 @@ type Dependencies struct {
 	APIUsage                  *apiusage.Store // per-session API request summaries (nil without a database)
 	OpsLogRepo                *opslog.Repo
 	FFmpegLogSink             playback.FFmpegLogSink
+	AutoscanSuppressor        *autoscan.RedisSuppressor
 	RedisClient               *redis.Client              // for session listing (may be nil)
 	DownloadBandwidthRedis    *redis.Client              // deadline-enabled client for shared download budgets (may be nil)
 	TaskManager               *taskmanager.TaskManager   // task manager (may be nil)
@@ -1255,7 +1256,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 				requestsRepo,
 				deps.FolderRepo,
 				deps.LibraryScanQueue,
-				deps.RedisClient,
+				deps.AutoscanSuppressor,
 			)
 			autoscanHandler = handlers.NewAutoscanHandler(autoscanRepo, autoscanSvc)
 			if deps.OnConfigChange != nil {

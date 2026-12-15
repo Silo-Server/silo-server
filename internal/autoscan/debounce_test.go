@@ -4,24 +4,29 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/redis/go-redis/v9"
+	"github.com/alicebob/miniredis/v2/server"
 
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/scantrigger"
 )
 
-func newStateSuppressor(t *testing.T) *redisSuppressor {
+func newStateSuppressor(t *testing.T) *RedisSuppressor {
 	return testRedisSuppressor(t, miniredis.RunT(t))
 }
 
-func testRedisSuppressor(t *testing.T, server *miniredis.Miniredis) *redisSuppressor {
+func testRedisSuppressor(t *testing.T, server *miniredis.Miniredis) *RedisSuppressor {
 	t.Helper()
-	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
-	t.Cleanup(func() { _ = client.Close() })
-	return NewRedisSuppressor(client)
+	sup, err := NewRedisSuppressor(config.RedisConfig{URL: "redis://" + server.Addr() + "?read_timeout=5s"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sup.Close() })
+	return sup
 }
 
 // fakeFS stands in for the library filesystem the service observes.
@@ -308,7 +313,10 @@ func TestObservePathStateReplacementWithSameSizeAndMtime(t *testing.T) {
 }
 
 func TestRedisSuppressorWithoutRedisAlwaysScans(t *testing.T) {
-	sup := NewRedisSuppressor(nil)
+	sup, err := NewRedisSuppressor(config.RedisConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for range 2 {
 		if !sup.ShouldScan(t.Context(), suppressClaim{key: "7|/mnt/media/a.mkv", state: "file:1:1"}, time.Minute) {
 			t.Fatal("suppressed a scan without Redis")
@@ -335,7 +343,7 @@ func TestDebounceRedeliveryBeforeFirstEnqueueCompletes(t *testing.T) {
 		return newDebounceService(webhookTestStore(), queue, testRedisSuppressor(t, server), fs)
 	}
 	second := node(&recordingQueuer{})
-	second.suppress.(*redisSuppressor).wait = func(context.Context) error { return nil }
+	second.suppress.(*RedisSuppressor).wait = func(context.Context) error { return nil }
 	first := node(interruptedQueuer{beforeFailure: func() {
 		// The first node has claimed the file but has neither queued a scan
 		// nor had a chance to clean up. A retry must stand on its own.
@@ -412,5 +420,26 @@ func TestDebounceConfirmsEnqueueAfterWebhookDisconnect(t *testing.T) {
 	}
 	if r, err := svc.IngestChanges(t.Context(), in); err != nil || r.Suppressed != 1 {
 		t.Fatalf("repeat after disconnect = %+v, %v, want suppressed", r, err)
+	}
+}
+
+func TestDebounceStalledConfirmationKeepsEnqueue(t *testing.T) {
+	redisServer := miniredis.RunT(t)
+	sup := testRedisSuppressor(t, redisServer)
+	var stalled atomic.Bool
+	q := &recordingQueuer{afterEnqueue: func() {
+		redisServer.Server().SetPreHook(func(*server.Peer, string, ...string) bool {
+			stalled.Store(true)
+			return true // Consume the command without replying.
+		})
+	}}
+	svc := newDebounceService(webhookTestStore(), q, sup, newFakeFS())
+	start := time.Now()
+	r := ingestFile(t, svc, "MovieFileDelete", "/mnt/media/Movie/movie.mkv")
+	if !stalled.Load() {
+		t.Fatal("confirmation never reached Redis")
+	}
+	if elapsed := time.Since(start); elapsed > 3*time.Second || r.Enqueued != 1 || r.Pending {
+		t.Fatalf("delivery returned %+v after %v, want successful enqueue within confirmation budget", r, elapsed)
 	}
 }
