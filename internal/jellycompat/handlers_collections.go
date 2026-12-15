@@ -82,21 +82,6 @@ func isCollectionsViewID(raw string) bool {
 	return err == nil && parsed == collectionsViewUUID
 }
 
-// idsRequestCollectionsView reports whether a raw Ids= param references the
-// synthetic Collections view. The sentinel decodes to neither an item nor a
-// collection, so parseItemsQuery drops it; this lets the /Items?Ids= path
-// re-hydrate the CollectionFolder the same way clients re-hydrate libraries.
-func idsRequestCollectionsView(r *http.Request) bool {
-	for _, raw := range newCaseInsensitiveQuery(r.URL.Query()).Values("Ids") {
-		for part := range strings.SplitSeq(raw, ",") {
-			if isCollectionsViewID(strings.TrimSpace(part)) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // collectionsView builds the synthetic CollectionFolder that wraps the server's
 // library collections, exposing them as a top-level Jellyfin library whose
 // children are BoxSets (CollectionType "boxsets"). It holds no per-collection
