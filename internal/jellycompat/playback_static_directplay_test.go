@@ -320,6 +320,17 @@ func TestStaticStreamReplacedNegotiation(t *testing.T) {
 		if rec.Code != 200 || rec.Header().Get("Content-Type") != want {
 			t.Errorf("direct %v got %d %q want %s", direct, rec.Code, rec.Header().Get("Content-Type"), want)
 		}
+		if direct {
+			store := h.playbackStore
+			for _, failID := range []bool{true, false} {
+				h.playbackStore = unavailableStaticLookup{store, failID}
+				retry := requestStaticStream(h, "HEAD", item, "Static=true&mediaSourceId="+source.ID+marker)
+				if retry.Code != 200 {
+					t.Errorf("displaced retry failID=%v: got %d", failID, retry.Code)
+				}
+			}
+			h.playbackStore = store
+		}
 		checkStaticReports(t, h, first)
 	}
 }

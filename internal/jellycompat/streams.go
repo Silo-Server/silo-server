@@ -636,12 +636,17 @@ func (h *PlaybackHandler) HandleVideoStream(w http.ResponseWriter, r *http.Reque
 	var playSession *PlaybackSession
 	var source *PlaybackMediaSource
 	var err error
+	// Address authorization covers the original file only. A stale marker
+	// must neither select a replacement remux nor become a report alias.
+	if r.Context().Value(compatAddressGrantKey) == true {
+		clientPlaySessionID, tagID, tagged = "", "", false
+	}
 	if staticRequest && (tagged || clientPlaySessionID != "") {
 		playSession, source, err = h.resolveNamedStaticStream(r, session, routeID, mediaSourceID, firstNonEmpty(tagID, clientPlaySessionID), tag)
 	} else {
 		playSession, source, err = h.resolvePlaybackRoute(r, session, routeID, mediaSourceID)
 	}
-	if errors.Is(err, ErrSessionNotFound) && staticRequest && playbackGrantFromContext(r.Context()) == nil {
+	if errors.Is(err, ErrSessionNotFound) && staticRequest && playbackGrantFromContext(r.Context()) == nil && r.Context().Value(compatAddressGrantKey) != true {
 		// Infuse uses Static=true for direct play without calling PlaybackInfo first.
 		// Create an on-the-fly play session so the stream can proceed. The key
 		// lookup must be case-insensitive: SenPlayer sends "static=true"
@@ -4287,7 +4292,7 @@ func (play *PlaybackSession) namesNegotiation(id string) bool {
 // retry. Require its existing alias and bound file, never a new route binding.
 func (h *PlaybackHandler) cachedDirectStream(token, rawID, routeID, sourceID string) (*PlaybackSession, *PlaybackMediaSource) {
 	play, ok := h.playbackStore.FindByClientPlaySessionID(token, rawID)
-	if !ok || play.ClientPlaySessionID != rawID || play.UpstreamSessionID == "" || play.UpstreamPlayMethod != string(playback.PlayDirect) {
+	if !ok || play.UpstreamSessionID == "" || play.UpstreamPlayMethod != string(playback.PlayDirect) {
 		return nil, nil
 	}
 	source, matched := resolvePlaybackSessionRouteSource(play, routeID, sourceID, true, true)
@@ -4350,6 +4355,9 @@ func (h *PlaybackHandler) resolveNamedStaticStream(r *http.Request, session *Ses
 func (h *PlaybackHandler) resolvePlaybackRoute(r *http.Request, compatSession *Session, routeID, mediaSourceID string) (*PlaybackSession, *PlaybackMediaSource, error) {
 	query := newCaseInsensitiveQuery(r.URL.Query())
 	clientPlaySessionID := query.Get("PlaySessionId")
+	if r.Context().Value(compatAddressGrantKey) == true {
+		clientPlaySessionID = ""
+	}
 	// Only progressive routes support Jellyfin's MediaSource.Id == Item.Id
 	// convention. Subtitle and attachment routes identify an exact source.
 	allowItemAlias := chiURLParam(r, "routeMediaSourceId") == ""

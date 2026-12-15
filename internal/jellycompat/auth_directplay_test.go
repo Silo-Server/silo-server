@@ -273,7 +273,13 @@ func TestPlaybackInfoETagGrantsItsStaticStream(t *testing.T) {
 	}
 }
 
-func TestAddressGrantCannotFollowReplacedTag(t *testing.T) {
+func TestAddressGrantIgnoresRetiredMarkers(t *testing.T) {
+	t.Run("direct", func(t *testing.T) { checkAddressOriginal(t, true) })
+	t.Run("remux only", func(t *testing.T) { checkAddressOriginal(t, false) })
+}
+
+func checkAddressOriginal(t *testing.T, direct bool) {
+	t.Helper()
 	h, item, _ := newStaticDirectPlayHandler(t)
 	h.tm = &playback.TranscodeManager{}
 	sessions := NewSessionStore(time.Hour, nil)
@@ -281,7 +287,7 @@ func TestAddressGrantCannotFollowReplacedTag(t *testing.T) {
 		t.Fatal(err)
 	}
 	source := testCompatSource(h.codec, testCompatVersion())
-	source.SupportsDirectPlay = false
+	source.SupportsDirectPlay = direct
 	source.SupportsTranscoding = false
 	const old = "f23606be-e720-40a4-8fd1-c149823dbeeb"
 	for _, id := range []string{old, "a23606be-e720-40a4-8fd1-c149823dbeeb"} {
@@ -293,14 +299,11 @@ func TestAddressGrantCannotFollowReplacedTag(t *testing.T) {
 	router.Use(clientip.Middleware(clientip.NewResolver(nil)))
 	router.With(PlaybackSessionAuth(sessions, h.playbackStore, nil, addressGrantSettings(true))).Head("/Videos/{id}/stream", h.HandleVideoStream)
 	path := "/Videos/" + item + "/stream?Static=true&MediaSourceId=" + source.ID
-	for _, tc := range []struct {
-		marker string
-		code   int
-	}{{"&Tag=" + compatPlayTag(old, source.ETag), 404}, {"&PlaySessionId=" + old, 404}, {"", 200}} {
+	for _, marker := range []string{"&Tag=" + compatPlayTag(old, source.ETag), "&PlaySessionId=" + old, ""} {
 		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, httptest.NewRequest("HEAD", path+tc.marker, nil))
-		if rec.Code != tc.code {
-			t.Errorf("%s = %d %s, want %d", tc.marker, rec.Code, rec.Header().Get("Content-Type"), tc.code)
+		router.ServeHTTP(rec, httptest.NewRequest("HEAD", path+marker, nil))
+		if rec.Code != 200 || rec.Header().Get("Content-Type") != "video/x-matroska" {
+			t.Errorf("%s = %d %s, want original file", marker, rec.Code, rec.Header().Get("Content-Type"))
 		}
 	}
 }
