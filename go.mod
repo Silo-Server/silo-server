@@ -16,7 +16,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.0
 	github.com/aws/smithy-go v1.31.0
 	github.com/coder/websocket v1.8.16
-	github.com/danielgtaylor/huma/v2 v2.41.0
+	github.com/danielgtaylor/huma/v2 v2.38.0
 	github.com/darthShadow/shunpike v0.2.1
 	github.com/getkin/kin-openapi v0.154.0
 	github.com/go-chi/chi/v5 v5.5.0
