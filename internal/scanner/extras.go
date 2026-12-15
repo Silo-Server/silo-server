@@ -469,7 +469,7 @@ func (s *Scanner) RetryDeferredExtras(ctx context.Context, folder *models.MediaF
 	extras := result.deferredExtras
 	kind := librarykind.Of(folder.Type)
 	if s.movieQueueSyncer != nil && (kind.Movie || kind.Mixed) {
-		handedOff, err := s.movieQueueSyncer.DeferMovieExtras(ctx, folder.ID, extraPathsForMovie(folder.Paths, extras))
+		handedOff, err := s.movieQueueSyncer.DeferMovieExtras(ctx, folder.ID, s.extraPathsForMovie(ctx, folder, extras))
 		if err != nil {
 			slog.WarnContext(ctx, "scanner: deferring extras to movie matcher", "folder_id", folder.ID, "error", err)
 		}
@@ -486,9 +486,9 @@ func (s *Scanner) RetryDeferredExtras(ctx context.Context, folder *models.MediaF
 
 // Prefer the matching filename even when a sibling finishes matching first.
 // Only non-root directories can fall back to ownership by directory.
-func extraPathsForMovie(roots []string, extras []extraCandidate) func([]string) map[string][]string {
+func (s *Scanner) extraPathsForMovie(ctx context.Context, folder *models.MediaFolder, extras []extraCandidate) func([]string) map[string][]string {
 	return func(movies []string) map[string][]string {
-		rootSet := walkRootSet(roots)
+		rootSet := walkRootSet(folder.Paths)
 		dirs, stems := map[string][]string{}, map[string][]string{}
 		for _, movie := range movies {
 			// FindParentContentIDForStem accepts any dot-delimited suffix.
@@ -505,8 +505,13 @@ func extraPathsForMovie(roots []string, extras []extraCandidate) func([]string) 
 			dir := extraParentLookupDir(extra)
 			owners := dirs[dir]
 			if extra.SupplementalDir == "" {
-				if named := stems[filepath.Join(dir, extraParentStem(extra.Path))]; len(named) > 0 {
+				stem := extraParentStem(extra.Path)
+				named := stems[filepath.Join(dir, stem)]
+				if len(named) > 0 {
 					owners = named
+				}
+				if len(owners) > 0 && s.linkedExtraOwner(ctx, folder.ID, dir, stem) {
+					continue
 				}
 			}
 			for _, movie := range owners {
@@ -515,6 +520,15 @@ func extraPathsForMovie(roots []string, extras []extraCandidate) func([]string) 
 		}
 		return byMovie
 	}
+}
+
+// A linked movie can take its trailer immediately, even if a sibling is pending.
+func (s *Scanner) linkedExtraOwner(ctx context.Context, folderID int, dir, stem string) bool {
+	if stem == "" {
+		return false
+	}
+	id, err := s.fileRepo.FindParentContentIDForStem(ctx, folderID, dir, stem)
+	return err == nil && id != ""
 }
 
 // AttachMovieExtras processes only the paths discovered by the original walk.
@@ -548,8 +562,9 @@ func (s *Scanner) AttachMovieExtras(ctx context.Context, folderID int, paths []s
 		if !ok {
 			continue
 		}
-		// A renamed file is obsolete, but an unavailable owner should be retried.
-		if _, err := fspath.Stat(path); os.IsNotExist(err) {
+		// A missing entry is obsolete. Keep symlinks so a failed target
+		// lookup in processExtraFiles triggers a retry.
+		if _, err := fspath.Lstat(path); os.IsNotExist(err) {
 			if _, err := fspath.Stat(extraParentLookupDir(extra)); err != nil {
 				return err
 			}

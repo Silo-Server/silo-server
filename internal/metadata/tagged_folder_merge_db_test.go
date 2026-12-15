@@ -549,10 +549,11 @@ func (q *heldMovieClaim) Claim(context.Context, int) ([]models.MovieMatchJob, er
 }
 
 func TestFirstScanAttachesTrailerWithIndependentMovieLeaseDB(t *testing.T) {
-	t.Run("flat siblings", checkFlatMovieTrailer)
+	t.Run("flat siblings", func(t *testing.T) { checkFlatMovieTrailer(t, false) })
+	t.Run("owner already matched", func(t *testing.T) { checkFlatMovieTrailer(t, true) })
 	for _, scenario := range []string{
 		"slow match", "worker lost after linking", "provider backoff", "attachment interrupted",
-		"extra stat failed", "owner unavailable", "symlink offline", "root quality suffix", "parked match", "parked attachment",
+		"extra stat failed", "owner unavailable", "trailer offline", "symlink offline", "root quality suffix", "parked match", "parked attachment",
 	} {
 		t.Run(scenario, func(t *testing.T) { checkIndependentMovieLease(t, scenario) })
 	}
@@ -629,7 +630,7 @@ func checkIndependentMovieLease(t *testing.T, scenario string) {
 	}
 	independent := scanner.NewScanner(files, "", nil, 1, false, 0)
 	switch scenario {
-	case "attachment interrupted", "extra stat failed", "owner unavailable", "symlink offline":
+	case "attachment interrupted", "extra stat failed", "owner unavailable", "trailer offline", "symlink offline":
 		queue.SetExtraAttacher(failedExtraAttachment(t, independent, dir, scenario))
 		worker.SetMovieFileClaimer(&heldMovieClaim{queue, jobs[0]})
 		if n, err := worker.ProcessBatch(ctx); err != nil || n != 1 {
@@ -659,6 +660,13 @@ func checkIndependentMovieLease(t *testing.T, scenario string) {
 func failedExtraAttachment(t *testing.T, independent *scanner.Scanner, dir, scenario string) func(context.Context, int, []string) error {
 	t.Helper()
 	return func(ctx context.Context, id int, paths []string) error {
+		if scenario == "trailer offline" {
+			link := filepath.Join(filepath.Dir(paths[0]), "Offline.mkv")
+			if err := os.Symlink(link+".missing", link); err != nil {
+				t.Fatal(err)
+			}
+			return independent.AttachMovieExtras(ctx, id, []string{link})
+		}
 		if scenario == "symlink offline" {
 			offline := filepath.Join(dir, "offline")
 			if err := os.Mkdir(offline, 0o755); err != nil {
@@ -758,7 +766,7 @@ func (h *ingestHarness) reclaimMovie(t *testing.T, queue *metadata.MovieMatchQue
 	return jobs[0]
 }
 
-func checkFlatMovieTrailer(t *testing.T) {
+func checkFlatMovieTrailer(t *testing.T, ownerReady bool) {
 	h := newIngestHarness(t, &stubTMDB{movies: []catalogMovie{batman, monk}})
 	folder := h.movieLibrary(t, t.TempDir())
 	dir := filepath.Join(folder.Paths[0], "Collection")
@@ -781,14 +789,28 @@ func checkFlatMovieTrailer(t *testing.T) {
 		}
 		jobs = append(jobs, claim[0])
 	}
-	if err := h.scan.RetryDeferredExtras(ctx, folder, result); err != nil {
-		t.Fatal(err)
-	}
 	if jobs[0].File.FilePath == owner {
 		jobs[0], jobs[1] = jobs[1], jobs[0]
 	}
 	queue.SetExtraAttacher(h.scan.AttachMovieExtras)
 	worker := metadata.NewMatchWorker(h.service, files, 1, 1, time.Hour)
+	if ownerReady {
+		worker.SetMovieFileClaimer(&heldMovieClaim{queue, jobs[1]})
+		if n, err := worker.ProcessBatch(ctx); err != nil || n != 1 {
+			t.Fatalf("match owner %d %v", n, err)
+		}
+	}
+	if err := h.scan.RetryDeferredExtras(ctx, folder, result); err != nil {
+		t.Fatal(err)
+	}
+	if ownerReady {
+		item := h.itemOf(t, owner)
+		got, err := catalog.NewExtraRepository(h.pool).ListWithFilesByParentID(ctx, item.contentID)
+		if err != nil || len(got) != 1 || got[0].Title == "Teaser" {
+			t.Fatalf("already matched owner: %v, %v", got, err)
+		}
+		return
+	}
 	for i, job := range jobs {
 		worker.SetMovieFileClaimer(&heldMovieClaim{queue, job})
 		if n, err := worker.ProcessBatch(ctx); err != nil || n != 1 {
