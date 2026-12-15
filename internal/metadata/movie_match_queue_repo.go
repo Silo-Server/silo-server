@@ -920,3 +920,19 @@ func scanClaimedMovies(rows pgx.Rows) ([]claimedMovie, error) {
 func intervalLiteral(d time.Duration) string {
 	return fmt.Sprintf("%.0f seconds", d.Seconds())
 }
+
+// LeasedUnlinkedMoviePaths returns only jobs still awaiting a content ID.
+// A worker may keep its lease through enrichment long after linking the file.
+func (r *MovieMatchQueueRepository) LeasedUnlinkedMoviePaths(ctx context.Context, folderID int) ([]string, error) {
+	rows, err := r.pool.Query(ctx, `
+  SELECT mf.file_path
+  FROM movie_match_queue q
+  JOIN media_files mf ON mf.id = q.media_file_id
+  WHERE q.media_folder_id = $1 AND q.state = 'pending'
+    AND q.lease_token <> '' AND q.available_at > NOW()
+    AND (mf.content_id IS NULL OR mf.content_id = '')`, folderID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}

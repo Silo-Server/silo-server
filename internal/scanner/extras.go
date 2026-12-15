@@ -452,7 +452,67 @@ func (s *Scanner) RetryDeferredExtras(ctx context.Context, folder *models.MediaF
 	}
 	extras := result.deferredExtras
 	result.deferredExtras = nil
-	return s.processScopeExtras(ctx, folder, extras, result.Sidecars, result)
+	kind := librarykind.Of(folder.Type)
+	if s.movieQueueSyncer != nil && (kind.Movie || kind.Mixed) {
+		s.waitForExtraParents(ctx, folder, extras)
+	}
+	err := s.processScopeExtras(ctx, folder, extras, result.Sidecars, result)
+	result.deferredExtras = nil
+	return err
+}
+
+// A scheduled matcher on another node can hold a job the scoped drain
+// couldn't claim. Wait only for possible parents, with one budget for the
+// whole scan so a dead worker cannot stall ingest until its lease expires.
+func (s *Scanner) waitForExtraParents(ctx context.Context, folder *models.MediaFolder, extras []extraCandidate) {
+	roots := walkRootSet(folder.Paths)
+	dirs, stems := make(map[string]bool), make(map[string]bool)
+	for _, extra := range extras {
+		dir := extraParentLookupDir(extra)
+		if !roots[dir] {
+			dirs[dir] = true
+		} else if extra.SupplementalDir == "" {
+			stems[filepath.Join(dir, extraParentStem(extra.Path))] = true
+		}
+	}
+	if len(dirs)+len(stems) == 0 {
+		return
+	}
+	relevant := func(paths []string) bool {
+		for _, path := range paths {
+			if stems[strings.TrimSuffix(path, filepath.Ext(path))] {
+				return true
+			}
+			for dir := filepath.Dir(path); ; dir = filepath.Dir(dir) {
+				if dirs[dir] {
+					return true
+				}
+				if filepath.Dir(dir) == dir {
+					break
+				}
+			}
+		}
+		return false
+	}
+	waitCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	for delay := 50 * time.Millisecond; ; delay = min(2*delay, time.Second) {
+		paths, err := s.movieQueueSyncer.LeasedUnlinkedMoviePaths(waitCtx, folder.ID)
+		if err != nil {
+			if waitCtx.Err() == nil {
+				slog.WarnContext(ctx, "scanner: checking extra parent leases", "folder_id", folder.ID, "error", err)
+			}
+			return
+		}
+		if !relevant(paths) {
+			return
+		}
+		select {
+		case <-waitCtx.Done():
+			return
+		case <-time.After(delay):
+		}
+	}
 }
 
 // processExtraFiles ingests classified extras: bind to a parent item, upsert
@@ -641,10 +701,7 @@ func (s *Scanner) resolveExtraParent(
 ) (string, error) {
 	dir := extraParentLookupDir(candidate)
 	if candidate.SupplementalDir == "" {
-		stem := strings.TrimSuffix(filepath.Base(candidate.Path), filepath.Ext(candidate.Path))
-		if idx := strings.LastIndexAny(stem, "-."); idx > 0 {
-			stem = strings.TrimSpace(stem[:idx])
-		}
+		stem := extraParentStem(candidate.Path)
 		if stem != "" {
 			parentID, err := s.fileRepo.FindParentContentIDForStem(ctx, folderID, dir, stem)
 			if err != nil {
@@ -661,6 +718,14 @@ func (s *Scanner) resolveExtraParent(
 		return "", nil
 	}
 	return s.fileRepo.FindUnambiguousParentContentIDForDir(ctx, folderID, dir, excludePaths)
+}
+
+func extraParentStem(path string) string {
+	stem := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	if idx := strings.LastIndexAny(stem, "-."); idx > 0 {
+		stem = strings.TrimSpace(stem[:idx])
+	}
+	return stem
 }
 
 // extraParentLookupDir is the directory whose single item owns the extra: the

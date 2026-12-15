@@ -2,6 +2,7 @@ package libraryingest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -189,6 +190,7 @@ func (m *retryRecordingMatcher) RetryUnmatchedItemsByFolderAndPathPrefix(context
 }
 
 type finalizeRecordingScanner struct {
+	extraErr      error
 	finalizeCalls atomic.Int64
 }
 
@@ -210,7 +212,7 @@ func (s *finalizeRecordingScanner) ObserveFileRoot(_ context.Context, _ int, fil
 }
 
 func (s *finalizeRecordingScanner) RetryDeferredExtras(context.Context, *models.MediaFolder, *scanner.ScanResult) error {
-	return nil
+	return s.extraErr
 }
 
 func (s *finalizeRecordingScanner) FinalizeVariantsByPathPrefix(context.Context, *models.MediaFolder, string) error {
@@ -460,5 +462,14 @@ func TestIngestChecksLocalSidecarsAfterMatchingVideoScopes(t *testing.T) {
 				t.Fatalf("result = %+v, want the re-applied count reported and published", result)
 			}
 		})
+	}
+}
+
+func TestDeferredExtrasReadFailureDoesNotFailIngest(t *testing.T) {
+	scan := &finalizeRecordingScanner{extraErr: errors.New("cannot read extra scan state")}
+	exec := NewExecutor(scan, &retryRecordingMatcher{}, nil, nil, nil, nil)
+	folder := &models.MediaFolder{ID: 5, Type: "movies", Paths: []string{"/movies"}}
+	if _, err := exec.IngestFolder(t.Context(), folder); err != nil {
+		t.Fatal(err)
 	}
 }

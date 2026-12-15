@@ -16,6 +16,10 @@ type recordingQueueSyncer struct {
 	scope    string
 }
 
+func (s *recordingQueueSyncer) LeasedUnlinkedMoviePaths(context.Context, int) ([]string, error) {
+	return nil, nil
+}
+
 func (s *recordingQueueSyncer) SyncForFolder(context.Context, int) error {
 	return nil
 }

@@ -116,6 +116,7 @@ func (p *stubTMDB) GetMetadata(_ context.Context, req metadata.MetadataRequest) 
 // libraries against Postgres: the scanner, the movie match queue, the match
 // worker and the library ingest executor that drives them.
 type ingestHarness struct {
+	scan     *scanner.Scanner
 	pool     *pgxpool.Pool
 	folders  *catalog.FolderRepository
 	executor *libraryingest.Executor
@@ -170,6 +171,7 @@ func newMovieIngestHarness(t *testing.T, concurrent bool, providers ...metadata.
 		matcher = finalPassMatcher{worker}
 	}
 	return &ingestHarness{
+		scan:     scan,
 		pool:     pool,
 		service:  service,
 		folders:  folders,
@@ -532,5 +534,57 @@ func TestFirstScanAttachesTrailerAfterMovieMatchDB(t *testing.T) {
 		if len(got) != 1 || got[0].Kind != models.ExtraKindTrailer {
 			t.Fatalf("%s: got %+v, want one trailer", step, got)
 		}
+	}
+}
+
+// Complete the independent worker's claim on the second observation. This
+// keeps the parent unlinked through the scoped drain and the first check,
+// without relying on the scheduler or a sleep.
+type leasedMovieQueue struct {
+	*metadata.MovieMatchQueueRepository
+	worker   *metadata.MatchWorker
+	job      models.MovieMatchJob
+	observed bool
+}
+
+func (q *leasedMovieQueue) LeasedUnlinkedMoviePaths(ctx context.Context, folderID int) ([]string, error) {
+	if q.observed {
+		q.worker.ProcessFile(ctx, q.job.File)
+	}
+	paths, err := q.MovieMatchQueueRepository.LeasedUnlinkedMoviePaths(ctx, folderID)
+	q.observed = len(paths) > 0
+	return paths, err
+}
+
+func TestFirstScanAttachesTrailerWithIndependentMovieLeaseDB(t *testing.T) {
+	h := newIngestHarness(t, &stubTMDB{movies: []catalogMovie{batman}})
+	folder := h.movieLibrary(t, t.TempDir())
+	dir := filepath.Join(folder.Paths[0], taggedName(batman))
+	movie := writeMovieFile(t, dir, taggedName(batman)+".mkv")
+	writeMovieFile(t, filepath.Join(dir, "Trailers"), "First Look.mkv")
+	ctx := t.Context()
+	result, err := h.scan.ScanFolder(ctx, folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := scanner.NewFileRepository(h.pool)
+	queue := metadata.NewMovieMatchQueueRepository(h.pool, files)
+	jobs, err := queue.ClaimByFolderAndPathPrefix(ctx, folder.ID, dir, 1, time.Time{})
+	if err != nil || len(jobs) != 1 {
+		t.Fatalf("claim movie: %v, %v", jobs, err)
+	}
+	worker := metadata.NewMatchWorker(h.service, files, 1, 1, time.Hour)
+	worker.SetMovieFileClaimer(queue)
+	if n, err := worker.ProcessAllByFolderAndPathPrefix(ctx, folder.ID, dir, time.Time{}); err != nil || n != 0 {
+		t.Fatalf("scoped drain processed %d: %v", n, err)
+	}
+	h.scan.SetMovieQueueSyncer(&leasedMovieQueue{MovieMatchQueueRepository: queue, worker: worker, job: jobs[0]})
+	if err := h.scan.RetryDeferredExtras(ctx, folder, result); err != nil {
+		t.Fatal(err)
+	}
+	item := h.expectMatched(t, movie, batman)
+	got, err := catalog.NewExtraRepository(h.pool).ListWithFilesByParentID(ctx, item.contentID)
+	if err != nil || len(got) != 1 || got[0].Kind != models.ExtraKindTrailer {
+		t.Fatalf("first scan with leased movie: got %+v, %v", got, err)
 	}
 }
