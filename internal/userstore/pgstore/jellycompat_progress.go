@@ -19,7 +19,7 @@ func (s *PostgresUserStore) setJellycompatProgress(ctx context.Context, tx pgx.T
  SELECT $1,$2,$3,$4,$5,$6,GREATEST(statement_timestamp(), COALESCE((SELECT hidden_before + interval '1 second' FROM user_history_hidden_items WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3), statement_timestamp())),$7,statement_timestamp()
  ON CONFLICT(user_id,profile_id,media_item_id) DO UPDATE SET
  position_seconds=excluded.position_seconds, duration_seconds=excluded.duration_seconds,
- completed=excluded.completed, resume_at=excluded.resume_at, resume_session_id=NULL, updated_at=excluded.updated_at, event_at=excluded.event_at`,
+ completed=excluded.completed, resume_at=clock_timestamp(), resume_session_id=NULL, updated_at=excluded.updated_at, event_at=excluded.event_at`,
 		s.userID, profileID, itemID, position, duration, completed, date.UTC())
 	if err != nil {
 		return err

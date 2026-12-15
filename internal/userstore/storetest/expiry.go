@@ -75,6 +75,7 @@ func RunExpiryOrder(t *testing.T, store userstore.UserStore) {
 
 	checkEpisodeSpanExpiry(t, store, now, older, newer)
 	checkOfflineClockSkew(t, store)
+	checkLegacyExpiry(t, store)
 
 	// Marking an item watched may lift its visible date past a restored
 	// history cutoff. A later native rewatch still needs a resume point.
@@ -168,5 +169,36 @@ func checkOfflineClockSkew(t *testing.T, store userstore.UserStore) {
 	}
 	if got, err := store.GetProgress(ctx, "p1", "skew"); err != nil || got == nil || got.PositionSeconds != 300 {
 		t.Errorf("seek after offline update = %+v, %v", got, err)
+	}
+}
+
+// Webhook dates can be ahead of the attempt clock. They must not prevent
+// recovery of a subsequent seek, or let legacy reports undo a completion.
+func checkLegacyExpiry(t *testing.T, store userstore.UserStore) {
+	t.Helper()
+	ctx := t.Context()
+	now := time.Now().UTC()
+	for _, finished := range []bool{false, true} {
+		item := uuid.NewString()
+		if err := store.SetProgressAt(ctx, "p1", item, 800, 1000, finished, now.Add(time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		sample := userstore.PlaybackSample{SessionID: uuid.NewString(), Sequence: 1}
+		want := 0.0
+		if !finished {
+			sample.AcceptedAt = now.Add(time.Second)
+			want = 300
+		}
+		_, _, err := userstore.CommitPlaybackStop(ctx, store, userstore.PlaybackStopWrite{
+			Entry:       userstore.WatchHistoryEntry{ID: uuid.NewString(), ProfileID: "p1", MediaItemID: item, WatchedAt: now.Format(time.RFC3339), DurationSeconds: 1000, Source: userstore.WatchHistorySourcePlayback},
+			ReplayUntil: now.Add(time.Hour), PositionSeconds: 300, Expiry: &sample,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := store.GetProgress(ctx, "p1", item)
+		if err != nil || got == nil || got.PositionSeconds != want || got.Completed != finished {
+			t.Errorf("expiry after webhook: got %+v, %v, want position %v completed=%t", got, err, want, finished)
+		}
 	}
 }

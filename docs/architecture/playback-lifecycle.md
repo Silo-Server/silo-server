@@ -351,9 +351,10 @@ afterward. Attempt creation therefore cannot date the position.
 The attempt store stamps each accepted sample with `accepted_at` after locking
 the attempt. Replays return the original stamp. A replan does not change it.
 The stop receipt copies the stamp to `accepted_sample_at` so another server can
-finish an interrupted expiry. A sample from before stamping began can replace
-only a position that also lacks a stamp. Its ordering time is the Unix
-epoch, so a later stamped sample still wins if it needs recovery too.
+finish an interrupted expiry. A sample from before stamping began
+can fill a missing position. It cannot replace an existing position because
+its order is unknown. Its session ID and the Unix epoch identify its own
+write if a later threshold change makes the play complete.
 
 Heartbeats and expiry recovery write the resume point and file hints together.
 Both stores compare the original acceptance time with the time of the saved
@@ -361,8 +362,8 @@ position (`resume_at` in Postgres, `resume_at_ns` in SQLite). A later seek wins
 even if the earlier sample is retried or recovered last. A history reset can
 raise `updated_at` to keep the play visible without changing that comparison.
 Writers that replace progress without supplying an ordering time invalidate the
-old sample. Those rows use `updated_at` as a fallback. SQLite treats a fallback
-write in the same second as the sample as newer.
+old sample. Those rows use `updated_at` as a fallback. SQLite compares fractional
+dates when available and keeps an existing position on a whole second tie.
 
 A delayed heartbeat or expiry that reaches the watched threshold still marks
 the item watched. A start position alone never signals completion. Explicit
@@ -378,10 +379,11 @@ the position only when the session and sample time match. A later rewatch
 keeps its position, timestamp and file hints. The same ordering applies when
 an expired play marks the remaining episodes of a combined file watched.
 
-Offline updates still compare the device event dates. If the device clock
+Offline updates still compare device event dates. Webhook writes also keep
+their original event dates. If the device clock
 runs ahead, the resume ordering time stops at the server write time, so
 a new native seek can take effect immediately. SQLite uses the attempt
-clock here too. A batch can reuse an earlier reading for events that
+clock here too. The provider reuses a reading across store lookups for events that
 predate it.
 
 If the server cannot read the attempt or confirm that expiry committed,

@@ -18,7 +18,7 @@ import (
 // SQLiteUserStore implements userstore.UserStore using a per-user SQLite database.
 type SQLiteUserStore struct {
 	playbackClock     func(context.Context) (time.Time, error)
-	offlineClockFloor atomic.Pointer[time.Time]
+	offlineClockFloor *atomic.Pointer[time.Time]
 	userID            int
 	cleanup           *partyCleanup
 	db                *sql.DB
@@ -32,7 +32,7 @@ func (s *SQLiteUserStore) WithProfileDefaults(reader settingsresolve.ServerSetti
 
 // NewSQLiteUserStore wraps an existing *sql.DB as a UserStore.
 func NewSQLiteUserStore(db *sql.DB) *SQLiteUserStore {
-	return &SQLiteUserStore{db: db}
+	return &SQLiteUserStore{db: db, offlineClockFloor: new(atomic.Pointer[time.Time])}
 }
 
 // Compile-time interface check.
@@ -259,16 +259,12 @@ func completePlaybackSample(ctx context.Context, tx preferenceSettingsExecutor, 
 			WHEN resume_session_id = ?3 AND resume_at_ns = ?4 THEN 0 ELSE position_seconds END
 		WHERE profile_id = ?1 AND media_item_id = ?2
 		  AND (completed = 0 OR (resume_session_id = ?3 AND resume_at_ns = ?4 AND position_seconds > 0))`,
-		profileID, mediaItemID, sample.SessionID, sample.AcceptedAt.UnixNano())
+		profileID, mediaItemID, sample.SessionID, resumeOrderNS(sample.AcceptedAt, &sample))
 	if err != nil {
 		return false, err
 	}
 	n, err := result.RowsAffected()
 	return n > 0, err
-}
-
-func (s *SQLiteUserStore) SetProgressAt(_ context.Context, profileID, mediaItemID string, position, duration float64, completed bool, updatedAt time.Time) error {
-	return SetProgressAt(s.db, profileID, mediaItemID, position, duration, completed, updatedAt)
 }
 
 func (s *SQLiteUserStore) UpdateProgressHints(_ context.Context, profileID, mediaItemID string, hints userstore.VersionHints) error {

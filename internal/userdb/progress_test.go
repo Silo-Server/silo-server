@@ -240,3 +240,76 @@ func TestPlaybackClockAllowsInterveningHeartbeat(t *testing.T) {
 		})
 	}
 }
+
+func TestParentFavoriteWithoutProgressClock(t *testing.T) {
+	store := NewSQLiteUserStore(newSchemaDB(t))
+	store.playbackClock = func(context.Context) (time.Time, error) { return time.Time{}, context.DeadlineExceeded }
+	ctx := t.Context()
+	if err := store.ApplyJellycompatParent(ctx, "p", userstore.JellycompatParentEdit{Played: true, MediaItemID: "series", IsFavorite: true}); err != nil {
+		t.Fatal(err)
+	}
+	if fav, err := store.IsFavorite(ctx, "p", "series"); err != nil || !fav {
+		t.Fatalf("favorite = %t, %v", fav, err)
+	}
+}
+
+func TestHistoricalSyncAcrossStoreLookups(t *testing.T) {
+	ctx := t.Context()
+	now := time.Now()
+	calls := 0
+	provider := NewSQLiteProvider(NewUserDBPool(PoolConfig{DataDir: t.TempDir()})).WithPlaybackClock(func(context.Context) (time.Time, error) {
+		calls++
+		if calls > 1 {
+			return time.Time{}, context.DeadlineExceeded
+		}
+		return now, nil
+	})
+	t.Cleanup(func() { _ = provider.Close() })
+	for _, item := range []string{"first", "second"} {
+		store, err := provider.ForUser(ctx, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ok, err := store.SetProgressIfNewer(ctx, "p", item, 300, 1800, false, now.Add(-time.Hour))
+		if err != nil || !ok {
+			t.Fatalf("%s historical sync = %t, %v", item, ok, err)
+		}
+	}
+}
+
+func TestExpiryAfterLegacyFractionalWrite(t *testing.T) {
+	db := newSchemaDB(t)
+	store := NewSQLiteUserStore(db)
+	ctx := t.Context()
+	at := time.Now().UTC().Truncate(time.Second)
+	for _, ms := range []int{0, 200, 600} {
+		item := time.Duration(ms).String()
+		_, err := db.Exec("INSERT INTO watch_progress (profile_id,media_item_id,position_seconds,duration_seconds,completed,updated_at) VALUES ('p',?,800,1800,0,?)", item, at.Add(time.Duration(ms)*time.Millisecond).Format(time.RFC3339Nano))
+		if err != nil {
+			t.Fatal(err)
+		}
+		sample := userstore.PlaybackSample{SessionID: "session", Sequence: 1, AcceptedAt: at.Add(500 * time.Millisecond)}
+		written, _, err := store.WriteSequencedPlaybackProgress(ctx, sample, "p", item, 300, 1800, userstore.ProgressThresholds{}, userstore.VersionHints{})
+		if err != nil || written != (ms == 200) {
+			t.Errorf("old row at %d ms, seek at 500 ms: written=%t, %v", ms, written, err)
+		}
+	}
+}
+
+func TestLegacyHeartbeatCompletesOnlyItsOwnPosition(t *testing.T) {
+	ctx := t.Context()
+	store := NewSQLiteUserStore(newSchemaDB(t))
+	sample := userstore.PlaybackSample{SessionID: "legacy", Sequence: 1}
+	write := func(threshold int) {
+		t.Helper()
+		_, _, err := store.WriteSequencedPlaybackProgress(ctx, sample, "p", "movie", 860, 1000, userstore.ProgressThresholds{WatchedPct: threshold}, userstore.VersionHints{})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(90)
+	write(85)
+	if got, err := store.GetProgress(ctx, "p", "movie"); err != nil || got == nil || !got.Completed || got.PositionSeconds != 0 {
+		t.Fatalf("reclassified heartbeat = %+v, %v", got, err)
+	}
+}

@@ -8,7 +8,7 @@ import (
 )
 
 func (s *SQLiteUserStore) ApplyJellycompatParent(ctx context.Context, profileID string, edit userstore.JellycompatParentEdit) error {
-	if edit.Played {
+	if edit.Played && len(edit.Targets) > 0 {
 		return s.withPlaybackWrite(ctx, func(tx preferenceSettingsExecutor, writtenAt time.Time) error {
 			if _, err := markWatchedBatchTx(ctx, tx, profileID, edit.Targets, edit.History, writtenAt, nil); err != nil {
 				return err

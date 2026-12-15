@@ -29,11 +29,13 @@ func SetProgress(db *sql.DB, profileID, mediaItemID string, position, duration f
 	return err
 }
 
-// Explicit writes always apply. A heartbeat from before the upgrade can
-// replace only another unstamped row. Fallback dates have second precision.
+// Explicit writes always apply. A legacy report cannot establish order
+// against an existing position. Only compare fractions when the saved
+// date actually contains them.
 const resumeWriteAllowedSQL = `(? OR CASE
- WHEN NOT ? THEN watch_progress.resume_at_ns IS NULL
+ WHEN NOT ? THEN FALSE
  WHEN watch_progress.resume_at_ns IS NOT NULL THEN watch_progress.resume_at_ns < excluded.resume_at_ns
+ WHEN instr(watch_progress.updated_at, '.') > 0 THEN julianday(watch_progress.updated_at) < julianday(?)
  ELSE julianday(watch_progress.updated_at) < julianday(?) END)`
 
 // As in Postgres, the Unix epoch sorts a recovered legacy sample before
@@ -54,8 +56,11 @@ func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID s
 	}
 	ordered := sample != nil && !sample.AcceptedAt.IsZero()
 	var sessionID string
+	if sample != nil {
+		sessionID = sample.SessionID
+	}
 	if ordered {
-		at, sessionID = sample.AcceptedAt, sample.SessionID
+		at = sample.AcceptedAt
 	} else if at.IsZero() {
 		at = time.Now()
 	}
@@ -77,7 +82,7 @@ func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID s
 			updated_at = excluded.updated_at,
 			event_at = excluded.updated_at
 		WHERE ` + resumeWriteAllowedSQL
-	result, err := db.Exec(query, profileID, mediaItemID, position, duration, completed, resumeOrderNS(at, sample), sessionID, stamp, stamp, profileID, mediaItemID, sample == nil, ordered, stamp)
+	result, err := db.Exec(query, profileID, mediaItemID, position, duration, completed, resumeOrderNS(at, sample), sessionID, stamp, stamp, profileID, mediaItemID, sample == nil, ordered, at.UTC().Format(time.RFC3339Nano), stamp)
 	if err != nil {
 		return false, fmt.Errorf("setting progress: %w", err)
 	}
@@ -93,53 +98,28 @@ func setPlaybackProgress(db preferenceSettingsExecutor, profileID, mediaItemID s
 
 // SetProgressAt writes progress using an explicit timestamp and completion state.
 func SetProgressAt(db *sql.DB, profileID, mediaItemID string, position, duration float64, completed bool, updatedAt time.Time) error {
-	if position < 0 {
-		position = 0
-	}
-	if duration < 0 {
-		duration = 0
-	}
-	if completed {
-		position = 0
-	}
-	if updatedAt.IsZero() {
-		updatedAt = time.Now().UTC()
-	}
-	updatedAtText := updatedAt.UTC().Format(time.RFC3339)
-	suppressed, err := historyIsHidden(db, profileID, mediaItemID, updatedAtText)
-	if err != nil {
-		return err
-	}
-	if suppressed {
-		return nil
-	}
-	query := `
-		INSERT INTO watch_progress (profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT(profile_id, media_item_id) DO UPDATE SET
-			position_seconds = excluded.position_seconds,
-			duration_seconds = excluded.duration_seconds,
-			completed = watch_progress.completed OR excluded.completed,
-			updated_at = excluded.updated_at,
-			event_at = excluded.updated_at
-	`
-	_, err = db.Exec(query, profileID, mediaItemID, position, duration, completed, updatedAtText)
-	if err != nil {
-		return fmt.Errorf("setting progress at time: %w", err)
-	}
-	return nil
+	return NewSQLiteUserStore(db).SetProgressAt(context.Background(), profileID, mediaItemID, position, duration, completed, updatedAt)
+}
+
+func (s *SQLiteUserStore) SetProgressAt(ctx context.Context, profileID, mediaItemID string, position, duration float64, completed bool, updatedAt time.Time) error {
+	_, err := s.setDatedProgress(ctx, profileID, mediaItemID, position, duration, completed, updatedAt, false)
+	return err
 }
 
 func SetProgressIfNewer(db *sql.DB, profileID, mediaItemID string, position, duration float64, completed bool, updatedAt time.Time) (bool, error) {
 	return NewSQLiteUserStore(db).SetProgressIfNewer(context.Background(), profileID, mediaItemID, position, duration, completed, updatedAt)
 }
 
+func (s *SQLiteUserStore) SetProgressIfNewer(ctx context.Context, profileID, mediaItemID string, position, duration float64, completed bool, updatedAt time.Time) (bool, error) {
+	return s.setDatedProgress(ctx, profileID, mediaItemID, position, duration, completed, updatedAt, true)
+}
+
 // Keep the device date for offline ordering. An event older than a clock
 // reading we already have cannot be in the future. This saves a round trip
 // per historical item in an import, even when the API clock runs ahead.
-func (s *SQLiteUserStore) SetProgressIfNewer(ctx context.Context, profileID, mediaItemID string, position, duration float64, completed bool, updatedAt time.Time) (bool, error) {
+func (s *SQLiteUserStore) setDatedProgress(ctx context.Context, profileID, mediaItemID string, position, duration float64, completed bool, updatedAt time.Time, onlyNewer bool) (bool, error) {
 	if floor := s.offlineClockFloor.Load(); floor != nil && !updatedAt.IsZero() && !updatedAt.After(*floor) {
-		return setProgressIfNewer(s.db, profileID, mediaItemID, position, duration, completed, updatedAt, updatedAt)
+		return writeDatedProgress(s.db, onlyNewer, profileID, mediaItemID, position, duration, completed, updatedAt, updatedAt)
 	}
 	var applied bool
 	err := s.withPlaybackWrite(ctx, func(tx preferenceSettingsExecutor, at time.Time) error {
@@ -151,13 +131,13 @@ func (s *SQLiteUserStore) SetProgressIfNewer(ctx context.Context, profileID, med
 			resumeAt = updatedAt
 		}
 		var err error
-		applied, err = setProgressIfNewer(tx, profileID, mediaItemID, position, duration, completed, updatedAt, resumeAt)
+		applied, err = writeDatedProgress(tx, onlyNewer, profileID, mediaItemID, position, duration, completed, updatedAt, resumeAt)
 		return err
 	})
 	return applied && err == nil, err
 }
 
-func setProgressIfNewer(db preferenceSettingsExecutor, profileID, mediaItemID string, position, duration float64, completed bool, updatedAt, resumeAt time.Time) (bool, error) {
+func writeDatedProgress(db preferenceSettingsExecutor, onlyNewer bool, profileID, mediaItemID string, position, duration float64, completed bool, updatedAt, resumeAt time.Time) (bool, error) {
 	if position < 0 {
 		position = 0
 	}
@@ -187,10 +167,10 @@ func setProgressIfNewer(db preferenceSettingsExecutor, profileID, mediaItemID st
 			updated_at = excluded.updated_at,
 			event_at = excluded.event_at,
 			resume_at_ns = excluded.resume_at_ns, resume_session_id = NULL
-		WHERE excluded.event_at > watch_progress.event_at
-	`, profileID, mediaItemID, position, duration, completed, updatedAtText, updatedAtText, resumeAt.UnixNano())
+		WHERE NOT ? OR excluded.event_at > watch_progress.event_at
+	`, profileID, mediaItemID, position, duration, completed, updatedAtText, updatedAtText, resumeAt.UnixNano(), onlyNewer)
 	if err != nil {
-		return false, fmt.Errorf("setting newer progress: %w", err)
+		return false, fmt.Errorf("setting dated progress: %w", err)
 	}
 	rows, err := res.RowsAffected()
 	if err != nil {
@@ -322,7 +302,7 @@ func markWatchedBatchTx(ctx context.Context, tx preferenceSettingsExecutor, prof
 		}
 		var markedID string
 		err := tx.QueryRowContext(ctx, markWatchedBatchProgressSQL,
-			profileID, mediaItemID, duration, resumeOrderNS(writtenAt, expiry), now, now, profileID, mediaItemID, target.RecordRewatch, expiry == nil, ordered, now,
+			profileID, mediaItemID, duration, resumeOrderNS(writtenAt, expiry), now, now, profileID, mediaItemID, target.RecordRewatch, expiry == nil, ordered, writtenAt.UTC().Format(time.RFC3339Nano), now,
 		).Scan(&markedID)
 		if expiry != nil && errors.Is(err, sql.ErrNoRows) {
 			// A newer seek can keep its position while this play completes.
@@ -425,7 +405,7 @@ func clearResumePosition(db preferenceSettingsExecutor, profileID, mediaItemID s
 		UPDATE watch_progress
 		SET position_seconds = 0,
 			-- A tie looks like an unstamped write to clear_replaced_resume_sample.
-			resume_at_ns = MAX(?4, COALESCE(resume_at_ns + 1, CAST(unixepoch(updated_at, 'subsec') * 1e9 AS INTEGER), ?4)),
+			resume_at_ns = MAX(?4, COALESCE(resume_at_ns + 1, ?4)),
 			resume_session_id = NULL,
 			updated_at = CASE
 				WHEN julianday(updated_at) >= julianday(?1)

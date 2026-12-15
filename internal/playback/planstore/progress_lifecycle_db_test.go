@@ -372,3 +372,58 @@ func newLifecycleAttemptDB(t *testing.T) (context.Context, *pgxpool.Pool, *Postg
 	}
 	return ctx, pool, store, session
 }
+
+func TestMarkWatchedOrdersAfterBlockedBatchDB(t *testing.T) {
+	ctx, pool, plans, session := newLifecycleAttemptDB(t)
+	attempt, err := plans.GetAttempt(ctx, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := pgstore.NewPostgresProvider(pool).ForUser(ctx, attempt.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile := attempt.ProfileID
+	if err := store.CreateProfile(ctx, userstore.Profile{ID: profile, Name: "Viewer"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetProgress(ctx, profile, "a", 300, 1800, userstore.ProgressThresholds{}); err != nil {
+		t.Fatal(err)
+	}
+	lock, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = lock.Rollback(ctx) }()
+	if _, err := lock.Exec(ctx, "SELECT 1 FROM user_watch_progress WHERE user_id=$1 AND media_item_id='a' FOR UPDATE", attempt.UserID); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := userstore.MarkWatchedBatch(ctx, store, profile, []userstore.MarkWatchedTarget{{MediaItemID: "a"}, {MediaItemID: "b"}}, nil)
+		done <- err
+	}()
+	waitForLockWait(t, ctx, plans, "%INSERT INTO user_watch_progress%")
+	receipt, err := plans.ApplyProgress(ctx, session, playback.ProgressSampleV3{Sequence: 1, Position: 300})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sample := userstore.PlaybackSample{SessionID: session, Sequence: 1, AcceptedAt: receipt.AcceptedAt}
+	write := func() {
+		t.Helper()
+		if _, _, err := userstore.WritePlaybackProgress(ctx, store, sample, profile, "b", 300, 1800, userstore.ProgressThresholds{}, userstore.VersionHints{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write()
+	if err := lock.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	write()
+	if got, err := store.GetProgress(ctx, profile, "b"); err != nil || got == nil || got.PositionSeconds != 0 || !got.Completed {
+		t.Fatalf("replay after batch = %+v, %v", got, err)
+	}
+}

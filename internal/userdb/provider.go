@@ -2,6 +2,7 @@ package userdb
 
 import (
 	"context"
+	"sync/atomic"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/settingsresolve"
@@ -10,10 +11,11 @@ import (
 
 // SQLiteProvider implements userstore.UserStoreProvider using the SQLite pool.
 type SQLiteProvider struct {
-	playbackClock   func(context.Context) (time.Time, error)
-	pool            *UserDBPool
-	cleanup         *partyCleanup
-	profileDefaults settingsresolve.ServerSettings
+	offlineClockFloor atomic.Pointer[time.Time]
+	playbackClock     func(context.Context) (time.Time, error)
+	pool              *UserDBPool
+	cleanup           *partyCleanup
+	profileDefaults   settingsresolve.ServerSettings
 }
 
 func (p *SQLiteProvider) WithProfileDefaults(reader settingsresolve.ServerSettings) *SQLiteProvider {
@@ -45,6 +47,7 @@ func (p *SQLiteProvider) ForUser(ctx context.Context, userID int) (userstore.Use
 	store.userID = userID
 	store.cleanup = p.cleanup
 	store.playbackClock = p.playbackClock
+	store.offlineClockFloor = &p.offlineClockFloor
 	return store, nil
 }
 
