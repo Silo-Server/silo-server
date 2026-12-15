@@ -7036,7 +7036,7 @@ func (h *PlaybackHandler) executeReplanV3(r *http.Request, record *playback.Atte
 			}
 		}
 		transportReused = false
-		if trackChange && len(unreachableNodes) == 0 && h.hasActiveTransportV3(session, record) && retainedPlanLastsV3(record, time.Now()) {
+		if pinnedTrackChange && len(unreachableNodes) == 0 && h.hasActiveTransportV3(session, record) && retainedPlanLastsV3(record, time.Now()) {
 			proxyAllowed := mode.proxyEgress || (!mode.headerAuth && h.JWTSecret != "")
 			policy := h.playbackRoutingPolicyForContextV3(r.Context())
 			if reusedRecipe, ok := sidecarOnlyReplanV3(record, result.Plan, artifactRecipe, req.ClientPlaybackContext.Output.OutputContextID); ok &&

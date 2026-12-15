@@ -125,10 +125,12 @@ func TestReplanPlaybackV2SidecarChangeLeavesProxyForDirectOnlyDevice(t *testing.
 func TestSubtitleOnlyReplanKeepsDirectPlayStreamURL(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
+		recovery   bool
 		directOnly bool
 		wantSame   bool
 	}{
 		{name: "same route", wantSame: true},
+		{name: "subtitle switch reported as recovery", recovery: true, wantSame: true},
 		{name: "device now direct only", directOnly: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -183,6 +185,11 @@ func TestSubtitleOnlyReplanKeepsDirectPlayStreamURL(t *testing.T) {
 				SelectedTracks:        playback.SelectedTracksV3{Audio: before.SelectedTracks.Audio, Subtitle: &playback.TrackIdentityV3{ID: playback.TrackIDV3(file.ID, "subtitle", english), Index: &english}},
 				Capabilities:          start.Capabilities,
 				ClientPlaybackContext: start.ClientPlaybackContext,
+			}
+			if tc.recovery {
+				request.Operation = playback.ReplanOperationFailureRecoveryV3
+				request.Failure.Classification = failureSubtitleTrackChangedV3
+				request.AttemptedPlanKeys = []string{before.PlanAttemptKey}
 			}
 			replanned, err := handler.ReplanPlaybackV2(newAuthorizedPlaybackContext(), caller, started.SessionID, PlaybackReplanCommand{Request: request})
 			if err != nil || replanned.PlaybackPlan == nil {
