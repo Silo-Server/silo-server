@@ -91,26 +91,21 @@ func TestRequiredOnlySkipsCatalogWhenNoProviderNeedsInstallation(t *testing.T) {
 
 func TestRequiredPluginsRetryAfterStartupFailure(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		ctx, cancel := context.WithCancel(t.Context())
+		ctx, cancel := context.WithTimeout(t.Context(), 25*time.Hour)
 		defer cancel()
 		service := NewAutoUpdateService(nil, nil, nil, nil, nil, nil)
-		attempts := 0
+		start := time.Now()
+		var attempts []time.Duration
 		service.SetRequiredPlugins(func(context.Context) ([]string, error) {
-			attempts++
-			if attempts == 1 {
+			attempts = append(attempts, time.Since(start))
+			if len(attempts) == 1 {
 				return nil, errors.New("provider store unavailable")
 			}
 			return nil, nil
 		})
-		go service.RunRequired(ctx)
-		synctest.Wait()
-		if attempts != 1 {
-			t.Fatalf("startup attempts = %d, want 1", attempts)
-		}
-		time.Sleep(24 * time.Hour) //nolint:forbidigo // Advance the synctest clock to the daily retry without waiting in real time.
-		synctest.Wait()
-		if attempts != 2 {
-			t.Fatalf("attempts after one day = %d, want 2", attempts)
+		service.RunRequired(ctx)
+		if len(attempts) != 2 || attempts[0] != 0 || attempts[1] != 24*time.Hour {
+			t.Fatalf("provider checks at %v, want startup and one day later", attempts)
 		}
 	})
 }
