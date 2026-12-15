@@ -2046,6 +2046,8 @@ type seriesDetailContext struct {
 	// seasons when a batch prefetched them.
 	seasonPosters map[string]seasonPoster
 	seasons       map[string]*models.Season
+	// Strict batches resolve episode text and season artwork up front.
+	strictBatch bool
 	// The viewer's audio and subtitle preferences depend only on the series
 	// and the library a file lives in, so a batch resolves them once per
 	// series (and library) instead of once per episode.
@@ -2127,7 +2129,8 @@ func (s *DetailService) GetEpisodeDetailsForSeries(
 }
 
 type EpisodeDetailBatchOptions struct {
-	// Strict returns file lookup failures instead of retrying or skipping episodes.
+	// Strict returns required batch failures and skips missing optional artwork
+	// instead of retrying lookups for each episode or season.
 	Strict bool
 }
 
@@ -2143,6 +2146,7 @@ func (s *DetailService) GetEpisodeDetailsForSeriesWithOptions(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
+	seriesCtx.strictBatch = opts.Strict
 	s.prefetchSeasons(ctx, seriesCtx, filter)
 	if fetcher, ok := s.fileFetcher.(interface {
 		ListByEpisodeIDs(context.Context, []string) (map[string][]*models.MediaFile, error)
@@ -2165,6 +2169,14 @@ func (s *DetailService) GetEpisodeDetailsForSeriesWithOptions(ctx context.Contex
 	episodes, err := s.episodeRepo.GetByIDs(ctx, episodeContentIDs)
 	if err != nil {
 		return nil, err
+	}
+	if opts.Strict {
+		localizationFilter := filter
+		localizationFilter.PresentationOriginalLanguage = seriesCtx.series.OriginalLanguage
+		episodes, err = s.LocalizeEpisodeModels(ctx, episodes, localizationFilter)
+		if err != nil {
+			return nil, fmt.Errorf("localizing episode details: %w", err)
+		}
 	}
 	episodesByID := make(map[string]*models.Episode, len(episodes))
 	for _, episode := range episodes {
@@ -3695,8 +3707,7 @@ type seasonPoster struct {
 
 // episodeSeasonPoster returns the poster of an episode's season, signing each
 // season once per series context. Seasons prefetchSeasons loaded are used as
-// they are; any other season is loaded and localized on its own. A missing
-// season has none.
+// they are. Only non-strict callers retry missing seasons individually.
 func (s *DetailService) episodeSeasonPoster(ctx context.Context, seriesCtx *seriesDetailContext, seasonID string, filter AccessFilter) seasonPoster {
 	if seasonID == "" || s.seasonRepo == nil {
 		return seasonPoster{}
@@ -3706,7 +3717,7 @@ func (s *DetailService) episodeSeasonPoster(ctx context.Context, seriesCtx *seri
 	}
 	var poster seasonPoster
 	season, ok := seriesCtx.seasons[seasonID]
-	if !ok {
+	if !ok && !seriesCtx.strictBatch {
 		var err error
 		season, err = s.seasonRepo.GetByID(ctx, seasonID)
 		switch {
@@ -3744,7 +3755,7 @@ func (s *DetailService) localizeEpisodeSeason(ctx context.Context, seriesCtx *se
 
 // prefetchSeasons loads and localizes every season of the context's series in
 // one batch, so a series-wide episode batch reads seasons once rather than
-// once per season. A failed read leaves the per-season reads in place.
+// once per season. Strict imports omit posters when the batch fails.
 func (s *DetailService) prefetchSeasons(ctx context.Context, seriesCtx *seriesDetailContext, filter AccessFilter) {
 	if s.seasonRepo == nil {
 		return
@@ -3768,14 +3779,17 @@ func (s *DetailService) prefetchSeasons(ctx context.Context, seriesCtx *seriesDe
 }
 
 func (s *DetailService) buildEpisodeDetail(ctx context.Context, episode *models.Episode, seriesCtx *seriesDetailContext, filter AccessFilter) (*ItemDetail, error) {
-	localizationFilter := filter
-	localizationFilter.PresentationOriginalLanguage = seriesCtx.series.OriginalLanguage
-	pendingTranslation := s.PendingEpisodeTranslationLanguage(ctx, episode, localizationFilter)
-	localizedEpisode, err := s.LocalizeEpisodeModel(ctx, episode, localizationFilter)
-	if err != nil {
-		return nil, fmt.Errorf("localizing episode detail: %w", err)
+	pendingTranslation := episode.PendingTranslationLanguage
+	if !seriesCtx.strictBatch {
+		localizationFilter := filter
+		localizationFilter.PresentationOriginalLanguage = seriesCtx.series.OriginalLanguage
+		pendingTranslation = s.PendingEpisodeTranslationLanguage(ctx, episode, localizationFilter)
+		localizedEpisode, err := s.LocalizeEpisodeModel(ctx, episode, localizationFilter)
+		if err != nil {
+			return nil, fmt.Errorf("localizing episode detail: %w", err)
+		}
+		episode = localizedEpisode
 	}
-	episode = localizedEpisode
 	series := seriesCtx.series
 
 	seasonNumber := episode.SeasonNumber
