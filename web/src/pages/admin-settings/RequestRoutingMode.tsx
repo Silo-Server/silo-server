@@ -111,13 +111,15 @@ export function StandardRoutingSummary({
           const destination = routing.standard.find((d) => d.media_type === type.value);
           const server = serverById(destination?.hd_integration_id);
           const hd = server?.name;
-          // A self-routing plugin may handle both qualities on one connection.
-          // Without a declared 4K preference, only the plugin knows what it sends.
-          const supports4K =
-            server && !serverKind(server) ? server.plugin_config?.supports_4k : false;
+          // Seerr can take 4K on the same connection, but only with its 4K
+          // switch on; it treats a switch that was never saved as off.
+          const hdTakes4K =
+            server !== undefined &&
+            !serverKind(server) &&
+            server.plugin_config?.supports_4k === true;
           const uhd = destination?.uhd_integration_id
             ? serverById(destination.uhd_integration_id)?.name
-            : supports4K === true
+            : hdTakes4K
               ? hd
               : undefined;
           const problem = t(
@@ -137,7 +139,7 @@ export function StandardRoutingSummary({
               ) : (
                 <span className="text-muted-foreground"> {problem}</span>
               )}
-              {uhd || (hd && supports4K === false) ? (
+              {hd || uhd ? (
                 <span className="text-muted-foreground block text-xs">
                   {uhd
                     ? t("web.admin.settings.requests.routingMode.uhdServer", { server: uhd })
