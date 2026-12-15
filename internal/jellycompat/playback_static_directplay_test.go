@@ -108,6 +108,7 @@ func TestStaticStreamUsesNegotiatedProgressiveRemux(t *testing.T) {
 		{"&PlaySessionId=play-1", 10000, 200, "video/mp4"},
 		// A route lookup can find the same source for a client that skipped PlaybackInfo.
 		{"", 0, 200, "video/x-matroska"},
+		{"&Tag=0123456789abcdef", 0, 200, "video/x-matroska"},
 		{"&PlaySessionId=client-generated", 0, 200, "video/x-matroska"},
 		{"&PlaySessionId=client-generated", 10000, 400, ""},
 	} {
@@ -191,3 +192,82 @@ func TestHandleVideoStreamDeliveryIsPlaybackProgress(t *testing.T) {
 type lostTransportManager struct{ *testCompatSessionManager }
 
 func (*lostTransportManager) BeginTransport(string) error { return playback.ErrSessionNotFound }
+
+func TestStaticStreamTagSelectsNegotiatedPlay(t *testing.T) {
+	const playID = "f23606be-e720-40a4-8fd1-c149823dbeeb"
+	h, item, _ := newStaticDirectPlayHandler(t)
+	source := testCompatSource(h.codec, testCompatVersion())
+	source.SupportsDirectPlay = false
+	source.SupportsTranscoding = false
+	source.ETag = compatPlayTag(playID, source.ETag)
+	h.playbackStore.Put(PlaybackSession{ID: playID, CompatToken: "token-1", RouteItemID: item, MediaSources: []PlaybackMediaSource{source}})
+	// A later negotiation accepts the original MKV for the same item.
+	direct := testCompatSource(h.codec, testCompatVersion())
+	h.playbackStore.Put(PlaybackSession{ID: "other", CompatToken: "token-1", RouteItemID: item, MediaSources: []PlaybackMediaSource{direct}})
+
+	sessions := NewSessionStore(time.Hour, nil)
+	if err := sessions.Put(Session{Token: "token-1", StreamAppUserID: 1, ProfileID: "profile-1"}); err != nil {
+		t.Fatal(err)
+	}
+	router := chi.NewRouter()
+	router.With(PlaybackSessionAuth(sessions, h.playbackStore, nil, nil)).Head("/Videos/{id}/stream.{container}", h.HandleVideoStream)
+	target := "/Videos/" + item + "/stream.mkv?Static=true&mediaSourceId=" + source.ID + "&Tag=" + source.ETag
+	if err := sessions.Put(Session{Token: "token-2", StreamAppUserID: 2}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		token string
+		want  int
+	}{
+		{"token-1", 200},
+		{"", 200},
+		{"token-2", 404},
+	} {
+		req := httptest.NewRequest("HEAD", target, nil)
+		if tc.token != "" {
+			req.Header.Set("X-Emby-Token", tc.token)
+		}
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != tc.want || (tc.want == 200 && rec.Header().Get("Content-Type") != "video/mp4") {
+			t.Errorf("token %q: got %d %q, want %d", tc.token, rec.Code, rec.Header().Get("Content-Type"), tc.want)
+		}
+	}
+}
+
+func TestStaticStreamRejectsConflictingPlayMarkers(t *testing.T) {
+	h, item, _ := newStaticDirectPlayHandler(t)
+	const playID = "f23606be-e720-40a4-8fd1-c149823dbeeb"
+	source := testCompatSource(h.codec, testCompatVersion())
+	source.ETag = compatPlayTag(playID, source.ETag)
+	h.playbackStore.Put(PlaybackSession{ID: playID, CompatToken: "token-1", RouteItemID: item, MediaSources: []PlaybackMediaSource{source}})
+	query := "Static=true&MediaSourceId=" + source.ID + "&Tag=" + source.ETag
+	for _, extra := range []string{"&PlaySessionId=other", "&tag=other", "&static=false", "&mediasourceid=other", "&PlaySessionId=" + playID + "&playsessionid=other"} {
+		if rec := requestStaticStream(h, "HEAD", item, query+extra); rec.Code != 400 {
+			t.Errorf("%s got %d, want 400", extra, rec.Code)
+		}
+	}
+}
+
+func TestStaticRemuxFollowupWithCap(t *testing.T) {
+	h, item, _ := newStaticDirectPlayHandler(t)
+	h.tm = &playback.TranscodeManager{}
+	v := testCompatVersion()
+	v.FileID = 43
+	direct := testCompatSource(h.codec, v)
+	direct.ServerBitrateCapKbps = 10000
+	remux := testCompatSource(h.codec, testCompatVersion())
+	remux.SupportsDirectPlay = false
+	remux.SupportsTranscoding = false
+	remux.ServerBitrateCapKbps = 10000
+	h.playbackStore.Put(PlaybackSession{
+		ID: "play-1", CompatToken: "token-1", RouteItemID: item,
+		MediaSources: []PlaybackMediaSource{direct, remux},
+	})
+	for _, selection := range []string{"&MediaSourceId=" + remux.ID, ""} {
+		rec := requestStaticStream(h, "HEAD", item, "Static=true&PlaySessionId=play-1"+selection)
+		if rec.Code != 200 || rec.Header().Get("Content-Type") != "video/mp4" {
+			t.Fatalf("selection %q got %d %q, want remux", selection, rec.Code, rec.Header().Get("Content-Type"))
+		}
+	}
+}

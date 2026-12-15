@@ -608,10 +608,18 @@ constraints against its MP4 output; direct play evaluates them against the
 original source container.
 
 Jellyfin Web and Swiftfin can build their own `Static=true` URLs. When the
-request names the `PlaySessionId` returned by `PlaybackInfo` and the selected
-version offers only a progressive remux, Silo serves that MP4 remux. A static
-request with a client-generated or missing play session ID still requests the
-original file, even if a recent negotiation exists for the same item.
+request identifies the play by its `PlaySessionId` or the per-play `ETag`
+from `PlaybackInfo` echoed as `Tag`, Silo serves the MP4 remux if that was the
+only offer for the selected version. Both markers must agree when supplied.
+A follow-up without `MediaSourceId` stays on the version being remuxed.
+Without either marker, a static request still asks for the original file,
+even if another play negotiated a remux for the same item. A client-generated
+play ID or an item-detail ETag alone does not identify a negotiated play.
+
+The progressive remux has no original-file `ETag` or byte-range resume.
+A byte range alone can return a full `200` stream from the beginning.
+Clients can request a time-based start with `StartTimeTicks`. Copied video
+can start at an earlier keyframe.
 
 `EnableDirectStream=false` rules out serving the source streams unchanged but
 not copying video, which only `AllowVideoStreamCopy=false` forbids: such a
@@ -700,8 +708,9 @@ direct download, these requests create no download record and do not count
 toward the concurrent or per-period download limits: a Jellyfin client
 registers nothing with the server, so there is no download to list, count, or
 revoke. Stream bitrate limits apply to playback, not downloads, as on the
-native API. The response carries the same `ETag` as a `Static=true` stream of
-the file, for clients that resume with `If-Range`.
+native API. For clients that resume with `If-Range`, the download carries the
+same `ETag` as a `Static=true` response serving the original file. This
+guarantee excludes progressive remuxes.
 
 Playable movies and episodes report `CanDownload: true` wherever the item is
 mapped in full: item detail, `/Items?Ids=` lookups that apply no filter, search
