@@ -1849,7 +1849,7 @@ func TestCarryMovesAnswerSequencePastCarriedLinksDB(t *testing.T) {
 	dbExec(t, live, `INSERT INTO plugin_auth_identities (plugin_installation_id, external_subject, user_id, answer_seq)
 		VALUES ($1, 'subject', $2, nextval('plugin_auth_identity_answer_seq'))`, installation, account)
 
-	if _, err := (PGLoader{}).CarryCredentials(ctx, restoredURL, liveURL); err != nil {
+	if _, err := (PGLoader{}).CarryCredentials(ctx, restoredURL, liveURL, AppKeysKept); err != nil {
 		t.Fatal(err)
 	}
 	var carried, next int64
@@ -1887,7 +1887,7 @@ func TestCarryPausesGroupMappingsDB(t *testing.T) {
 			group_membership, group_membership_source, group_membership_seen_at, group_membership_seq)
 		VALUES ($1, 'subject', $2, '[{"id":"gold"}]', 'src', NOW(), 5000)`, installation, account)
 
-	carried, err := (PGLoader{}).CarryCredentials(ctx, restoredURL, liveURL)
+	carried, err := (PGLoader{}).CarryCredentials(ctx, restoredURL, liveURL, AppKeysKept)
 	if err != nil {
 		t.Fatal(err)
 	}

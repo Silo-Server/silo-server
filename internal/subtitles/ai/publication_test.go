@@ -60,3 +60,37 @@ func TestPublicationFailureDoesNotAnnounceReadyOrComplete(t *testing.T) {
 		}
 	}
 }
+
+type cancelAtPublication struct {
+	*recordingSubtitleStore
+	service *Service
+}
+
+func (s cancelAtPublication) StoreSubtitle(ctx context.Context, req subtitles.StoreSubtitleRequest) (*subtitles.DownloadedSubtitle, error) {
+	if err := s.service.Cancel(ctx, req.Publication.JobID); err != nil {
+		return nil, err
+	}
+	return nil, subtitles.ErrAIJobInactive
+}
+
+// The provider can finish successfully just as another node cancels the job.
+// The player has already selected the temporary track and needs its terminal
+// event even though the worker cannot publish or change the stored outcome.
+func TestLiveCancellationBeforePublication(t *testing.T) {
+	repo := &recordingRepo{}
+	store := &recordingSubtitleStore{}
+	live := &recordingNotifier{}
+	provider := &chunkedTranscriber{detected: "en", chunks: [][]SubtitleCue{{testCue(0, "synthetic")}}}
+	svc := newRunTranscribeService(repo, nil, provider, store, nil, Config{})
+	job := &Job{ID: 7, MediaFileID: 10, Kind: JobKindTranscribe, SourceIndex: -1,
+		Status: JobStatusRunning, SessionID: "synthetic-session", LiveNotifier: live}
+	other := &cancelRepository{JobRepository: repo, job: &Job{ID: job.ID, Status: JobStatusRunning}}
+	svc.repo = other
+	svc.store = cancelAtPublication{store, svc}
+	svc.run(t.Context(), job)
+
+	if other.transitions != 1 || len(live.events) != 3 || live.events[0].kind != "started" ||
+		live.events[1].kind != "cues" || live.events[2].kind != "failed" || live.events[2].message != failureCancelled {
+		t.Fatalf("terminal transitions = %d, live events = %+v", other.transitions, live.events)
+	}
+}

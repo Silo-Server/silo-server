@@ -151,6 +151,7 @@ function ClaimForm({ token }: { token: string }) {
   }
 
   const invitation = lookup.data;
+  const joinOff = !invitation.password_join;
   // Shown under the confirmation field while the two differ.
   const mismatched = confirmPassword !== "" && password !== confirmPassword;
 
@@ -163,7 +164,7 @@ function ClaimForm({ token }: { token: string }) {
   // email address it needs, and the page cannot tell which build is installed.
   const platform = detectMobilePlatform(navigator.userAgent);
   const appLink =
-    platform === "android" && !invitation.email_required
+    platform === "android" && !invitation.email_required && !joinOff
       ? buildInviteDeepLink(window.location.origin, token)
       : null;
 
@@ -201,6 +202,7 @@ function ClaimForm({ token }: { token: string }) {
       busy.current ||
       recovery ||
       localLoginDisabled ||
+      !invitation.password_join ||
       createdUsername ||
       !invitation.acceptance_available ||
       getAccessToken()
@@ -341,7 +343,13 @@ function ClaimForm({ token }: { token: string }) {
               </div>
             </div>
           )}
-          {createdUsername ? (
+          {joinOff ? (
+            <p role="alert">
+              {invitation.inviter_name
+                ? t("web.auth.invite.localLoginDisabled", { inviter: invitation.inviter_name })
+                : t("web.auth.invite.localLoginDisabledNoInviter")}
+            </p>
+          ) : createdUsername ? (
             <div role="status" className="space-y-4">
               <p>{t("web.auth.invite.created", { username: createdUsername })}</p>
               <Button asChild className="w-full">

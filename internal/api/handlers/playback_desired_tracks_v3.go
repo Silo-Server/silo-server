@@ -222,6 +222,8 @@ func trackIdentityIndexV3(identity *playback.TrackIdentityV3, file *models.Media
 
 // startIntentV3 records the viewer's selection across version changes.
 type startIntentV3 struct {
+	// Positive only after validating the member and the pending selection.
+	partyRevision int64
 	// An explicit or saved choice stays on the requested file. An automatic
 	// choice may be refined on the version the server selects.
 	audio, alternateAudio *playback.DesiredAudioTrackV3

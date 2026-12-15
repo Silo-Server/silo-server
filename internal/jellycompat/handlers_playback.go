@@ -146,6 +146,12 @@ type SessionManagerInterface interface {
 	SetTranscodeNodeURL(sessionID, url string) error
 	BeginTransport(sessionID string) error
 	EndTransport(sessionID string) error
+	// TouchPlayback records media that reached the client, which is playback
+	// progress (see playback.SessionManager.TouchPlayback).
+	TouchPlayback(sessionID string, segment int)
+	// TouchPosition records a report that shows playback moving, for a client
+	// that already has all its media (see playback.SessionManager.TouchPosition).
+	TouchPosition(sessionID string, report playback.PositionReport)
 }
 
 // playbackLimitsReader reads the account limits session admission enforces.
@@ -2322,6 +2328,9 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 		// it; an older node omits the field.
 		SoftwareVideoDecode: reqBody.SoftwareVideoDecode || nodeResponse.SoftwareVideoDecode,
 	}
+	if nodeResponse.KeyframePlanned {
+		opts.KeyframePlanTimeline = nodeResponse.KeyframePlanTimeline
+	}
 	toneMapRecipe.apply(&opts)
 	opts.HWAccel = strings.TrimSpace(nodeResponse.HWAccel)
 	opts.EncoderHWAccel = strings.TrimSpace(nodeResponse.EncoderHWAccel)
@@ -2699,8 +2708,10 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 		applyCompatSubtitleDelivery(&source, profile, req.AlwaysBurnInSubtitleWhenTranscoding)
 		applyCompatDownloadedSubtitleDelivery(&source, profile, downloaded)
 		// Only a copy stream is served from a keyframe playlist; subtitle
-		// delivery above can turn a copy into a transcode.
-		source.KeyframePlaylist = compatHLSCopiesVideo(source) && h.PlaybackConfig != nil && h.PlaybackConfig().KeyframePlaylist
+		// delivery above can turn a copy into a transcode. A copy packaged as
+		// MPEG-TS keeps FFmpeg's playlist here: a node plans every MPEG-TS copy
+		// that asks, and only native playback asks for it.
+		source.KeyframePlaylist = compatHLSCopiesVideo(source) && !source.HLSRemuxMPEGTS && h.PlaybackConfig != nil && h.PlaybackConfig().KeyframePlaylist
 		if source.SupportsTranscoding && !compatHLSCopiesVideo(source) && compatVersionRequiresToneMap(version) {
 			if !toneMapPolicyLoaded {
 				var policyErr error
@@ -2921,7 +2932,7 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 	// Cleaned and clamped like every other client identity, since the stream
 	// request that starts the native session may reuse these values.
 	negotiatedClient := playback.ClientInfo{
-		Name:    firstMediaBrowserAuthorizationValue(r, "Client"),
+		Name:    playback.WithoutGrantedAppClientName(firstMediaBrowserAuthorizationValue(r, "Client")),
 		Version: firstMediaBrowserAuthorizationValue(r, "Version"),
 	}.Normalized()
 	if err := h.playbackStore.PutNegotiated(PlaybackSession{

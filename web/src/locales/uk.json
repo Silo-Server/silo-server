@@ -677,6 +677,12 @@
       "value": "Забагато запитів. Зачекайте трохи й спробуйте ще раз."
     }
   ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Увійдіть знову, а потім одразу спробуйте ще раз."
+    }
+  ],
   "error.request_timeout": [
     {
       "type": 0,
@@ -2245,6 +2251,12 @@
       "value": "Корова"
     }
   ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "Літак-обприскувач"
+    }
+  ],
   "profiles.farm.dev": [
     {
       "type": 0,
@@ -2257,10 +2269,28 @@
       "value": "Віслюк"
     }
   ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "Фермер, що сумнівається"
+    }
+  ],
   "profiles.farm.duck": [
     {
       "type": 0,
       "value": "Качка"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "Радісне цуценя"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "Фермерський квадроцикл"
     }
   ],
   "profiles.farm.farmers": [
@@ -2281,10 +2311,34 @@
       "value": "Коза"
     }
   ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "Теплиця"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "Фермер із широкою усмішкою"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "Буркотлива лама"
+    }
+  ],
   "profiles.farm.hana": [
     {
       "type": 0,
       "value": "Хана в жовтому козирку"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "Щаслива жабка"
     }
   ],
   "profiles.farm.harvest": [
@@ -2305,6 +2359,18 @@
       "value": "Курка"
     }
   ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "Теля хайлендської породи"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "Гуска, що ґелґоче"
+    }
+  ],
   "profiles.farm.horse": [
     {
       "type": 0,
@@ -2321,6 +2387,24 @@
     {
       "type": 0,
       "value": "Кіт у бірюзовій шапці"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "Корова, що сміється"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "Фермер, що сміється"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "Кінь, що сміється"
     }
   ],
   "profiles.farm.loader": [
@@ -2365,6 +2449,18 @@
       "value": "Мей зі сріблястим волоссям"
     }
   ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "Молоковоз"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "Знервований єнот"
+    }
+  ],
   "profiles.farm.otis": [
     {
       "type": 0,
@@ -2383,6 +2479,18 @@
       "value": "Свиня"
     }
   ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "Ятка з овочами й фруктами"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "Гордий індик"
+    }
+  ],
   "profiles.farm.pumpkin": [
     {
       "type": 0,
@@ -2393,6 +2501,12 @@
     {
       "type": 0,
       "value": "Кролик"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "Червоний трактор"
     }
   ],
   "profiles.farm.rosa": [
@@ -2425,6 +2539,60 @@
       "value": "Зерновий силос"
     }
   ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "Недовірливий фермер"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "Недовірлива сова"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "Вівця, що спить"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "Сонне каченя"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "Усміхнений фермер"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "Лисиця з хитрою усмішкою"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "Сполохана курка"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "Сполоханий кролик"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "Здивований фермер"
+    }
+  ],
   "profiles.farm.tala": [
     {
       "type": 0,
@@ -2437,10 +2605,40 @@
       "value": "Трактор"
     }
   ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "Водонапірна вежа"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "Водяний млин"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "Фермер, що насвистує"
+    }
+  ],
   "profiles.farm.windmill": [
     {
       "type": 0,
       "value": "Вітряк"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "Фермер, що підморгує"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "Свиня, що підморгує"
     }
   ],
   "requests.error.create": [
@@ -4223,6 +4421,80 @@
       "value": "Вимкнути перемішування"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " приєднується до Watch Party"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " виходить із Watch Party"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " призупиняє відтворення"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " відновлює відтворення"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " переходить до "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " пропускає вступ"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " пропускає нагадування попередніх подій"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4245,6 +4517,168 @@
     {
       "type": 0,
       "value": "Завершити Watch Party"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "Після епізоду"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Автоматично відтворювати наступний епізод"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Скасувати"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Керування відтворенням"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "Відтворення через "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " с"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Усі"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Приховано з вашого вибору для Watch Party"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Приховати для мене"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Лише організатор"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Гості можуть відтворювати й призупиняти"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Перемотувати може лише організатор"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Продовжити перегляд"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Відтворити зараз"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "Підготовка наступного епізоду…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 0,
+      "value": "Готово: "
+    },
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": " з "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Почати спочатку"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Продовжити з "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Усі можуть відтворювати, призупиняти, перемотувати й пропускати вступ"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "Запуск…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "Далі для всіх"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Продовжити разом"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Скасувати"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Чекати на організатора"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -90959,6 +91393,18 @@
       "value": "Зберігати в бібліотеці"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Виберіть, як виглядають субтитри та коли вони з’являються. Наявні профілі зберігають свої налаштування."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Субтитри для нових профілів"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -98989,6 +99435,18 @@
       "value": "Запити постерів"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Вхід через застосунок Silo: виклик"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Вхід через застосунок Silo: вхід і додавання пристроїв"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -99005,6 +99463,12 @@
     {
       "type": 0,
       "value": "Зміна пароля"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Застосунок Silo: зміни профілів"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -99197,6 +99661,444 @@
     {
       "type": 0,
       "value": "Безпека"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "Створити посилання для входу для "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "Люди входять через застосунок Silo на пристроях, які вони додали, без пароля, а зміна тут набуває чинності, щойно ви її підтвердите."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Застосунок Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Вхід через застосунок Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Перш ніж створювати посилання для входу, задайте публічну URL-адресу сервера."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Посилання для входу дійсне до "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "Ви не можете створити посилання для входу для цього облікового запису. Перегляньте його налаштування входу."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "Вхід за паролем вимкнено, тому цей обліковий запис не може використати посилання для входу. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Прив’яжіть до нього обліковий запис постачальника входу"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " або знову ввімкніть вхід за паролем і задайте для нього пароль."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося перевірити, кому ще потрібен спосіб входу."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "Перевірка, кому ще потрібен спосіб входу…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Створити нове посилання"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "Створити нове посилання для входу для "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Немає чинного посилання для входу"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Немає пароля чи облікового запису постачальника входу"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "Посилання працює один раз протягом 24 годин. Тим, хто не задасть пароль до завершення його дії, знадобиться від вас нове посилання."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "Тим часом чийсь вхід змінився: посилання використали або термін його дії минув, або хтось новий тепер входить лише через застосунок Silo. Список знову актуальний: створіть посилання там, де його бракує."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Вимкнути"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Якщо вимкнути цей параметр, буде виконано вихід на всіх пристроях, що ввійшли через застосунок Silo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "Кнопка «Вимкнути» стане доступною, щойно кожен обліковий запис вище матиме посилання для входу."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Кнопка «Вимкнути» стане доступною, щойно кожен обліковий запис вище матиме посилання для входу або обліковий запис постачальника входу."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося перевірити, які облікові записи входять лише через застосунок Silo, тому цю функцію поки не можна вимкнути."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Перевірка, які облікові записи входять лише через застосунок Silo…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "Кожен обліковий запис має інший спосіб входу."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Пристрої, які ці люди схвалили з пристрою із застосунком Silo, зберігають власні сеанси: телевізор, застосунок Jellyfin, під’єднаний через Quick Connect, або передавання віддаленого відтворення. Щоб виконати на них вихід, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "завершіть сеанси цього облікового запису"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " в розділі «Користувачі»."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "Ви ввійшли тут через застосунок Silo, тому після вимкнення буде виконано вихід і з цієї сторінки. Щоб увійти знову, знадобиться пароль або постачальник входу."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "Власник сервера зараз має сеанс, відкритий через застосунок Silo. Вимкнення завершило б цей сеанс, тому, доки він активний, вимкнути цю функцію може лише власник."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " обліковий запис входить лише через застосунок Silo."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " облікові записи входять лише через застосунок Silo."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " облікових записів входять лише через застосунок Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " облікового запису входять лише через застосунок Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Створіть посилання для входу для кожного, щоб можна було задати пароль."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " обліковий запис входить лише через застосунок Silo."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " облікові записи входять лише через застосунок Silo."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " облікових записів входять лише через застосунок Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " облікового запису входять лише через застосунок Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Вхід за паролем вимкнено, тому посилання для входу може використати лише аварійний адміністратор. Усім іншим потрібен обліковий запис постачальника входу."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Вимкнути вхід через застосунок Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "Вимкнення…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Увімкнути"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Пристрої з ключем застосунку Silo ввійдуть знову самостійно. Нікому нічого не потрібно робити."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Увімкнути вхід через застосунок Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "Увімкнення…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося змінити цей параметр. Спробуйте ще раз."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "Після завантаження цієї сторінки налаштування змінено в іншому місці. Тепер на сторінці найновіші налаштування. Якщо на цій сторінці є незбережені зміни, спершу скасуйте їх, а потім спробуйте ще раз."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "Ці облікові записи входили лише через застосунок Silo. Кожному потрібен пароль (його можна задати за посиланням для входу) або обліковий запис постачальника входу."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Ці облікові записи входили лише через застосунок Silo. Вхід за паролем вимкнено, тому кожному потрібен обліковий запис постачальника входу; задати пароль за посиланням для входу може лише аварійний адміністратор."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " особа ще не ввійшла знову"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " особи ще не ввійшли знову"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " осіб ще не ввійшли знову"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " особи ще не ввійшли знову"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Вхід через застосунок Silo вимкнено. На пристроях, що його використовували, виконано вихід."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Вхід через застосунок Silo увімкнено."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -100495,6 +101397,74 @@
       "value": "Дозволити користувачам створювати ключі API"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "Вхід за паролем не можна вимкнути, доки в списку є ці облікові записи. Прив’яжіть кожен із них до облікового запису "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " на його сторінці в розділі «Користувачі» або задайте пароль аварійному адміністраторові."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " обліковий запис залишиться лише з ключами застосунку Silo або без способу входу"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " облікові записи залишаться лише з ключами застосунку Silo або без способу входу"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " облікових записів залишаться лише з ключами застосунку Silo або без способу входу"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " облікового запису залишаться лише з ключами застосунку Silo або без способу входу"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -100513,6 +101483,20 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Поки вхід за паролем вимкнено, за паролем можуть входити лише аварійні адміністратори. Ви все одно можете задати пароль для інших облікових записів, але вони зможуть ним скористатися лише після того, як ви знову ввімкнете вхід за паролем. Перш ніж продовжити, прив’яжіть кожен обліковий запис до облікового запису "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ". Якщо відкликати його ключі застосунку, у нього не залишиться жодного способу входу."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -100591,6 +101575,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Прив’язати обліковий запис постачальника"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "Прив’язати обліковий запис постачальника для "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -100739,6 +101739,76 @@
       "value": "Після цього всі облікові записи й далі зможуть входити."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Поки вхід за паролем вимкнено, "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " обліковий запис зможе ввійти за паролем, лише якщо це аварійний адміністратор."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Поки вхід за паролем вимкнено, серед "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " облікових записів увійти за паролем зможуть лише аварійні адміністратори."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Поки вхід за паролем вимкнено, серед "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " облікових записів увійти за паролем зможуть лише аварійні адміністратори."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Поки вхід за паролем вимкнено, серед "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " облікового запису увійти за паролем зможуть лише аварійні адміністратори."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -100751,10 +101821,22 @@
       "value": "Зіставлення за електронною адресою вимкнено"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Вхід лише за ключами застосунку"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "Немає електронної адреси"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "Вхід стане неможливим"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -103643,6 +104725,150 @@
     {
       "type": 0,
       "value": "ID користувача"
+    }
+  ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "Автоматично"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "Транскрибування й переклад"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "Скасувати операцію із субтитрами для "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "Не вдалося скасувати операцію із субтитрами."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "Завершено"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "Останні 24 години"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "За цей період немає завершених або невдалих операцій."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "Помилка"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "Файл "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "Не вдалося завантажити історію операцій із субтитрами."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "Найпоширеніші мови серед завершених операцій"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "Не вдалося завантажити операції із субтитрами."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "Останні 30 днів"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "Показати більше операцій"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "Період часу"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "Останні операції"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "Запит від "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "Операції із субтитрами ШІ"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "Транскрибування"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "Переклад"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "Запит від невідомого облікового запису"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "Останні 7 днів"
     }
   ],
   "web.admin.subtitles.page.loadFailed": [
@@ -113833,7 +115059,7 @@
     },
     {
       "type": 0,
-      "value": " може повернутися під час наступної синхронізації застосунку, якщо профілі застосунку досі його містять. Телефону "
+      "value": " може повернутися під час наступної синхронізації застосунку, якщо профілі застосунку досі його містять. Пристрою "
     },
     {
       "type": 1,
@@ -113861,7 +115087,7 @@
   "web.admin.users.detail.profiles.setEdits.noticeWoken": [
     {
       "type": 0,
-      "value": "Очищено. Телефону "
+      "value": "Очищено. Пристрою "
     },
     {
       "type": 1,
@@ -117727,6 +118953,20 @@
       "value": "Схвалити вхід"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " на "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -117769,6 +119009,12 @@
       "value": "Натисніть «Відкрити Silo», щоб продовжити в застосунку Silo на цьому пристрої. Якщо застосунок не встановлено, установіть його, поверніться до цієї вкладки й знову натисніть «Відкрити Silo»."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Ввести код вручну"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -117779,6 +119025,12 @@
     {
       "type": 0,
       "value": "Відкрити Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Натомість відсканувати або ввести код"
     }
   ],
   "web.auth.appCode.renew": [
@@ -117803,6 +119055,18 @@
     {
       "type": 0,
       "value": "Відскануйте його сканером у застосунку Silo або введіть чи скопіюйте адресу сервера й код нижче."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Відскануйте в застосунку Silo, щоб створити обліковий запис. Будь-хто з цим кодом може приєднатися замість вас. Нікому його не показуйте."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Відскануйте в застосунку Silo, щоб увійти. Будь-хто з цим кодом може ввійти в цей обліковий запис. Нікому його не показуйте."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -165020,6 +166284,12 @@
       "value": "Збереження…"
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Налаштуйте аватар, ім’я та правила доступу. Лише власник облікового запису може змінити синхронізований PIN-код."
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -169168,6 +170438,30 @@
       "value": "Спеціальні можливості"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Задати пароль"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "Цей обліковий запис ще не має пароля. Задайте його, щоб входити на сайті цього сервера й у застосунках, які запитують пароль."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Пароль задано. Тепер ви можете входити з ним."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "Збереження…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -169208,6 +170502,18 @@
     {
       "type": 0,
       "value": "Лише основний профіль може змінити спільний пароль облікового запису. Потрібно ввести поточний пароль."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося задати пароль."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "Цей обліковий запис уже має пароль. Ви можете змінити його на цій сторінці."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -170420,6 +171726,20 @@
       "value": "Вилучити пристрій"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "Вилучення застосунку "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " виконує вихід на ньому й зупиняє майбутні завантаження. Уже збережені файли можуть залишитися на пристрої. Щоб знову використовувати цей застосунок, дозвольте його в Silo Sync."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -170675,7 +171995,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "Інший застосунок"
+      "value": "Сторонній застосунок"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -176406,6 +177726,12 @@
       "value": "Введіть PIN-код основного профілю, щоб отримати код для застосунку Silo."
     }
   ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Увійдіть на цьому сайті через свого постачальника, а потім знову спробуйте «Відкрити в Silo»."
+    }
+  ],
   "web.settings.openInSilo.title": [
     {
       "type": 0,
@@ -179765,7 +181091,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Увійдіть знову, щоб керувати своїми пристроями"
+      "value": "Щоб і далі дивитися тут, керуйте своїми пристроями в застосунку Silo або ввійдіть на цей сервер у приватному вікні браузера."
     }
   ],
   "web.settings.signInAgain.useApp": [
