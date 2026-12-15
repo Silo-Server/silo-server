@@ -34,7 +34,13 @@ func (s *MetadataService) pinnedUnmatchedBySplit(ctx context.Context, contentID 
 func splitPin(ctx context.Context, db rowQuerier, contentID string) (pinned, wholeRoots bool, err error) {
 	err = db.QueryRow(ctx, `
 		SELECT COALESCE(bool_and(o.id IS NOT NULL), false),
-		       COALESCE(bool_and(o.scope = 'root'), false)
+		       COALESCE(bool_and(o.scope = 'root' AND NOT EXISTS (
+		           SELECT 1 FROM media_files sibling
+		           WHERE sibling.media_folder_id = mf.media_folder_id
+		             AND sibling.observed_root_path = mf.observed_root_path
+		             AND sibling.missing_since IS NULL AND sibling.extra_id IS NULL
+		             AND sibling.content_id IS DISTINCT FROM mi.content_id
+		       )), false)
 		FROM media_items mi
 		JOIN media_files mf ON mf.content_id = mi.content_id
 		LEFT JOIN media_identity_overrides o ON o.media_folder_id = mf.media_folder_id

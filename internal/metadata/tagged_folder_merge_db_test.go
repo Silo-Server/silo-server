@@ -647,6 +647,12 @@ func TestRescanPinnedMovieUsesLocalMetadataDB(t *testing.T) {
 }
 
 func TestMixedSplitMovieKeepsLocalIdentityDB(t *testing.T) {
+	t.Run("version added", func(t *testing.T) { checkSharedSplitMovie(t, false) })
+	t.Run("version moved out", func(t *testing.T) { checkSharedSplitMovie(t, true) })
+}
+
+func checkSharedSplitMovie(t *testing.T, movedOut bool) {
+	t.Helper()
 	h, folder, remote, file, initial := provisionalSplitMovie(t)
 	dir := filepath.Dir(file)
 	path := filepath.Join(dir, "movie.nfo")
@@ -656,12 +662,22 @@ func TestMixedSplitMovieKeepsLocalIdentityDB(t *testing.T) {
 		t.Fatalf("local match: %+v", got)
 	}
 
-	// A second split adds just one version from a shared folder.
-	shared := filepath.Join(folder.Paths[0], "Other")
+	// A partial split can add a version from a shared folder or leave
+	// a sibling in a folder the original root override still covers.
+	shared, owner := filepath.Join(folder.Paths[0], "Other"), initial.contentID
+	if movedOut {
+		shared = dir
+		owner = contentid.ForLocal(filepath.Join(dir, "Version.mkv"))
+		if _, err := h.pool.Exec(t.Context(), `
+ INSERT INTO media_items (content_id, type, title, status)
+ VALUES ($1, 'movie', 'Other', 'unmatched')`, owner); err != nil {
+			t.Fatal(err)
+		}
+	}
 	extra := writeMovieFile(t, shared, "Version.mkv")
 	if _, err := h.pool.Exec(t.Context(), `
  INSERT INTO media_files (content_id, media_folder_id, file_path, observed_root_path, file_size)
- VALUES ($1, $2, $3, $4, 1)`, initial.contentID, folder.ID, extra, shared); err != nil {
+ VALUES ($1, $2, $3, $4, 1)`, owner, folder.ID, extra, shared); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.pool.Exec(t.Context(), `

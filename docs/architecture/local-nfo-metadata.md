@@ -241,7 +241,8 @@ The NFO must supply metadata and declare no provider IDs. A partial NFO
 keeps the split's title and year when it omits them. An empty or artwork-only NFO cannot
 establish a match or reset stored metadata. Adding a file from a shared
 folder keeps the identity pin but stops folder metadata updates, even if
-the other files still have whole-root overrides.
+the other files still have whole-root overrides. Splitting a version out
+also stops folder updates while another movie owns a file in that root.
 
 The local match keeps the pin. Later ID-free edits and manual refreshes
 can update the movie, but a document with a provider ID cannot change its
