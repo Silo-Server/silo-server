@@ -6,7 +6,7 @@ FROM node:24-slim AS jellyfin_web_node
 
 # Stage 1: Build frontend
 FROM node:24-slim AS frontend
-RUN corepack enable && corepack prepare pnpm@10.32.1 --activate
+RUN corepack enable && corepack prepare pnpm@10.34.10 --activate
 WORKDIR /app/web
 COPY web/package.json web/pnpm-lock.yaml ./
 COPY web/vendor/foliate-js ./vendor/foliate-js
@@ -93,10 +93,10 @@ COPY --from=node_darwin /silo-darwin-arm64 /silo-darwin-arm64
 # of the trixie-slim tag.
 FROM debian:trixie-slim AS runtime
 ARG TARGETARCH
-ARG INTEL_GMMLIB_VERSION=22.10.0
-ARG INTEL_IGC_VERSION=2.34.4
-ARG INTEL_IGC_BUILD=21428
-ARG INTEL_NEO_VERSION=26.18.38308.1
+ARG INTEL_GMMLIB_VERSION=22.10.2
+ARG INTEL_IGC_VERSION=2.43.9
+ARG INTEL_IGC_BUILD=23453
+ARG INTEL_NEO_VERSION=26.44.40734.8
 # Intel's current OpenCL runtime only drives Gen12 and newer graphics. Gen8 to
 # Gen11 (UHD 630, Jasper Lake and similar) need the legacy1 runtime and its
 # IGC 1.x compiler, which install alongside the current ones.
@@ -165,6 +165,7 @@ RUN sh /tmp/configure-intel-qsv-runtime.sh "${INTEL_QSV_RUNTIME}" "${TARGETARCH}
 # current NEO + legacy1 runtimes on amd64 so QSV/VAAPI OpenCL tone mapping
 # works across Gen8-Gen11 and Gen12+/Arc/Flex/Arrow Lake. Other architectures
 # retain software tone mapping unless their own hardware executor probes clean.
+COPY scripts/intel-opencl.sha256 /tmp/intel-opencl.sha256
 RUN if [ "${TARGETARCH}" = "amd64" ]; then \
       runtime_dir="$(mktemp -d)" && \
       cd "${runtime_dir}" && \
@@ -175,6 +176,7 @@ RUN if [ "${TARGETARCH}" = "amd64" ]; then \
       curl -fsSLO --retry 5 --retry-all-errors "https://github.com/intel/intel-graphics-compiler/releases/download/igc-${INTEL_IGC_LEGACY_VERSION}/intel-igc-core_${INTEL_IGC_LEGACY_VERSION}_amd64.deb" && \
       curl -fsSLO --retry 5 --retry-all-errors "https://github.com/intel/intel-graphics-compiler/releases/download/igc-${INTEL_IGC_LEGACY_VERSION}/intel-igc-opencl_${INTEL_IGC_LEGACY_VERSION}_amd64.deb" && \
       curl -fsSLO --retry 5 --retry-all-errors "https://github.com/intel/compute-runtime/releases/download/${INTEL_NEO_LEGACY_VERSION}/intel-opencl-icd-legacy1_${INTEL_NEO_LEGACY_VERSION}_amd64.deb" && \
+      sha256sum -c /tmp/intel-opencl.sha256 && \
       apt-get update && \
       apt-get install -y --no-install-recommends ./*.deb && \
       cd / && \
