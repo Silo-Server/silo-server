@@ -664,9 +664,12 @@ other TMDB responses. They are not appended to the detail request: a series
 with thousands of credits would push that response past the client's 1 MB cap
 and fail the whole detail, and the other readers of a TMDB detail (request
 creation, routing facts, watchlist titles, the admin route preview) never show
-a cast. The request has its own 16 MB cap. The title detail waits five seconds
-for it; when it fails or takes longer, the cast falls back to the plain
-credits.
+a cast. Silo finishes checking recommendations first. When the request has
+five seconds or less left, Silo uses cached cast or plain credits. The
+aggregate request has a 16 MiB cap and times out after five seconds.
+If it fails or times out, the server uses plain credits for a minute so
+download polls avoid repeating the failed lookup. If all callers cancel, the
+next caller can try again immediately.
 
 ## Re-requesting a failed title
 

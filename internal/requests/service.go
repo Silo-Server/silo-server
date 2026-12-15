@@ -53,10 +53,6 @@ type TMDBSeriesCastClient interface {
 	GetSeriesCast(ctx context.Context, id int) ([]tmdb.MediaCastMember, error)
 }
 
-// seriesCastTimeout bounds how long the title detail waits for a series'
-// whole-run cast before showing the latest season's instead.
-const seriesCastTimeout = 5 * time.Second
-
 const externalIDHydrationConcurrency = 4
 
 const certificationHydrationConcurrency = 8
@@ -753,6 +749,15 @@ func (s *Service) GetDetail(ctx context.Context, viewer Viewer, mediaType MediaT
 		tvdb := raw.TVDBID
 		detail.TVDBID = &tvdb
 	}
+	if len(raw.Recommendations) > 0 {
+		recPage := &tmdb.MediaPage{Results: raw.Recommendations}
+		enriched, err := s.enrichPageWithCeiling(ctx, viewer, recPage, ceiling)
+		if err != nil {
+			return nil, err
+		}
+		detail.Recommendations = enriched.Results
+	}
+
 	cast := raw.Cast
 	if mediaType == MediaTypeSeries {
 		// TMDB's plain credits list only a series' latest season, which
@@ -771,15 +776,6 @@ func (s *Service) GetDetail(ctx context.Context, viewer Viewer, mediaType MediaT
 				Order:       member.Order,
 			})
 		}
-	}
-
-	if len(raw.Recommendations) > 0 {
-		recPage := &tmdb.MediaPage{Results: raw.Recommendations}
-		enriched, err := s.enrichPageWithCeiling(ctx, viewer, recPage, ceiling)
-		if err != nil {
-			return nil, err
-		}
-		detail.Recommendations = enriched.Results
 	}
 
 	return detail, nil
@@ -1418,30 +1414,29 @@ func (s *Service) ensureViewerRequestsAllowed(ctx context.Context, viewer Viewer
 	return s.ensureProfileRequestsAllowed(ctx, viewer)
 }
 
+// seriesCast returns a series' whole-run cast, or nil when the TMDB client
+// cannot supply it. The caller then keeps the cast it already has.
+func (s *Service) seriesCast(ctx context.Context, tmdbID int) []tmdb.MediaCastMember {
+	client, ok := s.tmdb.(TMDBSeriesCastClient)
+	if !ok {
+		return nil
+	}
+	cast, err := client.GetSeriesCast(ctx, tmdbID)
+	if err != nil {
+		if ctx.Err() == nil {
+			slog.WarnContext(ctx, "requests: series cast read failed; showing the latest season's cast", "component", "requests", "tmdb_id", tmdbID, "err", err)
+		}
+		return nil
+	}
+	return cast
+}
+
 // ensureDiscoveryAllowed gates request discovery, which browses TMDB rather
 // than the library: requests must be on, and the viewer's profile must not be
 // blocked from requests. The library's parental controls reach discovery only
 // as a US certification filter, so a household manager blocks a profile to
 // keep it out entirely. An account denied requests keeps discovery; its
 // clients hide the feature on the capability's allowed flag.
-// seriesCast returns a series' whole-run cast, or nil when the TMDB client
-// cannot supply it, the read fails or it takes longer than
-// seriesCastTimeout. The caller then keeps the cast it already has.
-func (s *Service) seriesCast(ctx context.Context, tmdbID int) []tmdb.MediaCastMember {
-	client, ok := s.tmdb.(TMDBSeriesCastClient)
-	if !ok {
-		return nil
-	}
-	ctx, cancel := context.WithTimeout(ctx, seriesCastTimeout)
-	defer cancel()
-	cast, err := client.GetSeriesCast(ctx, tmdbID)
-	if err != nil {
-		slog.WarnContext(ctx, "requests: series cast read failed; showing the latest season's cast", "component", "requests", "tmdb_id", tmdbID, "err", err)
-		return nil
-	}
-	return cast
-}
-
 func (s *Service) ensureDiscoveryAllowed(ctx context.Context, viewer Viewer) error {
 	if err := s.ensureRequestsEnabled(ctx); err != nil {
 		return err

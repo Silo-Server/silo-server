@@ -154,6 +154,7 @@ func (c *Client) doGet(ctx context.Context, path string, dest any) error {
 // maxAggregateCreditsBody is larger than maxResponseBody because a
 // long-running series credits thousands of people across its run.
 const maxAggregateCreditsBody = 16 << 20
+const seriesCastTimeout = 5 * time.Second
 
 // doGetLimited is doGet with its own cap on the response body.
 func (c *Client) doGetLimited(ctx context.Context, path string, dest any, maxBody int64) error {
@@ -1395,14 +1396,27 @@ func (c *Client) GetSeriesCast(ctx context.Context, id int) ([]MediaCastMember, 
 			return slices.Clone(*cached), nil
 		}
 	}
+	// The page can use plain credits. Don't spend the rest of a short
+	// request deadline waiting on an optional fetch.
+	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) <= seriesCastTimeout {
+		return nil, nil
+	}
 	value, err := c.sharedFetch(ctx, cacheKey, func(ctx context.Context) (any, error) {
 		if c.seriesCastCache != nil {
 			if cached, ok := c.seriesCastCache.Get(cacheKey); ok {
 				return cached, nil
 			}
 		}
+		// Bound the shared lookup so a late joiner cannot prolong a stalled fetch.
+		fetchCtx, cancel := context.WithTimeout(ctx, seriesCastTimeout)
+		defer cancel()
 		var resp aggregateCreditsResponse
-		if err := c.doGetLimited(ctx, fmt.Sprintf("/tv/%d/aggregate_credits", id), &resp, maxAggregateCreditsBody); err != nil {
+		if err := c.doGetLimited(fetchCtx, fmt.Sprintf("/tv/%d/aggregate_credits", id), &resp, maxAggregateCreditsBody); err != nil {
+			// A download polls every 30 seconds. Let it use plain credits
+			// for a minute after a failure, unless all callers left.
+			if ctx.Err() == nil && c.seriesCastCache != nil && c.responseCacheTTL > 0 {
+				c.seriesCastCache.Set(cacheKey, &[]MediaCastMember{}, min(time.Minute, c.responseCacheTTL))
+			}
 			return nil, err
 		}
 		cast := normalizeAggregateCast(resp.Cast)
@@ -1431,12 +1445,10 @@ func (c *Client) GetSeriesCast(ctx context.Context, id int) ([]MediaCastMember, 
 // Order in the result is the position in this list, so a client that sorts
 // by it keeps the sequence.
 func normalizeAggregateCast(cast []aggregateCastEntry) []MediaCastMember {
-	sorted := make([]aggregateCastEntry, 0, len(cast))
-	for _, member := range cast {
-		if strings.TrimSpace(member.Name) != "" {
-			sorted = append(sorted, member)
-		}
-	}
+	// The decoded response belongs to this fetch.
+	sorted := slices.DeleteFunc(cast, func(member aggregateCastEntry) bool {
+		return strings.TrimSpace(member.Name) == ""
+	})
 	sort.SliceStable(sorted, func(i, j int) bool {
 		if sorted[i].TotalEpisodeCount != sorted[j].TotalEpisodeCount {
 			return sorted[i].TotalEpisodeCount > sorted[j].TotalEpisodeCount

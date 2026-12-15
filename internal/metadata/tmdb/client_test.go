@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -13,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -509,3 +509,52 @@ const castAggregateEntries = `
 		"roles": [{"character": "Pat", "episode_count": 100}]},
 	{"id": 5, "name": "Tie Billed First", "order": 2, "total_episode_count": 100,
 		"roles": [{"character": "Lee", "episode_count": 100}]}`
+
+type stalledCastLimiter struct{ waits atomic.Int32 }
+
+func (l *stalledCastLimiter) Wait(ctx context.Context) error {
+	l.waits.Add(1)
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(10 * time.Second):
+		return errors.New("provider unavailable")
+	}
+}
+
+func TestSeriesCastBackoff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		limiter := &stalledCastLimiter{}
+		client := NewClientWithLimiter("test-key", limiter)
+		defer client.Close()
+
+		// Leave the rest of a short request deadline for the response.
+		short, stop := context.WithTimeout(t.Context(), time.Second)
+		defer stop()
+		if _, err := client.GetSeriesCast(short, 42); err != nil || limiter.waits.Load() != 0 {
+			t.Errorf("short deadline reached the provider: %v, waits %d", err, limiter.waits.Load())
+		}
+		// A canceled request must leave the next viewer free to fetch the cast.
+		ctx, cancel := context.WithCancel(t.Context())
+		time.AfterFunc(time.Second, cancel)
+		_, _ = client.GetSeriesCast(ctx, 42)
+		synctest.Wait()
+		start := time.Now()
+		if _, err := client.GetSeriesCast(t.Context(), 42); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("stalled cast lookup returned %v, want deadline exceeded", err)
+		}
+		if elapsed := time.Since(start); elapsed != 5*time.Second {
+			t.Fatalf("cast lookup took %s, want 5s", elapsed)
+		}
+		// The next download poll should get the fallback without waiting again.
+		time.Sleep(30 * time.Second) //nolint:forbidigo // Advance the synctest clock to the next poll.
+		cast, err := client.GetSeriesCast(t.Context(), 42)
+		if len(cast) != 0 || err != nil || limiter.waits.Load() != 2 {
+			t.Fatalf("poll got cast %v, err %v after %d waits", cast, err, limiter.waits.Load())
+		}
+		time.Sleep(31 * time.Second) //nolint:forbidigo // Advance the synctest clock past the failure cache expiry.
+		if _, err := client.GetSeriesCast(t.Context(), 42); err == nil || limiter.waits.Load() != 3 {
+			t.Fatalf("expected a retry after a minute, got %v after %d waits", err, limiter.waits.Load())
+		}
+	})
+}
