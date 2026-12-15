@@ -49,6 +49,7 @@ export function AppKeysAtRiskList({
   const linksConfigured = capabilities.data?.sign_in_links;
   const [shown, setShown] = useState(LOCAL_PASSWORD_OFF_PAGE);
   const [linkFor, setLinkFor] = useState<AccountAtRisk | null>(null);
+  const linkUser = linkFor && byId.get(linkFor.id);
   const more = accounts.length - shown;
 
   return (
@@ -138,7 +139,8 @@ export function AppKeysAtRiskList({
           user={{
             id: Number(linkFor.id),
             username: linkFor.username,
-            email: byId.get(linkFor.id)?.email ?? "",
+            email: linkUser?.email ?? "",
+            role: linkUser?.role ?? linkFor.role,
           }}
           emailAvailable={capabilities.data?.sign_in_link_email === true}
           onClose={() => {

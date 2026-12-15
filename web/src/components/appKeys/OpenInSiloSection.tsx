@@ -31,7 +31,7 @@ export function OpenInSiloSection({ showDevicesLink = false }: { showDevicesLink
     <AccountCode
       key={JSON.stringify([user.id, profile?.id])}
       showDevicesLink={showDevicesLink}
-      onDisabled={() => void capability.refetch()}
+      onDisabled={() => capability.refetch()}
     />
   );
 }
@@ -41,12 +41,12 @@ function AccountCode({
   onDisabled,
 }: {
   showDevicesLink: boolean;
-  onDisabled: () => void;
+  onDisabled: () => Promise<unknown>;
 }) {
   const t = useT();
   const { profile, selectProfile, verifyProfilePin } = useAuth();
   const access = useAppKeySessionAccess();
-  const [disabled, setDisabled] = useState(false);
+  const [checkingSetup, setCheckingSetup] = useState(false);
   // Session access can fail and recover while this code is still held.
   const [issued, setIssued] = useState<{ appCode: SessionAppCode; expiresAt: number } | null>(null);
   const [pending, setPending] = useState(false);
@@ -57,7 +57,7 @@ function AccountCode({
   // for this session, with the refreshed answer's sign-in-again choice.
   const [denied, setDenied] = useState(false);
 
-  if (disabled || access.isPending) return null;
+  if (checkingSetup || access.isPending) return null;
 
   async function issue() {
     setPending(true);
@@ -70,8 +70,11 @@ function AccountCode({
       if (!(error instanceof V2ProblemError)) setFailed(t("web.auth.appCode.failed"));
       else if (error.problemType === "capability_disabled") {
         setIssued(null);
-        setDisabled(true);
-        onDisabled();
+        // A different replica may still offer setup. Let the refreshed
+        // capability decide visibility and leave any retry to the user.
+        setCheckingSetup(true);
+        setFailed(t("web.auth.appCode.failed"));
+        await onDisabled();
       } else if (error.problemType === "profile_verification_required") setAskPin(true);
       else if (error.problemType === "main_profile_required")
         setFailed(t("web.settings.openInSilo.mainProfileOnly"));
@@ -85,6 +88,7 @@ function AccountCode({
         void access.refetch();
       } else setFailed(t("web.auth.appCode.failed"));
     } finally {
+      setCheckingSetup(false);
       setPending(false);
     }
   }

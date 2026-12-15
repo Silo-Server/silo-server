@@ -59,6 +59,7 @@ function mount() {
 }
 
 beforeEach(() => {
+  state.createSessionAppCode.mockReset();
   state.user = { id: 7, username: "sam" };
   state.capability = { data: { state: "available", app_codes: true }, refetch: vi.fn() };
   state.access = {
@@ -197,10 +198,33 @@ it("keeps the original expiry while the session access check recovers", async ()
 
 it("stops offering codes if the server disables setup after the capability read", async () => {
   state.createSessionAppCode.mockRejectedValueOnce(problem("capability_disabled", 409));
+  let finish!: () => void;
+  const checking = new Promise<void>((resolve) => (finish = resolve));
+  state.capability.refetch = vi.fn(() => checking);
   const view = render(<OpenInSiloSection />);
   fireEvent.click(screen.getByRole("button", { name: "Get a code for the Silo app" }));
   await waitFor(() => expect(state.capability.refetch).toHaveBeenCalledOnce());
   expect(view.container).toBeEmptyDOMElement();
+  state.capability = { data: { state: "available", app_codes: false } };
+  view.rerender(<OpenInSiloSection />);
+  await act(async () => finish());
+  expect(view.container).toBeEmptyDOMElement();
+});
+
+it("offers a fresh attempt when setup is available after a refusal", async () => {
+  state.createSessionAppCode
+    .mockRejectedValueOnce(problem("capability_disabled", 409))
+    .mockResolvedValueOnce(code);
+  const refetch = vi.fn().mockResolvedValue({ data: state.capability.data });
+  state.capability.refetch = refetch;
+  mount();
+  const action = { name: "Get a code for the Silo app" };
+  fireEvent.click(screen.getByRole("button", action));
+  await waitFor(() => expect(refetch).toHaveBeenCalledOnce());
+  expect(state.createSessionAppCode).toHaveBeenCalledOnce();
+  fireEvent.click(await screen.findByRole("button", action));
+  expect(await screen.findByText(code.code)).toBeTruthy();
+  expect(state.createSessionAppCode).toHaveBeenCalledTimes(2);
 });
 
 it("ignores an in-flight PIN result when setup closes", async () => {

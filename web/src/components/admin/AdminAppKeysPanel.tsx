@@ -56,8 +56,8 @@ export function AdminAppKeysPanel({
     user.id,
   );
   const query = useAppKeyCapability();
-  const capability = query.data?.state;
-  const enrollment = !query.isError && capability === "available" && query.data?.enroll === true;
+  const capability = query.isSuccess ? query.data.state : undefined;
+  const enrollment = capability === "available" && query.data?.enroll === true;
   // Links from signing out, a password reset or a session row land here.
   useScrollToDevice(!keys.isPending);
   const [selection, setSelection] = useState<Selection | null>(null);
@@ -130,21 +130,41 @@ export function AdminAppKeysPanel({
           size="sm"
           variant="outline"
           onClick={() => {
+            void query.refetch();
             void keys.refetch();
             void preapprovals.refetch();
           }}
-          disabled={keys.isFetching || preapprovals.isFetching}
+          disabled={keys.isFetching || preapprovals.isFetching || query.isFetching}
           aria-label={t(`${S}.refreshLabel`)}
         >
           <RefreshCw className={keys.isFetching ? "animate-spin" : undefined} aria-hidden="true" />
           {t("web.settings.sessions.refresh")}
         </Button>
       </div>
-      {capability && capability !== "available" && (
+      {query.isPending ? (
+        <p role="status" className="text-muted-foreground text-sm">
+          {t("web.settings.accountSignIn.loading")}
+        </p>
+      ) : query.isError ? (
+        <div
+          role="alert"
+          className="surface-panel-subtle flex flex-wrap items-center gap-3 p-3 text-sm"
+        >
+          <p>{t("web.settings.accountSignIn.loadFailed")}</p>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void query.refetch()}
+            disabled={query.isFetching}
+          >
+            {t("common.retry")}
+          </Button>
+        </div>
+      ) : capability && capability !== "available" ? (
         <p className="surface-panel-subtle text-muted-foreground p-3 text-sm">
           {capability === "disabled" ? t(`${P}.off`) : t(`${S}.unavailable`)}
         </p>
-      )}
+      ) : null}
       {keys.isPending ? (
         <p role="status" className="text-muted-foreground flex items-center gap-2 text-sm">
           <Loader2 className="size-4 animate-spin" aria-hidden="true" />
