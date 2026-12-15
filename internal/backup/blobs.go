@@ -264,19 +264,16 @@ func (b *readBudget) setHead(i int) {
 }
 
 // readBlobs reads ref i's object and, for a ladder ref whose object exists,
-// its variants.
+// its variants. A failed read is recorded and the rest are still read: the
+// writer fails the copy on it only when no earlier ref wrote that object, and
+// a variant listed after it may not be written yet.
 func readBlobs(ctx context.Context, i int, c blobCopy, budget *readBudget) blobRead {
 	var read blobRead
 	if c.store == nil {
 		return read
 	}
-	obj, err := readAhead(ctx, i, c.store, c.dir+c.ref.key, c.ref.key, budget)
-	if err != nil {
-		read.objects = append(read.objects, readObject{key: c.ref.key, err: err})
-		return read
-	}
-	read.objects = append(read.objects, obj)
-	if !obj.found || !c.ref.ladder {
+	read.objects = append(read.objects, readRecorded(ctx, i, c.store, c.dir, c.ref.key, budget))
+	if first := read.objects[0]; (first.err == nil && !first.found) || !c.ref.ladder {
 		return read
 	}
 	siblings, err := ladderSiblings(ctx, c.store, c.ref.key)
@@ -285,14 +282,18 @@ func readBlobs(ctx context.Context, i int, c blobCopy, budget *readBudget) blobR
 		return read
 	}
 	for _, key := range siblings {
-		obj, err := readAhead(ctx, i, c.store, c.dir+key, key, budget)
-		if err != nil {
-			read.objects = append(read.objects, readObject{key: key, err: err})
-			return read
-		}
-		read.objects = append(read.objects, obj)
+		read.objects = append(read.objects, readRecorded(ctx, i, c.store, c.dir, key, budget))
 	}
 	return read
+}
+
+// readRecorded is readAhead with a failure kept on the object.
+func readRecorded(ctx context.Context, i int, store blobstore.Store, dir, key string, budget *readBudget) readObject {
+	obj, err := readAhead(ctx, i, store, dir+key, key, budget)
+	if err != nil {
+		return readObject{key: key, err: err}
+	}
+	return obj
 }
 
 // readAhead reads one object of ref i into memory, holding its size in the

@@ -271,3 +271,48 @@ func TestWriteReadSkipsAFailedReadOfAWrittenObject(t *testing.T) {
 		t.Fatalf("writeRead = %v, want the failed read of an object not yet written", err)
 	}
 }
+
+// failingStore fails every read of one key.
+type failingStore struct {
+	*blobstoretest.Memory
+	key string
+	err error
+}
+
+func (s failingStore) Get(ctx context.Context, key string) (io.ReadCloser, blobstore.ObjectInfo, error) {
+	if key == s.key {
+		return nil, blobstore.ObjectInfo{}, s.err
+	}
+	return s.Memory.Get(ctx, key)
+}
+
+// TestReadBlobsReadsVariantsPastAFailedRead: a failed read of a variant an
+// earlier ref already wrote does not end the ref's ladder, so a variant
+// listed after it is still read and written.
+func TestReadBlobsReadsVariantsPastAFailedRead(t *testing.T) {
+	ctx := context.Background()
+	dir := "local/movies/m1/abcd1234/poster/"
+	store := failingStore{Memory: blobstoretest.New(), key: dir + "w300.jpg", err: errors.New("connection reset")}
+	for _, name := range []string{"original.webp", "w300.jpg", "w500.jpg"} {
+		if err := store.Put(ctx, dir+name, []byte(name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := blobCopy{ref: blobRef{store: storeAssets, key: dir + "original.webp", ladder: true}, store: store, dir: storeAssets + "/"}
+	read := readBlobs(ctx, 0, c, newReadBudget(ctx, 1<<20))
+
+	written := map[string]bool{storeAssets + "/" + dir + "w300.jpg": true}
+	var out bytes.Buffer
+	tw := tar.NewWriter(&out)
+	var result blobCopyResult
+	if err := writeRead(ctx, tw, c, read, written, &result, func(ref blobRef) { t.Errorf("%s reported missing", ref.key) }); err != nil {
+		t.Fatalf("writeRead: %v", err)
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	names, _ := tarEntries(t, out.Bytes())
+	if want := []string{storeAssets + "/" + dir + "original.webp", storeAssets + "/" + dir + "w500.jpg"}; !slices.Equal(names, want) {
+		t.Fatalf("entries = %v, want %v", names, want)
+	}
+}
