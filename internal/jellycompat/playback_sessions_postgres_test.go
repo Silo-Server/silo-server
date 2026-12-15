@@ -281,6 +281,10 @@ func TestDurablePutNegotiatedReplacesRowStoredWithDashedRouteID(t *testing.T) {
 	if _, found, err := after.load(legacy.ID); err != nil || found {
 		t.Fatalf("legacy negotiation row: found=%v err=%v, want it replaced", found, err)
 	}
+	play, err := before.LookupReplacement(legacy.CompatToken, legacy.ID)
+	if err != nil || play == nil || play.ID != upgraded.ID {
+		t.Fatalf("original replica couldn't resolve the replacement: %v", err)
+	}
 }
 
 func TestPlaybackSessionStoreTerminalClaimIsAtomicAndOwnerScoped(t *testing.T) {

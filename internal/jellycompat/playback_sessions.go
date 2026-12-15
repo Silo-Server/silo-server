@@ -53,6 +53,9 @@ type PlaybackSession struct {
 	// unstarted variant, so a subtitle switch cannot invalidate the URL the
 	// client is about to open.
 	NegotiationVariant string
+	// ReplacedNegotiationID routes an authenticated static request for the
+	// immediately preceding equivalent offer. It is never a playback grant.
+	ReplacedNegotiationID string
 	// ClientPlaySessionID records the client's own generated PlaySessionId
 	// when it differs from ours (Static=true direct play skips PlaybackInfo,
 	// so the client never learns the server id). Playback reports carrying
@@ -277,6 +280,8 @@ type CompatPlaybackStore interface {
 	// returns an error, instead of not-found, when the store could not be
 	// read and holds no cached session for the route.
 	LookupByRoute(compatToken, routeID string) (*PlaybackSession, *PlaybackMediaSource, bool, error)
+	// LookupReplacement follows a displaced negotiation only for its owner.
+	LookupReplacement(compatToken, id string) (*PlaybackSession, error)
 	// FindUnidentifiedPlayback resolves an item/source pair to exactly one started,
 	// active session owned by the caller. Pending negotiations are not playback.
 	FindUnidentifiedPlayback(compatToken, routeItemID, mediaSourceID string) (*PlaybackSession, error)
@@ -366,10 +371,12 @@ func (s *PlaybackSessionStore) putNormalized(session PlaybackSession) PlaybackSe
 }
 
 func (s *PlaybackSessionStore) putNegotiatedNormalized(session PlaybackSession) (PlaybackSession, []PlaybackSession) {
+	session.NegotiationVariant = compatNegotiationVariant(session.MediaSources)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	session = s.normalizeSession(session)
+	session.ReplacedNegotiationID = ""
 	removed := make([]PlaybackSession, 0, 1)
 	if session.CompatToken != "" && session.ClientDeviceID != "" && session.RouteItemID != "" {
 		for id, existing := range s.sessions {
@@ -384,6 +391,9 @@ func (s *PlaybackSessionStore) putNegotiatedNormalized(session PlaybackSession) 
 				removed = append(removed, existing)
 			}
 		}
+	}
+	if len(removed) == 1 && removed[0].ExpiresAt.After(s.now()) {
+		session.ReplacedNegotiationID = removed[0].ID
 	}
 	s.sessions[session.ID] = session
 	return session, removed

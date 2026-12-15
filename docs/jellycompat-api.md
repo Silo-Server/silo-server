@@ -616,6 +616,16 @@ Without either marker, a static request still asks for the original file,
 even if another play negotiated a remux for the same item. A client-generated
 play ID or an item-detail ETag alone does not identify a negotiated play.
 
+A duplicate `PlaybackInfo` can replace an unstarted play. With a valid login
+token, a static request can follow the immediately preceding play's ID or tag
+to its equivalent replacement. The old ID and tag no longer grant access on
+their own. If the tagged play is gone, a token-authenticated request naming
+an exact source can still open the original file under current access and
+bitrate limits.
+
+Conflicting static stream parameters return `400`. Equivalent UUID spellings
+agree, and empty `MediaSourceId` values do not name a version.
+
 The progressive remux has no original-file `ETag` or byte-range resume.
 A byte range alone can return a full `200` stream from the beginning.
 Clients can request a time-based start with `StartTimeTicks`. Copied video

@@ -337,6 +337,11 @@ func (d *DurableCompatPlaybackStore) replaceUnstartedNegotiation(
 		rows.Close()
 	}
 
+	// Only the rows displaced by this transaction establish equivalence.
+	session.ReplacedNegotiationID = ""
+	if len(removed) == 1 {
+		session.ReplacedNegotiationID = removed[0]
+	}
 	data, err := marshalPlaybackSession(session)
 	if err != nil {
 		return nil, err

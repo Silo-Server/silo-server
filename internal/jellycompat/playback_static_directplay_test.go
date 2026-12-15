@@ -215,6 +215,15 @@ func TestStaticStreamTagSelectsNegotiatedPlay(t *testing.T) {
 	if err := sessions.Put(Session{Token: "token-2", StreamAppUserID: 2}); err != nil {
 		t.Fatal(err)
 	}
+	for _, markers := range []string{
+		"Static=true&MediaSourceId=" + source.ID + "&mediaSourceId[]=&Tag=" + source.ETag + "&PlaySessionId=F23606BEE72040A48FD1C149823DBEEB",
+		"Static=false&MediaSourceId=" + source.ID + "&PlaySessionId=" + playID + "&tag=one&tag=two",
+	} {
+		rec := requestStaticStream(h, "HEAD", item, markers)
+		if rec.Code != 200 || rec.Header().Get("Content-Type") != "video/mp4" {
+			t.Errorf("%s got %d %q, want remux", markers, rec.Code, rec.Header().Get("Content-Type"))
+		}
+	}
 	for _, tc := range []struct {
 		token string
 		want  int
@@ -268,6 +277,55 @@ func TestStaticRemuxFollowupWithCap(t *testing.T) {
 		rec := requestStaticStream(h, "HEAD", item, "Static=true&PlaySessionId=play-1"+selection)
 		if rec.Code != 200 || rec.Header().Get("Content-Type") != "video/mp4" {
 			t.Fatalf("selection %q got %d %q, want remux", selection, rec.Code, rec.Header().Get("Content-Type"))
+		}
+	}
+}
+
+func TestStaticStreamReplacedTag(t *testing.T) {
+	const first = "f23606be-e720-40a4-8fd1-c149823dbeeb"
+	const second = "a23606be-e720-40a4-8fd1-c149823dbeeb"
+	for _, direct := range []bool{true, false} {
+		h, item, _ := newStaticDirectPlayHandler(t)
+		h.tm = &playback.TranscodeManager{}
+		source := testCompatSource(h.codec, testCompatVersion())
+		source.SupportsDirectPlay = direct
+		source.SupportsTranscoding = false
+		oldTag := compatPlayTag(first, source.ETag)
+		v := testCompatVersion()
+		v.FileID = 43
+		other := testCompatSource(h.codec, v)
+		for _, id := range []string{first, second} {
+			next := source
+			next.ETag = compatPlayTag(id, source.ETag)
+			if err := h.playbackStore.PutNegotiated(PlaybackSession{ID: id, CompatToken: "token-1", ClientDeviceID: "web-device", RouteItemID: item, MediaSources: []PlaybackMediaSource{other, next}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		rec := requestStaticStream(h, "HEAD", item, "Static=true&deviceId=web-device&mediaSourceId="+source.ID+"&Tag="+oldTag)
+		if wrong := requestStaticStream(h, "HEAD", item, "Static=true&MediaSourceId="+other.ID+"&Tag="+oldTag); wrong.Code != 404 {
+			t.Errorf("replaced tag switched version: %d", wrong.Code)
+		}
+		want := "video/mp4"
+		if direct {
+			want = "video/x-matroska"
+		}
+		if rec.Code != 200 || rec.Header().Get("Content-Type") != want {
+			t.Errorf("direct %v got %d %q want %s", direct, rec.Code, rec.Header().Get("Content-Type"), want)
+		}
+	}
+}
+
+func TestStaticStreamExpiredTagUsesCurrentOriginal(t *testing.T) {
+	h, item, body := newStaticDirectPlayHandler(t)
+	source := testCompatSource(h.codec, testCompatVersion())
+	const id = "f23606be-e720-40a4-8fd1-c149823dbeeb"
+	h.playbackStore.Put(PlaybackSession{ID: id, CompatToken: "token-1", RouteItemID: item, ExpiresAt: time.Now().Add(-time.Hour)})
+	query := "Static=true&MediaSourceId=" + source.ID
+	tag := "&Tag=" + compatPlayTag(id, source.ETag)
+	for _, marker := range []string{tag, tag, ""} {
+		rec := serveStaticStream(h, item, query+marker)
+		if rec.Code != 200 || rec.Body.String() != body {
+			t.Fatalf("expired tag retry %q: got %d %q, want original file", marker, rec.Code, rec.Body.String())
 		}
 	}
 }
