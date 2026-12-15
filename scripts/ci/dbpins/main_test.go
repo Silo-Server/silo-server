@@ -229,7 +229,7 @@ func TestCloneEnv(t *testing.T) {
 // a URL at the copy, or at the maintenance database, must drop it.
 func TestWithDatabaseDropsTheDatabaseOverride(t *testing.T) {
 	for _, override := range []string{"dbname", "database"} {
-		template := "postgres://u:p@localhost/ignored?" + override + "=silo_test&sslmode=disable"
+		template := "postgres://u:p@localhost/ignored?" + override + "=silo_test&options=-c%20jit%3Don&sslmode=disable"
 		if name, err := databaseName(template); err != nil || name != "silo_test" {
 			t.Fatalf("%s: databaseName = %q, %v; want silo_test", override, name, err)
 		}
@@ -237,7 +237,7 @@ func TestWithDatabaseDropsTheDatabaseOverride(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got != "postgres://u:p@localhost/postgres?sslmode=disable" {
+		if got != "postgres://u:p@localhost/postgres?options=-c%20jit%3Don&sslmode=disable" {
 			t.Fatalf("%s: withDatabase = %q", override, got)
 		}
 	}

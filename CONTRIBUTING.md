@@ -272,7 +272,6 @@ make verify-shellcheck              # ShellCheck 0.11.0
 make verify-size-ratchet            # BASE_REF=origin/<pr-base> when not main
 make verify-bidi
 make verify-migrations              # BASE_REF=origin/<pr-base> when not main
-docker pull prom/prometheus:v3.5.0   # Required first: the target uses --pull=never
 make verify-prometheus-rules
 ```
 
