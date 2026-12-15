@@ -400,6 +400,23 @@ func (s *AutoUpdateService) notifyChanged(ctx context.Context) {
 	s.onChange(ctx)
 }
 
+// RunRequired retries missing providers locally. Claiming the shared plugin
+// update task here would prevent a normal peer from checking installed versions.
+func (s *AutoUpdateService) RunRequired(ctx context.Context) {
+	ticker := time.NewTicker(24 * time.Hour)
+	defer ticker.Stop()
+	for ctx.Err() == nil {
+		if _, err := s.Check(ctx, AutoUpdateOptions{RequiredOnly: true, SeedDefaultRepository: true}); err != nil {
+			s.logger.WarnContext(ctx, "required plugin provisioning failed", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
 // Run reconciles managed repositories, fetches the catalog, auto-installs
 // default plugins that are not yet installed, and processes updates for
 // installed plugins according to their update policy. All errors are logged

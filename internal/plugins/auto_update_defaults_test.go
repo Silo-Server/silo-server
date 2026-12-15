@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 )
@@ -85,4 +87,30 @@ func TestRequiredOnlySkipsCatalogWhenNoProviderNeedsInstallation(t *testing.T) {
 	if err != nil || summary.CatalogEntries != 0 {
 		t.Fatalf("unexpected catalog check: entries=%d, err=%v", summary.CatalogEntries, err)
 	}
+}
+
+func TestRequiredPluginsRetryAfterStartupFailure(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		service := NewAutoUpdateService(nil, nil, nil, nil, nil, nil)
+		attempts := 0
+		service.SetRequiredPlugins(func(context.Context) ([]string, error) {
+			attempts++
+			if attempts == 1 {
+				return nil, errors.New("provider store unavailable")
+			}
+			return nil, nil
+		})
+		go service.RunRequired(ctx)
+		synctest.Wait()
+		if attempts != 1 {
+			t.Fatalf("startup attempts = %d, want 1", attempts)
+		}
+		time.Sleep(24 * time.Hour) //nolint:forbidigo // Advance the synctest clock to the daily retry without waiting in real time.
+		synctest.Wait()
+		if attempts != 2 {
+			t.Fatalf("attempts after one day = %d, want 2", attempts)
+		}
+	})
 }

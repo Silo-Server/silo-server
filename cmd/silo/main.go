@@ -2355,10 +2355,7 @@ func main() {
 		}
 		go func() {
 			if quietSandbox {
-				_, err := pluginAutoUpdater.Check(appCtx, plugins.AutoUpdateOptions{RequiredOnly: true})
-				if err != nil {
-					slog.Warn("required plugin provisioning failed", "error", err)
-				}
+				pluginAutoUpdater.RunRequired(appCtx)
 				return
 			}
 			if err := pluginAutoUpdater.Run(appCtx); err != nil {
@@ -4000,9 +3997,7 @@ func main() {
 			}
 		}
 		if pluginAutoUpdater != nil {
-			updates := tasks.NewCheckPluginUpdatesTask(pluginAutoUpdater)
-			updates.RequiredOnlyOnSchedule = quietSandbox
-			taskMgr.Register(updates)
+			taskMgr.Register(tasks.NewCheckPluginUpdatesTask(pluginAutoUpdater))
 		}
 		if collectionSyncScheduler != nil {
 			taskMgr.Register(tasks.NewSyncCollectionsTask(collectionSyncScheduler))
