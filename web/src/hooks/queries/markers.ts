@@ -27,9 +27,10 @@ export function useFileMarkers(
   fileId: number | undefined,
   options?: { enabled?: boolean },
 ) {
+  const id = String(fileId ?? 0);
   return useQuery({
-    queryKey: itemKeys.fileMarkers(itemId, fileId ?? 0),
-    queryFn: ({ signal }) => getFileMarkers(fileId ?? 0, signal),
+    queryKey: itemKeys.fileMarkers(itemId, id),
+    queryFn: ({ signal }) => getFileMarkers(id, signal),
     enabled: fileId != null && (options?.enabled ?? true),
     staleTime: 30_000,
   });
@@ -42,7 +43,7 @@ export function useFileMarkers(
 export function useSetFileMarkers(itemId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ fileId, body }: { fileId: number; body: SetMarkersRequest }) =>
+    mutationFn: ({ fileId, body }: { fileId: string; body: SetMarkersRequest }) =>
       setFileMarkers(fileId, body),
     onSuccess: (data) => {
       toast.success(t("web.common.toast.markers.saved"));
