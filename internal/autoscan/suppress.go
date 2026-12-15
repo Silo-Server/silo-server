@@ -24,57 +24,89 @@ import (
 // deleted, or its size or modification time changed since the claim) claims
 // again and scans.
 type Suppressor interface {
-	// ShouldScan atomically claims key for the observed state. It returns
-	// true, recording state with a ttl expiry, when no claim is live or the
-	// live claim recorded a different state; it returns false when the live
-	// claim recorded this same state. A duplicate does not extend the window.
-	ShouldScan(ctx context.Context, key, state string, ttl time.Duration) (bool, error)
-	// Release drops the claim on key if it still records state (used when the
-	// scan enqueue fails). A newer claim another report wrote is kept.
-	Release(ctx context.Context, key, state string) error
+	// ShouldScan replaces any different or unfinished observation with a
+	// pending claim. Only a confirmed match suppresses a report.
+	ShouldScan(ctx context.Context, claim suppressClaim, ttl time.Duration) bool
+	// Confirm marks the claims still owned by this enqueue as covered.
+	Confirm(ctx context.Context, claims []suppressClaim) error
 }
 
-type redisSuppressor struct{ client *redis.Client }
+type suppressClaim struct {
+	key, state, pending string
+	skipWait            bool
+}
 
-func NewRedisSuppressor(client *redis.Client) Suppressor { return &redisSuppressor{client: client} }
+type redisSuppressor struct {
+	client *redis.Client
+	wait   func(context.Context) error
+}
 
-// claimStateScript claims KEYS[1] for state ARGV[1] with a PX expiry of
-// ARGV[2] milliseconds unless the live claim already holds that state.
-// Values written by older releases ("1") never equal a state token, so a
-// mixed-version cluster only ever scans more, never less.
+func NewRedisSuppressor(client *redis.Client) *redisSuppressor {
+	return &redisSuppressor{client: client, wait: waitForEnqueue}
+}
+
+// Allow a concurrent enqueue to finish, but never drop a retry just because
+// another node started work. Bound the wait even if the owner disappears.
+func waitForEnqueue(ctx context.Context) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(100 * time.Millisecond):
+		return nil
+	}
+}
+
+// Older nodes wrote bare states before enqueue. Only the queued: prefix
+// proves that a matching state was covered. A matching pending claim gets
+// one recheck. A changed file always proceeds immediately.
 var claimStateScript = redis.NewScript(`
-if redis.call('GET', KEYS[1]) == ARGV[1] then
+local current = redis.call('GET', KEYS[1])
+if current == 'queued:' .. ARGV[1] then
   return 0
 end
-redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
+local prefix = 'pending:' .. ARGV[1] .. ':'
+if ARGV[4] == '0' and current and string.sub(current, 1, #prefix) == prefix then
+  return 2
+end
+redis.call('SET', KEYS[1], prefix .. ARGV[2], 'PX', ARGV[3])
 return 1
 `)
 
-func (s *redisSuppressor) ShouldScan(ctx context.Context, key, state string, ttl time.Duration) (bool, error) {
+func (s *redisSuppressor) ShouldScan(ctx context.Context, claim suppressClaim, ttl time.Duration) bool {
 	if s.client == nil || ttl <= 0 {
-		return true, nil // no suppression configured -> always scan
+		return true
 	}
-	ttlMillis := max(ttl.Milliseconds(), 1)
-	claimed, err := claimStateScript.Run(ctx, s.client, []string{suppressRedisKey(key)}, state, ttlMillis).Int()
-	if err != nil {
-		return true, nil //nolint:nilerr // fail open: a Redis hiccup should not block scanning, and claimTarget drops the scan on any error
+	keys := []string{suppressRedisKey(claim.key)}
+	try := func(skipWait bool) (int, error) {
+		return claimStateScript.Run(ctx, s.client, keys, claim.state, claim.pending, max(ttl.Milliseconds(), 1), skipWait).Int()
 	}
-	return claimed == 1, nil
+	result, err := try(claim.skipWait)
+	if err == nil && result == 2 && s.wait(ctx) == nil {
+		result, err = try(true)
+	}
+	return err != nil || result != 0 // Redis failures must not block scans.
 }
 
-// releaseStateScript deletes KEYS[1] only while it still holds state ARGV[1].
-var releaseStateScript = redis.NewScript(`
-if redis.call('GET', KEYS[1]) == ARGV[1] then
-  return redis.call('DEL', KEYS[1])
+// A late completion must neither replace a newer observation nor restart the
+// window. A failed enqueue needs no cleanup: pending claims never suppress.
+const confirmStateScript = `
+if redis.call('GET', KEYS[1]) == 'pending:' .. ARGV[2] .. ':' .. ARGV[1] then
+  return redis.call('SET', KEYS[1], 'queued:' .. ARGV[2], 'KEEPTTL')
 end
 return 0
-`)
+`
 
-func (s *redisSuppressor) Release(ctx context.Context, key, state string) error {
+func (s *redisSuppressor) Confirm(ctx context.Context, claims []suppressClaim) error {
 	if s.client == nil {
 		return nil
 	}
-	return releaseStateScript.Run(ctx, s.client, []string{suppressRedisKey(key)}, state).Err()
+	_, err := s.client.Pipelined(ctx, func(pipe redis.Pipeliner) error {
+		for _, claim := range claims {
+			pipe.Eval(ctx, confirmStateScript, []string{suppressRedisKey(claim.key)}, claim.pending, claim.state)
+		}
+		return nil
+	})
+	return err
 }
 
 // suppressKeyPrefix keeps the claims under the server's silo: namespace, so a
@@ -99,10 +131,7 @@ const stateUnobserved = "unobserved"
 // reads as a new state. A replacement with the same size and the same
 // microsecond modification time reads as the same state, so a repeat report of
 // it inside the window is dropped: the scan it would queue also decides change
-// by size and microsecond modification time (internal/scanner). A claim
-// recorded in an older token format can match only when its old nanosecond
-// value equals the new microsecond value, which no real file reaches; any other
-// old claim never matches, so it only causes an extra scan.
+// by size and microsecond modification time (internal/scanner).
 //
 // Anything else is never debounced. A directory's own metadata does not
 // change when a file deeper in its tree does, so a repeated directory report

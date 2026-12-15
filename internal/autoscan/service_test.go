@@ -332,10 +332,10 @@ func (r transientFailureResolver) ResolveVanishedFile(ctx context.Context, path,
 // recently-scanned / debounced target (resolved but suppressed).
 type denySuppressor struct{}
 
-func (denySuppressor) ShouldScan(context.Context, string, string, time.Duration) (bool, error) {
-	return false, nil
+func (denySuppressor) ShouldScan(context.Context, suppressClaim, time.Duration) bool {
+	return false
 }
-func (denySuppressor) Release(context.Context, string, string) error { return nil }
+func (denySuppressor) Confirm(context.Context, []suppressClaim) error { return nil }
 
 type recordingQueuer struct {
 	enqueued       []scantrigger.Target
@@ -371,22 +371,22 @@ func (q *recordingQueuer) EnqueueAutoscanScans(_ context.Context, targets []scan
 
 type allowSuppressor struct{}
 
-func (allowSuppressor) ShouldScan(context.Context, string, string, time.Duration) (bool, error) {
-	return true, nil
+func (allowSuppressor) ShouldScan(context.Context, suppressClaim, time.Duration) bool {
+	return true
 }
-func (allowSuppressor) Release(context.Context, string, string) error { return nil }
+func (allowSuppressor) Confirm(context.Context, []suppressClaim) error { return nil }
 
 type recordingSuppressor struct {
-	claimed  []string
-	released []string
+	claimed   []string
+	confirmed []suppressClaim
 }
 
-func (s *recordingSuppressor) ShouldScan(_ context.Context, key, _ string, _ time.Duration) (bool, error) {
-	s.claimed = append(s.claimed, key)
-	return true, nil
+func (s *recordingSuppressor) ShouldScan(_ context.Context, claim suppressClaim, _ time.Duration) bool {
+	s.claimed = append(s.claimed, claim.key)
+	return true
 }
-func (s *recordingSuppressor) Release(_ context.Context, key, _ string) error {
-	s.released = append(s.released, key)
+func (s *recordingSuppressor) Confirm(_ context.Context, claims []suppressClaim) error {
+	s.confirmed = append(s.confirmed, claims...)
 	return nil
 }
 
@@ -865,7 +865,7 @@ func TestPollOnceProviderErrorKeepsMarker(t *testing.T) {
 	}
 }
 
-func TestPollOnceReleasesClaimOnEnqueueFailure(t *testing.T) {
+func TestPollOnceDoesNotConfirmOnEnqueueFailure(t *testing.T) {
 	store := &fakeStore{
 		settings: Settings{Enabled: true, DefaultPollIntervalSeconds: 600, DebounceSeconds: 60},
 		sources:  []Source{{ID: "s1", PluginID: "silo.autoscan.arr", CapabilityID: "arr", ConnectionID: strptr("c1"), Enabled: true}},
@@ -876,8 +876,8 @@ func TestPollOnceReleasesClaimOnEnqueueFailure(t *testing.T) {
 	if err := svc.PollOnce(context.Background()); err != nil {
 		t.Fatalf("PollOnce: %v", err)
 	}
-	if len(sup.claimed) != 1 || len(sup.released) != 1 || sup.released[0] != sup.claimed[0] {
-		t.Fatalf("expected claimed folder to be released, claimed=%v released=%v", sup.claimed, sup.released)
+	if len(sup.confirmed) != 0 {
+		t.Fatalf("confirmed claims after enqueue failure: %v", sup.confirmed)
 	}
 	if _, ok := store.advanced["s1"]; ok {
 		t.Fatalf("marker must NOT advance when enqueue fails")

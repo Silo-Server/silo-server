@@ -9,9 +9,10 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/scantrigger"
-	"github.com/google/uuid"
 )
 
 const (
@@ -403,7 +404,6 @@ func (s *Service) consumeSourceChanges(ctx context.Context, src Source, changes 
 		enqueue, outcomes, eerr := s.enqueueScanTargets(ctx, targets, opts.EventID)
 		result.Enqueue = enqueue
 		if eerr != nil {
-			s.releaseClaims(ctx, claimed)
 			failPending(records)
 			slog.WarnContext(ctx, "autoscan: enqueue failed", "component", "autoscan", "source_id", src.ID, "err", eerr)
 			result.Status = EventStatusError
@@ -417,6 +417,11 @@ func (s *Service) consumeSourceChanges(ctx context.Context, src Source, changes 
 				MarkerAfter:     opts.Marker,
 			})
 			return result, eerr // do NOT advance marker
+		}
+		if len(claimed) > 0 {
+			if err := s.suppress.Confirm(ctx, claimed); err != nil {
+				slog.WarnContext(ctx, "autoscan: confirm debounce claims failed", "component", "autoscan", "err", err)
+			}
 		}
 		applyEnqueueOutcomes(records, targets, outcomes)
 	}
@@ -1191,17 +1196,18 @@ func (s *Service) claimTarget(
 	if ttl > 0 { // a zero window disables debouncing; skip the stat
 		key := fmt.Sprintf("%d|%s", target.Folder.ID, debouncePath)
 		state, debounce := s.observe(debouncePath)
+		if !debounce {
+			// Invalidate an earlier "absent" claim when a directory reappears.
+			state = stateUnobserved
+		}
+		// Once this batch has work to enqueue, don't wait again for each
+		// remaining path of a potentially large abandoned batch.
+		claim := suppressClaim{key: key, state: state, pending: uuid.NewString(), skipWait: !debounce || len(*claimed) > 0}
+		if !s.suppress.ShouldScan(ctx, claim, ttl) && debounce {
+			return false
+		}
 		if debounce {
-			ok, serr := s.suppress.ShouldScan(ctx, key, state, ttl)
-			if serr != nil || !ok {
-				return false
-			}
-			*claimed = append(*claimed, suppressClaim{key: key, state: state})
-		} else {
-			// This report always scans, but it must still replace an earlier
-			// claim on the path: a stale "absent" claim would otherwise drop
-			// the next delete of a path that was re-created in between.
-			_, _ = s.suppress.ShouldScan(ctx, key, stateUnobserved, ttl)
+			*claimed = append(*claimed, claim)
 		}
 	}
 
@@ -1216,17 +1222,4 @@ func (s *Service) claimTarget(
 	target.Trigger = scanTrigger
 	*targets = append(*targets, target)
 	return true
-}
-
-// suppressClaim is one debounce claim this cycle wrote.
-type suppressClaim struct{ key, state string }
-
-// releaseClaims drops suppression claims (used when the scan enqueue fails so a
-// later cycle can retry the same targets).
-func (s *Service) releaseClaims(ctx context.Context, claimed []suppressClaim) {
-	for _, c := range claimed {
-		if rerr := s.suppress.Release(ctx, c.key, c.state); rerr != nil {
-			slog.WarnContext(ctx, "autoscan: release claim failed", "component", "autoscan", "key", c.key, "err", rerr)
-		}
-	}
 }
