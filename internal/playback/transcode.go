@@ -5036,6 +5036,7 @@ func (s *TranscodeSession) OutputBoundsClient() bool {
 
 // SegmentRecoveryDecision determines whether a missing segment should briefly
 // wait for ffmpeg or immediately use the seek-restart path.
+// Register the request with awaitSegment first so a duplicate sees both waiters.
 func (s *TranscodeSession) SegmentRecoveryDecision(segNum int, now time.Time) SegmentRecoveryDecision {
 	progress := s.SegmentProgress(now)
 	decision := SegmentRecoveryDecision{
@@ -5094,7 +5095,7 @@ func (s *TranscodeSession) SegmentRecoveryDecision(segNum int, now time.Time) Se
 		decision.Reason = "startup_request_beyond_window"
 	case segNum > progress.ProducedHead+maxSequentialMissingSegments:
 		decision.Reason = "request_beyond_produced_window"
-	case s.producedOutputStale(segNum, progress, now):
+	case producedOutputStale(progress, now) && !s.waitForSlowEncoder(segNum, progress, now):
 		decision.Reason = "produced_output_stale"
 	default:
 		decision.Wait = true

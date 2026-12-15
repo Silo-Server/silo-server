@@ -119,10 +119,13 @@ The stall check looks at the age of the last segment when a request arrives.
 The usual window is 5.5 seconds for two-second segments. For the next segment,
 a slow encoder gets two measured production intervals plus grace. After the
 first segment or with another request waiting for the same segment, it gets
-the full 12 seconds. Requests farther ahead keep the usual window unless a
-request just below is waiting. These extensions stop at 12 seconds. A request
-that decides to wait has its own timeout. If FFmpeg hangs during that wait,
-a later request can trigger recovery.
+the full 12 seconds. Requests farther ahead keep the usual window unless
+they follow waiting requests that reach back to within two segments of the
+current output. A playlist left over from a previous run gets no extra time.
+
+The extension ends 12 seconds after the last write. A request that decides
+to wait has its own 12 seconds, so if FFmpeg hangs, that request can time
+out nearly 24 seconds after the last write. A later request can restart it.
 
 The throttle fields belong to the internal API-to-node contract. Apple and
 Android clients require no request or response changes.

@@ -820,6 +820,12 @@ var segmentRecoveryDecisionCases = []struct {
 		wantReason: "request_beyond_produced_window",
 	},
 	{
+		name:    "restarts for a distant seek even with another seek waiting after a restart",
+		setup:   producedRun(900, 900, 2*time.Second, 7*time.Second),
+		running: true, startSegment: 900, requestFrontier: 950, waiting: []int{950}, request: 951,
+		wantReason: "request_beyond_produced_window",
+	},
+	{
 		name:    "protects a waiting request when a slow encoder is 3 segments behind",
 		setup:   producedRun(48, 52, 10*time.Second, 6*time.Second),
 		running: true, startSegment: 48, requestFrontier: 52, waiting: []int{53}, request: 55,
@@ -996,6 +1002,26 @@ func TestSegmentRecoveryDecision(t *testing.T) {
 				tt.check(t, decision)
 			}
 		})
+	}
+}
+
+// A backward seek keeps the previous playlist until the new run writes
+// its first segment. A retry at the old position needs a seek back there.
+func TestSegmentRecoveryAfterBackwardSeek(t *testing.T) {
+	s := encodedFakeFFmpegSession(t)
+	now := time.Now()
+	producedRun(96, 100, 2*time.Second, 7*time.Second)(t, s.outputDir, now)
+	old := now.Add(-7 * time.Second)
+	if err := os.Chtimes(filepath.Join(s.outputDir, "stream.m3u8"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.awaitSegment(101))
+	if err := s.Restart(t.Context(), 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.awaitSegment(101))
+	if d := s.SegmentRecoveryDecision(101, time.Now()); d.Wait || !d.RestartOnTimeout {
+		t.Fatalf("retry at the previous position would wait for the new run: %+v", d)
 	}
 }
 

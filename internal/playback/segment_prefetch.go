@@ -98,8 +98,14 @@ func (s *TranscodeSession) waitingRunEndLocked(segNum, dir int) int {
 // A segment at or behind the running FFmpeg's head is never one: FFmpeg has
 // passed it and won't write it again.
 func (s *TranscodeSession) prefetchWaits(segNum int, progress SegmentProgress, now time.Time) bool {
-	if !progress.Running || segNum <= progress.ProducedHead || segNum < progress.StartSegmentNumber ||
-		s.IsCopyVideo() || s.producedOutputStale(segNum, progress, now) {
+	if producedOutputStale(progress, now) {
+		return s.waitForSlowEncoder(segNum, progress, now)
+	}
+	return s.freshPrefetchWaits(segNum, progress)
+}
+
+func (s *TranscodeSession) freshPrefetchWaits(segNum int, progress SegmentProgress) bool {
+	if !progress.Running || segNum <= progress.ProducedHead || segNum < progress.StartSegmentNumber || s.IsCopyVideo() {
 		return false
 	}
 	waitingBelow, nearFrontier := s.fetchNear(segNum)
@@ -167,10 +173,8 @@ func (s *TranscodeSession) encodedRunCoversSince(segNum int, seenGeneration time
 		decision.Wait && !decision.Progress.Restarting
 }
 
-// videoPrefetchWaits reports whether a video request for segNum, past the
-// window the running FFmpeg is about to write, would wait for it as part of
-// the player's prefetch rather than restart it (prefetchWaits). Subtitle
-// rendition segments follow their video segment.
+// videoPrefetchWaits reports whether subtitle rendering can rely on the
+// current video timeline for a segment beyond the usual window.
 func (s *TranscodeSession) videoPrefetchWaits(segNum int) bool {
 	if s.IsCopyVideo() {
 		return false
@@ -181,36 +185,36 @@ func (s *TranscodeSession) videoPrefetchWaits(segNum int) bool {
 		return false
 	}
 	now := time.Now()
-	return s.prefetchWaits(segNum, s.SegmentProgress(now), now)
+	progress := s.SegmentProgress(now)
+	// A video request may give a slow encoder extra time, then retry on a
+	// new timeline. Subtitles fetched now must still cover that restart.
+	return !producedOutputStale(progress, now) && s.freshPrefetchWaits(segNum, progress)
 }
 
-// producedOutputStale reports when to restart a running encoder.
-// A slow encode can take longer than the usual stale window to write one
-// segment. Allow two measured intervals plus grace, but never extend the
-// window beyond the time a request waits for the segment.
-func (s *TranscodeSession) producedOutputStale(segNum int, progress SegmentProgress, now time.Time) bool {
+func producedOutputStale(progress SegmentProgress, now time.Time) bool {
+	return progress.ProducedHead >= progress.StartSegmentNumber &&
+		now.Sub(progress.LastProducedAt) > staleProducedWindow(progress.SegmentDuration)
+}
+
+// waitForSlowEncoder extends the usual stale window only for work the
+// current run can serve. A seek can leave the previous playlist on disk.
+func (s *TranscodeSession) waitForSlowEncoder(segNum int, progress SegmentProgress, now time.Time) bool {
 	age := now.Sub(progress.LastProducedAt)
-	if progress.ProducedHead < progress.StartSegmentNumber || age <= staleProducedWindow(progress.SegmentDuration) {
+	if age > activeSegmentWait || progressPredatesGeneration(progress) || s.IsCopyVideo() {
 		return false
 	}
-	if age > activeSegmentWait || s.IsCopyVideo() {
+	if segNum > progress.ProducedHead+1 {
+		// A request can enter during a restart far from its position.
+		// Protect only a fetch that reaches back to the encoder's window.
+		first := s.lowestWaitingSegment(segNum)
+		return first < segNum && first <= progress.ProducedHead+maxSequentialMissingSegments
+	}
+	// After the first segment there is no measured production rate yet.
+	if progress.ProducedHead == progress.StartSegmentNumber {
 		return true
 	}
-	// Beyond the next segment keep the original seek behavior unless
-	// restarting would interrupt a request waiting just below this one.
-	if segNum > progress.ProducedHead+1 {
-		return s.lowestWaitingSegment(segNum) == segNum
-	}
-	// This request already registered itself. Give an earlier request for
-	// the same segment its full wait even if the encoder just slowed down.
 	s.mu.Lock()
 	duplicate := s.segmentWaiters[segNum] > 1
 	s.mu.Unlock()
-	if duplicate {
-		return false
-	}
-	// The first segment after startup or a seek gives no rate estimate.
-	// Allow one full wait for the next segment before declaring a stall.
-	return progress.ProducedHead > progress.StartSegmentNumber &&
-		age > 2*s.productionInterval(progress)+segmentWaitGrace
+	return duplicate || age <= 2*s.productionInterval(progress)+segmentWaitGrace
 }
