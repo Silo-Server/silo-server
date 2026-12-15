@@ -75,10 +75,19 @@ function answerMarkers() {
 }
 
 function renderEditor(props: Partial<Parameters<typeof MarkerEditor>[0]> = {}) {
+  function Harness() {
+    const [open, setOpen] = useState(true);
+    return (
+      <>
+        <button onClick={() => setOpen(true)}>Reopen</button>
+        <MarkerEditor itemId="movie" open={open} onOpenChange={setOpen} {...props} />
+      </>
+    );
+  }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MarkerEditor itemId="movie" open onOpenChange={() => {}} {...props} />
+      <Harness />
     </QueryClientProvider>,
   );
   return client;
@@ -103,6 +112,29 @@ describe("MarkerEditor", () => {
       body: { intro: { start_seconds: 5, end_seconds: 30 } },
     });
     expect(v2Recorder.callsOf("PUT /api/v2/markers/items/{item_id}")).toHaveLength(0);
+  });
+
+  it("shows a cleared intro when a save finishes after the editor closes", async () => {
+    const saved = fileMarkers("1", null);
+    let finish: (value: unknown) => void = () => {};
+    v2Recorder.answer("GET /api/v2/markers/items/{item_id}", fileMarkers("1", 10));
+    v2Recorder.answer("GET /api/v2/admin/markers/items/{id}/history", { history: [] });
+    v2Recorder.answer(
+      "PUT /api/v2/markers/files/{file_id}",
+      () => new Promise((resolve) => (finish = resolve)),
+    );
+    renderEditor();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Clear Intro" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    vi.mocked(toast.success).mockClear();
+    v2Recorder.answer("GET /api/v2/markers/items/{item_id}", saved);
+    finish(saved);
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+
+    await userEvent.click(screen.getByRole("button", { name: "Reopen" }));
+    expect(await screen.findByLabelText("Intro start")).toHaveValue("");
   });
 
   it("edits the version the title page plays, and the one the admin picks", async () => {
@@ -162,27 +194,7 @@ describe("MarkerEditor", () => {
       "PUT /api/v2/markers/files/{file_id}",
       () => new Promise((resolve) => (finish = resolve)),
     );
-    function Harness() {
-      const [open, setOpen] = useState(true);
-      return (
-        <>
-          <button onClick={() => setOpen(true)}>Reopen</button>
-          <MarkerEditor
-            itemId="movie"
-            open={open}
-            onOpenChange={setOpen}
-            versions={[sd, hd]}
-            defaultFileId={hd.file_id}
-          />
-        </>
-      );
-    }
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <Harness />
-      </QueryClientProvider>,
-    );
+    renderEditor({ versions: [sd, hd], defaultFileId: hd.file_id });
 
     await userEvent.clear(await screen.findByLabelText("Intro start"));
     await userEvent.type(screen.getByLabelText("Intro start"), "0:50");

@@ -41,15 +41,6 @@ export async function getItemMarkers(itemId: string, signal?: AbortSignal) {
   );
 }
 
-export async function setItemMarkers(itemId: string, update: SetMarkersRequest) {
-  return fileMarkersFromV2(
-    await v2("PUT /api/v2/markers/items/{item_id}", {
-      path: { item_id: itemId },
-      body: markerUpdateToV2(update),
-    }),
-  );
-}
-
 export async function getFileMarkers(fileId: number, signal?: AbortSignal) {
   return fileMarkersFromV2(
     await v2("GET /api/v2/markers/files/{file_id}", {
