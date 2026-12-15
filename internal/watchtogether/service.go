@@ -17,19 +17,23 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/envutil"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
 var (
-	ErrRoomClosed            = errors.New("watch together room is closed")
-	ErrRoomForbidden         = errors.New("watch together room action forbidden")
-	ErrInvalidJoinRequest    = errors.New("watch together join request is invalid")
-	ErrSessionMismatch       = errors.New("watch together playback session mismatch")
-	ErrTransportNotAllowed   = errors.New("watch together transport action not allowed")
-	ErrConnectionNotAttached = errors.New("watch together session is not attached")
-	ErrInvalidSelection      = errors.New("watch together selection is invalid")
-	ErrSuggestionNotFound    = errors.New("watch together suggestion not found")
+	ErrRoomClosed    = errors.New("watch together room is closed")
+	ErrRoomForbidden = errors.New("watch together room action forbidden")
+	// ErrMemberAlreadyConnected refuses a session another app opened that
+	// would take over a member already connected (Service.ConnectOtherApp).
+	ErrMemberAlreadyConnected = fmt.Errorf("%w: the member is already connected", ErrRoomForbidden)
+	ErrInvalidJoinRequest     = errors.New("watch together join request is invalid")
+	ErrSessionMismatch        = errors.New("watch together playback session mismatch")
+	ErrTransportNotAllowed    = errors.New("watch together transport action not allowed")
+	ErrConnectionNotAttached  = errors.New("watch together session is not attached")
+	ErrInvalidSelection       = errors.New("watch together selection is invalid")
+	ErrSuggestionNotFound     = errors.New("watch together suggestion not found")
 	// ErrSuggestionLimitReached refuses a new suggestion in a room that
 	// already holds maxRoomSuggestions.
 	ErrSuggestionLimitReached = errors.New("watch together room suggestion limit reached")
@@ -265,6 +269,9 @@ type pendingDisconnect struct {
 }
 
 type memberState struct {
+	partyFeatures   bool
+	playedInRoom    bool
+	preparation     bool
 	connectionID    string
 	remoteConnected bool
 	leaseUntil      time.Time
@@ -277,6 +284,13 @@ type memberState struct {
 	connection      RoomConnection
 	isReady         bool
 	isBuffering     bool
+	// otherApp marks the member's current connection as one a session
+	// another app's key opened (ConnectOtherApp). It belongs to that
+	// connection, not to the seat: it is set and cleared with connection, and
+	// only frames sent on that connection leave out the powers such a session
+	// is refused. A member holds one connection at a time, and the person's own
+	// device asking over REST is never stripped by it.
+	otherApp bool
 	// correctionCommand is the most recent normal-playing correction sent to
 	// this member. It is persisted with the room runtime so another API server
 	// does not immediately resend the same correction.
@@ -330,6 +344,7 @@ type memberState struct {
 // resetForSelection drops everything bound to the previous playback epoch.
 // A new selection starts every member afresh, including their stall history.
 func (m *memberState) resetForSelection() {
+	m.playedInRoom = false
 	m.sessionID = ""
 	m.isReady = false
 	m.isBuffering = false
@@ -349,6 +364,10 @@ func (m *memberState) resetForSelection() {
 }
 
 type liveRoom struct {
+	lastHistoryAt time.Time
+	partyRuntime
+	advanceTimer       *time.Timer
+	advanceWake        time.Time
 	operationMu        sync.Mutex
 	activeOperations   int
 	reconciling        bool
@@ -385,10 +404,14 @@ type commandDispatch struct {
 }
 
 type Service struct {
-	repo        RoomStore
-	suggestions SuggestionStore
-	sessions    RoomSessionLookup
-	attempts    interface {
+	advanceDisabled     bool
+	preparationDisabled bool
+	historyScopes       historyScopeResolver
+	cancelPreparation   func(context.Context, string, string)
+	repo                RoomStore
+	suggestions         SuggestionStore
+	sessions            RoomSessionLookup
+	attempts            interface {
 		GetAttempt(context.Context, string) (*playback.AttemptRecordV3, error)
 	}
 	files             MediaFileLookup
@@ -437,13 +460,15 @@ func NewService(
 	profileNames ProfileNameResolver,
 ) *Service {
 	s := &Service{
-		repo:              repo,
-		suggestions:       suggestions,
-		sessions:          sessions,
-		files:             files,
-		selectionResolver: selectionResolver,
-		profileNames:      profileNames,
-		hostDisconnectTTL: defaultHostDisconnectTTL,
+		advanceDisabled:     !envutil.BoolDefault("SILO_WATCH_PARTY_ADVANCE", true),
+		preparationDisabled: !envutil.BoolDefault("SILO_WATCH_PARTY_PREPARATION", true),
+		repo:                repo,
+		suggestions:         suggestions,
+		sessions:            sessions,
+		files:               files,
+		selectionResolver:   selectionResolver,
+		profileNames:        profileNames,
+		hostDisconnectTTL:   defaultHostDisconnectTTL,
 		now: func() time.Time {
 			return time.Now().UTC()
 		},
@@ -466,6 +491,7 @@ func (s *Service) Close() {
 	}
 	s.mu.Lock()
 	for _, live := range s.rooms {
+		live.stopAdvanceTimer()
 		s.disarmWaitingDeadlineLocked(live)
 		if live.hostCloseTimer != nil {
 			live.hostCloseTimer.Stop()
@@ -548,6 +574,7 @@ func (s *Service) connect(
 	profileID string,
 	conn RoomConnection,
 	displayName string,
+	otherApp bool,
 ) (*Registration, Snapshot, error) {
 	room, live, err := s.getOrLoadLiveRoom(ctx, roomID)
 	if err != nil {
@@ -558,6 +585,10 @@ func (s *Service) connect(
 
 	s.mu.Lock()
 	current := live.members[memberKey]
+	if otherApp && memberConnected(current) && current.connection != conn {
+		s.mu.Unlock()
+		return nil, Snapshot{}, ErrMemberAlreadyConnected
+	}
 	var previousConn RoomConnection
 	if current == nil {
 		current = &memberState{userID: userID, profileID: profileID}
@@ -565,6 +596,17 @@ func (s *Service) connect(
 	} else if current.connection != nil && current.connection != conn {
 		previousConn = current.connection
 	}
+	if otherApp {
+		// The seat is free (checked above), so whatever stream a previous
+		// connection attached is another device's: such a connection starts
+		// with none and sees only one it attaches itself.
+		current.sessionID = ""
+	}
+	current.otherApp = otherApp
+	joined := !memberConnected(current) && (current.disconnectedAt.IsZero() || s.now().Sub(current.disconnectedAt) > partyLeaveGrace)
+	current.partyFeatures = false
+	current.preparation = false
+	current.playedInRoom = false
 	current.connection = conn
 	current.connectionID = uuid.NewString()
 	current.remoteConnected = false
@@ -582,8 +624,14 @@ func (s *Service) connect(
 		live.hostCloseTimer = nil
 	}
 
+	if joined && live.room.Phase == RoomPhasePlaying {
+		s.activityLocked(ctx, live, current, "joined", 0)
+	}
 	connectionID := current.connectionID
 	snapshot := s.buildSnapshotLocked(live, userID, profileID)
+	if otherApp {
+		snapshot = snapshot.WithoutSessionPowers()
+	}
 	dispatches := s.prepareSnapshotDispatchesLocked(live)
 	s.mu.Unlock()
 
@@ -615,8 +663,12 @@ func (s *Service) disconnect(ctx context.Context, reg *Registration, explicitLea
 
 	isHost := member.userID == live.room.HostUserID && member.profileID == live.room.HostProfileID
 	member.connection = nil
+	member.otherApp = false
 	member.remoteConnected = false
 	member.disconnectedAt = s.now()
+	if live.room.Phase == RoomPhasePlaying {
+		s.departureLocked(ctx, live, member, explicitLeave)
+	}
 	if explicitLeave {
 		delete(live.members, reg.memberKey)
 	}
@@ -642,6 +694,13 @@ func (s *Service) disconnect(ctx context.Context, reg *Registration, explicitLea
 		}
 	}
 
+	// Losing the host interrupts automatic advancement even if the
+	// replacement socket arrives before the next reconciliation.
+	if isHost && live.UpNext != nil {
+		s.mu.Unlock()
+		_, _ = s.stopPlaybackOnce(ctx, reg.roomID, member.userID, member.profileID)
+		return
+	}
 	// A departing member may have been the last participant the room was
 	// waiting on; re-evaluate readiness so the others aren't stuck.
 	dispatches, commandDispatches := s.maybeResumeFromWaitingLocked(ctx, live, false)
@@ -659,7 +718,7 @@ func (s *Service) attachSessionForConnection(
 	userID int,
 	profileID string,
 	sessionID string,
-	session *playback.Session,
+	session *roomPlaybackSession,
 	file *models.MediaFile,
 ) (Snapshot, error) {
 	if reg == nil {
@@ -681,10 +740,15 @@ func (s *Service) attachSessionForConnection(
 		s.mu.Unlock()
 		return Snapshot{}, ErrRoomForbidden
 	}
+	if !session.matchesTransition(live, member) {
+		s.mu.Unlock()
+		return Snapshot{}, ErrSessionMismatch
+	}
 	member.correctionCommand = nil
 	reattaching := member.sessionID == sessionID
 	member.ignoreWait = false
 	if !reattaching {
+		member.playedInRoom = false
 		member.sessionID = sessionID
 		member.isReady = false
 		member.isBuffering = live.room.Phase == RoomPhasePlaying && live.room.PlaybackState == RoomPlaybackStateWaiting
@@ -767,7 +831,9 @@ func (s *Service) handleTransportRequestForConnection(
 	now := s.now()
 	executeAt := s.nextExecuteAtLocked(live, now)
 	position := expectedPosition(live.room, executeAt)
-	if request.PositionSeconds != nil {
+	// A limited guest's local playhead can lag behind the group. Their
+	// play and pause requests must follow the room timeline.
+	if request.PositionSeconds != nil && (member.userID == live.room.HostUserID && member.profileID == live.room.HostProfileID || live.GuestsCanSeek) {
 		position = math.Max(0, *request.PositionSeconds)
 		// A play or pause carries where the requester was when it pressed;
 		// a requester that was playing runs on until the command executes. A
@@ -836,8 +902,13 @@ func (s *Service) handleTransportRequestForConnection(
 	}
 	snapshot := s.buildSnapshotLocked(live, userID, profileID)
 	dispatches := s.prepareSnapshotDispatchesLocked(live)
+	live.ExplicitHold = request.Action == TransportActionPause || (request.Action == TransportActionSeek && !live.room.ResumeOnReady)
+	action := string(request.Action)
+	if request.Action == TransportActionSeek && (request.Intent == "skip_intro" || request.Intent == "skip_recap") {
+		action = request.Intent
+	}
+	s.activityLocked(ctx, live, member, action, position)
 	s.mu.Unlock()
-
 	s.sendDispatches(ctx, dispatches)
 	s.sendCommandDispatches(ctx, commandDispatches)
 	return snapshot, nil
@@ -939,6 +1010,11 @@ func (s *Service) handleStateReportForConnection(
 	// after, can still describe the state that command replaces: neither a
 	// drift to correct nor, from the host, a decision.
 	settling := s.commandSettlingLocked(live, member, report, now)
+	// A paused preload or mere attachment does not count as a viewer.
+	if !settling && !report.IsPaused && report.PositionSeconds > 0 && drift <= readySeekToleranceSeconds &&
+		live.room.PlaybackState == RoomPlaybackStatePlaying && !now.Before(live.room.AnchorUpdatedAt) {
+		member.playedInRoom = true
+	}
 	if settling {
 		isHost = false
 	}
@@ -951,6 +1027,9 @@ func (s *Service) handleStateReportForConnection(
 		executeAt := s.nextExecuteAtLocked(live, now)
 		position := math.Max(0, report.PositionSeconds)
 		if !report.IsPaused {
+			// A native resume supersedes an earlier transport pause. A paused
+			// report alone may be the player's last frame at natural end.
+			live.ExplicitHold = false
 			position += executeAt.Sub(now).Seconds()
 		}
 		live.notePendingChangeLocked(now)
@@ -1182,6 +1261,10 @@ func (s *Service) acceptReadyLocked(
 	report StateReport,
 ) bool {
 	command := member.waitingCommand
+	if live.UpNext != nil && (command == nil || report.CommandID == "" || !report.IsPaused ||
+		math.Abs(report.PositionSeconds-live.room.AnchorPositionSeconds) > readySeekToleranceSeconds) {
+		return false
+	}
 	if report.CommandID != "" && (command == nil || report.CommandID != command.CommandID) {
 		return false
 	}
@@ -1479,7 +1562,7 @@ func (s *Service) othersWatchingLocked(live *liveRoom, member *memberState) bool
 // skip content for everyone, including a viewer watching alone. Must be called
 // with s.mu held.
 func (s *Service) skipUnreadyMembersLocked(live *liveRoom, now time.Time) bool {
-	if !waitingDeadlineReached(live, now) {
+	if live.UpNext != nil || !waitingDeadlineReached(live, now) {
 		return false
 	}
 	anyReady := false
@@ -1544,6 +1627,7 @@ func (s *Service) updatePolicy(
 	userID int,
 	profileID string,
 	policy GuestControlPolicy,
+	guestsCanSeek bool,
 ) (Snapshot, error) {
 	if policy != GuestControlPolicyHostOnly && policy != GuestControlPolicyGuestPlayPause {
 		return Snapshot{}, ErrTransportNotAllowed
@@ -1560,6 +1644,7 @@ func (s *Service) updatePolicy(
 		return Snapshot{}, ErrRoomForbidden
 	}
 
+	live.GuestsCanSeek = policy == GuestControlPolicyGuestPlayPause && guestsCanSeek
 	live.room.GuestControlPolicy = policy
 	conflict, updateErr := s.persistRoomChangeLocked(ctx, live, func(room Room, expectedGeneration int64) (*Room, error) {
 		return s.repo.UpdatePolicy(ctx, roomID, room.GuestControlPolicy, room.Generation, expectedGeneration)
@@ -1576,6 +1661,9 @@ func (s *Service) updatePolicy(
 	dispatches := s.prepareSnapshotDispatchesLocked(live)
 	s.mu.Unlock()
 
+	if err := s.savePartyOptions(ctx, userID, profileID, nil, &snapshot.GuestsCanSeek); err != nil {
+		return Snapshot{}, err
+	}
 	s.sendDispatches(ctx, dispatches)
 	return snapshot, nil
 }
@@ -1584,7 +1672,7 @@ func (s *Service) updatePolicy(
 // room stays in the lobby; StartStagedOnce moves it to playing. Staging bumps
 // the room generation but not the selection revision, because the revision is
 // the playback epoch and nothing has started.
-func (s *Service) stageItem(
+func (s *Service) StageItem(
 	ctx context.Context,
 	roomID string,
 	userID int,
@@ -1608,9 +1696,33 @@ func (s *Service) stageItem(
 		return Snapshot{}, ErrInvalidSelection
 	}
 
+	input.ContentID = resolved.ContentID
+	source, err := s.resumeSourceForStage(ctx, roomID, userID, profileID, input)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	return withRoomOperation(ctx, s, roomID, func(ctx context.Context) (Snapshot, error) {
+		return s.stageResolvedItem(ctx, roomID, userID, profileID, *resolved, source)
+	})
+}
+
+func (s *Service) stageResolvedItem(ctx context.Context, roomID string, userID int, profileID string, resolved ResolvedSelection, source *resumeSource) (Snapshot, error) {
 	_, live, err := s.getOrLoadLiveRoom(ctx, roomID)
 	if err != nil {
 		return Snapshot{}, err
+	}
+
+	contentID := resolved.ContentID
+	var resume float64
+	if source != nil {
+		planned := Room{HostUserID: userID, HostProfileID: profileID, SelectedContentID: &contentID, SelectedFileID: &source.fileID}
+		resume, err = s.sharedResume(ctx, planned, source.members)
+		if err != nil {
+			return Snapshot{}, err
+		}
+		if resume > 0 {
+			resolved.FileID = &source.fileID
+		}
 	}
 
 	s.mu.Lock()
@@ -1631,16 +1743,21 @@ func (s *Service) stageItem(
 		return Snapshot{}, ErrRoomNotInLobby
 	}
 
+	if source != nil && !sameViewers(source.members, s.buildSnapshotLocked(live, userID, profileID).Members) {
+		s.mu.Unlock()
+		return Snapshot{}, ErrRoomStateConflict
+	}
 	contentChanged := live.room.SelectedContentID == nil || *live.room.SelectedContentID != resolved.ContentID
-	if !contentChanged && equalSelectionID(live.room.SelectedFileID, resolved.FileID) && equalSelectionID(live.room.SelectedLibraryID, resolved.LibraryID) {
+	if !contentChanged && live.ResumePositionSeconds == resume &&
+		equalSelectionID(live.room.SelectedFileID, resolved.FileID) && equalSelectionID(live.room.SelectedLibraryID, resolved.LibraryID) {
 		snapshot := s.buildSnapshotLocked(live, userID, profileID)
 		s.mu.Unlock()
 		return snapshot, nil
 	}
-	contentID := resolved.ContentID
 	live.room.SelectedContentID = &contentID
 	live.room.SelectedFileID = resolved.FileID
 	live.room.SelectedLibraryID = resolved.LibraryID
+	live.ResumePositionSeconds = resume
 	// Staging is activity: keep the idle janitor away from a lobby that is
 	// being used.
 	live.room.AnchorUpdatedAt = s.now()
@@ -1712,6 +1829,7 @@ func (s *Service) updateSelectionMode(
 		return snapshot, nil
 	}
 
+	live.ResumePositionSeconds = 0
 	live.room.SelectionMode = mode
 	live.room.SelectedContentID = nil
 	live.room.SelectedFileID = nil
@@ -1816,6 +1934,11 @@ func (s *Service) selectItemInRoom(
 
 // applySelectionLocked replaces the shared source and invalidates every old attachment.
 func (s *Service) applySelectionLocked(ctx context.Context, live *liveRoom, resolved *ResolvedSelection, position float64, resume bool) (bool, error) {
+	live.clearAdvance()
+	live.ReleasedTransition = ""
+	live.ReleaseUntil = time.Time{}
+	live.ExplicitHold = false
+	live.ResumePositionSeconds = 0
 	now := s.now()
 	live.room.Phase = RoomPhasePlaying
 	live.room.PlaybackState = RoomPlaybackStateWaiting
@@ -2053,7 +2176,11 @@ func (s *Service) maybeResumeFromWaitingLocked(
 	if live.room.Phase != RoomPhasePlaying || live.room.PlaybackState != RoomPlaybackStateWaiting {
 		return nil, nil
 	}
-	if !force && !s.allParticipantsReadyLocked(live) {
+	if live.UpNext != nil {
+		if s.advanceDisabled || s.preparationDisabled || !s.advanceReadyLocked(live) {
+			return nil, nil
+		}
+	} else if !force && !s.allParticipantsReadyLocked(live) {
 		return nil, nil
 	}
 
@@ -2061,6 +2188,9 @@ func (s *Service) maybeResumeFromWaitingLocked(
 	// The room resumes when members run the command, not when it is sent.
 	now := s.now()
 	executeAt := s.nextExecuteAtLocked(live, now)
+	if live.UpNext != nil && live.UpNext.StartsAt.After(executeAt) {
+		executeAt = live.UpNext.StartsAt
+	}
 	live.notePendingChangeLocked(now)
 	live.room.AnchorPositionSeconds = math.Max(0, live.room.AnchorPositionSeconds)
 	live.room.AnchorUpdatedAt = executeAt
@@ -2090,6 +2220,15 @@ func (s *Service) maybeResumeFromWaitingLocked(
 		// live.room now reflects the database row that won the race; if it is
 		// still waiting the armed deadline keeps covering it.
 		return s.prepareSnapshotDispatchesLocked(live), nil
+	}
+	if live.UpNext != nil {
+		counts := live.advanceSnapshot()
+		afterRoomCommit(ctx, func() {
+			slog.DebugContext(ctx, "Watch Party scheduled playback", "ready", counts.ReadyCount, "participants", counts.ParticipantCount, "delay_ms", executeAt.Sub(counts.StartsAt).Milliseconds())
+		})
+		live.ReleasedTransition = live.UpNext.TransitionID
+		live.ReleaseUntil = executeAt.Add(2 * time.Second)
+		live.clearAdvance()
 	}
 	s.disarmWaitingDeadlineLocked(live)
 	commandDispatches := s.transportCommandDispatchesLocked(
@@ -2197,7 +2336,7 @@ func (s *Service) ensureTransportAllowedLocked(
 	profileID string,
 	action TransportAction,
 ) error {
-	if live.room.Phase != RoomPhasePlaying {
+	if live.room.Phase != RoomPhasePlaying || live.UpNext != nil {
 		return ErrTransportNotAllowed
 	}
 	isHost := live.room.HostUserID == userID && live.room.HostProfileID == profileID
@@ -2205,13 +2344,13 @@ func (s *Service) ensureTransportAllowedLocked(
 		return nil
 	}
 	if live.room.GuestControlPolicy == GuestControlPolicyGuestPlayPause &&
-		(action == TransportActionPlay || action == TransportActionPause) {
+		(action == TransportActionPlay || action == TransportActionPause || (action == TransportActionSeek && live.GuestsCanSeek)) {
 		return nil
 	}
 	return ErrTransportNotAllowed
 }
 
-func validateSessionContent(room *Room, session *playback.Session, file *models.MediaFile) error {
+func validateSessionContent(room *Room, session *roomPlaybackSession, file *models.MediaFile) error {
 	if room == nil || session == nil {
 		return ErrSessionMismatch
 	}
@@ -2235,7 +2374,9 @@ func (s *Service) buildSnapshotLocked(live *liveRoom, userID int, profileID stri
 	isHost := live.room.HostUserID == userID && live.room.HostProfileID == profileID
 	canControl := isHost || (live.room.Phase == RoomPhasePlaying && live.room.GuestControlPolicy == GuestControlPolicyGuestPlayPause)
 	invitePath := ""
+	var resume float64
 	if isHost {
+		resume = live.ResumePositionSeconds
 		invitePath = fmt.Sprintf("/rooms/join?token=%s", live.room.JoinToken)
 	}
 
@@ -2272,7 +2413,7 @@ func (s *Service) buildSnapshotLocked(live *liveRoom, userID int, profileID stri
 		return cmp.Compare(a.UserID, b.UserID)
 	})
 
-	return Snapshot{
+	result := Snapshot{
 		RoomID:                  live.room.ID,
 		Phase:                   live.room.Phase,
 		PlaybackState:           live.room.PlaybackState,
@@ -2290,8 +2431,12 @@ func (s *Service) buildSnapshotLocked(live *liveRoom, userID int, profileID stri
 		MemberCount:             s.connectedMemberCountLocked(live),
 		HostConnected:           s.hostConnectedLocked(live),
 		SelfRole:                roleFor(live.room, userID, profileID),
-		SelfCanControlTransport: canControl,
-		SelfCanManageRoom:       isHost,
+		SelfCanControlTransport: canControl && live.UpNext == nil,
+		SelfCanSeek:             live.UpNext == nil && (isHost || (canControl && live.GuestsCanSeek)),
+		GuestsCanSeek:           live.GuestsCanSeek && live.room.GuestControlPolicy == GuestControlPolicyGuestPlayPause,
+		AutoAdvance:             !live.ManualAdvance, ResumePositionSeconds: resume,
+		UpNext:            live.advanceSnapshot(),
+		SelfCanManageRoom: isHost,
 		SelfIgnoreWait: func() bool {
 			if member == nil {
 				return false
@@ -2307,6 +2452,28 @@ func (s *Service) buildSnapshotLocked(live *liveRoom, userID int, profileID stri
 		InvitePath: invitePath,
 		Members:    members,
 	}
+	if userID > 0 {
+		result.holdUnnegotiatedViewer(member)
+	}
+	return result
+}
+
+// An older client opens a player as soon as it sees a playing selection.
+// During a countdown it stays in the lobby until it declares support or
+// the scheduled start is published. The shared broadcast base stays intact.
+func (snapshot *Snapshot) holdUnnegotiatedViewer(m *memberState) {
+	if snapshot.UpNext == nil || m != nil && m.preparation {
+		return
+	}
+	// A reconnecting player needs to distinguish this compatibility
+	// snapshot from a host cancellation, even on its initial HTTP read.
+	snapshot.PreparationPending = m == nil || !m.partyFeatures
+	snapshot.Phase = RoomPhaseLobby
+	snapshot.PlaybackState = RoomPlaybackStateIdle
+	snapshot.UpNext = nil
+	snapshot.AttachedSessionID = ""
+	snapshot.SelfCanControlTransport = false
+	snapshot.SelfCanSeek = false
 }
 
 func (s *Service) prepareSnapshotDispatchesLocked(live *liveRoom) []snapshotDispatch {
@@ -2320,7 +2487,7 @@ func (s *Service) prepareSnapshotDispatchesLocked(live *liveRoom) []snapshotDisp
 			conn: member.connection,
 			payload: map[string]any{
 				clusterMessageTypeKey: snapshotMessageType,
-				roomPayloadKey:        personalizeSnapshot(base, live.room, member),
+				roomPayloadKey:        personalizeSnapshot(base, live, member),
 			},
 		})
 	}
@@ -2847,6 +3014,17 @@ func (s *Service) DeleteSuggestion(
 	userID int,
 	profileID string,
 ) ([]Suggestion, error) {
+	return s.deleteSuggestion(ctx, roomID, suggestionID, userID, profileID, true)
+}
+
+// DeleteOwnSuggestion is DeleteSuggestion without the host's power to delete
+// any suggestion, for a session another app opened: it deletes only one its
+// account and profile made.
+func (s *Service) DeleteOwnSuggestion(ctx context.Context, roomID, suggestionID string, userID int, profileID string) ([]Suggestion, error) {
+	return s.deleteSuggestion(ctx, roomID, suggestionID, userID, profileID, false)
+}
+
+func (s *Service) deleteSuggestion(ctx context.Context, roomID, suggestionID string, userID int, profileID string, hostMay bool) ([]Suggestion, error) {
 	if s == nil || s.suggestions == nil {
 		return nil, fmt.Errorf("watch together suggestions unavailable")
 	}
@@ -2866,7 +3044,7 @@ func (s *Service) DeleteSuggestion(
 	}
 
 	s.mu.Lock()
-	isHost := live.room.HostUserID == userID && live.room.HostProfileID == profileID
+	isHost := hostMay && live.room.HostUserID == userID && live.room.HostProfileID == profileID
 	s.mu.Unlock()
 
 	isSuggester := existing.SuggesterUserID == userID && existing.SuggesterProfileID == profileID
@@ -3111,18 +3289,28 @@ func randomToken(length int) string {
 }
 
 // The sorted roster and common room fields are built once for each broadcast.
-func personalizeSnapshot(base Snapshot, room Room, member *memberState) Snapshot {
+func personalizeSnapshot(base Snapshot, live *liveRoom, member *memberState) Snapshot {
+	room := live.room
 	base.SelfRole = roleFor(room, member.userID, member.profileID)
 	base.SelfCanManageRoom = base.SelfRole == MemberRoleHost
 	base.SelfCanControlTransport = base.SelfCanManageRoom || (room.Phase == RoomPhasePlaying && room.GuestControlPolicy == GuestControlPolicyGuestPlayPause)
+	base.SelfCanControlTransport = base.SelfCanControlTransport && base.UpNext == nil
+	base.SelfCanSeek = base.SelfCanControlTransport && (base.SelfCanManageRoom || base.GuestsCanSeek)
 	base.SelfIgnoreWait, base.AttachedSessionID = member.ignoreWait, member.sessionID
 	if base.SelfCanManageRoom {
+		// The host can choose to resume. Until then a previous group's
+		// bookmark stays private just like the picker's history row.
+		base.ResumePositionSeconds = live.ResumePositionSeconds
 		base.InvitePath = fmt.Sprintf("/rooms/join?token=%s", room.JoinToken)
+	}
+	if member.otherApp {
+		base = base.WithoutSessionPowers()
 	}
 	base.Members = slices.Clone(base.Members)
 	for i := range base.Members {
 		base.Members[i].IsSelf = base.Members[i].UserID == member.userID && base.Members[i].ProfileID == member.profileID
 	}
+	base.holdUnnegotiatedViewer(member)
 	return base
 }
 
@@ -3134,14 +3322,42 @@ func (s *Service) SetPlaybackAttemptStore(store interface {
 	s.attempts = store
 }
 
-func (s *Service) lookupSession(ctx context.Context, sessionID string) (*playback.Session, error) {
+// Retain the attempt's preparation identity across the file lookup. The room
+// can release or replace the selection before the attachment takes its lock.
+type roomPlaybackSession struct {
+	UserID              int
+	ProfileID           string
+	MediaFileID         int
+	preparation         *playback.WatchPartyPreparationV3
+	preparationRevision int64
+}
+
+func (r *roomPlaybackSession) matchesTransition(live *liveRoom, member *memberState) bool {
+	if r.preparationRevision == 0 {
+		return live.UpNext == nil
+	}
+	p := r.preparation
+	if p == nil || p.RoomID != live.room.ID || r.preparationRevision != live.room.SelectionRevision || p.TransitionID == "" {
+		return false
+	}
+	if live.UpNext != nil {
+		return member.preparation && p.TransitionID == live.UpNext.TransitionID
+	}
+	// The original audience may have started while a slow viewer loaded.
+	return p.TransitionID == live.ReleasedTransition
+}
+
+func (s *Service) lookupSession(ctx context.Context, sessionID string) (*roomPlaybackSession, error) {
 	if s.attempts != nil {
 		record, err := s.attempts.GetAttempt(ctx, sessionID)
 		if err == nil && record != nil {
 			if record.StoppedAt != nil {
 				return nil, playback.ErrSessionNotFound
 			}
-			return &playback.Session{ID: record.SessionID, UserID: record.UserID, ProfileID: record.ProfileID, MediaFileID: record.EffectiveMediaFileID}, nil
+			return &roomPlaybackSession{
+				UserID: record.UserID, ProfileID: record.ProfileID, MediaFileID: record.EffectiveMediaFileID,
+				preparation: record.NormalizedRequest.WatchPartyPreparation, preparationRevision: record.PartyPreparationRevision,
+			}, nil
 		}
 		if !errors.Is(err, playback.ErrSessionNotFound) {
 			return nil, err
@@ -3151,10 +3367,13 @@ func (s *Service) lookupSession(ctx context.Context, sessionID string) (*playbac
 		return nil, playback.ErrSessionNotFound
 	}
 	session, err := s.sessions.GetSession(sessionID)
-	if err == nil && session != nil && s.attempts != nil && session.RequireMediaAuthorization {
+	if err != nil || session == nil {
+		return nil, err
+	}
+	if session.PreparingParty || (s.attempts != nil && session.RequireMediaAuthorization) {
 		return nil, playback.ErrSessionNotFound
 	}
-	return session, err
+	return &roomPlaybackSession{UserID: session.UserID, ProfileID: session.ProfileID, MediaFileID: session.MediaFileID}, nil
 }
 
 func hasLocalRoomWork(live *liveRoom) bool {

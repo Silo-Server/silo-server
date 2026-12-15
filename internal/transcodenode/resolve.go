@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
+	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
@@ -105,8 +106,10 @@ var (
 // be rebuilt.
 func writeReconstructFailure(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, errReconstructDenied), errors.Is(err, errTranscodeStopped):
+	case errors.Is(err, errReconstructDenied), errors.Is(err, errTranscodeStopped), errors.Is(err, playback.ErrKeyframePlanChanged):
 		writeStreamDenied(w)
+	case errors.Is(err, playback.ErrKeyframePlanUnavailable):
+		http.Error(w, playback.ErrKeyframePlanUnavailable.Error(), http.StatusServiceUnavailable)
 	case errors.Is(err, errReconstructUnavailable):
 		http.Error(w, "recipe authority unavailable", http.StatusServiceUnavailable)
 	case err != nil && isToneMapRecipeError(err):

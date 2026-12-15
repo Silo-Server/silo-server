@@ -27,6 +27,8 @@ const invitation = {
   acceptance_available: true,
   email_required: false,
   note: "",
+  password_join: true,
+  app_join: false,
 };
 const linkInvitation = { ...invitation, email: "", email_required: true, note: "For Sam" };
 const emailProblem = (type: string, status: number, errors?: unknown[]) =>
@@ -88,6 +90,14 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.unstubAllGlobals();
   setRefreshToken(null);
+});
+it("keeps the password form when the API node predates the join flags", async () => {
+  lookup = async () => json({ ...invitation, app_join: undefined, password_join: undefined });
+  mount();
+  await fill();
+  send();
+  await screen.findByText("Household setup");
+  expect(posts()).toHaveLength(1);
 });
 it("installs the nested v2 session and continues household setup", async () => {
   mount();
@@ -296,6 +306,23 @@ it("still treats a server error as an unconfirmed result", async () => {
   send();
   await screen.findByText(/We could not confirm the result/);
   expect(screen.getByRole("button", { name: "Create account" })).toBeDisabled();
+});
+
+it("claims an invitation by password even when an older node advertises app enrollment", async () => {
+  lookup = async () => json({ ...invitation, app_join: true });
+  mount();
+  await fill();
+  expect(screen.queryByRole("button", { name: /Silo app/ })).toBeNull();
+  send();
+  await screen.findByText("Household setup");
+  expect(posts()).toHaveLength(1);
+});
+
+it("explains an invitation no path can claim instead of showing a form", async () => {
+  lookup = async () => json({ ...invitation, password_join: false, app_join: false });
+  mount();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Password sign-in is turned off");
+  expect(screen.queryByRole("button", { name: "Create account" })).toBeNull();
 });
 
 it("shows a password the policy refuses under its field and ties the field to it", async () => {

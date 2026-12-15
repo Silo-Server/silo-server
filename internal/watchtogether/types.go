@@ -90,7 +90,23 @@ type MemberSummary struct {
 	LobbyReady bool `json:"lobby_ready"`
 }
 
+// UpNext is the server clock and current readiness of the room's pending
+// episode. Only a scheduled room command can start a prepared player.
+type UpNext struct {
+	TransitionID     string    `json:"transition_id"`
+	StartsAt         time.Time `json:"starts_at"`
+	ReadyCount       int       `json:"ready_count"`
+	ParticipantCount int       `json:"participant_count"`
+}
+
 type Snapshot struct {
+	SelfCanSeek           bool    `json:"self_can_seek"`
+	GuestsCanSeek         bool    `json:"guests_can_seek"`
+	AutoAdvance           bool    `json:"auto_advance"`
+	ResumePositionSeconds float64 `json:"resume_position_seconds,omitempty"`
+	UpNext                *UpNext `json:"up_next,omitempty"`
+	PreparationPending    bool    `json:"preparation_pending,omitempty"`
+
 	RoomID                  string             `json:"room_id"`
 	Phase                   RoomPhase          `json:"phase"`
 	PlaybackState           RoomPlaybackState  `json:"playback_state"`
@@ -145,6 +161,7 @@ type ResolvedSelection struct {
 }
 
 type TransportRequest struct {
+	Intent          string
 	Action          TransportAction
 	PositionSeconds *float64
 	IsPaused        bool
@@ -206,4 +223,19 @@ type SuggestionStore interface {
 	DeleteSuggestion(ctx context.Context, id string) error
 	AddVote(ctx context.Context, suggestionID string, voterUserID int, voterProfileID string) error
 	RemoveVote(ctx context.Context, suggestionID string, voterUserID int, voterProfileID string) error
+}
+
+// WithoutSessionPowers is the snapshot for a session another app's key
+// opened: a member is the account and profile, so the snapshot can describe
+// the powers of that profile's seat (the host's controls, the guest
+// play/pause policy, the host's invite link), which such a session is refused
+// on the socket and at the gate. It names none of them. SelfRole stays: it
+// names the profile's seat, not what this session may do.
+func (s Snapshot) WithoutSessionPowers() Snapshot {
+	s.SelfCanControlTransport = false
+	s.SelfCanSeek = false
+	s.ResumePositionSeconds = 0
+	s.SelfCanManageRoom = false
+	s.InvitePath = ""
+	return s
 }

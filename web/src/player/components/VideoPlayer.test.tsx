@@ -21,6 +21,7 @@ const realtimeOptions = vi.hoisted(() => ({
 const controls = vi.hoisted(() => ({
   current: null as null | {
     currentTime: number;
+    playing: boolean;
     duration: number;
     onSeek: (seconds: number) => void;
     activeSubtitleIndex: number | null;
@@ -81,8 +82,12 @@ vi.mock("../hooks/usePlaybackRealtime", () => ({
 }));
 // One flush function for every render, as the hook's is.
 const flushWatchProgress = vi.hoisted(() => vi.fn(async () => undefined));
+const progressSession = vi.hoisted(() => vi.fn<(sessionId: string | null) => void>());
 vi.mock("../hooks/useWatchProgress", () => ({
-  useWatchProgress: () => flushWatchProgress,
+  useWatchProgress: (sessionId: string | null) => {
+    progressSession(sessionId);
+    return flushWatchProgress;
+  },
 }));
 // Opted into per test: plans whose original the browser engine plays.
 const engineRoute = vi.hoisted(() => ({ chosen: false, refused: false }));
@@ -174,6 +179,7 @@ vi.mock("hls.js", () => ({
     static Events = {
       ERROR: "error",
       MANIFEST_PARSED: "manifestParsed",
+      MEDIA_ENDED: "mediaEnded",
       BUFFER_APPENDED: "bufferAppended",
       FRAG_LOADING: "fragLoading",
       FRAG_LOADED: "fragLoaded",
@@ -223,6 +229,7 @@ vi.mock("./PlayerControls", () => ({
   PlayerControls: vi.fn(
     (props: {
       currentTime: number;
+      playing: boolean;
       duration: number;
       onSeek: (seconds: number) => void;
       activeSubtitleIndex: number | null;
@@ -447,6 +454,266 @@ describe("VideoPlayer room catch-up", () => {
     };
     return { ...rendered, connection, video, command, onReanchorSeek, correct };
   }
+
+  it("applies the explicit guest seek grant and revocation without moving locally", async () => {
+    const { connection, video, rerenderPlayer } = setup(20);
+    const guest = {
+      ...connection.room!,
+      self_can_control_transport: true,
+      guest_control_policy: "guest_play_pause" as const,
+    };
+    const seek = (target: number, self_can_seek?: boolean) => {
+      rerenderPlayer({
+        watchTogetherConnection: { ...connection, room: { ...guest, self_can_seek } },
+      });
+      act(() => {
+        controls.current!.onSeek(target);
+      });
+    };
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    seek(21);
+    seek(22, true);
+    seek(23, false);
+    const requests = vi
+      .mocked(connection.sendRoomMessage)
+      .mock.calls.map(([m]) => m)
+      .filter((m) => m.type === "transport_request");
+    expect(requests.map((m) => m.position_seconds)).toEqual([22]);
+    expect(video.currentTime).toBe(20);
+  });
+
+  it("keeps the room controls in sync when the initial play event was missed", async () => {
+    const { video, correct } = setup(100);
+    await correct("start");
+    expect(controls.current?.playing).toBe(false);
+
+    // The scheduled start took effect before the player observed a play event.
+    Object.defineProperty(video, "paused", { configurable: true, value: false });
+    fireEvent.playing(video);
+    expect(controls.current?.playing).toBe(true);
+
+    // A late pause event must not leave Play on screen while frames advance.
+    fireEvent.pause(video);
+    video.currentTime = 101;
+    fireFrameTimeUpdate(video);
+    expect(controls.current?.playing).toBe(true);
+
+    // A new frame after a real paused seek must still offer Play.
+    Object.defineProperty(video, "paused", { configurable: true, value: true });
+    fireEvent.pause(video);
+    video.currentTime = 120;
+    fireEvent.seeked(video);
+    fireFrameTimeUpdate(video);
+    expect(controls.current?.playing).toBe(false);
+  });
+
+  async function setupPreparedPlayback(
+    position = 0,
+    overrides: Partial<Parameters<typeof VideoPlayer>[0]> = {},
+  ) {
+    progressSession.mockClear();
+    const connection = roomConnection({
+      transportCommand: roomPlayCommand({ position_seconds: position }),
+    });
+    const { container, rerenderPlayer } = renderPlayer({
+      watchTogetherRoomId: "room-1",
+      watchTogetherConnection: connection,
+      partyPrepared: true,
+      ...overrides,
+    });
+    const video = container.querySelector("video")!;
+    markReady(video);
+    fireFrameTimeUpdate(video);
+    await act(async () => vi.advanceTimersByTimeAsync(20));
+    const activations = () =>
+      vi.mocked(connection.sendRoomMessage).mock.calls.filter(([m]) => m.type === "party_started");
+    return { video, activations, connection, rerenderPlayer };
+  }
+
+  it("keeps a replacement session prepared until it advances, then lets later replacements report", async () => {
+    const { video, activations, connection, rerenderPlayer } = await setupPreparedPlayback();
+    const replace = async (revision: number) => {
+      const sessionId = `session-${revision}`;
+      rerenderPlayer({
+        sessionId,
+        planRevision: revision,
+        streamUrl: `/stream/${sessionId}`,
+        plan: fixturePlanV3({ ...directPlan, session_id: sessionId }),
+        watchTogetherConnection: {
+          ...connection,
+          room: { ...connection.room!, attached_session_id: sessionId },
+          transportCommand: roomPlayCommand({
+            command_id: `play-${revision}`,
+            session_id: sessionId,
+            position_seconds: 0,
+          }),
+        },
+      });
+      await act(() => vi.advanceTimersByTimeAsync(20));
+    };
+    await replace(2);
+    expect(progressSession).not.toHaveBeenCalledWith("session-2");
+    expect(activations()).toHaveLength(0);
+    Object.defineProperty(video, "paused", { configurable: true, value: false });
+    fireEvent.playing(video);
+    video.currentTime = 0.25;
+    fireFrameTimeUpdate(video);
+    expect(activations()).toEqual([[{ type: "party_started", session_id: "session-2" }]]);
+    expect(progressSession).toHaveBeenLastCalledWith("session-2");
+
+    await replace(3);
+    expect(progressSession).toHaveBeenLastCalledWith("session-3");
+    video.currentTime = 0.5;
+    fireFrameTimeUpdate(video);
+    expect(activations()).toHaveLength(1);
+  });
+
+  it("ignores the old stream while a late room start is reanchoring", async () => {
+    let finishReanchor: (ok: boolean) => void = () => {};
+    const onReanchorSeek = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finishReanchor = resolve;
+        }),
+    );
+    const plan = fixturePlanV3({
+      ...directPlan,
+      delivery: "server_remux_progressive",
+      timeline: { ...directPlan.timeline, can_seek_anywhere: false },
+    });
+    const { video, activations, rerenderPlayer } = await setupPreparedPlayback(6, {
+      plan,
+      onReanchorSeek,
+    });
+    expect(onReanchorSeek).toHaveBeenCalledExactlyOnceWith(6);
+    Object.defineProperty(video, "paused", { configurable: true, value: false });
+    fireEvent.playing(video);
+    video.currentTime = 0.25;
+    fireFrameTimeUpdate(video);
+    expect(activations()).toHaveLength(0);
+
+    // The outgoing clock can pass through the target's settle tolerance
+    // while the server is still building the replacement.
+    rerenderPlayer({ replanning: true });
+    for (const seconds of [5.25, 5.5, 5.75]) {
+      video.currentTime = seconds;
+      fireFrameTimeUpdate(video);
+    }
+    expect(activations()).toHaveLength(0);
+    expect(progressSession).not.toHaveBeenCalledWith("session-1");
+
+    await act(async () => finishReanchor(true));
+    video.currentTime = 0;
+    rerenderPlayer({
+      planRevision: 2,
+      plan: fixturePlanV3({
+        ...plan,
+        timeline: { ...plan.timeline, timeline_offset_seconds: 6, player_start_seconds: 0 },
+      }),
+    });
+    fireEvent.playing(video);
+    fireFrameTimeUpdate(video);
+    expect(activations()).toHaveLength(0);
+    video.currentTime = 0.25;
+    fireFrameTimeUpdate(video);
+    expect(activations()).toEqual([[{ type: "party_started", session_id: "session-1" }]]);
+    expect(progressSession).toHaveBeenLastCalledWith("session-1");
+  });
+
+  it("activates a preparation once, only on advancing playback after the room command", async () => {
+    const { video, activations } = await setupPreparedPlayback();
+    expect(activations()).toHaveLength(0);
+    Object.defineProperty(video, "paused", { configurable: true, value: false });
+    // A late join's seek emits timeupdate before the first playing event.
+    fireEvent.seeking(video);
+    video.currentTime = 2.85;
+    fireFrameTimeUpdate(video);
+    fireEvent.seeked(video);
+    expect(activations()).toHaveLength(0);
+    fireEvent.playing(video);
+    video.currentTime = 3.1;
+    fireFrameTimeUpdate(video);
+    video.currentTime = 3.4;
+    fireFrameTimeUpdate(video);
+    expect(activations()).toEqual([[{ type: "party_started", session_id: "session-1" }]]);
+  });
+
+  it.each([false, true])(
+    "confirms resumed playback after waiting without another playing event (seek: %s)",
+    async (seek) => {
+      const { video, activations } = await setupPreparedPlayback();
+      Object.defineProperty(video, "paused", { configurable: true, value: false });
+      fireEvent.playing(video);
+      fireEvent.waiting(video);
+      if (seek) {
+        Object.defineProperty(video, "seeking", { configurable: true, value: true });
+        fireEvent.seeking(video);
+        video.currentTime = 4;
+        fireFrameTimeUpdate(video);
+        Object.defineProperty(video, "seeking", { configurable: true, value: false });
+        fireEvent.seeked(video);
+      }
+
+      // Only a later, advancing sample proves the transport resumed.
+      video.currentTime += 0.25;
+      fireFrameTimeUpdate(video);
+      fireFrameTimeUpdate(video);
+      expect(activations()).toHaveLength(0);
+      video.currentTime += 0.25;
+      fireFrameTimeUpdate(video);
+      video.currentTime += 0.25;
+      fireFrameTimeUpdate(video);
+      expect(activations()).toEqual([[{ type: "party_started", session_id: "session-1" }]]);
+    },
+  );
+
+  it.each([0, 0.021333])(
+    "waits for a contiguous buffer from the first media sample at %ss without treating countdown expiry as Play",
+    async (sampleStart) => {
+      const { connection, video, command, rerenderPlayer } = setup(0);
+      Object.defineProperty(video, "buffered", {
+        configurable: true,
+        value: { length: 2, start: (i: number) => (i ? 10 : 0), end: (i: number) => (i ? 35 : 1) },
+      });
+      const room = {
+        ...connection.room!,
+        playback_state: "waiting" as const,
+        is_paused: true,
+        up_next: {
+          transition_id: "next",
+          starts_at: new Date(Date.now() + 10000).toISOString(),
+          ready_count: 0,
+          participant_count: 2,
+        },
+      };
+      rerenderPlayer({
+        watchTogetherConnection: {
+          ...connection,
+          room,
+          transportCommand: {
+            ...command,
+            action: "pause",
+            playback_state: "waiting",
+            position_seconds: 0,
+          },
+        },
+      });
+      await act(async () => vi.advanceTimersByTimeAsync(1800));
+      const ready = () =>
+        vi
+          .mocked(connection.sendRoomMessage)
+          .mock.calls.some(([m]) => m.type === "ready" || m.is_ready === true);
+      expect(ready()).toBe(false);
+      Object.defineProperty(video, "buffered", {
+        configurable: true,
+        value: { length: 1, start: () => sampleStart, end: () => 4 },
+      });
+      await act(async () => vi.advanceTimersByTimeAsync(600));
+      expect(ready()).toBe(true);
+      await act(async () => vi.advanceTimersByTimeAsync(9000));
+      expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    },
+  );
 
   it("starts a member whose media loads after the room's play from where the room is then", async () => {
     const { connection, video, command, rerenderPlayer } = setup(98.5, 80);
@@ -1088,13 +1355,17 @@ describe("VideoPlayer source timeline", () => {
       fireFrameTimeUpdate(video);
       fireEvent.playing(video);
       rerenderPlayer({ plan, replanning: true });
+      // The player compensates for time elapsed since the command. Freeze
+      // that clock so scheduling delays cannot change the requested position.
+      const command = roomPlayCommand({ action: "seek", position_seconds: 30 });
+      vi.spyOn(Date, "now").mockReturnValue(Date.parse(command.execute_at));
       // The room runs a seek to 30 while the replan is in flight.
       rerenderPlayer({
         plan,
         replanning: true,
         watchTogetherConnection: {
           ...connection,
-          transportCommand: roomPlayCommand({ action: "seek", position_seconds: 30 }),
+          transportCommand: command,
         },
       });
       await waitFor(() => expect(video.currentTime).toBeCloseTo(30, 1));
@@ -1120,7 +1391,7 @@ describe("VideoPlayer source timeline", () => {
         streamUrl: "/api/v1/stream/session-1?revision=2",
         watchTogetherConnection: {
           ...connection,
-          transportCommand: roomPlayCommand({ action: "seek", position_seconds: 30 }),
+          transportCommand: command,
         },
       });
 
@@ -1160,6 +1431,74 @@ describe("VideoPlayer translation handoff", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+  });
+
+  it("reports a queued cancellation once even when the event precedes acceptance", async () => {
+    const message = "Subtitle processing was canceled.";
+    const event: PlaybackRealtimeEventEnvelope = {
+      type: "event",
+      session_id: "session-1",
+      name: "subtitle_translation_failed",
+      payload: { session_id: "session-1", file_id: 7, job_id: 13, track_key: "ai-13", message },
+    };
+    playerV2Mock.mockResolvedValue({
+      job: { id: "13", status: "cancelled", error_message: message },
+    });
+    renderPlayer();
+
+    act(() => realtimeOptions.current?.onEvent?.(event));
+    expect(toastError).not.toHaveBeenCalled();
+    await act(async () => {
+      controls.current?.onSubtitleJobAccepted?.("13");
+    });
+    expect(toastError).toHaveBeenCalledWith(expect.any(String), { description: message });
+    act(() => realtimeOptions.current?.onEvent?.(event));
+    expect(toastError).toHaveBeenCalledOnce();
+  });
+
+  it("restores only the matching live track when a status read finds cancellation", async () => {
+    renderPlayer({
+      subtitleMode: "always",
+      preferredSubtitleLanguage: "en",
+      subtitleUrls: [
+        {
+          index: 0,
+          language: "en",
+          label: "English",
+          source: "embedded",
+          codec: "srt",
+          url: "/en.vtt",
+        },
+      ],
+    });
+    expect(controls.current?.activeSubtitleIndex).toBe(0);
+    act(() => {
+      realtimeOptions.current?.onEvent?.({
+        type: "event",
+        session_id: "session-1",
+        name: "subtitle_translation_started",
+        payload: {
+          session_id: "session-1",
+          file_id: 7,
+          job_id: 13,
+          track_key: "ai-13",
+          language: "fr",
+          total_cues: 2,
+        },
+      });
+    });
+    const acceptCancelled = async (id: string) => {
+      playerV2Mock.mockResolvedValueOnce({ job: { id, status: "cancelled" } });
+      await act(async () => {
+        controls.current?.onSubtitleJobAccepted?.(id);
+      });
+    };
+
+    await acceptCancelled("12");
+    expect(subtitleTimeline.liveKey).toBe("ai-13");
+    await acceptCancelled("13");
+    expect(subtitleTimeline.liveKey).toBeNull();
+    expect(controls.current?.activeSubtitleIndex).toBe(0);
   });
 
   it("drops a reused track still waiting for the inventory when a newer job is accepted", async () => {
@@ -1563,6 +1902,26 @@ describe("VideoPlayer lost connection", () => {
     },
   );
 
+  it("keeps the end suspended when a refused seek falls back to reconnect", async () => {
+    const onConnectionLost = vi.fn();
+    const onEnded = vi.fn();
+    const { video } = await drainingHlsStream(
+      { onConnectionLost, onEnded, onReanchorSeek: async () => false },
+      false,
+    );
+    setElementBuffer(video, {
+      currentTime: 3600,
+      bufferedEnd: 3600,
+      readyState: HTMLMediaElement.HAVE_CURRENT_DATA,
+    });
+    fireEvent.ended(video);
+    await act(async () => {
+      await controls.current?.onSeek(1_200);
+    });
+    expect(onConnectionLost).toHaveBeenCalledExactlyOnceWith(1_200, true);
+    expect(onEnded).toHaveBeenCalledOnce();
+  });
+
   it("keeps a seek back into the buffer when a draining stream's earlier reanchor fails", async () => {
     const onConnectionLost = vi.fn();
     let settleReanchor: (ok: boolean) => void = () => {};
@@ -1723,8 +2082,71 @@ describe("VideoPlayer session end", () => {
 
   afterEach(() => {
     cleanup();
+    hlsJS.supported = false;
+    hlsJS.latest = null;
     vi.restoreAllMocks();
   });
+
+  it.each(["accepted", "refused", "queued"])(
+    "suspends episode end during a seek (%s)",
+    async (outcome) => {
+      hlsJS.supported = true;
+      vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("");
+      const onEnded = vi.fn();
+      const onPlaybackStateChange = vi.fn();
+      let finishSeek!: (ok: boolean) => void;
+      const onReanchorSeek = vi.fn(
+        () =>
+          new Promise<boolean>((resolve) => {
+            finishSeek = resolve;
+          }),
+      );
+      const { container, rerenderPlayer } = renderPlayer({
+        plan: fixturePlanV3({
+          stream: { ...directPlan.stream, protocol: "hls", url: "/stream/master.m3u8" },
+          timeline: { ...directPlan.timeline, can_seek_anywhere: false },
+        }),
+        replanning: outcome === "queued",
+        onReanchorSeek,
+        onPlaybackStateChange,
+        onEnded,
+      });
+      const video = container.querySelector("video")!;
+      await waitFor(() => expect(hlsJS.latest).not.toBeNull());
+      const original = hlsJS.latest!;
+      act(() => original.emit("mediaEnded", { stalled: true }));
+      expect(onPlaybackStateChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ended: true }),
+      );
+
+      act(() => {
+        controls.current?.onSeek(30);
+      });
+      expect(onReanchorSeek).toHaveBeenCalledWith(30);
+      expect(onPlaybackStateChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ended: false }),
+      );
+      fireEvent.ended(video);
+      expect(onEnded).toHaveBeenCalledOnce();
+      await act(async () => finishSeek(outcome === "accepted"));
+      if (outcome !== "refused") {
+        // Acceptance can precede the transport switch. The old stream can
+        // still report its end through HLS or the element in that gap.
+        fireEvent.ended(video);
+        expect(onEnded).toHaveBeenCalledOnce();
+        rerenderPlayer({ replanning: false, planRevision: 2 });
+        await waitFor(() => expect(hlsJS.latest).not.toBe(original));
+        expect(onEnded).toHaveBeenCalledOnce();
+        fireEvent.ended(video);
+        expect(onEnded).toHaveBeenCalledTimes(2);
+        act(() => hlsJS.latest?.emit("mediaEnded", { stalled: true }));
+      }
+      expect(onEnded).toHaveBeenCalledTimes(2);
+      expect(onPlaybackStateChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ended: true }),
+      );
+    },
+  );
 
   // The server ends the session while a minimize is still finishing: the
   // minimized player must still leave once the minimize is done.

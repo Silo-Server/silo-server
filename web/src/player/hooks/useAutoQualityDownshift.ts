@@ -42,9 +42,8 @@ function decoderRecovering(video: HTMLVideoElement): boolean {
   return (video as HTMLVideoElement & { decoderRecovering?: boolean }).decoderRecovering === true;
 }
 
-/** Media buffered past the playhead, in milliseconds; 0 when none is. */
-export function bufferedAheadMs(video: HTMLVideoElement): number {
-  const position = video.currentTime;
+/** Contiguous media buffered from a position, by default the current playhead. */
+export function bufferedAheadMs(video: HTMLVideoElement, position = video.currentTime): number {
   const ranges = video.buffered;
   for (let i = 0; i < ranges.length; i++) {
     if (ranges.start(i) <= position && position < ranges.end(i))

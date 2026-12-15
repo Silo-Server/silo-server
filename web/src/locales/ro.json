@@ -197,6 +197,12 @@
       "value": "Încercați din nou"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca episoadele."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,
@@ -669,6 +675,12 @@
     {
       "type": 0,
       "value": "Prea multe cereri. Așteptați puțin și încercați din nou."
+    }
+  ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Conectați-vă din nou, apoi încercați din nou imediat."
     }
   ],
   "error.request_timeout": [
@@ -2224,6 +2236,12 @@
       "value": "Vacă"
     }
   ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "Avion agricol"
+    }
+  ],
   "profiles.farm.dev": [
     {
       "type": 0,
@@ -2236,10 +2254,28 @@
       "value": "Măgar"
     }
   ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier nehotărât"
+    }
+  ],
   "profiles.farm.duck": [
     {
       "type": 0,
       "value": "Rață"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "Cățeluș entuziasmat"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "ATV agricol"
     }
   ],
   "profiles.farm.farmers": [
@@ -2260,10 +2296,34 @@
       "value": "Capră"
     }
   ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "Seră"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier cu zâmbet larg"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "Lamă morocănoasă"
+    }
+  ],
   "profiles.farm.hana": [
     {
       "type": 0,
       "value": "Hana cu cozoroc galben"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "Broască veselă"
     }
   ],
   "profiles.farm.harvest": [
@@ -2284,6 +2344,18 @@
       "value": "Găină"
     }
   ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "Vițel din rasa Highland"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "Gâscă ce gâgâie"
+    }
+  ],
   "profiles.farm.horse": [
     {
       "type": 0,
@@ -2300,6 +2372,24 @@
     {
       "type": 0,
       "value": "Kit cu căciulă turcoaz"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "Vacă ce râde"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier care râde"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "Cal care râde"
     }
   ],
   "profiles.farm.loader": [
@@ -2344,6 +2434,18 @@
       "value": "Mei cu părul argintiu"
     }
   ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "Cisternă pentru lapte"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "Raton neliniștit"
+    }
+  ],
   "profiles.farm.otis": [
     {
       "type": 0,
@@ -2362,6 +2464,18 @@
       "value": "Porc"
     }
   ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "Tarabă cu fructe și legume"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "Curcan mândru"
+    }
+  ],
   "profiles.farm.pumpkin": [
     {
       "type": 0,
@@ -2372,6 +2486,12 @@
     {
       "type": 0,
       "value": "Iepure"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "Tractor roșu"
     }
   ],
   "profiles.farm.rosa": [
@@ -2404,6 +2524,60 @@
       "value": "Siloz de cereale"
     }
   ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier sceptic"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "Bufniță sceptică"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "Oaie care doarme"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "Boboc de rață somnoros"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier zâmbitor"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "Vulpe cu zâmbet șiret"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "Găină speriată"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "Iepure speriat"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier surprins"
+    }
+  ],
   "profiles.farm.tala": [
     {
       "type": 0,
@@ -2416,10 +2590,40 @@
       "value": "Tractor"
     }
   ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "Turn de apă"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "Moară de apă"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier care fluieră"
+    }
+  ],
   "profiles.farm.windmill": [
     {
       "type": 0,
       "value": "Moară de vânt"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "Fermier care face cu ochiul"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "Porc care face cu ochiul"
     }
   ],
   "requests.error.create": [
@@ -2745,7 +2949,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Alegeți limba vorbită pe care Silo o preferă în primul rând."
+      "value": "Alegeți limba vorbită pe care Silo o redă în primul rând. Opțiunea Limba originală alege limba în care a fost realizat fiecare titlu."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2757,7 +2961,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Nicio preferință"
+      "value": "Limba originală"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -2968,6 +3172,18 @@
     {
       "type": 0,
       "value": "Rată de biți maximă"
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.description": [
+    {
+      "type": 0,
+      "value": "Afișează cardul Episoade următoare spre finalul unui episod."
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.label": [
+    {
+      "type": 0,
+      "value": "Afișarea cardului Episoade următoare"
     }
   ],
   "settingsManifest.playback.next_up_prompt_seconds.description": [
@@ -3702,6 +3918,18 @@
       "value": "Acțiuni rapide pe carduri activate"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Afișează pe afișul unui serial sau al unui sezon câte episoade are, înainte să începeți să-l vizionați."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Numărul de episoade pentru serialele neîncepute"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -4124,6 +4352,80 @@
       "value": "Opriți redarea aleatorie"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " s-a alăturat Watch Party-ului"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " a părăsit Watch Party-ul"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " a întrerupt redarea"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " a reluat redarea"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " a sărit la "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " a sărit peste introducere"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " a sărit peste rezumat"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4146,6 +4448,168 @@
     {
       "type": 0,
       "value": "Încheiați Watch Party-ul"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "După un episod"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Redarea automată a episodului următor"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Anulați"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Comenzi de redare"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "Se redă în "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " s"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Toți"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Nu mai apare în alegerile dvs. pentru Watch Party"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Ascundeți pentru mine"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Doar gazda"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Invitații pot reda și întrerupe"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Doar gazda poate derula"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Continuați vizionarea"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Redați acum"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "Se pregătește episodul următor…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": " din "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " sunt gata"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Porniți de la început"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Reluați de la "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Toți pot reda, întrerupe, derula și sări peste introduceri"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "Se pornește…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "Urmează pentru toți"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Continuați împreună"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Anulați"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Așteptați gazda"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -10223,7 +10687,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Fișierele de ignorare ale bibliotecii exclud acest fișier, așa că nu a fost scanat."
+      "value": "Scanările omit această cale deoarece fișierul sau un dosar este ascuns ori o regulă de ignorare a bibliotecii o exclude."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -78908,6 +79372,18 @@
       "value": "General"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
+    {
+      "type": 0,
+      "value": "Paginile titlurilor afișează episoadele și sezoanele care au fost difuzate, dar nu sunt în bibliotecă, precum și pe cele care nu au fost încă difuzate."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.label": [
+    {
+      "type": 0,
+      "value": "Afișare episoade lipsă și viitoare"
+    }
+  ],
   "web.admin.settings.libraryMetadata.maturity.description": [
     {
       "type": 0,
@@ -79424,6 +79900,12 @@
     {
       "type": 0,
       "value": "Configurați"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Doar partajare"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
@@ -83488,6 +83970,18 @@
     {
       "type": 0,
       "value": "Salvați în bibliotecă"
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Alegeți cum arată subtitrările și când apar. Profilurile existente își păstrează setările."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Subtitrări pentru profilurile noi"
     }
   ],
   "web.admin.settings.playback.pausedPlayback.group": [
@@ -91425,6 +91919,18 @@
       "value": "Cereri pentru postere"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Conectare cu aplicația Silo: provocare"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Conectare cu aplicația Silo: conectare și adăugare de dispozitive"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -91441,6 +91947,12 @@
     {
       "type": 0,
       "value": "Schimbarea parolei"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Aplicația Silo: modificări ale profilurilor"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -91633,6 +92145,411 @@
     {
       "type": 0,
       "value": "Securitate"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "Creați un link de conectare pentru utilizatorul "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "Utilizatorii se conectează cu aplicația Silo pe dispozitivele pe care le-au adăugat, fără parolă, iar o modificare de aici se aplică imediat ce o confirmați."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Aplicația Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Conectare cu aplicația Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Setați o adresă URL publică a serverului înainte de a crea un link de conectare."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Link de conectare disponibil până la "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "Nu puteți crea un link de conectare pentru acest cont. Verificați setările de conectare ale acestuia."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "Conectarea cu parolă este dezactivată, deci acest cont nu poate folosi un link de conectare. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Asociați-i un cont de la un furnizor de conectare"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " sau reactivați conectarea cu parolă și setați-i o parolă."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut verifica cine mai are nevoie de o modalitate de conectare."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "Se verifică cine mai are nevoie de o modalitate de conectare…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Creați alt link"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "Creați alt link de conectare pentru utilizatorul "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Niciun link de conectare activ"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Fără parolă sau cont de la un furnizor de conectare"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "Un link funcționează o singură dată, timp de 24 de ore. Cine nu setează o parolă înainte de expirarea acestuia are nevoie de alt link de la dvs."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "Între timp s-a modificat modul de conectare al cuiva: un link a fost folosit sau a expirat ori cineva nou se conectează acum doar cu aplicația Silo. Lista este din nou actualizată: creați un link acolo unde lipsește."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Dezactivați"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Dacă dezactivați această opțiune, toate dispozitivele conectate cu aplicația Silo vor fi deconectate."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "„Dezactivați” devine disponibil după ce fiecare cont de mai sus are un link de conectare."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "„Dezactivați” devine disponibil după ce fiecare cont de mai sus are un link de conectare sau un cont de la un furnizor de conectare."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut verifica ce conturi se conectează doar cu aplicația Silo, deci opțiunea nu poate fi dezactivată încă."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Se verifică ce conturi se conectează doar cu aplicația Silo…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "Fiecare cont are altă modalitate de conectare."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Dispozitivele aprobate de aceste persoane de pe un dispozitiv cu aplicația Silo își păstrează propriile sesiuni: un televizor, o aplicație Jellyfin asociată prin Quick Connect sau un transfer de redare la distanță. Pentru a le deconecta, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "încheiați sesiunile contului respectiv"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " în Utilizatori."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "V-ați conectat aici cu aplicația Silo, deci dezactivarea opțiunii vă deconectează și de pe această pagină. Pentru a vă conecta din nou, veți avea nevoie de o parolă sau de furnizorul de conectare."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "Proprietarul serverului are acum o sesiune deschisă cu aplicația Silo. Dezactivarea opțiunii ar deconecta proprietarul, așa că doar proprietarul o poate dezactiva cât timp sesiunea respectivă este activă."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " cont se conectează doar cu aplicația Silo."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " conturi se conectează doar cu aplicația Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de conturi se conectează doar cu aplicația Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Creați un link de conectare pentru fiecare, ca persoanele respective să poată seta o parolă."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " cont se conectează doar cu aplicația Silo."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " conturi se conectează doar cu aplicația Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de conturi se conectează doar cu aplicația Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Conectarea cu parolă este dezactivată, deci doar un administrator de urgență poate folosi un link de conectare. Toți ceilalți au nevoie de un cont de la un furnizor de conectare."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Dezactivați conectarea cu aplicația Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "Se dezactivează…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Activați"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Dispozitivele cu o cheie de aplicație Silo se reconectează singure. Nimeni nu trebuie să facă nimic."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Activați conectarea cu aplicația Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "Se activează…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut modifica această setare. Încercați din nou."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "Setările au fost modificate în altă parte după încărcarea acestei pagini. Pagina afișează acum cele mai recente setări. Dacă aveți modificări nesalvate pe această pagină, renunțați mai întâi la ele, apoi încercați din nou."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "Aceste conturi se conectau doar cu aplicația Silo. Fiecare are nevoie de o parolă, pe care persoana o poate seta printr-un link de conectare, sau de un cont de la un furnizor de conectare."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Aceste conturi se conectau doar cu aplicația Silo. Conectarea cu parolă este dezactivată, deci fiecare are nevoie de un cont de la un furnizor de conectare; doar un administrator de urgență poate folosi un link de conectare pentru a seta o parolă."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " persoană nu s-a reconectat încă"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " persoane nu s-au reconectat încă"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de persoane nu s-au reconectat încă"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Conectarea cu aplicația Silo este dezactivată. Dispozitivele care o foloseau au fost deconectate."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Conectarea cu aplicația Silo este activată."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -92860,6 +93777,63 @@
       "value": "Permiteți utilizatorilor să creeze chei API"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "Conectarea cu parolă nu poate fi dezactivată cât timp aceste conturi sunt listate. Asociați fiecare cont cu un cont "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " din pagina acestuia din Utilizatori sau setați o parolă pentru un administrator de urgență."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " cont ar rămâne doar cu chei de aplicație Silo sau fără nicio modalitate de conectare"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " conturi ar rămâne doar cu chei de aplicație Silo sau fără nicio modalitate de conectare"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de conturi ar rămâne doar cu chei de aplicație Silo sau fără nicio modalitate de conectare"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -92878,6 +93852,20 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Cât timp conectarea cu parolă este dezactivată, doar administratorii de urgență se pot conecta cu o parolă. Puteți seta în continuare o parolă pentru alte conturi, dar acestea o vor putea folosi doar după ce reactivați conectarea cu parolă. Asociați fiecare cont cu un cont "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " înainte de a continua. Revocarea cheilor de aplicație ale unui cont l-ar lăsa fără nicio modalitate de conectare."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -92949,6 +93937,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Asociați un cont de furnizor"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "Asociați un cont de furnizor pentru utilizatorul "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -93087,6 +94091,40 @@
       "value": "Toate conturile se vor putea conecta în continuare după această modificare."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dacă această persoană nu este administrator de urgență, nu se va putea conecta cu o parolă cât timp conectarea cu parolă este dezactivată."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Doar administratorii de urgență se vor putea conecta cu o parolă cât timp conectarea cu parolă este dezactivată."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Doar administratorii de urgență se vor putea conecta cu o parolă cât timp conectarea cu parolă este dezactivată."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -93099,10 +94137,22 @@
       "value": "Asocierea prin e-mail este dezactivată"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Contul s-ar putea conecta doar cu chei de aplicație"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "Fără e-mail"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "Nu s-ar mai putea conecta deloc"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -95932,6 +96982,150 @@
     {
       "type": 0,
       "value": "ID utilizator"
+    }
+  ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "Automată"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "Transcriere și traducere"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "Anulați jobul de subtitrare pentru titlul "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut anula jobul de subtitrare."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "Finalizate"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "Ultimele 24 de ore"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "Niciun job finalizat sau eșuat în această perioadă."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "Eșuate"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "Fișierul "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut încărca istoricul joburilor de subtitrare."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "Limbile cele mai frecvente după joburile finalizate"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca joburile de subtitrare."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "Ultimele 30 de zile"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "Afișați mai multe joburi"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "Perioadă de timp"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "Joburi recente"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "Solicitat de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "Joburi de subtitrare AI"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "Transcriere"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "Traducere"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "Solicitant necunoscut"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "Ultimele 7 zile"
     }
   ],
   "web.admin.subtitles.page.loadFailed": [
@@ -105431,7 +106625,7 @@
     },
     {
       "type": 0,
-      "value": " poate reveni la următoarea sincronizare a aplicației utilizatorului, dacă profilurile aplicației îl includ încă. S-a trimis telefonului utilizatorului "
+      "value": " poate reveni la următoarea sincronizare a aplicației utilizatorului, dacă profilurile aplicației îl includ încă. S-a trimis dispozitivului utilizatorului "
     },
     {
       "type": 1,
@@ -105459,7 +106653,7 @@
   "web.admin.users.detail.profiles.setEdits.noticeWoken": [
     {
       "type": 0,
-      "value": "Modificarea a fost ștearsă. S-a trimis telefonului utilizatorului "
+      "value": "Modificarea a fost ștearsă. S-a trimis dispozitivului utilizatorului "
     },
     {
       "type": 1,
@@ -109080,6 +110274,20 @@
       "value": "Aprobați conectarea"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " pe serverul "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -109122,6 +110330,12 @@
       "value": "Apăsați „Deschideți Silo” pentru a continua în aplicația Silo pe acest dispozitiv. Dacă aplicația nu este instalată, instalați-o, reveniți la această filă și apăsați din nou „Deschideți Silo”."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Introduceți codul manual"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -109132,6 +110346,12 @@
     {
       "type": 0,
       "value": "Deschideți Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Scanați sau introduceți un cod în schimb"
     }
   ],
   "web.auth.appCode.renew": [
@@ -109156,6 +110376,18 @@
     {
       "type": 0,
       "value": "Scanați acest cod cu scanerul din aplicația Silo sau introduceți ori copiați adresa serverului și codul de mai jos."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Scanați cu aplicația Silo pentru a vă crea contul. Oricine are acest cod se poate alătura în locul dvs. Păstrați-l privat."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Scanați cu aplicația Silo pentru a vă conecta. Oricine are acest cod se poate conecta la acest cont. Păstrați-l privat."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -130453,6 +131685,313 @@
       "value": "Da"
     }
   ],
+  "web.detail.missing.aired": [
+    {
+      "type": 0,
+      "value": "Difuzare: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", lipsă, difuzat pe "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.fold": [
+    {
+      "type": 0,
+      "value": "Restrângeți"
+    }
+  ],
+  "web.detail.missing.notifyHint": [
+    {
+      "type": 0,
+      "value": "S-a solicitat deja "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ". Primiți o notificare când cererea este finalizată"
+    }
+  ],
+  "web.detail.missing.notifyMe": [
+    {
+      "type": 0,
+      "value": "Anunțați-mă"
+    }
+  ],
+  "web.detail.missing.notifying": [
+    {
+      "type": 0,
+      "value": "Notificare activată"
+    }
+  ],
+  "web.detail.missing.request": [
+    {
+      "type": 0,
+      "value": "Solicitați"
+    }
+  ],
+  "web.detail.missing.requestHint": [
+    {
+      "type": 0,
+      "value": "Solicită "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " pentru episoadele lipsă"
+    }
+  ],
+  "web.detail.missing.requested": [
+    {
+      "type": 0,
+      "value": "Solicitată"
+    }
+  ],
+  "web.detail.missing.requesting": [
+    {
+      "type": 0,
+      "value": "Se solicită…"
+    }
+  ],
+  "web.detail.missing.showAll": [
+    {
+      "type": 0,
+      "value": "Afișați toate"
+    }
+  ],
+  "web.detail.missing.stackAired": [
+    {
+      "type": 0,
+      "value": "Difuzate: "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episod lipsă"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episoade lipsă"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de episoade lipsă"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episod lipsă"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episoade lipsă"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de episoade lipsă"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", de la "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " la "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ". Afișați toate."
+    }
+  ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episod lipsă"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episoade lipsă"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de episoade lipsă"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ". Afișați toate."
+    }
+  ],
+  "web.detail.missing.stopNotifyHint": [
+    {
+      "type": 0,
+      "value": "S-a solicitat deja "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ". Dezactivați notificările pentru întreaga cerere"
+    }
+  ],
+  "web.detail.missing.tag": [
+    {
+      "type": 0,
+      "value": "Lipsă"
+    }
+  ],
   "web.detail.overview.byAuthors": [
     {
       "type": 0,
@@ -131015,6 +132554,266 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.seasons.missingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", lipsă. "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episod difuzat"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episoade difuzate"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de episoade difuzate"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.missingMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episod difuzat"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episoade difuzate"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de episoade difuzate"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRun": [
+    {
+      "type": 0,
+      "value": "Sezoanele "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " lipsesc"
+    }
+  ],
+  "web.detail.seasons.missingRunCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezon"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezoane"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de sezoane"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRunFold": [
+    {
+      "type": 0,
+      "value": "Restrângeți"
+    }
+  ],
+  "web.detail.seasons.missingRunLabel": [
+    {
+      "type": 0,
+      "value": "Sezoanele de la "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " la "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " lipsesc, "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezon"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezoane"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de sezoane"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". Afișați toate."
+    }
+  ],
+  "web.detail.seasons.missingRunTitle": [
+    {
+      "type": 0,
+      "value": "Sezoanele "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.seasons.missingTag": [
+    {
+      "type": 0,
+      "value": "Lipsă"
+    }
+  ],
   "web.detail.seasons.navigationRegion": [
     {
       "type": 0,
@@ -131069,6 +132868,30 @@
     {
       "type": 0,
       "value": " în total"
+    }
+  ],
+  "web.detail.seasons.upcomingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", în curând. Premiera: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.upcomingTag": [
+    {
+      "type": 0,
+      "value": "În curând"
     }
   ],
   "web.detail.seasons.watchedCount": [
@@ -131567,6 +133390,103 @@
     {
       "type": 0,
       "value": "Se traduce…"
+    }
+  ],
+  "web.detail.upcoming.airs": [
+    {
+      "type": 0,
+      "value": "Difuzare – "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.airsToday": [
+    {
+      "type": 0,
+      "value": "Se difuzează astăzi"
+    }
+  ],
+  "web.detail.upcoming.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", se difuzează pe "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.inDays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "în "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " zi"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "în "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " zile"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "în "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de zile"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.upcoming.tag": [
+    {
+      "type": 0,
+      "value": "În curând"
+    }
+  ],
+  "web.detail.upcoming.tomorrow": [
+    {
+      "type": 0,
+      "value": "mâine"
     }
   ],
   "web.detail.versions.editionButton": [
@@ -148222,6 +150142,36 @@
       "value": "Nu s-a putut încărca persoana"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "Nu există titluri de afișat din afara bibliotecii."
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca titlurile din afara bibliotecii."
+    }
+  ],
+  "web.person.missingRequestStatusFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut verifica dacă cererile sunt activate, așa că aceste titluri nu pot fi solicitate acum."
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "Cererile sunt dezactivate pe acest server, așa că aceste titluri nu pot fi solicitate."
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "Această persoană nu este asociată cu TMDB, așa că titlurile din afara bibliotecii nu pot fi listate."
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -148280,6 +150230,18 @@
     {
       "type": 0,
       "value": "Această persoană nu este disponibilă"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "În bibliotecă"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "Nu sunt în bibliotecă"
     }
   ],
   "web.player.audioMenu.defaultBadge": [
@@ -150682,6 +152644,12 @@
       "value": "Un administrator a încheiat această sesiune de redare."
     }
   ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "Redarea s-a oprit deoarece a rămas blocată prea mult timp."
+    }
+  ],
   "web.player.session.endedPausedTimeout": [
     {
       "type": 0,
@@ -152341,6 +154309,12 @@
     {
       "type": 0,
       "value": "Se salvează…"
+    }
+  ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Setați avatarul, numele și regulile de acces. Doar titularul contului poate modifica un cod PIN sincronizat."
     }
   ],
   "web.profiles.editor.titleEdit": [
@@ -156213,6 +158187,30 @@
       "value": "Accesibilitate"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Setați parola"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "Acest cont nu are încă o parolă. Setați una pentru a vă conecta pe site-ul acestui server și în aplicațiile care solicită o parolă."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Parola a fost setată. Acum vă puteți conecta cu ea."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "Se setează…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -156253,6 +158251,18 @@
     {
       "type": 0,
       "value": "Doar profilul principal poate schimba parola comună a contului. Este necesară parola actuală."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut seta parola."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "Acest cont are deja o parolă. O puteți schimba pe această pagină."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -157433,6 +159443,20 @@
       "value": "Eliminați dispozitivul"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "Eliminarea aplicației "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " o deconectează și oprește descărcările viitoare. Fișierele deja salvate pot rămâne pe dispozitiv. Pentru a folosi din nou această aplicație, permiteți-o în Silo Sync."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -157939,6 +159963,12 @@
       "value": "Nu s-au putut reseta comenzile rapide"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut salva această setare"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -158029,6 +160059,12 @@
     {
       "type": 0,
       "value": " este activată."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut încărca această setare. Reîmprospătați pagina pentru a încerca din nou."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
@@ -163209,6 +165245,12 @@
       "value": "Introduceți codul PIN al profilului principal pentru a obține un cod pentru aplicația Silo."
     }
   ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Conectați-vă cu furnizorul dvs. pe acest site, apoi încercați din nou „Deschideți în Silo”."
+    }
+  ],
   "web.settings.openInSilo.title": [
     {
       "type": 0,
@@ -166433,7 +168475,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Conectați-vă din nou pentru a vă gestiona dispozitivele"
+      "value": "Pentru a continua vizionarea aici, gestionați dispozitivele în aplicația Silo sau conectați-vă la acest server într-o fereastră privată de browser."
     }
   ],
   "web.settings.signInAgain.useApp": [
