@@ -3516,7 +3516,7 @@ func (r *FileRepository) FindParentContentIDForStem(ctx context.Context, folderI
 
 // FindUnambiguousParentContentIDForDir returns the single content id owning
 // the primary files under dir, or "" when the directory holds no matched
-// content or more than one distinct item (ambiguous — caller defers). Rows
+// content, a pending primary file, or more than one distinct item. Rows
 // marked missing still count: dropping them could leave a sibling as the sole
 // owner and bind the extra to the wrong item. Rows at excludePaths are
 // ignored: they are extras still carrying a primary link from before they
@@ -3533,30 +3533,28 @@ func (r *FileRepository) FindUnambiguousParentContentIDForDir(ctx context.Contex
 		  AND mf.file_path LIKE $2 ESCAPE '\'
 		  AND mf.file_path <> ALL($3::text[])
 		  AND mf.extra_id IS NULL
-		  AND (mf.content_id IS NOT NULL OR mf.episode_id IS NOT NULL)
+		  AND (mf.missing_since IS NULL OR mf.content_id IS NOT NULL OR mf.episode_id IS NOT NULL)
 		LIMIT 2`, folderID, pathPrefixLike(dir), excludePaths)
 	if err != nil {
 		return "", fmt.Errorf("finding parent by dir: %w", err)
 	}
 	defer rows.Close()
 
-	parents := make([]string, 0, 2)
+	var parent string
 	for rows.Next() {
 		var parentID *string
 		if err := rows.Scan(&parentID); err != nil {
 			return "", fmt.Errorf("scanning parent id: %w", err)
 		}
-		if parentID != nil && *parentID != "" {
-			parents = append(parents, *parentID)
+		if parentID == nil || *parentID == "" || parent != "" {
+			return "", nil
 		}
+		parent = *parentID
 	}
 	if err := rows.Err(); err != nil {
 		return "", fmt.Errorf("iterating parent ids: %w", err)
 	}
-	if len(parents) != 1 {
-		return "", nil
-	}
-	return parents[0], nil
+	return parent, nil
 }
 
 // ListByContentIDs returns media files grouped by content ID for the given

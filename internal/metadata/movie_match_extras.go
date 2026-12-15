@@ -16,7 +16,7 @@ func (r *MovieMatchQueueRepository) SetExtraAttacher(attach func(context.Context
 // DeferMovieExtras hands the discovered paths to an independent matcher.
 // Registration and completion serialize on the same queue row: if completion
 // wins, the scanner retains the path and its immediate retry sees the link.
-func (r *MovieMatchQueueRepository) DeferMovieExtras(ctx context.Context, folderID int, pathsForMovie func(string) []string) ([]string, error) {
+func (r *MovieMatchQueueRepository) DeferMovieExtras(ctx context.Context, folderID int, assignPaths func([]string) map[string][]string) ([]string, error) {
 	rows, err := r.pool.Query(ctx, `
  SELECT mf.id, mf.file_path
  FROM movie_match_queue q JOIN media_files mf ON mf.id=q.media_file_id
@@ -37,9 +37,14 @@ func (r *MovieMatchQueueRepository) DeferMovieExtras(ctx context.Context, folder
 	if err != nil {
 		return nil, err
 	}
+	files := make([]string, len(movies))
+	for i, m := range movies {
+		files[i] = m.path
+	}
+	byMovie := assignPaths(files)
 	var deferred []string
 	for _, m := range movies {
-		paths := pathsForMovie(m.path)
+		paths := byMovie[m.path]
 		if len(paths) == 0 {
 			continue
 		}

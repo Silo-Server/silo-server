@@ -366,6 +366,7 @@ func (c *extrasClassifier) walkMedia(dir string, depth int, inherited []ignoreRu
 			// season folder holds the show's episodes too.
 			info, err := fspath.Stat(child)
 			if err != nil {
+				c.probeErr = err
 				continue
 			}
 			isDir = info.IsDir()
@@ -483,33 +484,36 @@ func (s *Scanner) RetryDeferredExtras(ctx context.Context, folder *models.MediaF
 	return err
 }
 
-// Only a matching stem can own a suffix extra at a library root. Elsewhere
-// the directory lookup includes movies nested below the title directory.
-func extraPathsForMovie(roots []string, extras []extraCandidate) func(string) []string {
-	rootSet := walkRootSet(roots)
-	dirs, stems := map[string][]string{}, map[string][]string{}
-	for _, extra := range extras {
-		dir := extraParentLookupDir(extra)
-		if !rootSet[dir] {
-			dirs[dir] = append(dirs[dir], extra.Path)
-		} else if extra.SupplementalDir == "" {
-			key := filepath.Join(dir, extraParentStem(extra.Path))
-			stems[key] = append(stems[key], extra.Path)
-		}
-	}
-	return func(movie string) []string {
-		// FindParentContentIDForStem accepts any dot-delimited suffix.
-		var paths []string
-		for stem := movie; filepath.Ext(stem) != ""; {
-			stem = strings.TrimSuffix(stem, filepath.Ext(stem))
-			paths = append(paths, stems[stem]...)
-		}
-		for dir := filepath.Dir(movie); ; dir = filepath.Dir(dir) {
-			paths = append(paths, dirs[dir]...)
-			if filepath.Dir(dir) == dir {
-				return paths
+// Prefer the matching filename even when a sibling finishes matching first.
+// Only non-root directories can fall back to ownership by directory.
+func extraPathsForMovie(roots []string, extras []extraCandidate) func([]string) map[string][]string {
+	return func(movies []string) map[string][]string {
+		rootSet := walkRootSet(roots)
+		dirs, stems := map[string][]string{}, map[string][]string{}
+		for _, movie := range movies {
+			// FindParentContentIDForStem accepts any dot-delimited suffix.
+			for stem := movie; filepath.Ext(stem) != ""; {
+				stem = strings.TrimSuffix(stem, filepath.Ext(stem))
+				stems[stem] = append(stems[stem], movie)
+			}
+			for dir := filepath.Dir(movie); !rootSet[dir] && filepath.Dir(dir) != dir; dir = filepath.Dir(dir) {
+				dirs[dir] = append(dirs[dir], movie)
 			}
 		}
+		byMovie := make(map[string][]string)
+		for _, extra := range extras {
+			dir := extraParentLookupDir(extra)
+			owners := dirs[dir]
+			if extra.SupplementalDir == "" {
+				if named := stems[filepath.Join(dir, extraParentStem(extra.Path))]; len(named) > 0 {
+					owners = named
+				}
+			}
+			for _, movie := range owners {
+				byMovie[movie] = append(byMovie[movie], extra.Path)
+			}
+		}
+		return byMovie
 	}
 }
 
