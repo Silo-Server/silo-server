@@ -631,13 +631,14 @@ func checkIndependentMovieLease(t *testing.T, scenario string) {
 	}
 	independent := scanner.NewScanner(files, "", nil, 1, false, 0)
 	switch scenario {
-	case "attachment interrupted", "extra stat failed", "owner unavailable", "trailer offline", "directory offline", "symlink offline":
+	case "provider backoff", "attachment interrupted", "extra stat failed", "owner unavailable", "trailer offline", "directory offline", "symlink offline":
 		queue.SetExtraAttacher(failedExtraAttachment(t, independent, dir, scenario))
 		worker.SetMovieFileClaimer(&heldMovieClaim{queue, jobs[0]})
 		if n, err := worker.ProcessBatch(ctx); err != nil || n != 1 {
 			t.Fatalf("movie match processed %d: %v", n, err)
 		}
 		item := h.expectMatched(t, movie, batman)
+		checkAttachmentError(t, queue, folder.ID)
 		if scenario == "directory offline" {
 			h.expectSingleTrailer(t, item.contentID)
 		}
@@ -655,6 +656,18 @@ func checkIndependentMovieLease(t *testing.T, scenario string) {
 	h.expectSingleTrailer(t, item.contentID)
 	if n, err := queue.CountByFolderAndState(ctx, folder.ID, "pending"); err != nil || n != 0 {
 		t.Fatalf("pending after match: %d, %v", n, err)
+	}
+}
+
+func checkAttachmentError(t *testing.T, queue *metadata.MovieMatchQueueRepository, folderID int) {
+	t.Helper()
+	rows, _, err := queue.ListByFolder(t.Context(), folderID, 1, 0)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("attachment queue: %v, %v", rows, err)
+	}
+	row := rows[0]
+	if row.LastError == "" || row.FailureKind != "" || strings.Contains(string(row.FailureDetail), "transient failure") {
+		t.Fatalf("stale match failure: %s %s %s", row.LastError, row.FailureKind, row.FailureDetail)
 	}
 }
 

@@ -99,6 +99,7 @@ func (r *MovieMatchQueueRepository) finishExtras(ctx context.Context, row pgx.Ro
  SET lease_token='', available_at=CASE WHEN rerun_requested THEN NOW() ELSE NOW() + $3::interval END,
      state=CASE WHEN extra_attempts >= 3 AND NOT rerun_requested THEN 'parked' ELSE 'pending' END,
      parked_at=CASE WHEN extra_attempts >= 3 AND NOT rerun_requested THEN NOW() END,
+     failure_kind='', failure_detail='{}'::jsonb, deterministic_attempt_count=0,
      last_error='Could not attach local movie extras', updated_at=NOW()
  WHERE media_file_id=$1 AND lease_token=$2`, fileID, token, intervalLiteral(movieQueueRetryDelay))
 	return err
