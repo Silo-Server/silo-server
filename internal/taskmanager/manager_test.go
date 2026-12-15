@@ -829,15 +829,15 @@ func TestStartDoesNotCountFromTheSavedScheduleWhenHistoryIsUnreadable(t *testing
 	}
 }
 
-func TestManualOnlyKeepsSavedScheduleAndManualRun(t *testing.T) {
+func TestQuietModeKeepsSavedScheduleAndManualRun(t *testing.T) {
 	const key = "refresh_metadata"
 	config := []taskmanager.TriggerConfig{{Type: taskmanager.TriggerTypeInterval, IntervalMs: 60000}}
 	repo := &fakeTriggerRepository{triggers: map[string][]taskmanager.TriggerConfig{key: config}}
 	manager := taskmanager.New(repo, fakeExecutionRepository{}, func(cfg taskmanager.TriggerConfig) taskmanager.Trigger {
-		t.Error("scheduled trigger armed in manual mode")
+		t.Error("maintenance trigger armed in quiet mode")
 		return newFakeTrigger(cfg)
 	}, slog.New(slog.DiscardHandler))
-	manager.SetManualOnly(true)
+	manager.SetQuietMode(true)
 	manager.Register(stubTask{key: key})
 	manager.Start(t.Context())
 	defer manager.Stop()
@@ -849,5 +849,17 @@ func TestManualOnlyKeepsSavedScheduleAndManualRun(t *testing.T) {
 	}
 	if len(repo.triggers[key]) != 1 {
 		t.Fatal("saved schedule was lost")
+	}
+}
+
+func TestQuietModeKeepsIdentityRechecksScheduled(t *testing.T) {
+	manager := taskmanager.New(&fakeTriggerRepository{}, fakeExecutionRepository{}, newFakeTrigger, slog.New(slog.DiscardHandler))
+	manager.SetQuietMode(true)
+	task := taskdefs.NewRecheckExternalIdentitiesTask(nil, nil)
+	manager.Register(task)
+	manager.Start(t.Context())
+	defer manager.Stop()
+	if manager.GetTaskInfo(task.Key()).NextRunAt == nil {
+		t.Fatal("quiet mode disabled the external identity recheck")
 	}
 }

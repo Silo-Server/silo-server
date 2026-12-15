@@ -188,10 +188,8 @@ func (w *Worker) Start() {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	w.cancelFunc = cancel
-	go w.RunProfileRefreshes(ctx)
-	go w.stalenessLoop(ctx)
+	w.StartProfileMaintenance(ctx)
 	go w.embedMissingLoop(ctx)
-	go w.ensureGlobalRows(ctx, w.engine.repo)
 
 	slog.Info("recommendation worker started")
 }
@@ -1399,9 +1397,16 @@ func (w *Worker) sweepStaleProfile(ctx context.Context, held clusterLock, p Stal
 	return nil
 }
 
-// RunProfileRefreshes services queued profile requests until ctx ends.
-// Start already runs this loop alongside the scheduled jobs.
-func (w *Worker) RunProfileRefreshes(ctx context.Context) {
+// StartProfileMaintenance services queued requests, retries stale profiles
+// and fills missing global rows without starting cron or embedding backfills.
+// Start includes this work. Callers that start it separately cancel ctx to stop it.
+func (w *Worker) StartProfileMaintenance(ctx context.Context) {
+	go w.profileRefreshLoop(ctx)
+	go w.stalenessLoop(ctx)
+	go w.ensureGlobalRows(ctx, w.engine.repo)
+}
+
+func (w *Worker) profileRefreshLoop(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():

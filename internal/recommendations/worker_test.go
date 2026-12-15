@@ -516,7 +516,7 @@ func TestOnDemandProfileRefreshReleasesPendingKey(t *testing.T) {
 		w.locker = &fakeLocker{held: true}
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
-		go w.RunProfileRefreshes(ctx)
+		go w.profileRefreshLoop(ctx)
 		w.RequestProfileRefresh(ctx, 7, "p")
 		synctest.Wait()
 		if marker.calls != 1 || !w.claimProfileRefresh(profileRefreshKey(7, "p")) {

@@ -16,11 +16,15 @@ type PluginUpdateChecker interface {
 
 type CheckPluginUpdatesTask struct {
 	checker PluginUpdateChecker
+	// RequiredOnlyOnSchedule retries missing providers without auto-updating installed plugins.
+	RequiredOnlyOnSchedule bool
 }
 
 func NewCheckPluginUpdatesTask(checker PluginUpdateChecker) *CheckPluginUpdatesTask {
 	return &CheckPluginUpdatesTask{checker: checker}
 }
+
+func (t *CheckPluginUpdatesTask) KeepScheduledInQuietMode() bool { return t.RequiredOnlyOnSchedule }
 
 func (t *CheckPluginUpdatesTask) Key() string  { return "check_plugin_updates" }
 func (t *CheckPluginUpdatesTask) Name() string { return "Check Plugin Updates" }
@@ -41,9 +45,10 @@ func (t *CheckPluginUpdatesTask) DefaultTriggers() []taskmanager.TriggerConfig {
 func (t *CheckPluginUpdatesTask) Execute(ctx context.Context, progress taskmanager.ProgressReporter) error {
 	progress.Report(0, "Checking plugin repositories")
 
+	requiredOnly := t.RequiredOnlyOnSchedule && !taskmanager.StartedManually(ctx)
 	summary, err := t.checker.Check(ctx, plugins.AutoUpdateOptions{
-		SeedDefaultRepository: true,
-		AutoInstallDefaults:   false,
+		SeedDefaultRepository: !requiredOnly,
+		RequiredOnly:          requiredOnly,
 	})
 	if err != nil {
 		return fmt.Errorf("check plugin updates: %w", err)

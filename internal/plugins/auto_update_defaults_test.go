@@ -1,6 +1,7 @@
 package plugins
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -72,5 +73,16 @@ func TestAutoUpdateDefaultsInstallTheIntroDBWithoutReenablingExistingInstallatio
 				t.Fatalf("resolved plugins = %+v, want TheIntroDB", catalog.resolveRequests)
 			}
 		})
+	}
+}
+
+// A quiet retry with no provider connections should not contact a catalog.
+func TestRequiredOnlySkipsCatalogWhenNoProviderNeedsInstallation(t *testing.T) {
+	catalog := &fakeAutoUpdateCatalog{entries: []CatalogEntry{{RepositoryID: 7}}}
+	service := NewAutoUpdateService(&fakeAutoUpdateRepositories{}, &fakeAutoUpdateInstallations{}, catalog, &fakeAutoUpdateInstaller{}, nil, nil)
+	service.SetRequiredPlugins(func(context.Context) ([]string, error) { return nil, nil })
+	summary, err := service.Check(t.Context(), AutoUpdateOptions{RequiredOnly: true})
+	if err != nil || summary.CatalogEntries != 0 {
+		t.Fatalf("unexpected catalog check: entries=%d, err=%v", summary.CatalogEntries, err)
 	}
 }

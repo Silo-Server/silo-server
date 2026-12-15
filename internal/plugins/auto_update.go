@@ -216,6 +216,19 @@ func (s *AutoUpdateService) Check(ctx context.Context, opts AutoUpdateOptions) (
 		}
 	}
 
+	var toInstall []string
+	if opts.RequiredOnly {
+		// Quiet sandboxes generally have no provider connections. Skip the
+		// catalog fetch entirely unless a provider still needs provisioning.
+		if s.requiredPlugins == nil {
+			return summary, nil
+		}
+		required, err := s.requiredPlugins(ctx)
+		if err != nil || len(required) == 0 {
+			return summary, err
+		}
+		toInstall = required
+	}
 	if opts.SeedDefaultRepository {
 		seeded, err := s.ensureManagedRepositoryRows(ctx)
 		if err != nil {
@@ -320,35 +333,11 @@ func (s *AutoUpdateService) Check(ctx context.Context, opts AutoUpdateOptions) (
 		}
 	}
 
-	if toInstall := s.pluginsToAutoInstall(ctx, opts, &summary); len(toInstall) > 0 {
-		declared := map[string]struct{}{}
-		if store, ok := s.installations.(*InstallationStore); ok {
-			var err error
-			declared, err = store.declaredPluginIDs(ctx)
-			if err != nil {
-				summary.recordFailuref("read declared plugins before auto-installing defaults: %v", err)
-				toInstall = nil
-			}
-		}
-		latestOfficial := latestCatalogEntriesForSource(entries, RepositorySourceSilo)
-		for _, pluginID := range toInstall {
-			if _, installed := installedPluginIDs[pluginID]; installed {
-				continue
-			}
-			if _, managed := declared[pluginID]; managed {
-				continue
-			}
-			entry, ok := latestOfficial[pluginID]
-			if !ok {
-				continue
-			}
-			installedDefault, err := s.handleNewPlugin(ctx, pluginID, entry)
-			if err != nil {
-				summary.recordFailuref("auto-install default plugin %s: %v", pluginID, err)
-			} else if installedDefault {
-				summary.DefaultPluginsInstalled++
-			}
-		}
+	if !opts.RequiredOnly {
+		toInstall = s.pluginsToAutoInstall(ctx, opts, &summary)
+	}
+	if len(toInstall) > 0 {
+		s.installMissing(ctx, entries, installedPluginIDs, toInstall, &summary)
 	}
 
 	// Any of these outcomes wrote to a plugin_installations row: installing a
@@ -367,6 +356,38 @@ func (s *AutoUpdateService) Check(ctx context.Context, opts AutoUpdateOptions) (
 	}
 
 	return summary, nil
+}
+
+// installMissing skips installed and declaratively managed plugins.
+func (s *AutoUpdateService) installMissing(ctx context.Context, entries []CatalogEntry, installedPluginIDs map[string]struct{}, toInstall []string, summary *AutoUpdateSummary) {
+	declared := map[string]struct{}{}
+	if store, ok := s.installations.(*InstallationStore); ok {
+		var err error
+		declared, err = store.declaredPluginIDs(ctx)
+		if err != nil {
+			summary.recordFailuref("read declared plugins before auto-installing defaults: %v", err)
+			return
+		}
+	}
+	latestOfficial := latestCatalogEntriesForSource(entries, RepositorySourceSilo)
+	for _, pluginID := range toInstall {
+		if _, installed := installedPluginIDs[pluginID]; installed {
+			continue
+		}
+		if _, managed := declared[pluginID]; managed {
+			continue
+		}
+		entry, ok := latestOfficial[pluginID]
+		if !ok {
+			continue
+		}
+		installedDefault, err := s.handleNewPlugin(ctx, pluginID, entry)
+		if err != nil {
+			summary.recordFailuref("auto-install default plugin %s: %v", pluginID, err)
+		} else if installedDefault {
+			summary.DefaultPluginsInstalled++
+		}
+	}
 }
 
 // notifyChanged fires the optional onChange hook. It is nil-safe and

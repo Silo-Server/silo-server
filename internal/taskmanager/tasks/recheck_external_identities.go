@@ -50,6 +50,9 @@ func NewRecheckExternalIdentitiesTask(pool *pgxpool.Pool, rechecker idleIdentity
 	return t
 }
 
+// Identity checks remain due even when background maintenance is paused.
+func (t *RecheckExternalIdentitiesTask) KeepScheduledInQuietMode() bool { return true }
+
 func (t *RecheckExternalIdentitiesTask) Key() string { return "recheck_external_identities" }
 func (t *RecheckExternalIdentitiesTask) Name() string {
 	return "Re-check External Sign-in Accounts"
