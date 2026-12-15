@@ -548,6 +548,31 @@ func checkMissingExtra(extra extraCandidate) error {
 	return err
 }
 
+// Recheck each path independently so an unavailable extra cannot prevent
+// delivery of another one from the same movie.
+func (c *extrasClassifier) deferredExtra(path string) (extraCandidate, bool, error) {
+	if !pathWithinAnyRoot(path, c.libraryRoots) {
+		return extraCandidate{}, false, nil
+	}
+	ignored, err := FileIgnored(path, c.libraryRoots)
+	if err != nil || ignored {
+		return extraCandidate{}, false, err
+	}
+	c.probeErr = nil
+	extra, ok := c.classify(path)
+	if c.probeErr != nil || !ok {
+		return extraCandidate{}, false, c.probeErr
+	}
+	// A missing entry is obsolete. Keep symlinks so a failed target
+	// lookup in processExtraFiles triggers a retry.
+	if _, err := fspath.Lstat(path); os.IsNotExist(err) {
+		return extraCandidate{}, false, checkMissingExtra(extra)
+	} else if err != nil {
+		return extraCandidate{}, false, err
+	}
+	return extra, true, nil
+}
+
 // AttachMovieExtras processes only the paths discovered by the original walk.
 // Recheck the current roots, ignore rules and ownership before acknowledgement.
 func (s *Scanner) AttachMovieExtras(ctx context.Context, folderID int, paths []string) error {
@@ -561,37 +586,19 @@ func (s *Scanner) AttachMovieExtras(ctx context.Context, folderID int, paths []s
 	}
 	classifier := newWatchExtrasClassifier(folder.Type, folder.Paths)
 	var extras []extraCandidate
-	for _, path := range paths {
-		if !pathWithinAnyRoot(path, folder.Paths) {
-			continue
-		}
-		ignored, err := FileIgnored(path, folder.Paths)
-		if err != nil {
-			return err
-		}
-		if ignored {
-			continue
-		}
-		extra, ok := classifier.classify(path)
-		if classifier.probeErr != nil {
-			return classifier.probeErr
-		}
-		if !ok {
-			continue
-		}
-		// A missing entry is obsolete. Keep symlinks so a failed target
-		// lookup in processExtraFiles triggers a retry.
-		if _, err := fspath.Lstat(path); os.IsNotExist(err) {
-			if err := checkMissingExtra(extra); err != nil {
-				return err
-			}
-			continue
-		} else if err != nil {
-			return err
-		}
-		extras = append(extras, extra)
-	}
 	var result ScanResult
+	for _, path := range paths {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		extra, ok, err := classifier.deferredExtra(path)
+		if err != nil {
+			slog.WarnContext(ctx, "scanner: checking deferred extra", "path", path, "error", err)
+			result.Errors++
+		} else if ok {
+			extras = append(extras, extra)
+		}
+	}
 	if err := s.processScopeExtras(ctx, folder, extras, nil, &result); err != nil {
 		return err
 	}

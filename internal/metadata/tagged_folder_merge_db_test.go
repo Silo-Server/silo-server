@@ -637,7 +637,10 @@ func checkIndependentMovieLease(t *testing.T, scenario string) {
 		if n, err := worker.ProcessBatch(ctx); err != nil || n != 1 {
 			t.Fatalf("movie match processed %d: %v", n, err)
 		}
-		h.expectMatched(t, movie, batman)
+		item := h.expectMatched(t, movie, batman)
+		if scenario == "directory offline" {
+			h.expectSingleTrailer(t, item.contentID)
+		}
 		jobs[0] = h.reclaimMovie(t, queue, dir, jobs[0])
 	}
 	if jobs[0].File.ContentID != "" && !jobs[0].ExtrasOnly {
@@ -649,12 +652,17 @@ func checkIndependentMovieLease(t *testing.T, scenario string) {
 		t.Fatalf("independent match processed %d: %v", n, err)
 	}
 	item := h.expectMatched(t, movie, batman)
-	got, err := catalog.NewExtraRepository(h.pool).ListWithFilesByParentID(ctx, item.contentID)
-	if err != nil || len(got) != 1 || got[0].Kind != models.ExtraKindTrailer {
-		t.Fatalf("first scan with leased movie: got %+v, %v", got, err)
-	}
+	h.expectSingleTrailer(t, item.contentID)
 	if n, err := queue.CountByFolderAndState(ctx, folder.ID, "pending"); err != nil || n != 0 {
 		t.Fatalf("pending after match: %d, %v", n, err)
+	}
+}
+
+func (h *ingestHarness) expectSingleTrailer(t *testing.T, id string) {
+	t.Helper()
+	got, err := catalog.NewExtraRepository(h.pool).ListWithFilesByParentID(t.Context(), id)
+	if err != nil || len(got) != 1 || got[0].Kind != models.ExtraKindTrailer {
+		t.Fatalf("first scan with leased movie: got %+v, %v", got, err)
 	}
 }
 
@@ -666,7 +674,7 @@ func failedExtraAttachment(t *testing.T, independent *scanner.Scanner, dir, scen
 			if err := os.Symlink(link+".missing", link); err != nil {
 				t.Fatal(err)
 			}
-			return independent.AttachMovieExtras(ctx, id, []string{filepath.Join(link, "First Look.mkv")})
+			return independent.AttachMovieExtras(ctx, id, []string{filepath.Join(link, "Other.mkv"), paths[0]})
 		}
 		if scenario == "trailer offline" {
 			link := filepath.Join(filepath.Dir(paths[0]), "Offline.mkv")
