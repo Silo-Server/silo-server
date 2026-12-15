@@ -868,6 +868,24 @@ clients must send it unchanged rather than construct it from visible timestamps.
 by the stored timestamp column so the existing profile/time indexes can serve the page. Visible
 `added_at` fields remain UTC timestamps with millisecond precision.
 
+## Finished series on the watchlist
+
+`GET /api/v2/watchlist`, a catalog query with `source=watchlist` and the home
+Watchlist row leave out a series once the profile has watched every available
+episode of it. The series stays on the watchlist and shows again as soon as an
+unwatched episode becomes available. A movie the profile finishes is removed
+from the watchlist instead. Both follow the profile's
+`remove_watched_from_watchlist` preference, which is on by default.
+
+Reads of the stored list still count these series:
+`GET /api/v2/watchlist/{item_id}` and its `/membership` read, an item's
+`user_state.in_watchlist`, and the `in_watchlist` rule in catalog queries and
+smart filters. The watchlist listing can therefore hold fewer entries than an
+`in_watchlist is true` query counts, and the difference is the finished series.
+A client that syncs the watchlist with another service should compare against
+the membership read or the `in_watchlist` rule, not the listing, or it will
+keep adding series that are already on the list.
+
 ## Not interested
 
 A profile marks a movie or series it does not want recommended with
