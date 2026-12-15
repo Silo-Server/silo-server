@@ -52,11 +52,8 @@ func TestStartupScheduleInstalledDuringRunFiresAfterward(t *testing.T) {
 	}
 }
 
-// A schedule saved for a task that has no triggers, such as one whose
-// schedule was cleared or a plugin task without a default schedule, runs the
-// task on its first firing and on the next (#4073). On the fake clock a
-// firing that is skipped shows as a run that comes a whole interval late, so
-// each run must come within half an interval of its firing.
+// Saving a schedule must wake a task with no triggers and keep it running
+// on that schedule (#4073). The task takes no time on the fake clock.
 func TestScheduleSavedForATaskWithNoTriggersRunsIt(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
@@ -73,14 +70,14 @@ func TestScheduleSavedForATaskWithNoTriggersRunsIt(t *testing.T) {
 		}
 		saved := time.Now()
 		for run := 1; run <= 2; run++ {
-			due := saved.Add(time.Duration(run) * time.Second)
+			want := time.Duration(run) * time.Second
 			select {
 			case <-task.runs:
-				if late := time.Since(due); late >= 500*time.Millisecond {
-					t.Fatalf("run %d came %v after its firing, want it at the firing: one was skipped", run, late)
+				if elapsed := time.Since(saved); elapsed != want {
+					t.Fatalf("run %d started %v after save, want %v", run, elapsed, want)
 				}
-			case <-time.After(time.Until(due) + 500*time.Millisecond):
-				t.Fatalf("run %d of the saved schedule didn't come at its firing", run)
+			case <-time.After(1500 * time.Millisecond):
+				t.Fatalf("missed run %d due %v after save", run, want)
 			}
 		}
 	})
