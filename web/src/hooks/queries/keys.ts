@@ -56,7 +56,7 @@ export const itemKeys = {
   watchTrickplay: (id: string, fileId: number) => ["items", "watchTrickplay", id, fileId] as const,
   markers: (id: string) => ["items", "markers", id] as const,
   // Under the item's key, so a media refresh narrows it by item like markers().
-  fileMarkers: (id: string, fileId: number) => ["items", "markers", id, "file", fileId] as const,
+  fileMarkers: (id: string, fileId: string) => ["items", "markers", id, "file", fileId] as const,
   browse: (params: BrowseParams) => ["items", "browse", params] as const,
   infiniteBrowse: (params: InfiniteBrowseParams) => ["items", "infiniteBrowse", params] as const,
   filters: () => ["items", "filters"] as const,
