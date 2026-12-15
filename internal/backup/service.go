@@ -694,18 +694,26 @@ func (s *Service) writeBlobs(ctx context.Context, t target, key string, refs []b
 	pr, pw := io.Pipe()
 	var copied blobCopyResult
 	done := make(chan error, 1)
+	copyCtx, stopCopy := context.WithCancel(ctx)
+	defer stopCopy()
 	go func() {
-		result, err := writeBlobTar(ctx, pw, s.stores, refs)
+		result, err := writeBlobTar(copyCtx, pw, s.stores, refs)
 		copied = result
 		_ = pw.CloseWithError(err)
 		done <- err
 	}()
 	entry, putErr := t.put(ctx, key, pr)
+	if putErr != nil {
+		// Stop the reads now: the copy may be waiting on the store, not on
+		// a write that would see the closed pipe.
+		stopCopy()
+	}
 	_ = pr.CloseWithError(errBlobUploadEnded)
 	copyErr := <-done
 	switch {
-	case putErr != nil && (copyErr == nil || errors.Is(copyErr, errBlobUploadEnded)):
-		// The destination failed first and the copy only saw the closed pipe.
+	case putErr != nil && (copyErr == nil || errors.Is(copyErr, errBlobUploadEnded) || stoppedFor(copyCtx, ctx)):
+		// The destination failed first: the copy only saw the closed pipe,
+		// or was stopped for it.
 		return ObjectEntry{}, copied, fmt.Errorf("writing blobs.tar: %w", putErr)
 	case copyErr != nil:
 		return ObjectEntry{}, copied, fmt.Errorf("copying blobs: %w", copyErr)
@@ -715,6 +723,12 @@ func (s *Service) writeBlobs(ctx context.Context, t target, key string, refs []b
 
 // errBlobUploadEnded is what the blob copy reads once the upload has returned.
 var errBlobUploadEnded = errors.New("blob upload ended")
+
+// stoppedFor reports whether copyCtx, derived from ctx, was stopped by its
+// own cancel rather than by ctx ending.
+func stoppedFor(copyCtx, ctx context.Context) bool {
+	return copyCtx.Err() != nil && ctx.Err() == nil
+}
 
 // folderTime is the backup's creation time: the time its id names.
 func folderTime(id string, started time.Time) time.Time {
@@ -754,9 +768,15 @@ func (s *Service) writeRestoreSet(ctx context.Context, t target, tx pgx.Tx, clos
 	pr, pw := io.Pipe()
 	var entry ObjectEntry
 	putDone := make(chan error, 1)
+	// A failed upload stops the blob reads, as in writeBlobs.
+	copyCtx, stopCopy := context.WithCancel(ctx)
+	defer stopCopy()
 	go func() {
 		var err error
 		entry, err = t.put(ctx, key, pr)
+		if err != nil {
+			stopCopy()
+		}
 		_ = pr.CloseWithError(errors.New("restore set upload ended"))
 		putDone <- err
 	}()
@@ -764,13 +784,16 @@ func (s *Service) writeRestoreSet(ctx context.Context, t target, tx pgx.Tx, clos
 	err = build.writeSnapshotPart(ctx, tw, tx)
 	closeSnapshot()
 	if err == nil {
-		err = build.writeBlobPart(ctx, tw, s.stores)
+		err = build.writeBlobPart(copyCtx, tw, s.stores)
 	}
 	if err == nil {
 		err = tw.Close()
 	}
 	_ = pw.CloseWithError(err)
 	putErr := <-putDone
+	if putErr != nil && stoppedFor(copyCtx, ctx) {
+		return ObjectEntry{}, nil, fmt.Errorf("writing %s: %w", RestoreSetName, putErr)
+	}
 	if err != nil {
 		return ObjectEntry{}, nil, fmt.Errorf("writing the restore set: %w", err)
 	}

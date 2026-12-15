@@ -202,3 +202,72 @@ func TestCopyBlobsFinishesPastItsBudget(t *testing.T) {
 		t.Errorf("count = %d, want %d", result.count, len(want))
 	}
 }
+
+// stalledStore answers no read until its context ends.
+type stalledStore struct{ *blobstoretest.Memory }
+
+func (s stalledStore) Get(ctx context.Context, _ string) (io.ReadCloser, blobstore.ObjectInfo, error) {
+	<-ctx.Done()
+	return nil, blobstore.ObjectInfo{}, ctx.Err()
+}
+
+// refusingDestination fails every upload without reading it.
+type refusingDestination struct {
+	Destination
+	err error
+}
+
+func (d refusingDestination) Put(context.Context, string, io.Reader) error { return d.err }
+
+// TestWriteBlobsStopsReadingWhenTheUploadFails: once the destination fails,
+// the blob reads stop and the backup reports the destination's error,
+// instead of waiting on a store read that has no write to fail on. The
+// backup keeps the subsystem lock until it returns.
+func TestWriteBlobsStopsReadingWhenTheUploadFails(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	refused := errors.New("the destination refused the upload")
+	s := New(Options{Stores: blobstore.Stores{Assets: stalledStore{blobstoretest.New()}}})
+	dest := refusingDestination{Destination: NewStoreDestination(blobstoretest.New()), err: refused}
+	refs := []blobRef{{store: storeAssets, key: "subtitles/a.srt", source: "uploaded subtitle"}}
+
+	_, _, err := s.writeBlobs(ctx, target{Destination: dest}, "folder/blobs.tar", refs)
+	if !errors.Is(err, refused) {
+		t.Fatalf("writeBlobs = %v, want the destination's error", err)
+	}
+	if ctx.Err() != nil {
+		t.Fatal("writeBlobs returned only when the test's deadline ended the reads")
+	}
+}
+
+// TestWriteReadSkipsAFailedReadOfAWrittenObject: legacy originals in one
+// directory share their variants, so a later ref can read an object an
+// earlier ref already wrote. A failed read of that copy fails nothing; a
+// failed read of an object not yet written does.
+func TestWriteReadSkipsAFailedReadOfAWrittenObject(t *testing.T) {
+	ctx := context.Background()
+	dir := "local/movies/m1/abcd1234/poster/"
+	failed := errors.New("connection reset")
+	c := blobCopy{ref: blobRef{store: storeAssets, key: dir + "original.webp", ladder: true}, store: blobstoretest.New(), dir: storeAssets + "/"}
+	read := blobRead{objects: []readObject{
+		{key: dir + "original.webp", found: true, info: blobstore.ObjectInfo{Size: 1}, data: []byte("o")},
+		{key: dir + "w500.jpg", err: failed},
+	}}
+	written := map[string]bool{storeAssets + "/" + dir + "w500.jpg": true}
+	var out bytes.Buffer
+	tw := tar.NewWriter(&out)
+	var result blobCopyResult
+	noMissing := func(ref blobRef) { t.Errorf("%s reported missing", ref.key) }
+	if err := writeRead(ctx, tw, c, read, written, &result, noMissing); err != nil {
+		t.Fatalf("a failed read of a written object failed the copy: %v", err)
+	}
+	if result.count != 1 {
+		t.Errorf("count = %d, want the original only", result.count)
+	}
+
+	delete(written, storeAssets+"/"+dir+"w500.jpg")
+	delete(written, storeAssets+"/"+dir+"original.webp")
+	if err := writeRead(ctx, tw, c, read, written, &result, noMissing); !errors.Is(err, failed) {
+		t.Fatalf("writeRead = %v, want the failed read of an object not yet written", err)
+	}
+}

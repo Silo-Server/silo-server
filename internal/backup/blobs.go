@@ -110,19 +110,21 @@ type blobCopy struct {
 }
 
 // blobRead is what a worker read for one ref: the referenced object, then
-// its ladder variants.
+// its ladder variants. err is a failed listing of the variants.
 type blobRead struct {
 	objects []readObject
 	err     error
 }
 
 // readObject is one object read ahead of its turn. data is nil for an
-// object too large to read ahead.
+// object too large to read ahead. err is a failed read, which fails the copy
+// only if no earlier ref wrote the object.
 type readObject struct {
 	key   string
 	found bool
 	info  blobstore.ObjectInfo
 	data  []byte
+	err   error
 }
 
 // copyBlobs writes each copy's object, and a ladder ref's variants, into tw
@@ -270,7 +272,7 @@ func readBlobs(ctx context.Context, i int, c blobCopy, budget *readBudget) blobR
 	}
 	obj, err := readAhead(ctx, i, c.store, c.dir+c.ref.key, c.ref.key, budget)
 	if err != nil {
-		read.err = err
+		read.objects = append(read.objects, readObject{key: c.ref.key, err: err})
 		return read
 	}
 	read.objects = append(read.objects, obj)
@@ -285,7 +287,7 @@ func readBlobs(ctx context.Context, i int, c blobCopy, budget *readBudget) blobR
 	for _, key := range siblings {
 		obj, err := readAhead(ctx, i, c.store, c.dir+key, key, budget)
 		if err != nil {
-			read.err = err
+			read.objects = append(read.objects, readObject{key: key, err: err})
 			return read
 		}
 		read.objects = append(read.objects, obj)
@@ -367,7 +369,12 @@ func writeRead(ctx context.Context, tw *tar.Writer, c blobCopy, read blobRead, w
 		name := c.dir + obj.key
 		switch {
 		case written[name]:
+			// Shared with an earlier ref (legacy originals in one directory
+			// share their variants): already copied, so a failed read of it
+			// here does not matter.
 			continue
+		case obj.err != nil:
+			return obj.err
 		case obj.data == nil && obj.found:
 			found, err := copyBlobAs(ctx, tw, c.store, name, obj.key, written, result)
 			if err != nil {
