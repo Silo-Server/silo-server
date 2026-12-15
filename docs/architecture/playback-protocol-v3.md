@@ -1909,7 +1909,9 @@ HDR, 4K, or transcode-policy reason — deselecting the subtitle restores playba
 
 *Subtitle policy:* `subtitle_burn_in_source_unsupported`,
 `subtitle_codec_unsupported`, `subtitle_track_invalid`,
-`subtitle_track_unavailable`, `subtitle_unavailable_in_version`.
+`subtitle_track_unavailable`. Older servers may also return
+`subtitle_unavailable_in_version`. The server now skips an alternate when it
+cannot map the selected tracks onto that version.
 
 *Transport and session:* `internal_error`, `session_expired`,
 `subtitle_artifact_unavailable`, `capacity_unavailable`,
@@ -2478,7 +2480,9 @@ When a planner terminal permits media-version fallback, start and replan order
 same-edition candidates with non-4K versions first, then continue through the
 remaining candidates until one produces a plan. A refused lower-resolution
 candidate therefore does not hide a later 4K version that can direct-play or
-remux without video encoding.
+remux without video encoding. If no alternate plays, start and replan report
+the refusal and retryability of the file they tried first. On a replan this
+can be the mounted version.
 
 Playback uses the same edition alias groups as the native catalog. It checks
 the viewer's live, authorized file inventory and stored durations before
@@ -2504,7 +2508,10 @@ rung. `auto` returns to the 4K version unless a bandwidth estimate, cap or
 device limit needs a lower quality; that reduction also comes from the lower
 version, transcoded to fit, rather than the 4K source at original quality.
 When no version can play the reduction, the 4K version plans as though it had
-no lower version. The menu stays the same while the lower version plays. It
+no lower version. If that final attempt fails, its refusal replaces the
+earlier instruction to try a lower version.
+
+The menu stays the same while the lower version plays. It
 needs HLS and transcoding enabled on the server; otherwise the menu stays as
 it was. With transcoding off, for the server or the viewer's account, a source
 that needs a transcode is refused with `transcoding_disabled`, and the

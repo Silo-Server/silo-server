@@ -100,6 +100,35 @@ func TestStartV3TranscodingOffPlaysAnotherVersion(t *testing.T) {
 	}
 }
 
+// Both versions need conversion to serve 720p. If the toolchain is missing,
+// the viewer can retry when it returns.
+func TestStartV3LowerVersionCannotServeQuality(t *testing.T) {
+	source := uhdSourceFileV3(t)
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: source})
+	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
+		source.ContentID: {source, lowerAlternateFileV3(source)},
+	}}
+	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{
+		"allow_4k_transcode": "true", config.PlaybackPreferLowerVersionTranscodeSettingKey: "true",
+	}}
+	handler.PlaybackConfig = playbackTestConfig("", "")
+	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3(nil))
+	handler.ItemAccess = allowAllPlaybackItemAccess{}
+	request := v3HandlerStartRequest()
+	request.QualityPreference = "720p"
+	request.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = playback.DeliveryCapabilityV3{
+		Enabled: true, SupportedOnDevice: true, Containers: []string{"hls"},
+		VideoCodecs: []string{"h264"}, AudioDecodeCodecs: []string{"aac"},
+	}
+	response, err := handler.startPlaybackV2ForTest(t, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.Terminal == nil || response.Terminal.Reason != "conversion_tool_unavailable" || !response.Terminal.Retryable {
+		t.Fatalf("terminal = %+v, want retryable conversion_tool_unavailable", response.Terminal)
+	}
+}
+
 // With video and audio transcoding both off for the account, admission refuses
 // a plan that converts audio, so the version fallback passes over a version
 // whose audio needs converting for one that plays as it is (#5740). An account

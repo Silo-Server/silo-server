@@ -2197,9 +2197,6 @@ type alternateFallbackV3 struct {
 	// It returns the audio track to play, whether the subtitle was dropped,
 	// and an error when the selection cannot move.
 	mapTracks func(candidate *models.MediaFile, request *playback.StartRequestV3) (audioIndex int, subtitleDropped bool, err error)
-	// selectionUnavailableMessage, when set, replaces the mapping error's own
-	// text in the refusal of a version the selection cannot move to.
-	selectionUnavailableMessage string
 	// requestedEdition is the edition the viewer asked for, which a replan
 	// lists last when it was passed over only to keep the subtitle. Nil for a
 	// start.
@@ -2292,8 +2289,7 @@ func (h *PlaybackHandler) planAlternateVersionV3(ctx context.Context, f alternat
 }
 
 // planAlternateCandidateV3 plans alternate with request's selection moved onto
-// it. ok is false when the viewer may not play the version or its file is
-// missing. A selection that cannot move is a refusal of that version alone.
+// it. Skip versions that are missing, inaccessible or cannot carry the selection.
 func (h *PlaybackHandler) planAlternateCandidateV3(ctx context.Context, f alternateFallbackV3, request playback.StartRequestV3, alternate *models.MediaFile) (candidate alternateCandidateV3, subtitleDropped, ok bool) {
 	file := h.ensurePlaybackProbe(ctx, alternate)
 	// The sibling was authorized on its stored resolution, which its first
@@ -2305,12 +2301,7 @@ func (h *PlaybackHandler) planAlternateCandidateV3(ctx context.Context, f altern
 	var err error
 	candidate.audioIndex, subtitleDropped, err = f.mapTracks(file, &candidate.request)
 	if err != nil {
-		message := f.selectionUnavailableMessage
-		if message == "" {
-			message = err.Error()
-		}
-		candidate.result = playback.PlannerResultV3{Terminal: &playback.TerminalV3{Reason: terminalSubtitleUnavailableInVersionV3, Message: message, Retryable: false}}
-		return candidate, subtitleDropped, true
+		return alternateCandidateV3{}, false, false
 	}
 	if f.planning.audioLanguage != "" && fallbackAudioLanguageV3(file, candidate.audioIndex) != f.planning.audioLanguage {
 		return alternateCandidateV3{}, false, false
@@ -2322,20 +2313,16 @@ func (h *PlaybackHandler) planAlternateCandidateV3(ctx context.Context, f altern
 	return candidate, subtitleDropped, true
 }
 
-// planWithoutLowerVersionV3 is the last resort when input's lower qualities
-// belonged to a lower version and no version planned: input planned as though
-// the item had none, so the source follows its own policy, transcoded when 4K
-// transcoding allows it and at original quality with a warning when it does
-// not. Nil when no lower version served input or that plan is refused too.
+// planWithoutLowerVersionV3 retries the original file under its own policy
+// when no alternate could serve the lower quality. Return that plan or its
+// refusal, since the initial refusal may only have directed us to a lower
+// version. Nil means there was no lower version to reconsider.
 func (h *PlaybackHandler) planWithoutLowerVersionV3(ctx context.Context, input playback.PlannerInputV3) *alternateCandidateV3 {
 	if input.LowerVersion == nil {
 		return nil
 	}
 	input.LowerVersion = nil
 	result, toneMapErr := h.planPlaybackWithCapabilitiesV3(ctx, input)
-	if result.Terminal != nil {
-		return nil
-	}
 	return &alternateCandidateV3{file: input.EffectiveFile, request: input.Request, audioIndex: input.AudioTrackIndex, result: result, toneMapErr: toneMapErr}
 }
 
@@ -6346,8 +6333,7 @@ func (h *PlaybackHandler) planReplanAlternateV3(r *http.Request, p replanPlannin
 			}
 			return candidateAudioIndex, subtitleDropped, err
 		},
-		selectionUnavailableMessage: "The selected subtitle track is unavailable in the fallback media version.",
-		requestedEdition:            p.requestedFile,
+		requestedEdition: p.requestedFile,
 	}, planned)
 	if chosen.result.Terminal != nil {
 		if fallback := h.planWithoutLowerVersionV3(ctx, h.plannerInputV3(ctx, p.planningV3, planned.request, planned.file, planned.audioIndex)); fallback != nil {
@@ -7930,10 +7916,6 @@ func lowerVersionForFileV3(lower *playback.LowerVersionV3, file *models.MediaFil
 	}
 	return &playback.LowerVersionV3{Requested: lower.Requested, Lower: playback.SourceDescriptorFromFileV3(file, 0)}
 }
-
-// terminalSubtitleUnavailableInVersionV3 is the handler's own refusal of an
-// alternate version that lacks the selected subtitle track.
-const terminalSubtitleUnavailableInVersionV3 = "subtitle_unavailable_in_version"
 
 // planWithoutSubtitleV3 plans input's file again with the selected subtitle
 // cleared. It returns nil unless that plan can run: a progressive remux this
