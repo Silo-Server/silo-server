@@ -551,10 +551,31 @@ func (q *heldMovieClaim) Claim(context.Context, int) ([]models.MovieMatchJob, er
 func TestFirstScanAttachesTrailerWithIndependentMovieLeaseDB(t *testing.T) {
 	for _, scenario := range []string{
 		"slow match", "worker lost after linking", "provider backoff", "attachment interrupted",
-		"extra stat failed", "parked match", "parked attachment",
+		"extra stat failed", "owner unavailable", "root quality suffix", "parked match", "parked attachment",
 	} {
 		t.Run(scenario, func(t *testing.T) { checkIndependentMovieLease(t, scenario) })
 	}
+}
+
+func writeLeasedMovieFixture(t *testing.T, root, scenario string) (dir, movie string) {
+	t.Helper()
+	dir = filepath.Join(root, taggedName(batman))
+	movieDir := dir
+	trailer := filepath.Join(dir, "Trailers", "First Look.mkv")
+	if scenario == "worker lost after linking" {
+		trailer = filepath.Join(dir, taggedName(batman)+"-trailer.mkv")
+		movieDir = filepath.Join(dir, "1080p")
+	}
+	name := taggedName(batman)
+	if scenario == "root quality suffix" {
+		dir = root
+		movieDir = dir
+		trailer = filepath.Join(dir, name+"-trailer.mkv")
+		name += ".1080p"
+	}
+	movie = writeMovieFile(t, movieDir, name+".mkv")
+	writeMovieFile(t, filepath.Dir(trailer), filepath.Base(trailer))
+	return dir, movie
 }
 
 func checkIndependentMovieLease(t *testing.T, scenario string) {
@@ -562,15 +583,7 @@ func checkIndependentMovieLease(t *testing.T, scenario string) {
 	lostWorker := scenario == "worker lost after linking"
 	h := newIngestHarness(t, &stubTMDB{movies: []catalogMovie{batman}})
 	folder := h.movieLibrary(t, t.TempDir())
-	dir := filepath.Join(folder.Paths[0], taggedName(batman))
-	movieDir := dir
-	trailer := filepath.Join(dir, "Trailers", "First Look.mkv")
-	if lostWorker {
-		trailer = filepath.Join(dir, taggedName(batman)+"-trailer.mkv")
-		movieDir = filepath.Join(dir, "1080p")
-	}
-	movie := writeMovieFile(t, movieDir, taggedName(batman)+".mkv")
-	writeMovieFile(t, filepath.Dir(trailer), filepath.Base(trailer))
+	dir, movie := writeLeasedMovieFixture(t, folder.Paths[0], scenario)
 	ctx := t.Context()
 	result, err := h.scan.ScanFolder(ctx, folder)
 	if err != nil {
@@ -614,10 +627,14 @@ func checkIndependentMovieLease(t *testing.T, scenario string) {
 		jobs[0] = h.reclaimMovie(t, queue, dir, jobs[0])
 	}
 	independent := scanner.NewScanner(files, "", nil, 1, false, 0)
-	if scenario == "attachment interrupted" || scenario == "extra stat failed" {
+	switch scenario {
+	case "attachment interrupted", "extra stat failed", "owner unavailable":
 		queue.SetExtraAttacher(func(ctx context.Context, id int, paths []string) error {
+			if scenario == "owner unavailable" {
+				return independent.AttachMovieExtras(ctx, id, []string{filepath.Join(dir, "offline", "Trailers", "First Look.mkv")})
+			}
 			if scenario == "extra stat failed" {
-				return independent.AttachMovieExtras(ctx, id, []string{filepath.Join(filepath.Dir(paths[0]), "Unavailable.mkv")})
+				return independent.AttachMovieExtras(ctx, id, []string{filepath.Join(filepath.Dir(paths[0]), strings.Repeat("x", 256)+".mkv")})
 			}
 			return context.Canceled
 		})
@@ -691,6 +708,18 @@ func (h *ingestHarness) checkParkedMovie(t *testing.T, worker *metadata.MatchWor
 	jobs, err := queue.ClaimByFolderAndPathPrefix(ctx, id, filepath.Dir(movie), 1, time.Time{})
 	if err != nil || len(jobs) != 1 || !jobs[0].ExtrasOnly {
 		t.Fatalf("retry parked attachment: %v, %v", jobs, err)
+	}
+	// A renamed trailer must not keep an already matched movie parked.
+	trailer := filepath.Join(filepath.Dir(movie), "Trailers", "First Look.mkv")
+	if err := os.Rename(trailer, trailer+".old"); err != nil {
+		t.Fatal(err)
+	}
+	queue.SetExtraAttacher(h.scan.AttachMovieExtras)
+	if err := queue.Delete(ctx, job.File.ID, jobs[0].LeaseToken); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := queue.CountByFolder(ctx, id); err != nil || n != 0 {
+		t.Fatalf("queue after trailer rename: %d, %v", n, err)
 	}
 }
 

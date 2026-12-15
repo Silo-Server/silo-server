@@ -71,6 +71,8 @@ type extrasClassifier struct {
 	// probeFS switches ownership checks to bounded os.ReadDir probes for
 	// single-file (watch event) scans, which have no walked path list.
 	probeFS bool
+	// Deferred attachments must retry an inconclusive ownership probe.
+	probeErr error
 }
 
 // newExtrasClassifier builds a classifier from the paths a scan walked under
@@ -305,17 +307,23 @@ func (c *extrasClassifier) probeOwner(owner string) bool {
 		return owns
 	}
 	owns := false
-	if rules, ignored, err := scanRootIgnoreRules(owner, c.libraryRoots); err == nil && !ignored {
-		if librarykind.IsMovie(c.folderType) {
-			owns, _ = c.walkMedia(owner, 1, rules, func(string) (bool, string) { return true, "" })
-		} else {
-			owns, _ = c.walkMedia(owner, showEvidenceDepth, rules, func(file string) (bool, string) {
-				if filepath.Dir(file) == owner {
-					return true, ""
-				}
-				return c.showEvidence(file, owner)
-			})
-		}
+	rules, ignored, err := scanRootIgnoreRules(owner, c.libraryRoots)
+	c.probeErr = err
+	if err != nil || ignored {
+		return false
+	}
+	if librarykind.IsMovie(c.folderType) {
+		owns, _ = c.walkMedia(owner, 1, rules, func(string) (bool, string) { return true, "" })
+	} else {
+		owns, _ = c.walkMedia(owner, showEvidenceDepth, rules, func(file string) (bool, string) {
+			if filepath.Dir(file) == owner {
+				return true, ""
+			}
+			return c.showEvidence(file, owner)
+		})
+	}
+	if owns {
+		c.probeErr = nil
 	}
 	if c.probedOwners != nil {
 		c.probedOwners[owner] = owns
@@ -336,10 +344,15 @@ func (c *extrasClassifier) walkMedia(dir string, depth int, inherited []ignoreRu
 	}
 	entries, err := fspath.ReadDir(dir)
 	if err != nil {
+		c.probeErr = err
 		return false, ""
 	}
 	rules, ignored, err := dirIgnoreRules(inherited, dir, dir, entries)
-	if err != nil || ignored {
+	if err != nil {
+		c.probeErr = err
+		return false, ""
+	}
+	if ignored {
 		return false, ""
 	}
 	for _, entry := range entries {
@@ -485,7 +498,12 @@ func extraPathsForMovie(roots []string, extras []extraCandidate) func(string) []
 		}
 	}
 	return func(movie string) []string {
-		paths := slices.Clone(stems[strings.TrimSuffix(movie, filepath.Ext(movie))])
+		// FindParentContentIDForStem accepts any dot-delimited suffix.
+		var paths []string
+		for stem := movie; filepath.Ext(stem) != ""; {
+			stem = strings.TrimSuffix(stem, filepath.Ext(stem))
+			paths = append(paths, stems[stem]...)
+		}
 		for dir := filepath.Dir(movie); ; dir = filepath.Dir(dir) {
 			paths = append(paths, dirs[dir]...)
 			if filepath.Dir(dir) == dir {
@@ -519,9 +537,23 @@ func (s *Scanner) AttachMovieExtras(ctx context.Context, folderID int, paths []s
 		if ignored {
 			continue
 		}
-		if extra, ok := classifier.classify(path); ok {
-			extras = append(extras, extra)
+		extra, ok := classifier.classify(path)
+		if classifier.probeErr != nil {
+			return classifier.probeErr
 		}
+		if !ok {
+			continue
+		}
+		// A renamed file is obsolete, but an unavailable owner should be retried.
+		if _, err := fspath.Stat(path); os.IsNotExist(err) {
+			if _, err := fspath.Stat(extraParentLookupDir(extra)); err != nil {
+				return err
+			}
+			continue
+		} else if err != nil {
+			return err
+		}
+		extras = append(extras, extra)
 	}
 	var result ScanResult
 	if err := s.processScopeExtras(ctx, folder, extras, nil, &result); err != nil {
