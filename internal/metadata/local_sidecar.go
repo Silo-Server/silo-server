@@ -814,7 +814,7 @@ func (s *MetadataService) checkLocalItemSidecarsWithSources(
 	}
 	switch {
 	case previous == nil:
-		record.ProviderIDs, err = s.localDeclaredProviderIDs(ctx, sources, req)
+		record.ProviderIDs, err = s.localDeclaredProviderIDs(ctx, record.FolderID, item.ContentID, sources, req)
 		return record, localReapplyNone, err
 	case previous.Fingerprint == "":
 		// A record made while this level had no local provider: the first
@@ -873,7 +873,7 @@ func (s *MetadataService) reapplyChangedLocalItem(
 		// The record went away meanwhile (its library row was replaced), or
 		// was made while this level had no local provider: record a
 		// baseline, as on first sight.
-		if record.ProviderIDs, err = s.localDeclaredProviderIDs(ctx, sources, req); err != nil {
+		if record.ProviderIDs, err = s.localDeclaredProviderIDs(ctx, record.FolderID, item.ContentID, sources, req); err != nil {
 			return record, localReapplyNone, err
 		}
 		return record, localReapplyRecorded, s.storeLockedItemRecord(ctx, item, record, previous, localReapplyRecorded)
@@ -1401,13 +1401,6 @@ func localMediaReachable(content localSidecarContent) bool {
 		}
 	}
 	return true
-}
-
-// localDeclaredProviderIDs returns the provider IDs the local files declare
-// for an item.
-func (s *MetadataService) localDeclaredProviderIDs(ctx context.Context, providers localSources, req MetadataRequest) (map[string]string, error) {
-	ids, _, err := localDocumentIdentity(ctx, providers, req)
-	return ids, err
 }
 
 // A URL-only NFO declares IDs without supplying a metadata document.

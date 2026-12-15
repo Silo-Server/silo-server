@@ -257,22 +257,35 @@ func (s *MetadataService) filterSplitSources(ctx context.Context, id string, fol
 }
 
 // A split can reject the first document and read a later version.
-// Track the same eligible files on the initial match and on later scans.
-func (s *MetadataService) localItemFingerprint(ctx context.Context, folderID int, id string, sources localSources, req MetadataRequest) (string, error) {
+// Select the same files for change detection, identity and artwork.
+// If every candidate conflicts, keep the rejected IDs for the baseline.
+func (s *MetadataService) selectSidecarFiles(ctx context.Context, folderID int, id string, req *MetadataRequest) (map[string]string, error) {
 	if req.ContentType != matchContentTypeMovie || len(req.AllGroupFilePaths) <= 1 || !contentid.IsLocal(id) {
-		return itemSidecarFingerprint(ctx, sources, req)
+		return nil, nil
 	}
 	pinned, whole, err := s.pinnedUnmatchedBySplit(ctx, id)
+	if err != nil || !pinned || !whole {
+		return nil, err
+	}
+	return s.filterSplitSources(ctx, id, folderID, req, &ImageRequest{})
+}
+
+func (s *MetadataService) localItemFingerprint(ctx context.Context, folderID int, id string, sources localSources, req MetadataRequest) (string, error) {
+	rejected, err := s.selectSidecarFiles(ctx, folderID, id, &req)
 	if err != nil {
 		return "", err
 	}
-	if pinned && whole {
-		if _, err := s.filterSplitSources(ctx, id, folderID, &req, &ImageRequest{}); err != nil {
-			return "", err
-		}
-		if len(req.AllGroupFilePaths) == 0 {
-			return emptySidecarFingerprint, nil
-		}
+	if rejected != nil {
+		return emptySidecarFingerprint, nil
 	}
 	return itemSidecarFingerprint(ctx, sources, req)
+}
+
+func (s *MetadataService) localDeclaredProviderIDs(ctx context.Context, folderID int, id string, providers localSources, req MetadataRequest) (map[string]string, error) {
+	rejected, err := s.selectSidecarFiles(ctx, folderID, id, &req)
+	if err != nil || rejected != nil {
+		return rejected, err
+	}
+	ids, _, err := localDocumentIdentity(ctx, providers, req)
+	return ids, err
 }

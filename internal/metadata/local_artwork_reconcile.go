@@ -184,7 +184,7 @@ func (s *MetadataService) reconcileLocalItem(ctx context.Context, folderID int, 
 	// the library offers the item nothing, and a row with no slot records that
 	// it read them, so the next check does not pick the item again. The
 	// selector leaves such a library out (conflictingArtworkLibraries).
-	declared, err := s.localDeclaredProviderIDs(ctx, sources, req)
+	declared, err := s.localDeclaredProviderIDs(ctx, folderID, item.ContentID, sources, req)
 	if err != nil {
 		return err
 	}

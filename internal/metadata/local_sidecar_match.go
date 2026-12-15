@@ -168,7 +168,7 @@ func (s *MetadataService) newMatchSidecars(ctx context.Context, req ProcessReque
 	// The same call the scan's first check makes, after the fingerprint, so
 	// the IDs are never newer than the files the stamp covers.
 	if len(m.itemSources) > 0 {
-		if m.declared, err = s.localDeclaredProviderIDs(ctx, m.itemSources, m.itemReq); err != nil {
+		if m.declared, err = s.localDeclaredProviderIDs(ctx, m.folderID, m.contentID, m.itemSources, m.itemReq); err != nil {
 			return nil, err
 		}
 	}

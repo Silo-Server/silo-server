@@ -782,16 +782,14 @@ func TestSplitMovieSpecialistIdentifyDB(t *testing.T) {
 	}
 }
 
-func checkSplitSelectedDocument(t *testing.T) {
+func (h *ingestHarness) addSplitVersion(t *testing.T, folder *models.MediaFolder, id, name string) string {
 	t.Helper()
-	h, folder, _, file, initial := provisionalSplitMovie(t)
-	writeFixtureFile(t, strings.TrimSuffix(file, ".mkv")+".nfo", movieNFO("Wrong", "Source", tmdbID(batman.tmdb)))
-	dir := filepath.Join(folder.Paths[0], "Other")
-	extra := writeMovieFile(t, dir, "Other.mkv")
+	dir := filepath.Join(folder.Paths[0], name)
+	extra := writeMovieFile(t, dir, name+".mkv")
 	ctx := t.Context()
 	if _, err := h.pool.Exec(ctx, `
  INSERT INTO media_files (content_id, media_folder_id, file_path, observed_root_path, file_size)
- VALUES ($1, $2, $3, $4, 1)`, initial.contentID, folder.ID, extra, dir); err != nil {
+ VALUES ($1, $2, $3, $4, 1)`, id, folder.ID, extra, dir); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.pool.Exec(ctx, `
@@ -799,6 +797,15 @@ func checkSplitSelectedDocument(t *testing.T) {
  VALUES ($1, 'root', $2, 'movie', 'Quiet Orbit')`, folder.ID, dir); err != nil {
 		t.Fatal(err)
 	}
+	return dir
+}
+
+func checkSplitSelectedDocument(t *testing.T) {
+	t.Helper()
+	h, folder, _, file, initial := provisionalSplitMovie(t)
+	writeFixtureFile(t, strings.TrimSuffix(file, ".mkv")+".nfo", movieNFO("Wrong", "Source", tmdbID(batman.tmdb)))
+	ctx := t.Context()
+	dir := h.addSplitVersion(t, folder, initial.contentID, "Other")
 	path := filepath.Join(dir, "Other.nfo")
 	writeFixtureFile(t, path, "<movie><title>Quiet Orbit</title></movie>")
 	req := metadata.ProcessRequest{ContentID: initial.contentID, FolderID: strconv.Itoa(folder.ID), Mode: metadata.ModeScheduledRefresh}
@@ -822,48 +829,28 @@ func checkSplitSelectedDocument(t *testing.T) {
 
 func TestSplitMovieArtworkConflictDB(t *testing.T) {
 	t.Run("edit eligible document", checkSplitSelectedDocument)
+	t.Run("mixed documents in second library", func(t *testing.T) { checkSplitArtwork(t, true) })
+	t.Run("one document in second library", func(t *testing.T) { checkSplitArtwork(t, false) })
+}
+
+func checkSplitArtwork(t *testing.T, mixed bool) {
+	t.Helper()
 	h, folder, _, file, initial := provisionalSplitMovie(t)
 	primary := strings.TrimSuffix(file, ".mkv") + ".nfo"
 	writeFixtureFile(t, primary, "<movie><title>Quiet Orbit</title></movie>")
 	h.ingest(t, folder)
 	other := h.movieLibrary(t, t.TempDir())
 	metadata.SetChainForTest(h.service, other.ID, nfo.NewProvider())
-	dir := filepath.Join(other.Paths[0], "Other")
-	extra := writeMovieFile(t, dir, "Other.mkv")
 	ctx := t.Context()
-	if _, err := h.pool.Exec(ctx, `
- INSERT INTO media_files (content_id, media_folder_id, file_path, observed_root_path, file_size)
- VALUES ($1, $2, $3, $4, 1)`, initial.contentID, other.ID, extra, dir); err != nil {
-		t.Fatal(err)
-	}
+	dir := h.addSplitVersion(t, other, initial.contentID, "Other")
 	if _, err := h.pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, initial.contentID, other.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.pool.Exec(ctx, `
- INSERT INTO media_identity_overrides (media_folder_id, scope, root_path, forced_type, forced_title)
- VALUES ($1, 'root', $2, 'movie', 'Quiet Orbit')`, other.ID, dir); err != nil {
-		t.Fatal(err)
-	}
-	// An item-wide refresh can find the title in one library and the
-	// standalone poster in another, before any sidecar observations exist.
-	standalone := filepath.Join(dir, "Other-poster.jpg")
-	writeFixtureFile(t, standalone, "poster")
-	generic := filepath.Join(dir, "movie.nfo")
-	writeFixtureFile(t, generic, movieNFO("Wrong", "Source", tmdbID(batman.tmdb)))
 	repo := catalog.NewItemRepository(h.pool)
-	if err := h.service.RefreshItem(ctx, initial.contentID); err != nil {
-		t.Fatal(err)
-	}
-	item, err := repo.GetByID(ctx, initial.contentID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if item.Title != "Quiet Orbit" || item.PosterSourcePath != "" {
-		t.Errorf("refresh: title %q poster %q", item.Title, item.PosterSourcePath)
-	}
+	dirs := []string{other.Paths[0], dir}
 	checkSidecars := func(want string) {
 		t.Helper()
-		if _, err := h.service.CheckLocalSidecars(ctx, other.ID, other.Paths[0], scanner.ReadSidecarListing([]string{other.Paths[0], dir})); err != nil {
+		if _, err := h.service.CheckLocalSidecars(ctx, other.ID, other.Paths[0], scanner.ReadSidecarListing(dirs)); err != nil {
 			t.Fatal(err)
 		}
 		item, err := repo.GetByID(ctx, initial.contentID)
@@ -873,6 +860,36 @@ func TestSplitMovieArtworkConflictDB(t *testing.T) {
 		if fileOf(item.PosterSourcePath) != want {
 			t.Fatalf("sidecars: poster %q, want %q", item.PosterSourcePath, want)
 		}
+	}
+	if mixed {
+		writeFixtureFile(t, filepath.Join(dir, "Other.nfo"), movieNFO("Wrong", "Source", tmdbID(batman.tmdb)))
+		next := h.addSplitVersion(t, other, initial.contentID, "Correct")
+		dirs = append(dirs, next)
+		writeFixtureFile(t, filepath.Join(next, "Correct.nfo"), "<movie><title>Quiet Orbit</title></movie>")
+		poster := filepath.Join(next, "Correct-poster.jpg")
+		writeFixtureFile(t, poster, "poster")
+		checkSidecars(poster)
+		if err := h.service.RefreshTargetForLibrary(ctx, metadata.RefreshTargetItem, initial.contentID, folder.ID); err != nil {
+			t.Fatal(err)
+		}
+		checkSidecars(poster)
+		return
+	}
+	// An item-wide refresh can find the title in one library and the
+	// standalone poster in another, before any sidecar observations exist.
+	standalone := filepath.Join(dir, "Other-poster.jpg")
+	writeFixtureFile(t, standalone, "poster")
+	generic := filepath.Join(dir, "movie.nfo")
+	writeFixtureFile(t, generic, movieNFO("Wrong", "Source", tmdbID(batman.tmdb)))
+	if err := h.service.RefreshItem(ctx, initial.contentID); err != nil {
+		t.Fatal(err)
+	}
+	item, err := repo.GetByID(ctx, initial.contentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item.Title != "Quiet Orbit" || item.PosterSourcePath != "" {
+		t.Errorf("refresh: title %q poster %q", item.Title, item.PosterSourcePath)
 	}
 	checkSidecars("")
 	writeNewerFile(t, standalone, "changed poster")
