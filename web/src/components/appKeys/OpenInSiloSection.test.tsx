@@ -2,6 +2,15 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  captureProfileRequestContext,
+  getProfileToken,
+  onProfileUnverified,
+  setAccessToken,
+  setProfileId,
+  setProfileToken,
+} from "@/api/client";
+import profileVerificationRequired from "../../../../contracts/api/v2/fixtures/profile_verification_required.json";
 import { V2ProblemError } from "@/api/v2/request";
 import { expectNoLinkCarrying } from "./codeLinkGuard.test-support";
 import { OpenInSiloSection } from "./OpenInSiloSection";
@@ -70,6 +79,11 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  onProfileUnverified(null);
+  setProfileId(null);
+  setProfileToken(null);
+  setAccessToken(null);
+  vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
@@ -83,24 +97,65 @@ it("offers a retry when the session answer can't be read", () => {
   expect(state.access.refetch).toHaveBeenCalledTimes(1);
 });
 
-// A main profile whose PIN this browser hasn't proven is asked for it, and
-// the code is requested again with the verified profile.
-it("asks for the main profile's PIN and tries again", async () => {
-  state.createSessionAppCode
-    .mockRejectedValueOnce(problem("profile_verification_required", 403))
-    .mockResolvedValueOnce(code);
-  state.verifyProfilePin.mockResolvedValue({ valid: true, profile_token: "tok" });
-  mount();
+// Exercise the real request boundary. The default auth listener drops the
+// profile, which would unmount the local PIN prompt before it could render.
+async function requestWithRejectedProof(proof: string | null = "expired") {
+  const api = await vi.importActual<typeof import("@/api/v2/appCodes")>("@/api/v2/appCodes");
+  state.createSessionAppCode.mockImplementation(api.createSessionAppCode);
+  setAccessToken("fixture-account");
+  setProfileId("p-main");
+  setProfileToken(proof);
+  const clear = vi.fn(() => setProfileId(null));
+  onProfileUnverified(clear);
+  const send = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      Response.json(profileVerificationRequired, {
+        status: 403,
+        headers: { "Content-Type": "application/problem+json" },
+      }),
+    )
+    .mockResolvedValueOnce(Response.json(code));
+  vi.stubGlobal("fetch", send);
+  const view = render(<OpenInSiloSection />);
   fireEvent.click(screen.getByRole("button", { name: "Get a code for the Silo app" }));
   const pin = await screen.findByLabelText("PIN");
-  fireEvent.change(pin, { target: { value: "1234" } });
-  fireEvent.submit(pin.closest("form")!);
-  await screen.findByText(code.code);
-  expect(state.selectProfile).toHaveBeenCalledWith(
-    expect.objectContaining({ id: "p-main" }),
-    "tok",
-  );
-  await waitFor(() => expect(state.createSessionAppCode).toHaveBeenCalledTimes(2));
+  expect(getProfileToken()).toBeNull();
+  expect(clear).not.toHaveBeenCalled();
+  return { ...view, pin, send, clear };
+}
+
+it.each([null, "expired"])(
+  "verifies before retrying a rejected main profile (%s)",
+  async (initial) => {
+    const { pin, send, clear } = await requestWithRejectedProof(initial);
+    state.verifyProfilePin.mockResolvedValueOnce({ valid: true, profile_token: "renewed" });
+    state.selectProfile.mockImplementationOnce((_, proof) => setProfileToken(proof));
+    fireEvent.change(pin, { target: { value: "1234" } });
+    fireEvent.submit(pin.closest("form")!);
+    await screen.findByText(code.code);
+    expect(send).toHaveBeenCalledTimes(2);
+    const headers = new Headers(send.mock.calls[1]?.[1]?.headers);
+    expect(headers.get("X-Profile-Id")).toBe("p-main");
+    expect(headers.get("X-Profile-Token")).toBe("renewed");
+    expect(clear).not.toHaveBeenCalled();
+  },
+);
+
+it("clears an unverified profile when the person cancels the PIN prompt", async () => {
+  const { pin, clear, send } = await requestWithRejectedProof();
+  fireEvent.keyDown(pin, { key: "Escape" });
+  await waitFor(() => expect(clear).toHaveBeenCalledOnce());
+  expect(send).toHaveBeenCalledOnce();
+});
+
+it("leaves the next profile selected when the original PIN prompt unmounts", async () => {
+  const { unmount, clear } = await requestWithRejectedProof();
+  setProfileId("other");
+  setProfileToken("new-profile");
+  unmount();
+  expect(clear).not.toHaveBeenCalled();
+  expect(captureProfileRequestContext()?.profileId).toBe("other");
 });
 
 // The request isn't acting as the household's main profile: say so, rather
@@ -232,15 +287,13 @@ it("ignores an in-flight PIN result when setup closes", async () => {
   const pinResult = new Promise<{ valid: boolean; profile_token: string }>((resolve) => {
     finish = resolve;
   });
-  state.createSessionAppCode.mockRejectedValueOnce(problem("profile_verification_required", 403));
   state.verifyProfilePin.mockReturnValueOnce(pinResult);
-  const view = render(<OpenInSiloSection />);
-  fireEvent.click(screen.getByRole("button", { name: "Get a code for the Silo app" }));
-  const pin = await screen.findByLabelText("PIN");
+  const { pin, clear, rerender } = await requestWithRejectedProof();
   fireEvent.change(pin, { target: { value: "1234" } });
   fireEvent.submit(pin.closest("form")!);
   state.capability = { data: { state: "available", app_codes: false } };
-  view.rerender(<OpenInSiloSection />);
+  rerender(<OpenInSiloSection />);
+  expect(clear).toHaveBeenCalledOnce();
   await act(async () => finish({ valid: true, profile_token: "token" }));
   expect(state.selectProfile).not.toHaveBeenCalled();
   expect(state.createSessionAppCode).toHaveBeenCalledOnce();

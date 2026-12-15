@@ -76,12 +76,12 @@ export async function createInvitationAppCode(
 }
 
 /** An app code for the signed-in account ("Open in Silo"). */
-export async function createSessionAppCode(): Promise<SessionAppCode> {
+export async function createSessionAppCode(pinPrompt?: AbortSignal): Promise<SessionAppCode> {
   // Bound to the profile active when the person asked: only the household's
   // main profile may make one.
   const profileContext = captureProfileRequestContext();
   const result = profileContext
-    ? await v2("POST /api/v2/auth/app-codes", { body: {}, profileContext })
+    ? await v2("POST /api/v2/auth/app-codes", { body: {}, profileContext, pinPrompt })
     : await v2("POST /api/v2/auth/app-codes", { body: {} });
   return checked("createAppCode", result) as SessionAppCode;
 }

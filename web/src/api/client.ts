@@ -714,19 +714,42 @@ export async function fetchWithSession(
  * Drops the active PIN token and notifies the profile-unverified listener when
  * the server rejected the profile authority that is still the active one. A
  * rejection for a profile the user has since switched away from is ignored.
+ * A mounted PIN prompt can own the retry. Dismissing it without verifying
+ * returns control to the usual listener for that same profile.
  */
 export function reportProfileUnverified(
   requestProfileId: string | null,
   requestProfileToken: string | null,
   snapshot?: ProfileRequestContextSnapshot,
+  pinPrompt?: AbortSignal,
 ): void {
   const stillActive = snapshot
     ? isCapturedProfileAuthorityActive(snapshot)
     : getProfileId() === requestProfileId && getProfileToken() === requestProfileToken;
-  if (stillActive) {
-    setProfileToken(null);
+  if (!stillActive) return;
+  setProfileToken(null);
+  if (!snapshot || !pinPrompt || pinPrompt.aborted) {
     profileUnverifiedListener?.();
+    return;
   }
+
+  // A reload while the prompt is open must also require a fresh selection.
+  storage.remove(storage.KEYS.CURRENT_PROFILE);
+  const session = captureSessionIdentity();
+  const generation = getProfileTokenGeneration();
+  pinPrompt.addEventListener(
+    "abort",
+    () => {
+      if (
+        isSessionIdentityCurrent(session) &&
+        getProfileId() === requestProfileId &&
+        getProfileTokenGeneration() === generation
+      ) {
+        profileUnverifiedListener?.();
+      }
+    },
+    { once: true },
+  );
 }
 
 function buildApiHeaders(options: RequestInit = {}): Record<string, string> {

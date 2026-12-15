@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { appCodesAvailable } from "./appCodeAvailability";
 import { ownDevicesPath } from "./devicePaths";
@@ -52,6 +52,9 @@ function AccountCode({
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [askPin, setAskPin] = useState(false);
+  const pinPrompt = useRef<AbortController | null>(null);
+  useLayoutEffect(() => () => pinPrompt.current?.abort(), []);
+
   // The server refused this session although the access answer said it may:
   // the answer went stale (the session was replaced, say). Show the notice
   // for this session, with the refreshed answer's sign-in-again choice.
@@ -64,7 +67,9 @@ function AccountCode({
     setFailed(null);
     setDenied(false);
     try {
-      const appCode = await createSessionAppCode();
+      const prompt = profile ? new AbortController() : null;
+      pinPrompt.current = prompt;
+      const appCode = await createSessionAppCode(prompt?.signal);
       setIssued({ appCode, expiresAt: Date.now() + appCode.expires_in * 1000 });
     } catch (error) {
       if (!(error instanceof V2ProblemError)) setFailed(t("web.auth.appCode.failed"));
@@ -159,10 +164,14 @@ function AccountCode({
       <ProfilePinDialog
         profile={askPin ? profile : null}
         description={t("web.settings.openInSilo.pinDescription")}
-        onClose={() => setAskPin(false)}
+        onClose={() => {
+          pinPrompt.current?.abort();
+          setAskPin(false);
+        }}
         onVerified={(verified, token) => {
           setAskPin(false);
           selectProfile(verified, token);
+          pinPrompt.current?.abort();
           void issue();
         }}
         verifyPin={verifyProfilePin}
