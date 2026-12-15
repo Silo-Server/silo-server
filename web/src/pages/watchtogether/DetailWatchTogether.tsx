@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useLiveTitleActions, type PartyTitle } from "./hooks/useLiveTitleActions";
-import { useItemEpisodes } from "@/hooks/queries/episodes";
+import { useSeasonEpisodes } from "@/hooks/queries/episodes";
 import { episodeSubtitle } from "@/lib/episodeCardLabels";
 import type { ItemDetail, Season } from "@/api/types";
 import type { ActionBarWatchTogether } from "@/pages/ItemDetail/components/ActionBar";
@@ -29,9 +29,8 @@ export function useDetailWatchTogether(options: DetailWatchTogetherOptions) {
  * The series page's Watch Together wiring. The party's default episode is the
  * one the play button starts. The server resolves each season's target with
  * the same rule as the series target, so the season holding it is the one
- * whose own target matches. A single-season show already reads that season's
- * episodes for its grid; a multi-season show reads them only once Start Party
- * opens or a live room could take a suggestion.
+ * whose own target matches. The episode list shares the series
+ * page's cache. Read another season only when starting or suggesting a party.
  */
 export function useSeriesDetailWatchTogether({
   item,
@@ -53,8 +52,12 @@ export function useSeriesDetailWatchTogether({
   const nextUpSeason = item.play_content_id
     ? seasons.find((season) => season.play_content_id === item.play_content_id)
     : undefined;
-  const readEpisodes = seasons.length === 1 || open || live !== null;
-  const episodes = useItemEpisodes(readEpisodes ? nextUpSeason?.content_id : undefined, libraryId);
+  const readEpisodes = open || live !== null;
+  const episodes = useSeasonEpisodes(
+    readEpisodes ? item.content_id : undefined,
+    nextUpSeason?.season_number ?? -1,
+    libraryId,
+  );
   // The list names the episode, or the multi-episode row that plays it when
   // the list folds it into one.
   const nextUpEpisode = episodes.data?.episodes.find(

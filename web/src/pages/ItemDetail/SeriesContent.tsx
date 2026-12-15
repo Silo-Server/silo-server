@@ -5,7 +5,7 @@ import { buildFieldFilterHref } from "@/pages/catalogSearchParams";
 import { useStartShuffle } from "@/hooks/queries/shuffles";
 import { useRefreshItemMetadata } from "@/hooks/queries/items";
 import { useSimilarItems } from "@/hooks/queries/recommendations";
-import { useItemEpisodes, useSeasons } from "@/hooks/queries/episodes";
+import { useSeasonEpisodes, useSeasons } from "@/hooks/queries/episodes";
 import { useLibraryCapabilities } from "@/hooks/queries/admin/libraries";
 import { useAmbientColor } from "@/hooks/useAmbientColor";
 import { useAuth } from "@/hooks/useAuth";
@@ -40,7 +40,6 @@ import { EpisodeCarouselSkeleton, RecommendationGridSkeleton } from "./component
 import { resolveLeafPrimaryAction, resolveSeriesPrimaryAction } from "./itemDetailLayout";
 import { canCurateMetadata as canCurateMetadataForUser } from "@/lib/permissions";
 import { hasMachineTranslation } from "./components/machineTranslation";
-import EpisodesTranslationAction from "./components/EpisodesTranslationAction";
 import { useT } from "@/i18n";
 import { useOpenedOnce } from "@/hooks/useOpenedOnce";
 import { ItemMetadataDialogLoader } from "@/components/admin/libraries/metadata/ItemMetadataDialogLoader";
@@ -149,9 +148,11 @@ export default function SeriesContent({
     item,
     selection?.season_number ?? playDetail?.season_number ?? undefined,
   );
-  const query = useItemEpisodes(season?.content_id, libraryId);
+  // Some episodes have a season number before they are linked to a season ID.
+  const seasonNumber = season?.season_number ?? -1;
+  const query = useSeasonEpisodes(item.content_id, seasonNumber, libraryId);
   const episodes = query.data?.episodes ?? [];
-  const playback = useEpisodePlaybackList(season?.content_id, libraryId, episodes);
+  const playback = useEpisodePlaybackList(item.content_id, seasonNumber, libraryId, episodes);
   const row = rowForEpisode(episodes, episode?.content_id);
   const playRow = rowForEpisode(episodes, item.play_content_id);
   const playTarget = playRow ?? playDetail;
@@ -167,16 +168,7 @@ export default function SeriesContent({
         })
       : undefined;
   const primaryAction = resolveSeriesPrimaryAction(item, playCode);
-  const pendingLanguage = episodes.find(
-    (e) => e.pending_translation_language,
-  )?.pending_translation_language;
-  const translation = useOnViewTranslation(
-    season
-      ? { content_id: season.content_id, pending_translation_language: pendingLanguage }
-      : undefined,
-  );
-
-  const navigation = seasonsLoading ? (
+  const navigation = seasonsPending ? (
     <div className="page-shell">
       <EpisodeCarouselSkeleton />
     </div>
@@ -184,7 +176,7 @@ export default function SeriesContent({
     <div className="page-shell flex items-center gap-4 py-4" role="alert">
       {seasonsError ? t("web.detail.page.itemLoadFailed") : t("web.detail.seasons.notFound")}
       <Button variant="outline" onClick={() => void retrySeasons()}>
-        {t("common.retry")}
+        {t("common.tryAgain")}
       </Button>
     </div>
   ) : (
@@ -192,6 +184,7 @@ export default function SeriesContent({
       <EpisodeCarousel
         key={season.content_id}
         season={season}
+        seriesId={item.content_id}
         episodes={episodes}
         playbackEpisodes={playback.episodes}
         unscopedPending={playback.pending}
@@ -201,19 +194,14 @@ export default function SeriesContent({
         episodeLabels={item.episode_labels}
         controls={
           <SeasonPicker
+            seriesId={item.content_id}
             seasons={seasons}
             current={season}
             libraryId={libraryId}
             compact={episodes.length > EPISODES_PER_PAGE}
           />
         }
-        status={
-          <EpisodesTranslationAction
-            translating={translation.translating}
-            onTranslate={translation.onTranslate}
-          />
-        }
-        loading={query.isLoading}
+        loading={query.isPending}
         error={query.isError}
         retry={() => void query.refetch()}
       />
@@ -237,7 +225,7 @@ export default function SeriesContent({
             item={episode}
             series={item}
             libraryId={libraryId}
-            currentSeason={season}
+            seasonId={season?.content_id}
             row={row}
           >
             {navigation}

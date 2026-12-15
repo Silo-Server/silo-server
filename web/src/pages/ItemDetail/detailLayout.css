@@ -63,6 +63,12 @@
     display: none;
   }
 
+  @media (max-width: 379px) {
+    .item-detail-hero[data-variant="series"] .detail-primary-actions > button:first-child {
+      width: 100%;
+    }
+  }
+
   @media (max-width: 1023px) {
     .series-detail-viewport .item-detail-hero .detail-hero-layout {
       padding-inline: 16px;
@@ -93,15 +99,6 @@
     [data-compact-mobile] .detail-secondary-action {
       display: none;
     }
-    /* Keep the episode code on Resume, even on narrow screens. */
-    .series-detail-viewport [data-compact-mobile] .detail-primary-actions > .detail-watched-action {
-      width: 44px;
-      padding-inline: 0;
-      gap: 0;
-    }
-    .series-detail-viewport .detail-watched-action .detail-short-label {
-      display: none;
-    }
     [data-compact-mobile] .detail-short-label {
       display: inline;
     }
@@ -115,6 +112,14 @@
       padding-inline: 14px;
       font-size: 0.875rem;
       gap: 8px;
+    }
+    /* Leave room for the episode code on Resume and the watched action's label. */
+    .item-detail-hero[data-variant="series"] .detail-primary-actions > button {
+      padding-inline: 10px;
+      gap: 6px;
+    }
+    .item-detail-hero[data-variant="series"] .detail-watched-action > svg {
+      display: none;
     }
     [data-compact-mobile] .detail-primary-actions > button[aria-haspopup="menu"] {
       width: 44px;
@@ -168,25 +173,6 @@
         color-mix(in srgb, var(--background) 52%, transparent) 53%,
         transparent 90%
       );
-    }
-    .detail-hero-context nav > div > span {
-      min-width: 0;
-      flex-shrink: 0;
-    }
-    .detail-hero-context nav > div > span:first-child {
-      flex-shrink: 1;
-    }
-    .detail-hero-context nav a {
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .detail-hero-context nav [aria-current] {
-      white-space: nowrap;
-    }
-    .detail-hero-context nav svg {
-      flex-shrink: 0;
     }
     .episode-detail-viewport + .detail-supporting-content {
       padding-top: 28px;

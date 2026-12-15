@@ -11,7 +11,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 import { setAccessToken, setProfileId } from "@/api/client";
 import { installPolicyStorageMocks, jsonResponse } from "@/pages/admin-policy/policyTestUtils";
-import type { FileVersion, ItemDetail, Season } from "@/api/types";
+import type { FileVersion, ItemDetail } from "@/api/types";
 import type { PrePlaySubtitleSelection } from "@/player/types";
 import { catalogKeys } from "@/hooks/queries/keys";
 import EpisodeContent from "./EpisodeContent";
@@ -115,7 +115,6 @@ vi.mock("./DetailHero", () => ({
   default: (
     props: {
       topNav?: ReactNode;
-      context?: ReactNode;
       actions?: ReactNode;
       metadata?: ReactNode;
     } & Record<string, unknown>,
@@ -124,7 +123,6 @@ vi.mock("./DetailHero", () => ({
     return (
       <div>
         {props.topNav}
-        {props.context}
         {props.metadata}
         {props.actions}
       </div>
@@ -185,25 +183,6 @@ function renderEpisode() {
   );
 }
 
-function makeSeason(overrides: Partial<Season> = {}): Season {
-  return {
-    content_id: "season-1",
-    season_number: 1,
-    is_specials: false,
-    title: "Season 1",
-    overview: "",
-    air_date: null,
-    episode_count: 8,
-    poster_url: "",
-    poster_thumbhash: "",
-    ...overrides,
-  };
-}
-
-function countOccurrences(markup: string, fragment: string): number {
-  return markup.split(fragment).length - 1;
-}
-
 describe("EpisodeContent", () => {
   beforeEach(() => {
     mocks.capturedActionBarProps.value = null;
@@ -232,22 +211,22 @@ describe("EpisodeContent", () => {
     mocks.useRating.mockReturnValue({ data: { rating: 3, rated_at: "2026-03-22T00:00:00Z" } });
   });
 
-  it("keeps the page's library on the series and season breadcrumbs but not on Play", () => {
+  it("returns to the selected season in this library and plays across libraries", () => {
     const markup = renderToStaticMarkup(
       <QueryClientProvider client={new QueryClient()}>
         <MemoryRouter initialEntries={["/item/episode-1?libraryId=4"]}>
           <EpisodeContent
             series={makeItemDetail("series")}
             item={makeEpisodeItem()}
-            currentSeason={makeSeason()}
+            seasonId="season-1"
             libraryId={4}
           />
         </MemoryRouter>
       </QueryClientProvider>,
     );
 
-    expect(countOccurrences(markup, 'href="/item/series-1?libraryId=4"')).toBe(1);
-    expect(countOccurrences(markup, 'href="/item/season-1?libraryId=4"')).toBe(1);
+    expect(markup).toContain('href="/item/season-1?libraryId=4"');
+    expect(markup).not.toContain('href="/item/series-1');
     // Playback always sees every version, so Play carries no library.
     expect(mocks.capturedActionBarProps.value?.playHref).toBe(
       `/watch/${makeEpisodeItem().content_id}`,

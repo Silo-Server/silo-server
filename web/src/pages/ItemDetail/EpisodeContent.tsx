@@ -1,13 +1,7 @@
 import { type ReactNode, lazy, Suspense, useCallback, useMemo, useState } from "react";
-import { episodeAirDateLabel, episodeSubtitle } from "@/lib/episodeCardLabels";
+import { episodeAirDateLabel, episodeSubtitle, formatEpisodeCode } from "@/lib/episodeCardLabels";
 import { useNavigate } from "react-router";
-import {
-  leafUserData,
-  type FileVersion,
-  type ItemDetail,
-  type EpisodeListItem,
-  type Season,
-} from "@/api/types";
+import { leafUserData, type FileVersion, type ItemDetail, type EpisodeListItem } from "@/api/types";
 import type { PlayerSubtitleTrackSignature } from "@/player/types";
 import { usePrePlayAudioSelection, usePrePlaySubtitleSelection } from "./usePrePlayTrackSelection";
 import { useEpisodeSpoilerPrefs } from "@/hooks/useEpisodeSpoilerPrefs";
@@ -41,14 +35,13 @@ import QualityBadges from "./components/QualityBadges";
 import ScoreRow from "./components/ScoreRow";
 import HeroCrewLine from "./components/HeroCrewLine";
 import WatchedActionBar from "./components/WatchedActionBar";
-import DetailBreadcrumb, { type BreadcrumbSegment } from "./components/DetailBreadcrumb";
 import {
   selectDefaultPlaybackVariantVersion,
   selectedDownloadVersions,
   selectedStartVersion,
 } from "./components/versionRankingUtils";
 import { resolveSelectedMediaSummary } from "./components/selectedMediaSummary";
-import { getSeasonDisplayTitle, resolveLeafPrimaryAction } from "./itemDetailLayout";
+import { resolveLeafPrimaryAction } from "./itemDetailLayout";
 import {
   canCurateMetadata as canCurateMetadataForUser,
   canEditMarkers as canEditMarkersForUser,
@@ -71,12 +64,12 @@ export default function EpisodeContent({
   item,
   libraryId,
   series,
-  currentSeason,
+  seasonId,
   row,
   children,
 }: {
   series: ItemDetail;
-  currentSeason?: Season;
+  seasonId?: string;
   row?: EpisodeListItem;
   children?: ReactNode;
   item: ItemDetail;
@@ -277,37 +270,24 @@ export default function EpisodeContent({
     seriesId: item.series_id,
     initialSeasonNumber: item.season_number ?? undefined,
   });
-  const seasonLabel = currentSeason
-    ? getSeasonDisplayTitle(currentSeason)
-    : seasonNum === 0
-      ? t("web.detail.seasons.specials")
-      : seasonNum != null
-        ? t("web.detail.seasons.numbered", { season: seasonNum })
-        : t("web.detail.seasons.seasonFallback");
-  const seasonHref = currentSeason
-    ? buildItemHref({ contentId: currentSeason.content_id, libraryId })
-    : undefined;
-  const breadcrumbSegments: BreadcrumbSegment[] = [];
-  if (seasonNum != null) {
-    breadcrumbSegments.push({ label: seasonLabel, href: seasonHref, itemType: "season" });
-  }
-  if (episodeNum != null) {
-    const rangeEnd = !containingRow && rangeRow ? episodeRangeEnd(rangeRow) : undefined;
-    breadcrumbSegments.push({
-      label:
-        episodeAirDateLabel(item.episode_labels, item.air_date) ??
-        (rangeEnd != null
-          ? t("web.detail.episodes.numberedRange", { start: episodeNum, end: rangeEnd })
-          : t("web.detail.episodes.numbered", { episode: episodeNum })),
-    });
-  }
+  // Date-labeled episodes already show their air date with the runtime.
+  const code =
+    seasonNum == null ||
+    episodeNum == null ||
+    episodeAirDateLabel(item.episode_labels ?? series.episode_labels, item.air_date)
+      ? undefined
+      : rangeRow && !containingRow
+        ? formatEpisodeRangeCode(seasonNum, rangeRow)
+        : formatEpisodeCode(seasonNum, episodeNum);
+  const heading =
+    code && title ? `${code} ${t("web.detail.separator.dot")} ${title}` : code || title;
 
   return (
     <div>
       <div className="episode-detail-viewport series-detail-viewport">
         <DetailHero
           variant="episode"
-          title={title}
+          title={heading}
           subtitle={
             containingRow && seasonNum != null ? (
               <ViewTransitionLink
@@ -326,8 +306,8 @@ export default function EpisodeContent({
           }
           topNav={
             <ViewTransitionLink
-              to={buildItemHref({ contentId: series.content_id, libraryId })}
-              itemType="series"
+              to={buildItemHref({ contentId: seasonId ?? series.content_id, libraryId })}
+              itemType={seasonId ? "season" : "series"}
               replace
               up
               className="glass glass-hover text-foreground absolute start-4 top-4 z-20 max-w-[85%] truncate rounded-full px-4 py-2 text-sm font-semibold sm:top-6"
@@ -335,7 +315,6 @@ export default function EpisodeContent({
               {t("web.detail.seasons.backToSeries", { title: seriesTitle })}
             </ViewTransitionLink>
           }
-          context={<DetailBreadcrumb segments={breadcrumbSegments} />}
           backdropUrl={artwork.backdrop_url}
           backdropThumbhash={artwork.backdrop_thumbhash}
           hidePoster
@@ -363,10 +342,10 @@ export default function EpisodeContent({
                 initialPartId={item.content_id}
                 episode={partTabsRow}
                 hideOverviews={partsHidden}
-                firstHidden={containingRow ? partsHidden : overviewHidden}
+                detailHidden={overviewHidden}
                 onRevealOverview={() => setRevealedOverviewId(item.content_id)}
                 clamp
-                firstOverview={containingRow ? partTabsRow.overview : overviewSource?.overview}
+                detailOverview={overviewSource.overview}
                 translating={overviewTranslating}
                 onTranslate={onTranslateOverview}
                 machineTranslated={hasMachineTranslation(overviewSource?.machine_translated_fields)}

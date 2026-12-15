@@ -14,7 +14,7 @@ import MachineTranslatedLabel from "./components/MachineTranslatedLabel";
 interface DetailHeroProps {
   title: string;
   subtitle?: ReactNode;
-  context?: ReactNode;
+  context?: string;
   backdropUrl?: string;
   backdropThumbhash?: string;
   posterUrl?: string;
@@ -104,9 +104,6 @@ export default function DetailHero({
   // home hero.
   const [failedLogoUrl, setFailedLogoUrl] = useState<string>();
   const { titleLogoUrl, holdTitle } = useTitleLogo(logoUrl !== failedLogoUrl ? logoUrl : undefined);
-  // A plain-text context is the title's type; it shares one eyebrow line with
-  // the studio or network. Richer context (an episode breadcrumb) keeps its own row.
-  const eyebrowType = typeof context === "string" ? context : undefined;
   const posterPlaceholder = posterThumbhash ? decodeThumbhash(posterThumbhash) : "";
   const isCompact = variant === "compact";
   const isViewportBounded = variant === "episode" || variant === "series";
@@ -233,16 +230,10 @@ export default function DetailHero({
                 role={isViewportBounded ? "region" : undefined}
                 aria-label={isViewportBounded ? t("web.detail.hero.mediaDetailsRegion") : undefined}
               >
-                {context && !eyebrowType && (
-                  <div className="detail-hero-context text-muted-foreground mb-4 text-sm font-medium">
-                    {context}
-                  </div>
-                )}
-
-                {(eyebrowType || studioLabel) && (
+                {(context || studioLabel) && (
                   <p className="detail-hero-context text-muted-foreground mb-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-semibold tracking-[0.16em] uppercase">
-                    {eyebrowType && <span>{eyebrowType}</span>}
-                    {eyebrowType && studioLabel && (
+                    {context && <span>{context}</span>}
+                    {context && studioLabel && (
                       <span aria-hidden="true" className="size-[3px] rounded-full bg-current" />
                     )}
                     {studioLabel &&

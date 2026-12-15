@@ -7,7 +7,7 @@ import { useRefreshItemMetadata } from "@/hooks/queries/items";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
-import { useOnViewTranslation } from "@/hooks/useOnViewTranslation";
+import type { useOnViewTranslation } from "@/hooks/useOnViewTranslation";
 import CastCarousel from "@/components/CastCarousel";
 import CrewList from "@/components/CrewList";
 import { useDetailWatchTogether } from "@/pages/watchtogether/DetailWatchTogether";
@@ -18,7 +18,7 @@ import { buildItemHref } from "@/lib/mediaNavigation";
 import { hasMachineTranslation } from "./components/machineTranslation";
 import { useT } from "@/i18n";
 import { ItemMetadataDialogLoader } from "@/components/admin/libraries/metadata/ItemMetadataDialogLoader";
-import { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
+import type { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
 import { useOverlayPrefs } from "@/hooks/useOverlayPrefs";
 import { overlayDataFromSeason } from "@/lib/overlays";
 import CardOverlays from "@/components/overlays/CardOverlays";
@@ -31,13 +31,16 @@ interface Props {
   playbackEpisodes: EpisodeListItem[];
   libraryId?: number;
   unscopedPending: boolean;
+  translation?: ReturnType<typeof useOnViewTranslation>;
 }
 
 // Only fetch the full season (including its cast and edit information) when opened.
-export default function SeasonDetails(props: Props) {
+export default function SeasonDetails({
+  query,
+  ...props
+}: Props & { query: ReturnType<typeof useCatalogItemDetail> }) {
   const t = useT();
-  const query = useCatalogItemDetail(props.season.content_id, props.libraryId);
-  if (query.isLoading) return <p role="status">{t("web.detail.page.loadingDetails")}</p>;
+  if (query.isPending) return <p role="status">{t("web.detail.page.loadingDetails")}</p>;
   if (query.isError || query.data?.type !== "season") {
     return (
       <div role="alert" className="flex items-center gap-3 text-sm">
@@ -57,11 +60,10 @@ function SeasonInfo({
   season,
   playbackEpisodes,
   unscopedPending,
+  translation,
 }: Props & { item: ItemDetail }) {
   const { prefs } = useOverlayPrefs();
   const t = useT();
-  const { translating: overviewTranslating, onTranslate: onTranslateOverview } =
-    useOnViewTranslation(item);
   const navigate = useNavigate();
   const { startShuffle } = useStartShuffle();
 
@@ -110,12 +112,16 @@ function SeasonInfo({
   return (
     <div className="bg-surface border-border mb-5 space-y-5 rounded-xl border p-4">
       <div className="flex flex-wrap gap-4">
-        {season.poster_url && (
-          <div className="relative w-24 shrink-0 self-start overflow-hidden rounded-lg">
-            <img className="aspect-[2/3] w-full object-cover" alt="" src={season.poster_url} />
-            {prefs && <CardOverlays data={overlayDataFromSeason(season)} prefs={prefs} />}
-          </div>
-        )}
+        <div className="bg-secondary relative aspect-[2/3] w-24 shrink-0 self-start overflow-hidden rounded-lg">
+          {season.poster_url ? (
+            <img className="h-full w-full object-cover" alt="" src={season.poster_url} />
+          ) : (
+            <span className="text-muted-foreground flex h-full items-center justify-center p-2 text-center text-sm">
+              {label}
+            </span>
+          )}
+          {prefs && <CardOverlays data={overlayDataFromSeason(season)} prefs={prefs} />}
+        </div>
         <div className="min-w-0 flex-1 basis-64 space-y-3">
           <h3 className="text-lg font-semibold">{label}</h3>
           <MetadataBadges year={item.air_date?.slice(0, 4)} episodeCount={season.episode_count} />
@@ -123,8 +129,7 @@ function SeasonInfo({
             <DetailOverview
               overview={item.overview}
               clamp
-              translating={overviewTranslating}
-              onTranslate={onTranslateOverview}
+              {...translation}
               machineTranslated={hasMachineTranslation(item.machine_translated_fields)}
             />
           )}

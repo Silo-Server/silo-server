@@ -53,9 +53,10 @@ export default function EpisodeCard({
   const hideImage =
     spoilerPrefs.hideImages && unwatched && isEpisodeStill(episode.still_is_episode_still);
   const hideOverview = spoilerPrefs.hideOverviews && unwatched;
+  const episodeLibraryId = episodeLinkLibraryId(episode, libraryId);
   const episodeHref = buildItemHref({
     contentId: episode.content_id,
-    libraryId: episodeLinkLibraryId(episode, libraryId),
+    libraryId: episodeLibraryId,
   });
   const unreadable = episodeFilesUnreadable(playbackEpisode);
   const playable = (playbackEpisode.files ?? []).some((file) => !file.unreadable);
@@ -119,6 +120,7 @@ export default function EpisodeCard({
           <CardPlayOverlay contentId={episode.content_id} title={episodeTitle} type="episode" />
         )}
         <MediaItemMenu
+          libraryId={episodeLibraryId}
           contentId={episode.content_id}
           mediaType="episode"
           userState={toEpisodeUserState(episode.user_data)}

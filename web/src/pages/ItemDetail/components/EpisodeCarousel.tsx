@@ -19,6 +19,9 @@ import {
 import EpisodeCard from "./EpisodeCard";
 import EpisodePicker from "./EpisodePicker";
 import SeasonDetails from "../SeasonDetails";
+import { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
+import { useOnViewTranslation } from "@/hooks/useOnViewTranslation";
+import EpisodesTranslationAction from "./EpisodesTranslationAction";
 import { EpisodeCarouselSkeleton } from "./SectionSkeletons";
 
 interface Props {
@@ -31,7 +34,7 @@ interface Props {
   episodeLabels?: string;
   libraryId?: number;
   controls: ReactNode;
-  status?: ReactNode;
+  seriesId: string;
   loading: boolean;
   error: boolean;
   retry: () => void;
@@ -47,7 +50,7 @@ export default function EpisodeCarousel({
   episodeLabels,
   libraryId,
   controls,
-  status,
+  seriesId,
   loading,
   error,
   retry,
@@ -55,6 +58,17 @@ export default function EpisodeCarousel({
   const t = useT();
   const navigate = useNavigate();
   const [showSeason, setShowSeason] = useState(false);
+  // One translation job covers the season overview and all its episodes.
+  const detail = useCatalogItemDetail(showSeason ? season.content_id : undefined, libraryId);
+  const pendingLanguage = episodes.find(
+    (e) => e.pending_translation_language,
+  )?.pending_translation_language;
+  const translation = useOnViewTranslation({
+    content_id: season.content_id,
+    series_id: seriesId,
+    season_number: season.season_number,
+    pending_translation_language: pendingLanguage ?? detail.data?.pending_translation_language,
+  });
   const target = rowForEpisode(episodes, playId);
   const currentId = selectedId ?? target?.content_id;
   const [browse, setBrowse] = useState<{ page: number; index: number }>();
@@ -153,7 +167,7 @@ export default function EpisodeCarousel({
             onPage={go}
           />
         )}
-        {status}
+        {pendingLanguage && <EpisodesTranslationAction {...translation} />}
         <div className="ms-auto flex items-center gap-2">
           <span className="text-muted-foreground me-1 hidden text-sm lg:inline">
             {formatSeasonProgress(season, season.user_data?.watched_count ?? 0)}
@@ -181,6 +195,8 @@ export default function EpisodeCarousel({
       </div>
       {showSeason && (
         <SeasonDetails
+          query={detail}
+          translation={pendingLanguage ? undefined : translation}
           season={season}
           libraryId={libraryId}
           playbackEpisodes={playbackEpisodes}
@@ -189,9 +205,9 @@ export default function EpisodeCarousel({
       )}
       {error ? (
         <div className="flex items-center gap-3 text-sm" role="alert">
-          {t("web.detail.page.itemLoadFailed")}
+          {t("detail.error.loadEpisodes")}
           <Button variant="outline" onClick={retry}>
-            {t("common.retry")}
+            {t("common.tryAgain")}
           </Button>
         </div>
       ) : loading ? (

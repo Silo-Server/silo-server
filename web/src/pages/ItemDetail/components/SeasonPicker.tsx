@@ -16,11 +16,13 @@ import { cn } from "@/lib/utils";
 import { getSeasonDisplayTitle } from "../itemDetailLayout";
 
 export default function SeasonPicker({
+  seriesId,
   seasons,
   current,
   libraryId,
   compact,
 }: {
+  seriesId: string;
   seasons: Season[];
   current: Season;
   libraryId?: number;
@@ -29,7 +31,7 @@ export default function SeasonPicker({
   const t = useT();
   const navigate = useNavigate();
   const wide = useMediaQuery("(min-width: 64rem)");
-  const prefetch = usePrefetchCatalogSeason(libraryId);
+  const prefetch = usePrefetchCatalogSeason(seriesId, libraryId);
   if (seasons.length < 2) return null;
   const href = (contentId: string) => buildItemHref({ contentId, libraryId });
   if (
@@ -67,7 +69,7 @@ export default function SeasonPicker({
           itemType="season"
           replace
           prefetchOn="intent"
-          onPrefetch={() => prefetch(season.content_id)}
+          onPrefetch={() => prefetch(season)}
           aria-current={current === season ? "true" : undefined}
           className={cn(
             "inline-flex min-h-9 items-center rounded-full px-3 text-sm font-semibold",
