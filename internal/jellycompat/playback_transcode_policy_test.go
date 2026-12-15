@@ -29,7 +29,7 @@ func (m *limitsCompatSessionManager) LimitsForUser(context.Context, int) (playba
 }
 
 // The client's profile takes the source's codecs in MP4 and HLS but not the
-// source's MKV, so a remux is the route: HLS when transcoding is offered,
+// source's MKV, so a remux is the route: HLS when the client accepts it,
 // progressive otherwise.
 const transcodePolicyPlaybackInfoBody = `{"DeviceProfile":{` +
 	`"DirectPlayProfiles":[{"Type":"Video","Container":"mp4","VideoCodec":"h264","AudioCodec":"aac"}],` +
@@ -74,30 +74,35 @@ func postTranscodePolicyPlaybackInfo(t *testing.T, handler *PlaybackHandler, rou
 	return response.MediaSources[0]
 }
 
-// An account whose transcoding is off is refused every HLS route at admission,
-// so PlaybackInfo must not hand it a TranscodingUrl. The progressive remux
-// stays its route, as for a Jellyfin user without
-// EnableVideoPlaybackTranscoding.
-func TestPlaybackInfoOffersNoTranscodingURLWhenAccountTranscodingIsOff(t *testing.T) {
-	handler, routeID := newTranscodePolicyHandler(t)
-	handler.JWTSecret = "secret"
-	handler.sessionMgr = &limitsCompatSessionManager{testCompatSessionManager: &testCompatSessionManager{}}
-
-	allowed := postTranscodePolicyPlaybackInfo(t, handler, routeID, transcodePolicyPlaybackInfoBody)
-	if !allowed.SupportsTranscoding || allowed.TranscodingURL == "" {
-		t.Fatalf("fixture offers no TranscodingUrl when transcoding is allowed: %+v", allowed)
-	}
-
-	handler.sessionMgr = &limitsCompatSessionManager{
-		testCompatSessionManager: &testCompatSessionManager{},
-		limits:                   playback.SessionLimits{TranscodingDisabled: true},
-	}
-	source := postTranscodePolicyPlaybackInfo(t, handler, routeID, transcodePolicyPlaybackInfoBody)
-	if source.SupportsTranscoding || source.TranscodingURL != "" {
-		t.Fatalf("account with transcoding off was offered a transcode: SupportsTranscoding=%v TranscodingUrl=%q", source.SupportsTranscoding, source.TranscodingURL)
-	}
-	if !source.SupportsDirectStream {
-		t.Fatalf("account with transcoding off lost the progressive remux: %+v", source)
+func TestPlaybackInfoHLSWhenVideoTranscodingIsOff(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		option              string
+		allowAudio, wantHLS bool
+	}{
+		{"copy both", "", false, true},
+		{"audio conversion allowed", `"AllowAudioStreamCopy":false,`, true, true},
+		{"audio conversion forbidden", `"AllowAudioStreamCopy":false,`, false, false},
+		{"video conversion forbidden", `"AllowVideoStreamCopy":false,`, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, route := newTranscodePolicyHandler(t)
+			h.JWTSecret = "secret"
+			h.sessionMgr = &limitsCompatSessionManager{
+				testCompatSessionManager: &testCompatSessionManager{},
+				limits:                   playback.SessionLimits{TranscodingDisabled: true, AudioTranscodingDisabled: !tc.allowAudio},
+			}
+			body := "{" + tc.option + transcodePolicyPlaybackInfoBody[1:]
+			if !tc.wantHLS {
+				rr := servePlaybackInfoAs(h, route, body)
+				assertNoCompatibleStream(t, h, route, rr.Code, rr.Body.Bytes())
+				return
+			}
+			source := postTranscodePolicyPlaybackInfo(t, h, route, body)
+			if !source.SupportsTranscoding || !strings.Contains(source.TranscodingURL, "/remux-ts-v1/") || source.SupportsDirectStream {
+				t.Fatalf("expected HLS remux, got %q, direct stream %t", source.TranscodingURL, source.SupportsDirectStream)
+			}
+		})
 	}
 }
 

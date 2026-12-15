@@ -708,3 +708,21 @@ func TestRestartSessionLocked_StalledRestartHookDoesNotHoldAStop(t *testing.T) {
 	m.LockSessionLifecycle("hooked")()
 	requireClosed(t, s, nil)
 }
+
+func TestLoadOrReconstructTranscode_JellyfinHLSRemux(t *testing.T) {
+	sessions := NewSessionManager(0, 0)
+	m := NewTranscodeManager()
+	m.Sessions = sessions
+	m.Config = func() TranscodeRuntimeConfig { return TranscodeRuntimeConfig{TranscodeDir: t.TempDir()} }
+	m.startTranscode = func(_ context.Context, opts TranscodeOpts) (*TranscodeSession, error) {
+		return &TranscodeSession{opts: opts, stderr: newBoundedTailBuffer(stderrTailMaxBytes)}, nil
+	}
+	card := NewRecipeCard(5, "p", 77, "", TranscodeOpts{
+		SessionID: "s", InputPath: "/media/movie.mkv", TargetCodecVideo: "copy", TargetCodecAudio: "copy", SegmentDuration: 2,
+	})
+	card.IsJellyfinCompat = true
+	session, runtime, status := m.LoadOrReconstructTranscode(t.Context(), sessions.GetSession, "s", 5, -1, &card)
+	if status != SessionLoaded || runtime == nil || session.PlayMethod != PlayRemux {
+		t.Fatalf("expected HLS runtime for remux, got status %v, runtime %v, session %+v", status, runtime, session)
+	}
+}

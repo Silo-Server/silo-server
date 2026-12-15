@@ -630,6 +630,12 @@ source and receive `PlaybackUnavailable` instead. Negotiated limits are kept
 with the playback session, so policy edits affect only new sessions.
 Query `StartTimeTicks` is honored. Remux-only URLs use `static=false`.
 
+An HLS `TranscodingUrl` can carry a remux. When the client accepts the
+source video, copying it counts toward the account's stream limit and leaves
+its video transcode slots free. With video transcoding disabled, PlaybackInfo
+can still offer that route if the audio can be copied or the account allows
+audio conversion. Starting the stream checks the account's limits again.
+
 PlaybackInfo never offers a version whose file ffprobe rejected with no usable
 stream data recorded (the native API marks it unreadable). Files that have not
 been probed yet are still offered. When no version the request can use is

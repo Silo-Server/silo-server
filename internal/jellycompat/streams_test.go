@@ -1132,3 +1132,52 @@ func TestWriteCompatManifestCompressesWithExplicitContentLength(t *testing.T) {
 		})
 	}
 }
+
+func TestHLSRemuxAdmission(t *testing.T) {
+	store := NewPlaybackSessionStore(time.Hour, nil)
+	store.Put(PlaybackSession{ID: "play", CompatToken: "tok"})
+	mgr := playback.NewSessionManager(2, 1)
+	h := &PlaybackHandler{playbackStore: store, sessionMgr: mgr, tm: keyedTranscodeManager()}
+	cs := &Session{Token: "tok", StreamAppUserID: 7, ProfileID: "profile-1"}
+	source := PlaybackMediaSource{FileID: 42, Version: subtitleSelectionVersion(), HLSRemux: true, SelectedAudioStreamIndex: intPtr(1)}
+	if _, err := h.ensureUpstreamPlayback(t.Context(), cs, "play", source, "transcode"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mgr.StartSession(7, "profile-1", 43, playback.PlayTranscode, false); err != nil {
+		t.Fatalf("HLS copy consumed the only transcode slot: %v", err)
+	}
+	if _, err := mgr.StartSession(7, "profile-1", 44, playback.PlayDirect, false); !errors.Is(err, playback.ErrTooManyStreams) {
+		t.Fatalf("third stream error = %v, want stream limit", err)
+	}
+}
+
+func TestHLSRemuxAdmissionAfterRestart(t *testing.T) {
+	for _, saved := range []bool{false, true} {
+		store := NewPlaybackSessionStore(time.Hour, nil)
+		ps := PlaybackSession{ID: "play", CompatToken: "tok", UpstreamSessionID: "lost", UpstreamPlayMethod: "transcode"}
+		if saved {
+			card := playback.NewRecipeCard(7, "profile-1", 42, "", playback.TranscodeOpts{SessionID: "lost", TargetCodecVideo: "copy", TargetCodecAudio: "aac"})
+			ps.Recipe = &card
+		}
+		store.Put(ps)
+		mgr := playback.NewSessionManager(0, 0)
+		mgr.SetLimitProvider(func(context.Context, int) (playback.SessionLimits, error) {
+			return playback.SessionLimits{TranscodingDisabled: true}, nil
+		})
+		tm := keyedTranscodeManager()
+		tm.Sessions = mgr
+		h := &PlaybackHandler{playbackStore: store, sessionMgr: mgr, tm: tm}
+		cs := &Session{Token: "tok", StreamAppUserID: 7, ProfileID: "profile-1"}
+		ctx := playback.WithClientInfo(t.Context(), playback.ClientInfo{IsCompat: true})
+		source := PlaybackMediaSource{FileID: 42, HLSRemux: true, TranscodeAudio: true}
+		_, err := h.ensureUpstreamPlayback(ctx, cs, "play", source, "transcode")
+		if err != nil {
+			t.Errorf("saved recipe %t: %v", saved, err)
+			continue
+		}
+		got, err := mgr.GetSession("lost")
+		if err != nil || got.PlayMethod != playback.PlayRemux || !got.TranscodeAudio {
+			t.Errorf("saved recipe %t: expected audio-only conversion, got %+v (%v)", saved, got, err)
+		}
+	}
+}

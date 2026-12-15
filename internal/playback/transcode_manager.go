@@ -743,7 +743,9 @@ func (m *TranscodeManager) doLoadOrReconstructTranscode(
 		}
 		return transcodeLoadResult{session: session, status: SessionLoaded}
 	}
-	if session.PlayMethod != PlayTranscode {
+	// An HLS remux still needs FFmpeg to package the copied video.
+	hlsRemux := session.PlayMethod == PlayRemux && card != nil && card.isJellyfinHLSRemux()
+	if session.PlayMethod != PlayTranscode && !hlsRemux {
 		if inserted != nil {
 			atomicSessions.ConfirmReconstructedExecution(inserted, 0, card.ToneMapMode, card.EffectiveEncoderHWAccel())
 		}
@@ -804,6 +806,12 @@ func (m *TranscodeManager) ReconstructSessionWithError(ctx context.Context, sess
 	return session, err
 }
 
+// The versioned copy recipe selects the HLS runtime. Jellyfin admission
+// counts it as a remux only when the recipe explicitly copies video.
+func (c RecipeCard) isJellyfinHLSRemux() bool {
+	return c.IsJellyfinCompat && c.PlayMethod == playMethodCopyFMP4V1 && c.VideoStreamCopy()
+}
+
 // reconstructSession returns a nil session when it cannot rebuild, with the
 // admission error when the user's limits refused it.
 func (m *TranscodeManager) reconstructSession(ctx context.Context, sessionID string, requestUserID int, card RecipeCard, deferToneMapConfirmation bool) (*Session, *Session, error) {
@@ -835,7 +843,9 @@ func (m *TranscodeManager) reconstructSession(ctx context.Context, sessionID str
 	// An empty PlayMethod is a card written before direct/remux were
 	// reconstructable; treat it as a transcode (the only kind then persisted).
 	method := card.PlayMethod
-	if method == "" || method == playMethodCopyFMP4V1 {
+	if card.isJellyfinHLSRemux() {
+		method = PlayRemux
+	} else if method == "" || method == playMethodCopyFMP4V1 {
 		method = PlayTranscode
 	}
 
