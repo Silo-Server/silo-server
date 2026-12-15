@@ -888,7 +888,8 @@ is the finished series. A client that syncs the watchlist with another service
 should compare against the membership read or that query, not the listing or
 `source=watchlist`, or it will keep adding series that are already on the list.
 Neither read covers titles the library doesn't have; read those from
-`GET /api/v2/watchlist/titles` (see
+`GET /api/v2/watchlist/titles` first, since that read also moves any title
+that has since arrived onto the library watchlist (see
 [Watchlist titles outside the library](#watchlist-titles-outside-the-library)).
 
 ## Not interested
