@@ -834,6 +834,9 @@ func (w *MatchWorker) processQueuedMovieFile(ctx context.Context, job models.Mov
 		return false
 	}
 
+	if job.ExtrasOnly {
+		return w.finishQueuedMovie(ctx, job, file.ContentID)
+	}
 	skeleton, reusedLinkedItem, err := w.queuedMovieSkeleton(ctx, file, job.RerunRequested, folder.paths...)
 	if err != nil {
 		queueErr := truncateSeriesQueueError(err.Error())
@@ -889,6 +892,7 @@ func (w *MatchWorker) processQueuedMovieFile(ctx context.Context, job models.Mov
 		return true
 	}
 
+	var changedID string
 	if skeleton.IsNew || reusedLinkedItem {
 		req := w.buildProcessRequestForGroup(ctx, file, skeleton, nil, folder.paths...)
 		result, processErr := w.service.Process(ctx, req)
@@ -921,10 +925,14 @@ func (w *MatchWorker) processQueuedMovieFile(ctx context.Context, job models.Mov
 		} else if result == nil || !result.Pinned {
 			// A pinned result is an item an admin left unmatched: nothing
 			// matched or changed, and the job is complete.
-			w.publishCatalogItemChanged(ctx, file.MediaFolderID, resultContentID(result, skeleton.ContentID), "metadata_updated")
+			changedID = resultContentID(result, skeleton.ContentID)
 		}
 	}
+	return w.finishQueuedMovie(ctx, job, changedID)
+}
 
+func (w *MatchWorker) finishQueuedMovie(ctx context.Context, job models.MovieMatchJob, changedID string) bool {
+	file := job.File
 	if err := w.movieClaimer.Delete(ctx, file.ID, job.LeaseToken); err != nil {
 		slog.WarnContext(ctx, "metadata: failed to delete movie queue row", "component", "metadata",
 			"file_id", file.ID,
@@ -933,6 +941,7 @@ func (w *MatchWorker) processQueuedMovieFile(ctx context.Context, job models.Mov
 		)
 		return false
 	}
+	w.publishCatalogItemChanged(ctx, file.MediaFolderID, changedID, "metadata_updated")
 	return true
 }
 

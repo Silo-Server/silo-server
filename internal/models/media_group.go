@@ -138,6 +138,7 @@ type MovieMatchJob struct {
 	File           *MediaFile
 	LeaseToken     string
 	RerunRequested bool
+	ExtrasOnly     bool
 }
 
 // MovieMatchQueueEntry represents one pending or parked movie-file job.

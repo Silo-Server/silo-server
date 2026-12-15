@@ -73,7 +73,13 @@ const movieQueueFileEligibleCond = movieQueueFileBaseEligibleCond + `
 	  AND ` + movieQueueFileNeedsMatchCond
 
 const movieQueueClaimEligibleCond = movieQueueFileBaseEligibleCond + `
-	  AND (q.rerun_requested OR q.lease_forced_rerun OR q.deferred_extra_paths IS NOT NULL OR ` + movieQueueFileNeedsMatchCond + `)`
+	  AND (q.rerun_requested OR q.lease_forced_rerun OR
+	       (q.deferred_extra_paths IS NOT NULL AND (q.state = 'pending' OR q.extra_attempts > 0)) OR
+	       ` + movieQueueFileNeedsMatchCond + `)`
+
+// A worker can die after committing the match but before it starts attachment.
+// Explicit reruns and files that still need matching take precedence.
+const movieQueueExtrasOnly = `q.deferred_extra_paths IS NOT NULL AND NOT ` + movieQueueFileNeedsMatchCond
 
 func (r *MovieMatchQueueRepository) EnqueueMovieFile(ctx context.Context, fileID int) error {
 	if err := r.requireConfigured(); err != nil {
@@ -343,7 +349,8 @@ func (r *MovieMatchQueueRepository) Claim(ctx context.Context, limit int) ([]mod
 	rows, err := r.pool.Query(ctx, `
 		WITH candidates AS (
 			SELECT q.media_file_id, q.available_at, q.last_attempted_at,
-				(q.rerun_requested OR q.lease_forced_rerun) AS rerun_requested
+				(q.rerun_requested OR q.lease_forced_rerun) AS rerun_requested,
+				(`+movieQueueExtrasOnly+`) AS extras_only
 			FROM movie_match_queue q
 			JOIN media_files mf ON mf.id = q.media_file_id
 			JOIN media_folders folders ON folders.id = mf.media_folder_id
@@ -368,7 +375,7 @@ func (r *MovieMatchQueueRepository) Claim(ctx context.Context, limit int) ([]mod
 			WHERE q.media_file_id = c.media_file_id
 			RETURNING q.media_file_id
 		)
-		SELECT c.media_file_id, c.rerun_requested
+		SELECT c.media_file_id, c.rerun_requested, c.extras_only
 		FROM candidates c
 		JOIN updated u ON u.media_file_id = c.media_file_id
 		ORDER BY c.available_at ASC, c.last_attempted_at ASC NULLS FIRST, c.media_file_id ASC
@@ -417,7 +424,8 @@ func (r *MovieMatchQueueRepository) ClaimByFolderAndPathPrefix(
 	rows, err := r.pool.Query(ctx, `
 		WITH candidates AS (
 			SELECT q.media_file_id, q.available_at, q.last_attempted_at,
-				(q.rerun_requested OR q.lease_forced_rerun) AS rerun_requested
+				(q.rerun_requested OR q.lease_forced_rerun) AS rerun_requested,
+				(`+movieQueueExtrasOnly+`) AS extras_only
 			FROM movie_match_queue q
 			JOIN media_files mf ON mf.id = q.media_file_id
 			JOIN media_folders folders ON folders.id = mf.media_folder_id
@@ -448,7 +456,7 @@ func (r *MovieMatchQueueRepository) ClaimByFolderAndPathPrefix(
 			WHERE q.media_file_id = c.media_file_id
 			RETURNING q.media_file_id
 		)
-		SELECT c.media_file_id, c.rerun_requested
+		SELECT c.media_file_id, c.rerun_requested, c.extras_only
 		FROM candidates c
 		JOIN updated u ON u.media_file_id = c.media_file_id
 		ORDER BY c.available_at ASC, c.last_attempted_at ASC NULLS FIRST, c.media_file_id ASC
@@ -481,6 +489,10 @@ func (r *MovieMatchQueueRepository) Delete(ctx context.Context, mediaFileID int,
 	if strings.TrimSpace(leaseToken) == "" {
 		return errors.New("lease token is required")
 	}
+	return r.completeMovie(ctx, mediaFileID, leaseToken, false)
+}
+
+func (r *MovieMatchQueueRepository) completeMovie(ctx context.Context, mediaFileID int, leaseToken string, attached bool) error {
 	row := r.pool.QueryRow(ctx, `
 		WITH rerun AS (
 			UPDATE movie_match_queue
@@ -492,16 +504,23 @@ func (r *MovieMatchQueueRepository) Delete(ctx context.Context, mediaFileID int,
 			  AND lease_token = $2
 			  AND rerun_requested
 			RETURNING media_folder_id, deferred_extra_paths
+        ), attaching AS (
+			UPDATE movie_match_queue
+			SET extra_attempts = extra_attempts + 1, lease_forced_rerun = false
+			WHERE media_file_id = $1 AND lease_token = $2 AND NOT rerun_requested
+			  AND deferred_extra_paths IS NOT NULL AND NOT $3
+			RETURNING media_folder_id, deferred_extra_paths
         ), finished AS (
 		DELETE FROM movie_match_queue
 		WHERE media_file_id = $1
 		  AND lease_token = $2
 		  AND NOT rerun_requested
+		  AND (deferred_extra_paths IS NULL OR $3)
 	        RETURNING media_folder_id, deferred_extra_paths
         )
-        SELECT * FROM rerun UNION ALL SELECT * FROM finished
-    `, mediaFileID, leaseToken)
-	return r.finishExtras(ctx, row)
+        SELECT * FROM rerun UNION ALL SELECT * FROM finished UNION ALL SELECT * FROM attaching
+    `, mediaFileID, leaseToken, attached)
+	return r.finishExtras(ctx, row, mediaFileID, leaseToken, attached)
 }
 
 func (r *MovieMatchQueueRepository) DeleteByFolder(ctx context.Context, folderID int) (int, error) {
@@ -552,6 +571,7 @@ func (r *MovieMatchQueueRepository) UpdateFailure(ctx context.Context, mediaFile
 	row := r.pool.QueryRow(ctx, `
 		UPDATE movie_match_queue
 		SET last_error = CASE WHEN rerun_requested THEN last_error ELSE left($2, 2000) END,
+			extra_attempts = 0,
 			failure_kind = CASE WHEN rerun_requested THEN failure_kind ELSE $3 END,
 			failure_detail = CASE WHEN rerun_requested THEN failure_detail ELSE $4::jsonb END,
 			deterministic_attempt_count = CASE
@@ -581,7 +601,7 @@ func (r *MovieMatchQueueRepository) UpdateFailure(ctx context.Context, mediaFile
 		WHERE media_file_id = $1 AND lease_token = $7
 	 RETURNING media_folder_id, deferred_extra_paths
     `, mediaFileID, message, kind, detail, intervalLiteral(movieQueueRetryDelay), intervalLiteral(matchQueueRetryMaxDelay), leaseToken)
-	return r.finishExtras(ctx, row)
+	return r.finishExtras(ctx, row, mediaFileID, "", false)
 }
 
 // RetryNowByFolder explicitly wakes every queued row, including parked and
@@ -607,7 +627,8 @@ func (r *MovieMatchQueueRepository) RetryNowByFolder(ctx context.Context, folder
 			available_at = CASE WHEN movie_match_queue.lease_token = '' THEN NOW() ELSE movie_match_queue.available_at END,
 			deterministic_attempt_count = 0,
 			failure_kind = '', failure_detail = '{}'::jsonb, last_error = '', parked_at = NULL,
-			rerun_requested = true,
+			rerun_requested = NOT (state = 'parked' AND extra_attempts > 0),
+			extra_attempts = 0,
 			media_folder_id = current_inputs.media_folder_id,
 			input_fingerprint = current_inputs.input_fingerprint, matcher_revision = `+fmt.Sprintf("%d", movieMatcherRevision)+`, updated_at = NOW()
 		FROM current_inputs
@@ -685,6 +706,7 @@ func (r *MovieMatchQueueRepository) releaseClaimAfterError(ctx context.Context, 
 type claimedMovie struct {
 	mediaFileID    int
 	rerunRequested bool
+	extrasOnly     bool
 }
 
 func claimedMovieIDs(claimed []claimedMovie) []int {
@@ -696,9 +718,9 @@ func claimedMovieIDs(claimed []claimedMovie) []int {
 }
 
 func movieMatchJobs(files []*models.MediaFile, leaseToken string, claimed []claimedMovie) []models.MovieMatchJob {
-	rerunByID := make(map[int]bool, len(claimed))
+	byID := make(map[int]claimedMovie, len(claimed))
 	for _, row := range claimed {
-		rerunByID[row.mediaFileID] = row.rerunRequested
+		byID[row.mediaFileID] = row
 	}
 	jobs := make([]models.MovieMatchJob, 0, len(files))
 	for _, file := range files {
@@ -706,7 +728,8 @@ func movieMatchJobs(files []*models.MediaFile, leaseToken string, claimed []clai
 			jobs = append(jobs, models.MovieMatchJob{
 				File:           file,
 				LeaseToken:     leaseToken,
-				RerunRequested: rerunByID[file.ID],
+				RerunRequested: byID[file.ID].rerunRequested,
+				ExtrasOnly:     byID[file.ID].extrasOnly && !byID[file.ID].rerunRequested,
 			})
 		}
 	}
@@ -907,7 +930,7 @@ func scanClaimedMovies(rows pgx.Rows) ([]claimedMovie, error) {
 	claimed := make([]claimedMovie, 0)
 	for rows.Next() {
 		var row claimedMovie
-		if err := rows.Scan(&row.mediaFileID, &row.rerunRequested); err != nil {
+		if err := rows.Scan(&row.mediaFileID, &row.rerunRequested, &row.extrasOnly); err != nil {
 			return nil, fmt.Errorf("scanning claimed movie queue row: %w", err)
 		}
 		claimed = append(claimed, row)

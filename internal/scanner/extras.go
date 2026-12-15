@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -495,7 +496,7 @@ func extraPathsForMovie(roots []string, extras []extraCandidate) func(string) []
 }
 
 // AttachMovieExtras processes only the paths discovered by the original walk.
-// Recheck the current roots, ignore rules and ownership after the lease ends.
+// Recheck the current roots, ignore rules and ownership before acknowledgement.
 func (s *Scanner) AttachMovieExtras(ctx context.Context, folderID int, paths []string) error {
 	folder, err := s.folderRepo.GetByID(ctx, folderID)
 	if err != nil || folder == nil || !folder.Enabled {
@@ -511,14 +512,25 @@ func (s *Scanner) AttachMovieExtras(ctx context.Context, folderID int, paths []s
 		if !pathWithinAnyRoot(path, folder.Paths) {
 			continue
 		}
-		if ignored, err := FileIgnored(path, folder.Paths); err != nil || ignored {
+		ignored, err := FileIgnored(path, folder.Paths)
+		if err != nil {
+			return err
+		}
+		if ignored {
 			continue
 		}
 		if extra, ok := classifier.classify(path); ok {
 			extras = append(extras, extra)
 		}
 	}
-	return s.processScopeExtras(ctx, folder, extras, nil, &ScanResult{})
+	var result ScanResult
+	if err := s.processScopeExtras(ctx, folder, extras, nil, &result); err != nil {
+		return err
+	}
+	if result.Errors > 0 {
+		return fmt.Errorf("attaching movie extras: %d file errors", result.Errors)
+	}
+	return ctx.Err()
 }
 
 // processExtraFiles ingests classified extras: bind to a parent item, upsert

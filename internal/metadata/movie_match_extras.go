@@ -21,7 +21,6 @@ func (r *MovieMatchQueueRepository) DeferMovieExtras(ctx context.Context, folder
  SELECT mf.id, mf.file_path
  FROM movie_match_queue q JOIN media_files mf ON mf.id=q.media_file_id
  WHERE q.media_folder_id=$1 AND mf.media_folder_id=$1 AND q.state='pending'
-   AND q.lease_token<>'' AND q.available_at>NOW()
    AND (mf.content_id IS NULL OR mf.content_id='')`, folderID)
 	if err != nil {
 		return nil, err
@@ -47,7 +46,10 @@ func (r *MovieMatchQueueRepository) DeferMovieExtras(ctx context.Context, folder
 		tag, err := r.pool.Exec(ctx, `
  UPDATE movie_match_queue
  SET deferred_extra_paths=ARRAY(SELECT DISTINCT unnest(deferred_extra_paths || $3::text[]))
- WHERE media_folder_id=$1 AND media_file_id=$2 AND lease_token<>''`, folderID, m.id, paths)
+ WHERE media_folder_id=$1 AND media_file_id=$2 AND state='pending'
+   AND EXISTS (SELECT 1 FROM media_files
+               WHERE id=$2 AND media_folder_id=$1 AND file_path=$4
+                 AND (content_id IS NULL OR content_id=''))`, folderID, m.id, paths, m.path)
 		if err != nil {
 			return deferred, err
 		}
@@ -58,9 +60,9 @@ func (r *MovieMatchQueueRepository) DeferMovieExtras(ctx context.Context, folder
 	return deferred, nil
 }
 
-// Only the worker still holding the lease receives the paths. Attachment
-// failure must not change the outcome of an already completed match.
-func (r *MovieMatchQueueRepository) finishExtras(ctx context.Context, row pgx.Row) error {
+// A successful match keeps its lease until the scanner acknowledges the paths.
+// Failed matches already have their own schedule and keep the paths for retry.
+func (r *MovieMatchQueueRepository) finishExtras(ctx context.Context, row pgx.Row, fileID int, token string, attached bool) error {
 	var folderID int
 	var paths []string
 	err := row.Scan(&folderID, &paths)
@@ -70,10 +72,29 @@ func (r *MovieMatchQueueRepository) finishExtras(ctx context.Context, row pgx.Ro
 	if err != nil {
 		return fmt.Errorf("finishing movie queue row: %w", err)
 	}
-	if len(paths) > 0 && r.attachExtras != nil {
-		if err := r.attachExtras(ctx, folderID, paths); err != nil {
-			slog.WarnContext(ctx, "metadata: attaching deferred extras failed", "folder_id", folderID, "error", err)
-		}
+	if attached || len(paths) == 0 {
+		return nil
 	}
-	return nil
+	if r.attachExtras == nil {
+		err = errors.New("movie extra attacher unavailable")
+	} else {
+		err = r.attachExtras(ctx, folderID, paths)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "metadata: attaching deferred extras failed", "folder_id", folderID, "error", err)
+	}
+	if token == "" {
+		return nil
+	}
+	if err == nil {
+		return r.completeMovie(ctx, fileID, token, true)
+	}
+	_, err = r.pool.Exec(ctx, `
+ UPDATE movie_match_queue
+ SET lease_token='', available_at=CASE WHEN rerun_requested THEN NOW() ELSE NOW() + $3::interval END,
+     state=CASE WHEN extra_attempts >= 3 AND NOT rerun_requested THEN 'parked' ELSE 'pending' END,
+     parked_at=CASE WHEN extra_attempts >= 3 AND NOT rerun_requested THEN NOW() END,
+     last_error='Could not attach local movie extras', updated_at=NOW()
+ WHERE media_file_id=$1 AND lease_token=$2`, fileID, token, intervalLiteral(movieQueueRetryDelay))
+	return err
 }

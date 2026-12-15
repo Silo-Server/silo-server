@@ -549,12 +549,17 @@ func (q *heldMovieClaim) Claim(context.Context, int) ([]models.MovieMatchJob, er
 }
 
 func TestFirstScanAttachesTrailerWithIndependentMovieLeaseDB(t *testing.T) {
-	t.Run("slow match", func(t *testing.T) { checkIndependentMovieLease(t, false) })
-	t.Run("worker lost after linking", func(t *testing.T) { checkIndependentMovieLease(t, true) })
+	for _, scenario := range []string{
+		"slow match", "worker lost after linking", "provider backoff", "attachment interrupted",
+		"extra stat failed", "parked match", "parked attachment",
+	} {
+		t.Run(scenario, func(t *testing.T) { checkIndependentMovieLease(t, scenario) })
+	}
 }
 
-func checkIndependentMovieLease(t *testing.T, lostWorker bool) {
+func checkIndependentMovieLease(t *testing.T, scenario string) {
 	t.Helper()
+	lostWorker := scenario == "worker lost after linking"
 	h := newIngestHarness(t, &stubTMDB{movies: []catalogMovie{batman}})
 	folder := h.movieLibrary(t, t.TempDir())
 	dir := filepath.Join(folder.Paths[0], taggedName(batman))
@@ -583,8 +588,23 @@ func checkIndependentMovieLease(t *testing.T, lostWorker bool) {
 		t.Fatalf("scoped drain processed %d: %v", n, err)
 	}
 
+	if scenario == "provider backoff" {
+		if err := queue.UpdateError(ctx, jobs[0].File.ID, jobs[0].LeaseToken, "transient failure"); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := h.scan.RetryDeferredExtras(ctx, folder, result); err != nil {
 		t.Fatal(err)
+	}
+	if scenario == "parked match" || scenario == "parked attachment" {
+		h.checkParkedMovie(t, worker, queue, jobs[0], movie, scenario == "parked attachment")
+		return
+	}
+	if scenario == "provider backoff" {
+		if early, err := queue.ClaimByFolderAndPathPrefix(ctx, folder.ID, dir, 1, time.Time{}); err != nil || len(early) != 0 {
+			t.Fatalf("claim during backoff: %v, %v", early, err)
+		}
+		jobs[0] = h.reclaimMovie(t, queue, dir, jobs[0])
 	}
 	if lostWorker {
 		// The first worker linked the movie but stopped before acknowledging
@@ -594,6 +614,23 @@ func checkIndependentMovieLease(t *testing.T, lostWorker bool) {
 		jobs[0] = h.reclaimMovie(t, queue, dir, jobs[0])
 	}
 	independent := scanner.NewScanner(files, "", nil, 1, false, 0)
+	if scenario == "attachment interrupted" || scenario == "extra stat failed" {
+		queue.SetExtraAttacher(func(ctx context.Context, id int, paths []string) error {
+			if scenario == "extra stat failed" {
+				return independent.AttachMovieExtras(ctx, id, []string{filepath.Join(filepath.Dir(paths[0]), "Unavailable.mkv")})
+			}
+			return context.Canceled
+		})
+		worker.SetMovieFileClaimer(&heldMovieClaim{queue, jobs[0]})
+		if n, err := worker.ProcessBatch(ctx); err != nil || n != 1 {
+			t.Fatalf("movie match processed %d: %v", n, err)
+		}
+		h.expectMatched(t, movie, batman)
+		jobs[0] = h.reclaimMovie(t, queue, dir, jobs[0])
+	}
+	if jobs[0].File.ContentID != "" && !jobs[0].ExtrasOnly {
+		t.Fatal("reclaimed a matched movie for enrichment instead of attachment")
+	}
 	queue.SetExtraAttacher(independent.AttachMovieExtras)
 	worker.SetMovieFileClaimer(&heldMovieClaim{queue, jobs[0]})
 	if n, err := worker.ProcessBatch(ctx); err != nil || n != 1 {
@@ -606,6 +643,54 @@ func checkIndependentMovieLease(t *testing.T, lostWorker bool) {
 	}
 	if n, err := queue.CountByFolderAndState(ctx, folder.ID, "pending"); err != nil || n != 0 {
 		t.Fatalf("pending after match: %d, %v", n, err)
+	}
+}
+
+func (h *ingestHarness) checkParkedMovie(t *testing.T, worker *metadata.MatchWorker, queue *metadata.MovieMatchQueueRepository, job models.MovieMatchJob, movie string, attachment bool) {
+	t.Helper()
+	ctx := t.Context()
+	id := job.File.MediaFolderID
+	queue.SetExtraAttacher(func(context.Context, int, []string) error { return context.Canceled })
+	for attempt := range 3 {
+		if attempt > 0 {
+			job = h.reclaimMovie(t, queue, filepath.Dir(movie), job)
+		}
+		if attachment {
+			worker.SetMovieFileClaimer(&heldMovieClaim{queue, job})
+			if n, err := worker.ProcessBatch(ctx); err != nil || n != 1 {
+				t.Fatalf("attachment attempt processed %d: %v", n, err)
+			}
+		} else if err := queue.UpdateFailure(ctx, job.File.ID, job.LeaseToken, metadata.MatchFailure{Kind: metadata.MatchOutcomeCandidateRejected}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, err := queue.CountByFolderAndState(ctx, id, "parked"); err != nil || n != 1 {
+		t.Fatalf("parked after three failures: %d, %v", n, err)
+	}
+	if !attachment {
+		// Identify the movie outside the queue after matching has parked.
+		worker.ProcessFile(ctx, job.File)
+	}
+	h.expectMatched(t, movie, batman)
+	if err := queue.SyncForFolder(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	want := 0
+	if attachment {
+		want = 1
+	}
+	if n, err := queue.CountByFolder(ctx, id); err != nil || n != want {
+		t.Fatalf("queue after sync: %d, %v, want %d", n, err, want)
+	}
+	if !attachment {
+		return
+	}
+	if _, err := queue.RetryNowByFolder(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	jobs, err := queue.ClaimByFolderAndPathPrefix(ctx, id, filepath.Dir(movie), 1, time.Time{})
+	if err != nil || len(jobs) != 1 || !jobs[0].ExtrasOnly {
+		t.Fatalf("retry parked attachment: %v, %v", jobs, err)
 	}
 }
 
