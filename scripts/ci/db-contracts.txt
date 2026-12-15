@@ -698,6 +698,7 @@
 # A saved task schedule reports when it was saved, which a task that has never
 # run counts its interval from; saving it again moves that time.
 ./internal/taskmanager/repository TestPgTriggerRepositoryReportsWhenAScheduleWasSavedDB
+./internal/taskmanager/repository TestUnsavedDefaultIntervalSurvivesRestartDB
 
 # Autoscan event retention deletes old finished events in bounded batches and keeps recent and running ones.
 ./internal/autoscan TestRepositoryPruneEventsKeepsRecentAndRunningEventsDB

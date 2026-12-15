@@ -239,11 +239,11 @@ func (m *TaskManager) loadWorker(ctx context.Context, w *taskWorker) error {
 	base := m.scheduleBase(ctx, key, latest)
 
 	w.scheduleMu.Lock()
-	configs, err := m.savedSchedule(ctx, w)
+	configs, unsaved, err := m.savedSchedule(ctx, w)
 	// Unread history may hold a recent run, so only a task known never to
-	// have run counts from its saved schedule.
+	// have run counts from registration or its saved schedule.
 	if base == nil && historyErr == nil && err == nil {
-		base = m.scheduleSavedBase(ctx, key)
+		base = m.firstRunBase(ctx, key, unsaved)
 	}
 	w.setTriggers(configs, m.triggerFactory, base, false)
 	w.scheduleMu.Unlock()
@@ -276,37 +276,45 @@ func (m *TaskManager) scheduleBase(ctx context.Context, key string, latest *Exec
 	return &ExecutionResult{TaskKey: key, CompletedAt: recent[len(recent)-1].StartedAt}
 }
 
-// scheduleSavedBase is what a task that has never run counts its interval
-// from at startup: when its schedule was saved, which for a default schedule
-// is the first start that saw the task. Counting from the start instead would
-// let every restart within an interval postpone the first run again. A task
-// without a saved schedule, such as a DefaultFollowingTask, has none (nil),
-// and its interval counts from now.
-func (m *TaskManager) scheduleSavedBase(ctx context.Context, key string) *ExecutionResult {
-	repo, ok := m.triggerRepo.(GuardedTriggerRepository)
-	if !ok {
-		return nil
+type defaultRegistrationStore interface {
+	DefaultFirstSeen(context.Context, string) (time.Time, error)
+}
+
+// A task's first interval counts from its schedule edit or, for unsaved
+// defaults, from first registration. Neither moves on restart.
+func (m *TaskManager) firstRunBase(ctx context.Context, key string, unsaved bool) *ExecutionResult {
+	var base time.Time
+	var err error
+	if unsaved {
+		if repo, ok := m.triggerRepo.(defaultRegistrationStore); ok {
+			base, err = repo.DefaultFirstSeen(ctx, key)
+		}
+	} else if repo, ok := m.triggerRepo.(GuardedTriggerRepository); ok {
+		var schedule Schedule
+		schedule, err = repo.GetSchedule(ctx, key)
+		base = schedule.SavedAt
 	}
-	schedule, err := repo.GetSchedule(ctx, key)
 	if err != nil {
-		m.logger.WarnContext(ctx, "failed to read when a task's schedule was saved", "task", key, "error", err)
+		m.logger.WarnContext(ctx, "failed to read the start of a task's first interval", "task", key, "error", err)
 		return nil
 	}
-	if schedule.SavedAt.IsZero() {
+	if base.IsZero() {
 		return nil
 	}
-	return &ExecutionResult{TaskKey: key, CompletedAt: schedule.SavedAt}
+	return &ExecutionResult{TaskKey: key, CompletedAt: base}
 }
 
 // savedSchedule reads a task's saved schedule. With none, it is the task's
 // DefaultTriggers, saved first unless the task is a DefaultFollowingTask.
-// Callers hold w.scheduleMu.
-func (m *TaskManager) savedSchedule(ctx context.Context, w *taskWorker) ([]TriggerConfig, error) {
+// The bool reports whether the defaults are unsaved. Callers hold w.scheduleMu.
+func (m *TaskManager) savedSchedule(ctx context.Context, w *taskWorker) ([]TriggerConfig, bool, error) {
 	key := w.task.Key()
 	configs, err := m.triggerRepo.GetTriggers(ctx, key)
+	unsaved := false
 	if err == nil && configs == nil {
 		if followsDefaultTriggers(w.task) {
 			configs = w.task.DefaultTriggers()
+			unsaved = true
 		} else {
 			// Default providers may read settings. Resolve them only for new
 			// schedules, outside the repository transaction. Initialization
@@ -315,19 +323,20 @@ func (m *TaskManager) savedSchedule(ctx context.Context, w *taskWorker) ([]Trigg
 		}
 	}
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if isManualOnly(w.task) {
 		// A schedule saved before the task became manual-only must not run it.
-		return nil, nil
+		return nil, false, nil
 	}
-	return configs, nil
+	return configs, unsaved, nil
 }
 
 // ReloadSchedule installs a task's schedule (savedSchedule) when it differs
 // from the one the task runs, so a schedule another process saved, or a
-// DefaultFollowingTask's changed defaults, apply without a restart. Like an
-// edit, a changed schedule's interval starts from now. It never writes a
+// DefaultFollowingTask's changed defaults, apply without a restart. Changed
+// defaults keep the first registration time until the task runs. Other
+// changed intervals start from now. It never writes a
 // saved schedule, except to seed DefaultTriggers for a task that has none and
 // does not follow them. Before Start it does nothing: Start loads every
 // schedule.
@@ -347,7 +356,7 @@ func (m *TaskManager) ReloadSchedule(ctx context.Context, key string, presentati
 		w.scheduleMu.Unlock()
 		return ErrTaskNotFound
 	}
-	configs, err := m.savedSchedule(ctx, w)
+	configs, unsaved, err := m.savedSchedule(ctx, w)
 	if err != nil {
 		w.scheduleMu.Unlock()
 		if presentationChanged {
@@ -357,7 +366,16 @@ func (m *TaskManager) ReloadSchedule(ctx context.Context, key string, presentati
 	}
 	scheduleChanged := !w.runsSchedule(configs)
 	if scheduleChanged {
-		w.setTriggers(configs, m.triggerFactory, nil, true)
+		var base *ExecutionResult
+		if unsaved && m.reloadLastResult(ctx, w) == nil {
+			w.mu.RLock()
+			neverRun := w.lastResult == nil
+			w.mu.RUnlock()
+			if neverRun {
+				base = m.firstRunBase(ctx, key, true)
+			}
+		}
+		w.setTriggers(configs, m.triggerFactory, base, true)
 	}
 	w.scheduleMu.Unlock()
 	if scheduleChanged || presentationChanged {

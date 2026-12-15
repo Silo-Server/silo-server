@@ -46,6 +46,13 @@ saves the first time they register. So:
   defaults at revision zero, under an ETag that also changes with those
   defaults, and the first `PUT` saves a schedule.
 
+On registration, a task with no run history or saved schedule records its
+first registration time in `task_default_first_seen`. All API servers use
+that time and the current default interval to calculate the first run on
+startup. Existing tasks start counting at their first registration after
+upgrade. A saved schedule takes precedence, and once the task runs its
+history determines the next interval.
+
 Migration `20261106015045_plugin_tasks_follow_manifest_default` cleared the
 two kinds of stored row that predate this rule and would otherwise outrank the
 manifest default: binding triggers equal to `{"type":"startup"}`, which the
@@ -75,8 +82,9 @@ a new manifest default applies here. Both sides are compared normalized
 (`TriggerConfig.Normalized`), because `task_schedules` keeps `day_of_week`
 only on weekly triggers; otherwise a daily trigger carrying a weekday would
 look changed on every sync and restart its timer. When a task is idle, a
-reloaded interval starts from now. A schedule installed during a run arms
-when the run finishes. If the registry scan fails, it keeps the existing
+reloaded interval starts from now, except that a changed default on a task
+that has never run still counts from first registration. A schedule installed
+during a run arms when the run finishes. If the registry scan fails, it keeps the existing
 tasks. A new task whose schedule cannot be
 read is not registered (`TaskManager.RegisterLive`) and fails the sync, so the
 retry registers it. Unregistering stops the task's

@@ -3,11 +3,70 @@ package repository
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/taskmanager"
+	"github.com/Silo-Server/silo-server/internal/taskmanager/triggers"
 )
+
+type defaultIntervalTask struct {
+	key      string
+	interval time.Duration
+}
+
+func (t defaultIntervalTask) Key() string                                               { return t.key }
+func (t defaultIntervalTask) Name() string                                              { return t.key }
+func (defaultIntervalTask) Description() string                                         { return "" }
+func (defaultIntervalTask) Category() taskmanager.TaskCategory                          { return taskmanager.TaskCategorySystem }
+func (defaultIntervalTask) IsHidden() bool                                              { return false }
+func (defaultIntervalTask) FollowsDefaultTriggers() bool                                { return true }
+func (defaultIntervalTask) Execute(context.Context, taskmanager.ProgressReporter) error { return nil }
+func (t defaultIntervalTask) DefaultTriggers() []taskmanager.TriggerConfig {
+	return []taskmanager.TriggerConfig{{Type: taskmanager.TriggerTypeInterval, IntervalMs: t.interval.Milliseconds()}}
+}
+
+func TestUnsavedDefaultIntervalSurvivesRestartDB(t *testing.T) {
+	pool := taskHistoryTestPool(t)
+	key := taskKey(t, pool, "default")
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM task_default_first_seen WHERE task_key = $1`, key)
+	})
+	start := func(interval time.Duration, updated time.Duration) time.Time {
+		t.Helper()
+		m := taskmanager.New(NewPgTriggerRepository(pool), NewPgExecutionRepository(pool), triggers.New, slog.New(slog.DiscardHandler))
+		task := &defaultIntervalTask{key, interval}
+		m.Register(task)
+		m.Start(t.Context())
+		defer m.Stop()
+		if updated != 0 {
+			task.interval = updated
+			if err := m.ReloadSchedule(t.Context(), key, false); err != nil {
+				t.Fatal(err)
+			}
+		}
+		schedule, err := m.GetSchedule(t.Context(), key)
+		if err != nil || schedule.Revision != 0 {
+			t.Fatalf("want unsaved defaults, got %+v, %v", schedule, err)
+		}
+		next := m.GetTaskInfo(key).NextRunAt
+		if next == nil {
+			t.Fatal("no next run")
+		}
+		return *next
+	}
+	first := start(time.Hour, 0)
+	if got := start(time.Hour, 0); !got.Equal(first) {
+		t.Fatalf("restart moved first run from %v to %v", first, got)
+	}
+	if got := start(time.Hour, 2*time.Hour); !got.Equal(first.Add(time.Hour)) {
+		t.Fatalf("reloaded default due at %v, want %v", got, first.Add(time.Hour))
+	}
+	if got := start(2*time.Hour, 0); !got.Equal(first.Add(time.Hour)) {
+		t.Fatalf("changed default due at %v, want %v", got, first.Add(time.Hour))
+	}
+}
 
 // A saved schedule reports when its triggers were saved, and saving it again
 // moves that time; a task with no saved schedule reports none.
