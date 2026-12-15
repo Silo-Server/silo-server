@@ -260,6 +260,8 @@ func TestFavoritesAndIdsWithEpisodeAndOtherTypesIncludeEpisodes(t *testing.T) {
 		{"IsFolder=false", []string{"season-2"}, "", nil},
 		{"Filters=IsUnplayed&Filters=IsNotFolder", []string{"series", "movie-1"}, "", []string{"movie-1"}},
 		{"Filters=IsNotFolder&Filters=IsUnplayed", []string{"series", "movie-1"}, "", []string{"movie-1"}},
+		{"IncludeItemTypes=BoxSet", []string{"collection-1", "movie-1"}, "collection-mixed", nil},
+		{"MediaTypes=Audio&SortBy=SortName&Limit=0", []string{"collection-1", "movie-1"}, "collection-mixed", nil},
 		{"MediaTypes=Audio&IsFolder=false", []string{"movie-1"}, "", nil},
 		{"MediaTypes=Audio&Filters=IsNotFolder&Limit=0", []string{"movie-1"}, "", nil},
 		{"IsFolder=false", []string{"series", "movie-1"}, "", []string{"movie-1"}},

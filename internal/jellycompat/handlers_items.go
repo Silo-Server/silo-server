@@ -3474,6 +3474,11 @@ func (h *ItemsHandler) handleSearchItems(w http.ResponseWriter, r *http.Request,
 func (h *ItemsHandler) handleSpecificItems(w http.ResponseWriter, r *http.Request, session *Session, query itemsQuery) {
 	mixed := len(query.specificCollectionIDs) > 0 || query.specificView
 	browse := !mixed && (query.hasMemberFilters() || query.hasItemTypeFilter || query.isNotFolder || query.sortExplicit)
+	// An empty type list would otherwise become an unrestricted catalog query.
+	if browse && (!query.allowsVideo() || (query.hasItemTypeFilter && len(query.itemTypes) == 0)) {
+		writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
+		return
+	}
 	if browse || query.parentCollectionID != "" {
 		narrowed, ok, err := h.idsUnderParent(r.Context(), session, query)
 		if err != nil {
