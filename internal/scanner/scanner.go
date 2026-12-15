@@ -230,7 +230,7 @@ func (s *Scanner) SetLiteraryWorkLinker(linker LiteraryWorkLinker) {
 // MovieQueueSyncer synchronizes pending movie-file match queue state from the
 // scanner's persisted file rows and hands unresolved extras to pending matches.
 type MovieQueueSyncer interface {
-	DeferMovieExtras(ctx context.Context, folderID int, assignPaths func([]string) map[string][]string) ([]string, error)
+	DeferMovieExtras(ctx context.Context, folderID int, assignPaths func([]string) map[string][]string) (map[string]bool, error)
 	SyncForFolder(ctx context.Context, folderID int) error
 	SyncInScope(ctx context.Context, folderID int, scopePath string) error
 }

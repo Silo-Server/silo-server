@@ -473,11 +473,7 @@ func (s *Scanner) RetryDeferredExtras(ctx context.Context, folder *models.MediaF
 		if err != nil {
 			slog.WarnContext(ctx, "scanner: deferring extras to movie matcher", "folder_id", folder.ID, "error", err)
 		}
-		pending := make(map[string]bool, len(handedOff))
-		for _, path := range handedOff {
-			pending[path] = true
-		}
-		extras = slices.DeleteFunc(extras, func(e extraCandidate) bool { return pending[e.Path] })
+		extras = slices.DeleteFunc(extras, func(e extraCandidate) bool { return handedOff[e.Path] })
 	}
 	err := s.processScopeExtras(ctx, folder, extras, result.Sidecars, result)
 	result.deferredExtras = nil

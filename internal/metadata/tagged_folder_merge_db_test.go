@@ -549,6 +549,7 @@ func (q *heldMovieClaim) Claim(context.Context, int) ([]models.MovieMatchJob, er
 }
 
 func TestFirstScanAttachesTrailerWithIndependentMovieLeaseDB(t *testing.T) {
+	t.Run("owner links during registration", func(t *testing.T) { checkFlatMovieTrailer(t, true, true) })
 	t.Run("dotted siblings", func(t *testing.T) { checkFlatMovieTrailer(t, false, true) })
 	t.Run("flat siblings", func(t *testing.T) { checkFlatMovieTrailer(t, false, false) })
 	t.Run("owner already matched", func(t *testing.T) { checkFlatMovieTrailer(t, true, false) })
@@ -795,6 +796,19 @@ func (h *ingestHarness) reclaimMovie(t *testing.T, queue *metadata.MovieMatchQue
 	return jobs[0]
 }
 
+type matchDuringRegistration struct {
+	*metadata.MovieMatchQueueRepository
+	finish func()
+}
+
+func (q matchDuringRegistration) DeferMovieExtras(ctx context.Context, folderID int, assign func([]string) map[string][]string) (map[string]bool, error) {
+	return q.MovieMatchQueueRepository.DeferMovieExtras(ctx, folderID, func(files []string) map[string][]string {
+		paths := assign(files)
+		q.finish()
+		return paths
+	})
+}
+
 func checkFlatMovieTrailer(t *testing.T, ownerReady, dotted bool) {
 	h := newIngestHarness(t, &stubTMDB{movies: []catalogMovie{batman, monk}})
 	folder := h.movieLibrary(t, t.TempDir())
@@ -828,11 +842,16 @@ func checkFlatMovieTrailer(t *testing.T, ownerReady, dotted bool) {
 	}
 	queue.SetExtraAttacher(h.scan.AttachMovieExtras)
 	worker := metadata.NewMatchWorker(h.service, files, 1, 1, time.Hour)
-	if ownerReady {
+	finishOwner := func() {
 		worker.SetMovieFileClaimer(&heldMovieClaim{queue, jobs[1]})
 		if n, err := worker.ProcessBatch(ctx); err != nil || n != 1 {
 			t.Fatalf("match owner %d %v", n, err)
 		}
+	}
+	if ownerReady && dotted {
+		h.scan.SetMovieQueueSyncer(matchDuringRegistration{queue, finishOwner})
+	} else if ownerReady {
+		finishOwner()
 	}
 	if err := h.scan.RetryDeferredExtras(ctx, folder, result); err != nil {
 		t.Fatal(err)
