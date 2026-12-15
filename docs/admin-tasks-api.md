@@ -138,7 +138,7 @@ that wasn't interrupted, so a run cut off by a restart runs again once due.
 At startup, a task that has never run counts from when its schedule was
 saved. A plugin task without a saved schedule counts from its first
 registration, using the current binding or manifest interval. Restarting
-the server no longer postpones that first run.
+the server does not postpone that first run.
 
 `GET /api/v2/admin/tasks/refresh_metadata/metrics` returns typed queue counters
 and at most ten entries per sample list. Other tasks return 404. A sample's

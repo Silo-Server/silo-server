@@ -21,8 +21,8 @@ func NewPgTriggerRepository(pool *pgxpool.Pool) *PgTriggerRepository {
 	return &PgTriggerRepository{pool: pool}
 }
 
-// DefaultFirstSeen records the first registration without saving a schedule.
-func (r *PgTriggerRepository) DefaultFirstSeen(ctx context.Context, key string) (time.Time, error) {
+// RecordDefaultFirstSeen records the first registration without saving a schedule.
+func (r *PgTriggerRepository) RecordDefaultFirstSeen(ctx context.Context, key string) (time.Time, error) {
 	var seen time.Time
 	err := r.pool.QueryRow(ctx, `INSERT INTO task_default_first_seen (task_key)
 		VALUES ($1) ON CONFLICT DO NOTHING RETURNING first_seen_at`, key).Scan(&seen)

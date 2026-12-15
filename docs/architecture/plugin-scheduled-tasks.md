@@ -51,7 +51,13 @@ first registration time in `task_default_first_seen`. All API servers use
 that time and the current default interval to calculate the first run on
 startup. Existing tasks start counting at their first registration after
 upgrade. A saved schedule takes precedence, and once the task runs its
-history determines the next interval.
+history determines the next interval. Disabling a task keeps its first
+registration time. Re-enabling the same task under the same installation
+can therefore run it immediately if its first interval has elapsed.
+
+If Silo cannot read the history or record the first registration time for
+an unsaved default, the registry retries on the next sync. Until then a new
+task has no automatic runs and a changed default keeps its previous schedule.
 
 Migration `20261106015045_plugin_tasks_follow_manifest_default` cleared the
 two kinds of stored row that predate this rule and would otherwise outrank the

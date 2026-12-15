@@ -240,12 +240,17 @@ func (m *TaskManager) loadWorker(ctx context.Context, w *taskWorker) error {
 
 	w.scheduleMu.Lock()
 	configs, unsaved, err := m.savedSchedule(ctx, w)
-	// Unread history may hold a recent run, so only a task known never to
-	// have run counts from registration or its saved schedule.
-	if base == nil && historyErr == nil && err == nil {
-		base = m.firstRunBase(ctx, key, unsaved)
+	// Unread history may hold a recent run. The plugin registry retries
+	// unsaved defaults on the next sync.
+	if unsaved && historyErr != nil {
+		err = historyErr
 	}
-	w.setTriggers(configs, m.triggerFactory, base, false)
+	if base == nil && historyErr == nil && err == nil {
+		base, err = m.firstRunBase(ctx, key, unsaved)
+	}
+	if err == nil {
+		w.setTriggers(configs, m.triggerFactory, base, false)
+	}
 	w.scheduleMu.Unlock()
 	return err
 }
@@ -277,17 +282,17 @@ func (m *TaskManager) scheduleBase(ctx context.Context, key string, latest *Exec
 }
 
 type defaultRegistrationStore interface {
-	DefaultFirstSeen(context.Context, string) (time.Time, error)
+	RecordDefaultFirstSeen(context.Context, string) (time.Time, error)
 }
 
 // A task's first interval counts from its schedule edit or, for unsaved
 // defaults, from first registration. Neither moves on restart.
-func (m *TaskManager) firstRunBase(ctx context.Context, key string, unsaved bool) *ExecutionResult {
+func (m *TaskManager) firstRunBase(ctx context.Context, key string, unsaved bool) (*ExecutionResult, error) {
 	var base time.Time
 	var err error
 	if unsaved {
 		if repo, ok := m.triggerRepo.(defaultRegistrationStore); ok {
-			base, err = repo.DefaultFirstSeen(ctx, key)
+			base, err = repo.RecordDefaultFirstSeen(ctx, key)
 		}
 	} else if repo, ok := m.triggerRepo.(GuardedTriggerRepository); ok {
 		var schedule Schedule
@@ -295,13 +300,16 @@ func (m *TaskManager) firstRunBase(ctx context.Context, key string, unsaved bool
 		base = schedule.SavedAt
 	}
 	if err != nil {
-		m.logger.WarnContext(ctx, "failed to read the start of a task's first interval", "task", key, "error", err)
-		return nil
+		if unsaved {
+			return nil, err
+		}
+		m.logger.WarnContext(ctx, "failed to read when a task's schedule was saved", "task", key, "error", err)
+		return nil, nil
 	}
 	if base.IsZero() {
-		return nil
+		return nil, nil
 	}
-	return &ExecutionResult{TaskKey: key, CompletedAt: base}
+	return &ExecutionResult{TaskKey: key, CompletedAt: base}, nil
 }
 
 // savedSchedule reads a task's saved schedule. With none, it is the task's
@@ -332,14 +340,11 @@ func (m *TaskManager) savedSchedule(ctx context.Context, w *taskWorker) ([]Trigg
 	return configs, unsaved, nil
 }
 
-// ReloadSchedule installs a task's schedule (savedSchedule) when it differs
-// from the one the task runs, so a schedule another process saved, or a
-// DefaultFollowingTask's changed defaults, apply without a restart. Changed
-// defaults keep the first registration time until the task runs. Other
-// changed intervals start from now. It never writes a
-// saved schedule, except to seed DefaultTriggers for a task that has none and
-// does not follow them. Before Start it does nothing: Start loads every
-// schedule.
+// ReloadSchedule applies changes to saved schedules or plugin defaults after
+// Start. Changed intervals start from now, except a plugin's first default
+// interval still counts from registration. A failed reload leaves the old
+// schedule in place for the registry to retry. Only tasks that do not follow
+// defaults can seed a saved schedule.
 func (m *TaskManager) ReloadSchedule(ctx context.Context, key string, presentationChanged bool) error {
 	w, err := m.getWorker(key)
 	if err != nil {
@@ -357,31 +362,26 @@ func (m *TaskManager) ReloadSchedule(ctx context.Context, key string, presentati
 		return ErrTaskNotFound
 	}
 	configs, unsaved, err := m.savedSchedule(ctx, w)
-	if err != nil {
-		w.scheduleMu.Unlock()
-		if presentationChanged {
-			w.notify()
+	scheduleChanged := err == nil && !w.runsSchedule(configs)
+	var base *ExecutionResult
+	if scheduleChanged && unsaved {
+		err = m.reloadLastResult(ctx, w)
+		w.mu.RLock()
+		neverRun := w.lastResult == nil
+		w.mu.RUnlock()
+		if err == nil && neverRun {
+			base, err = m.firstRunBase(ctx, key, true)
 		}
-		return err
 	}
-	scheduleChanged := !w.runsSchedule(configs)
-	if scheduleChanged {
-		var base *ExecutionResult
-		if unsaved && m.reloadLastResult(ctx, w) == nil {
-			w.mu.RLock()
-			neverRun := w.lastResult == nil
-			w.mu.RUnlock()
-			if neverRun {
-				base = m.firstRunBase(ctx, key, true)
-			}
-		}
+	installed := scheduleChanged && err == nil
+	if installed {
 		w.setTriggers(configs, m.triggerFactory, base, true)
 	}
 	w.scheduleMu.Unlock()
-	if scheduleChanged || presentationChanged {
+	if installed || presentationChanged {
 		w.notify()
 	}
-	return nil
+	return err
 }
 
 // triggerLoop listens on all trigger channels for a worker and runs the task

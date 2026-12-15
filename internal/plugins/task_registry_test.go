@@ -14,6 +14,7 @@ import (
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 
 	"github.com/Silo-Server/silo-server/internal/taskmanager"
+	"github.com/Silo-Server/silo-server/internal/taskmanager/triggers"
 )
 
 // scheduledTaskCapability stores a capability the way an install does, so the
@@ -272,6 +273,81 @@ func TestTaskRegistryRetriesTaskWhoseScheduleFailedToLoad(t *testing.T) {
 	}
 	if got := manager.GetTaskInfo(key).Triggers; !slices.Equal(got, hourly) {
 		t.Fatalf("retried task runs %+v, want the saved schedule", got)
+	}
+}
+
+type registrationStore struct {
+	noExecutions
+	memoryTriggerStore
+	historyErr      error
+	firstSeen       time.Time
+	registrationErr error
+}
+
+func (s *registrationStore) RecordDefaultFirstSeen(context.Context, string) (time.Time, error) {
+	return s.firstSeen, s.registrationErr
+}
+
+func (s *registrationStore) GetLatest(context.Context, string) (*taskmanager.ExecutionResult, error) {
+	return nil, s.historyErr
+}
+
+func TestTaskRegistryRetriesFirstInterval(t *testing.T) {
+	unavailable := errors.New("database unavailable")
+	for _, tc := range []struct {
+		name                        string
+		registrationErr, historyErr error
+	}{
+		{"registration", unavailable, nil},
+		{"history", nil, unavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			const key = "plugin:1:sync"
+			interval := &pluginv1.ScheduledTaskTrigger{Type: "interval", IntervalMs: 3_600_000}
+			installations := &fakeInstallationStore{
+				installations: []*Installation{{ID: 1, PluginID: "example"}},
+				capabilities:  map[int][]*Capability{1: {scheduledTaskCapability(t, "sync", "Sync", interval)}},
+			}
+			store := &registrationStore{firstSeen: time.Now().Add(-30 * time.Minute), registrationErr: tc.registrationErr, historyErr: tc.historyErr}
+			manager := taskmanager.New(store, store, triggers.New, slog.New(slog.DiscardHandler))
+			defer manager.Stop()
+			registry := NewTaskRegistry(installations, &fakeTaskBindingStore{}, nil, manager)
+			if err := registry.Sync(ctx); err != nil {
+				t.Fatal(err)
+			}
+			manager.Start(ctx)
+			if got := manager.GetTaskInfo(key).NextRunAt; got != nil {
+				t.Errorf("armed interval without registration time: %v", got)
+			}
+			if err := registry.Sync(ctx); !errors.Is(err, unavailable) {
+				t.Errorf("sync during outage: %v", err)
+			}
+			store.registrationErr, store.historyErr = nil, nil
+			if err := registry.Sync(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if got, want := manager.GetTaskInfo(key).NextRunAt, store.firstSeen.Add(time.Hour); got == nil || !got.Equal(want) {
+				t.Fatalf("retried first interval due at %v, want %v", got, want)
+			}
+			// A changed default also needs the history read to distinguish a first interval from a later one.
+			interval.IntervalMs = 7_200_000
+			installations.capabilities[1] = []*Capability{scheduledTaskCapability(t, "sync", "Sync", interval)}
+			store.registrationErr, store.historyErr = tc.registrationErr, tc.historyErr
+			if err := registry.Sync(ctx); !errors.Is(err, unavailable) {
+				t.Errorf("reload during outage: %v", err)
+			}
+			if got := manager.GetTaskInfo(key).NextRunAt; got == nil || !got.Equal(store.firstSeen.Add(time.Hour)) {
+				t.Errorf("failed reload replaced previous interval: %v", got)
+			}
+			store.registrationErr, store.historyErr = nil, nil
+			if err := registry.Sync(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if got, want := manager.GetTaskInfo(key).NextRunAt, store.firstSeen.Add(2*time.Hour); got == nil || !got.Equal(want) {
+				t.Fatalf("retried changed interval due at %v, want %v", got, want)
+			}
+		})
 	}
 }
 
