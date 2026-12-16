@@ -163206,6 +163206,8 @@ export interface operations {
         size?: number;
       };
       header?: {
+        /** @description With parallel_bandwidth_probe_v1, send the same fresh UUID on four equal downloads of at most 250000000 bytes each. They share one probe slot. */
+        "Silo-Probe-Group"?: string;
         /** @description The client's stable device identifier. A device the server holds a direct enrollment for names itself here so the probe is measured, and receipted, on the path its media takes. Optional. */
         "X-Silo-Device-Id"?: string;
       };
@@ -163221,6 +163223,8 @@ export interface operations {
           "Content-Length"?: number;
           /** @description Sent when the request names a device. Names the account, the device and the connection class that carried the bytes: regular over TCP, direct over a direct path. A client sends it back as connection_receipt with the result. */
           "Silo-Connection-Receipt"?: string;
+          /** @description supported for a single download, or the group UUID for an accepted parallel download. */
+          "Silo-Probe-Group"?: string;
           [name: string]: unknown;
         };
         content: {

@@ -250983,6 +250983,15 @@
               "maxLength": 128,
               "type": "string"
             }
+          },
+          {
+            "description": "With parallel_bandwidth_probe_v1, send the same fresh UUID on four equal downloads of at most 250000000 bytes each. They share one probe slot.",
+            "in": "header",
+            "name": "Silo-Probe-Group",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -251011,6 +251020,12 @@
               },
               "Silo-Connection-Receipt": {
                 "description": "Sent when the request names a device. Names the account, the device and the connection class that carried the bytes: regular over TCP, direct over a direct path. A client sends it back as connection_receipt with the result.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Silo-Probe-Group": {
+                "description": "supported for a single download, or the group UUID for an accepted parallel download.",
                 "schema": {
                   "type": "string"
                 }
@@ -298756,6 +298771,15 @@
             }
           },
           {
+            "description": "One UUID shared by up to four equal downloads of at most 250000000 bytes each.",
+            "in": "header",
+            "name": "Silo-Probe-Group",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
             "in": "query",
             "name": "size",
             "required": true,
@@ -298783,10 +298807,18 @@
                 }
               }
             },
-            "description": "Probe bytes"
+            "description": "Probe bytes",
+            "headers": {
+              "Silo-Probe-Group": {
+                "description": "supported or the accepted group UUID.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
-            "description": "Invalid size"
+            "description": "Invalid size or group"
           },
           "401": {
             "description": "Invalid or expired token"
