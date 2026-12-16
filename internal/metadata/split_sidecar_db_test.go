@@ -87,6 +87,14 @@ func TestSplitMovieDeniedNFODB(t *testing.T) {
 	if err != nil || !result.Updated {
 		t.Fatalf("readable alternative: %+v, %v", result, err)
 	}
+	writeNewerFile(t, filepath.Join(other, "Other.nfo"), "<movie><title>Quiet Orbit Revised</title></movie>")
+	if _, err := h.service.CheckLocalSidecars(t.Context(), folder.ID, folder.Paths[0], scanner.ReadSidecarListing([]string{folder.Paths[0], filepath.Dir(file), other})); err != nil {
+		t.Fatal(err)
+	}
+	item, err := catalog.NewItemRepository(h.pool).GetByID(t.Context(), initial.contentID)
+	if err != nil || item.Title != "Quiet Orbit Revised" {
+		t.Fatalf("readable edit: %+v, %v", item, err)
+	}
 	req.Mode = metadata.ModeManualRefresh
 	if _, err := h.service.Process(t.Context(), req); !errors.Is(err, fs.ErrPermission) {
 		t.Fatalf("manual refresh: %v", err)

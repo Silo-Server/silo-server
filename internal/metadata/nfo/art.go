@@ -313,7 +313,7 @@ func (p *Provider) nfoItemArt(ctx context.Context, req metadata.ImageRequest, fi
 		// for the slots the sidecar files left empty.
 		return nfoArtResult{unreadable: true}
 	}
-	if parsed == nil || len(parsed.Art) == 0 {
+	if parsed == nil || len(parsed.Art) == 0 || (req.RequireProviderlessNFO && len(parsed.providerIDs()) != 0) {
 		return nfoArtResult{}
 	}
 	resolver := newArtResolver(finder, nfoPath, itemFolders(sidecarDirs, mediaFiles))

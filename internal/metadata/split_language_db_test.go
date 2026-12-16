@@ -66,8 +66,9 @@ func TestSplitMovieLanguagesDB(t *testing.T) {
 			t.Fatal(err)
 		}
 		writeNewerFile(t, path, "<movie><title>Quiet Orbit</title></movie>")
+		writeFixtureFile(t, filepath.Join(filepath.Dir(file), "foreign.jpg"), "poster")
 		local := &changeDuringRead{Provider: nfo.NewProvider(), change: func() {
-			writeNewerFile(t, path, movieNFO("Batman", "Source", tmdbID(batman.tmdb)))
+			writeNewerFile(t, path, movieNFO("Batman", "Source", tmdbID(batman.tmdb)+`<thumb aspect="poster">foreign.jpg</thumb>`))
 		}}
 		metadata.SetChainForTest(h.service, folder.ID, local, remote)
 		metadata.SetChainForTest(h.service, other.ID, local, remote)
@@ -78,6 +79,9 @@ func TestSplitMovieLanguagesDB(t *testing.T) {
 		item, err := repo.GetByID(ctx, initial.contentID)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if item.PosterSourcePath != "" {
+			t.Fatalf("conflicting poster %s", item.PosterSourcePath)
 		}
 		if resetErr != nil || item.Title != "Quiet Orbit" || len(item.LockedFields) != 0 {
 			t.Fatalf("reset returned %v with title %q and locks %v", resetErr, item.Title, item.LockedFields)

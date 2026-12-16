@@ -61,9 +61,11 @@ func (s *MetadataService) applyLocalItem(
 		}
 		req.Language, imageReq.Language = language, language
 	}
-	initialSplit := splitMatch != nil && splitMatch.Mode == ModeInitialMatch
+	skipDenied := false
 	if split != nil {
-		rejected, err := s.filterSplitSources(ctx, item.ContentID, folderID, &req, &imageReq, initialSplit)
+		skipDenied = splitMatch == nil || splitMatch.Mode == ModeInitialMatch
+		imageReq.RequireProviderlessNFO = true
+		rejected, err := s.filterSplitSources(ctx, item.ContentID, folderID, &req, &imageReq, skipDenied)
 		if err != nil || len(req.AllGroupFilePaths) == 0 {
 			return localReapplyNone, rejected, err
 		}
@@ -75,7 +77,7 @@ func (s *MetadataService) applyLocalItem(
 	for _, provider := range sources {
 		if mp, ok := provider.(MetadataProvider); ok && !artworkOnlyOf(ctx) {
 			result, err := mp.GetMetadata(ctx, req)
-			if initialSplit && localSidecarDenied(err) {
+			if skipDenied && localSidecarDenied(err) {
 				continue
 			}
 			if err != nil {

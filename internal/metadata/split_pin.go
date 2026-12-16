@@ -205,7 +205,7 @@ func (s *MetadataService) splitPinForFile(ctx context.Context, folderID int, obs
 // Metadata and artwork have independent search orders. Check each version's
 // identity before either search so a higher-priority NFO cannot hide another
 // movie's standalone poster.
-func (s *MetadataService) filterSplitSources(ctx context.Context, id string, folderID int, req *MetadataRequest, images *ImageRequest, initial bool) (map[string]string, error) {
+func (s *MetadataService) filterSplitSources(ctx context.Context, id string, folderID int, req *MetadataRequest, images *ImageRequest, skipDenied bool) (map[string]string, error) {
 	// With one file in a verified folder, both searches already use the
 	// same source. The regular declared-ID check covers that case.
 	if len(req.AllGroupFilePaths) == 1 && len(req.PrimarySidecarSearchPaths) == 1 {
@@ -248,7 +248,7 @@ func (s *MetadataService) filterSplitSources(ctx context.Context, id string, fol
 			one.PrimarySidecarSearchPaths = []string{file.ObservedRootPath}
 		}
 		ids, hasDocument, err := localDocumentIdentity(ctx, sources, one)
-		if initial && localSidecarDenied(err) {
+		if skipDenied && localSidecarDenied(err) {
 			continue
 		}
 		if err != nil {
@@ -288,7 +288,7 @@ func (s *MetadataService) selectSidecarFiles(ctx context.Context, folderID int, 
 	if err != nil || !pinned || !whole {
 		return nil, err
 	}
-	return s.filterSplitSources(ctx, id, folderID, req, &ImageRequest{}, false)
+	return s.filterSplitSources(ctx, id, folderID, req, &ImageRequest{}, true)
 }
 
 func (s *MetadataService) localItemFingerprint(ctx context.Context, folderID int, id string, sources localSources, req MetadataRequest) (string, error) {

@@ -254,7 +254,7 @@ the old row. A concurrent scan cannot mark a source missing between
 the ownership check and commit.
 
 Older metadata workers only recognize the pin on unmatched movies.
-Stop those workers before enabling local matches for split movies, and
+Stop those workers before upgrading the first node, and
 keep them off a catalog that contains locally matched splits. An older
 worker can accept a conflicting provider ID on refresh and merge the
 movie back into its original title. Upgrading again does not undo that
