@@ -76,6 +76,7 @@ type MovieFileClaimer interface {
 	Claim(ctx context.Context, limit int) ([]models.MovieMatchJob, error)
 	ClaimByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string, limit int, attemptBefore time.Time) ([]models.MovieMatchJob, error)
 	Delete(ctx context.Context, mediaFileID int, leaseToken string) error
+	Discard(ctx context.Context, mediaFileID int, leaseToken string) error
 	UpdateError(ctx context.Context, mediaFileID int, leaseToken, errText string) error
 	UpdateFailure(ctx context.Context, mediaFileID int, leaseToken string, failure MatchFailure) error
 	ReleaseLease(ctx context.Context, leaseToken string) (int, error)
@@ -861,7 +862,7 @@ func (w *MatchWorker) processQueuedMovieFile(ctx context.Context, job models.Mov
 		// Dequeue immediately; the recorded skipped root keeps the file out of
 		// future enqueues (see movieQueueFileEligibleCond), so this drains rows
 		// claimed before the skipped root was recorded.
-		if err := w.movieClaimer.Delete(ctx, file.ID, job.LeaseToken); err != nil {
+		if err := w.movieClaimer.Discard(ctx, file.ID, job.LeaseToken); err != nil {
 			slog.WarnContext(ctx, "metadata: failed to delete skipped movie queue row", "component", "metadata",
 				"file_id", file.ID,
 				"path", file.FilePath,

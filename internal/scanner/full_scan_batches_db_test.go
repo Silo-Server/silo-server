@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -458,6 +460,18 @@ func checkDeferredConversion(t *testing.T, independent bool) {
 			t.Fatal(err)
 		}
 	}
+	store, err := blobstore.NewFilesystem(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.scanner.artworkStore = store
+	poster := "local/movies/" + old + "/poster.webp"
+	if err := store.Put(ctx, poster, []byte("old poster")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE media_items SET poster_path=$1 WHERE content_id=$2", poster, old); err != nil {
+		t.Fatal(err)
+	}
 	path := filepath.Join(l.root, "Film-trailer.mkv")
 	var attachErr error
 	if independent {
@@ -483,5 +497,8 @@ func checkDeferredConversion(t *testing.T, independent bool) {
 	}
 	if got := l.lines("after conversion", `SELECT content_id FROM media_item_libraries WHERE media_folder_id=$1`); !slices.Equal(got, []string{movie}) {
 		t.Fatalf("visible movies = %v, want only %s", got, movie)
+	}
+	if _, err := store.Stat(ctx, poster); !errors.Is(err, blobstore.ErrNotFound) {
+		t.Fatalf("former item's unreferenced poster remains: %v", err)
 	}
 }

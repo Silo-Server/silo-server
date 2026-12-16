@@ -804,6 +804,7 @@ func (s *Scanner) saveExtra(ctx context.Context, extra models.MediaExtra, file *
 	// A successor can take over during probing. Hold the claim only for
 	// the catalog writes so the old worker cannot undo its replacement.
 	var source, former string
+	var orphanedImageDirs []string
 	batch := deferred.batch
 	err := pgx.BeginFunc(ctx, s.fileRepo.Pool(), func(tx pgx.Tx) error {
 		if batch != nil {
@@ -823,30 +824,39 @@ func (s *Scanner) saveExtra(ctx context.Context, extra models.MediaExtra, file *
 		if err != nil || file == nil {
 			return err
 		}
-		return s.saveDeferredExtraFile(ctx, tx, *file)
+		orphanedImageDirs, err = s.saveDeferredExtraFile(ctx, tx, *file)
+		return err
 	})
-	if err == nil && deferred.parents != nil {
+	if err != nil {
+		return "", err
+	}
+	if s.artworkStore != nil {
+		for _, dir := range orphanedImageDirs {
+			_, _ = s.artworkStore.DeletePrefix(ctx, dir)
+		}
+	}
+	if deferred.parents != nil {
 		deferred.parents[extra.ParentID] = struct{}{}
 		if former != "" {
 			deferred.parents[former] = struct{}{}
 		}
 	}
-	return source, err
+	return source, nil
 }
 
 // The scan's membership sweep can finish before a deferred conversion.
 // Preserve the old links until conversion and cleanup commit together.
-func (s *Scanner) saveDeferredExtraFile(ctx context.Context, tx pgx.Tx, file models.MediaFile) error {
+func (s *Scanner) saveDeferredExtraFile(ctx context.Context, tx pgx.Tx, file models.MediaFile) ([]string, error) {
 	var contentID, episodeID string
 	err := tx.QueryRow(ctx, `
 		SELECT COALESCE(content_id, ''), COALESCE(episode_id, '')
 		FROM media_files WHERE file_path=$1 AND media_folder_id=$2
 		FOR NO KEY UPDATE`, file.FilePath, file.MediaFolderID).Scan(&contentID, &episodeID)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return err
+		return nil, err
 	}
 	if _, err := s.fileRepo.UpsertTx(ctx, tx, file); err != nil {
-		return err
+		return nil, err
 	}
 	return s.libraryRepo.ReconcileConvertedFileTx(ctx, tx, file.MediaFolderID, contentID, episodeID)
 }

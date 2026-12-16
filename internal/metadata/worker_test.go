@@ -240,6 +240,10 @@ func (r *fakeMovieQueueRepo) claim(limit int, folderID int, pathPrefix string, a
 	return out, nil
 }
 
+func (r *fakeMovieQueueRepo) Discard(ctx context.Context, id int, token string) error {
+	return r.Delete(ctx, id, token)
+}
+
 func (r *fakeMovieQueueRepo) Delete(_ context.Context, mediaFileID int, _ string) error {
 	r.deleted[mediaFileID] = struct{}{}
 	filtered := r.files[:0]

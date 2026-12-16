@@ -625,7 +625,7 @@ func TestFirstScanAttachesTrailerWithIndependentMovieLeaseDB(t *testing.T) {
 	t.Run("flat siblings", func(t *testing.T) { checkFlatMovieTrailer(t, false, false) })
 	t.Run("owner already matched", func(t *testing.T) { checkFlatMovieTrailer(t, true, false) })
 	for _, scenario := range []string{
-		"slow match", "rerun requested", "pending skeleton", "unmatched skeleton", "worker lost after linking", "new exact owner", "provider backoff", "attachment interrupted",
+		"slow match", "misplaced series", "rerun requested", "pending skeleton", "unmatched skeleton", "worker lost after linking", "new exact owner", "provider backoff", "attachment interrupted",
 		"extra stat failed", "owner unavailable", "trailer offline", "directory offline", "symlink offline", "root quality suffix", "parked match", "parked attachment",
 	} {
 		t.Run(scenario, func(t *testing.T) { checkIndependentMovieLease(t, scenario) })
@@ -637,6 +637,11 @@ func writeLeasedMovieFixture(t *testing.T, root, scenario string) (dir, movie st
 	dir = filepath.Join(root, taggedName(batman))
 	movieDir := dir
 	trailer := filepath.Join(dir, "Trailers", "First Look.mkv")
+	if scenario == "misplaced series" {
+		dir = filepath.Join(root, "Show", "Season 01")
+		writeMovieFile(t, filepath.Join(dir, "Trailers"), "Preview.mkv")
+		return dir, writeMovieFile(t, dir, "Show S01E01.mkv")
+	}
 	if scenario == "pending skeleton" {
 		trailer = filepath.Join(dir, taggedName(batman)+"-trailer.mkv")
 	}
@@ -779,6 +784,12 @@ func (h *ingestHarness) checkTrailerAfterClaim(t *testing.T, worker *metadata.Ma
 	}
 	if n, err := worker.ProcessBatch(ctx); err != nil || n != 1 {
 		t.Fatalf("independent match processed %d: %v", n, err)
+	}
+	if scenario == "misplaced series" {
+		if pending, parked, err := queue.CountStatesByFolder(ctx, folder.ID); err != nil || pending+parked != 0 {
+			t.Fatalf("skipped series left %d pending and %d parked movies: %v", pending, parked, err)
+		}
+		return
 	}
 	item := h.expectMatched(t, movie, batman)
 	h.expectSingleTrailer(t, item.contentID)

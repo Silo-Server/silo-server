@@ -480,6 +480,16 @@ func (r *MovieMatchQueueRepository) ClaimByFolderAndPathPrefix(
 }
 
 func (r *MovieMatchQueueRepository) Delete(ctx context.Context, mediaFileID int, leaseToken string) error {
+	return r.completeMovie(ctx, mediaFileID, leaseToken, false)
+}
+
+// Discard completes an intentionally skipped file without trying to attach
+// extras to a movie that the matcher deliberately did not create.
+func (r *MovieMatchQueueRepository) Discard(ctx context.Context, mediaFileID int, leaseToken string) error {
+	return r.completeMovie(ctx, mediaFileID, leaseToken, true)
+}
+
+func (r *MovieMatchQueueRepository) completeMovie(ctx context.Context, mediaFileID int, leaseToken string, attached bool) error {
 	if err := r.requireConfigured(); err != nil {
 		return err
 	}
@@ -489,10 +499,6 @@ func (r *MovieMatchQueueRepository) Delete(ctx context.Context, mediaFileID int,
 	if strings.TrimSpace(leaseToken) == "" {
 		return errors.New("lease token is required")
 	}
-	return r.completeMovie(ctx, mediaFileID, leaseToken, false)
-}
-
-func (r *MovieMatchQueueRepository) completeMovie(ctx context.Context, mediaFileID int, leaseToken string, attached bool) error {
 	row := r.pool.QueryRow(ctx, `
 		WITH rerun AS (
 			UPDATE movie_match_queue
@@ -916,7 +922,7 @@ func (r *MovieMatchQueueRepository) loadFilesByIDs(ctx context.Context, ids []in
 	for _, id := range ids {
 		file := filesByID[id]
 		if file == nil {
-			if err := r.Delete(ctx, id, leaseToken); err != nil {
+			if err := r.Discard(ctx, id, leaseToken); err != nil {
 				return nil, fmt.Errorf("deleting stale movie queue row %d: %w", id, err)
 			}
 			continue

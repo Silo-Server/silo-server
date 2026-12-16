@@ -538,21 +538,21 @@ func (r *LibraryItemRepository) reconcileMembershipsOnce(ctx context.Context, fo
 // ReconcileConvertedFileTx repairs a primary file's former memberships in the
 // transaction that cleared its links. Like ReconcileRelinkedItems, it leaves
 // items with missing files for a scan that knows which roots are reachable.
-func (r *LibraryItemRepository) ReconcileConvertedFileTx(ctx context.Context, tx pgx.Tx, folderID int, contentID, episodeID string) error {
+func (r *LibraryItemRepository) ReconcileConvertedFileTx(ctx context.Context, tx pgx.Tx, folderID int, contentID, episodeID string) ([]string, error) {
 	if episodeID != "" {
 		_, seriesIDs, err := deleteStaleEpisodeMemberships(ctx, tx, folderID, []string{episodeID})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if err := RecomputeSeriesEpisodeMembershipDenorms(ctx, tx, seriesIDs); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if contentID == "" {
-		return nil
+		return nil, nil
 	}
-	_, _, _, err := r.reconcileMembershipsTx(ctx, tx, folderID, []string{contentID}, nil, true)
-	return err
+	_, _, dirs, err := r.reconcileMembershipsTx(ctx, tx, folderID, []string{contentID}, nil, true)
+	return dirs, err
 }
 
 func (r *LibraryItemRepository) reconcileMembershipsTx(ctx context.Context, tx pgx.Tx, folderID int, contentIDs, protectedPathPrefixes []string, onlyFileless bool) (int, int, []string, error) {
