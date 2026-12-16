@@ -480,7 +480,7 @@ func TestExpiredQueuedRecordIsDeleted(t *testing.T) {
 		redis := newGatedRedis(t)
 		redis.open()
 		tracker := NewTracker(redis.client, "http://proxy-a", "proxy-a", "proxy")
-		tracker.sendWrites(map[string]recordWrite{
+		tracker.store.writeSessions(map[string]recordWrite{
 			"play-1": {record: []byte(`{"session_id":"play-1"}`), expires: time.Now().Add(-time.Millisecond)},
 		})
 		if got := redis.sent(); !slices.Equal(got, []string{"del play-1"}) {

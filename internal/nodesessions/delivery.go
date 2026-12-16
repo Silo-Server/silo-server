@@ -59,46 +59,59 @@ type recentMedia struct {
 //
 // The proxy calls it for every chunk a client receives. Writes are throttled
 // per session and record and run off the request path, so a slow or unavailable
-// Redis never delays media.
+// Redis never delays media. The tracker keeps the time of each record's last
+// write, which DeliverySnapshot lists for a node that reports its records.
 func (tr *Tracker) RecordDelivery(sessionID string, segment int) {
-	if tr == nil || tr.rdb == nil || sessionID == "" {
+	if tr == nil || tr.store == nil || sessionID == "" {
 		return
 	}
 	now := time.Now()
-	key := deliveryKeyPrefix + sessionID
+	record := deliveryKey{sessionID: sessionID, kind: DeliveryKindMedia}
 	tr.mu.Lock()
 	if !tr.mediaProgressLocked(sessionID, segment, now) {
 		// A media record is contact too.
-		if last, ok := tr.delivered[key]; ok && now.Sub(last) < deliveryWriteInterval {
+		if last, ok := tr.delivered[record]; ok && now.Sub(last) < deliveryWriteInterval {
 			tr.mu.Unlock()
 			return
 		}
-		key = contactKeyPrefix + sessionID
+		record.kind = DeliveryKindContact
 	}
-	if last, ok := tr.delivered[key]; ok && now.Sub(last) < deliveryWriteInterval {
+	if last, ok := tr.delivered[record]; ok && now.Sub(last) < deliveryWriteInterval {
 		tr.mu.Unlock()
 		return
 	}
-	tr.delivered[key] = now
+	tr.delivered[record] = now
 	tr.mu.Unlock()
 
-	tr.deliveryWrites.Go(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), deliveryWriteTimeout)
-		defer cancel()
-		// A failed write is retried after the interval like any other: the record
-		// outlives several missed writes, and retrying on every chunk of media
-		// would flood a Redis that is already failing.
-		pipe := tr.rdb.Pipeline()
-		pipe.Set(ctx, key, 1, DeliveryWindow)
+	tr.deliveryWrites.Go(func() { tr.store.writeDelivery(record) })
+}
+
+// deliveryKey names one delivery record: a session's media record or its
+// contact record (DeliveryKindMedia, DeliveryKindContact).
+type deliveryKey struct {
+	sessionID string
+	kind      string
+}
+
+// writeDelivery writes one delivery record with a full lifetime.
+func (s redisStore) writeDelivery(record deliveryKey) {
+	ctx, cancel := context.WithTimeout(context.Background(), deliveryWriteTimeout)
+	defer cancel()
+	// A failed write is retried after the interval like any other: the record
+	// outlives several missed writes, and retrying on every chunk of media
+	// would flood a Redis that is already failing.
+	pipe := s.rdb.Pipeline()
+	if record.kind == DeliveryKindContact {
+		pipe.Set(ctx, contactKeyPrefix+record.sessionID, 1, DeliveryWindow)
+	} else {
+		pipe.Set(ctx, deliveryKeyPrefix+record.sessionID, 1, DeliveryWindow)
 		// An older API still relies on this record during a rolling upgrade.
 		// Mirror media only, since new readers treat the old key as progress.
-		if key == deliveryKeyPrefix+sessionID {
-			pipe.Set(ctx, legacyDeliveryKeyPrefix+sessionID, 1, legacyDeliveryWindow)
-		}
-		if _, err := pipe.Exec(ctx); err != nil {
-			slog.Debug("playback delivery record failed", "component", "nodesessions", "error", err, "session", sessionID)
-		}
-	})
+		pipe.Set(ctx, legacyDeliveryKeyPrefix+record.sessionID, 1, legacyDeliveryWindow)
+	}
+	if _, err := pipe.Exec(ctx); err != nil {
+		slog.Debug("playback delivery record failed", "component", "nodesessions", "error", err, "session", record.sessionID)
+	}
 }
 
 // mediaProgressLocked reports whether serving segment is playback progress.
@@ -115,8 +128,8 @@ func (tr *Tracker) mediaProgressLocked(sessionID string, segment int, now time.T
 	return recent.segments.Progress(segment)
 }
 
-// pruneDeliveredLocked drops throttle entries whose Redis record has expired,
-// and the segments of sessions not served for DeliveryWindow.
+// pruneDeliveredLocked drops throttle entries whose record has expired, and
+// the segments of sessions not served for DeliveryWindow.
 func (tr *Tracker) pruneDeliveredLocked(now time.Time) {
 	for key, last := range tr.delivered {
 		if now.Sub(last) > DeliveryWindow {

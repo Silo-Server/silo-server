@@ -388,6 +388,81 @@ On the node, `nodecontrol.Reporter.SetDeliveries` supplies the records (called
 once per report; a record should be listed again until a report carrying it
 succeeds) and `Reporter.SetShadow` marks every report a shadow report.
 
+### Session reports
+
+What a proxy puts in a report comes from its session tracker
+(`nodesessions.Tracker`), which the proxy's handlers use the same way whether
+or not the proxy has Redis.
+
+The tracker keeps every session it counts in memory, with the record of each:
+a session an in-flight request holds, a direct play in the gap after a request
+that delivered media (it lingers for 60 seconds), and a relayed HLS session
+kept by `Touch` until 60 seconds after its last request. `ActiveCount`, the
+proxy's `active_jobs`, is read from that. Behind the tracker is a record store
+(`recordStore`, `internal/nodesessions/reporting.go`) with two
+implementations:
+
+- `redisStore`, from `NewTracker`, is the path a proxy with Redis has always
+  had: each change of a session record is queued and one goroutine flushes the
+  queue to `silo:sessions:<hash of the URL>:<session id>`, and each delivery
+  record is written off the request path.
+- `memoryStore`, from `NewReportingTracker`, is for a proxy without Redis. It
+  keeps nothing of its own, since the tracker already holds every record, and
+  a tracker built with it has no Redis client.
+
+Sessions are counted, held, lingered and expired by the same code with either
+store, so the two cannot drift apart.
+
+`Tracker.Snapshot` and `Tracker.DeliverySnapshot` list the records for a
+report (`nodecontrol.NewReporter`, `Reporter.SetDeliveries`). Both read the
+tracker's memory, never the store, so they also work on a tracker that writes
+to Redis: that is what a shadow report is built from.
+
+- **`Snapshot`** lists the record of every session the tracker counts, newest
+  first. A lingering session is listed until its linger ends, and a session
+  kept by `Touch` until 60 seconds after its last request; the first report
+  without a session makes the core delete its record. A record the proxy wrote
+  to Redis itself ends the same way, with one difference: the record of a
+  session kept by `Touch` is refreshed with a full lifetime every 30 seconds,
+  so it can outlive the count by up to 60 seconds after the last refresh,
+  where a reported one is gone within a report of the count dropping.
+- A record whose session id the core would refuse (empty, or over 256 bytes)
+  is left out of both lists, because one refused record fails the whole
+  report. The session still counts towards `active_jobs`. `ListAll` does not
+  list a record without a session id either.
+- **`DeliverySnapshot`** lists the delivery records made in the last minute,
+  each with its age. `Tracker.RecordDelivery` makes them under the throttle it
+  always had, with either store: at most one media record and one contact
+  record per session every 20 seconds, a media record counting as contact too.
+  A record's age therefore grows from report to report until the session's
+  next record, and the core dates the delivery by it. A session that is still
+  being served is in every report. A record stays in the reports for a minute
+  because the tracker is not told which reports arrived: it reaches the core
+  unless every report in that minute fails, and the core only ever extends a
+  record, so the repeats change nothing. After that minute it leaves the
+  reports and the core keeps it for the rest of its 36 minutes. Open for
+  maintainers: listing a record for a minute rather than until a report
+  carrying it is acknowledged.
+
+`Tracker.Cleanup`, at shutdown, empties the tracker, so the proxy's last
+report lists no session and the core deletes its records. It also drops the
+delivery records, as it always has: one made in the last second, after the
+last report, is not sent.
+
+A transcode node keeps its sessions in `nodesessions.LocalTracker`, which
+holds only the sessions it is told to track. A proxy cannot use it: it needs
+the request holds, the linger, the `Touch` expiry and the delivery throttle.
+The two share the order of a snapshot.
+
+Read back, reported records mean what written ones do:
+`TestReportedSessionsReadLikeTheRecordsATrackerWrites` and
+`TestReportedDeliveriesReadLikeTheRecordsATrackerWrites` run one sequence of
+requests through both kinds of tracker, write one's records to Redis and feed
+the other's snapshots through `IngestNodeSessions` and `IngestDeliveries`,
+and compare what `ListAll` and `RecentDeliveries` read.
+
+No proxy is built with a reporting tracker yet.
+
 ### Logs
 
 `POST self/logs` needs nothing proxy-specific: a proxy's batch is filed under

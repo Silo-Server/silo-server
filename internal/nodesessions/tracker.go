@@ -66,9 +66,14 @@ type SessionInfo struct {
 	StreamPlannedSeconds float64 `json:"stream_planned_seconds,omitempty"`
 }
 
-// Tracker manages session lifecycle in Redis for a single node.
+// Tracker manages the session lifecycle of a single node. It keeps every
+// session it counts, and the record of each, in memory, and sends each change
+// of a record to its store: Redis (NewTracker), or nowhere for a node that
+// reports its records to the core instead (NewReportingTracker). Snapshot and
+// DeliverySnapshot list the records in either case.
 type Tracker struct {
-	rdb      *redis.Client
+	// store is where the records go; nil turns the tracker off.
+	store    recordStore
 	nodeURL  string
 	nodeName string
 	nodeType string
@@ -77,7 +82,7 @@ type Tracker struct {
 	mu          sync.Mutex
 	sessions    map[string]*trackedSession // active sessions by ID
 	touched     map[string]time.Time       // ephemeral sessions by last-activity time
-	delivered   map[string]time.Time       // last write of each delivery record, by Redis key
+	delivered   map[deliveryKey]time.Time  // last write of each delivery record
 	recentMedia map[string]*recentMedia    // media segments served last, by playback session
 	lingering   map[string][]byte          // record of a session in touched by a lingering release
 	touchedRecs map[string][]byte          // record the first Touch wrote for a session in touched
@@ -116,12 +121,20 @@ type trackedSession struct {
 	plain bool
 }
 
-// NewTracker creates a session tracker for the given node.
-// rdb may be nil, in which case all operations are no-ops.
+// NewTracker creates a session tracker for the given node that writes its
+// records to Redis. rdb may be nil, in which case all operations are no-ops.
 func NewTracker(rdb *redis.Client, nodeURL, nodeName, nodeType string) *Tracker {
+	tr := newTracker(nodeURL, nodeName, nodeType)
+	if rdb != nil {
+		tr.store = redisStore{rdb: rdb, nodeHash: tr.nodeHash}
+	}
+	return tr
+}
+
+// newTracker returns a tracker with no store.
+func newTracker(nodeURL, nodeName, nodeType string) *Tracker {
 	h := sha256.Sum256([]byte(nodeURL))
 	return &Tracker{
-		rdb:         rdb,
 		nodeURL:     nodeURL,
 		nodeName:    nodeName,
 		nodeType:    nodeType,
@@ -129,7 +142,7 @@ func NewTracker(rdb *redis.Client, nodeURL, nodeName, nodeType string) *Tracker 
 		sessions:    make(map[string]*trackedSession),
 		touched:     make(map[string]time.Time),
 		touchedRecs: make(map[string][]byte),
-		delivered:   make(map[string]time.Time),
+		delivered:   make(map[deliveryKey]time.Time),
 		recentMedia: make(map[string]*recentMedia),
 		lingering:   make(map[string][]byte),
 		pending:     make(map[string]recordWrite),
@@ -139,7 +152,13 @@ func NewTracker(rdb *redis.Client, nodeURL, nodeName, nodeType string) *Tracker 
 
 // redisKey returns the full Redis key for a session.
 func (tr *Tracker) redisKey(sessionID string) string {
-	return keyPrefix + tr.nodeHash + ":" + sessionID
+	return sessionKey(tr.nodeHash, sessionID)
+}
+
+// sessionKey is the Redis key of a session record a Tracker writes: the node's
+// hash, then the session ID.
+func sessionKey(nodeHash, sessionID string) string {
+	return keyPrefix + nodeHash + ":" + sessionID
 }
 
 // NodeHash returns the node's hash prefix used in Redis keys.
@@ -177,7 +196,7 @@ func (tr *Tracker) ActiveCount() int {
 
 // Track registers an active session in Redis with a TTL.
 func (tr *Tracker) Track(ctx context.Context, info SessionInfo) {
-	if tr.rdb == nil {
+	if tr.store == nil {
 		return
 	}
 	data, err := json.Marshal(info)
@@ -241,9 +260,9 @@ func (tr *Tracker) HoldLingering(_ context.Context, info SessionInfo) func(ctx c
 }
 
 // hold registers one in-flight request for the session and queues its
-// record's write. It returns nil when the tracker has no Redis.
+// record's write. It returns nil when the tracker is off.
 func (tr *Tracker) hold(info SessionInfo, lingering bool) *trackedSession {
-	if tr.rdb == nil {
+	if tr.store == nil {
 		return nil
 	}
 	data, _ := json.Marshal(info) // SessionInfo holds only strings and ints
@@ -324,7 +343,7 @@ func (tr *Tracker) lingerAfterLocked(sessionID string, entry *trackedSession) ([
 // written to Redis on first touch and drops out of the active count after
 // sessionTTL without further touches (pruned by the refresh loop).
 func (tr *Tracker) Touch(ctx context.Context, info SessionInfo) {
-	if tr.rdb == nil {
+	if tr.store == nil {
 		return
 	}
 	tr.mu.Lock()
@@ -353,7 +372,7 @@ func (tr *Tracker) Touch(ctx context.Context, info SessionInfo) {
 // Remove deletes a session from Redis and the in-memory set, regardless of
 // any holds on it. The delete is queued behind the session's earlier writes.
 func (tr *Tracker) Remove(_ context.Context, sessionID string) {
-	if tr.rdb == nil {
+	if tr.store == nil {
 		return
 	}
 	tr.mu.Lock()
@@ -368,7 +387,7 @@ func (tr *Tracker) Remove(_ context.Context, sessionID string) {
 // waits, until ctx ends, for those deletes to be sent. Writes queued after it
 // do not hold it up.
 func (tr *Tracker) Cleanup(ctx context.Context) {
-	if tr.rdb == nil {
+	if tr.store == nil {
 		return
 	}
 	tr.mu.Lock()
@@ -382,9 +401,10 @@ func (tr *Tracker) Cleanup(ctx context.Context) {
 	tr.touched = make(map[string]time.Time)
 	tr.lingering = make(map[string][]byte)
 	tr.touchedRecs = make(map[string][]byte)
-	// Delivery records stay in Redis: the deliveries happened, and the records
-	// expire on their own within DeliveryWindow.
-	tr.delivered = make(map[string]time.Time)
+	// Delivery records stay where they went, in Redis or in the reports sent
+	// so far: the deliveries happened, and the records expire on their own
+	// within DeliveryWindow.
+	tr.delivered = make(map[deliveryKey]time.Time)
 	upTo := tr.queued
 	tr.mu.Unlock()
 
@@ -396,7 +416,7 @@ func (tr *Tracker) Cleanup(ctx context.Context) {
 // StartRefresh starts a background goroutine that refreshes TTLs for all
 // active sessions every 30 seconds. Stops when ctx is cancelled.
 func (tr *Tracker) StartRefresh(ctx context.Context) {
-	if tr.rdb == nil {
+	if tr.store == nil {
 		return
 	}
 	go func() {
@@ -425,16 +445,34 @@ func (tr *Tracker) refreshAll(_ context.Context) {
 	now := time.Now()
 	tr.mu.Lock()
 	defer tr.mu.Unlock()
-	for id, entry := range tr.sessions {
-		if entry.record != nil {
-			tr.queueWriteLocked(id, refreshRecord(entry.record, sessionTTL))
-		}
-	}
 	for id, last := range tr.touched {
 		if now.Sub(last) > sessionTTL {
 			// Idle ephemeral session: stop refreshing and let the Redis
 			// key expire on its own.
 			tr.forgetTouchedLocked(id)
+		}
+	}
+	tr.countedRecordsLocked(now, func(id string, record []byte, ttl time.Duration) {
+		tr.queueWriteLocked(id, refreshRecord(record, ttl))
+	})
+	tr.pruneDeliveredLocked(now)
+}
+
+// countedRecordsLocked calls yield with the record of every session the
+// tracker counts at now (see ActiveCount) and how long that record is to
+// live: a full TTL for a held, tracked or touched session, and the time its
+// linger has left for a lingering one. These are the records refresh writes
+// again and Snapshot lists. The caller holds the lock; yield must not change
+// the session maps.
+func (tr *Tracker) countedRecordsLocked(now time.Time, yield func(id string, record []byte, ttl time.Duration)) {
+	for id, entry := range tr.sessions {
+		if entry.record != nil {
+			yield(id, entry.record, sessionTTL)
+		}
+	}
+	for id, last := range tr.touched {
+		idle := now.Sub(last)
+		if idle > sessionTTL {
 			continue
 		}
 		if _, dup := tr.sessions[id]; dup {
@@ -443,14 +481,13 @@ func (tr *Tracker) refreshAll(_ context.Context) {
 		if record, lingers := tr.lingering[id]; lingers {
 			// A full TTL here would keep a stopped play listed after the
 			// node stopped counting it.
-			tr.queueWriteLocked(id, refreshRecord(record, sessionTTL-now.Sub(last)))
+			yield(id, record, sessionTTL-idle)
 			continue
 		}
 		if record, ok := tr.touchedRecs[id]; ok {
-			tr.queueWriteLocked(id, refreshRecord(record, sessionTTL))
+			yield(id, record, sessionTTL)
 		}
 	}
-	tr.pruneDeliveredLocked(now)
 }
 
 // forgetTouchedLocked drops a session from the touched set. The caller holds
@@ -542,7 +579,7 @@ func (tr *Tracker) flushWrites() {
 		tr.pending = make(map[string]recordWrite, len(batch))
 		tr.mu.Unlock()
 
-		failed := tr.sendWrites(batch)
+		failed := tr.store.writeSessions(batch)
 		tr.finishBatch(batch, failed)
 		if failed {
 			time.Sleep(failedBatchPause)
@@ -582,17 +619,17 @@ func (tr *Tracker) finishBatch(batch map[string]recordWrite, failed bool) {
 	}
 }
 
-// sendWrites sends one batch of record writes in one pipeline, logs each
+// writeSessions sends one batch of record writes in one pipeline, logs each
 // write that failed, and reports whether the batch failed.
-func (tr *Tracker) sendWrites(batch map[string]recordWrite) bool {
+func (s redisStore) writeSessions(batch map[string]recordWrite) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), recordWriteTimeout)
 	defer cancel()
 	now := time.Now()
 	ids := make([]string, 0, len(batch))
-	pipe := tr.rdb.Pipeline()
+	pipe := s.rdb.Pipeline()
 	for id, w := range batch {
 		ids = append(ids, id)
-		key := tr.redisKey(id)
+		key := sessionKey(s.nodeHash, id)
 		switch ttl := w.expires.Sub(now); {
 		case w.record != nil && ttl > 0:
 			pipe.Set(ctx, key, w.record, ttl)
