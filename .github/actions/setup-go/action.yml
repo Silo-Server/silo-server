@@ -14,10 +14,6 @@ inputs:
     default: 'false'
 
 outputs:
-  go-version:
-    description: The actual toolchain version used to build Go tools.
-    value: ${{ steps.go.outputs.version }}
-
   cache-key:
     description: The primary key to save after pruning the build cache.
     value: ${{ steps.cache.outputs.cache-primary-key }}

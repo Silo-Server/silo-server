@@ -411,30 +411,34 @@ jobs:
           path: ${{ runner.temp }}/libvips-debs/*.deb
           key: ${{ steps.libvips-cache.outputs.cache-primary-key }}
 
-      # Built from source (see GOLANGCI_LINT_VERSION) but only once per
-      # version: the binary is cached, and so is the analysis cache that lets
-      # a run over an unchanged package skip the type-check and the linters.
-      # Keep analysis results separate because the two checks use different rules.
+      # The checkout can carry an older setup action than this workflow.
+      # Read the active toolchain here so both lint jobs always key on it.
+      - name: Read the Go version for golangci-lint
+        id: lint-go
+        run: |
+          version="$(go env GOVERSION)"
+          echo "version=${version:?}" >> "$GITHUB_OUTPUT"
+
       - name: Restore the golangci-lint binary
-        id: golangci-lint-binary
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/go/bin/golangci-lint
-          key: golangci-lint-binary-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-${{ steps.setup-go.outputs.go-version }}
+          key: golangci-lint-binary-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-${{ steps.lint-go.outputs.version }}
 
-      - name: Install golangci-lint
-        if: steps.golangci-lint-binary.outputs.cache-hit != 'true'
+      - name: Verify or install golangci-lint
+        env:
+          LINT_GO_VERSION: ${{ steps.lint-go.outputs.version }}
         run: |
           binary="$(go env GOPATH)/bin/golangci-lint"
           if [ -x "$binary" ] && go version -m "$binary" | awk \
-            -v version="$GOLANGCI_LINT_VERSION" -v toolchain="$(go env GOVERSION)" '
+            -v version="$GOLANGCI_LINT_VERSION" -v toolchain="$LINT_GO_VERSION" '
               NR == 1 { built_with = ($NF == toolchain) }
               $1 == "mod" && $2 == "github.com/golangci/golangci-lint/v2" {
                 correct_module = ($3 == version)
               }
               END { exit !(built_with && correct_module) }
             '; then
-            echo "Using golangci-lint ${GOLANGCI_LINT_VERSION} built with $(go env GOVERSION)"
+            echo "Using golangci-lint ${GOLANGCI_LINT_VERSION} built with ${LINT_GO_VERSION}"
           else
             go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}"
           fi
