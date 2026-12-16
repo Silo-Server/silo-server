@@ -98,6 +98,11 @@ const (
 	// binary predates proxy keys: the core signs for it with that key, and it
 	// can verify only the shared secret.
 	UnhealthyNodeKeyUnsupported = "node_key_unsupported"
+	// UnhealthyNodeKeyUnreadable is a proxy whose row holds a key this server
+	// cannot decrypt (a changed SECRET_KEY, or a ciphertext moved between
+	// rows). Nothing can sign a request to it, and nothing falls back to the
+	// shared secret, so it must not be routed to until it has a new key.
+	UnhealthyNodeKeyUnreadable = "node_key_unreadable"
 	// UnhealthyNodeControlMissing is a transcode node whose binary predates
 	// the node control protocol.
 	UnhealthyNodeControlMissing = "node_control_unsupported"
@@ -274,6 +279,22 @@ func checkNodeReport(ctx context.Context, n *Node) HealthReport {
 	return report
 }
 
+// RefuseUnreadableKey returns r, made unhealthy with
+// UnhealthyNodeKeyUnreadable when n is a proxy whose stored key this server
+// cannot decrypt (unreadable, wired to KeyRegistry.KeyUnreadable; nil judges
+// nothing). A report that is already unhealthy keeps its own reason. The
+// health check itself cannot tell: the proxy answers it without a signature,
+// and only the server that would sign knows whether it can.
+//
+// A transcode node needs no such verdict: placement asks whether it can be
+// signed for directly (TranscodePool.HasKey).
+func (r HealthReport) RefuseUnreadableKey(n *Node, unreadable func(nodeID int) bool) HealthReport {
+	if r.Healthy && n != nil && n.Type == NodeTypeProxy && unreadable != nil && unreadable(n.ID) {
+		r.Healthy, r.Reason = false, UnhealthyNodeKeyUnreadable
+	}
+	return r
+}
+
 // unhealthyDetail explains an unhealthy reason to the administrator reading
 // the log.
 func unhealthyDetail(reason string) string {
@@ -286,6 +307,9 @@ func unhealthyDetail(reason string) string {
 	case UnhealthyNodeKeyUnsupported:
 		return "the proxy has been issued a node key but runs a build that cannot verify requests signed with it, " +
 			"so it refuses every request this server signs for it; upgrade the proxy"
+	case UnhealthyNodeKeyUnreadable:
+		return "the proxy's stored node key cannot be decrypted with this server's SECRET_KEY, so nothing can sign a request to it; " +
+			"issue the proxy a new key"
 	default:
 		return "the node did not answer its health check"
 	}
@@ -438,6 +462,9 @@ type HealthChecker struct {
 	capFetch              CapabilityFetcher
 	capFetchBudget        func(*Node) time.Duration
 	onCapabilitiesChanged func(nodeURL string)
+	// keyUnreadable reports a node whose stored key this server cannot
+	// decrypt; see SetKeyUnreadableCheck. Nil judges nothing.
+	keyUnreadable func(nodeID int) bool
 
 	// capabilityRefreshes tracks the detached capability fetches so shutdown —
 	// and tests — can wait for them. The sweep itself must never wait on one.
@@ -479,6 +506,18 @@ func NewHealthChecker(proxyPool *ProxyPool, transcodePool *TranscodePool, repo *
 		recheckInterval: unreachableRecheckInterval,
 		origin:          uuid.NewString(),
 	}
+}
+
+// SetKeyUnreadableCheck makes the sweep report a proxy whose stored key this
+// server cannot decrypt as unhealthy (HealthReport.RefuseUnreadableKey). Wire
+// it to the credential registry's KeyUnreadable.
+func (hc *HealthChecker) SetKeyUnreadableCheck(unreadable func(nodeID int) bool) {
+	if hc == nil {
+		return
+	}
+	hc.mu.Lock()
+	defer hc.mu.Unlock()
+	hc.keyUnreadable = unreadable
 }
 
 // SetCapabilityFetchBudget wires how long the fetcher will allow itself for one
@@ -600,7 +639,10 @@ func (hc *HealthChecker) checkOne(ctx context.Context, n *Node, applyHealth appl
 	// node began draining cannot overwrite the recheck its announcement caused.
 	unlock := hc.lockNodeCheck(n.ID)
 	defer unlock()
-	hc.publishHealth(ctx, n, CheckNodeReport(ctx, n), applyHealth, applyCapabilities)
+	hc.mu.RLock()
+	keyUnreadable := hc.keyUnreadable
+	hc.mu.RUnlock()
+	hc.publishHealth(ctx, n, CheckNodeReport(ctx, n).RefuseUnreadableKey(n, keyUnreadable), applyHealth, applyCapabilities)
 }
 
 // publishHealth publishes one health check's result for n to its pool and the

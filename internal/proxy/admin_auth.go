@@ -8,15 +8,20 @@ import (
 
 // OwnNodeKeys answers this proxy's own node key, by its stream_nodes id.
 // *nodepool.KeyRegistry implements it.
+//
+// Both methods answer "" for a row that is not a proxy's. A proxy finds its
+// row by URL or name and can land on a transcode node's; that node's key is
+// held by every API server and proxy, so it must never pass as this proxy's
+// own.
 type OwnNodeKeys interface {
-	// LoadedNodeKey returns the key as last loaded, or "" when the proxy has
+	// LoadedProxyKey returns the key as last loaded, or "" when the proxy has
 	// none. It is asked on every admin request, so it must not do I/O.
-	LoadedNodeKey(nodeID int) string
-	// ReloadNodeKey reloads the keys and returns the proxy's key then. It is
+	LoadedProxyKey(nodeID int) string
+	// ReloadProxyKey reloads the keys and returns the proxy's key then. It is
 	// asked for a signed request that neither the loaded key nor the shared
 	// secret made, which no caller has authenticated, so it must bound how
-	// often it reloads.
-	ReloadNodeKey(nodeID int) (string, error)
+	// often it reloads, and apart from the reloads other lookups wait for.
+	ReloadProxyKey(nodeID int) string
 }
 
 // SetOwnNodeKeys wires the source of this proxy's own node key, so its admin
@@ -86,14 +91,14 @@ func (a adminAuth) ownKeyFor(r *http.Request, shared string) string {
 	if !ok {
 		return ""
 	}
-	own := a.ownKeys.LoadedNodeKey(id)
+	own := a.ownKeys.LoadedProxyKey(id)
 	switch index, signed := nodeauth.MatchSignature(r, own, shared); {
 	case index == 0:
 		return own
 	case index == 1, !signed:
 		return ""
 	}
-	if fresh, err := a.ownKeys.ReloadNodeKey(id); err == nil && fresh != own {
+	if fresh := a.ownKeys.ReloadProxyKey(id); fresh != own {
 		if index, _ := nodeauth.MatchSignature(r, fresh); index == 0 {
 			return fresh
 		}

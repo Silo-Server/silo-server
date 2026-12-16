@@ -319,3 +319,29 @@ func TestHealthJudgesAProxyByItsKeyOnlyWhenItHasOne(t *testing.T) {
 		})
 	}
 }
+
+// A proxy whose stored key this server cannot decrypt answers its health
+// check like any other, but nothing can sign a request to it, so the sweep
+// takes it out of routing. A proxy whose key reads is left alone.
+func TestHealthSweepRefusesAProxyWhoseKeyCannotBeRead(t *testing.T) {
+	body := func() string { return `{"status":"ok","node_key_auth":true}` }
+	proxyPool := NewProxyPool()
+	proxyPool.SetNodes([]*Node{
+		{ID: 7, Name: "unreadable", Type: NodeTypeProxy, URL: newStatsHealthNodeFunc(t, body), Enabled: true, KeyIssued: true},
+		{ID: 8, Name: "readable", Type: NodeTypeProxy, URL: newStatsHealthNodeFunc(t, body), Enabled: true, KeyIssued: true},
+	})
+	checker := NewHealthChecker(proxyPool, newKeyedTranscodePool(), nil)
+	checker.SetKeyUnreadableCheck(func(nodeID int) bool { return nodeID == 7 })
+
+	checker.checkAll(t.Context())
+
+	for _, node := range proxyPool.Nodes() {
+		if want := node.ID == 8; node.Healthy != want {
+			t.Errorf("proxy %q healthy = %v, want %v", node.Name, node.Healthy, want)
+		}
+	}
+	report := HealthReport{Healthy: true}.RefuseUnreadableKey(&Node{ID: 7, Type: NodeTypeProxy}, func(int) bool { return true })
+	if report.Healthy || report.Reason != UnhealthyNodeKeyUnreadable {
+		t.Fatalf("report = healthy %v, reason %q; want unhealthy, %q", report.Healthy, report.Reason, UnhealthyNodeKeyUnreadable)
+	}
+}

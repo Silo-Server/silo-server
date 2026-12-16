@@ -3531,7 +3531,8 @@
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
-        "rate_limited"
+        "rate_limited",
+        "transcode_node_only"
       ],
       "conditions": [
         "deps.NodeKeyRegistry != nil && deps.NodeRepo != nil && settingsRepo != nil"
@@ -3591,7 +3592,8 @@
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
-        "rate_limited"
+        "rate_limited",
+        "transcode_node_only"
       ],
       "conditions": [
         "deps.NodeKeyRegistry != nil && deps.NodeRepo != nil && settingsRepo != nil"
@@ -3651,7 +3653,8 @@
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
-        "rate_limited"
+        "rate_limited",
+        "transcode_node_only"
       ],
       "conditions": [
         "deps.NodeKeyRegistry != nil && deps.NodeRepo != nil && settingsRepo != nil"
@@ -3741,7 +3744,8 @@
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
-        "rate_limited"
+        "rate_limited",
+        "transcode_node_only"
       ],
       "conditions": [
         "deps.NodeKeyRegistry != nil && deps.NodeRepo != nil && settingsRepo != nil"
@@ -3771,7 +3775,8 @@
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
-        "rate_limited"
+        "rate_limited",
+        "transcode_node_only"
       ],
       "conditions": [
         "deps.NodeKeyRegistry != nil && deps.NodeRepo != nil && settingsRepo != nil"
@@ -3801,7 +3806,8 @@
       "auth_class": "node_signed",
       "auth_traits": [
         "node_signed",
-        "rate_limited"
+        "rate_limited",
+        "transcode_node_only"
       ],
       "conditions": [
         "deps.NodeKeyRegistry != nil && deps.NodeRepo != nil && settingsRepo != nil"
@@ -3830,7 +3836,8 @@
       "middleware_chain": 9,
       "auth_class": "node_signed",
       "auth_traits": [
-        "node_signed"
+        "node_signed",
+        "transcode_node_only"
       ],
       "conditions": [
         "deps.NodeKeyRegistry != nil && deps.NodeRepo != nil && settingsRepo != nil"
@@ -3859,7 +3866,8 @@
       "middleware_chain": 9,
       "auth_class": "node_signed",
       "auth_traits": [
-        "node_signed"
+        "node_signed",
+        "transcode_node_only"
       ],
       "conditions": [
         "deps.NodeKeyRegistry != nil && deps.NodeRepo != nil && settingsRepo != nil"

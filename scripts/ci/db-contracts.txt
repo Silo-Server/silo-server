@@ -2170,6 +2170,12 @@
 ./internal/opslog TestInsertNodeBatchStampsTheNodeAndClearsABadAddressDB
 ./internal/opslog TestInsertNodeBatchClampsTimestampsDB
 
+# A proxy takes only a proxy's row for its own, and its admin routes accept
+# only a proxy row's key from the real credential registry: a proxy that
+# landed on a transcode node's row must not accept that node's key.
+./internal/nodeconfig TestProxyWatcherTakesOnlyAProxyRowDB
+./internal/proxy TestProxyAdminAuthRefusesATranscodeRowsKeyDB
+
 # The operational log row cap keeps the newest rows across a timestamp tie.
 ./internal/opslog TestRowCapKeepsNewestRowsAcrossTimestampTieDB
 

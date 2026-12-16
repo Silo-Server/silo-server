@@ -48,8 +48,15 @@ behind its admin routes (`/hw-capabilities`, `/status`, `/admin/*`,
 `/network-access/*`):
 
 - It reads its own key from its copy of the credential registry, by its row
-  id (`KeyRegistry.LoadedNodeKey`, which never reloads). No setting carries
+  id (`KeyRegistry.LoadedProxyKey`, which never reloads). No setting carries
   the key and no restart is needed.
+- Its own key is a proxy row's key and nothing else. `LoadedProxyKey` answers
+  nothing for a transcode node's row, and a proxy looks for its row among
+  proxy rows only (`Watcher.nodeRowType` in `internal/nodeconfig/watcher.go`).
+  A proxy finds its row by URL or by name, the name defaults to `proxy`, and
+  every API server and proxy holds each transcode node's key; without both
+  checks a proxy that landed on a transcode node's row would let all of them
+  call its admin routes with that key.
 - `nodeauth.MatchSignature` picks the key that made the signature, its own or
   the shared secret, and the request is then verified against that key alone
   (timestamp, then body). A request signed with one acceptable key is
@@ -61,16 +68,32 @@ behind its admin routes (`/hw-capabilities`, `/status`, `/admin/*`,
 - The legacy `Bearer` credential is accepted for the shared secret only.
 - A signed request that matches neither key may have been signed with a key
   issued since the proxy last loaded its own, by the API server that issued
-  it. The proxy reloads its keys for that request (`ReloadNodeKey`, at most
-  once a second however many such requests arrive) and checks once more before
-  it answers `401`.
+  it. The proxy reloads its keys for that request (`ReloadProxyKey`) and
+  checks once more before it answers `401`. Such a request is not
+  authenticated, so these reloads have a bound of their own, one a second
+  however many arrive, kept apart from the one-a-second bound on lookup
+  misses: requests to a proxy's admin routes cannot delay the reload a relay
+  waits for when it looks up a new transcode node.
 - A proxy without the shared secret accepts its own key only.
 
-Rotation therefore takes effect on the API server that issued the key before
-the route answers, on the proxy at that server's next request, and on every
-other API server when `node_pool_changed` or its next reload reaches it. In
-between, an API server that still holds the replaced key gets `401` from the
-proxy.
+### Rotation
+
+Issuing a key to a proxy that has one replaces it, and there is no overlap:
+the proxy accepts one key of its own, and the replaced key stops working there
+as soon as the proxy has loaded the new one.
+
+| Who | Uses the new key from |
+|---|---|
+| The API server that issued it | Before the route answers. |
+| The proxy | That server's next request (the reload above), or `node_pool_changed`, or its 60-second reload. |
+| Every other API server | `node_pool_changed`, normally well under a second. A server that misses the event keeps the replaced key until its 60-second reload: issuing a key changes no configuration revision, so the 5-second reconciliation does not notice it. |
+
+Until an API server has the new key, the proxy answers its signed calls `401`:
+capability reads, status, reloads, re-probes and network access commands from
+that server fail, for at most 60 seconds. What the proxy serves to clients is
+not signed with the node key and is not interrupted. The first key a proxy is
+issued has no such gap, because a proxy that holds the shared secret still
+accepts it from the servers that have not loaded the key.
 
 ### Proxy to core
 
@@ -109,8 +132,16 @@ proxy's row holds a key:
 
 A proxy with a key that omits `node_key_auth` is unhealthy with the reason
 `node_key_unsupported`, and one that reports `key_rejected` with
-`key_rejected`. Both are logged with their detail, and routing skips an
-unhealthy proxy. Neither field changes anything for a proxy without a key.
+`key_rejected`. Neither field changes anything for a proxy without a key.
+
+A proxy whose stored key the API server cannot decrypt is unhealthy with
+`node_key_unreadable` (`HealthReport.RefuseUnreadableKey`, asked of
+`KeyRegistry.KeyUnreadable` by the sweep and by an administrator's check).
+The proxy answers its health check all the same, but nothing can sign a
+request to it and nothing falls back to the shared secret, so it must not
+stay in routing. Issuing it a new key clears it.
+
+Each reason is logged with its detail, and routing skips an unhealthy proxy.
 
 ### Rolling upgrade
 

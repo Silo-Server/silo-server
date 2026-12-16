@@ -1277,10 +1277,14 @@ asks the proxy's health check first and answers `409 conflict` when the proxy
 is running and does not report `node_key_auth`; upgrade the proxy and issue
 again. A proxy that does not answer is issued the key. A proxy that holds a
 key and runs such a binary anyway is reported unhealthy, with the reason
-`node_key_unsupported` in the server log. Rotating a proxy's key interrupts
-nothing the proxy serves to clients; the API servers' own calls to it can
-fail for the seconds it takes each of them to load the new key. See
-[proxy keys](architecture/proxy-nodes.md#proxy-keys).
+`node_key_unsupported` in the server log, and one whose stored key the server
+cannot decrypt (after a `SECRET_KEY` change) with `node_key_unreadable` until
+it is issued a new key. Rotating a proxy's key interrupts nothing the proxy
+serves to clients, but the old and new key do not overlap: an API server's
+own calls to the proxy fail until that server has loaded the new key, which
+is normally well under a second and at most 60 seconds on a server that
+missed the `node_pool_changed` event. See
+[proxy keys](architecture/proxy-nodes.md#rotation).
 
 The key is stored encrypted in `stream_nodes.node_key_ciphertext` (see
 [secret encryption](architecture/secret-encryption.md)). It is a credential, not

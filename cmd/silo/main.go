@@ -1861,6 +1861,7 @@ func main() {
 		deps.NodePlanner = planner
 
 		healthChecker := nodepool.NewHealthChecker(proxyPool, transcodePool, nodeRepo)
+		healthChecker.SetKeyUnreadableCheck(nodeKeys.KeyUnreadable)
 		planner.SetUnreachableHandler(healthChecker.ReportUnreachable)
 		healthChecker.SetUnreachableBroadcast(func(payload string) {
 			// Off the request path: the caller is a playback request that has

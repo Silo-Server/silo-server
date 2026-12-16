@@ -182,5 +182,5 @@ func TestNodeWritesReachEveryCredentialRegistryDB(t *testing.T) {
 	if got, err := c.registryA.Keyring(func() string { return "shared" }).KeyFor(nodeauth.TargetProxy, proxyNode.URL); err != nil || got != proxyKey {
 		t.Fatalf("server A signing for the proxy after issuing its key: own key=%v, err=%v", got == proxyKey, err)
 	}
-	awaitRegistry(t, "the proxy to load its own key", func() bool { return c.proxy.LoadedNodeKey(proxyNode.ID) == proxyKey })
+	awaitRegistry(t, "the proxy to load its own key", func() bool { return c.proxy.LoadedProxyKey(proxyNode.ID) == proxyKey })
 }

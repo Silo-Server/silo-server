@@ -21,6 +21,12 @@ const (
 	// (or a keyless one) may reload the registry, so a stream of requests for
 	// a node that does not exist cannot turn into a stream of queries.
 	keyRegistryMissInterval = time.Second
+	// keyRegistryOwnKeyInterval bounds how often a proxy checking a request
+	// against its own key may reload the registry (ReloadProxyKey). Those
+	// requests are not authenticated, and the bound is kept apart from the
+	// miss interval so that they cannot use up the reloads a relay's lookup
+	// of a new transcode node waits for.
+	keyRegistryOwnKeyInterval = time.Second
 	// keyRegistryRefreshTimeout bounds one reload.
 	keyRegistryRefreshTimeout = 10 * time.Second
 )
@@ -41,13 +47,16 @@ type KeyRegistry struct {
 	now    func() time.Time
 	wake   chan struct{}
 
-	// reloadMu guards inflight and lastDone. inflight is the reload running
-	// now, if any, which every caller that may share it waits on. lastDone is
-	// when the last reload finished, successful or not; the miss cooldown
-	// runs from it.
-	reloadMu sync.Mutex
-	inflight *registryReload
-	lastDone time.Time
+	// reloadMu guards inflight, lastDone and lastOwnKeyDone. inflight is the
+	// reload running now, if any, which every caller that may share it waits
+	// on. lastDone is when the last reload finished, successful or not, other
+	// than one ReloadProxyKey started; the miss cooldown runs from it.
+	// lastOwnKeyDone is when the last reload ReloadProxyKey started finished,
+	// and only its own cooldown runs from that.
+	reloadMu       sync.Mutex
+	inflight       *registryReload
+	lastDone       time.Time
+	lastOwnKeyDone time.Time
 
 	mu    sync.RWMutex
 	byID  map[int]*nodeCredential
@@ -139,7 +148,7 @@ func (r *KeyRegistry) Refresh(ctx context.Context) error {
 	// enough to share.
 	reload := r.inflight
 	if reload == nil {
-		reload = r.startReloadLocked(ctx)
+		reload = r.startReloadLocked(ctx, false)
 	}
 	r.reloadMu.Unlock()
 	select {
@@ -164,12 +173,36 @@ func (r *KeyRegistry) refreshAfterMiss() {
 			r.reloadMu.Unlock()
 			return
 		}
-		reload = r.startReloadLocked(context.Background())
+		reload = r.startReloadLocked(context.Background(), false)
 	}
 	r.reloadMu.Unlock()
 	<-reload.done
 	if reload.err != nil {
 		slog.Warn("node credential reload after a lookup miss failed", "component", "nodepool", "error", reload.err)
+	}
+}
+
+// refreshForOwnKey is refreshAfterMiss for a proxy checking a request against
+// its own key, under a bound of its own: a reload that is already running is
+// joined, and within keyRegistryOwnKeyInterval of the last reload this
+// started finishing nothing is reloaded or waited for. A reload it starts
+// leaves the miss cooldown alone, so however many unauthenticated requests
+// arrive at a proxy's admin routes, a lookup miss still reloads when it is
+// due.
+func (r *KeyRegistry) refreshForOwnKey() {
+	r.reloadMu.Lock()
+	reload := r.inflight
+	if reload == nil {
+		if !r.lastOwnKeyDone.IsZero() && r.now().Sub(r.lastOwnKeyDone) < keyRegistryOwnKeyInterval {
+			r.reloadMu.Unlock()
+			return
+		}
+		reload = r.startReloadLocked(context.Background(), true)
+	}
+	r.reloadMu.Unlock()
+	<-reload.done
+	if reload.err != nil {
+		slog.Warn("node credential reload for this proxy's own key failed", "component", "nodepool", "error", reload.err)
 	}
 }
 
@@ -186,13 +219,15 @@ func (r *KeyRegistry) ReloadSoon() {
 	if r.inflight != nil || (!r.lastDone.IsZero() && r.now().Sub(r.lastDone) < keyRegistryMissInterval) {
 		return
 	}
-	r.startReloadLocked(context.Background())
+	r.startReloadLocked(context.Background(), false)
 }
 
 // startReloadLocked starts a reload in the background and records it as the
 // one in flight. The caller holds reloadMu. The reload keeps ctx's values but
-// not its cancellation: other callers may join it.
-func (r *KeyRegistry) startReloadLocked(ctx context.Context) *registryReload {
+// not its cancellation: other callers may join it. forOwnKey marks the reload
+// refreshForOwnKey starts, which counts against that caller's cooldown and
+// not against the miss cooldown.
+func (r *KeyRegistry) startReloadLocked(ctx context.Context, forOwnKey bool) *registryReload {
 	reload := &registryReload{done: make(chan struct{})}
 	r.inflight = reload
 	go func() {
@@ -201,7 +236,11 @@ func (r *KeyRegistry) startReloadLocked(ctx context.Context) *registryReload {
 		cancel()
 		r.reloadMu.Lock()
 		r.inflight = nil
-		r.lastDone = r.now()
+		if forOwnKey {
+			r.lastOwnKeyDone = r.now()
+		} else {
+			r.lastDone = r.now()
+		}
 		r.reloadMu.Unlock()
 		close(reload.done)
 	}()
@@ -342,15 +381,45 @@ func (r *KeyRegistry) NodeKey(nodeID int) (string, error) {
 	return nodeKey(r.lookupID(nodeID))
 }
 
-// LoadedNodeKey returns node nodeID's key as last loaded, or "" when the
-// registry holds none for it. It never reloads, so a proxy can ask for its
-// own key on every request it verifies; ReloadNodeKey is the bounded reload
-// for the request that key did not verify.
-func (r *KeyRegistry) LoadedNodeKey(nodeID int) string {
-	if cred := r.lookupID(nodeID); cred.hasKey() {
-		return cred.key
+// proxyKey is cred's key when cred is a proxy, and "" otherwise.
+func (c *nodeCredential) proxyKey() string {
+	if c.isProxy() {
+		return c.key
 	}
 	return ""
+}
+
+// LoadedProxyKey returns proxy nodeID's own key as last loaded, or "" when
+// the registry holds none for it or the row is not a proxy's. It never
+// reloads, so a proxy can ask for its own key on every request it verifies;
+// ReloadProxyKey is the bounded reload for the request that key did not
+// verify.
+//
+// The type is part of the answer on purpose. A proxy finds its row by URL or
+// name, and a proxy that found a transcode node's row must not take that
+// node's key for its own: every API server and proxy signs its calls to the
+// node with that key, so each of them could then call this proxy's admin
+// routes.
+func (r *KeyRegistry) LoadedProxyKey(nodeID int) string {
+	return r.lookupID(nodeID).proxyKey()
+}
+
+// ReloadProxyKey is LoadedProxyKey after a reload, at most one every
+// keyRegistryOwnKeyInterval: a signed request to proxy nodeID matched no key
+// it holds, and its row may hold one issued since the last load. The requests
+// that prompt it are not authenticated, so the reload has a bound of its own
+// and cannot delay the reload a lookup miss waits for.
+func (r *KeyRegistry) ReloadProxyKey(nodeID int) string {
+	r.refreshForOwnKey()
+	return r.lookupID(nodeID).proxyKey()
+}
+
+// KeyUnreadable reports whether node nodeID's row holds a key this server
+// cannot decrypt, as last loaded. It never reloads. Nothing can sign a
+// request to such a node until it is issued a new key.
+func (r *KeyRegistry) KeyUnreadable(nodeID int) bool {
+	cred := r.lookupID(nodeID)
+	return cred != nil && cred.ciphertext != "" && cred.key == ""
 }
 
 // ReloadNodeKey is NodeKey after a reload, under the same bound as a miss: a

@@ -195,7 +195,10 @@ once a second, and, without waiting, when a transcode node answers a relay's
 signed request with `401` (`KeyRegistry.ReloadSoon`, through
 `nodeauth.ReloadAfterRefusal`), also at most once a second, so a replica that
 missed a rotation catches up within seconds; concurrent reloads share one database read with a
-10-second timeout.
+10-second timeout. A proxy checking a request against its own key reloads
+under a separate one-a-second bound (`KeyRegistry.ReloadProxyKey`), so the
+unauthenticated requests that prompt it cannot use up the reloads a lookup
+miss waits for.
 
 Node writes move it at the same points as the placement pools:
 

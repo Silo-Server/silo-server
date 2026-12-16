@@ -591,6 +591,27 @@ func (w *Watcher) applyNodeHWOverrides(ctx context.Context, cfg *config.Config) 
 	}
 }
 
+// modeProxy is the MODE of a proxy process and proxyNodeType the
+// stream_nodes type of its row.
+const (
+	modeProxy     = "proxy"
+	proxyNodeType = "proxy"
+)
+
+// nodeRowType is the type this process's own stream_nodes row must have, or
+// "" when any row its identity matches will do.
+//
+// A proxy takes a proxy's row and no other. Its URL can equal a transcode
+// node's, and its name defaults to "proxy", which anyone may have given
+// another row; a proxy that took such a row for its own would serve under
+// that node's id and read that node's key as its own.
+func (w *Watcher) nodeRowType() string {
+	if w.bootstrap.Mode == modeProxy {
+		return proxyNodeType
+	}
+	return ""
+}
+
 // queryNodeHWOverrides reads this node's own stream_nodes row. The URL is
 // matched with trailing slashes ignored on both sides, because NODE_URL and
 // the registered URL are typed by different people; the scan this costs is
@@ -608,6 +629,9 @@ func (w *Watcher) queryNodeHWOverrides(ctx context.Context, nodeURL, nodeName st
 	if w.pool == nil {
 		return nodeHWOverrides{}, false, errors.New("no database pool")
 	}
+	// Every lookup below is narrowed to the row type this process may have
+	// (nodeRowType); an empty type matches any row.
+	rowType := w.nodeRowType()
 	// The row this worker already resolved to, by its immutable id.
 	//
 	// Neither of the identities below survives an edit: a repoint changes the
@@ -620,7 +644,7 @@ func (w *Watcher) queryNodeHWOverrides(ctx context.Context, nodeURL, nodeName st
 	if id, ok := w.rememberedNodeRowID(); ok {
 		overrides, _, matched, err := w.queryOverrideRows(ctx,
 			`SELECT id, url, hw_accel_override, hw_device_override, download_artifact_dir_override FROM stream_nodes
-			 WHERE id = $1`, id)
+			 WHERE id = $1 AND ($2 = '' OR type = $2)`, id, rowType)
 		if err != nil {
 			return nodeHWOverrides{}, false, err
 		}
@@ -635,7 +659,7 @@ func (w *Watcher) queryNodeHWOverrides(ctx context.Context, nodeURL, nodeName st
 
 	overrides, id, matched, err := w.queryOverrideRows(ctx,
 		`SELECT id, url, hw_accel_override, hw_device_override, download_artifact_dir_override FROM stream_nodes
-		 WHERE rtrim(url, '/') = rtrim($1, '/') ORDER BY id LIMIT 2`, nodeURL)
+		 WHERE rtrim(url, '/') = rtrim($1, '/') AND ($2 = '' OR type = $2) ORDER BY id LIMIT 2`, nodeURL, rowType)
 	if err != nil {
 		return nodeHWOverrides{}, false, err
 	}
@@ -657,7 +681,7 @@ func (w *Watcher) queryNodeHWOverrides(ctx context.Context, nodeURL, nodeName st
 	}
 	overrides, id, matched, err = w.queryOverrideRows(ctx,
 		`SELECT id, url, hw_accel_override, hw_device_override, download_artifact_dir_override FROM stream_nodes
-		 WHERE name = $1 ORDER BY id LIMIT 2`, nodeName)
+		 WHERE name = $1 AND ($2 = '' OR type = $2) ORDER BY id LIMIT 2`, nodeName, rowType)
 	if err != nil {
 		return nodeHWOverrides{}, false, err
 	}
@@ -675,8 +699,8 @@ func (w *Watcher) queryNodeHWOverrides(ctx context.Context, nodeURL, nodeName st
 
 // queryOverrideRows runs one identity query and returns the first row plus the
 // urls of every row it matched, so callers can act on ambiguity.
-func (w *Watcher) queryOverrideRows(ctx context.Context, query string, arg any) (nodeHWOverrides, int, []string, error) {
-	rows, err := w.pool.Query(ctx, query, arg)
+func (w *Watcher) queryOverrideRows(ctx context.Context, query string, args ...any) (nodeHWOverrides, int, []string, error) {
+	rows, err := w.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nodeHWOverrides{}, 0, nil, fmt.Errorf("query node acceleration overrides: %w", err)
 	}

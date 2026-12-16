@@ -2,7 +2,6 @@ package proxy
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -19,20 +18,20 @@ type ownKeys struct {
 	reloads        int
 }
 
-func (k *ownKeys) LoadedNodeKey(nodeID int) string {
+func (k *ownKeys) LoadedProxyKey(nodeID int) string {
 	if nodeID != k.nodeID {
 		return ""
 	}
 	return k.loaded
 }
 
-func (k *ownKeys) ReloadNodeKey(nodeID int) (string, error) {
+func (k *ownKeys) ReloadProxyKey(nodeID int) string {
 	k.reloads++
-	if nodeID != k.nodeID || k.stored == "" {
-		return "", errors.New("no key")
+	if nodeID != k.nodeID {
+		return ""
 	}
 	k.loaded = k.stored
-	return k.loaded, nil
+	return k.loaded
 }
 
 func testNodeKey(t *testing.T, nodeID int) string {
