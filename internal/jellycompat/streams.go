@@ -641,6 +641,14 @@ func (h *PlaybackHandler) HandleVideoStream(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if upstreamReusable(playSession, *source, method) {
+		// A play whose upstream session was denied stays ended, as it does on
+		// a proxy and on the relays: an administrator ended it, or it
+		// expired. The request below would rebuild the session under the
+		// same id and serve a stream that the deny then cuts mid-response.
+		if h.remoteCompatDenied(r.Context(), playSession) {
+			writeCompatSessionEnded(w)
+			return
+		}
 		// A switch retires the current upstream: attributing this stream to
 		// it would keep its bytes there. The attach below takes the new one.
 		attachCompatStream(r.Context(), session, playSession, source.FileID)
@@ -753,6 +761,12 @@ func (h *PlaybackHandler) HandleVideoStream(w http.ResponseWriter, r *http.Reque
 		}
 	}
 
+	// Either branch can be one response for the rest of the title. A deny of
+	// the upstream session ends it; a switch of play method, which stops the
+	// session without denying it, does not.
+	revoked, releaseRevoked := h.OpenStreams.Watch(playback.OpenStream{SessionID: playSession.UpstreamSessionID})
+	defer releaseRevoked()
+
 	switch method {
 	case "remux":
 		audioTrackIndex := -1
@@ -769,12 +783,16 @@ func (h *PlaybackHandler) HandleVideoStream(w http.ResponseWriter, r *http.Reque
 		// A progressive remux is one long response whose ffmpeg belongs to
 		// this request. No later request exists for a stop to refuse, so the
 		// stop has to reach the stream itself, as in the native handler.
-		var abort <-chan struct{}
+		var stopped <-chan struct{}
 		if watcher, ok := h.sessionMgr.(transportStopWatcher); ok {
 			var release func()
-			abort, release = watcher.WatchTransportStop(playSession.UpstreamSessionID)
+			stopped, release = watcher.WatchTransportStop(playSession.UpstreamSessionID)
 			defer release()
 		}
+		// The watcher hears a stop on this replica; the registry hears a deny
+		// another server wrote.
+		abort, releaseAbort := playback.FirstClosed(stopped, revoked)
+		defer releaseAbort()
 		_ = playback.ServeRemuxWithOptions(w, r, file.FilePath, "mp4", seekSeconds, source.TranscodeAudio, audioTrackIndex, file.PrimaryDVProfile(), playback.RemuxServeOptions{
 			ContentType:         playback.RemuxContentType(file.IsAudioOnly()),
 			AudioOnly:           file.IsAudioOnly(),
@@ -784,7 +802,7 @@ func (h *PlaybackHandler) HandleVideoStream(w http.ResponseWriter, r *http.Reque
 			Abort:               abort,
 		})
 	default:
-		_ = playback.ServeDirectPlay(w, r, file.FilePath)
+		_ = playback.ServeDirectPlayWithOptions(w, r, file.FilePath, playback.DirectPlayOptions{Abort: revoked})
 	}
 }
 
@@ -1371,7 +1389,8 @@ func writeCompatManifest(w http.ResponseWriter, r *http.Request, manifest []byte
 // transcode a relay is about to forward to. Every relay to a transcode node
 // checks it before it signs the request: the transport id, which is the
 // upstream playback session's, and the recipe's playback session when it
-// differs. A live node runtime that a failed stop left behind is thereby
+// differs. The local direct-play and progressive remux path checks it too,
+// before it reuses the play's upstream session. A live node runtime that a failed stop left behind is thereby
 // never reached.
 func (h *PlaybackHandler) remoteCompatDenied(ctx context.Context, playSession *PlaybackSession) bool {
 	if h.StreamDeny == nil || playSession == nil {

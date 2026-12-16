@@ -80,6 +80,9 @@ type Dependencies struct {
 	// StreamDeny is the shared playback deny marker store the relays to
 	// transcode nodes check. Nil denies nothing.
 	StreamDeny *playback.StreamDeny
+	// OpenStreams is the process's registry of media responses in flight,
+	// which a deny ends. Nil ends none.
+	OpenStreams *playback.OpenStreams
 	// EventBus carries cluster events. The playback handler subscribes to
 	// proxies' requests to move a transcode off a node they cannot reach. Nil
 	// leaves proxy-egress transcodes without that failover.

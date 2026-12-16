@@ -224,6 +224,7 @@ func NewRouter(deps Dependencies) chi.Router {
 	playbackHandler.ratings = shownRatings
 	playbackHandler.RecipeNodeStore = deps.RecipeNodeStore
 	playbackHandler.StreamDeny = deps.StreamDeny
+	playbackHandler.OpenStreams = deps.OpenStreams
 	itemsHandler.themeRouter = compatThemeRouter(deps, playbackHandler)
 	itemsHandler.themeFFmpegPath = func() string { return playback.ResolveFFmpegPath(playbackHandler.FFmpegPath) }
 	playbackHandler.SessionSyncer = deps.SessionSyncer

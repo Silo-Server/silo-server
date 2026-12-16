@@ -2,6 +2,7 @@ package jellycompat
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -9,11 +10,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
 	"github.com/go-chi/chi/v5"
+	"github.com/redis/go-redis/v9"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/playback/playbacktest"
 )
 
 // newStaticDirectPlayHandler builds a PlaybackHandler wired for an end-to-end
@@ -160,3 +164,65 @@ func TestHandleVideoStreamDeliveryIsPlaybackProgress(t *testing.T) {
 type lostTransportManager struct{ *testCompatSessionManager }
 
 func (*lostTransportManager) BeginTransport(string) error { return playback.ErrSessionNotFound }
+
+// An administrator's terminate denies a direct play's upstream session and
+// keeps its row. The response the API is writing ends mid-write, and the
+// play's next request is refused: rebuilding the session under the same id
+// would serve a stream that the deny cuts again, for as long as the marker
+// lives.
+func TestHandleVideoStreamDenyEndsAnOpenDirectPlayAndRefusesTheNext(t *testing.T) {
+	const size = 256 << 20
+	handler, encodedID, _ := newStaticDirectPlayHandler(t)
+	handler.fileResolver = testCompatFileResolver{file: &models.MediaFile{ID: 42, FilePath: playbacktest.SparseMedia(t, "movie.mkv", size)}}
+	rdb := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
+	t.Cleanup(func() { _ = rdb.Close() })
+	handler.StreamDeny = playback.NewStreamDeny(rdb)
+	handler.OpenStreams = playback.NewOpenStreams()
+	handler.StreamDeny.SetOpenStreams(handler.OpenStreams)
+
+	sourceID := NewResourceIDCodec().EncodeIntID(EncodedIDMediaSource, 42)
+	handler.sessionMgr = &testCompatSessionManager{sessions: map[string]*playback.Session{
+		"upstream-1": {ID: "upstream-1", MediaFileID: 42, PlayMethod: playback.PlayDirect, BasePlayMethod: playback.PlayDirect},
+	}}
+	handler.playbackStore.Put(PlaybackSession{
+		ID: "play-1", CompatToken: "token-1", ItemID: "movie-1", RouteItemID: encodedID, UserID: "user-1",
+		UpstreamSessionID: "upstream-1", UpstreamPlayMethod: "direct", UpstreamMediaFileID: 42,
+		MediaSources: []PlaybackMediaSource{{
+			ID: sourceID, FileID: 42, Version: catalog.FileVersion{FileID: 42, Container: "mkv", Duration: 3600},
+			SupportsDirectPlay: true, SupportsDirectStream: true,
+		}},
+	})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// What the router's route match and authentication would have set.
+		routeCtx := chi.NewRouteContext()
+		routeCtx.URLParams.Add("id", encodedID)
+		ctx := context.WithValue(r.Context(), chi.RouteCtxKey, routeCtx)
+		ctx = context.WithValue(ctx, compatSessionKey, &Session{Token: "token-1", StreamAppUserID: 1, ProfileID: "profile-1"})
+		handler.HandleVideoStream(w, r.WithContext(ctx))
+	}))
+	// After the response's own cleanup: Close waits for the handler, and a
+	// handler whose client stopped reading waits for its client.
+	t.Cleanup(server.Close)
+	request := func() *http.Request {
+		target := server.URL + "/Videos/" + encodedID + "/stream?Static=true&PlaySessionId=play-1&MediaSourceId=" + url.QueryEscape(sourceID)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, target, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return req
+	}
+
+	brokenShort := playbacktest.OpenStalled(t, server.Client(), request(), size)
+	handler.StreamDeny.Deny(t.Context(), "upstream-1")
+	if !brokenShort() {
+		t.Fatal("the API went on writing a direct play whose upstream session was denied")
+	}
+	resp, err := server.Client().Do(request())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusGone {
+		t.Fatalf("the ended play's next request = %d, want 410: it would be served and cut again", resp.StatusCode)
+	}
+}

@@ -81,6 +81,9 @@ type Server struct {
 	// mode, which is why those routes answer 503 rather than assuming either.
 	grants        proxyGrantLookup
 	loginSessions loginSessionValidator
+	// openStreams are the media responses this proxy is still writing. A deny
+	// or a revoked login session ends them mid-write; nil ends none.
+	openStreams *playback.OpenStreams
 	// streamDeny revokes a session's still-valid stream tokens once central
 	// stopped, expired, or terminated it. Nil disables the check, which is the
 	// pre-marker behavior for a proxy without Redis.
@@ -223,6 +226,27 @@ func (s *Server) SetNodeKeys(keys nodeauth.Keyring) {
 // before the server begins handling requests. A nil store disables the check.
 func (s *Server) SetStreamDeny(deny *playback.StreamDeny) {
 	s.streamDeny = deny
+}
+
+// SetOpenStreams installs the registry of media responses in flight, which
+// whatever revokes a session cuts: the deny marker store for a playback
+// session, and the caller's recheck of login sessions for a /stream/v3
+// response. It must be called during construction, before the server begins
+// handling requests. A nil registry ends no response early.
+func (s *Server) SetOpenStreams(streams *playback.OpenStreams) {
+	s.openStreams = streams
+}
+
+// watchOpenStream registers the response to r, which serves claims, and
+// returns the channel that closes when it is revoked and the release to run
+// when it ends. The ids are the two a deny marker can name; a grant route adds
+// the login session that authorized the request.
+func (s *Server) watchOpenStream(r *http.Request, claims *streamtoken.Claims) (<-chan struct{}, func()) {
+	stream := playback.OpenStream{SessionID: claims.SessionID, TransportID: transcodeTransportIDFromClaims(claims)}
+	if login, ok := r.Context().Value(grantLoginKey{}).(grantLogin); ok {
+		stream.UserID, stream.LoginSessionID = login.userID, login.sessionID
+	}
+	return s.openStreams.Watch(stream)
 }
 
 // sessionDenied reports whether the deny marker revokes the session a request
@@ -974,7 +998,12 @@ func (s *Server) serveDirectPlayClaims(w http.ResponseWriter, r *http.Request, c
 	// ServeDirectPlay sets before ServeContent (ServeFile sets none, so
 	// If-Range never validates and a resumed range silently restarts at 200),
 	// and it carries the rolling write deadline and stream metrics with it.
-	_ = playback.ServeDirectPlay(w, r, claims.MediaPath)
+	//
+	// One request can ask for the rest of the file, and the entry check above
+	// never sees it again, so a revocation reaches the response itself.
+	revoked, releaseRevoked := s.watchOpenStream(r, claims)
+	defer releaseRevoked()
+	_ = playback.ServeDirectPlayWithOptions(w, r, claims.MediaPath, playback.DirectPlayOptions{Abort: revoked})
 }
 
 func (s *Server) handleDownloadFile(w http.ResponseWriter, r *http.Request) {
@@ -1244,6 +1273,10 @@ func (s *Server) serveRemuxClaims(w http.ResponseWriter, r *http.Request, claims
 			seekSeconds = v
 		}
 	}
+	// The remux is one response for the rest of the title, and this node
+	// holds no session a stop could remove: only a revocation ends it.
+	revoked, releaseRevoked := s.watchOpenStream(r, claims)
+	defer releaseRevoked()
 	// Honor the Dolby Vision mode frozen in the token (empty decodes as the
 	// legacy auto behavior for old tokens), mirroring how the integrated
 	// server's stream handler serves the same claims.
@@ -1258,6 +1291,7 @@ func (s *Server) serveRemuxClaims(w http.ResponseWriter, r *http.Request, claims
 		TargetAudioChannels:       claims.TargetAudioChannels,
 		TargetAudioBitrateKbps:    claims.TargetAudioBitrateKbps,
 		CopyAudioCodec:            claims.CopyAudioCodec,
+		Abort:                     revoked,
 	})
 }
 
@@ -1528,7 +1562,20 @@ func (s *Server) proxyToTranscodeNode(w http.ResponseWriter, r *http.Request, cl
 		// GET, and its body would only be dropped, so neither read nor meter it.
 		return
 	}
-	if _, copyErr := io.Copy(sw, resp.Body); copyErr != nil {
+	// A relayed progressive remux is one response for the rest of the title.
+	// A revocation breaks both ends of the copy, which then fails like any
+	// other relay that ended short.
+	revoked, releaseRevoked := s.watchOpenStream(r, claims)
+	defer releaseRevoked()
+	stopRevoked := playback.OnAbort(revoked, func() {
+		_ = sw.Abort()
+		_ = resp.Body.Close()
+	})
+	// Deferred for the panic below, which ends a relay that broke off.
+	defer stopRevoked()
+	_, copyErr := io.Copy(sw, resp.Body)
+	stopRevoked()
+	if copyErr != nil {
 		if r.Context().Err() == nil && errors.Is(copyErr, nodepool.ErrNodeNotAnswering) {
 			slog.WarnContext(r.Context(), "transcode node stopped answering during relay body read", "component", "proxy", "error", logredact.SanitizeText(copyErr.Error()), "node", logredact.SanitizeURL(nodeURL), "playback_session_id", claims.SessionID)
 		}

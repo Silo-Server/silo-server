@@ -652,6 +652,14 @@ process for two seconds. When Redis is unavailable the check fails open with a
 warning: serving never waits on Redis. A deployment without Redis keeps the
 token TTL as its bound.
 
+A direct-play or progressive response that is already being written when the
+marker is written is ended too, on the API server or proxy that writes it:
+the response breaks off short of its declared length, or without its final
+chunk. The client sees a network error, and its retry gets the answer below.
+The same happens to a response authorized by a login session's own access
+token when the account's login sessions are revoked
+([restart-resilient playback](architecture/restart-resilient-playback.md)).
+
 A media request the marker refuses (stream, HLS manifest and segment, subtitle
 sidecar, font bundle) gets no bytes, and its status says what the player does
 next, as progress and replan do:

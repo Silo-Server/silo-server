@@ -1464,11 +1464,24 @@ func main() {
 		// shared grant store central wrote at plan time, and the caller's
 		// own access token is re-checked against the live login session in
 		// Postgres, so a revoked login stops streaming here immediately.
-		srv.SetMediaGrantAuthority(noderecipe.NewProxyGrantStore(redisClient, 0), auth.NewSessionRepository(pool))
+		proxyLoginSessions := auth.NewSessionRepository(pool)
+		srv.SetMediaGrantAuthority(noderecipe.NewProxyGrantStore(redisClient, 0), proxyLoginSessions)
 		// Consult the session-deny marker central writes on stop, expiry,
 		// and admin terminate before serving media, so a revoked stream
-		// token or grant stops here instead of at its 24h TTL.
-		srv.SetStreamDeny(playback.NewStreamDeny(redisClient))
+		// token or grant stops here instead of at its 24h TTL. A deny also
+		// ends the responses this proxy is already writing for the session.
+		proxyStreamDeny, proxyOpenStreams := newStreamRevocation(appCtx, redisClient, eventBus)
+		srv.SetStreamDeny(proxyStreamDeny)
+		srv.SetOpenStreams(proxyOpenStreams)
+		// The /stream/v3 routes check the caller's login session on every
+		// request. This ends the responses a revoked one is still being sent.
+		recheckProxyStreams := recheckLoginStreams(appCtx, proxyOpenStreams, func(ctx context.Context, loginSessionID string, userID int) (bool, error) {
+			_, active, err := proxyLoginSessions.ActiveSession(ctx, loginSessionID, userID)
+			return active, err
+		})
+		if err := followLoginSessionEvents(appCtx, eventBus, recheckProxyStreams, cache.EventUserSessionsRevoked, cache.EventLoginSessionsEnded); err != nil {
+			slog.Warn("subscribe session revocation failed; a revoked login keeps the responses it is being sent", "error", err)
+		}
 		// Proxies relay to transcode nodes, so they keep the same
 		// credential registry the API servers do and sign each relay
 		// with the node's own key.
@@ -1739,6 +1752,10 @@ func main() {
 			configWatcher.RequestReload()
 		},
 	}
+	// One deny marker store and one registry of responses in flight for the
+	// native, Jellyfin-compatible and node-control serve paths, so a stop on
+	// any of them, or on another server, ends this process's open responses.
+	deps.StreamDeny, deps.OpenStreams = newStreamRevocation(appCtx, apiRedisClient, eventBus)
 	accessGroupStore := access.NewGroupStore(pool)
 	audiobooksService := audiobooks.New(&audiobooksSettingsAdapter{repo: settingsRepo})
 	absCompatEnabled, err := audiobooksService.ABSCompatEnabled(appCtx)
@@ -4311,10 +4328,22 @@ func main() {
 	// compatServer is populated after the compat server is constructed below;
 	// the closure captures the pointer so revocation calls reach the live instance.
 	var compatServer atomic.Pointer[jellycompat.Server]
+	// A revoked login session also loses the media responses it is still
+	// being sent: the next request fails authentication, but one direct-play
+	// response can run for the rest of the title.
+	recheckOpenStreams := func(int) {}
+	if deps.DB != nil {
+		loginSessions := auth.NewSessionRepository(deps.DB)
+		recheckOpenStreams = recheckLoginStreams(appCtx, deps.OpenStreams, func(ctx context.Context, loginSessionID string, userID int) (bool, error) {
+			_, active, err := loginSessions.ActiveSession(ctx, loginSessionID, userID)
+			return active, err
+		})
+	}
 	dropCompatSessions := func(userID int) {
 		if compat := compatServer.Load(); compat != nil {
 			compat.SessionStore().EvictUser(userID)
 		}
+		recheckOpenStreams(userID)
 	}
 	// The revoking transaction deletes the account's stored
 	// Jellyfin-compatible sessions. Persistent lookups always check those
@@ -4335,6 +4364,12 @@ func main() {
 		}
 	}
 	deps.OnUserSessionsRevoked = accountSessionsRevoked(dropCompatSessions, directCoordination, announceSessionsRevoked)
+	// One session ending leaves the account signed in elsewhere, so it has an
+	// announcement of its own, which only the open responses act on.
+	deps.OnLoginSessionEnded = loginSessionEnded(eventBus, recheckOpenStreams)
+	if err := followLoginSessionEvents(appCtx, eventBus, recheckOpenStreams, cache.EventLoginSessionsEnded); err != nil {
+		slog.Warn("subscribe login session end failed; a signed-out session keeps the responses another server is sending it", "error", err)
+	}
 	// A password change that signs out the other sessions keeps the enrollment
 	// that the session which made it issued for its own device.
 	keptSessions := auth.NewSessionRepository(deps.DB)
@@ -4592,7 +4627,8 @@ func main() {
 			RecipeNodeStore: noderecipe.NewStore(apiRedisClient, 0),
 			// The relays to transcode nodes check the same deny markers the
 			// native API's stops write.
-			StreamDeny:       playback.NewStreamDeny(apiRedisClient),
+			StreamDeny:       deps.StreamDeny,
+			OpenStreams:      deps.OpenStreams,
 			SessionSyncer:    deps.SessionSyncer,
 			SubtitlePlaySync: subtitlePlaySync,
 			// One PIN budget per profile across the native and Jellyfin logins.

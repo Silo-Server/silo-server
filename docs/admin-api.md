@@ -3254,9 +3254,12 @@ terminate, or the stop fallback above, does to it depends on the play's stream
   are then refused, with `404`, or with `401` when the request carries only its
   `PlaySessionId`, which the retired row no longer authenticates. Its progress
   reports answer `204` and no longer start the session again.
-- **Direct play**: not ended by this path. The row stays, and the client's next
-  request rebuilds the session under the same ID, as before. Only the stream
-  deny marker refuses it, on a proxy node.
+- **Direct play**: the row stays, and the stream deny marker of the play's
+  upstream session ends the play. The response already being written is
+  broken off, on the API server or a proxy node, and the play's next stream
+  request is refused with `410`, by a proxy node and by the API server alike:
+  the API checks the marker before it would rebuild the session under the same
+  ID. The client plays the item again by starting a new play.
 
 With several API replicas, a terminate that reaches a replica without the
 session succeeds when it retired a transcode or remux play. The replica holding

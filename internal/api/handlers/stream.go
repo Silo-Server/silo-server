@@ -17,6 +17,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/activitylog"
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
+	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/config"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/httpstream"
@@ -60,6 +61,10 @@ type StreamHandler struct {
 	// PlaybackHandler's). A denied session is answered 410 and never
 	// reconstructed. Nil-safe: without Redis nothing is ever denied.
 	StreamDeny *playback.StreamDeny
+	// OpenStreams is the server's registry of media responses in flight. A
+	// direct-play or progressive response registers there, so a deny or a
+	// revoked login session ends it mid-write. Nil ends none.
+	OpenStreams *playback.OpenStreams
 	// PlanStoreV3 is the shared attempt store (same instance as the
 	// PlaybackHandler's); an aborted session's attempt row is marked stopped
 	// through it. May be nil (tests / minimal setups).
@@ -191,6 +196,10 @@ func (h *StreamHandler) HandleStream(w http.ResponseWriter, r *http.Request) {
 	w = httpstream.NotifyDelivery(w, r, func() {
 		h.sessionMgr.TouchPlayback(sessionID, playback.WholeStream)
 	})
+	// Both branches below can be one response for the rest of the title, which
+	// no later entry check reaches.
+	revoked, releaseRevoked := h.OpenStreams.Watch(openStreamForRequest(r, sessionID))
+	defer releaseRevoked()
 
 	switch session.PlayMethod {
 	case playback.PlayDirect:
@@ -199,7 +208,7 @@ func (h *StreamHandler) HandleStream(w http.ResponseWriter, r *http.Request) {
 				_ = h.sessionMgr.EndTransport(sessionID)
 			}()
 		}
-		if err := playback.ServeDirectPlay(w, r, file.FilePath); err != nil {
+		if err := playback.ServeDirectPlayWithOptions(w, r, file.FilePath, playback.DirectPlayOptions{Abort: revoked}); err != nil {
 			h.handleTransportStartFailure(r.Context(), session, file, err)
 		}
 
@@ -225,7 +234,11 @@ func (h *StreamHandler) HandleStream(w http.ResponseWriter, r *http.Request) {
 		// response, so a stop decided while it is playing — a copy-safety
 		// verdict withdrawing the route, an admin kill — has to reach the
 		// stream itself. Nothing else can: the ffmpeg belongs to this request.
-		abort, releaseAbort := h.sessionMgr.WatchTransportStop(sessionID)
+		stopped, releaseStopped := h.sessionMgr.WatchTransportStop(sessionID)
+		defer releaseStopped()
+		// That reaches the replica that stopped the session. A deny another
+		// server wrote, or a revoked login, arrives through the registry.
+		abort, releaseAbort := playback.FirstClosed(stopped, revoked)
 		defer releaseAbort()
 		seekSeconds := 0.0
 		if seekStr := r.URL.Query().Get("seek"); seekStr != "" {
@@ -262,6 +275,18 @@ func (h *StreamHandler) HandleStream(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal_error",
 			"Unknown play method")
 	}
+}
+
+// openStreamForRequest names what can revoke the media response to r: the
+// playback session, and the login session whose access token authenticated
+// the request. An API key or a signed stream reference is no login session,
+// so a request that carries one binds only the first.
+func openStreamForRequest(r *http.Request, sessionID string) playback.OpenStream {
+	stream := playback.OpenStream{SessionID: sessionID}
+	if claims := apimw.GetClaims(r.Context()); claims != nil && claims.TokenType == auth.TokenTypeAccess && claims.SessionID != "" {
+		stream.UserID, stream.LoginSessionID = claims.UserID, claims.SessionID
+	}
+	return stream
 }
 
 // loadSidecarSession resolves the session a subtitle or font request names.

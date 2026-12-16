@@ -437,6 +437,9 @@ type PlaybackHandler struct {
 	// server-authoritative store instead (see internal/noderecipe). Optional
 	// (nil disables it — integrated/no-node deployments need no handoff).
 	RecipeNodeStore recipeNodePutter
+	// OpenStreams is the registry a direct-play or progressive response joins
+	// so that a deny of its upstream session ends it mid-write. Nil ends none.
+	OpenStreams *playback.OpenStreams
 	// StreamDeny is the playback deny marker store every relay to a transcode
 	// node checks before it signs the request. Nil denies nothing.
 	StreamDeny         *playback.StreamDeny

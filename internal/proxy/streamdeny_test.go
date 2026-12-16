@@ -13,6 +13,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/playback/playbacktest"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
@@ -164,5 +165,59 @@ func TestStreamDenyRefusesGrantRoutes(t *testing.T) {
 	}
 	if body.Error != "playback_session_ended" {
 		t.Fatalf("error code = %q, want playback_session_ended", body.Error)
+	}
+}
+
+// The entry check refuses a denied session's next request. A direct-play
+// response is one request for the rest of the file, so the deny also has to
+// end the response the proxy is already writing: on the token routes, and on
+// the grant routes, where a revoked login session ends it as well.
+func TestRevocationEndsOpenDirectPlayResponses(t *testing.T) {
+	const size = 256 << 20
+	path := playbacktest.SparseMedia(t, "movie.mp4", size)
+	srv := newGrantProxyServer(t, map[string]playback.RecipeCard{
+		"granted": {SessionID: "granted", UserID: 7, ProfileID: "profile-1", MediaFileID: 42, PlayMethod: playback.PlayDirect, InputPath: path},
+	})
+	deny := unreachableStreamDeny(t)
+	streams := playback.NewOpenStreams()
+	deny.SetOpenStreams(streams)
+	srv.SetStreamDeny(deny)
+	srv.SetOpenStreams(streams)
+	server := httptest.NewServer(srv.Handler())
+	// After the responses' own cleanups: Close waits for the handlers, and a
+	// handler whose client stopped reading waits for its client.
+	t.Cleanup(server.Close)
+
+	open := func(path, bearer string) func() bool {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bearer != "" {
+			req.Header.Set("Authorization", "Bearer "+bearer)
+		}
+		return playbacktest.OpenStalled(t, server.Client(), req, size)
+	}
+	tokenPath := func(session string) string {
+		return "/stream/direct/" + signToken(t, streamtoken.Claims{
+			SessionID: session, MediaPath: path, PlayMethod: string(playback.PlayDirect),
+		}, grantTestSecret, time.Minute)
+	}
+	denied := open(tokenPath("denied"), "")
+	untouched := open(tokenPath("untouched"), "")
+	signedOut := open("/stream/v3/granted", grantAccessToken(t, 7, "login-1"))
+
+	deny.Deny(t.Context(), "denied")
+	if !denied() {
+		t.Fatal("the proxy went on writing a response of a denied session")
+	}
+	if ended := streams.CutLogin(7, "login-1"); ended != 1 {
+		t.Fatalf("the revoked login session ended %d responses, want the grant route's one", ended)
+	}
+	if !signedOut() {
+		t.Fatal("the proxy went on writing a response whose login session was revoked")
+	}
+	if untouched() {
+		t.Fatal("a response of a session nobody revoked was broken")
 	}
 }

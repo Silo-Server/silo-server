@@ -20,6 +20,10 @@ import (
 // every serve path that loads or reconstructs a session. Redis is not on the
 // critical path: a lookup that fails or times out is treated as "not denied",
 // with a rate-limited warning, so an unreachable Redis never blocks serving.
+//
+// The marker answers the next request. A response that is already being
+// written is ended through OpenStreams, and the notices that carry a deny to
+// the other nodes are in streamdeny_feed.go.
 const (
 	streamDenyKeyPrefix = "silo:streamauth:"
 	streamDenyValue     = "deny"
@@ -40,6 +44,23 @@ const (
 type streamDenyClient interface {
 	Set(ctx context.Context, key string, value any, expiration time.Duration) *redis.StatusCmd
 	Get(ctx context.Context, key string) *redis.StringCmd
+	MGet(ctx context.Context, keys ...string) *redis.SliceCmd
+	// SetAndPublish writes key and publishes message on channel in one
+	// round trip, and returns each command's own error. The two are not a
+	// transaction: a publish Redis refuses must not undo the write.
+	SetAndPublish(ctx context.Context, key string, value any, expiration time.Duration, channel, message string) (setErr, publishErr error)
+}
+
+// redisStreamDenyClient is the go-redis client as a streamDenyClient.
+type redisStreamDenyClient struct{ *redis.Client }
+
+func (c redisStreamDenyClient) SetAndPublish(ctx context.Context, key string, value any, expiration time.Duration, channel, message string) (setErr, publishErr error) {
+	pipe := c.Pipeline()
+	set := pipe.Set(ctx, key, value, expiration)
+	publish := pipe.Publish(ctx, channel, message)
+	// Exec returns the first command's error again; each is read below.
+	_, _ = pipe.Exec(ctx)
+	return set.Err(), publish.Err()
 }
 
 // StreamDeny writes and checks session-deny markers. A nil *StreamDeny is a
@@ -54,6 +75,10 @@ type StreamDeny struct {
 	cache     map[string]streamDenyEntry
 	nextSweep time.Time
 	lastWarn  time.Time
+	// streams are the open responses a deny ends, and lane carries the
+	// notices. Both are nil until SetOpenStreams and Follow.
+	streams *OpenStreams
+	lane    *StreamDenyLane
 }
 
 type streamDenyEntry struct {
@@ -67,7 +92,7 @@ func NewStreamDeny(client *redis.Client) *StreamDeny {
 	if client == nil {
 		return nil
 	}
-	return newStreamDeny(client, time.Now)
+	return newStreamDeny(redisStreamDenyClient{client}, time.Now)
 }
 
 func newStreamDeny(client streamDenyClient, now func() time.Time) *StreamDeny {
@@ -83,16 +108,33 @@ func StreamDenyKey(sessionID string) string {
 // first so this replica refuses the session immediately even if the Redis
 // write fails; the write failure is logged and otherwise ignored, because the
 // session is already stopped and nothing useful can be done with the error.
+//
+// It also ends the responses this process is still writing for the session,
+// and tells the other nodes to do the same (see Follow). The notice goes out
+// in the same round trip as the write and behind it, so no lock is held
+// across the network, the server cannot stop between the two, and a node
+// that hears the notice finds the marker.
 func (d *StreamDeny) Deny(ctx context.Context, sessionID string) {
 	if d == nil || sessionID == "" {
 		return
 	}
 	d.remember(sessionID, true)
-	if err := d.client.Set(ctx, StreamDenyKey(sessionID), streamDenyValue, MaxTokenTTL).Err(); err != nil {
-		if d.shouldWarn() {
-			d.logger().WarnContext(ctx, "stream deny marker write failed; session may keep serving until its tokens expire",
-				"component", "playback", "session", sessionID, "playback_session_id", sessionID, "error", err)
-		}
+	streams, lane := d.wiring()
+	d.cutOpen(ctx, streams, sessionID, streamDenySignalLocal)
+	var setErr, publishErr error
+	if lane == nil {
+		setErr = d.client.Set(ctx, StreamDenyKey(sessionID), streamDenyValue, MaxTokenTTL).Err()
+	} else {
+		setErr, publishErr = d.client.SetAndPublish(ctx, StreamDenyKey(sessionID), streamDenyValue, MaxTokenTTL,
+			lane.Channel, lane.Message(d.notice(sessionID)))
+	}
+	if setErr != nil && d.shouldWarn() {
+		d.logger().WarnContext(ctx, "stream deny marker write failed; session may keep serving until its tokens expire",
+			"component", "playback", "session", sessionID, "playback_session_id", sessionID, "error", setErr)
+	}
+	if publishErr != nil && d.shouldWarn() {
+		d.logger().WarnContext(ctx, "stream deny notice not published; other nodes act on the marker at their next lookup",
+			"component", "playback", "session", sessionID, "playback_session_id", sessionID, "error", publishErr)
 	}
 }
 

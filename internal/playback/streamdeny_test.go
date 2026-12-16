@@ -14,13 +14,19 @@ import (
 
 // fakeStreamDenyClient stands in for the go-redis client: a key map with the
 // TTL each SET carried, an injectable error, and call counts so tests can see
-// when the cache short-circuits Redis.
+// when the cache short-circuits Redis. It is also the pub/sub lane of the
+// deny notices: a published message reaches every subscriber before the
+// publish returns.
 type fakeStreamDenyClient struct {
-	mu   sync.Mutex
-	keys map[string]fakeStreamDenyKey
-	err  error
-	gets int
-	sets int
+	mu          sync.Mutex
+	keys        map[string]fakeStreamDenyKey
+	err         error
+	gets        int
+	sets        int
+	subscribers []func(string)
+	// publishDown fails every publish, as a Redis that refuses the channel
+	// does; writes and reads still work.
+	publishDown bool
 }
 
 type fakeStreamDenyKey struct {
@@ -66,6 +72,61 @@ func (f *fakeStreamDenyClient) Get(ctx context.Context, key string) *redis.Strin
 	}
 	cmd.SetVal(entry.value)
 	return cmd
+}
+
+func (f *fakeStreamDenyClient) MGet(ctx context.Context, keys ...string) *redis.SliceCmd {
+	cmd := redis.NewSliceCmd(ctx)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		cmd.SetErr(f.err)
+		return cmd
+	}
+	values := make([]any, len(keys))
+	for i, key := range keys {
+		if entry, ok := f.keys[key]; ok {
+			values[i] = entry.value
+		}
+	}
+	cmd.SetVal(values)
+	return cmd
+}
+
+func (f *fakeStreamDenyClient) SetAndPublish(ctx context.Context, key string, value any, expiration time.Duration, _, message string) (setErr, publishErr error) {
+	return f.Set(ctx, key, value, expiration).Err(), f.publish(message)
+}
+
+func (f *fakeStreamDenyClient) publish(message string) error {
+	f.mu.Lock()
+	if f.publishDown {
+		f.mu.Unlock()
+		return errors.New("publish refused")
+	}
+	subscribers := append([]func(string){}, f.subscribers...)
+	f.mu.Unlock()
+	for _, subscriber := range subscribers {
+		subscriber(message)
+	}
+	return nil
+}
+
+func (f *fakeStreamDenyClient) subscribe(_ context.Context, handler func(string)) error {
+	f.mu.Lock()
+	f.subscribers = append(f.subscribers, handler)
+	f.mu.Unlock()
+	return nil
+}
+
+func (f *fakeStreamDenyClient) setPublishDown(down bool) {
+	f.mu.Lock()
+	f.publishDown = down
+	f.mu.Unlock()
+}
+
+// lane is the notice lane a store follows on this client: the message is
+// the payload itself.
+func (f *fakeStreamDenyClient) lane() StreamDenyLane {
+	return StreamDenyLane{Channel: "notices", Message: func(payload string) string { return payload }, Subscribe: f.subscribe}
 }
 
 func (f *fakeStreamDenyClient) counts() (gets, sets int) {
@@ -285,5 +346,76 @@ func TestStreamDenyLookupSkipsTheCache(t *testing.T) {
 	var none *StreamDeny
 	if denied, err := none.Lookup(t.Context(), "session"); err != nil || denied {
 		t.Fatalf("nil store Lookup = %v, %v", denied, err)
+	}
+}
+
+// followTestStreamDeny returns a store on client that follows its notice
+// lane and ends the responses in the registry it returns. The test runs the
+// store's rechecks.
+func followTestStreamDeny(t *testing.T, client *fakeStreamDenyClient, clock *streamDenyTestClock) (*StreamDeny, *OpenStreams) {
+	t.Helper()
+	deny := newStreamDeny(client, clock.Now)
+	deny.log = slog.New(slog.DiscardHandler)
+	streams := newOpenStreams(clock.Now)
+	deny.SetOpenStreams(streams)
+	if err := deny.attach(t.Context(), client.lane()); err != nil {
+		t.Fatal(err)
+	}
+	return deny, streams
+}
+
+// The marker only answers the next request. The server that stops a session
+// and every node that serves it must also end the responses they are still
+// writing, which the notice carries to the nodes that did not write it.
+func TestStreamDenyEndsOpenResponsesHereAndOnOtherNodes(t *testing.T) {
+	client := newFakeStreamDenyClient()
+	clock := &streamDenyTestClock{now: time.Unix(1_700_000_000, 0)}
+	api, apiStreams := followTestStreamDeny(t, client, clock)
+	_, proxyStreams := followTestStreamDeny(t, client, clock)
+
+	onAPI, releaseAPI := apiStreams.Watch(OpenStream{SessionID: "sid-1"})
+	onProxy, releaseProxy := proxyStreams.Watch(OpenStream{SessionID: "sid-1"})
+	other, releaseOther := proxyStreams.Watch(OpenStream{SessionID: "sid-2"})
+	defer releaseAPI()
+	defer releaseProxy()
+	defer releaseOther()
+
+	api.Deny(t.Context(), "sid-1")
+	if !streamWasCut(onAPI) {
+		t.Fatal("the server that denied the session kept writing its response")
+	}
+	if !streamWasCut(onProxy) {
+		t.Fatal("another node kept writing a response of the denied session")
+	}
+	if streamWasCut(other) {
+		t.Fatal("the deny ended a response of another session")
+	}
+}
+
+// Pub/sub does not replay: a node whose subscription was down when the
+// notice went out never hears it. The recheck reads the markers of the ids
+// with an open response and ends the denied ones.
+func TestStreamDenyRecheckEndsOpenResponsesAfterAMissedNotice(t *testing.T) {
+	client := newFakeStreamDenyClient()
+	clock := &streamDenyTestClock{now: time.Unix(1_700_000_000, 0)}
+	api, _ := followTestStreamDeny(t, client, clock)
+	proxy, proxyStreams := followTestStreamDeny(t, client, clock)
+
+	denied, releaseDenied := proxyStreams.Watch(OpenStream{SessionID: "sid-1"})
+	other, releaseOther := proxyStreams.Watch(OpenStream{SessionID: "sid-2"})
+	defer releaseDenied()
+	defer releaseOther()
+
+	client.setPublishDown(true)
+	api.Deny(t.Context(), "sid-1")
+	if streamWasCut(denied) {
+		t.Fatal("the response ended without a notice; the test would prove nothing")
+	}
+	proxy.recheckOpen(t.Context())
+	if !streamWasCut(denied) {
+		t.Fatal("the recheck left a denied session's response open")
+	}
+	if streamWasCut(other) {
+		t.Fatal("the recheck ended a response of a session that is not denied")
 	}
 }

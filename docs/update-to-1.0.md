@@ -109,6 +109,11 @@ unavailable.
   the update.
 - [ ] Drain and stop every API replica, proxy/playback node, and remote transcode node. Do not
   leave alpha and 1.0 components in the same active fleet.
+- [ ] If the Redis user is granted pub/sub channels by name and not by the pattern `&silo:*`,
+  grant it `silo:playback:revoke` as well. It carries the notices that end a stopped session's
+  open responses on every node
+  ([Redis event bus](architecture/redis-event-bus.md)). Without it a node still starts, and such
+  responses end at its periodic recheck of the deny markers.
 - [ ] Make the matching 1.0 builds available for every Apple, Android, Android TV, Apple TV, and
   other native client that will connect after cutover.
 - [ ] If users are waiting on verification, invitation, unsubscribe, or other emailed links,

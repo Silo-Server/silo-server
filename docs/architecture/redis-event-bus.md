@@ -2,7 +2,7 @@
 
 The nodes of one install tell each other about changes over Redis pub/sub:
 settings, plugin and node-pool changes, revoked sessions, finished scans,
-playback notifications, live log rows and websocket events.
+playback notifications and revocations, live log rows and websocket events.
 `cache.RedisEventBus` in `internal/cache/redis.go` is the only code that
 subscribes, and publishes everything except the playback control relay's
 messages, which `cache.PublishEvent` sends with the bus's envelope and channel
@@ -11,13 +11,17 @@ and events stay in the process.
 
 ## Channels and database numbers
 
-The bus has seven channels: `silo:catalog`, `silo:admin`, `silo:playback`,
-`silo:logs`, `silo:events`, `silo:transcode-move` and `silo:playback:control`.
+The bus has eight channels: `silo:catalog`, `silo:admin`, `silo:playback`,
+`silo:logs`, `silo:events`, `silo:transcode-move`, `silo:playback:control` and
+`silo:playback:revoke`.
 Code, logs and other documents use these names. `silo:transcode-move` carries
 only transcode move requests from proxy nodes, so subscribers that react to
 every `silo:playback` message never see them. `silo:playback:control` carries
 only the playback control relay's addressed requests and replies
-([playback control relay](playback-control-relay.md)).
+([playback control relay](playback-control-relay.md)). `silo:playback:revoke`
+carries only the stream deny notices that end a denied session's open
+responses on every node
+([restart-resilient playback](restart-resilient-playback.md)).
 
 Redis scopes keys by database number but not pub/sub. A published message
 reaches every subscriber of the channel on that server, whichever database
@@ -91,8 +95,13 @@ server to move to.
   of the list. Collection rows, rows containing episodes and rows for
   profiles with maturity limits expire at 15 minutes.
 - Keep every Redis channel name under `silo:`. A Redis ACL user can be granted
-  channels by pattern (`&silo:*`), and a node that is refused a subscription
-  exits at startup.
+  channels by pattern (`&silo:*`), and the Redis connection check refuses a
+  user who is not granted every channel
+  ([admin settings](../admin-settings-api.md)). A user granted the channels
+  by name has to be granted `silo:playback:revoke` too, the newest of them.
+  A node that is refused that channel still starts: it logs the refusal, and
+  the responses it is writing for a session another server denied end at its
+  periodic recheck of the deny markers and not at once.
 - A Sentinel subscription has to notice a silent master by itself. Read
   through `pubsub.Channel()`, it stays on a master that froze for as long as
   the connection stays open.

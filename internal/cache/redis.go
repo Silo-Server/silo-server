@@ -51,6 +51,12 @@ const (
 	// ChannelPlayback so plugin event consumers and cache invalidators never
 	// see administrator commands.
 	ChannelPlaybackControl = "silo:playback:control"
+
+	// ChannelPlaybackRevoke carries playback revocations (playback.StreamDeny):
+	// the sessions and transports a server denied, so every node that serves
+	// them refuses and cuts them at once. It is separate from ChannelPlayback
+	// and ChannelAdmin so their subscribers are not woken for every stop.
+	ChannelPlaybackRevoke = "silo:playback:revoke"
 )
 
 // ---------------------------------------------------------------------------
@@ -114,11 +120,25 @@ const EventAuthProvidersChanged = "auth_providers_changed"
 // in-memory Jellyfin-compatible sessions.
 const EventUserSessionsRevoked = "user_sessions_revoked"
 
+// EventLoginSessionsEnded is published on ChannelAdmin with a user ID, one or
+// more of whose login sessions ended while the account stays signed in
+// elsewhere: a sign-out, an administrator ending one session. Every API
+// server and proxy checks the login sessions behind that account's open media
+// responses again and ends the responses of those that are gone. It is not
+// EventUserSessionsRevoked, which also empties the account's cached
+// Jellyfin-compatible sessions and the cached Insights tabs.
+const EventLoginSessionsEnded = "login_sessions_ended"
+
 // EventTranscodeMoveRequested is published on ChannelTranscodeMove by a proxy
 // node that cannot reach the transcode node serving a transport whose recipe
 // lives in the shared node recipe store. The API server that owns the session moves
 // the transcode to another node; the payload is a noderecipe.MoveRequest.
 const EventTranscodeMoveRequested = "transcode_move_requested"
+
+// EventStreamDenyNotice is published on ChannelPlaybackRevoke by the server
+// that wrote a stream deny marker. The payload is playback.StreamDeny's own
+// JSON naming the denied playback session or transport ids.
+const EventStreamDenyNotice = "stream_deny_notice"
 
 // EventNodeDrainChanged is published on ChannelAdmin by the API server a
 // transcode node tells (its health-changed call) that it started or stopped
@@ -394,7 +414,7 @@ func redisChannel(channel string, db int) string {
 // eventBusChannels are the channels a starting server subscribes to. Redis
 // refuses a subscription that the user's ACL does not grant, and a refused
 // subscription stops the start.
-var eventBusChannels = []string{ChannelCatalog, ChannelAdmin, ChannelPlayback, ChannelTranscodeMove, ChannelPlaybackControl, ChannelLogs, ChannelEvents}
+var eventBusChannels = []string{ChannelCatalog, ChannelAdmin, ChannelPlayback, ChannelTranscodeMove, ChannelPlaybackControl, ChannelPlaybackRevoke, ChannelLogs, ChannelEvents}
 
 // CheckEventBusChannels subscribes client to every event bus channel on its
 // database number, as a starting server does, and returns the error Redis
@@ -436,8 +456,22 @@ func (r *RedisEventBus) Publish(ctx context.Context, channel string, event Event
 // bus does, for a caller that needs its own client: one whose sockets honor
 // ctx's deadline (NewDeadlineRedisClientForRole).
 func PublishEvent(ctx context.Context, client *redis.Client, channel string, event Event) error {
+	return client.Publish(ctx, RedisChannel(client, channel), EventMessage(event)).Err()
+}
+
+// RedisChannel returns the Redis channel that carries an event bus channel
+// for client's database number, and EventMessage the message the bus
+// publishes for an event. They are for a caller that sends the PUBLISH
+// itself, in a pipeline with another command (playback.StreamDeny).
+func RedisChannel(client *redis.Client, channel string) string {
+	return redisChannel(channel, client.Options().DB)
+}
+
+// EventMessage returns the Redis message that carries event; see
+// RedisChannel.
+func EventMessage(event Event) string {
 	data, _ := json.Marshal(event) // Event holds only strings.
-	return client.Publish(ctx, redisChannel(channel, client.Options().DB), data).Err()
+	return string(data)
 }
 
 // Subscribe registers handler on the given channel, scoped to the bus's

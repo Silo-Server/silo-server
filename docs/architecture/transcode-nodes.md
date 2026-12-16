@@ -1057,6 +1057,13 @@ relays answer a denied playback session as the API's other media routes do
 (`internal/proxy/streamdeny_test.go`) enumerates the relays. Download relays are
 not tied to a playback session and have no marker to check.
 
+Those checks run when a request arrives. A proxy also registers every body it
+relays from a node, under the playback session and the transport
+(`playback.OpenStreams`). A deny of either ends the relay mid-body: the proxy
+breaks its write to the client and closes the node's response, so a relayed
+progressive remux does not depend on the node being told to stop
+([restart-resilient playback](restart-resilient-playback.md)).
+
 **Error mapping.** Every relay authenticates its client before it signs to a
 node, so a node's `401` refuses the relay's signature or the token it
 forwarded, never the client's own credentials. Passed on, a player could read

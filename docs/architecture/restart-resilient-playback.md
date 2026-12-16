@@ -299,6 +299,52 @@ timeout or the lack of playback progress ended, and `404` for any other end ([Pl
 **byte-withholding, not client cooperation** — a revoked client that ignores the
 410 keeps hitting a wall.
 
+**Responses already in flight.** The marker is read when a request arrives. A
+direct-play response can be one request for the rest of the file, and a
+progressive remux always is, so neither meets the marker again. Each process
+that serves media therefore keeps a registry of the responses it is still
+writing (`playback.OpenStreams`), keyed by playback session and transport id.
+A deny ends the registered responses of its id: the write is interrupted, and
+the response ends short of its declared length (or without its final chunk),
+which a player reads as a network error. Its retry meets the marker.
+
+- The server that writes the marker ends its own responses in the same call.
+- It publishes a notice on the event bus channel `silo:playback:revoke`
+  ([Redis event bus](redis-event-bus.md)), in the same round trip as the
+  marker write and behind it: one pipeline, not a transaction, so a publish
+  that Redis refuses does not undo the write. Every API server and proxy
+  follows the channel and ends its responses for the ids the notice names.
+- Pub/sub does not replay. As the safety net, each process rereads the markers
+  of the ids it has open responses for every 30 seconds, in one `MGET` per 512
+  ids, so a response outlives a deny whose notice was missed by 30 seconds at
+  most. A process with no open response reads nothing.
+- A request that passed its entry check just before the deny landed registers
+  after the cut. The registry remembers a cut for 30 seconds and ends such a
+  response as it registers.
+- A response relayed from a transcode node is registered by the relay, which
+  is where the client's connection ends. The proxy registers its direct-play
+  and progressive remux responses and every body it relays; the API registers
+  its native and Jellyfin-compatible direct-play and progressive remux
+  responses. HLS segments served by the API are short and are refused at
+  their next request.
+- A response that a login session's own credential authorized (the native API
+  stream route with an access token, the proxy's `/stream/v3` routes) is also
+  registered under that login session. When login sessions of an account
+  end, an event on `silo:admin` makes each process check the login sessions
+  behind that account's open responses again and end the responses of those
+  that are gone. A session that stays signed in keeps its streams. The event
+  is `user_sessions_revoked` when the account is signed out (everywhere, or
+  everywhere but the session that changed the password) and
+  `login_sessions_ended` when single sessions end: a sign-out, a session the
+  account or an administrator ends, the end of a View as user, an ownership
+  transfer. The second event exists because the first also empties the
+  account's cached Jellyfin-compatible sessions and the cached Insights tabs.
+  A login session that only expires, or that an app key change ends,
+  publishes neither: its open response runs until its next request, which
+  fails authentication.
+- Without Redis there is no marker and no notice: only a revoked login session
+  ends a response in flight.
+
 Why this would be sufficient, and what it deliberately does *not* do:
 
 - **New playback is already blocked at central** — `/playback/start` is
@@ -776,6 +822,8 @@ Invariants:
 - The integrated box tears the session down with the producer-kill + session
   removal; the marker is what additionally stops a still-valid token from
   reconstructing it, there and on every other replica.
+- A deny also ends the direct-play and progressive responses already being
+  written for the session, on every API server and proxy (§7).
 - Not covered here (by design): a *passive* ban / partial access change of an
   in-flight non-cooperative node stream — enforced at next play, bounded by the
   ≤24h token (§7).
@@ -808,8 +856,9 @@ node checks the deny marker on that path too.
 #### Administrator end
 
 The compat serve paths on the API reconstruct from the row, not from a token, so
-the deny marker does not gate them, and a Jellyfin play has no attempt row to
-stop. An administrator's terminate, or the stop fallback, therefore ends a play
+the deny marker gates them only where they check it themselves (the relays to a
+transcode node, and the direct-play and progressive remux path below), and a
+Jellyfin play has no attempt row to stop. An administrator's terminate, or the stop fallback, therefore ends a play
 whose stream the server produces through the row. Before it stops the native
 session, the admin end path (`endSessionAsAdmin`) has jellycompat set the
 play's row `Terminal`, the state the client's own stop and the expiry claim
@@ -820,19 +869,29 @@ already set, and close the transcode in jellycompat's own manager. After that:
   refused earlier with `401`: `PlaybackSessionAuth` authenticates it from the
   row.
 - A progress report finds no play, answers `204`, and rebuilds nothing.
-- On the replica that stopped the session, an in-flight progressive remux is
-  aborted through `WatchTransportStop`.
+- An in-flight progressive remux is aborted: through `WatchTransportStop` on
+  the replica that stopped the session, and through the deny notice on any
+  other.
 
 Which plays this ends is decided by the row's `UpstreamPlayMethod`
 (`adminEndRetiresPlay`):
 
 - `transcode` and `remux` are retired.
-- `direct` is left as it was. The play's next request rebuilds the session
-  under the same ID, which a proxy node refuses on the deny marker. Retiring
-  the row would let a `Static=true` client start a new play under a new
-  session ID that no marker covers. On API egress a direct play is therefore
-  not ended by an administrator, and an in-flight direct-play response has no
-  abort on either surface.
+- `direct` keeps its row, and the deny marker of its upstream session ends
+  it. Retiring the row would let a `Static=true` client start a new play
+  under a new session ID that no marker covers. The deny ends the direct-play
+  response in flight on either surface (§7, responses already in flight).
+  The play's next request would rebuild the session under the same ID: a
+  proxy node refuses it on the marker, and so does the API's own
+  direct-play and progressive remux path (`HandleVideoStream`), which checks
+  the marker before it reuses the play's upstream session and answers `410`.
+  Without that check the API would serve the request, register the response
+  and cut it again, for as long as the marker lives.
+- That check refuses every denied upstream session, not only one an
+  administrator ended. A direct or remux play whose upstream session expired
+  while its row lived is refused on the API as it already was on a proxy
+  node and over HLS, where it used to be rebuilt. A request that switches
+  play method or version starts a new upstream session, as before.
 - The method is the row's current one. A play that switched method is judged
   by the stream it serves now; a switch already stopped the old upstream
   session and attached a new one, so an end for the old ID finds no row.

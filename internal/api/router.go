@@ -349,6 +349,11 @@ type Dependencies struct {
 	// account out of its other login sessions; keptSessionID is the session
 	// that made the change and stays signed in.
 	OnUserOtherSessionsRevoked func(ctx context.Context, userID int, keptSessionID string)
+	// OnLoginSessionEnded runs after one or more login sessions of an account
+	// ended while the account stays signed in elsewhere: a sign-out, an
+	// administrator ending one session. It announces the end, so every
+	// server ends the media responses those sessions are still being sent.
+	OnLoginSessionEnded func(ctx context.Context, userID int)
 	// OnDownloadService receives the configured download service when the
 	// router builds one, so the Jellyfin-compatible listener serves its
 	// downloads under the same policy and bandwidth limiters. Optional.
@@ -442,6 +447,13 @@ type Dependencies struct {
 	// that orders a list by a rating asks it, so a sort by a hidden rating is
 	// skipped everywhere. NewRouter builds one when it is nil.
 	RatingSources *ratingsources.Policy
+	// StreamDeny is this process's stream deny marker store, already
+	// following the revocation channel, shared by every serve path. Nil
+	// builds one from RedisClient that follows nothing.
+	StreamDeny *playback.StreamDeny
+	// OpenStreams is this process's registry of media responses in flight,
+	// which a deny or a revoked login session ends. Nil ends none.
+	OpenStreams *playback.OpenStreams
 }
 
 // absHandler is the narrow interface the router needs from the ABS handler.
@@ -527,6 +539,16 @@ type sealedHandler struct {
 }
 
 func (s sealedHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.h.ServeHTTP(w, r) }
+
+// streamDeny returns the process's deny marker store, or one built from
+// RedisClient for a caller that supplied none. That one follows no notices,
+// so it acts on another server's deny at its next uncached lookup.
+func (deps Dependencies) streamDeny() *playback.StreamDeny {
+	if deps.StreamDeny != nil {
+		return deps.StreamDeny
+	}
+	return playback.NewStreamDeny(deps.RedisClient)
+}
 
 // NewRouter builds the API listener's handler: the base middleware stack, every
 // route under /api/v1/, and the version-neutral paths registered beside it.
@@ -822,6 +844,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if deps.DirectRevoker != nil {
 			authHandler.SetDirectRevoker(deps.DirectRevoker)
 		}
+		authHandler.SetLoginSessionEnded(deps.OnLoginSessionEnded)
 		if accessGroupStore != nil {
 			authHandler.SetAccessGroupProvider(accessGroupStore)
 		}
@@ -1647,7 +1670,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		// The stream deny marker revokes a stopped session's tokens on every
 		// replica. Nil-safe: without Redis a stopped session serves from a valid
 		// token until the token expires, as before.
-		playbackHandler.StreamDeny = playback.NewStreamDeny(deps.RedisClient)
+		playbackHandler.StreamDeny = deps.streamDeny()
 		// Maintenance also bounds the in-memory fallback store: without it a
 		// DB-less deployment accumulates attempts and replans forever.
 		playbackHandler.StartV3Maintenance(deps.AppContext)
@@ -1678,6 +1701,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			// after a restart (same manager, same SessionManager).
 			streamHandler.TM = playbackHandler.TranscodeManager()
 			streamHandler.StreamDeny = playbackHandler.StreamDeny
+			streamHandler.OpenStreams = deps.OpenStreams
 			streamHandler.PlanStoreV3 = playbackHandler.PlanStoreV3
 			streamHandler.FinishOtherEnd = playbackHandler.FinishOtherEnd
 			if deps.Config != nil {
@@ -2007,6 +2031,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		adminHandler.Config = deps.Config
 		adminHandler.ArtworkBackend = deps.ArtworkBackend
 		adminHandler.ArtworkStore = deps.Blobs.Assets
+		adminHandler.OnLoginSessionEnded = deps.OnLoginSessionEnded
 		if deps.OnUserSessionsRevoked != nil {
 			adminHandler.OnUserSessionsRevoked = deps.OnUserSessionsRevoked
 		}
@@ -3770,7 +3795,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			Redis:      deps.RedisClient,
 			Telemetry:  streamtelemetry.NodeSnapshotStore(deps.StreamTelemetry),
 			Events:     deps.EventBus,
-			Deny:       playback.NewStreamDeny(deps.RedisClient),
+			Deny:       deps.streamDeny(),
 			StreamEnds: deps.StreamEnds,
 			// Main cancels the app context before it shuts the listener
 			// down, which cuts source byte streams instead of waiting on them.
