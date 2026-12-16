@@ -61,6 +61,8 @@ func keyCreatingRoutes() []struct{ method, path, body string } {
 // an administrator account with a single unprotected profile; with several
 // profiles, or a PIN, an administrator names the main profile like anyone.
 func TestKeyCreatingRoutesNeedVerifiedMainProfile(t *testing.T) {
+	keys := &fakeAppKeys{}
+	h := NewHandler(appKeyDeps(keys))
 	routes := keyCreatingRoutes()
 	locked := with(bearer(householdToken), "X-Profile-Id", "p-primary-locked")
 	for _, tc := range []struct {
@@ -81,8 +83,8 @@ func TestKeyCreatingRoutesNeedVerifiedMainProfile(t *testing.T) {
 	} {
 		for _, route := range routes {
 			t.Run(tc.name+" "+route.path, func(t *testing.T) {
-				keys := &fakeAppKeys{enabled: true, households: tc.households, err: auth.ErrPersonKeyConflict, pendingErr: auth.ErrPersonKeyConflict}
-				rec := do(t, NewHandler(appKeyDeps(keys)), route.method, Prefix+route.path, route.body, tc.headers)
+				*keys = fakeAppKeys{enabled: true, households: tc.households, err: auth.ErrPersonKeyConflict, pendingErr: auth.ErrPersonKeyConflict}
+				rec := do(t, h, route.method, Prefix+route.path, route.body, tc.headers)
 				if tc.refused != nil {
 					requireProblem(t, rec, *tc.refused)
 					if keys.calls != 0 {
@@ -104,11 +106,13 @@ func TestKeyCreatingRoutesNeedVerifiedMainProfile(t *testing.T) {
 // and then be refused anyway.
 func TestKeyCreatingRoutesRefuseTheSessionBeforeTheProfile(t *testing.T) {
 	secondary := with(bearer(householdToken), "X-Profile-Id", "p-kid")
+	keys := &fakeAppKeys{enabled: true, manageErr: auth.ErrSessionNotAllowed}
+	h := NewHandler(appKeyDeps(keys))
 	for _, route := range keyCreatingRoutes() {
 		t.Run(route.path, func(t *testing.T) {
-			keys := &fakeAppKeys{enabled: true, manageErr: auth.ErrSessionNotAllowed}
+			keys.calls = 0
 			for _, headers := range []map[string]string{secondary, bearer(householdToken)} {
-				requireProblem(t, do(t, NewHandler(appKeyDeps(keys)), route.method, Prefix+route.path, route.body, headers), TypePermissionDenied)
+				requireProblem(t, do(t, h, route.method, Prefix+route.path, route.body, headers), TypePermissionDenied)
 			}
 			if keys.calls != 0 {
 				t.Fatal("the service ran for a refused session")
@@ -170,11 +174,13 @@ func TestPendingKeyRoutesRefusals(t *testing.T) {
 		{method: http.MethodPost, path: pendingKeyPath + "/approve", body: `{}`},
 		{method: http.MethodPost, path: pendingKeyPath + "/deny", body: `{}`},
 	}
+	keys := &fakeAppKeys{}
+	h := NewHandler(appKeyDeps(keys))
 	for _, route := range routes {
 		for _, token := range []string{apiKeyToken, impersonatedToken, remotePlaybackToken} {
 			t.Run(token+" "+route.method+" "+route.path, func(t *testing.T) {
-				keys := &fakeAppKeys{enabled: true}
-				requireProblem(t, do(t, NewHandler(appKeyDeps(keys)), route.method, Prefix+route.path, route.body, bearer(token)), TypePermissionDenied)
+				*keys = fakeAppKeys{enabled: true}
+				requireProblem(t, do(t, h, route.method, Prefix+route.path, route.body, bearer(token)), TypePermissionDenied)
 				if keys.calls != 0 {
 					t.Fatal("service ran")
 				}
@@ -192,8 +198,8 @@ func TestPendingKeyRoutesRefusals(t *testing.T) {
 				continue
 			}
 			t.Run(tc.err.Error()+" "+route.method+" "+route.path, func(t *testing.T) {
-				keys := &fakeAppKeys{enabled: true, pendingErr: tc.err}
-				requireProblem(t, do(t, NewHandler(appKeyDeps(keys)), route.method, Prefix+route.path, route.body, mainProfile(adminToken)), tc.want)
+				*keys = fakeAppKeys{enabled: true, pendingErr: tc.err}
+				requireProblem(t, do(t, h, route.method, Prefix+route.path, route.body, mainProfile(adminToken)), tc.want)
 			})
 		}
 	}

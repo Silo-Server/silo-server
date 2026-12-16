@@ -414,7 +414,7 @@ verify-migrations: migrate-validate
 		go run ./scripts/ci/migrationcheck -base "$$base"
 
 # Use the same Prometheus release locally and in CI.
-PROMTOOL ?= docker run --rm --pull=missing --entrypoint promtool -v "$(CURDIR)/deploy/observability:/rules:ro" -w /rules prom/prometheus:v3.13.7
+PROMTOOL ?= docker run --rm --pull=missing --entrypoint promtool -v "$(CURDIR)/deploy/observability:/rules:ro" -w /rules quay.io/prometheus/prometheus:v3.13.7
 verify-prometheus-rules:
 	$(PROMTOOL) test rules silo.rules.test.yml
 
