@@ -103,32 +103,36 @@ func (l *Limiter) Acquire(userID, size int, group string, now time.Time) (bool, 
 	if now.Sub(account.windowStart) >= bandwidthProbeWindow {
 		account.windowStart, account.windowBytes = now, 0
 	}
-	// Reserve all four shares on the first request. Later arrivals must
-	// still be able to join when this group took the last available slot.
+	// A group holds one slot until its last member finishes. Its prepaid
+	// shares expire with the window, even if a download is still active.
+	joining := account.groups[group]
 	reserve := size
-	if group != "" {
-		if g := account.groups[group]; g != nil {
-			if g.joined >= groupWidth || g.size != size {
-				return false, time.Time{}, 5 * time.Second
-			}
-			g.joined++
-			g.active++
-			return true, g.window, 0
+	switch {
+	case joining != nil:
+		if joining.joined >= groupWidth || joining.size != size {
+			return false, time.Time{}, 5 * time.Second
 		}
-		reserve *= groupWidth
-	}
-	if l.inFlight >= bandwidthProbeNodeMaxInFlight {
+		if joining.window.Equal(account.windowStart) {
+			reserve = 0
+		}
+	case l.inFlight >= bandwidthProbeNodeMaxInFlight:
 		return false, time.Time{}, bandwidthProbeNodeRetryAfter
-	}
-	if account.inFlight >= bandwidthProbeMaxInFlight {
+	case account.inFlight >= bandwidthProbeMaxInFlight:
 		return false, time.Time{}, 5 * time.Second
+	case group != "":
+		reserve *= groupWidth
 	}
 	if reserve > bandwidthProbeWindowBytes-account.windowBytes {
 		return false, time.Time{}, account.windowStart.Add(bandwidthProbeWindow).Sub(now)
 	}
+	account.windowBytes += reserve
+	if joining != nil {
+		joining.joined++
+		joining.active++
+		return true, account.windowStart, 0
+	}
 	l.inFlight++
 	account.inFlight++
-	account.windowBytes += reserve
 	if group != "" {
 		if account.groups == nil {
 			account.groups = make(map[string]*probeGroup)
@@ -150,8 +154,10 @@ func (l *Limiter) Release(userID, unsent int, group string, granted, now time.Ti
 		g := account.groups[group]
 		g.active--
 		if g.active == 0 {
-			// A canceled test may never open all four connections.
-			unsent += (groupWidth - g.joined) * g.size
+			// Unopened shares were reserved only in the group's first window.
+			if g.window.Equal(granted) {
+				unsent += (groupWidth - g.joined) * g.size
+			}
 			delete(account.groups, group)
 		}
 	}

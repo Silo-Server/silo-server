@@ -108,7 +108,9 @@ missing echo on any member invalidates the comparison.
 
 On each node, overlapping requests with the same account and UUID hold one
 slot until the last request ends. The first reserves four equal shares, each
-at most 250,000,000 bytes. The node refunds unsent bytes and unused shares.
+at most 250,000,000 bytes. If the ten minute window expires while a group
+is active, each new member must fit the current byte allowance. Refunds for
+unsent bytes and unused shares apply only to the window that reserved them.
 A fifth request or a different size in an active group gets 429. The limits
 above therefore allow at most 16 simultaneous downloads per node and eight
 per account. Each download still counts towards actual egress.

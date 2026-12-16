@@ -184,3 +184,37 @@ func TestParallelProbeSharesOneSlotAndRefundsOnlyUnsentBytes(t *testing.T) {
 		t.Fatalf("incomplete group charged %d", got)
 	}
 }
+
+func TestParallelProbeLateJoinsUseCurrentWindow(t *testing.T) {
+	l := NewLimiter()
+	start := time.Unix(1_000_000, 0)
+	const size = MaxSize / groupWidth
+	if ok, _, _ := l.Acquire(1, size, "group", start); !ok {
+		t.Fatal("first request refused")
+	}
+	// Leave room for exactly one more download in the next window.
+	now := start.Add(bandwidthProbeWindow)
+	for _, n := range []int{MaxSize, MaxSize - size} {
+		ok, grant, _ := l.Acquire(1, n, "", now)
+		if !ok {
+			t.Fatal("ordinary probe refused")
+		}
+		l.Release(1, 0, "", grant, now)
+	}
+	ok, grant, _ := l.Acquire(1, size, "group", now)
+	if !ok {
+		t.Fatal("refused a late member within budget")
+	}
+	if ok, _, wait := l.Acquire(1, size, "group", now); ok || wait != bandwidthProbeWindow {
+		t.Fatalf("late join on a full window: admitted=%v wait=%v", ok, wait)
+	}
+	l.Release(1, size, "group", start, now)
+	l.Release(1, 1, "group", grant, now)
+	// Neither the old member nor never-opened shares can refund this window.
+	if ok, _, _ := l.Acquire(1, 2, "", now); ok {
+		t.Fatal("old reservation refunded into the new window")
+	}
+	if ok, _, _ := l.Acquire(1, 1, "", now); !ok {
+		t.Fatal("missing refund for the late member")
+	}
+}
