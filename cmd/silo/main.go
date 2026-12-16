@@ -1497,6 +1497,11 @@ func main() {
 		// Sample host and GPU resources so /health, /status and /metrics can
 		// report them without doing any work on the request.
 		srv.StartMetricsSampler(appCtx)
+		// With SILO_CORE_URL and SILO_NODE_KEY the proxy also runs the
+		// key-based control plane in shadow (proxy_shadow.go). It stops
+		// before the tracker's cleanup.
+		stopShadow := startProxyShadow(appCtx, os.Getenv, watcher, tracker, streamTelemetryRegistry, srv)
+		defer stopShadow()
 		_ = opsRepo
 		startStandaloneServer(mode, cfg.Server.Listen, srv.Handler(), appCancel, nil, proxyPlugins.hooks(), opts)
 		return

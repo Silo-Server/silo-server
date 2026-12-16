@@ -50,6 +50,8 @@ type Reporter struct {
 	deliveries func() []nodesessions.DeliveryRecord
 	// shadow marks every report a shadow report; see SetShadow.
 	shadow bool
+	// onResult is told how each report Run sent fared; see SetOnResult.
+	onResult func(err error)
 	// maxBody bounds an encoded report; MaxBodyBytes outside tests.
 	maxBody int
 
@@ -92,6 +94,14 @@ func (r *Reporter) SetShadow(shadow bool) {
 	r.shadow = shadow
 }
 
+// SetOnResult has fn told how each report Run sends fared: nil when the core
+// accepted it, otherwise the error, a StatusError for an answer other than
+// 204. A report cut off because ctx ended is not passed on. fn runs on Run's
+// goroutine and must not block. Call before Run.
+func (r *Reporter) SetOnResult(fn func(err error)) {
+	r.onResult = fn
+}
+
 // Run reports every ReportInterval until ctx ends. A report the core refuses
 // as not newer (409) is passed over, since the next one carries a higher
 // sequence; conflictWarnAfter refusals in a row, and any other failure, are
@@ -116,6 +126,9 @@ func (r *Reporter) reportOnce(ctx context.Context) {
 		err = r.client.PostReport(callCtx, body)
 		cancel()
 	}
+	if ctx.Err() == nil && r.onResult != nil {
+		r.onResult(err)
+	}
 	if err == nil || ctx.Err() != nil {
 		r.failures, r.conflicts = 0, 0
 		return
@@ -133,10 +146,18 @@ func (r *Reporter) reportOnce(ctx context.Context) {
 	}
 	r.conflicts = 0
 	r.failures++
-	if r.warnings.Allow("failure") {
-		slog.WarnContext(ctx, "report to the core failed; the admin views miss this node's sessions until a report succeeds",
-			"component", "nodecontrol", "consecutive_failures", r.failures, "error", err)
+	if !r.warnings.Allow("failure") {
+		return
 	}
+	if r.shadow {
+		// Nothing reads a shadow report, so nothing is missed: the node
+		// serves and records its sessions as before.
+		slog.WarnContext(ctx, "shadow report to the core failed; this node keeps serving and recording its sessions as before",
+			"component", "nodecontrol", "consecutive_failures", r.failures, "error", err)
+		return
+	}
+	slog.WarnContext(ctx, "report to the core failed; the admin views miss this node's sessions until a report succeeds",
+		"component", "nodecontrol", "consecutive_failures", r.failures, "error", err)
 }
 
 // next builds the next report. It carries the newest MaxReportSessions

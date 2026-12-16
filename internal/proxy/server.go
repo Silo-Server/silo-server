@@ -70,7 +70,10 @@ type Server struct {
 	ownNodeKeys OwnNodeKeys
 	// keyRejected reports that the core refuses this proxy's key; health
 	// carries it. Nil reports nothing.
-	keyRejected          func() bool
+	keyRejected func() bool
+	// controlStatus reports the proxy's control plane for health and
+	// /status; see SetControlStatus. Nil reports nothing.
+	controlStatus        func() ControlStatus
 	artifactMissReporter remoteArtifactMissReporter
 	// grants and loginSessions back the credential-free /stream/v3 routes: the
 	// grant says what to serve, the login-session validator says whether the
@@ -651,6 +654,9 @@ type healthResponse struct {
 	// KeyRejected says the core refused this proxy's key on the proxy's own
 	// signed calls; see transcodenode.HealthResponse.
 	KeyRejected bool `json:"key_rejected,omitempty"`
+	// Control is "shadow" while the proxy runs the key-based control plane
+	// beside its database; absent otherwise. See SetControlStatus.
+	Control string `json:"control,omitempty"`
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
@@ -677,6 +683,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 		NetworkAccess:    networkAccess,
 		NodeKeyAuth:      s.ownNodeKeys != nil,
 		KeyRejected:      s.keyRejected != nil && s.keyRejected(),
+		Control:          s.currentControlStatus().Control,
 	})
 }
 
@@ -1563,6 +1570,8 @@ type statusResponse struct {
 	GPU            []nodemetrics.GPUStats           `json:"gpu,omitempty"`
 	Attribution    *nodemetrics.ResourceAttribution `json:"attribution,omitempty"`
 	SampledAt      time.Time                        `json:"sampled_at,omitzero"`
+	// Shadow is the shadow control plane's state; see SetControlStatus.
+	Shadow *ShadowStatus `json:"shadow,omitempty"`
 }
 
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
@@ -1580,5 +1589,6 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		GPU:            snapshot.GPU,
 		Attribution:    snapshot.Attribution,
 		SampledAt:      snapshot.SampledAt,
+		Shadow:         s.currentControlStatus().Shadow,
 	})
 }

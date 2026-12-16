@@ -1,0 +1,541 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
+
+	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/envutil"
+	"github.com/Silo-Server/silo-server/internal/logthrottle"
+	"github.com/Silo-Server/silo-server/internal/nodeconfig"
+	"github.com/Silo-Server/silo-server/internal/nodecontrol"
+	"github.com/Silo-Server/silo-server/internal/nodedeclare"
+	"github.com/Silo-Server/silo-server/internal/nodepool"
+	"github.com/Silo-Server/silo-server/internal/nodesessions"
+	"github.com/Silo-Server/silo-server/internal/proxy"
+	"github.com/Silo-Server/silo-server/internal/streamtelemetry"
+	"github.com/Silo-Server/silo-server/internal/transcodenode"
+)
+
+// A proxy that serves from the database (DATABASE_URL, REDIS_URL, SECRET_KEY)
+// and is also given SILO_CORE_URL and SILO_NODE_KEY, the two variables a
+// transcode node starts from, runs the key-based control plane beside the
+// database in shadow: it declares itself to the core, reads its configuration
+// document and compares it with what its database watcher gives it, and sends
+// its session reports marked shadow, which the core checks and discards. It
+// acts on none of the answers. Nothing it does can stop the proxy starting,
+// change what it serves or make its health fail; mismatches and failures are
+// counted and logged. See docs/architecture/proxy-nodes.md#shadow-mode.
+
+const (
+	// proxyShadowCheckInterval spaces the configuration reads, as a
+	// transcode node polls its document.
+	proxyShadowCheckInterval = nodeconfig.RemotePollInterval
+	// proxyShadowMismatchGrace is how long a field must keep differing
+	// before it counts. A settings change reaches the watcher on its event or
+	// its 60-second poll and the document on the next read, so a field that
+	// differs for less than both together is a change on its way.
+	proxyShadowMismatchGrace = 2 * time.Minute
+	// proxyShadowWarnInterval spaces the warnings of each kind: the counters
+	// carry every occurrence, the log only says that something needs a look.
+	proxyShadowWarnInterval = 5 * time.Minute
+	// proxyShadowCallTimeout bounds one call to the core.
+	proxyShadowCallTimeout = 10 * time.Second
+	// proxyShadowStopTimeout bounds how long shutdown waits for the shadow
+	// to stop; a call in flight is canceled, so it ends at once.
+	proxyShadowStopTimeout = 5 * time.Second
+)
+
+// The calls a shadow proxy makes, the call label of proxyShadowCalls.
+const (
+	shadowCallConfig       = "config"
+	shadowCallRegistration = "registration"
+	shadowCallReport       = "report"
+)
+
+// Outcomes of a call, the outcome label of proxyShadowCalls; see
+// proxyShadowOutcome for the rest.
+const (
+	// shadowOutcomeOK: the core accepted the call.
+	shadowOutcomeOK = "ok"
+	// shadowOutcomeUnauthorized: the core refused the key (401).
+	shadowOutcomeUnauthorized = "unauthorized"
+	// shadowOutcomeError: no answer to classify, such as a document that
+	// does not decode.
+	shadowOutcomeError = "error"
+)
+
+// Fields of proxyShadowMismatches that are not configuration settings.
+const (
+	// shadowFieldNodeID: the key names another node than the proxy's row.
+	shadowFieldNodeID = "node.id"
+	// shadowFieldProxy: the document has no proxy section.
+	shadowFieldProxy = "proxy"
+	// shadowFieldRegistration: the core changed the row to match the
+	// proxy's declaration, which the proxy had written to the database.
+	shadowFieldRegistration = "registration"
+)
+
+var (
+	proxyShadowMismatches = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "silo_proxy_shadow_config_mismatches_total",
+		Help: "Checks in which a shadow proxy found its configuration document giving a field another value than its database watcher, by field. " +
+			"A setting counts only after it has differed for two minutes, longer than a change takes to reach both.",
+	}, []string{"field"})
+	proxyShadowCalls = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "silo_proxy_shadow_calls_total",
+		Help: "Calls a shadow proxy made to the core's node routes, by call (config, registration, report) and outcome " +
+			"(ok, unreachable, unauthorized, forbidden, unsupported, conflict, refused, throttled, core_error, error).",
+	}, []string{"call", "outcome"})
+)
+
+// proxyShadowField is one configuration value proxy mode reads, as the
+// database watcher's config and a config built from the document hold it.
+type proxyShadowField struct {
+	name string
+	// proxySection is set for a value the document's proxy section carries.
+	proxySection bool
+	value        func(*config.Config) any
+}
+
+// proxyShadowFields are the configuration values proxy mode reads besides its
+// row id and the shared secret, which the document never carries: the table
+// in docs/architecture/proxy-nodes.md#configuration. The capture level is
+// read once at startup from the settings, not through the watcher, and the
+// row's name is not the name a database proxy runs under, so neither is
+// compared.
+var proxyShadowFields = []proxyShadowField{
+	{name: "playback.ffmpeg_path", value: func(c *config.Config) any { return c.Playback.FFmpegPath }},
+	{name: "playback.transcode_dir", value: func(c *config.Config) any { return c.Playback.TranscodeDir }},
+	{name: "server.log_level", value: func(c *config.Config) any { return c.Server.LogLevel }},
+	{name: "server.log_format", value: func(c *config.Config) any { return c.Server.LogFormat }},
+	{name: "server.log_quiet", value: func(c *config.Config) any { return c.Server.LogQuiet }},
+	{name: "clientip.trusted_proxies", proxySection: true, value: func(c *config.Config) any { return c.ClientIP.TrustedProxies }},
+	{name: "download.server_bandwidth_bps", proxySection: true, value: func(c *config.Config) any { return c.Download.ServerBandwidthBPS }},
+	{name: "download.user_bandwidth_bps", proxySection: true, value: func(c *config.Config) any { return c.Download.UserBandwidthBPS }},
+}
+
+// proxyShadowEnv is what shadow mode reads from the environment.
+type proxyShadowEnv struct {
+	coreURL  string
+	coreSPKI string
+	nodeKey  string
+}
+
+// loadProxyShadowEnv reads SILO_CORE_URL, SILO_NODE_KEY (or its _FILE) and
+// SILO_CORE_SPKI_SHA256 as a transcode node does. enabled is false with no
+// error when neither of the first two is set: shadow mode is opt-in. One
+// without the other, or a malformed value, is an error, and shadow mode stays
+// off; the proxy starts either way.
+func loadProxyShadowEnv(getenv func(string) string) (env proxyShadowEnv, enabled bool, err error) {
+	env.coreURL = strings.TrimSpace(getenv(transcodenode.EnvCoreURL))
+	keySet := strings.TrimSpace(getenv(transcodenode.EnvNodeKey)) != "" ||
+		strings.TrimSpace(getenv(transcodenode.EnvNodeKey+envutil.SecretFileSuffix)) != ""
+	switch {
+	case env.coreURL == "" && !keySet:
+		return proxyShadowEnv{}, false, nil
+	case env.coreURL == "":
+		return proxyShadowEnv{}, false, fmt.Errorf("%s is set but %s is not; shadow mode needs both", transcodenode.EnvNodeKey, transcodenode.EnvCoreURL)
+	case !keySet:
+		return proxyShadowEnv{}, false, fmt.Errorf("%s is set but %s is not; shadow mode needs both", transcodenode.EnvCoreURL, transcodenode.EnvNodeKey)
+	}
+	if _, ok := transcodenode.ParseCoreURL(env.coreURL); !ok {
+		return proxyShadowEnv{}, false, fmt.Errorf("%s must be an absolute http or https URL", transcodenode.EnvCoreURL)
+	}
+	if env.nodeKey, err = transcodeNodeKey(getenv); err != nil {
+		return proxyShadowEnv{}, false, err
+	}
+	env.coreSPKI = strings.TrimSpace(getenv(transcodenode.EnvCoreSPKI))
+	return env, true, nil
+}
+
+// proxyShadowConfig is what the shadow compares the document with: the
+// proxy's database watcher. *nodeconfig.Watcher implements it.
+type proxyShadowConfig interface {
+	Config() *config.Config
+	NodeRowID() (int, bool)
+}
+
+// proxyShadowSessions lists what a report carries. *nodesessions.Tracker
+// implements it with or without Redis.
+type proxyShadowSessions interface {
+	Snapshot() []nodesessions.SessionInfo
+	DeliverySnapshot() []nodesessions.DeliveryRecord
+}
+
+// startProxyShadow starts shadow mode when the environment asks for it and
+// wires its state into srv's health and status. It never blocks and never
+// fails the proxy: a broken environment is logged and leaves shadow mode off.
+// stop ends it, waiting a bounded time; call it before the tracker's cleanup.
+func startProxyShadow(ctx context.Context, getenv func(string) string, watcher proxyShadowConfig, tracker proxyShadowSessions,
+	telemetry *streamtelemetry.Registry, srv *proxy.Server,
+) (stop func()) {
+	shadow, err := proxyShadowFromEnv(getenv, watcher, tracker, telemetry)
+	if err != nil {
+		slog.WarnContext(ctx, "shadow mode is off; this proxy serves from the database as before", "component", "proxyshadow", "error", err)
+	}
+	if shadow == nil {
+		return func() {}
+	}
+	srv.SetControlStatus(shadow.controlStatus)
+	slog.InfoContext(ctx, "shadow mode: this proxy serves from the database and also runs the key-based control plane, acting on none of its answers",
+		"component", "proxyshadow", "core_url", shadow.client.CoreURL(), "node_id", shadow.client.NodeID())
+	return shadow.start(ctx)
+}
+
+// proxyShadowFromEnv builds the shadow the environment asks for, or nil when
+// it asks for none.
+func proxyShadowFromEnv(getenv func(string) string, watcher proxyShadowConfig, tracker proxyShadowSessions,
+	telemetry *streamtelemetry.Registry,
+) (*proxyShadow, error) {
+	env, enabled, err := loadProxyShadowEnv(getenv)
+	if err != nil || !enabled {
+		return nil, err
+	}
+	declaration, err := nodedeclare.FromEnv(nodepool.NodeTypeProxy, getenv)
+	if err != nil {
+		return nil, err
+	}
+	client, err := nodecontrol.NewClient(env.coreURL, env.nodeKey)
+	if err != nil {
+		return nil, err
+	}
+	if err := client.PinCoreKey(env.coreSPKI); err != nil {
+		return nil, err
+	}
+	var telemetrySnapshot func() streamtelemetry.Snapshot
+	if telemetry.Enabled() {
+		// Read-only: the proxy's own publisher keeps sweeping.
+		telemetrySnapshot = telemetry.Snapshot
+	}
+	return newProxyShadow(client, watcher, tracker, telemetrySnapshot, nodecontrol.RegistrationFrom(declaration), normalizeLoadedConfig), nil
+}
+
+// proxyShadow runs a proxy's key-based control plane beside its database.
+type proxyShadow struct {
+	client       *nodecontrol.Client
+	watcher      proxyShadowConfig
+	normalizers  []func(*config.Config)
+	registration nodecontrol.Registration
+	reporter     *nodecontrol.Reporter
+	now          func() time.Time
+	warnings     *logthrottle.Throttle[string]
+
+	// Owned by the check loop.
+	etag   string
+	doc    *nodecontrol.NodeConfig
+	docCfg *config.Config
+	// differing is when each field the last checks found differing first
+	// did.
+	differing        map[string]time.Time
+	nextRegistration time.Time
+	reporting        bool
+	reports          sync.WaitGroup
+
+	mu     sync.Mutex
+	status proxy.ShadowStatus
+}
+
+func newProxyShadow(client *nodecontrol.Client, watcher proxyShadowConfig, sessions proxyShadowSessions,
+	telemetry func() streamtelemetry.Snapshot, registration nodecontrol.Registration, normalizers ...func(*config.Config),
+) *proxyShadow {
+	p := &proxyShadow{
+		client: client, watcher: watcher, normalizers: normalizers, registration: registration,
+		now: time.Now, warnings: logthrottle.New[string](proxyShadowWarnInterval),
+		differing: make(map[string]time.Time),
+	}
+	p.status.NodeID = client.NodeID()
+	p.reporter = nodecontrol.NewReporter(client, sessions.Snapshot, telemetry)
+	p.reporter.SetDeliveries(sessions.DeliverySnapshot)
+	p.reporter.SetShadow(true)
+	p.reporter.SetOnResult(func(err error) { p.record(shadowCallReport, err) })
+	// The client's 401 hook stays unset: nothing here may mark the proxy
+	// unhealthy (proxy.Server.SetKeyRejected), since it does not depend on
+	// these calls.
+	return p
+}
+
+// start runs the checks and, once the key is known to be this proxy's, the
+// reports, until ctx ends or stop is called.
+func (p *proxyShadow) start(ctx context.Context) (stop func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		p.run(ctx)
+		p.reports.Wait()
+	}()
+	return func() {
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(proxyShadowStopTimeout):
+			slog.WarnContext(ctx, "shadow mode did not stop in time; shutting down without it", "component", "proxyshadow")
+		}
+	}
+}
+
+func (p *proxyShadow) run(ctx context.Context) {
+	ticker := time.NewTicker(proxyShadowCheckInterval)
+	defer ticker.Stop()
+	for {
+		if p.check(ctx) && !p.reporting {
+			p.reporting = true
+			p.reports.Go(func() { p.reporter.Run(ctx) })
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// check runs one round: the identity check, the configuration read and
+// comparison, and the declaration when it is due. It reports whether the key
+// belongs to this proxy's row, which reports wait for.
+func (p *proxyShadow) check(ctx context.Context) bool {
+	if !p.identityMatches(ctx) {
+		return false
+	}
+	p.checkConfig(ctx)
+	if !p.now().Before(p.nextRegistration) {
+		p.register(ctx)
+	}
+	return true
+}
+
+// identityMatches reports whether the key names the row the database watcher
+// resolved this proxy to. Until it does the shadow sends nothing that writes:
+// a key copied from another node must not declare or report as that node.
+func (p *proxyShadow) identityMatches(ctx context.Context) bool {
+	row, known := p.watcher.NodeRowID()
+	if !known {
+		if p.warnings.Allow("no_row") {
+			slog.WarnContext(ctx, "shadow mode waits for this proxy's row: the database has none for its URL or name yet", "component", "proxyshadow")
+		}
+		return false
+	}
+	if row != p.client.NodeID() {
+		proxyShadowMismatches.WithLabelValues(shadowFieldNodeID).Inc()
+		if p.warnings.Allow("node_id") {
+			slog.WarnContext(ctx, "shadow mode sends nothing: the node key belongs to another node than this proxy's row; issue this proxy a key of its own",
+				"component", "proxyshadow", "key_node_id", p.client.NodeID(), "row_id", row)
+		}
+		return false
+	}
+	return true
+}
+
+// checkConfig reads the document, sending the last revision so an unchanged
+// one costs a 304, and compares it with the watcher's config. The comparison
+// runs on every read, since the watcher can change while the document does
+// not.
+func (p *proxyShadow) checkConfig(ctx context.Context) {
+	callCtx, cancel := context.WithTimeout(ctx, proxyShadowCallTimeout)
+	doc, notModified, err := p.client.FetchConfig(callCtx, p.etag)
+	cancel()
+	if ctx.Err() != nil {
+		return
+	}
+	p.record(shadowCallConfig, err)
+	if err != nil {
+		p.warnCall(ctx, shadowCallConfig, err)
+		return
+	}
+	if !notModified {
+		cfg, buildErr := p.build(doc)
+		if buildErr != nil {
+			if p.warnings.Allow("config_build") {
+				slog.WarnContext(ctx, "shadow mode cannot build a configuration from the core's document", "component", "proxyshadow", "error", buildErr)
+			}
+			return
+		}
+		p.doc, p.docCfg, p.etag = doc, cfg, `"`+doc.Revision+`"`
+	}
+	if p.doc == nil {
+		return
+	}
+	p.compare(ctx)
+}
+
+// build is the config a key-based proxy would run with: the defaults, then
+// the document, then the normalizers the watcher applies, as
+// nodeconfig.Remote builds a transcode node's.
+func (p *proxyShadow) build(doc *nodecontrol.NodeConfig) (*config.Config, error) {
+	cfg, err := config.LoadFromDB(map[string]string{})
+	if err != nil {
+		return nil, err
+	}
+	doc.ApplyTo(cfg)
+	for _, normalize := range p.normalizers {
+		normalize(cfg)
+	}
+	return cfg, nil
+}
+
+// compare counts each field that has differed between the document and the
+// watcher for proxyShadowMismatchGrace or longer, once per check.
+func (p *proxyShadow) compare(ctx context.Context) {
+	watcherCfg := p.watcher.Config()
+	if watcherCfg == nil {
+		return
+	}
+	now := p.now()
+	differs := make(map[string]bool)
+	for _, field := range proxyShadowFields {
+		switch {
+		case field.proxySection && p.doc.Proxy == nil:
+			differs[shadowFieldProxy] = true
+		case field.value(p.docCfg) != field.value(watcherCfg):
+			differs[field.name] = true
+		}
+	}
+	var confirmed []string
+	for field := range p.differing {
+		if !differs[field] {
+			delete(p.differing, field)
+		}
+	}
+	for field := range differs {
+		first, seen := p.differing[field]
+		if !seen {
+			p.differing[field] = now
+			continue
+		}
+		if now.Sub(first) >= proxyShadowMismatchGrace {
+			confirmed = append(confirmed, field)
+		}
+	}
+	slices.Sort(confirmed)
+	for _, field := range confirmed {
+		proxyShadowMismatches.WithLabelValues(field).Inc()
+		// The field's name only: the shadow never logs a value.
+		if p.warnings.Allow("mismatch:" + field) {
+			slog.WarnContext(ctx, "the core's configuration document gives this proxy another value than its database for a field",
+				"component", "proxyshadow", "field", field, "differing_since", p.differing[field])
+		}
+	}
+	p.mu.Lock()
+	p.status.ConfigMatch = len(differs) == 0
+	p.status.ConfigMismatches = confirmed
+	p.mu.Unlock()
+}
+
+// register sends the declaration the proxy wrote to the database at
+// startup, so the core's copy of the route is exercised with the same values:
+// it changes nothing unless the row drifted from the declaration. It is sent
+// again every nodeconfig.DeclarationRefreshInterval, as a transcode node's
+// is, and retried at the next check after a failure.
+func (p *proxyShadow) register(ctx context.Context) {
+	callCtx, cancel := context.WithTimeout(ctx, proxyShadowCallTimeout)
+	result, err := p.client.Register(callCtx, p.registration)
+	cancel()
+	if ctx.Err() != nil {
+		return
+	}
+	p.record(shadowCallRegistration, err)
+	if err != nil {
+		p.nextRegistration = p.now().Add(proxyShadowCheckInterval)
+		p.warnCall(ctx, shadowCallRegistration, err)
+		return
+	}
+	p.nextRegistration = p.now().Add(nodeconfig.DeclarationRefreshInterval)
+	if result.Changed {
+		proxyShadowMismatches.WithLabelValues(shadowFieldRegistration).Inc()
+		if p.warnings.Allow("mismatch:" + shadowFieldRegistration) {
+			slog.WarnContext(ctx, "the core put this proxy's row back in line with its declaration; the database copy had drifted from it",
+				"component", "proxyshadow", "field", shadowFieldRegistration)
+		}
+	}
+}
+
+// record counts a call and keeps its outcome for /status.
+func (p *proxyShadow) record(call string, err error) {
+	outcome := proxyShadowOutcome(err)
+	proxyShadowCalls.WithLabelValues(call, outcome).Inc()
+	now := p.now()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var state *proxy.ShadowCall
+	switch call {
+	case shadowCallConfig:
+		state = &p.status.Config
+	case shadowCallRegistration:
+		state = &p.status.Registration
+	default:
+		state = &p.status.Report
+	}
+	state.At, state.Outcome = now, outcome
+	if err == nil {
+		state.LastOK = now
+	}
+}
+
+// warnCall logs a failed call, at most once per proxyShadowWarnInterval for
+// each call and outcome. Reports are logged by the reporter.
+func (p *proxyShadow) warnCall(ctx context.Context, call string, err error) {
+	outcome := proxyShadowOutcome(err)
+	if !p.warnings.Allow(call + ":" + outcome) {
+		return
+	}
+	if outcome == shadowOutcomeUnauthorized {
+		slog.WarnContext(ctx, "shadow mode: the core refuses this proxy's node key (a replaced key, a deleted row, or a clock more than 30 seconds off); "+
+			"this proxy keeps serving from the database and stays healthy", "component", "proxyshadow", "call", call, "error", err)
+		return
+	}
+	slog.WarnContext(ctx, "shadow mode: a call to the core failed; this proxy keeps serving from the database",
+		"component", "proxyshadow", "call", call, "outcome", outcome, "error", err)
+}
+
+// controlStatus is the shadow's state for the proxy's health and /status.
+func (p *proxyShadow) controlStatus() proxy.ControlStatus {
+	p.mu.Lock()
+	status := p.status
+	p.mu.Unlock()
+	status.ConfigMismatches = slices.Clone(status.ConfigMismatches)
+	return proxy.ControlStatus{Control: proxy.ControlShadow, Shadow: &status}
+}
+
+// proxyShadowOutcome names how a call fared, for the counters and /status.
+func proxyShadowOutcome(err error) string {
+	if err == nil {
+		return shadowOutcomeOK
+	}
+	if _, refused := errors.AsType[*nodecontrol.RegistrationError](err); refused {
+		return "refused"
+	}
+	status := nodecontrol.Status(err)
+	switch {
+	case status == 0:
+		if _, network := errors.AsType[*url.Error](err); network {
+			return "unreachable"
+		}
+		return shadowOutcomeError
+	case status == http.StatusUnauthorized:
+		return shadowOutcomeUnauthorized
+	case status == http.StatusForbidden:
+		return "forbidden"
+	case status == http.StatusNotFound, status == http.StatusMethodNotAllowed, status == http.StatusNotImplemented:
+		return "unsupported"
+	case status == http.StatusConflict:
+		return "conflict"
+	case status == http.StatusTooManyRequests:
+		return "throttled"
+	case status >= http.StatusInternalServerError:
+		return "core_error"
+	default:
+		return "refused"
+	}
+}

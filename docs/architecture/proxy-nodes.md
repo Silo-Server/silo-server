@@ -114,8 +114,8 @@ per node. A proxy without a key gets `401` everywhere, as before. In
 groups, so a new route is for both kinds only when it is put in that group on
 purpose.
 
-No proxy calls these routes yet. `self/config` answers `404` for a proxy row,
-which has no configuration document.
+Only a proxy in [shadow mode](#shadow-mode) calls these routes so far, and
+it acts on none of their answers.
 
 ### Health
 
@@ -127,8 +127,8 @@ proxy's row holds a key:
 - `key_rejected`: the core refuses the proxy's own signed calls. Only a proxy
   that depends on those calls reports it (`proxy.Server.SetKeyRejected`);
   nothing wires it yet. A proxy that still serves from the database must not,
-  or an API server too old to know proxy keys would take it out of service
-  during an upgrade.
+  shadow mode included, or an API server too old to know proxy keys would
+  take it out of service during an upgrade.
 
 A proxy with a key that omits `node_key_auth` is unhealthy with the reason
 `node_key_unsupported`, and one that reports `key_rejected` with
@@ -498,3 +498,118 @@ No proxy is built with a reporting tracker yet.
 
 `POST self/logs` needs nothing proxy-specific: a proxy's batch is filed under
 `<name>#<id>` (`nodecontrol.LogNodeID`) like a transcode node's.
+
+## Shadow mode
+
+A proxy that serves from the database can also run the key-based control
+plane beside it, without acting on anything it learns, so an operator can see
+whether the core's answers would carry that proxy before it depends on them.
+It is `cmd/silo/proxy_shadow.go`, started from the proxy branch of
+`cmd/silo/main.go`.
+
+### Turning it on
+
+Shadow mode is implied: a proxy started with its usual database settings
+(`DATABASE_URL`, `REDIS_URL`, `SECRET_KEY`, `SILO_NODE_URL`) that is also given
+`SILO_CORE_URL` and `SILO_NODE_KEY` runs in shadow. These are the variables a
+transcode node starts from, read the same way: `SILO_NODE_KEY_FILE` may name a
+file holding the key, and `SILO_CORE_SPKI_SHA256` pins the core's TLS key.
+Without both, nothing new runs and the proxy's health and status are as they
+were. One without the other, or a malformed value, logs a warning and leaves
+shadow mode off; the proxy starts either way. Open for maintainers: there is
+no mode variable (question 1 of the plan); a later key-only proxy will need
+one, or a rule such as "no `DATABASE_URL`".
+
+1. Issue the proxy a key: `POST /api/v2/admin/nodes/{id}/key` on its row
+   ([proxy keys](#proxy-keys)). The proxy keeps working with the shared
+   secret meanwhile.
+2. Set `SILO_CORE_URL` (the API servers' URL as the proxy reaches them) and
+   `SILO_NODE_KEY` on the proxy and restart it. The log says
+   `shadow mode: this proxy serves from the database and also runs the
+   key-based control plane`, with the node id the key names.
+3. Watch the counters below and the proxy's `/status` until they are clean.
+   To stop, remove the two variables and restart.
+
+### What it does
+
+Every 30 seconds (`proxyShadowCheckInterval`) it:
+
+- **Checks the key's identity.** The node id the key names must be the row the
+  database watcher resolved the proxy to. Until it is, the shadow sends
+  nothing that writes: a key copied from another node never declares or
+  reports as that node. A different id counts as the field `node.id`.
+- **Reads its configuration document** (`GET self/config`, with the last
+  revision as `If-None-Match`), builds a config from it as
+  `nodeconfig.Remote` would (the defaults, the document, then the watcher's
+  normalizer), and compares each value in the [configuration](#configuration)
+  table with the watcher's: the FFmpeg path, the transcode directory, the log
+  level, format and quiet filter, the trusted reverse proxies and both
+  download caps (`proxyShadowFields`). The row id is the identity check above.
+  The capture level is not compared, since the proxy reads it once at startup
+  and not through the watcher, and neither is the row's name, which is not the
+  name a database proxy runs under. A document without the `proxy` section
+  counts as the field `proxy`. A field counts only once it has differed in
+  every check for two minutes (`proxyShadowMismatchGrace`): a settings change
+  reaches the watcher on its event or its 60-second poll and the document on
+  the next read, so a shorter difference is a change on its way.
+- **Declares itself** (`PUT self/registration`) with the declaration it wrote
+  to the database at startup (`nodedeclare.FromEnv`), again every minute, as
+  a transcode node does, and at the next check after a failure. Both paths
+  apply a declaration with the same `declareInTx`, so this changes nothing
+  unless the row drifted from the declaration; when the core answers that it
+  changed the row, that counts as the field `registration`.
+
+Once the identity check has passed, it sends a report every second
+(`nodecontrol.Reporter` with `SetShadow(true)`): the sessions and delivery
+records of the proxy's Redis-backed tracker (`Tracker.Snapshot`,
+`Tracker.DeliverySnapshot`), and its stream telemetry read without a sweep
+(`Registry.Snapshot`), so the proxy's own publisher is not disturbed. The core
+checks and fences each one and keeps nothing else
+([shadow reports](#reports)).
+
+It does not ship logs to the core and does not ask for any of the later
+phases' routes.
+
+### What it never does
+
+The proxy serves, starts and reports health exactly as it does without shadow
+mode:
+
+- Nothing it reads is applied: the proxy runs on its watcher's config.
+- Every call runs in the background with a 10-second timeout. A core that is
+  down, slow, refuses the key (`401`) or the reports (`409`) is counted and
+  logged, never retried in a way that holds anything up.
+- It does not wire `proxy.Server.SetKeyRejected` (see [health](#health)), so a
+  refused key never marks the proxy unhealthy, and it leaves the client's
+  unauthorized hook unset.
+- At shutdown it stops before the tracker's cleanup, cancelling any call in
+  flight, and waits at most five seconds. It sends no final report: the core
+  discards shadow reports anyway.
+
+### What to watch
+
+On the proxy's `/metrics`:
+
+| Metric | Meaning |
+|---|---|
+| `silo_proxy_shadow_config_mismatches_total{field}` | Checks that found `field` differing for two minutes or more: a setting name from the table above, `proxy`, `node.id` or `registration`. Should stay flat. |
+| `silo_proxy_shadow_calls_total{call, outcome}` | Calls by `config`, `registration` or `report`, and outcome: `ok`, `unreachable`, `unauthorized`, `forbidden`, `unsupported` (a core without the route), `conflict`, `refused`, `throttled`, `core_error` or `error`. |
+
+On the core's `/metrics`, `silo_node_shadow_reports_total{node, outcome}`
+counts the shadow reports it accepted and refused.
+
+The proxy's unauthenticated `/api/v1/health` carries `control: "shadow"`. Its
+signed `/status` carries `shadow` (`proxy.ShadowStatus`): the key's
+`node_id`; for each of `config`, `registration` and `report` the time and
+outcome of the last call and when one last succeeded; `config_match`, whether
+the last document gave every compared field the watcher's value; and
+`config_mismatches`, the fields that count as mismatched now. Neither carries
+a value of any field.
+
+Warnings name the call and outcome, or the mismatched field, never its
+values, and each kind is logged at most every five minutes
+(`proxyShadowWarnInterval`); failed reports are logged by the reporter, at
+most once a minute.
+
+Open for maintainers: mismatches surface only in the proxy's metrics, log and
+`/status`, and shadow reports are discarded on the core (question 16).
