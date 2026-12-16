@@ -46,7 +46,7 @@ RUN --network=none go build ./internal/... ./migrations/... ./contracts/...
 COPY cmd/ cmd/
 COPY web/embed.go web/embed.go
 COPY --from=frontend_dist / web/dist
-RUN --network=none go build -o /silo ./cmd/silo/
+# Link once, with the metadata for this image.
 ARG BUILD_REVISION
 ARG BUILD_DIRTY=false
 ARG BUILD_NUMBER
