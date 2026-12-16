@@ -103,12 +103,17 @@ task runs, so a task-page edit on another server, a changed binding trigger or
 a new manifest default applies here. Both sides are compared normalized
 (`TriggerConfig.Normalized`), because `task_schedules` keeps `day_of_week`
 only on weekly triggers; otherwise a daily trigger carrying a weekday would
-look changed on every sync and restart its timer. When a task is idle, a
-reloaded interval starts from now, except that a changed default on a task
-that has never run still counts from first registration. A schedule installed
-during a run arms when the run finishes. If the registry scan fails, it keeps the existing
-tasks. A new task whose schedule cannot be
-read is not registered (`TaskManager.RegisterLive`) and fails the sync, so the
+look changed on every sync and restart its timer.
+
+For an idle task, a changed interval normally starts at reload. Before the
+first run, a changed plugin default still counts from first registration.
+When a saved interval replaces a default, replicas use the save time even
+if the interval is identical. A newer uninterrupted local run takes
+precedence.
+
+A schedule installed during a run arms when the run finishes. If the
+registry scan fails, it keeps the existing tasks. A new task whose schedule
+cannot be read is not registered (`TaskManager.RegisterLive`) and fails the sync, so the
 retry registers it. Unregistering stops the task's
 triggers and cancels a run in progress. Registration of the same key waits
 for the local execution to exit. A saved schedule and the history stay.
