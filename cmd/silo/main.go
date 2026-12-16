@@ -161,6 +161,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/watchlist"
 	"github.com/Silo-Server/silo-server/internal/watchstate"
 	"github.com/Silo-Server/silo-server/internal/watchsync"
+	"github.com/Silo-Server/silo-server/internal/watchtogether"
 	"github.com/Silo-Server/silo-server/internal/worker"
 	"github.com/Silo-Server/silo-server/internal/workmetrics"
 	"github.com/Silo-Server/silo-server/migrations"
@@ -953,6 +954,9 @@ func main() {
 	if err != nil {
 		log.Fatalf("bootstrap: %v", err)
 	}
+	// Disposable UI environments keep the precomputed catalog and run
+	// maintenance explicitly. Never persist this switch in the database.
+	quietSandbox := os.Getenv("SILO_SANDBOX_QUIET") == "1"
 	stopDebugListener, err := startBootstrapDebugListener(!*migrateOnly && !*migrateStatus && *migrateDownTo < 0)
 	if err != nil {
 		log.Fatalf("local profiling configuration: %v", err)
@@ -981,6 +985,7 @@ func main() {
 	// SILO_DB_MAX_CONNECTIONS sizes it.
 	isPrimaryNode := bc.Mode == "integrated" || bc.Mode == "api" || bc.Mode == ""
 	var envSettings config.EnvSettings
+	var syncEnabled bool
 	// The deployment document (SILO_CONFIG or SILO_CONFIG_FILE) is read with
 	// them: its AI providers are stored with the environment's settings, and
 	// its plugins section goes to the provisioning writer once plugins load.
@@ -988,6 +993,10 @@ func main() {
 	var declaredAIProviders deploymentAIProviders
 	if isPrimaryNode && !*migrateOnly && !*migrateStatus && *migrateDownTo < 0 {
 		envSettings, err = config.ReadEnvSettings(os.Getenv, serversettings.SensitiveSettingKeys)
+		if err != nil {
+			log.Fatalf("%v", err)
+		}
+		syncEnabled, err = config.ReadSyncEnabled(os.Getenv)
 		if err != nil {
 			log.Fatalf("%v", err)
 		}
@@ -1077,6 +1086,11 @@ func main() {
 			log.Fatalf("failed to run migrations: %v", migErr)
 		}
 		slog.Info("database migrations applied")
+	} else if bc.Mode == "frontend" {
+		// Frontends serve catalog requests but leave migrations to the primary.
+		if err := catalog.CheckRuleFunctions(ctx, pool); err != nil {
+			log.Fatalf("frontend requires the smart collection migrations on the primary: %v", err)
+		}
 	}
 
 	// Step 3: Load settings from DB. settingsRepo is the encrypting decorator so
@@ -1154,7 +1168,12 @@ func main() {
 	if err != nil {
 		log.Fatalf("building config: %v", err)
 	}
-	normalizeLoadedConfig(cfg)
+	// Keep the process's startup choice through every database reload.
+	normalizeServerConfig := func(c *config.Config) {
+		normalizeLoadedConfig(c)
+		c.SyncEnabled = syncEnabled
+	}
+	normalizeServerConfig(cfg)
 
 	// Step 7: Apply bootstrap overrides
 	applyBootstrapOverrides(cfg, bc)
@@ -1304,12 +1323,21 @@ func main() {
 		switch event.Type {
 		case cache.EventScanComplete:
 			sections.InvalidateResolvedListCache()
+		case cache.EventMetadataUpdated:
+			sections.NoteResolvedListCatalogChange()
 		case cache.EventCatalogItemChanged:
 			sections.EvictResolvedListItems(event.Payload)
 		}
 	}); err != nil {
 		slog.Warn("subscribe section cache invalidation failed", "error", err)
 	}
+	// The node that changed the catalog stops serving stale home rows even when
+	// the bus delivers nothing: without Redis, or when the publish fails.
+	eventBus.ObservePublishes(func(channel string, event cache.Event) {
+		if channel == cache.ChannelCatalog && (event.Type == cache.EventScanComplete || event.Type == cache.EventMetadataUpdated) {
+			sections.NoteResolvedListCatalogChange()
+		}
+	})
 	logStreamHub := logstream.NewHub(nodeID, eventBus)
 	if err := logStreamHub.Start(appCtx); err != nil {
 		log.Fatalf("log stream hub start: %v", err)
@@ -1319,6 +1347,9 @@ func main() {
 		log.Fatalf("realtime hub start: %v", err)
 	}
 	eventsHub := realtimeHub.EventsHub()
+	// Matches, membership changes and per-item refreshes reach the cache only
+	// as realtime catalog events.
+	sections.WatchCatalogEvents(appCtx, eventsHub)
 	scanRegistry := evt.NewScanRegistry()
 	opsRepo, opsPM, stopOperationalLog := configureOperationalLogging(appCtx, pool, settingsRepo, logStreamHub, quietFilter, nodeID)
 	defer func() {
@@ -1488,7 +1519,7 @@ func main() {
 		RedisURL:    bc.RedisURL,
 		Settings:    envSettings.Values(config.EnvScopeProcess),
 	})
-	configWatcher.OnLoad(normalizeLoadedConfig)
+	configWatcher.OnLoad(normalizeServerConfig)
 	if err := configWatcher.Start(appCtx); err != nil {
 		log.Fatalf("config watcher start: %v", err)
 	}
@@ -2323,6 +2354,10 @@ func main() {
 			})
 		}
 		go func() {
+			if quietSandbox {
+				pluginAutoUpdater.RunRequired(appCtx)
+				return
+			}
 			if err := pluginAutoUpdater.Run(appCtx); err != nil {
 				slog.Error("plugin auto-update failed", "error", err)
 			}
@@ -2683,6 +2718,7 @@ func main() {
 		deps.StaleIDRepo = staleIDRepo
 		deps.PersonRepo = personRepo
 		personRefreshConfig := worker.DefaultPersonRefreshWorkerConfig()
+		personRefreshConfig.OnDemandOnly = quietSandbox
 		personRefreshConfig.ClaimLease = catalog.PersonRefreshAttemptLease
 		personRefreshQueue := worker.NewPersonRefreshWorker(personRefreshService, personRefreshConfig)
 		personRefreshQueue.SetRatePerMinute(cfg.Metadata.PersonRefreshPerMinute)
@@ -2803,10 +2839,16 @@ func main() {
 				DataDir:     "/var/lib/silo/userdb",
 			}
 			pool := userdb.NewUserDBPool(poolConfig)
-			userStoreProvider = userdb.NewSQLiteProvider(pool)
+			sqlite := userdb.NewSQLiteProvider(pool).WithProfileDefaults(settingsRepo)
+			if deps.DB != nil {
+				sqlite.WithPartyCleanup(appCtx, watchtogether.NewRepository(deps.DB))
+			}
+			userStoreProvider = sqlite
 			slog.Info("user store initialized", "backend", "sqlite", "max_open", poolConfig.MaxOpen)
 		default: // "postgres"
-			userStoreProvider = pgstore.NewPostgresProvider(deps.DB)
+			// The stores judge a setting edit on the effective value the
+			// settings routes answer, administrator defaults included.
+			userStoreProvider = pgstore.NewPostgresProvider(deps.DB).WithAdminDefaults(adminDefaults)
 			slog.Info("user store initialized", "backend", "postgres")
 		}
 		defer userStoreProvider.Close()
@@ -2900,6 +2942,7 @@ func main() {
 		)
 		userStoreProvider = notifications.WrapUserStoreProvider(userStoreProvider, notificationSystem)
 		deps.Notifications = notificationSystem
+		deps.ProfileEditsWaker = notificationSystem.WakeProfileSetDevices
 		if pluginService != nil {
 			notificationSystem.SetPluginChannelHost(pluginChannelHost{plugins: pluginService})
 		}
@@ -2978,12 +3021,17 @@ func main() {
 			slog.Warn("redis client init failed; node delivery will not keep playback sessions alive", "error", deliveryRedisErr)
 		} else if deliveryRedisClient != nil {
 			defer func() { _ = cache.CloseRedisClient(deliveryRedisClient) }()
-			sessionMgr.SetDeliveryActivityReader(func(ctx context.Context, sessions []playback.Session) (map[string]time.Time, error) {
+			sessionMgr.SetDeliveryActivityReader(func(ctx context.Context, sessions []playback.Session) (map[string]playback.NodeDelivery, error) {
 				ids := make([]string, len(sessions))
 				for i := range sessions {
 					ids[i] = sessions[i].ID
 				}
-				return nodesessions.RecentDeliveries(ctx, deliveryRedisClient, ids)
+				recent, err := nodesessions.RecentDeliveries(ctx, deliveryRedisClient, ids)
+				deliveries := make(map[string]playback.NodeDelivery, len(recent))
+				for id, delivery := range recent {
+					deliveries[id] = playback.NodeDelivery(delivery)
+				}
+				return deliveries, err
 			})
 		}
 	}
@@ -3445,9 +3493,14 @@ func main() {
 	// shares one budget per profile even with ratelimit.backend at its memory
 	// default, and is process-local only on a Redis-less deployment.
 	deps.ProfilePINAttempts = ratelimit.NewProfilePINAttemptLimiter(apiRedisClient)
+	// A session another app's key opened counts its PIN attempts apart, on
+	// the same terms.
+	deps.GrantedAppPINAttempts = ratelimit.NewGrantedAppPINAttemptLimiter(apiRedisClient)
 	// The Quick Connect code budget per account follows the same rule, and
 	// the native approval routes and Jellyfin's Authorize share it.
 	deps.QuickConnectCodeAttempts = ratelimit.NewQuickConnectCodeAttemptLimiter(apiRedisClient)
+	// So does the wrong-secret budget of each pre-approved device sign-in.
+	deps.DevicePreapprovalAttempts = ratelimit.NewDevicePreapprovalAttemptLimiter(apiRedisClient)
 	// The per-name password sign-in budget follows the same rule. One
 	// limiter serves the native, Jellyfin and Audiobookshelf auth services,
 	// so no listener gets its own allowance.
@@ -3650,6 +3703,7 @@ func main() {
 		triggerRepo := taskrepository.NewPgTriggerRepository(deps.DB)
 		historyRepo := taskrepository.NewPgExecutionRepository(deps.DB)
 		taskMgr := taskmanager.New(triggerRepo, historyRepo, triggers.New, slog.Default())
+		taskMgr.SetQuietMode(quietSandbox)
 		taskMgr.SetFiringClaims(taskrepository.NewPgFiringClaims(deps.DB))
 		if deps.EventsHub != nil {
 			taskMgr.AddObserver(evt.NewTaskObserver(deps.EventsHub))
@@ -3705,6 +3759,9 @@ func main() {
 			trickplayExtractor := trickplay.NewNodeExtractor(trickplay.NewLocalExtractor(settingsRepo), deps.NodePlanner, settingsRepo, deps.NodeKeys)
 			trickplayExtractor.SetSourceGrants(deps.SourceGrants)
 			if trickplayService := trickplay.NewService(deps.DB, deps.Blobs.Assets, settingsRepo, trickplayExtractor, deps.NodeID); trickplayService != nil {
+				if libraryIngestExecutor != nil {
+					libraryIngestExecutor.SetTrickplaySidecarChecker(trickplayService)
+				}
 				trickplayReader := trickplay.NewReader(deps.DB, deps.Blobs.Assets, trickplayURLResolver(&deps))
 				if checker, ok := deps.Blobs.Assets.(trickplay.DeliveryChecker); ok && deps.ArtworkDelivery.External {
 					// Sheets confirmed fetchable through the external endpoint
@@ -3750,6 +3807,9 @@ func main() {
 		}
 		maintenanceSteps = append(maintenanceSteps, tasks.NewActivityLogCleanupTask(deps.DB, settingsRepo, activityPM))
 		taskMgr.Register(tasks.NewOperationalLogCleanupTask(deps.DB, settingsRepo, opsPM))
+		// Registered on its own, not as a maintenance step, so its hourly
+		// trigger applies: challenges live two minutes.
+		taskMgr.Register(tasks.NewAppKeyChallengeCleanupTask(auth.NewKeyChallenges(deps.DB), auth.NewAppKeyRepository(deps.DB)))
 		taskMgr.Register(tasks.NewSummarizeAPIUsageTask(deps.APIUsage))
 		maintenanceSteps = append(maintenanceSteps,
 			tasks.NewTaskHistoryCleanupTask(historyRepo, settingsRepo),
@@ -4449,7 +4509,7 @@ func main() {
 			itemRefreshExecutor,
 			libraryRefreshExecutor,
 			adminjob.NewLibraryDeleteExecutor(deps.FolderRepo, sectionRepo,
-				librarySettingsCleaner(deps.DB, userStoreProvider)),
+				librarySettingsCleaner(deps.DB, userStoreProvider), deps.EventBus),
 			adminjob.NewImageCacheCleanupExecutor(deps.Blobs.Assets),
 			templateBundleApplyExecutor,
 			deps.RealtimeHub,
@@ -4464,7 +4524,9 @@ func main() {
 		defer adminJobRunner.Stop()
 
 		// Start recommendation worker if enabled (reuse worker created above).
-		if recWorker != nil {
+		if recWorker != nil && quietSandbox {
+			recWorker.StartProfileMaintenance(appCtx)
+		} else if recWorker != nil {
 			recWorker.Start()
 			defer recWorker.Stop()
 
@@ -4504,6 +4566,7 @@ func main() {
 			ClientIPResolver:     ipResolver,
 			IngressTokens:        networkAccess.Registry,
 			ActivityLogWriter:    deps.ActivityLogWriter,
+			ProfileEditsWaker:    deps.ProfileEditsWaker,
 			NodeID:               deps.NodeID,
 			StreamTelemetry:      streamTelemetryRegistry,
 			NodePlanner:          deps.NodePlanner,
@@ -5989,6 +6052,19 @@ func newDirectCoordination(ctx context.Context, db *pgxpool.Pool, users userstor
 	if err != nil {
 		slog.ErrorContext(ctx, "direct connections: enrollment unavailable", "component", "directconn", "error", err)
 		return nil
+	}
+	if db != nil {
+		// Redis can still hold direct enrollments from before the v2 migration.
+		// Withdraw by session owner before attaching the engine. A newer
+		// enrollment for the same device belongs to its own session.
+		cleanup, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		ended, err := auth.NewAppKeyRepository(db).RetiredKeySessions(cleanup, directconn.EnrollmentLease)
+		if err != nil {
+			slog.WarnContext(ctx, "direct connections: could not read retired key sessions", "error", err)
+		} else {
+			auth.WithdrawSessions(cleanup, coordination, ended)
+		}
 	}
 	return coordination
 }

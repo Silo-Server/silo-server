@@ -910,8 +910,8 @@ func hdrToneMapPresetCases(vtFFmpeg string) []hdrToneMapCase {
 				ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapMode: tonemap.ModeHardware,
 				ToneMapSourceKind: tonemap.SourcePQ, ToneMapFilter: tonemap.HardwareFilterCUDA,
 			},
-			want:   []string{"-c:v h264_nvenc -rc:v vbr -preset p2 -rc-lookahead 0 -b:v 5400k -maxrate 6000k -bufsize 12000k", "-g 60 -keyint_min 60"},
-			forbid: []string{"-preset p7", "-preset p1", "-tf_level", "+unsafe_output", "-threads 1"},
+			want:   []string{"-c:v h264_nvenc -rc:v vbr -preset p2 -rc-lookahead 0 -b:v 5400k -maxrate 6000k -bufsize 12000k", "-g 60 -keyint_min 60 -forced-idr 1"},
+			forbid: []string{"-preset p7", "-preset p1", "-tf_level", "+unsafe_output", "-threads 1", "-forced_idr"},
 		},
 		{
 			name: "QSV hardware tone-map keeps veryfast low-latency flags",

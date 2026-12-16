@@ -363,7 +363,7 @@ func (h *ItemsHandler) boxSetsByIDs(ctx context.Context, session *Session, colle
 // DTOs (with artwork presigning) are built only for the returned page.
 func (h *ItemsHandler) handleBoxSetsList(w http.ResponseWriter, r *http.Request, session *Session, query itemsQuery) {
 	if h.collections == nil {
-		writeJSON(w, http.StatusOK, emptyQueryResult(query.startIndex))
+		writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
 		return
 	}
 
@@ -371,7 +371,7 @@ func (h *ItemsHandler) handleBoxSetsList(w http.ResponseWriter, r *http.Request,
 	// (not the Meilisearch-backed /Items media search), so short type-ahead
 	// terms are gated before any rows are loaded.
 	if auxSearchTermTooShort(query.searchTerm) {
-		writeJSON(w, http.StatusOK, emptyQueryResult(query.startIndex))
+		writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
 		return
 	}
 
@@ -384,7 +384,7 @@ func (h *ItemsHandler) handleBoxSetsList(w http.ResponseWriter, r *http.Request,
 	var libFilter *int
 	if query.parentLibraryID > 0 {
 		if _, ok := visible[query.parentLibraryID]; !ok {
-			writeJSON(w, http.StatusOK, emptyQueryResult(query.startIndex))
+			writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
 			return
 		}
 		libFilter = &query.parentLibraryID
@@ -436,7 +436,7 @@ func (h *ItemsHandler) handleBoxSetsList(w http.ResponseWriter, r *http.Request,
 		page = nil
 	}
 	items := h.boxSetsFromCollections(r.Context(), session, page)
-	writeJSON(w, http.StatusOK, queryResultDTO{
+	writeJSONWithETag(w, r, queryResultDTO{
 		Items:            items,
 		TotalRecordCount: len(matched),
 		StartIndex:       query.startIndex,
@@ -485,7 +485,7 @@ func (h *ItemsHandler) handleBoxSetItem(w http.ResponseWriter, r *http.Request, 
 		writeError(w, http.StatusNotFound, "NotFound", "Item not found")
 		return
 	}
-	writeJSON(w, http.StatusOK, h.boxSetsFromCollections(r.Context(), session, shown)[0])
+	writeJSONWithETag(w, r, h.boxSetsFromCollections(r.Context(), session, shown)[0])
 }
 
 // HandleItemCollections serves GET /Items/{id}/Collections (Jellyfin 12.0+,
@@ -591,7 +591,7 @@ func (h *ItemsHandler) handleBoxSetChildren(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if collection == nil {
-		writeJSON(w, http.StatusOK, emptyQueryResult(query.startIndex))
+		writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
 		return
 	}
 	// Limit=0 asks only for TotalRecordCount. The paths below read a zero
@@ -615,7 +615,7 @@ func (h *ItemsHandler) handleBoxSetChildren(w http.ResponseWriter, r *http.Reque
 			return
 		}
 		if !query.allowsItemType(leafType) || !query.allowsVideo() {
-			writeJSON(w, http.StatusOK, emptyQueryResult(query.startIndex))
+			writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
 			return
 		}
 		if order != nil && h.writeResolvedCollectionPage(w, r, session, query, collection, order) {
@@ -668,7 +668,7 @@ func (h *ItemsHandler) handleBoxSetChildren(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if len(contentIDs) == 0 {
-		writeJSON(w, http.StatusOK, emptyQueryResult(query.startIndex))
+		writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
 		return
 	}
 
@@ -678,7 +678,7 @@ func (h *ItemsHandler) handleBoxSetChildren(w http.ResponseWriter, r *http.Reque
 		// filters still need the browse path.
 		if leafType == compatEpisodeType && !query.hasMemberFilters() {
 			if !query.allowsItemType(leafType) || !query.allowsVideo() {
-				writeJSON(w, http.StatusOK, emptyQueryResult(query.startIndex))
+				writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
 				return
 			}
 			sorted := contentIDs
@@ -739,7 +739,7 @@ func (h *ItemsHandler) writeStoredCollectionPage(w http.ResponseWriter, r *http.
 	if len(pageIDs) == 0 {
 		result := emptyQueryResult(query.startIndex)
 		result.TotalRecordCount = total
-		writeJSON(w, http.StatusOK, result)
+		writeJSONWithETag(w, r, result)
 		return
 	}
 	// Stored members only reference media_items, so no episode lookup.
@@ -799,7 +799,7 @@ func (h *ItemsHandler) writeSmartCollectionPage(w http.ResponseWriter, r *http.R
 		return
 	}
 	if !ok {
-		writeJSON(w, http.StatusOK, emptyQueryResult(query.startIndex))
+		writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
 		return
 	}
 	if len(pageIDs) == 0 {
@@ -807,7 +807,7 @@ func (h *ItemsHandler) writeSmartCollectionPage(w http.ResponseWriter, r *http.R
 		// so clients that paged beyond the last item still see the size.
 		result := emptyQueryResult(query.startIndex)
 		result.TotalRecordCount = total
-		writeJSON(w, http.StatusOK, result)
+		writeJSONWithETag(w, r, result)
 		return
 	}
 	ordered, episodeTargets, err := h.hydrateCollectionMembers(r.Context(), session, pageIDs, true)
@@ -914,7 +914,7 @@ func (h *ItemsHandler) writeResolvedCollectionPage(w http.ResponseWriter, r *htt
 		// client that paged beyond the last item still sees the size.
 		result := emptyQueryResult(query.startIndex)
 		result.TotalRecordCount = total
-		writeJSON(w, http.StatusOK, result)
+		writeJSONWithETag(w, r, result)
 		return true
 	}
 	ordered, episodeTargets, err := h.hydrateCollectionMembers(ctx, session, pageIDs, catalog.IsLiveQueryType(collection.CollectionType))
@@ -1309,7 +1309,7 @@ func (h *ItemsHandler) hydrateCollectionMembers(ctx context.Context, session *Se
 // only the total.
 func (h *ItemsHandler) writeListItemsPage(w http.ResponseWriter, r *http.Request, session *Session, query itemsQuery, routeID string, listItems []upstreamListItem, episodeTargets map[string]compatEpisodeTarget, total int) {
 	if query.countOnly {
-		writeJSON(w, http.StatusOK, queryResultDTO{Items: []baseItemDTO{}, TotalRecordCount: total, StartIndex: query.startIndex})
+		writeJSONWithETag(w, r, queryResultDTO{Items: []baseItemDTO{}, TotalRecordCount: total, StartIndex: query.startIndex})
 		return
 	}
 	contentIDs := contentIDsFromListItems(listItems)
@@ -1341,7 +1341,7 @@ func (h *ItemsHandler) writeListItemsPage(w http.ResponseWriter, r *http.Request
 	}
 	h.applyListFileFields(r.Context(), session, items, query)
 	applyItemsResponseOptions(items, query)
-	writeJSON(w, http.StatusOK, queryResultDTO{
+	writeJSONWithETag(w, r, queryResultDTO{
 		Items:            items,
 		TotalRecordCount: total,
 		StartIndex:       query.startIndex,

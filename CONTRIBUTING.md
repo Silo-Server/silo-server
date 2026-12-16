@@ -3,12 +3,9 @@
 > [!IMPORTANT]
 > The most helpful way to contribute to Silo right now is a clear, accurate
 > issue. Feature ideas go in
-> [Discussions → Ideas](https://github.com/Silo-Server/silo-server/discussions/categories/ideas),
-> not issues. Pull requests are welcome from contributors who've had one merged
-> in a Silo repository, or when a maintainer asks for one; a feature pull request
-> also needs an issue a maintainer has labeled `accepted`. Every pull request
-> needs evidence. Other pull requests, drafts, and pull requests still without
-> evidence a day after they open are closed automatically without review.
+> [Discussions → Ideas](https://github.com/Silo-Server/silo-server/discussions/categories/ideas).
+> Check [who can submit a pull request](#pull-requests) before starting work.
+> Every pull request needs evidence.
 
 ## Why we're asking for issues
 
@@ -62,39 +59,36 @@ idea when they plan to build it or want help building it.
 
 ## Pull requests
 
-Pull requests are welcome from contributors who've had a pull request merged in
-a Silo repository, and from anyone a maintainer has asked for one, usually in
-an issue comment. A feature pull request (a `feat` title) from someone without
-triage or write access must also link, in its description, an issue in this
-repository that a maintainer has labeled `accepted`.
-The rest of this guide applies to those pull requests.
+Authors with triage or higher access can go straight to
+[preparing the change](#before-you-start). Everyone follows the validation,
+evidence and disclosure requirements.
 
-A workflow closes other pull requests without review when they open. That isn't
-a judgment of the work. If the problem still matters, open an issue for it, or
-post a feature idea in Ideas, and link the closed pull request; we may use the
-code as a reference. Once a feature's issue is labeled `accepted`, link it in
-a new pull request, or ask a maintainer to reopen the closed one. If a
-maintainer asked you for a pull request and you haven't had one merged yet, the
-workflow still closes it when it opens; the maintainer reopens it, and the
-check leaves it alone from then on.
+### Contributor eligibility
 
-Two more rules apply to pull requests from anyone without triage or write
-access, including invited ones:
+These rules apply to authors without triage or higher access.
 
-- Open the pull request ready for review. The workflow closes drafts, both when
-  they open and when they are converted to drafts.
-- Every pull request needs evidence, as [Show visible changes](#show-visible-changes)
-  describes. A pull request whose `Evidence` check still asks for evidence 24
-  hours after it opens, or after a maintainer reopens it, is closed without
-  review. Publish or attach evidence soon after you open it.
+- You need a merged pull request in a Silo repository or a maintainer’s
+  invitation. Until you have a merged pull request, the workflow closes new
+  submissions automatically. The inviting maintainer can reopen yours.
+- For a feature (`feat`), propose the idea in Discussions → Ideas first.
+  In the pull request description, link an issue in this repository that
+  a maintainer has labeled `accepted`.
+- Open the pull request ready for review. The workflow closes drafts,
+  including pull requests converted to drafts.
+- If the `Evidence` check still needs evidence after 24 hours, the workflow
+  closes the pull request. The clock starts when the PR opens. It restarts
+  when a maintainer reopens it or someone marks it ready for review.
+  Reopening your own PR as a contributor does not reset the clock.
+
+If the workflow closes your pull request, link it from the bug report or
+feature idea. Once you meet the requirements, ask a maintainer to reopen it.
 
 ## Before you start
 
 > [!IMPORTANT]
-> Apart from feature pull requests, an open issue is not required before a pull
-> request. State the problem in the pull request itself: what breaks or is
-> missing, who it affects, and why this change is the right answer. Link an
-> issue when one already covers the work.
+> Only [feature submissions from contributors without triage access](#contributor-eligibility)
+> require an issue. Describe the problem, who it affects and why the change
+> addresses it. Link existing issues that cover the work.
 
 Silo is pre-1.0 and moves quickly. For API or behavior changes, schema
 migrations, large refactors, or anything else that changes product scope, opening
@@ -278,7 +272,6 @@ make verify-shellcheck              # ShellCheck 0.11.0
 make verify-size-ratchet            # BASE_REF=origin/<pr-base> when not main
 make verify-bidi
 make verify-migrations              # BASE_REF=origin/<pr-base> when not main
-docker pull prom/prometheus:v3.5.0   # Required first: the target uses --pull=never
 make verify-prometheus-rules
 ```
 
@@ -298,16 +291,19 @@ selection may skip. Selection tools come from the trusted reusable workflow's
 main branch.
 
 `Go test` runs the full Go suite, which owns the spec and fixture assertions.
-`Go vet and contracts` runs whole-tree `go vet` and then the contract checks:
-the generator freshness checks and the semantic API comparison. `Go lint` runs
-golangci-lint beside it. The
-contract checks pass `CONTRACT_GO_TESTS=0` to avoid repeating the suite's
-assertions; local verify targets remain complete by default. `Go integration`
-runs its race tests against two databases of its own: a PostgreSQL 17 database
+`Go vet`, `Go contracts`, `Go lint` and `Go router` run in parallel. Router
+recovery checks the whole tree. The contract job checks generated artifacts
+and API compatibility with `CONTRACT_GO_TESTS=0` to avoid repeating the suite's
+assertions. Local verify targets remain complete by default. Scheduled runs
+and pushes to `main` also run `Go govulncheck`. On pull requests, scheduled runs
+and manual runs, web lint and formatting run alongside the build. On pushes,
+the same job checks and uploads the frontend so retrying a failed check
+also produces a fresh bundle for the image build.
+
+`Go integration` runs its race tests against a PostgreSQL 17 database
 for the Watch Party, history import, and marker claim migration tests, and a
-migrated pgvector database for the tests that need the full schema. `Go DB pins`
-and `Go DB external auth` each start a separate pgvector database, and the unit
-suite has no database.
+migrated pgvector database for the tests that need the full schema. Each
+`Go DB pins` shard and `Go DB external auth` start their own pgvector database.
 
 Touching `internal/apiv2` registrations? Run
 `make apiv2-openapi apiv2-fixtures apiv2-web-types` and commit what they write;
@@ -315,12 +311,13 @@ the gates above fail when the artifact, the fixture tree, or the web types are
 stale.
 
 `make test-go` has no database, so every DB-backed test in it skips. The
-`Go DB pins` CI job covers the DB-backed pins listed in
-[scripts/ci/db-pins.txt](scripts/ci/db-pins.txt): it migrates a fresh database
-and runs `make test-db-pins`, which checks those budgets and the database
-contracts in `scripts/ci/db-contracts.txt` in one pass, each package against its
-own copy of the database. Both lists fail when a named test is missing, skipped
-or failing. A test that pins a statement count or query plan
+`Go DB pins` jobs read both [query budgets](scripts/ci/db-pins.txt) and
+[database contracts](scripts/ci/db-contracts.txt). They divide the packages
+between two runners. Both runners share the backup test load, alternating
+tests in manifest order. Each package uses its own copy of the migrated database.
+Run `make test-db-pins` for both lists locally or add `DB_PINS_SHARD=1/2` or
+`DB_PINS_SHARD=2/2` to reproduce one shard. A missing, skipped or failing test in
+either list fails the job. A test that pins a statement count or query plan
 belongs in the budget list, added in the same change. Run this target when you
 change database or query code or add a pin. It needs a disposable, migrated
 database that nothing else is connected to (`go run ./scripts/ci/dbpins -shared`
@@ -424,6 +421,9 @@ template or issue form.
 
 ## Open the pull request
 
+Authors without triage access should check [eligibility](#contributor-eligibility)
+first. For changes users notice, follow [cross-client parity](#cross-client-parity).
+
 Use a [Conventional Commit](https://www.conventionalcommits.org/) title and fill
 in the pull request template. For each issue the change fully resolves, add a
 `Closes #NNN` line (`Closes Silo-Server/<repo>#NNN` for another repository) so
@@ -449,15 +449,22 @@ Breaking a passed case unintentionally is a regression and blocks merge. A
 deliberate change to validated behavior must say why and still meet the
 published criterion; changing the criterion itself needs a maintainer decision.
 
-A change users can notice in the web app, or a server change that clients show,
-is not done until each client the pull request leaves out (Apple, Android, Roku,
-and Web) has been handled or ruled out. For each one that needs the same change,
-open an issue in its repository at minimum, linking your pull request; search
-first and add to an existing issue when there is one. Open a pull request there
-too if you can build and verify that client and its contribution rules let you.
-List the outcome on the `Other clients:` line, or write `Other clients: N/A (no
-client-visible change)`. [Cross-client parity](AGENTS.md#cross-client-parity)
-has the details.
+### Cross-client parity
+
+For behavior users can observe, check Apple, Android, Roku and Web. Explain which
+clients already behave correctly, differ by design or fall outside scope.
+When opening the pull request, search each affected client’s issues.
+Update an existing report or file one for each gap. Use
+`Parity: <behavior> (from Silo-Server/silo-server#NNN)` and link the pull request
+and implementation. When you can build and verify the change and that
+repository permits it, open a linked pull request there too.
+
+For agents, permission to open the original pull request covers parity
+issues unless the developer limits publication. Open additional pull
+requests only when the developer or an authorized workflow covers them.
+
+Record each issue, pull request or reason for exclusion on `Other clients:`.
+Use `Other clients: N/A (no client-visible change)` when appropriate.
 
 ### Write the description
 
@@ -484,10 +491,9 @@ change does; the rest should help them decide how closely to review.
 
 ### Show visible changes
 
-Every pull request shows evidence that the change works, so reviewers can see it
-without building the branch. A change users can see shows the change itself. A
-change users can't see shows how you checked it: the steps you ran, the build or
-commit, and trimmed test or API results.
+Every pull request needs evidence. For changes with no visible effect, give
+the steps, build or commit and a short test or command result. Put the result
+in a fenced code block under Evidence or link the private evidence page.
 
 A pull request that changes what a user sees must show the change in its
 Evidence section. In this repository that means the web app and web admin, and
@@ -544,14 +550,15 @@ one of two places:
   maintainer approves you once before your first upload. If that approval
   hasn't come through, attach the evidence on GitHub instead.
 
+If the evidence CLI exits 4, the developer runs `npx @silo-server/evidence login`.
+Agents must never approve that login or read the saved key.
+
 The pull request's `Evidence` check asks for evidence on every pull request and
 passes once evidence is published or attached. A maintainer can waive it with
 the `evidence-not-needed` label, for example for an automated dependency
-update. A pull request from someone without triage or write access whose check
-still asks for evidence 24 hours after it opens is closed without review; a
-maintainer can reopen it once evidence is up. If you could not capture part of
-the evidence, say why; the reviewer decides whether the pull request can merge
-without it.
+update. See [contributor eligibility](#contributor-eligibility) for the
+deadline. If you could not capture part of the evidence, explain why so the
+reviewer can decide whether the pull request can merge without it.
 
 ## Review expectations
 

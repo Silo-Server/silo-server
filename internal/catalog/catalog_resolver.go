@@ -604,8 +604,18 @@ func (r *CatalogResolver) resolveSectionSource(ctx context.Context, req CatalogR
 			def.LibraryIDs = []int{*section.LibraryID}
 		}
 		// The rail lists this row through the same plan, so a sort by a hidden
-		// rating orders both by date added.
-		rowAccess := stripCatalogUserScope(access)
+		// rating orders both by date added. Like the rail, a row on the
+		// viewer's own state (watched, favorited, ...) reads it for the
+		// requesting profile; any other row reads no user scope.
+		rowAccess := access
+		if !def.IsPersonalized() {
+			rowAccess = stripCatalogUserScope(access)
+		}
+		// The plan may move the row's rules into a membership subquery, so the
+		// store check reads the row's own query.
+		if err := r.requireQueryStore(ctx, def, rowAccess); err != nil {
+			return nil, err
+		}
 		plan, err := planCustomRowQuery(r.ratingSelection(ctx, def.Sort), def, rowAccess)
 		if err != nil {
 			return nil, err
@@ -1580,6 +1590,7 @@ const (
 	columnStudios          = "studios"
 	columnNetworks         = "networks"
 	columnCountries        = "countries"
+	columnKeywords         = "keywords"
 	columnOriginalLanguage = "original_language"
 	columnContentRating    = "content_rating"
 )
@@ -1945,6 +1956,7 @@ var catalogQueryRuleFields = map[string]bool{
 	"studio":            true,
 	"network":           true,
 	"country":           true,
+	ruleFieldKeyword:    true,
 	"original_language": true,
 	"content_rating":    true,
 	"added_at":          true,
@@ -1988,6 +2000,7 @@ var catalogPersonalRuleFields = map[string]bool{
 	"studio":            true,
 	"network":           true,
 	"country":           true,
+	ruleFieldKeyword:    true,
 	"original_language": true,
 	"content_rating":    true,
 	"added_at":          true,
@@ -2848,11 +2861,16 @@ func filterCatalogSearchItems(items []*models.MediaItem, raw string) []*models.M
 
 // filterCatalogNamePrefix is the in-memory form of sortTitlePrefixCondition:
 // it matches the sort title, falling back to title when sort_title is empty,
-// so offset and cursor pages agree on which letter an item belongs to.
+// so offset and cursor pages agree on which letter an item belongs to. A
+// prefix of LetterOther keeps the titles the letter index files under it.
 func filterCatalogNamePrefix(items []*models.MediaItem, raw string) []*models.MediaItem {
 	prefix := strings.ToLower(strings.TrimSpace(raw))
 	if prefix == "" {
 		return items
+	}
+	matches := func(key string) bool { return strings.HasPrefix(strings.ToLower(key), prefix) }
+	if prefix == LetterOther {
+		matches = func(key string) bool { return letterOf(key) == LetterOther }
 	}
 
 	filtered := make([]*models.MediaItem, 0, len(items))
@@ -2865,7 +2883,7 @@ func filterCatalogNamePrefix(items []*models.MediaItem, raw string) []*models.Me
 		if key == "" {
 			key = item.Title
 		}
-		if strings.HasPrefix(strings.ToLower(key), prefix) {
+		if matches(key) {
 			filtered = append(filtered, item)
 		}
 	}
@@ -2972,6 +2990,8 @@ func catalogRuleMatchesItem(item *models.MediaItem, rule QueryRule) bool {
 		return compareCatalogStringSlice(item.Networks, rule.Op, rule.Value)
 	case "country":
 		return compareCatalogStringSlice(item.Countries, rule.Op, rule.Value)
+	case ruleFieldKeyword:
+		return compareCatalogStringSlice(item.Keywords, rule.Op, rule.Value)
 	case "original_language":
 		return compareCatalogString(item.OriginalLanguage, rule.Op, rule.Value)
 	case "content_rating":

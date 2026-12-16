@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
+	"github.com/Silo-Server/silo-server/internal/mediacontainer"
 	"github.com/Silo-Server/silo-server/internal/nodesource"
 )
 
@@ -72,22 +73,29 @@ func skipFrameArgs(skip string, attempt Attempt) []string {
 	return []string{"-max_error_rate", "1", skipFrameOption, skip}
 }
 
+const concatDemuxerName = "concat"
+
 // concatDemuxerArgs open a list input; concatInputArgs are the input options
 // of a Samples request, before -i.
 var (
-	concatDemuxerArgs = []string{"-protocol_whitelist", "file,pipe", "-f", "concat", "-safe", "0"}
+	concatDemuxerArgs = []string{"-protocol_whitelist", "file,pipe", "-format_whitelist", concatDemuxerName, "-f", concatDemuxerName, "-safe", "0"}
 	concatInputArgs   = append([]string{skipFrameOption, keyframeSkipFrame}, concatDemuxerArgs...)
 )
 
 // relayedConcatDemuxerArgs open a list input whose entries are a relayed
 // input.
-var relayedConcatDemuxerArgs = []string{"-protocol_whitelist", "http,tcp,pipe", "-format_whitelist", "concat", "-f", "concat", "-safe", "0"}
+var relayedConcatDemuxerArgs = []string{"-protocol_whitelist", "http,tcp,pipe", "-format_whitelist", concatDemuxerName, "-f", concatDemuxerName, "-safe", "0"}
 
 // passPacketsArgs keep the concat demuxer from converting the packets of an
 // H.264 input with avcC extradata (MP4, Matroska) to Annex B, which it does
 // by default. Only the repair of missing Sheets cells passes them; see
 // sheetsList.passPackets.
 var passPacketsArgs = []string{"-auto_convert", "0"}
+
+// localEntryOptions hold each entry of a local list to the file protocol and
+// the cataloged container demuxers (mediacontainer.LocalConcatEntryOptions),
+// replacing what it inherits from the list.
+var localEntryOptions = mediacontainer.LocalConcatEntryOptions()
 
 // relayedEntryOptions hold each entry of a relayed list to the relay's
 // protocols and the admitted demuxers, and make it bypass the proxy in the
@@ -153,7 +161,7 @@ func buildConcatListSpan(input string, entries []listEntry, span float64) ([]byt
 	if err != nil {
 		return nil, err
 	}
-	options := ""
+	options := localEntryOptions
 	if fspath.IsRelayed(input) {
 		options = relayedEntryOptions
 	}

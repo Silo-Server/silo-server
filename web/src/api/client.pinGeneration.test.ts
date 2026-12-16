@@ -66,6 +66,28 @@ it("advances before current-proof rejection notifies listeners, but ignores old 
   client.onProfileUnverified(null);
 });
 
+it.each(["shared", "tab"])(
+  "requires a new selection after reloading during PIN verification (%s)",
+  async (scope) => {
+    if (scope === "tab") localStorage.setItem("silo-profile-launch", "ask");
+    const client = await import("./client");
+    const { storage } = await import("../utils/storage");
+    client.setAccessToken("account");
+    client.setProfileId("main");
+    storage.set(storage.KEYS.CURRENT_PROFILE, JSON.stringify({ id: "main" }));
+    client.setProfileToken("expired");
+    const active = client.captureProfileRequestContext()!;
+    const prompt = new AbortController();
+    client.reportProfileUnverified(active.profileId, active.profileToken, active, prompt.signal);
+
+    vi.resetModules();
+    const restored = await import("./client");
+    restored.setAccessToken("account");
+    expect(storage.get(storage.KEYS.CURRENT_PROFILE)).toBeNull();
+    expect(restored.captureProfileRequestContext()).toBeNull();
+  },
+);
+
 it.each(["local", "legacy session"])(
   "restores %s proof once and keeps capture/read paths pure",
   async (source) => {

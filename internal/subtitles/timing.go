@@ -506,9 +506,13 @@ func appendTwoDigits(buf []byte, v int64) []byte {
 // skipped): the Text field with override blocks and drawings removed and
 // \N, \n line breaks split into lines, sorted by start time.
 func ParseCuesForFormat(format SubtitleFormat, data []byte) ([]SubtitleCue, error) {
+	return parseCuesForFormat(format, data, true)
+}
+
+func parseCuesForFormat(format SubtitleFormat, data []byte, splitSpaceLines bool) ([]SubtitleCue, error) {
 	switch normalizeFormat(format) {
 	case FormatSRT, FormatVTT:
-		return ParseCues(data)
+		return parseCues(data, splitSpaceLines)
 	case FormatASS, FormatSSA:
 		return parseASSCues(data)
 	}

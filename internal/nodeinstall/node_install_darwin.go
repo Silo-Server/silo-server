@@ -877,7 +877,7 @@ const pairFromStdin = "-"
 // in, trimmed. A person running it by hand at a terminal is asked for it.
 func readPairingText(in io.Reader, out io.Writer, jsonProgress bool) (string, error) {
 	if file, ok := in.(*os.File); ok && !jsonProgress && term.IsTerminal(int(file.Fd())) {
-		if _, err := fmt.Fprint(out, "Pairing text from Admin > Nodes > Add a Mac: "); err != nil {
+		if _, err := fmt.Fprint(out, "Pairing text from Admin > Nodes > Add Transcode: "); err != nil {
 			return "", err
 		}
 	}

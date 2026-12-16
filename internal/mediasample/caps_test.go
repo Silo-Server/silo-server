@@ -114,7 +114,7 @@ func (f *fakeListings) list(_ context.Context, _ string, stdin []byte, args ...s
 		return []byte(f.cudaHelp), nil
 	case "-hide_banner -h filter=tonemapx":
 		return []byte(f.tonemapxHelp), nil
-	case "-hide_banner -nostdin -loglevel error -skip_frame:v nokey -protocol_whitelist file,pipe -f concat -safe 0 -i pipe:0 -f null -":
+	case "-hide_banner -nostdin -loglevel error -skip_frame:v nokey -protocol_whitelist file,pipe -format_whitelist concat -f concat -safe 0 -i pipe:0 -f null -":
 		f.concatList = stdin
 		return []byte(f.concat), errors.New("exit status 254")
 	case "-hide_banner -nostdin -loglevel error -skip_frame:v nokey -protocol_whitelist http,tcp,pipe -format_whitelist concat -f concat -safe 0 -i pipe:0 -f null -":

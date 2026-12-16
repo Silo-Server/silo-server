@@ -327,17 +327,17 @@ func failureCode(err error) string {
 func FailureMessage(code string) string {
 	switch code {
 	case FailureNotThisNode:
-		return "something else answers at this Mac's address; check the port, or use custom addresses in Add a Mac"
+		return "something else answers at this Mac's address; check the port, or use custom addresses when you pair the Mac"
 	case FailureAddressTaken:
 		return "another node already uses this Mac's address"
 	case FailureAddressNotAllowed:
-		return "this Mac reported an address outside the local network or Tailscale; use custom addresses in Add a Mac"
+		return "this Mac reported an address outside the local network or Tailscale; use custom addresses when you pair the Mac"
 	case FailureNoVideoToolbox:
 		return "this Mac's FFmpeg did not pass the VideoToolbox check; see the node log"
 	case FailureCapabilitiesUnreadable:
 		return "the server reached this Mac but could not read what it can do"
 	case FailureUnreachable:
-		return "the server cannot reach this Mac; if the Mac's firewall is on, allow incoming connections for the Silo node, or use custom addresses in Add a Mac"
+		return "the server cannot reach this Mac; if the Mac's firewall is on, allow incoming connections for the Silo node, or use custom addresses when you pair the Mac"
 	default:
 		return code
 	}

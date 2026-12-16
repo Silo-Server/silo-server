@@ -155,6 +155,8 @@ function ReportProblemForm({
       : ALL_VERSIONS,
   );
   const [created, setCreated] = useState<IssueReport | null>(null);
+  // Whether this opening has had a fresh status read.
+  const [readSinceOpen, setReadSinceOpen] = useState(false);
   // One submission keeps its id across retries, so a retry after a lost
   // answer finds the report the first try made. Changing the report starts
   // a new submission.
@@ -168,19 +170,28 @@ function ReportProblemForm({
   const subjectName = subject ? issueTargetName(subject) : null;
   const tooLong = description.length > ISSUE_DESCRIPTION_MAX;
   // Only a fresh, successful read says where the report goes; a cached one
-  // left by a failed refresh may be out of date.
-  const statusFresh = status.isSuccess && !status.isFetching;
+  // left by a failed refresh, or by one waiting for the network, may be out
+  // of date.
+  const statusFresh = status.isSuccess && status.fetchStatus === "idle";
+  if (statusFresh && !readSinceOpen) setReadSinceOpen(true);
   const canSubmit =
     category !== null && !needsDescription && !tooLong && !create.isPending && statusFresh;
-  // What goes with the report, then who can read it.
-  const note = [
-    t(playback ? "web.issues.report.playbackIncluded" : "web.issues.report.titleIncluded"),
-    t(
-      status.data?.shared_with_tracker
-        ? "web.issues.report.descriptionTracker"
-        : "web.issues.report.description",
-    ),
-  ].join(" ");
+  // What goes with the report, then who can read it. Who can read it waits for
+  // a fresh read in this opening: until then the dialog can't know. After one,
+  // a background refresh (on reconnect, or when the tab comes back) keeps that
+  // read's sentence instead of blanking it and announcing it again; a refresh
+  // that fails still takes it away.
+  const included = t(
+    playback ? "web.issues.report.playbackIncluded" : "web.issues.report.titleIncluded",
+  );
+  const audience =
+    status.isSuccess && readSinceOpen
+      ? t(
+          status.data.shared_with_tracker
+            ? "web.issues.report.descriptionTracker"
+            : "web.issues.report.description",
+        )
+      : null;
 
   function submit() {
     if (!canSubmit || category === null) return;
@@ -317,7 +328,11 @@ function ReportProblemForm({
         ) : null}
       </div>
 
-      <DialogDescription className="text-xs">{note}</DialogDescription>
+      {/* The live region is there from the start, so the sentence about who can
+          read the report is announced when the read lands. */}
+      <DialogDescription className="text-xs">
+        {included} <span aria-live="polite">{audience}</span>
+      </DialogDescription>
 
       {create.isError ? (
         <p role="alert" className={cn("text-destructive text-sm")}>

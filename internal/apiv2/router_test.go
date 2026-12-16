@@ -447,7 +447,7 @@ func TestOpenAPIDocumentIsTheEmbeddedArtifact(t *testing.T) {
 	if digest != ContractDigest() {
 		t.Fatalf("served digest %s != embedded %s", digest, ContractDigest())
 	}
-	if rec.Header().Get("ETag") != `"`+digest+`"` {
+	if rec.Header().Get("ETag") != `W/"`+digest+`"` {
 		t.Fatalf("ETag = %q", rec.Header().Get("ETag"))
 	}
 	var info SystemInfo

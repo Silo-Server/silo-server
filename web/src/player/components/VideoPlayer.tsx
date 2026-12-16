@@ -1,3 +1,5 @@
+import { PartyActivityCard } from "@/components/watchtogether/PartyActivityCard";
+import { canSeekInParty } from "@/lib/watchTogether";
 import { ChevronDown, X } from "lucide-react";
 import { indexOfEpisodeRow } from "@/lib/episodeRange";
 import { airDateWithTitle, episodeAirDateLabel } from "@/lib/episodeCardLabels";
@@ -5,6 +7,7 @@ import "@/styles/player-hud.css";
 import { useMediaSkipHandlers } from "../hooks/useMediaSkipHandlers";
 import {
   MEDIA_ENDED_EVENT,
+  START_SETTLED_PAUSED_EVENT,
   bufferedAheadMs,
   useAutoQualityDownshift,
 } from "../hooks/useAutoQualityDownshift";
@@ -159,7 +162,11 @@ import { toast } from "sonner";
 import { codeNumber, numberText, useT, type Translate } from "@/i18n";
 import { joinList } from "@/lib/appLocale";
 import { MediaDataMeter } from "../media-data-meter";
-import { mediaElementReleased, sourceLoadStarted } from "../bandwidth-probe";
+import {
+  mediaElementReleased,
+  noteConstrainedPlayback,
+  sourceLoadStarted,
+} from "../bandwidth-probe";
 import { networkInformation, type NetworkInformationLike } from "../network-information";
 import { isRightToLeft } from "@/lib/direction";
 
@@ -298,9 +305,15 @@ interface VideoPlayerProps {
   /**
    * The stream already played and then lost its connection to the server. The
    * session reconnects and resumes at `positionSeconds`, playing again only
-   * when `resume` is set.
+   * when `resume` is set. `lostSessionId` names the session a request found
+   * gone, so a late answer about a session already replaced is ignored; the
+   * callback then returns false.
    */
-  onConnectionLost?: (positionSeconds: number, resume: boolean) => void;
+  onConnectionLost?: (
+    positionSeconds: number,
+    resume: boolean,
+    lostSessionId?: string,
+  ) => boolean | void;
   /** Starts another reconnect after the session gave up. */
   onRetryConnection?: () => void;
   /** The session's mid-stream connection state. */
@@ -353,6 +366,8 @@ interface VideoPlayerProps {
     summary: BufferingSummary,
     pageEnding?: boolean,
   ) => void;
+  /** Set to a function that sends the playing plan's summary at once, ahead of a start. */
+  planSummaryFlushRef?: React.RefObject<(() => void) | undefined>;
   /** The playback attempt; a new start drops the kept step-down estimate. */
   playbackAttemptId?: string | null;
   /** The latest Auto lowering's estimate, for the session's own later Auto replans. */
@@ -395,6 +410,7 @@ interface VideoPlayerProps {
   onReturnFromPostRoll?: () => void;
   onRealtimeEvent?: (event: PlaybackRealtimeEventEnvelope) => void;
   onRealtimeConnectionStateChange?: (state: "disconnected" | "connecting" | "connected") => void;
+  partyPrepared?: boolean;
   watchTogetherRoomId?: string | null;
   watchTogetherConnection?: WatchTogetherRoomConnectionResult;
 }
@@ -591,6 +607,7 @@ export function VideoPlayer({
   networkTierRevision = 0,
   bufferingTitleId,
   onBufferingSummary,
+  planSummaryFlushRef,
   playbackAttemptId,
   onKeptEstimate,
   credits,
@@ -623,6 +640,7 @@ export function VideoPlayer({
   onReturnFromPostRoll,
   onRealtimeEvent,
   onRealtimeConnectionStateChange,
+  partyPrepared = false,
   watchTogetherRoomId,
   watchTogetherConnection,
 }: VideoPlayerProps) {
@@ -738,7 +756,10 @@ export function VideoPlayer({
   const autoEnterPictureInPictureAttemptedRef = useRef(false);
   const autoSkippedRecapKeyRef = useRef<string | null>(null);
   const lastInputWasKeyboardRef = useRef(false);
-  const endedFiredRef = useRef(false);
+  // A seek from the end holds the original finish until the stream changes.
+  // Only that seek can restore the finish if the server refuses it.
+  const endStateRef = useRef<"playing" | "ended" | { revision: number }>("playing");
+  const [refusedEndSeek, setRefusedEndSeek] = useState<{ revision: number } | null>(null);
   const [hasEnded, setHasEnded] = useState(false);
   const onEndedRef = useRef(onEnded);
   const currentTimeRef = useRef(0);
@@ -852,6 +873,13 @@ export function VideoPlayer({
   const [activeSubtitleIndex, setActiveSubtitleIndex] = useState<number | null>(
     () => plan.selected_tracks.subtitle?.index ?? null,
   );
+  // A version switch reuses this player. Adopt the new grant before any
+  // effect can request the previous file's ordinal on the new session.
+  const [subtitleSessionId, setSubtitleSessionId] = useState(sessionId);
+  if (subtitleSessionId !== sessionId) {
+    setSubtitleSessionId(sessionId);
+    setActiveSubtitleIndex(plan.selected_tracks.subtitle?.index ?? null);
+  }
   const lastSubtitleIndexRef = useRef<number | null>(null);
   const subtitleSelectionWasManualRef = useRef(false);
   // The stored subtitle the viewer picked and its ordinal. The track list can
@@ -960,6 +988,32 @@ export function VideoPlayer({
   const activeSubtitleCueRevision =
     activeSyncKey !== null ? (syncCueRevisions[activeSyncKey] ?? 0) : 0;
 
+  const resumeFromTranslationPause = useCallback(() => {
+    if (translationResumeTimerRef.current !== null) {
+      window.clearTimeout(translationResumeTimerRef.current);
+      translationResumeTimerRef.current = null;
+    }
+    if (translationPauseRef.current) {
+      translationPauseRef.current = false;
+      // Only resume if the viewer was playing when the translation began; if
+      // they had paused on purpose, leave them paused.
+      if (translationResumeOnFinishRef.current) {
+        void videoRef.current?.play().catch(() => {});
+      }
+    }
+    setTranslationBuffering(false);
+  }, []);
+
+  const restoreAfterTranslationFailure = useCallback(() => {
+    liveTranslationIdentityRef.current = null;
+    resumeFromTranslationPause();
+    setLiveTranslation(null);
+    setLiveCues([]);
+    // Keep any selection the viewer made while translation was in progress.
+    const restore = preTranslationSubtitleIndexRef.current;
+    setActiveSubtitleIndex((idx) => (idx === LIVE_SUBTITLE_INDEX ? restore : idx));
+  }, [resumeFromTranslationPause]);
+
   const reportSubtitleFailure = useCallback((jobId: string, message?: string) => {
     if (reportedSubtitleFailureRef.current === jobId) return;
     reportedSubtitleFailureRef.current = jobId;
@@ -983,14 +1037,16 @@ export function VideoPlayer({
         return;
       }
       setPendingStoredSubtitle(null);
-      // Source loading can fail before Started, even before the POST response.
+      // A queued cancellation or source failure can precede the POST response.
       // Reconcile once after acceptance so that early terminal event is not lost.
       void playerV2(playerConfig, "GET /api/v2/subtitles/ai/jobs/{job_id}", {
         path: { job_id: jobId },
       })
         .then((result) => {
           if (acceptedSubtitleJobRef.current !== jobId || !result) return;
-          if (result.job.status === "failed") {
+          if (result.job.status === "failed" || result.job.status === "cancelled") {
+            const live = liveTranslationIdentityRef.current;
+            if (live && String(live.jobId) === jobId) restoreAfterTranslationFailure();
             reportSubtitleFailure(jobId, result.job.error_message);
           } else if (result.job.status === "completed" && result.job.result_subtitle_id) {
             // An earlier identical request already produced this track.
@@ -1005,7 +1061,7 @@ export function VideoPlayer({
           /* Realtime continues to report the accepted job. */
         });
     },
-    [playerConfig, reportSubtitleFailure],
+    [playerConfig, reportSubtitleFailure, restoreAfterTranslationFailure],
   );
 
   // Merge the live track into the track list the player + menu see.
@@ -1081,21 +1137,32 @@ export function VideoPlayer({
    * keeps going through route recovery: a stream that never started may be
    * one this route cannot deliver.
    */
-  const reportConnectionLost = useCallback((): boolean => {
-    const video = videoRef.current;
-    if (!onConnectionLost || !video || !streamFramedRef.current) return false;
-    if (connectionStatusRef.current === "connected") {
-      // The transport is gone. When the session recovers the route instead of
-      // reconnecting (a progressive remux that drops again at the same point),
-      // a refusal of that recovery is this revision's to show.
-      transportFailedForPlanRevisionRef.current = planRevisionRef.current;
-      // A seek still in flight is where the viewer wants to be.
-      const positionSeconds =
-        pendingSeekTimeRef.current ?? toMediaTime(video.currentTime, timelineOffsetRef.current);
-      onConnectionLost(positionSeconds, viewerPlayingRef.current);
-    }
-    return true;
-  }, [onConnectionLost]);
+  const reportConnectionLost = useCallback(
+    (lostSessionId?: string): boolean => {
+      const video = videoRef.current;
+      if (!onConnectionLost || !video || !streamFramedRef.current) return false;
+      if (connectionStatusRef.current === "connected") {
+        // A seek still in flight is where the viewer wants to be.
+        const positionSeconds =
+          pendingSeekTimeRef.current ?? toMediaTime(video.currentTime, timelineOffsetRef.current);
+        const revision = planRevisionRef.current;
+        // The transport is gone. When the session recovers the route instead of
+        // reconnecting (a progressive remux that drops again at the same point),
+        // a refusal of that recovery is this revision's to show. A session the
+        // server lost marks it only once the session hook takes the loss on.
+        if (lostSessionId === undefined) {
+          transportFailedForPlanRevisionRef.current = revision;
+          onConnectionLost(positionSeconds, viewerPlayingRef.current);
+        } else if (
+          onConnectionLost(positionSeconds, viewerPlayingRef.current, lostSessionId) !== false
+        ) {
+          transportFailedForPlanRevisionRef.current = revision;
+        }
+      }
+      return true;
+    },
+    [onConnectionLost],
+  );
   // The transport effect reads it through a ref so a new callback identity
   // never tears the transport down.
   const reportConnectionLostRef = useRef(reportConnectionLost);
@@ -1773,6 +1840,12 @@ export function VideoPlayer({
     if (!roomNudgeActiveRef.current) video.playbackRate = baseRate;
   }, [baseRate]);
 
+  const resumeAfterEnd = useCallback(() => {
+    if (endStateRef.current === "playing") return;
+    endStateRef.current = "playing";
+    setHasEnded(false);
+  }, []);
+
   // Records a seek the viewer made: where playback is heading and, while a
   // replan is in flight, where the stream that replan brings starts. The
   // newest seek replaces an older one either way.
@@ -1793,22 +1866,28 @@ export function VideoPlayer({
   const reanchorAt = useCallback(
     (seconds: number): boolean | Promise<boolean> => {
       if (!onReanchorSeek) return false;
-      noteViewerSeek(seconds);
-      const accepted = onReanchorSeek(seconds);
-      if (typeof accepted === "boolean") {
-        if (!accepted) releasePendingSeek(seconds);
-        return accepted;
+      const seekFromEnd =
+        endStateRef.current !== "playing" && seconds < durationRef.current
+          ? { revision: planRevisionRef.current }
+          : null;
+      if (seekFromEnd) {
+        endStateRef.current = seekFromEnd;
+        setHasEnded(false);
       }
-      return accepted.then(
-        (ok) => {
-          if (!ok) releasePendingSeek(seconds);
-          return ok;
-        },
-        (error: unknown) => {
+      noteViewerSeek(seconds);
+      const finish = (ok: boolean) => {
+        if (!ok) {
           releasePendingSeek(seconds);
-          throw error;
-        },
-      );
+          if (seekFromEnd && endStateRef.current === seekFromEnd) setRefusedEndSeek(seekFromEnd);
+        }
+        return ok;
+      };
+      const accepted = onReanchorSeek(seconds);
+      if (typeof accepted === "boolean") return finish(accepted);
+      return accepted.then(finish, (error: unknown) => {
+        finish(false);
+        throw error;
+      });
     },
     [noteViewerSeek, onReanchorSeek, releasePendingSeek],
   );
@@ -1831,6 +1910,7 @@ export function VideoPlayer({
       // A seek this stream takes: the replan in flight, and a change queued
       // behind it, resume there too.
       const takeSeek = () => {
+        if (seconds < durationRef.current) resumeAfterEnd();
         noteViewerSeek(seconds);
         onSeek?.(seconds);
       };
@@ -1850,6 +1930,9 @@ export function VideoPlayer({
       const seekGeneration = ++playerSeekGenerationRef.current;
       const reconnectAtTarget = () => {
         if (!hlsDrainingRef.current || playerSeekGenerationRef.current !== seekGeneration) return;
+        // Reconnect owns the seek now. A refused reanchor must not
+        // restore the old finish while the replacement stream loads.
+        setRefusedEndSeek(null);
         rememberPendingSeek(seconds);
         setCurrentTime(seconds);
         reconnectFromDrainedStream();
@@ -1897,6 +1980,7 @@ export function VideoPlayer({
       reconnectFromDrainedStream,
       rememberPendingSeek,
       resetRoomCatchupRate,
+      resumeAfterEnd,
     ],
   );
 
@@ -1982,7 +2066,7 @@ export function VideoPlayer({
   }, [planChangeInFlight, planRevision]);
 
   const handlePlayerSeek = useCallback(
-    (seconds: number): boolean | Promise<boolean> => {
+    (seconds: number, intent?: "skip_intro" | "skip_recap"): boolean | Promise<boolean> => {
       if (watchTogether.replacementReason) return false;
       if (
         watchTogetherRoomId &&
@@ -1992,7 +2076,7 @@ export function VideoPlayer({
         setNotice(roomReconnectingNotice(tRef.current));
         return false;
       }
-      if (watchTogether.room && !watchTogether.room.self_can_manage_room) {
+      if (watchTogether.room && !canSeekInParty(watchTogether.room)) {
         showWatchTogetherNotice(tRef.current("web.player.room.onlyHostCanSeek"), "warning");
         return false;
       }
@@ -2003,7 +2087,12 @@ export function VideoPlayer({
 
       if (watchTogether.room) {
         const video = videoRef.current;
-        const result = watchTogetherSync.requestTransport("seek", seconds, video?.paused ?? true);
+        const result = watchTogetherSync.requestTransport(
+          "seek",
+          seconds,
+          video?.paused ?? true,
+          intent,
+        );
         if (result.ok) {
           // Hold the requested position in the controls immediately. The media
           // element still waits for the room's scheduled transport command, and
@@ -2042,9 +2131,9 @@ export function VideoPlayer({
   // Automatic marker skips call handlePlayerSeek directly: only a viewer's own
   // seek is evidence that someone is still watching.
   const handleViewerSeek = useCallback(
-    (seconds: number) => {
+    (seconds: number, intent?: "skip_intro" | "skip_recap") => {
       resetStillWatchingStreak();
-      return handlePlayerSeek(seconds);
+      return handlePlayerSeek(seconds, intent);
     },
     [handlePlayerSeek],
   );
@@ -2087,11 +2176,91 @@ export function VideoPlayer({
     (reason: PlaybackSessionEndReason) => setProgressSessionEnded(reason),
     [],
   );
-  const flushWatchProgress = useWatchProgress(
+  // A report the server answered 404: it no longer has the session, as after
+  // it expired while this player could not reach it. The session's reconnect
+  // starts a new one at the same position, playing only if the viewer was.
+  const restartLostSession = useCallback((lostSessionId: string) => {
+    reportConnectionLostRef.current(lostSessionId);
+  }, []);
+  // RoomPlayer keys this player by selection. Keep progress and cleanup
+  // detached across replacement sessions until one actually advances.
+  const [pendingActivation, setPendingActivation] = useState(partyPrepared);
+  const sendRoomMessage = watchTogether.sendRoomMessage;
+  const activeRoomCommand = watchTogether.transportCommand;
+  const roomPlaybackState = watchTogether.room?.playback_state;
+  useEffect(() => {
+    const video = videoRef.current;
+    if (
+      !video ||
+      !pendingActivation ||
+      roomPlaybackState !== "playing" ||
+      !activeRoomCommand ||
+      activeRoomCommand.playback_state !== "playing" ||
+      activeRoomCommand.selection_revision !== watchTogether.room?.selection_revision ||
+      (activeRoomCommand.session_id && activeRoomCommand.session_id !== sessionId) ||
+      watchTogetherSync.attachedSessionId !== sessionId ||
+      watchTogether.connectionState !== "connected"
+    )
+      return;
+    // On a late join the old stream can keep advancing during a reanchor,
+    // even through the tolerance that clears the pending seek position.
+    const playbackSample = () =>
+      !video.paused &&
+      !video.ended &&
+      !planChangeInFlightRef.current &&
+      video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
+      roomReportCommandId() === activeRoomCommand.command_id
+        ? video.currentTime
+        : null;
+    let start = playbackSample();
+    const playing = () => {
+      start = playbackSample();
+    };
+    const suspend = () => {
+      start = null;
+    };
+    const confirm = () => {
+      const current = playbackSample();
+      // A stall can end without another playing event. The first valid
+      // timeupdate sets the baseline, and a later one must advance past it.
+      if (current === null || start === null) {
+        start = current;
+        return;
+      }
+      if (current <= start) return;
+      if (!sendRoomMessage({ type: "party_started", session_id: sessionId }).ok) return;
+      video.removeEventListener("timeupdate", confirm);
+      setPendingActivation(false);
+    };
+    video.addEventListener("playing", playing);
+    video.addEventListener("seeking", suspend);
+    video.addEventListener("waiting", suspend);
+    video.addEventListener("pause", suspend);
+    video.addEventListener("timeupdate", confirm);
+    return () => {
+      video.removeEventListener("playing", playing);
+      video.removeEventListener("seeking", suspend);
+      video.removeEventListener("waiting", suspend);
+      video.removeEventListener("pause", suspend);
+      video.removeEventListener("timeupdate", confirm);
+    };
+  }, [
+    activeRoomCommand,
+    pendingActivation,
+    roomPlaybackState,
+    roomReportCommandId,
+    sendRoomMessage,
     sessionId,
+    watchTogether.connectionState,
+    watchTogether.room?.selection_revision,
+    watchTogetherSync.attachedSessionId,
+  ]);
+  const flushWatchProgress = useWatchProgress(
+    pendingActivation ? null : sessionId,
     videoRef,
     timelineOffsetRef,
     markSessionEnded,
+    restartLostSession,
   );
 
   const buildExitState = useCallback((): PlaybackExitState => {
@@ -2296,8 +2465,8 @@ export function VideoPlayer({
   }, [handleExit, minimizeSettled]);
 
   // The server ended the session for good (an administrator stopped it while
-  // this player could not be told directly, or it stayed paused too long):
-  // leave instead of reconnecting.
+  // this player could not be told directly, it stayed paused too long, or it
+  // made no playback progress for a long time): leave instead of reconnecting.
   const sessionEndNoticeShownRef = useRef(false);
   const sessionEndExitStartedRef = useRef(false);
   // Set when an administrator's stop or terminate already showed the notice,
@@ -2312,6 +2481,10 @@ export function VideoPlayer({
       sessionEndNoticeShownRef.current = true;
       if (endReason === "paused_timeout") {
         toast.info(tRef.current("web.player.session.endedPausedTimeout"), {
+          id: SESSION_ENDED_TOAST_ID,
+        });
+      } else if (endReason === "no_progress") {
+        toast.info(tRef.current("web.player.session.endedNoProgress"), {
           id: SESSION_ENDED_TOAST_ID,
         });
       } else if (!adminEndNoticeShownRef.current) {
@@ -2417,22 +2590,6 @@ export function VideoPlayer({
       currentTimeRef.current,
       subtitleFetchAnchorRef.current,
     );
-  }, []);
-
-  const resumeFromTranslationPause = useCallback(() => {
-    if (translationResumeTimerRef.current !== null) {
-      window.clearTimeout(translationResumeTimerRef.current);
-      translationResumeTimerRef.current = null;
-    }
-    if (translationPauseRef.current) {
-      translationPauseRef.current = false;
-      // Only resume if the viewer was playing when the translation began; if
-      // they had paused on purpose, leave them paused.
-      if (translationResumeOnFinishRef.current) {
-        void videoRef.current?.play().catch(() => {});
-      }
-    }
-    setTranslationBuffering(false);
   }, []);
 
   // Select a reused stored track once the inventory lists it, refreshing the
@@ -2602,14 +2759,7 @@ export function VideoPlayer({
               reportSubtitleFailure(jobId, event.payload.message);
             break;
           }
-          liveTranslationIdentityRef.current = null;
-          resumeFromTranslationPause();
-          setLiveTranslation(null);
-          setLiveCues([]);
-          // Restore the selection the translation displaced rather than leaving
-          // subtitles off.
-          const restore = preTranslationSubtitleIndexRef.current;
-          setActiveSubtitleIndex((idx) => (idx === LIVE_SUBTITLE_INDEX ? restore : idx));
+          restoreAfterTranslationFailure();
           reportSubtitleFailure(jobId, event.payload.message);
           break;
         }
@@ -2627,6 +2777,7 @@ export function VideoPlayer({
       plan,
       resumeFromTranslationPause,
       reportSubtitleFailure,
+      restoreAfterTranslationFailure,
       sessionId,
       subtitleSyncUpdated,
       subtitleTimingChanged,
@@ -2669,13 +2820,27 @@ export function VideoPlayer({
   }, [sessionId]);
 
   useEffect(() => {
-    endedFiredRef.current = false;
+    endStateRef.current = "playing";
     setHasEnded(false);
   }, [sessionId]);
 
   useEffect(() => {
     onEndedRef.current = onEnded;
   }, [onEnded]);
+
+  // The seek can resolve before React replaces the transport. Ignore the old
+  // stream's end until its replacement commits, even if a queued quality or
+  // track change took over the seek and declined the separate reanchor.
+  useEffect(() => {
+    const held = endStateRef.current;
+    if (typeof held === "object" && held.revision !== planRevision) resumeAfterEnd();
+    if (!refusedEndSeek || replanSeekChangeInFlight) return;
+    setRefusedEndSeek(null);
+    if (endStateRef.current !== refusedEndSeek) return;
+    endStateRef.current = "ended";
+    setHasEnded(true);
+    onEndedRef.current?.();
+  }, [refusedEndSeek, replanSeekChangeInFlight, planRevision, resumeAfterEnd]);
 
   const onFirstFrameRef = useRef(onFirstFrame);
   useEffect(() => {
@@ -2773,7 +2938,9 @@ export function VideoPlayer({
       )
     : -1;
   const prevEpisodeRef =
-    seriesContext && episodeIndex > 0 ? (seriesContext.episodes[episodeIndex - 1] ?? null) : null;
+    seriesContext && !roomPlaybackActive && episodeIndex > 0
+      ? (seriesContext.episodes[episodeIndex - 1] ?? null)
+      : null;
   const nextEpisodeRef =
     seriesContext && !roomPlaybackActive && episodeIndex >= 0
       ? (seriesContext.episodes[episodeIndex + 1] ?? null)
@@ -2814,12 +2981,17 @@ export function VideoPlayer({
     (region) => region !== null && currentTime >= region.start && currentTime < region.end,
   );
   const skipMarker = useCallback(() => {
-    if (activeSkipMarker) handleViewerSeek(activeSkipMarker.end);
+    if (activeSkipMarker)
+      handleViewerSeek(
+        activeSkipMarker.end,
+        activeSkipMarker.kind === "recap" ? "skip_recap" : undefined,
+      );
   }, [activeSkipMarker, handleViewerSeek]);
 
   const introPromptCanSeek =
     !roomPlaybackActive ||
-    (watchTogether.room?.self_can_manage_room === true &&
+    (watchTogether.room !== null &&
+      canSeekInParty(watchTogether.room) &&
       watchTogetherSync.attachedSessionId === sessionId);
   // Whether the player controls show. Their timers live with the rest of the
   // control visibility code below; it is declared here because the intro
@@ -2833,7 +3005,7 @@ export function VideoPlayer({
     select: selectActiveIntroPrompt,
     dismiss: dismissActiveIntroPrompt,
   } = useIntroSkipPrompt({
-    mode: introSkipMode ?? "ask",
+    mode: roomPlaybackActive && introSkipMode === "always" ? "ask" : (introSkipMode ?? "ask"),
     intro: activeIntro,
     introKey,
     currentTime,
@@ -2847,7 +3019,7 @@ export function VideoPlayer({
       // An unknown mode neither prompts nor skips. The mode above is only the
       // placeholder that keeps the hook's contract total while this is false.
       introSkipMode !== null,
-    onSeek: handlePlayerSeek,
+    onSeek: (seconds) => handlePlayerSeek(seconds, "skip_intro"),
   });
 
   useEffect(() => {
@@ -2857,13 +3029,7 @@ export function VideoPlayer({
     if (currentTime < activeRecap.start || currentTime >= activeRecap.end) {
       return;
     }
-    if (
-      roomPlaybackActive &&
-      (!watchTogether.room?.self_can_manage_room ||
-        watchTogetherSync.attachedSessionId !== sessionId)
-    ) {
-      return;
-    }
+    if (roomPlaybackActive) return;
 
     const recapKey = `${sessionId}:${activeFileId ?? "unknown"}:${activeRecap.start}:${activeRecap.end}`;
     if (autoSkippedRecapKeyRef.current === recapKey) {
@@ -2881,8 +3047,6 @@ export function VideoPlayer({
     activeRecap,
     roomPlaybackActive,
     sessionId,
-    watchTogether.room?.self_can_manage_room,
-    watchTogetherSync.attachedSessionId,
   ]);
 
   // Only the bitrate matters for buffer sizing, and the plan states what is
@@ -2982,7 +3146,8 @@ export function VideoPlayer({
 
     // Settles the player into a deliberate paused state: the startup guard is
     // told playback is viable so it does not report a bogus startup timeout,
-    // and the first frame is shown with the controls up.
+    // the first frame is shown with the controls up, and the start's wait
+    // ends uncounted, as a pause ends it.
     const settlePaused = () => {
       playbackStarted = true;
       streamFramedRef.current = true;
@@ -2992,6 +3157,7 @@ export function VideoPlayer({
       setAwaitingFirstFrame(false);
       setFramedSessionId(sessionIdRef.current);
       setPlaying(false);
+      video.dispatchEvent(new Event(START_SETTLED_PAUSED_EVENT));
       pausedSourceLoading = true;
       endHoldOnceLoaded();
     };
@@ -3325,8 +3491,9 @@ export function VideoPlayer({
             });
             hls.on(Hls.Events.FRAG_LOADED, (_event, { frag }) => {
               if (destroyed || frag.type === "subtitle") return;
-              const { loaded, loading } = frag.stats;
+              const { loaded, loading, aborted } = frag.stats;
               meter.received(frag.stats, loaded, loading.first, loading.end);
+              if (!aborted) meter.completedSegment(loaded, loading.first, loading.end);
             });
 
             hls.on(Hls.Events.BUFFER_APPENDED, (_event, data) => {
@@ -3563,12 +3730,19 @@ export function VideoPlayer({
     const video = videoRef.current;
     if (!video) return;
 
+    // Native and HLS end events can describe the same finish. Accept another
+    // one only after playback restarts or the viewer seeks back into the file.
+    const onResume = () => {
+      if (video.ended || video.currentTime >= video.duration) return;
+      resumeAfterEnd();
+    };
     const onPlay = () => {
       // Nothing can play until the reconnect hands over a new transport.
       if (connectionReplacedRef.current || connectionStatusRef.current !== "connected") {
         video.pause();
         return;
       }
+      onResume();
       viewerPlayingRef.current = true;
       setPlaying(true);
       const idleSince = transportIdleSinceRef.current;
@@ -3597,6 +3771,9 @@ export function VideoPlayer({
       setBuffering(false);
     };
     const markPlaybackStarted = () => {
+      // A room handoff can miss the play event. Recheck the element on
+      // playing, timeupdate and seeked, including seeks made while paused.
+      setPlaying(!video.paused && !video.ended);
       startupGuardRef.current?.markPlaybackStarted();
       streamPlayedRef.current = true;
       streamFramedRef.current = true;
@@ -3761,8 +3938,8 @@ export function VideoPlayer({
     const onVideoEnded = () => {
       // The stream finished, so there is nothing left to reopen.
       transportIdleSinceRef.current = null;
-      if (endedFiredRef.current) return;
-      endedFiredRef.current = true;
+      if (endStateRef.current !== "playing") return;
+      endStateRef.current = "ended";
       setHasEnded(true);
       // Flush progress so the server records the final position.
       flushWatchProgressRef.current().catch(() => {});
@@ -3774,6 +3951,8 @@ export function VideoPlayer({
     video.addEventListener("play", onPlay);
     video.addEventListener("pause", onPause);
     video.addEventListener("timeupdate", onTimeUpdate);
+    // A seek outside the buffer can take longer than a pending settings read.
+    video.addEventListener("seeking", onResume);
     video.addEventListener("seeked", onSeeked);
     video.addEventListener("durationchange", onDurationChange);
     video.addEventListener("progress", onProgress);
@@ -3798,6 +3977,7 @@ export function VideoPlayer({
       video.removeEventListener("play", onPlay);
       video.removeEventListener("pause", onPause);
       video.removeEventListener("timeupdate", onTimeUpdate);
+      video.removeEventListener("seeking", onResume);
       video.removeEventListener("seeked", onSeeked);
       video.removeEventListener("durationchange", onDurationChange);
       video.removeEventListener("progress", onProgress);
@@ -3822,6 +4002,7 @@ export function VideoPlayer({
     reportConnectionLost,
     reportCurrentPlanFailure,
     resetRoomCatchupRate,
+    resumeAfterEnd,
     roomReadinessPending,
     scheduleDrainCheck,
     sessionId,
@@ -4418,6 +4599,9 @@ export function VideoPlayer({
       tracks: candidateTracks,
       preferredLanguage: preferredSubtitleLanguage ?? null,
       preferredTrackSignature: preferredSubtitleTrackSignature ?? null,
+      // The track this session's plan started, not one a previous file's
+      // session left behind.
+      currentTrackIndex: grantedSubtitleIndexRef.current,
       audioLanguage: audioLang,
       showForcedSubtitles: showForcedSubtitles ?? true,
     });
@@ -5032,7 +5216,6 @@ export function VideoPlayer({
   // it executes, and a received command must not change the rate. Otherwise,
   // when the room or this element stops playing, a running nudge returns to 1x.
   const roomPhase = watchTogether.room?.phase;
-  const roomPlaybackState = watchTogether.room?.playback_state;
   useEffect(() => {
     if (!roomPlaybackActive || !roomConnected) return;
     const tick = () => {
@@ -5203,10 +5386,23 @@ export function VideoPlayer({
   // a sample under the connection of the request that delivers it.
   const planThroughputKbps = (adoptionId: string | undefined) => {
     const current = mediaMeterRef.current;
-    if (!current || String(current.planRevision) !== adoptionId) return undefined;
-    if (String(networkChangedInRevisionRef.current) === adoptionId) return undefined;
+    // A restored adoption ID after bfcache is "<revision>.<restores>".
+    const revision = adoptionId?.split(".")[0];
+    if (!current || String(current.planRevision) !== revision) return undefined;
+    if (String(networkChangedInRevisionRef.current) === revision) return undefined;
     return current.meter.throughputKbps(performance.now());
   };
+  const planHeadroomKbps = (adoptionId: string | undefined, cleanPlayedMs: number) => {
+    const current = mediaMeterRef.current;
+    const revision = adoptionId?.split(".")[0];
+    if (!current || String(current.planRevision) !== revision) return undefined;
+    if (String(networkChangedInRevisionRef.current) === revision) return undefined;
+    return current.meter.headroomKbps(performance.now(), cleanPlayedMs);
+  };
+
+  useEffect(() => {
+    if (plan.bandwidth_limit != null) noteConstrainedPlayback();
+  }, [plan.bandwidth_limit]);
 
   // When playback keeps buffering, lower quality, ask first, or only report,
   // as the viewer's setting says. Rooms have their own lower-quality offer.
@@ -5279,12 +5475,22 @@ export function VideoPlayer({
     },
     onSummary: (summaryPlan, summary, pageEnding) => {
       const kbps = planThroughputKbps(summaryPlan.adoption_id);
+      const headroom =
+        summary.clean_played_ms !== undefined
+          ? planHeadroomKbps(summaryPlan.adoption_id, summary.clean_played_ms)
+          : undefined;
       onBufferingSummary?.(
         summaryPlan,
-        kbps !== undefined ? { ...summary, throughput_kbps: kbps } : summary,
+        {
+          ...summary,
+          ...(kbps !== undefined ? { throughput_kbps: kbps } : {}),
+          ...(headroom !== undefined ? { headroom_kbps: headroom } : {}),
+        },
         pageEnding,
       );
     },
+    onCleanWindowRestart: () => mediaMeterRef.current?.meter.resetRecovery(performance.now()),
+    summaryFlushRef: planSummaryFlushRef,
     onKeptEstimate,
   });
   startDeadlinePassedRef.current = bufferingQuality.startDeadlinePassed;
@@ -5472,9 +5678,19 @@ export function VideoPlayer({
       currentTime,
       duration,
       playing,
+      // An end event may have arrived since the render that queued this effect.
+      ended: endStateRef.current === "ended",
       fileId: activeFileId ?? selectedVersion?.file_id,
     });
-  }, [activeFileId, currentTime, duration, onPlaybackStateChange, playing, selectedVersion]);
+  }, [
+    activeFileId,
+    currentTime,
+    duration,
+    hasEnded,
+    onPlaybackStateChange,
+    playing,
+    selectedVersion,
+  ]);
 
   useEffect(() => {
     if (!onPlaybackTransportReady) {
@@ -5885,6 +6101,7 @@ export function VideoPlayer({
       !watchTogether.replacementReason ? (
         <WatchTogetherPanel
           room={watchTogether.room}
+          sendRoomMessage={watchTogether.partyUpgrades ? watchTogether.sendRoomMessage : undefined}
           connectionState={watchTogether.connectionState}
           visible={controlsVisible}
           onCopyInvite={() => void handleCopyWatchTogetherInvite()}
@@ -5894,6 +6111,16 @@ export function VideoPlayer({
         />
       ) : null}
 
+      {!isDetached &&
+      roomPlaybackActive &&
+      roomConnected &&
+      watchTogether.activities?.[0] &&
+      !watchTogether.room?.up_next ? (
+        <PartyActivityCard
+          key={watchTogether.activities[0].event_id}
+          event={watchTogether.activities[0]}
+        />
+      ) : null}
       {!isDetached && watchTogetherRoomId && watchTogether.replacementReason ? (
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/80 px-6">
           <div role="alert" className="hud-card w-full max-w-md p-6 text-center">
@@ -6163,7 +6390,7 @@ export function VideoPlayer({
           showSource={showMarkerSource}
         />
       )}
-      {!isDetached && !activeIntroPrompt && activeSkipMarker && (
+      {!isDetached && introPromptCanSeek && !activeIntroPrompt && activeSkipMarker && (
         <IntroSkipButton
           onSkip={skipMarker}
           label={skipMarkerLabel(t, activeSkipMarker.kind)}

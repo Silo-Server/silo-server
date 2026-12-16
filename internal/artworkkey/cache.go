@@ -222,18 +222,18 @@ func Repairable(key string) bool {
 	return true
 }
 
-// libraryPosterExtensions are the file extensions of an uploaded library
-// poster, one per accepted image type.
+// libraryPosterExtensions are the file extensions of a stored library poster,
+// one per format it is stored in.
 var libraryPosterExtensions = []string{".jpg", ".png", ".webp"}
 
 // LibraryPosterKey returns the key of a library poster upload:
 // library-posters/{id}/poster/original.{sum}{ext}, where sum is the lowercase
-// hex SHA-256 of the uploaded bytes and ext is one of .jpg, .png and .webp.
+// hex SHA-256 of the stored bytes and ext is one of libraryPosterExtensions.
 func LibraryPosterKey(libraryID int, sum, ext string) string {
 	return Original(LibraryPosterPrefix+strconv.Itoa(libraryID)+"/"+ImagePoster, sum, ext)
 }
 
-// LibraryPosterKeyFor returns the LibraryPosterKey of an upload's bytes.
+// LibraryPosterKeyFor returns the LibraryPosterKey of a poster's stored bytes.
 func LibraryPosterKeyFor(libraryID int, data []byte, ext string) string {
 	sum := sha256.Sum256(data)
 	return LibraryPosterKey(libraryID, hex.EncodeToString(sum[:]), ext)

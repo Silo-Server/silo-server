@@ -24,6 +24,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
+	"github.com/Silo-Server/silo-server/internal/mediacontainer"
 	"github.com/Silo-Server/silo-server/internal/mediaprobe"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback/dovirpu"
@@ -109,11 +110,16 @@ type TranscodeOpts struct {
 	KeyframePlanned bool
 	// KeyframePlanResume records that a resume serves a keyframe plan. A
 	// resume's plan numbers and cuts segments differently from FFmpeg's
-	// playlist, so a rebuild follows this rather than deciding afresh: a
-	// rebuilt resume without it keeps FFmpeg's playlist, and one with it that
-	// can no longer plan fails. The session sets it when it starts a resume's
-	// plan, so its recipe and its node's start response carry it.
+	// playlist. This flag also identifies planned resumes in older recipes
+	// that predate KeyframePlanned. A rebuild honors either flag.
 	KeyframePlanResume bool
+	// KeyframePlanTimeline is a planned session's timeline offset
+	// (copyGroupAssembler.timeline), once its first run has set it. A start
+	// that carries it, a move of the session to another node, gives the new
+	// plan that timeline instead of letting the new node's first run decide,
+	// so the segments it writes line up with the ones the player has. It is
+	// durable for that move; a node reports it in its start response.
+	KeyframePlanTimeline *float64
 	// Reconstructed marks a session rebuilt from its recipe after its server
 	// or node lost it. It isn't durable: each rebuild sets it.
 	Reconstructed bool
@@ -1293,6 +1299,9 @@ func buildFFmpegArgs(opts TranscodeOpts) []string {
 	}
 
 	// Input file.
+	if !fspath.IsRelayed(opts.InputPath) {
+		args = append(args, localMediaInputRestrictions()...)
+	}
 	args = append(args, "-i", opts.InputPath)
 	args = append(args, "-map_metadata", "-1")
 	args = append(args, "-map_chapters", "-1")
@@ -1305,6 +1314,8 @@ func buildFFmpegArgs(opts TranscodeOpts) []string {
 		videoBitstreamFilter := ""
 		if strings.EqualFold(opts.SourceVideoCodec, transcodeCodecHEVC) || strings.EqualFold(opts.SourceVideoCodec, "h265") {
 			videoBitstreamFilter = "hevc_mp4toannexb"
+		} else if plannedMPEGTSCopiesH264(opts) {
+			videoBitstreamFilter = plannedH264MPEGTSBitstreamFilter
 		}
 		if opts.VideoBitstreamFilter == DV7ToHDR10BitstreamFilter || opts.VideoBitstreamFilter == DV7ToDV81BitstreamFilter {
 			if videoBitstreamFilter != "" {
@@ -1557,7 +1568,9 @@ func videoUsesFMP4(opts TranscodeOpts) bool {
 // and encoded HEVC use fMP4, so both need make_non_negative. It shifts every
 // stream by the same minimal offset only when a timestamp is negative,
 // retaining positive source timestamps on seeks. MPEG-TS has no tfdt and
-// keeps the source timestamps untouched.
+// keeps the source timestamps, though a copy from the file's start still
+// comes out a B-frame delay later than a seek restart does; a
+// keyframe-planned session lines its runs up (copyGroupAssembler.timeline).
 func appendTimestampNormalizationArgs(args []string, opts TranscodeOpts) []string {
 	const negativeTSDisabled = "disabled"
 	negativeTS := negativeTSDisabled
@@ -1751,8 +1764,16 @@ func appendToneMapSegmentBoundaryArgs(args []string, opts TranscodeOpts, expr st
 		gopSize := strconv.Itoa(opts.SegmentDuration * 30)
 		args = append(args, "-g", gopSize, "-keyint_min", gopSize)
 	}
-	if opts.HWAccel == transcodeHWQSV {
+	// As in appendSegmentBoundaryArgs, promote forced keyframes to IDRs on QSV
+	// and NVENC. Both otherwise encode them as non-IDR intra frames, which
+	// FFmpeg does not flag as key packets, so the HLS muxer cuts on the GOP
+	// instead of the fixed-duration grid the VOD playlist lists (#5971).
+	switch opts.HWAccel {
+	case transcodeHWQSV:
 		args = append(args, "-forced_idr", "1")
+	case transcodeHWNVENC:
+		// NVENC spells the same option with a hyphen.
+		args = append(args, "-forced-idr", "1")
 	}
 	return args
 }
@@ -4058,6 +4079,7 @@ func prepareSubtitleFilterInput(ctx context.Context, opts *TranscodeOpts) error 
 	opts.subtitleFilterFontsDir = ""
 
 	aliasPath := filepath.Join(opts.OutputDir, subtitleFilterAliasName)
+	createdAlias := false
 	// InputPath is fspath-encoded; the link must point at the real file name.
 	target, err := fspath.Readlink(aliasPath)
 	switch {
@@ -4069,11 +4091,68 @@ func prepareSubtitleFilterInput(ctx context.Context, opts *TranscodeOpts) error 
 		if err := os.Symlink(fspath.Decode(opts.InputPath), aliasPath); err != nil {
 			return fmt.Errorf("prepare subtitle filter input: %w", err)
 		}
+		createdAlias = true
 	default:
 		return fmt.Errorf("prepare subtitle filter input: inspect alias: %w", err)
 	}
 
+	// libass opens subtitleFilterInputPath through avformat_open_input without
+	// inheriting FFmpeg's -format_whitelist or -protocol_whitelist. Verify the
+	// alias itself probes as an admitted container before handing it to libass.
+	if _, statErr := fspath.Stat(opts.InputPath); statErr == nil {
+		if err := validateSubtitleFilterFallbackInput(ctx, opts.FFmpegPath, aliasPath); err != nil {
+			if createdAlias {
+				_ = os.Remove(aliasPath)
+			}
+			return fmt.Errorf("prepare subtitle filter input: %w", err)
+		}
+	}
+
 	opts.subtitleFilterInputPath = aliasPath
+	return nil
+}
+
+const (
+	subtitleFilterFallbackProbeTimeout = 10 * time.Second
+	ffmpegProtocolWhitelistArg         = "-protocol_whitelist"
+	ffmpegFormatWhitelistArg           = "-format_whitelist"
+	ffmpegProtocolFile                 = "file"
+	ffmpegProtocolPipe                 = "pipe"
+	ffmpegConcatDemuxer                = "concat"
+)
+
+// localMediaInputRestrictions holds a local FFmpeg input to the file protocol
+// and the cataloged container demuxers (mediacontainer.FormatWhitelist).
+func localMediaInputRestrictions() []string {
+	return []string{ffmpegProtocolWhitelistArg, ffmpegProtocolFile, ffmpegFormatWhitelistArg, mediacontainer.FormatWhitelist()}
+}
+
+// validateSubtitleFilterFallbackInput checks that aliasPath probes under the
+// file protocol and cataloged container demuxers before libass opens it.
+func validateSubtitleFilterFallbackInput(ctx context.Context, ffmpegPath, aliasPath string) error {
+	probeCtx, cancel := context.WithTimeout(ctx, subtitleFilterFallbackProbeTimeout)
+	defer cancel()
+	ffprobeBin := ffprobePathFromFFmpeg(ResolveFFmpegPath(ffmpegPath))
+	args := append([]string{
+		"-v", "error",
+		"-show_entries", "format=format_name",
+		"-of", "default=noprint_wrappers=1:nokey=1",
+	}, localMediaInputRestrictions()...)
+	args = append(args, aliasPath)
+	cmd := fspath.CommandContext(probeCtx, ffprobeBin, args...)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return fmt.Errorf("source container format rejected: %w (stderr: %s)", err, truncateStderr(stderr.String()))
+	}
+	formatName := strings.TrimSpace(string(out))
+	if !mediacontainer.AdmitsFormat(formatName) {
+		return fmt.Errorf("source container format %q is not admitted", formatName)
+	}
 	return nil
 }
 
@@ -4809,6 +4888,23 @@ func parseManifestTimeline(manifest []byte) (manifestTimeline, error) {
 	return timeline, nil
 }
 
+// plannedH264MPEGTSBitstreamFilter repeats H.264 parameter sets at every
+// keyframe of a keyframe-planned MPEG-TS copy. The mpegts muxer's own
+// h264_mp4toannexb adds them only before IDR frames, but Matroska marks
+// open-GOP recovery points as keyframes too, and a planned segment can start
+// at one. dump_extra must see Annex B, so the conversion is explicit. It puts
+// the parameter sets first in the packet, and the muxer adds an access unit
+// delimiter only when the packet has none, so a source's own delimiters are
+// removed first: the muxer then puts one at the front, where H.264 requires
+// it.
+const plannedH264MPEGTSBitstreamFilter = "h264_mp4toannexb,h264_metadata=aud=remove,dump_extra=freq=keyframe"
+
+// plannedMPEGTSCopiesH264 reports a keyframe-planned run that copies H.264
+// into MPEG-TS groups (copy_mpegts.go).
+func plannedMPEGTSCopiesH264(opts TranscodeOpts) bool {
+	return opts.copyGroupPrefix != "" && !videoUsesFMP4(opts) && normalizeCodecV3(opts.SourceVideoCodec) == transcodeCodecH264
+}
+
 // fmp4SegmentExt is the extension of an fMP4 session's media segments.
 const fmp4SegmentExt = ".m4s"
 
@@ -4816,7 +4912,7 @@ func hlsSegmentExtension(opts TranscodeOpts) string {
 	if videoUsesFMP4(opts) {
 		return fmp4SegmentExt
 	}
-	return ".ts"
+	return mpegtsSegmentExt
 }
 
 func segmentFilename(segNum int, opts TranscodeOpts) string {
@@ -5505,13 +5601,21 @@ func (s *TranscodeSession) Opts() TranscodeOpts {
 // moved the current run, so its recipe starts where its first run did: from
 // the beginning, or at a resume's origin. The rebuild plans the same segments
 // again, and a segment request restarts FFmpeg at the player's position.
+// Once a run has set the plan's timeline, the recipe carries it too, so a
+// rebuild without this directory's plan record lines its segments up with
+// the ones the player has.
 func (s *TranscodeSession) RecipeOpts() TranscodeOpts {
+	// The assembler has its own lock; read it outside s.mu.
+	timeline := s.KeyframePlanTimeline()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	opts := s.opts
 	if s.copyPlan != nil {
 		opts.SeekSeconds, opts.StartSegmentNumber = s.planResumeSeconds, 0
 		opts.StreamOriginSeconds, opts.CopySeekAnchorResolved = s.planStreamOrigin, s.planSeekAnchorResolved
+		if timeline != nil {
+			opts.KeyframePlanTimeline = timeline
+		}
 	}
 	return opts
 }
@@ -5653,8 +5757,8 @@ func (s *TranscodeSession) RestartSegment(ctx context.Context, segNum int) (Segm
 // that FFmpeg since, and the new one already has the segment or is about to
 // write it, the request waits for it instead of replacing that run: two
 // requests for nearby segments far ahead must not restart one after the
-// other, each discarding the other's run. A zero seenGeneration always
-// restarts.
+// other, each discarding the other's run. A zero seenGeneration restarts
+// unless a planned session already has the segment assembled on disk.
 //
 // An encoded session restarts at the lowest segment of the run of requests
 // waiting just below segNum (see lowestWaitingSegment), so the new FFmpeg
@@ -5684,6 +5788,11 @@ func (s *TranscodeSession) RestartSegmentSince(ctx context.Context, segNum int, 
 		return SegmentRecoveryTarget{}, ok, err
 	}
 	if !seenGeneration.IsZero() && s.plannedRunCoversSince(segNum, seenGeneration) {
+		return target, true, nil
+	}
+	if s.copyGroups != nil && s.copyGroups.segmentOnDisk(segNum) {
+		// Assembled while this request waited to restart: the FFmpeg that
+		// wrote it is the one a restart would replace.
 		return target, true, nil
 	}
 	// The restart reset the request frontier to the requests waiting on its

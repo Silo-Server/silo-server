@@ -15,7 +15,7 @@ import type {
 import { v2, type V2Body, type V2Query, problemFieldDetail, V2ProblemError } from "./request";
 import { mediaRequestFromV2 } from "./requests";
 import type { components } from "./schema";
-import { t } from "@/i18n";
+import { serverText, t, type MessageKey } from "@/i18n";
 
 type Schemas = components["schemas"];
 
@@ -43,6 +43,27 @@ function requireETag(etag?: string) {
 }
 export const isRequestEditorConflict = (error: unknown) =>
   error instanceof V2ProblemError && error.status === 412;
+
+/**
+ * Why the server refused to delete a request server, or null for any other
+ * failure. English keeps the server's explanation with its request count or
+ * rule names; other languages get this screen's message for the status, as
+ * the generic problem text says nothing about what to do. The routing
+ * refusal carries no field errors, so a 422 with them (a malformed device
+ * header, say) is some other failure.
+ */
+export function requestServerDeleteRefusal(error: unknown): string | null {
+  if (!(error instanceof V2ProblemError) || !error.problem.detail) return null;
+  const key: MessageKey | undefined =
+    error.status === 409 && error.problemType === "conflict"
+      ? "web.admin.settings.requests.serverEditor.deleteInProgress"
+      : error.status === 422 &&
+          error.problemType === "validation_failed" &&
+          !error.problem.errors?.length
+        ? "web.admin.settings.requests.serverEditor.deleteRouted"
+        : undefined;
+  return key ? serverText(key, undefined, error.problem.detail) : null;
+}
 export function requestValidationErrors(error: unknown) {
   if (!(error instanceof V2ProblemError) || error.problemType !== "validation_failed") return null;
   const fields: Record<string, string> = {};

@@ -169,7 +169,7 @@ func installPairedNode(given nodeInstallSettings, out io.Writer) error {
 		out = jsonLines{out: out}
 	}
 	if !nodebuild.Node {
-		return errors.New("this silo build links Homebrew libraries; use the command Admin > Nodes > Add a Mac shows, which downloads the right binary")
+		return errors.New("this silo build links Homebrew libraries; use the command Admin > Nodes > Add Transcode shows for a Mac, which downloads the right binary")
 	}
 	pairing, err := nodepairing.ParsePairingText(given.pair)
 	if err != nil {
@@ -212,7 +212,7 @@ func installPairedNode(given nodeInstallSettings, out io.Writer) error {
 	}
 	if stored.server != "" && !ownInstall {
 		if reason := replaceableInstall(ctx, stored); reason != "" {
-			return fmt.Errorf("this Mac already runs a Silo node for %s (%s). To add it again, run \"%s node uninstall\" and paste the command again", stored.server, reason, os.Args[0])
+			return existingInstallError(stored.server, reason, n.paths, given.json)
 		}
 	}
 	progress.step("server", "Checking the Silo server at "+pairing.Core+"…")
@@ -268,6 +268,43 @@ func installPairedNode(given nodeInstallSettings, out io.Writer) error {
 	_ = os.Remove(n.paths.pairing())
 	progress.step("done", "This Mac is now a Silo transcode node. Admin > Nodes shows it with VideoToolbox.")
 	return nil
+}
+
+// isExecutableRegular reports whether path is a regular file with any execute
+// bit set, matching the Silo Node app's isInstalled check.
+func isExecutableRegular(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular() && info.Mode()&0o111 != 0
+}
+
+// shellQuoteSingle quotes s for a POSIX shell with single quotes so spaces,
+// $, backticks, and embedded single quotes are passed literally.
+func shellQuoteSingle(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// existingInstallError tells the caller how to clear an existing node before
+// pairing again. The binary running a pairing is a temporary download that is
+// removed when the command or app step exits, so Terminal gets the installed
+// binary (or its interrupted-swap .old backup) single-quoted on its own line.
+// In the Silo Node app (--json), the Remove menu item is only shown when the
+// primary installed binary is executable; otherwise fall back to a Terminal
+// command or leftover-file guidance.
+func existingInstallError(server, reason string, paths nodeInstallPaths, jsonProgress bool) error {
+	if isExecutableRegular(paths.binary) {
+		if jsonProgress {
+			return fmt.Errorf("this Mac already runs a Silo node for %s (%s). Remove it first with \"Remove Node from This Mac…\" in the Silo Node menu, then try again", server, reason)
+		}
+		return fmt.Errorf("this Mac already runs a Silo node for %s (%s). To add it again, run this, then paste the command again:\n  %s node uninstall", server, reason, shellQuoteSingle(paths.binary))
+	}
+	backup := paths.binary + ".old"
+	if isExecutableRegular(backup) {
+		if jsonProgress {
+			return fmt.Errorf("this Mac already runs a Silo node for %s (%s), but its binary is missing. Run this in Terminal, then try again:\n  %s node uninstall", server, reason, shellQuoteSingle(backup))
+		}
+		return fmt.Errorf("this Mac already runs a Silo node for %s (%s). To add it again, run this, then paste the command again:\n  %s node uninstall", server, reason, shellQuoteSingle(backup))
+	}
+	return fmt.Errorf("this Mac has leftover Silo node files for %s (%s), with no node binary to run uninstall. Remove %s and %s, then try again", server, reason, shellQuoteSingle(paths.dir), shellQuoteSingle(paths.plist))
 }
 
 // replaceableInstall reports why an existing install cannot be replaced by a
@@ -363,7 +400,7 @@ func redeemPairing(ctx context.Context, pairing nodepairing.ParsedPairing, insta
 
 // errPairingGone stops the wait for a pairing the server no longer has for
 // this node.
-var errPairingGone = errors.New("the server no longer has this pairing; start Add a Mac again in Admin")
+var errPairingGone = errors.New("the server no longer has this pairing; start a new pairing from Add Transcode in Admin")
 
 // waitPairingConfirmed polls the pairing's state as the new node until the
 // server confirms it, the pairing closes, or pairConfirmTimeout passes.

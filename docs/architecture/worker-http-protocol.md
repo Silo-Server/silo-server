@@ -688,6 +688,12 @@ identity through it, whichever node answers. A relay old enough to set no
 `Accept-Encoding` lets Go's transport add `gzip` and decode the answer, so its
 viewers get playlists without a length. Upgrade relays before nodes.
 
+A node sends every segment, WebVTT ones included, identity-encoded, so the
+relay gets the length to forward. The API and the proxy encode a WebVTT
+segment for the viewer as they encode any subtitle, and leave media segments
+identity. A node old enough to have no response compressor answers the same
+way.
+
 The proxy `/stream/v3` family remains a separate header-authenticated protocol.
 Each request requires an access JWT, a live login session and a stored grant owned
 by the same account, plus the committed egress and endpoint family. API keys,

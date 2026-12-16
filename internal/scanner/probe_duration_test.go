@@ -18,7 +18,7 @@ func TestProbeFileKeepsMetadataWhenPacketFallbackFails(t *testing.T) {
 	script := `#!/bin/sh
 case " $* " in
   *" -show_format "*)
-    printf '%s\n' '{"format":{"duration":"4298357.248000","size":"1258000000"},"streams":[{"codec_type":"video","codec_name":"h264","avg_frame_rate":"30/1"}]}'
+    printf '%s\n' '{"format":{"format_name":"mpegts","duration":"4298357.248000","size":"1258000000"},"streams":[{"codec_type":"video","codec_name":"h264","avg_frame_rate":"30/1"}]}'
     ;;
   *)
     exit 1

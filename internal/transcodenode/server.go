@@ -95,26 +95,30 @@ type TranscodeStartRequest struct {
 	KeyframePlaylist           bool                   `json:"keyframe_playlist,omitempty"`
 	// KeyframePlanResume asks a resume to serve the keyframe plan an
 	// earlier start of its session served (see playback.TranscodeOpts).
-	KeyframePlanResume     bool    `json:"keyframe_plan_resume,omitempty"`
-	SeekSeconds            float64 `json:"seek_seconds"`
-	StreamOriginSeconds    float64 `json:"stream_origin_seconds,omitempty"`
-	CopySeekAnchorResolved bool    `json:"copy_seek_anchor_resolved,omitempty"`
-	StartSegmentNumber     int     `json:"start_segment_number"`
-	TargetResolution       string  `json:"target_resolution"`
-	TargetCodecVideo       string  `json:"target_codec_video"`
-	TargetCodecAudio       string  `json:"target_codec_audio"`
-	CopyAudioCodec         string  `json:"copy_audio_codec,omitempty"`
-	TargetAudioChannels    int     `json:"target_audio_channels,omitempty"`
-	TargetAudioBitrateKbps int     `json:"target_audio_bitrate_kbps,omitempty"`
-	TargetBitrateKbps      int     `json:"target_bitrate_kbps"`
-	SegmentDuration        int     `json:"segment_duration"`
-	HWAccel                string  `json:"hw_accel"`
-	TranscodePreset        string  `json:"transcode_preset,omitempty"`
-	AudioTrackIndex        int     `json:"audio_track_index"`
-	RequireAudioTrack      bool    `json:"require_audio_track,omitempty"`
-	SubtitleTrackIndex     int     `json:"subtitle_track_index"`
-	SubtitleBurnIn         bool    `json:"subtitle_burn_in"`
-	SubtitleCodec          string  `json:"subtitle_codec,omitempty"`
+	KeyframePlanResume bool `json:"keyframe_plan_resume,omitempty"`
+	// KeyframePlanTimeline gives a planned session moved here the timeline
+	// its earlier node's runs used (see playback.TranscodeOpts). Older nodes
+	// ignore it, and their first run sets the timeline as before.
+	KeyframePlanTimeline   *float64 `json:"keyframe_plan_timeline,omitempty"`
+	SeekSeconds            float64  `json:"seek_seconds"`
+	StreamOriginSeconds    float64  `json:"stream_origin_seconds,omitempty"`
+	CopySeekAnchorResolved bool     `json:"copy_seek_anchor_resolved,omitempty"`
+	StartSegmentNumber     int      `json:"start_segment_number"`
+	TargetResolution       string   `json:"target_resolution"`
+	TargetCodecVideo       string   `json:"target_codec_video"`
+	TargetCodecAudio       string   `json:"target_codec_audio"`
+	CopyAudioCodec         string   `json:"copy_audio_codec,omitempty"`
+	TargetAudioChannels    int      `json:"target_audio_channels,omitempty"`
+	TargetAudioBitrateKbps int      `json:"target_audio_bitrate_kbps,omitempty"`
+	TargetBitrateKbps      int      `json:"target_bitrate_kbps"`
+	SegmentDuration        int      `json:"segment_duration"`
+	HWAccel                string   `json:"hw_accel"`
+	TranscodePreset        string   `json:"transcode_preset,omitempty"`
+	AudioTrackIndex        int      `json:"audio_track_index"`
+	RequireAudioTrack      bool     `json:"require_audio_track,omitempty"`
+	SubtitleTrackIndex     int      `json:"subtitle_track_index"`
+	SubtitleBurnIn         bool     `json:"subtitle_burn_in"`
+	SubtitleCodec          string   `json:"subtitle_codec,omitempty"`
 	// SubtitleRendition asks the executor to emit the selected text track as
 	// the playlist's WebVTT subtitle rendition. Only nodes advertising
 	// playback.HLSSubtitleRenditionTransportFeatureV3 for the video target
@@ -185,6 +189,14 @@ type TranscodeStartResponse struct {
 	// its recipe must record so a rebuild serves it again. Older nodes omit
 	// it; they never plan a resume.
 	KeyframePlanResume bool `json:"keyframe_plan_resume,omitempty"`
+	// KeyframePlanTimeline reports a planned session's timeline once its
+	// first run has set it, which a ready start has. The API records it so a
+	// move to another node keeps it. Older nodes omit it.
+	KeyframePlanTimeline *float64 `json:"keyframe_plan_timeline,omitempty"`
+	// KeyframePlanSeconds is how long a planned session's playlist runs. The
+	// API publishes a planned resume's seek window to its end. Older nodes
+	// omit it, and the resume keeps an open window.
+	KeyframePlanSeconds float64 `json:"keyframe_plan_seconds,omitempty"`
 	// SubtitleRendition attests that the executor emits the requested subtitle
 	// rendition. Older nodes omit it and are rejected before the plan
 	// promises a rendition their playlist does not carry; nodes that predate
@@ -1234,6 +1246,9 @@ func (s *Server) router() chi.Router {
 	declareTranscodeNodeMediaRoutes()
 	s.startIdleReaper()
 	r := chi.NewRouter()
+	// Compress the JSON control routes; media routes stay unwrapped
+	// (skipTranscodeNodeMediaCompression).
+	r.Use(httpstream.CompressExcept(skipTranscodeNodeMediaCompression))
 	r.Get("/api/v1/health", s.handleHealth)
 	// Unauthenticated, matching the main server's dedicated metrics listener: a
 	// scrape target that needs a credential is a scrape target that goes
@@ -1267,6 +1282,25 @@ func (s *Server) router() chi.Router {
 		r.Get("/status", s.handleStatus)
 	})
 	return r
+}
+
+// skipTranscodeNodeMediaCompression leaves media routes unwrapped so their
+// bytes keep io.ReaderFrom. That includes WebVTT segments: only a Silo relay
+// fetches them, and it encodes for its own client. An encoded hop would cost
+// the node an encode and the relay a decode, and lose the length the relay
+// forwards.
+func skipTranscodeNodeMediaCompression(r *http.Request) bool {
+	p := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
+	switch {
+	case len(p) == 3 && p[0] == "downloads" && p[1] == "artifacts":
+		return true
+	case len(p) == 2 && p[0] == "remux":
+		return true
+	case len(p) == 4 && p[0] == Mode && p[2] == "segment":
+		return true
+	default:
+		return false
+	}
 }
 
 // handleDownloadPrepare validates and starts a prepared-download job.
@@ -2142,6 +2176,7 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		CopyVideoMPEGTS:            req.CopyVideoMPEGTS,
 		KeyframePlaylist:           req.KeyframePlaylist,
 		KeyframePlanResume:         req.KeyframePlanResume,
+		KeyframePlanTimeline:       req.KeyframePlanTimeline,
 		SeekSeconds:                req.SeekSeconds,
 		StreamOriginSeconds:        req.StreamOriginSeconds,
 		CopySeekAnchorResolved:     req.CopySeekAnchorResolved,
@@ -2250,6 +2285,12 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	} else {
 		session, err = playback.StartTranscode(r.Context(), opts)
 	}
+	if errors.Is(err, playback.ErrKeyframePlanChanged) || errors.Is(err, playback.ErrKeyframePlanUnavailable) {
+		unlock()
+		// The API can still try another node that has the original plan.
+		writeReconstructFailure(w, err)
+		return
+	}
 	if errors.Is(err, playback.ErrRelayedSubtitleBurnIn) {
 		unlock()
 		// This node reads the source through the core and cannot burn this
@@ -2347,6 +2388,8 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		KeyframePlaylist:      session.Opts().KeyframePlaylist,
 		KeyframePlanned:       session.Opts().KeyframePlanned,
 		KeyframePlanResume:    session.Opts().KeyframePlanResume,
+		KeyframePlanTimeline:  session.KeyframePlanTimeline(),
+		KeyframePlanSeconds:   session.KeyframePlanSeconds(),
 		SubtitleRendition:     session.HasSubtitleRendition(),
 		CopyVideoMPEGTS:       session.Opts().CopyVideoMPEGTS,
 		CopyAudioCodec:        session.Opts().CopyAudioCodec,

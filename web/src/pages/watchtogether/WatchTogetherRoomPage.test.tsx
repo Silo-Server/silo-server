@@ -230,6 +230,30 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("WatchTogetherRoomPage", () => {
+  it("opens the picker on return after changing the countdown title", async () => {
+    const view = renderPage(connection({ room: null }), {
+      pathname: "/rooms/room",
+      search: "?room_token=proof",
+      state: { openPartyPicker: true },
+    });
+    view.rerenderConnection(connection({ room: room({ selected_content_id: "arrival" }) }));
+    await waitFor(() =>
+      expect(screen.getByTestId("shelf")).toHaveAttribute("data-collapsed", "false"),
+    );
+    expect(state.startPlayback).not.toHaveBeenCalled();
+  });
+
+  it("returns keyboard focus to the original shelf tile on dismissal", async () => {
+    renderPage(connection({ room: room() }));
+    const tile = screen.getByRole("button", { name: "pick Arrival" });
+    tile.focus();
+    fireEvent.click(tile);
+    const dismiss = screen.getByRole("button", { name: "dismiss" });
+    dismiss.focus();
+    fireEvent.click(dismiss);
+    await waitFor(() => expect(tile).toHaveFocus());
+  });
+
   it("puts a shelf pick on the stage as a candidate and stages it on confirm", async () => {
     const conn = connection();
     renderPage(conn);
@@ -270,6 +294,19 @@ describe("WatchTogetherRoomPage", () => {
     const start = screen.getByRole("button", { name: /Start for everyone · 0\/1 ready/ });
     expect(start).toBeEnabled();
     fireEvent.click(start);
+    expect(conn.startPlayback).toHaveBeenCalledTimes(1);
+  });
+
+  it("requests the saved room position only via Resume, preserving the ordinary start for Restart", async () => {
+    const conn = connection({
+      partyUpgrades: true,
+      room: room({ selected_content_id: "arrival", resume_position_seconds: 1122 }),
+    });
+    renderPage(conn);
+    fireEvent.click(screen.getByRole("button", { name: /Resume at 18:42/ }));
+    expect(conn.sendRoomMessage).toHaveBeenCalledWith({ type: "party_start", resume: true });
+    expect(conn.startPlayback).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /Start from beginning/ }));
     expect(conn.startPlayback).toHaveBeenCalledTimes(1);
   });
 

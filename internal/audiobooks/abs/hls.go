@@ -59,8 +59,9 @@ const (
 	hlsPlaylistName       = "output.m3u8"
 	hlsPlaylistMimeType   = "application/vnd.apple.mpegurl"
 	hlsSegmentMimeType    = "video/mp2t"
-	// hlsCacheControl is what Audiobookshelf's sendFile sends.
-	hlsCacheControl = "public, max-age=0"
+	// hlsCacheControl forbids shared and private caches from storing an
+	// authorized session's HLS playlist or segments.
+	hlsCacheControl = "private, no-store"
 	// hlsIdleTimeout ends a local transcode no request has used for this
 	// long. The session stays open; its next request starts a transcode at
 	// the segment it asks for.
@@ -222,7 +223,7 @@ func (h *Handler) EnableHLS(ctx context.Context, cfg HLSConfig) <-chan struct{} 
 	}); ok {
 		hooks.AddFinishHook(func(_ context.Context, sess *playback.Session) { s.end(sess.ID) })
 		// Off the expiry sweep's goroutine: a close waits for FFmpeg to exit.
-		hooks.AddExpirationHook(func(sess *playback.Session) { go s.end(sess.ID) })
+		hooks.AddExpirationHook(func(sess *playback.Session) { go s.expire(sess) })
 	}
 	go s.sweep(ctx, s.store)
 	return tm.StartShutdownCleanup(ctx)
@@ -384,7 +385,7 @@ func hlsPlaylist(duration float64) []byte {
 func serveHLSPlaylist(w http.ResponseWriter, r *http.Request, playlist []byte, modTime time.Time) {
 	header := w.Header()
 	header.Set("Content-Type", hlsPlaylistMimeType)
-	header.Set("Cache-Control", hlsCacheControl+", no-transform")
+	setABSMediaNoStore(header, hlsCacheControl+", no-transform")
 	httpstream.AddVary(header, "Accept-Encoding")
 	if r.Header.Get("Range") != "" && !httpstream.CodingAcceptable(r.Header.Values("Accept-Encoding"), "identity") {
 		r = r.Clone(r.Context())
@@ -444,6 +445,7 @@ func hlsSegmentNumber(name string) (int, bool) {
 // session that is not transcoded, closed or expired, or whose book the
 // session's profile can no longer see, answers 404.
 func (h *Handler) handleHLSFile(w http.ResponseWriter, r *http.Request) {
+	setABSMediaNoStore(w.Header(), hlsCacheControl)
 	sid, name := chi.URLParam(r, "sid"), chi.URLParam(r, "file")
 	ext := filepath.Ext(name)
 	if ext != ".ts" && ext != ".m3u8" {
@@ -495,6 +497,9 @@ func (h *Handler) handleHLSFile(w http.ResponseWriter, r *http.Request) {
 	}
 	if h.beginNativePlaybackTransport(sid) {
 		defer h.endNativePlaybackTransport(sid)
+	}
+	if h.deps.NativeSessions != nil {
+		w = httpstream.NotifySegmentDelivery(w, r, func() { h.deps.NativeSessions.TouchPlayback(sid, segment) })
 	}
 	h.serveSegmentFrom(w, r, sess, files, segment)
 }
@@ -552,7 +557,7 @@ func (s *hlsStreams) serveSegment(w http.ResponseWriter, r *http.Request, sid st
 	}
 	defer func() { _ = lease.Close() }()
 	w.Header().Set("Content-Type", hlsSegmentMimeType)
-	w.Header().Set("Cache-Control", hlsCacheControl)
+	setABSMediaNoStore(w.Header(), hlsCacheControl)
 	sw := httpstream.NewRollingDeadlineWriter(w)
 	http.ServeContent(sw, r, "output-"+strconv.Itoa(segment)+".ts", lease.Info.ModTime(), lease.File)
 	if r.Method == http.MethodGet && sw.CompletedFullResponse(lease.Info.Size()) {
@@ -705,6 +710,22 @@ func (s *hlsStreams) clearStartID(sid string) {
 	s.mu.Lock()
 	delete(s.startIDs, sid)
 	s.mu.Unlock()
+}
+
+// expire drops the local transcode on every reap. A stalled play whose
+// Audiobookshelf session was closed by the shared claim also releases its node.
+func (s *hlsStreams) expire(sess *playback.Session) {
+	s.end(sess.ID)
+	if !sess.ExpiredStalled || s.nodes == nil || s.store == nil || sess.OutputProtocol != playback.OutputProtocolHLS {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	row, err := s.store.GetTranscodePlaybackSession(ctx, sess.ID)
+	if err == nil && row.ClosedAt != nil {
+		row.TranscodeNodeURL = row.Executor.NodeURL
+		s.stopRemoteSession(ctx, row.ABSPlaybackSession)
+	}
 }
 
 // end closes this server's transcode of session sid, if it has one. The

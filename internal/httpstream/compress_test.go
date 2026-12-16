@@ -526,8 +526,8 @@ func TestRelayAcceptEncodingKeepsTheClientsWeights(t *testing.T) {
 	}
 }
 
-// ImmutableBody encodes through the pooled encoders once per coding, and
-// each result decodes to the original.
+// ImmutableBody encodes once per coding, and each result decodes to the
+// original.
 func TestImmutableBodyEncodesOncePerCoding(t *testing.T) {
 	raw := []byte(strings.Repeat(`{"title":"Title"},`, 500))
 	b := NewImmutableBody(raw)

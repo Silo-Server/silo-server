@@ -28,6 +28,7 @@ export function VotingStage({
   onDelete,
   onCopyInvite,
   onSetPolicy,
+  showLegacyControls,
 }: {
   room: WatchTogetherRoomSnapshot;
   suggestions: WatchTogetherSuggestion[];
@@ -41,6 +42,7 @@ export function VotingStage({
   onDelete: (id: string) => void;
   onCopyInvite: () => void;
   onSetPolicy: (policy: GuestControlPolicy) => void;
+  showLegacyControls?: boolean;
 }) {
   const t = useT();
   const ranked = rankSuggestions(suggestions);
@@ -124,6 +126,7 @@ export function VotingStage({
         isHost={isHost}
         onCopyInvite={onCopyInvite}
         onSetPolicy={onSetPolicy}
+        showLegacyControls={showLegacyControls}
       />
     </div>
   );

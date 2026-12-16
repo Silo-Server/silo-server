@@ -25,6 +25,7 @@ import { syncWebPushSubscription } from "@/lib/webPush";
 import { CHANGE_PASSWORD_PATH } from "@/hooks/usePostSignInNavigation";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
+import { canUsePageTransitions } from "@/hooks/useViewTransition";
 import { useNavigationDirection } from "@/hooks/useNavigationDirection";
 import { useScrollRestoration } from "@/hooks/useScrollRestoration";
 import { ThemeProvider } from "@/hooks/useTheme";
@@ -51,7 +52,6 @@ import { Button } from "@/components/ui/button";
 import { loadErrorDescription } from "@/components/loadErrorDescription";
 import { useProfileRequestsAllowed } from "@/hooks/useCanRequest";
 import { OnboardingGate } from "@/components/onboarding/OnboardingGate";
-import TasteSeedGate from "@/components/TasteSeedGate";
 import {
   WatchPlaybackBar,
   WatchPlaybackHost,
@@ -168,6 +168,7 @@ const Calendar = lazyWithExtraMessages(() => import("@/pages/Calendar"));
 const Signup = lazy(() => import("@/pages/Signup"));
 const InviteClaim = lazy(() => import("@/pages/InviteClaim"));
 const PasswordReset = lazy(() => import("@/pages/PasswordReset"));
+const SignInLink = lazy(() => import("@/pages/SignInLink"));
 const ForgotPassword = lazy(() => import("@/pages/ForgotPassword"));
 const ChoosePassword = lazy(() => import("@/pages/ChoosePassword"));
 const HouseholdSetup = lazyWithExtraMessages(() => import("@/pages/HouseholdSetup"));
@@ -581,6 +582,7 @@ function AppRoutes() {
       {/* The link's token is out of the address by now; see lib/linkToken. */}
       <Route path="/invite" element={<InviteClaim />} />
       <Route path="/reset-password" element={<PasswordReset />} />
+      <Route path="/sign-in-link" element={<SignInLink />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path={CHANGE_PASSWORD_PATH} element={<ChoosePassword />} />
       {/* Shared Watch Party links: offers the native app on phones, else forwards to /rooms. */}
@@ -772,9 +774,7 @@ function AppRoutes() {
                             path="/"
                             element={
                               <OnboardingGate>
-                                <TasteSeedGate>
-                                  <Home />
-                                </TasteSeedGate>
+                                <Home />
                               </OnboardingGate>
                             }
                           />
@@ -1108,7 +1108,21 @@ export default function App() {
   // Per-App-instance rather than a module-scope singleton: a router captures
   // the current history the moment it is built, and tests render App more than
   // once against different entries.
-  const [router] = useState(() => createBrowserRouter(appRoutes));
+  const [router] = useState(() => {
+    const router = createBrowserRouter(appRoutes);
+    // Back and Forward can replay transitions remembered before a reload or
+    // resize. Those navigations bypass the link and navigate helpers.
+    const subscribe = router.subscribe.bind(router);
+    router.subscribe = (listener) =>
+      subscribe((state, options) => {
+        if (options.viewTransitionOpts && !canUsePageTransitions()) {
+          listener(state, { ...options, viewTransitionOpts: undefined });
+        } else {
+          listener(state, options);
+        }
+      });
+    return router;
+  });
 
   return <RouterProvider router={router} />;
 }
