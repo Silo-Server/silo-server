@@ -533,7 +533,16 @@ func (s *Scanner) extraPathsForMovie(ctx context.Context, folder *models.MediaFo
 	return func(movies []string) map[string][]string {
 		rootSet := walkRootSet(folder.Paths)
 		dirs, stems := map[string][]string{}, map[string][]string{}
+		// A newly classified extra can still have an old movie claim.
+		// Its own conversion must not wait for that claim to complete.
+		converting := make(map[string]bool, len(extras))
+		for _, extra := range extras {
+			converting[extra.Path] = true
+		}
 		for _, movie := range movies {
+			if converting[movie] {
+				continue
+			}
 			// findExtraParentForStem accepts any dot-delimited suffix.
 			for stem := movie; filepath.Ext(stem) != ""; {
 				stem = strings.TrimSuffix(stem, filepath.Ext(stem))

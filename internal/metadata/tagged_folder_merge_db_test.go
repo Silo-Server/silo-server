@@ -615,6 +615,7 @@ func checkLateMovieVersion(t *testing.T) {
 }
 
 func TestFirstScanAttachesTrailerWithIndependentMovieLeaseDB(t *testing.T) {
+	t.Run("converted during match", checkConvertedTrailerClaim)
 	t.Run("no candidates", checkUnmatchedTrailer)
 	t.Run("late version", checkLateMovieVersion)
 	t.Run("exact file", func(t *testing.T) { checkExactTrailer(t, false, false) })
@@ -1161,6 +1162,47 @@ func checkExactTrailer(t *testing.T, parked, siblings bool) {
 		t.Fatalf("expected confirmed skeleton, got %+v", item)
 	}
 	h.expectSingleTrailer(t, job.File.ContentID)
+}
+
+func checkConvertedTrailerClaim(t *testing.T) {
+	ctx := t.Context()
+	h := newMovieIngestHarness(t, false, &stubTMDB{movies: []catalogMovie{batman}})
+	root := t.TempDir()
+	folder := h.movieLibrary(t, root)
+	dir := filepath.Join(root, taggedName(batman))
+	path := writeMovieFile(t, filepath.Join(dir, "Trailers"), "First Look.mkv")
+	files := scanner.NewFileRepository(h.pool)
+	queue := metadata.NewMovieMatchQueueRepository(h.pool, files)
+	// A scan indexed the clip as a primary before the movie arrived.
+	clip, err := files.Upsert(ctx, models.MediaFile{MediaFolderID: folder.ID, FilePath: path, FileSize: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := queue.EnqueueMovieFile(ctx, clip.ID); err != nil {
+		t.Fatal(err)
+	}
+	jobs, err := queue.ClaimByFolderAndPathPrefix(ctx, folder.ID, dir, 1, time.Time{})
+	if err != nil || len(jobs) != 1 {
+		t.Fatalf("claim trailer: %v, %v", jobs, err)
+	}
+	movie := writeMovieFile(t, dir, taggedName(batman)+".mkv")
+	h.ingest(t, folder)
+	item := h.expectMatched(t, movie, batman)
+	h.expectSingleTrailer(t, item.contentID)
+	worker := metadata.NewMatchWorker(h.service, files, 1, 1, time.Hour)
+	worker.SetMovieFileClaimer(&heldMovieClaim{queue, jobs[0]})
+	if _, err := worker.ProcessBatch(ctx); err != nil {
+		t.Fatal(err)
+	}
+	current, err := files.GetByPath(ctx, path)
+	if err != nil || current.ExtraID == "" || current.ContentID != "" {
+		t.Fatalf("former claim restored primary link: %+v, %v", current, err)
+	}
+	var other int
+	if err := h.pool.QueryRow(ctx, "SELECT count(*) FROM media_item_libraries WHERE media_folder_id=$1 AND content_id<>$2", folder.ID, item.contentID).Scan(&other); err != nil || other != 0 {
+		t.Fatalf("former claim restored %d standalone movies: %v", other, err)
+	}
+	h.expectSingleTrailer(t, item.contentID)
 }
 
 func checkUnmatchedTrailer(t *testing.T) {

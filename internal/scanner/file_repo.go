@@ -36,9 +36,8 @@ var (
 	// bytes nobody is serving any more, so it must not overwrite the row and
 	// must not be pushed at live sessions.
 	ErrStaleCopySafetyScan = errors.New("copy-safety verdict superseded by a newer generation of the file")
-	// ErrFileMoved reports a link write refused because the row no longer has
-	// the path the caller read: a scan moved it, typically retitling it for
-	// rematch (see RetitleMovedFile), after the caller's snapshot was taken.
+	// ErrFileMoved reports a stale link write after a scan moved the file
+	// or converted it from a primary file to an extra.
 	ErrFileMoved = errors.New("media file moved since it was read")
 )
 
@@ -3700,15 +3699,12 @@ func (r *FileRepository) listServedEpisodeFiles(
 	return grouped, nil
 }
 
-// UpdateContentID sets the content_id on a media file, linking it to a matched
-// media item. The matcher calls it with the path it read the file at, and the
-// write applies only while the row still has that path: a scan that moved the
-// row to another title meanwhile (RetitleMovedFile) cleared its links for a
-// rematch, and a decision made from the old path must not link it back. A
-// refused write returns ErrFileMoved; a missing row returns ErrFileNotFound.
+// UpdateContentID links a primary file to its matched item. If the scanner
+// moved the file or converted it to an extra after the matcher read it,
+// the stale write returns ErrFileMoved. A missing row returns ErrFileNotFound.
 func (r *FileRepository) UpdateContentID(ctx context.Context, fileID int, filePath, contentID string) error {
 	tag, err := r.pool.Exec(ctx,
-		"UPDATE media_files SET content_id = $1, updated_at = NOW() WHERE id = $2 AND file_path = $3",
+		"UPDATE media_files SET content_id = $1, updated_at = NOW() WHERE id = $2 AND file_path = $3 AND extra_id IS NULL",
 		contentID, fileID, filePath)
 	if err != nil {
 		return err
@@ -3735,7 +3731,7 @@ func (r *FileRepository) UnlinkContentID(ctx context.Context, fileID int, conten
 }
 
 // unwrittenFileError explains a path-fenced write that matched no row:
-// ErrFileNotFound when the row is gone, ErrFileMoved when it has another path.
+// ErrFileNotFound when the row is gone, ErrFileMoved for a stale match.
 func (r *FileRepository) unwrittenFileError(ctx context.Context, fileID int) error {
 	var exists bool
 	if err := r.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_files WHERE id = $1)`, fileID).Scan(&exists); err != nil {
