@@ -639,6 +639,10 @@ verifies, so tokens issued before an upgrade keep working on upgraded workers.
 An earlier proxy finds no `path` in a new token and fails the request, so
 proxies are upgraded no later than the API servers.
 
+A proxy that holds its own node key instead of the secret needs a token it can
+check but not mint; that format (Ed25519, path sealed for one proxy) is in
+[proxy nodes](proxy-nodes.md#stream-tokens).
+
 A proxy names a source download by the token's `dfn` claim when the API sent
 one, which keeps the file's own name on the server for a viewer who may not
 see it.
