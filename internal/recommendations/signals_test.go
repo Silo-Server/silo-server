@@ -3,12 +3,10 @@ package recommendations
 import (
 	"context"
 	"fmt"
-	"maps"
 	"slices"
 	"testing"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -333,27 +331,6 @@ func TestSignalReaderRecentCompletedResolvesTiesAcrossPages(t *testing.T) {
 	}
 }
 
-// On the Postgres user store the watched set is one repo query and the
-// store's progress is never paged; a store outside Postgres is walked.
-func TestWatchedSetReadsTheRepoUnlessTheStoreIsOutsidePostgres(t *testing.T) {
-	for _, outside := range []bool{false, true} {
-		store := &fakeSignalStore{progress: []userstore.WatchProgress{{ProfileID: "p1", MediaItemID: "watched", Completed: true}}}
-		repo := &fakeSignalRepo{fallbackWatched: map[string]struct{}{"watched": {}}}
-		set, err := NewSignalReader(repo, fakeSignalProvider{store: store}).WithUserStoreOutsidePostgres(outside).WatchedItemIDSet(t.Context(), 7, "p1")
-		if err != nil || !maps.Equal(set, map[string]struct{}{"watched": {}}) {
-			t.Fatalf("outside postgres %v: watched set = %v, %v", outside, set, err)
-		}
-		wantRepoReads, wantWalks := 1, 0
-		if outside {
-			wantRepoReads, wantWalks = 0, 1
-		}
-		if repo.watchedReads != wantRepoReads || store.progressPages["all"] != wantWalks {
-			t.Fatalf("outside postgres %v: repo queries = %d, progress pages walked = %d; want %d and %d",
-				outside, repo.watchedReads, store.progressPages["all"], wantRepoReads, wantWalks)
-		}
-	}
-}
-
 // On the Postgres user store a profile's progress rows are one repo query and
 // the store's progress is never paged; a store outside Postgres is walked.
 // Ebook reading progress is added either way. The query's times are cut to
@@ -386,38 +363,4 @@ func TestWatchProgressReadsTheRepoUnlessTheStoreIsOutsidePostgres(t *testing.T) 
 			t.Fatalf("outside postgres %v: %s updated at %v, want %v", outside, ids[0], rows[0].UpdatedAt, second)
 		}
 	}
-}
-
-// On the Postgres user store the recent completions Because You Watched
-// anchors on are one repo query and the store's completed progress is never
-// paged: library sections read fifty deep on every load. A store outside
-// Postgres is walked.
-func TestRecentCompletedReadsTheRepoUnlessTheStoreIsOutsidePostgres(t *testing.T) {
-	for _, outside := range []bool{false, true} {
-		store := &fakeSignalStore{progress: []userstore.WatchProgress{{ProfileID: "p1", MediaItemID: "in-store", Completed: true, UpdatedAt: "2026-10-01T12:00:00Z"}}}
-		repo := &fakeSignalRepo{fallbackRecentCompleted: []string{"in-postgres"}}
-		ids, err := NewSignalReader(repo, fakeSignalProvider{store: store}).WithUserStoreOutsidePostgres(outside).RecentCompletedItemIDs(t.Context(), 7, "p1", anchorCandidateLimit)
-		if err != nil {
-			t.Fatal(err)
-		}
-		want, wantWalks := []string{"in-postgres"}, 0
-		if outside {
-			want, wantWalks = []string{"in-store"}, 1
-		}
-		if !slices.Equal(ids, want) || store.progressPages["completed"] != wantWalks {
-			t.Fatalf("outside postgres %v: recent completed = %v, progress pages walked = %d; want %v and %d",
-				outside, ids, store.progressPages["completed"], want, wantWalks)
-		}
-	}
-}
-
-// fakeRatedItems lists a profile's ratings from memory.
-type fakeRatedItems []string
-
-func (f fakeRatedItems) ListAll(context.Context, int, string) ([]catalog.UserRating, error) {
-	out := make([]catalog.UserRating, len(f))
-	for i, id := range f {
-		out[i] = catalog.UserRating{MediaItemID: id, Score: 8}
-	}
-	return out, nil
 }

@@ -167,7 +167,8 @@ func TestLibraryCollectionItemsPageReadsPastALongWatchedRunDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Ten reads of a three-title page's own size would stop at member 30.
+	// Windows of a three-title page's own size alone would need thirteen reads
+	// to reach the last member.
 	const members = 40
 	for i := range members {
 		id := fmt.Sprintf("%s-%02d", prefix, i)
@@ -190,9 +191,9 @@ func TestLibraryCollectionItemsPageReadsPastALongWatchedRunDB(t *testing.T) {
 	if want := fmt.Sprintf("%s-%02d", prefix, members-1); len(v.Items) != 1 || v.Items[0].ContentID != want || v.HasMore {
 		t.Fatalf("first page = %d items (has more %t), want only %s", len(v.Items), v.HasMore, want)
 	}
+	member := func(i int) string { return fmt.Sprintf("%s-%02d", prefix, i) }
 	// A profile that has watched the first member and everything after the
-	// fourth fills its page from the widened second read, which also shows
-	// nothing visible follows: no continuation to an empty page.
+	// fourth sees the three between them, each once.
 	early := prefix + "-early"
 	exec(`INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, 'early')`, early, userID)
 	for i := range members {
@@ -200,31 +201,54 @@ func TestLibraryCollectionItemsPageReadsPastALongWatchedRunDB(t *testing.T) {
 			continue
 		}
 		exec(`INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at) VALUES ($1, $2, $3, 5400, 5400, TRUE, NOW())`,
-			userID, early, fmt.Sprintf("%s-%02d", prefix, i))
+			userID, early, member(i))
 	}
-	v, err = h.LibraryCollectionItemsPage(ctx, library, collection.ID, catalog.AccessFilter{UserID: userID, ProfileID: early}, userstore.CollectionItemsPageOptions{Limit: 3}, nil)
-	if err != nil {
-		t.Fatal(err)
+	if got, want := pageCollectionTitles(t, h, library, collection.ID, catalog.AccessFilter{UserID: userID, ProfileID: early}, 3, members), []string{member(1), member(2), member(3)}; !slices.Equal(got, want) {
+		t.Fatalf("early profile paged %v, want %v", got, want)
 	}
-	if len(v.Items) != 3 || v.HasMore {
-		t.Fatalf("early profile's page = %d items (has more %t), want 3 and no more", len(v.Items), v.HasMore)
-	}
-	// A profile that has watched everything after the third member fills its
-	// page from the first read, which ends exactly there; the reads after it
-	// still show that nothing visible follows.
+	// A profile that has watched everything after the third member sees the
+	// first three and nothing after them.
 	late := prefix + "-late"
 	exec(`INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, 'late')`, late, userID)
 	for i := 3; i < members; i++ {
 		exec(`INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at) VALUES ($1, $2, $3, 5400, 5400, TRUE, NOW())`,
-			userID, late, fmt.Sprintf("%s-%02d", prefix, i))
+			userID, late, member(i))
 	}
-	v, err = h.LibraryCollectionItemsPage(ctx, library, collection.ID, catalog.AccessFilter{UserID: userID, ProfileID: late}, userstore.CollectionItemsPageOptions{Limit: 3}, nil)
-	if err != nil {
-		t.Fatal(err)
+	if got, want := pageCollectionTitles(t, h, library, collection.ID, catalog.AccessFilter{UserID: userID, ProfileID: late}, 3, members), []string{member(0), member(1), member(2)}; !slices.Equal(got, want) {
+		t.Fatalf("late profile paged %v, want %v", got, want)
 	}
-	if len(v.Items) != 3 || v.HasMore {
-		t.Fatalf("late profile's page = %d items (has more %t), want 3 and no more", len(v.Items), v.HasMore)
+}
+
+// pageCollectionTitles pages a library collection limit titles at a time for
+// access, in at most pages requests, and returns every title it lists. It
+// fails when a page is empty but has more, or continues from anything other
+// than the last title it shows, so a watched title read past is read again
+// rather than skipped.
+func pageCollectionTitles(t *testing.T, h *LibraryCollectionHandler, library int, collectionID string, access catalog.AccessFilter, limit, pages int) []string {
+	t.Helper()
+	opts := userstore.CollectionItemsPageOptions{Limit: limit}
+	var got []string
+	for range pages {
+		v, err := h.LibraryCollectionItemsPage(t.Context(), library, collectionID, access, opts, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(v.Items) == 0 && v.HasMore {
+			t.Fatalf("%s: a page is empty but has more", access.ProfileID)
+		}
+		for _, item := range v.Items {
+			got = append(got, item.ContentID)
+		}
+		if !v.HasMore {
+			return got
+		}
+		if v.Last == nil || len(got) == 0 || v.Last.MediaItemID != got[len(got)-1] {
+			t.Fatalf("%s: page continues from %+v, want its last title", access.ProfileID, v.Last)
+		}
+		opts.After, opts.Revision = v.Last, v.Revision
 	}
+	t.Fatalf("%s: paging did not end in %d pages", access.ProfileID, pages)
+	return nil
 }
 
 // TestHideWatchedCollectionCardCountsTheProfileDB checks that a row of

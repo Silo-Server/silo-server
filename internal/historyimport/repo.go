@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/secret"
 )
 
@@ -568,21 +569,21 @@ func (r *Repository) CreateRun(ctx context.Context, run Run) (*Run, error) {
 			id, user_id, profile_id, source_type, connection_mode, status,
 			mapping_id,
 			fetched, matched, unmatched, progress_updated, history_created, watchlist_added, favorites_imported, skipped,
-			warnings, unmatched_samples, error_message
+			warnings, unmatched_samples, error_message, ratings_imported
 		) VALUES (
 			$1, $2, $3, $4, $5, $6,
 			$7,
 			$8, $9, $10, $11, $12, $13, $14, $15,
-			$16, $17, NULLIF($18, '')
+			$16, $17, NULLIF($18, ''), $19
 		)
 		RETURNING id, user_id, profile_id, source_type, connection_mode, status,
 			mapping_id,
-			fetched, matched, unmatched, progress_updated, history_created, watchlist_added, favorites_imported, skipped,
+			fetched, matched, unmatched, progress_updated, history_created, watchlist_added, favorites_imported, ratings_imported, skipped,
 			warnings, unmatched_samples, COALESCE(error_message, ''), created_at, started_at, completed_at, cancel_requested_at IS NOT NULL`,
 		run.ID, run.UserID, run.ProfileID, run.SourceType, run.ConnectionMode, run.Status,
 		run.MappingID,
 		run.Fetched, run.Matched, run.Unmatched, run.ProgressUpdated, run.HistoryCreated, run.WatchlistAdded, run.FavoritesImported, run.Skipped,
-		warningsJSON, unmatchedJSON, run.ErrorMessage,
+		warningsJSON, unmatchedJSON, run.ErrorMessage, run.RatingsImported,
 	)
 	created, err := scanRunWithMappingID(row)
 	if err != nil {
@@ -647,6 +648,7 @@ func (r *Repository) completeRun(ctx context.Context, claim RunClaim, summary Ex
 			skipped = $10,
 			warnings = $11,
 			unmatched_samples = $12,
+			ratings_imported = $14,
 			error_message = NULL,
 			checkpoint = NULL,
 			completed_at = NOW(),
@@ -654,6 +656,7 @@ func (r *Repository) completeRun(ctx context.Context, claim RunClaim, summary Ex
 		WHERE id = $1 AND status='running' AND claim_generation=$13 AND cancel_requested_at IS NULL`,
 		runID, RunStatusCompleted, summary.Fetched, summary.Matched, summary.Unmatched,
 		summary.ProgressUpdated, summary.HistoryCreated, summary.WatchlistAdded, summary.FavoritesImported, summary.Skipped, warningsJSON, unmatchedJSON, claim.Generation,
+		summary.RatingsImported,
 	)
 	if err != nil {
 		return fmt.Errorf("completing run %s: %w", runID, err)
@@ -691,6 +694,7 @@ func (r *Repository) updateRunProgress(ctx context.Context, claim RunClaim, summ
 			skipped = $9,
 			warnings = $10,
 			unmatched_samples = $11,
+			ratings_imported = $14,
 			last_heartbeat_at = NOW()
 		WHERE id = $1 AND status = $12 AND claim_generation=$13 AND cancel_requested_at IS NULL`,
 		runID,
@@ -705,6 +709,7 @@ func (r *Repository) updateRunProgress(ctx context.Context, claim RunClaim, summ
 		warningsJSON,
 		unmatchedJSON,
 		RunStatusRunning, claim.Generation,
+		summary.RatingsImported,
 	)
 	if err != nil {
 		return fmt.Errorf("updating run %s progress: %w", runID, err)
@@ -764,12 +769,14 @@ func (r *Repository) failRun(ctx context.Context, claim RunClaim, summary Execut
 			skipped = $10,
 			warnings = $11,
 			unmatched_samples = $12,
+			ratings_imported = $15,
 			error_message = NULLIF($13, ''),
 			completed_at = NOW(),
 			last_heartbeat_at = NOW()
 		WHERE id = $1 AND status='running' AND claim_generation=$14 AND cancel_requested_at IS NULL`,
 		runID, RunStatusFailed, summary.Fetched, summary.Matched, summary.Unmatched,
 		summary.ProgressUpdated, summary.HistoryCreated, summary.WatchlistAdded, summary.FavoritesImported, summary.Skipped, warningsJSON, unmatchedJSON, errorMessage, claim.Generation,
+		summary.RatingsImported,
 	)
 	if err != nil {
 		return fmt.Errorf("failing run %s: %w", runID, err)
@@ -784,7 +791,7 @@ func (r *Repository) ListRunsForUser(ctx context.Context, userID, limit int) ([]
 	rows, err := r.pool.Query(ctx, `
 		SELECT id, user_id, profile_id, source_type, connection_mode, status,
 			mapping_id,
-			fetched, matched, unmatched, progress_updated, history_created, watchlist_added, favorites_imported, skipped,
+			fetched, matched, unmatched, progress_updated, history_created, watchlist_added, favorites_imported, ratings_imported, skipped,
 			warnings, unmatched_samples, COALESCE(error_message, ''), created_at, started_at, completed_at, cancel_requested_at IS NOT NULL
 		FROM history_import_runs
 		WHERE user_id = $1
@@ -825,7 +832,7 @@ func (r *Repository) listRunsPage(ctx context.Context, userID int, profileID str
 	query := `
 		SELECT id, user_id, profile_id, source_type, connection_mode, status,
 			mapping_id,
-			fetched, matched, unmatched, progress_updated, history_created, watchlist_added, favorites_imported, skipped,
+			fetched, matched, unmatched, progress_updated, history_created, watchlist_added, favorites_imported, ratings_imported, skipped,
 			warnings, unmatched_samples, COALESCE(error_message, ''), created_at, started_at, completed_at, cancel_requested_at IS NOT NULL
 		FROM history_import_runs
 		WHERE user_id = $1`
@@ -859,7 +866,7 @@ func (r *Repository) GetRunForUser(ctx context.Context, userID int, runID string
 	row := r.pool.QueryRow(ctx, `
 		SELECT id, user_id, profile_id, source_type, connection_mode, status,
 			mapping_id,
-			fetched, matched, unmatched, progress_updated, history_created, watchlist_added, favorites_imported, skipped,
+			fetched, matched, unmatched, progress_updated, history_created, watchlist_added, favorites_imported, ratings_imported, skipped,
 			warnings, unmatched_samples, COALESCE(error_message, ''), created_at, started_at, completed_at, cancel_requested_at IS NOT NULL
 		FROM history_import_runs
 		WHERE id = $1 AND user_id = $2`, runID, userID)
@@ -877,7 +884,7 @@ func (r *Repository) ListActiveRunsForUser(ctx context.Context, userID int) ([]R
 	rows, err := r.pool.Query(ctx, `
 		SELECT id, user_id, profile_id, source_type, connection_mode, status,
 			mapping_id,
-			fetched, matched, unmatched, progress_updated, history_created, watchlist_added, favorites_imported, skipped,
+			fetched, matched, unmatched, progress_updated, history_created, watchlist_added, favorites_imported, ratings_imported, skipped,
 			warnings, unmatched_samples, COALESCE(error_message, ''), created_at, started_at, completed_at, cancel_requested_at IS NOT NULL
 		FROM history_import_runs
 		WHERE user_id = $1
@@ -1085,8 +1092,7 @@ func (l catalogLookup) MatchEpisodeBySeriesExternalID(
 		WHERE series.type = 'series'
 		  AND series.status = 'matched'
 		  AND series.`+column+` = $1
-		  AND e.season_number = $2
-		  AND e.episode_number = $3
+		  AND `+catalog.EpisodeProviderNumberSQL("e", "$2", "$3")+`
 		ORDER BY e.content_id ASC`,
 		value, seasonNumber, episodeNumber,
 	)
@@ -1114,7 +1120,7 @@ func (l catalogLookup) MatchEpisodeBySeries(ctx context.Context, seriesID string
 		SELECT e.content_id, COALESCE(e.title, ''), COALESCE(series.year, 0)
 		FROM episodes e
 		LEFT JOIN media_items series ON series.content_id = e.series_id
-		WHERE e.series_id = $1 AND e.season_number = $2 AND e.episode_number = $3`,
+		WHERE e.series_id = $1 AND `+catalog.EpisodeProviderNumberSQL("e", "$2", "$3"),
 		seriesID, seasonNumber, episodeNumber,
 	)
 	var match Match
@@ -1133,10 +1139,12 @@ func (l catalogLookup) MatchEpisodeBySeries(ctx context.Context, seriesID string
 // as detail and playback require; aired by the marker's time (cutoff, a
 // timestamptz; NULL covers every air date) or with no air date; and, for a
 // whole-series marker (season, an integer, NULL), in a regular season, since
-// providers leave specials out of a finished show's episode count.
+// providers leave specials out of a finished show's episode count. Seasons
+// are the provider's default ones (provider_season_number), which sources
+// number in, not the ones a series in another order shows.
 const seriesLeafFilter = `
-	(%[1]s::integer IS NULL OR e.season_number = %[1]s)
-	AND (%[1]s::integer IS NOT NULL OR e.season_number <> 0)
+	(%[1]s::integer IS NULL OR COALESCE(e.provider_season_number, e.season_number) = %[1]s)
+	AND (%[1]s::integer IS NOT NULL OR COALESCE(e.provider_season_number, e.season_number) <> 0)
 	AND (%[2]s::timestamptz IS NULL OR e.air_date IS NULL OR e.air_date <= (%[2]s::timestamptz AT TIME ZONE 'UTC')::date)
 	AND EXISTS (
 		SELECT 1 FROM episode_libraries el WHERE el.episode_id = e.content_id
@@ -1290,7 +1298,7 @@ func scanRun(scanner interface{ Scan(dest ...any) error }) (*Run, error) {
 	var unmatchedJSON []byte
 	if err := scanner.Scan(
 		&run.ID, &run.UserID, &run.ProfileID, &run.SourceType, &run.ConnectionMode, &run.Status,
-		&run.Fetched, &run.Matched, &run.Unmatched, &run.ProgressUpdated, &run.HistoryCreated, &run.WatchlistAdded, &run.FavoritesImported, &run.Skipped,
+		&run.Fetched, &run.Matched, &run.Unmatched, &run.ProgressUpdated, &run.HistoryCreated, &run.WatchlistAdded, &run.FavoritesImported, &run.RatingsImported, &run.Skipped,
 		&warningsJSON, &unmatchedJSON, &run.ErrorMessage, &run.CreatedAt, &run.StartedAt, &run.CompletedAt, &run.CancelRequested,
 	); err != nil {
 		return nil, err
@@ -1307,7 +1315,7 @@ func scanRunWithMappingID(scanner interface{ Scan(dest ...any) error }, extra ..
 	if err := scanner.Scan(append([]any{
 		&run.ID, &run.UserID, &run.ProfileID, &run.SourceType, &run.ConnectionMode, &run.Status,
 		&run.MappingID,
-		&run.Fetched, &run.Matched, &run.Unmatched, &run.ProgressUpdated, &run.HistoryCreated, &run.WatchlistAdded, &run.FavoritesImported, &run.Skipped,
+		&run.Fetched, &run.Matched, &run.Unmatched, &run.ProgressUpdated, &run.HistoryCreated, &run.WatchlistAdded, &run.FavoritesImported, &run.RatingsImported, &run.Skipped,
 		&warningsJSON, &unmatchedJSON, &run.ErrorMessage, &run.CreatedAt, &run.StartedAt, &run.CompletedAt, &run.CancelRequested,
 	}, extra...)...); err != nil {
 		return nil, err

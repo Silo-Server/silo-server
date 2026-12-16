@@ -383,16 +383,3 @@ func TestWatchTonightColdStartOrder(t *testing.T) {
 		})
 	}
 }
-
-// fakeItemRatings serves a profile's rating scores by item from memory.
-type fakeItemRatings map[string]int
-
-func (f fakeItemRatings) ListForItems(_ context.Context, _ int, _ string, itemIDs []string) (map[string]int, error) {
-	out := map[string]int{}
-	for _, id := range itemIDs {
-		if rating, ok := f[id]; ok {
-			out[id] = rating
-		}
-	}
-	return out, nil
-}

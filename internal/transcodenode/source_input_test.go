@@ -1,15 +1,52 @@
 package transcodenode
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/chapterthumbs"
 	"github.com/Silo-Server/silo-server/internal/nodesource"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
+
+// The core keeps a file's chapter frames off a node for an hour after the
+// node answers 409 for it, so only a mount that does not show the file may
+// answer 409. A mount that is not answering, hung or waiting on a macOS
+// prompt, answers 503. Both carry the reason the core extracts locally on.
+func TestChapterExtractionAnswersAMountThatIsNotAnsweringWith503(t *testing.T) {
+	server := newTestServer(t)
+	handler := server.Handler()
+	const grant = "/media/movie.mkv"
+	body, err := json.Marshal(chapterthumbs.RemoteExtractRequest{SourceGrant: grant})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		refusal error
+		status  int
+	}{
+		"mount mismatch":      {refusal: &nodesource.MountMismatchError{Path: grant, NodeErr: os.ErrNotExist}, status: http.StatusConflict},
+		"mount not answering": {refusal: fmt.Errorf("%w: %q: no answer", nodesource.ErrMountUnresponsive, grant), status: http.StatusServiceUnavailable},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sourcesOf(server).refuse(grant, tc.refusal)
+			rr := httptest.NewRecorder()
+			handler.ServeHTTP(rr, signed(t, httptest.NewRequest(http.MethodPost, "/chapter-thumbnails/extract", bytes.NewReader(body))))
+			if rr.Code != tc.status {
+				t.Fatalf("status %d (%s), want %d", rr.Code, rr.Body, tc.status)
+			}
+			assertChapterFallsBackToLocal(t, rr.Body.Bytes())
+		})
+	}
+}
 
 // datedSource is an open source the core granted at one modification time
 // and this node's mount shows at another.

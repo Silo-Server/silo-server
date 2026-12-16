@@ -291,7 +291,7 @@ func (s *TranscodeSession) saveSubtitleSpans() {
 	}
 	if err != nil {
 		slog.Warn("record subtitle rendition spans", "component", "playback",
-			"playback_session_id", opts.SessionID, "error", err)
+			"playback_session_id", opts.LogSessionID(), "error", err)
 	}
 }
 

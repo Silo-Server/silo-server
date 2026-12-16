@@ -142,6 +142,7 @@ func (r *CalendarRepository) buildListEventsQuery(f CalendarFilter) (string, []a
        SELECT e.series_id, e.season_number, MAX(e.episode_number) AS max_episode_number
        FROM episodes e
        JOIN episode_seasons es ON es.series_id = e.series_id AND es.season_number = e.season_number
+       WHERE NOT e.unlisted
        GROUP BY e.series_id, e.season_number
      ),
      filtered_seasons AS (%s),
@@ -149,7 +150,7 @@ func (r *CalendarRepository) buildListEventsQuery(f CalendarFilter) (string, []a
        SELECT DISTINCT e.series_id, e.season_number
        FROM episodes e
        JOIN filtered_seasons fs ON fs.series_id = e.series_id AND fs.season_number = e.season_number
-       WHERE e.episode_number = 1 AND e.air_date IS NOT NULL
+       WHERE e.episode_number = 1 AND e.air_date IS NOT NULL AND `+episodeShownSQL("e")+`
      )
 SELECT content_id, type, title, episode_title, series_id,
        season_number, episode_number, air_date, air_time, air_timezone,
@@ -196,6 +197,7 @@ func (r *CalendarRepository) buildFilteredEpisodesCTE(startArg, endArg, restrict
 	conditions := []string{
 		fmt.Sprintf("e.air_date BETWEEN $%d::date AND $%d::date", startArg, endArg),
 		"e.season_number > 0", // exclude specials
+		episodeShownSQL("e"),
 	}
 	r.appendLibraryExistsClauses("e.series_id", f, &conditions, args, argIdx)
 	r.appendContentRatingClause("mi", f, &conditions, args, argIdx)
@@ -217,7 +219,7 @@ func (r *CalendarRepository) buildEpisodeBranch() string {
        fe.air_date, fe.air_time, fe.air_timezone,
        fe.poster_path, fe.poster_thumbhash,
        (fe.episode_number = 1) AS is_premiere,
-       (fe.episode_number = sf.max_episode_number) AS is_finale,
+       COALESCE(fe.episode_number = sf.max_episode_number, FALSE) AS is_finale,
        ''::text AS home_release
 FROM filtered_episodes fe
 LEFT JOIN season_finales sf ON sf.series_id = fe.series_id AND sf.season_number = fe.season_number`
@@ -227,6 +229,7 @@ func (r *CalendarRepository) buildFilteredSeasonsCTE(startArg, endArg, restrictA
 	conditions := []string{
 		fmt.Sprintf("s.air_date BETWEEN $%d::date AND $%d::date", startArg, endArg),
 		"s.season_number > 0", // exclude specials
+		"(NOT EXISTS (SELECT 1 FROM episodes e WHERE e.series_id = s.series_id AND e.season_number = s.season_number) OR EXISTS (SELECT 1 FROM episodes e WHERE e.series_id = s.series_id AND e.season_number = s.season_number AND " + episodeShownSQL("e") + "))",
 	}
 	r.appendLibraryExistsClauses("s.series_id", f, &conditions, args, argIdx)
 	r.appendContentRatingClause("mi", f, &conditions, args, argIdx)

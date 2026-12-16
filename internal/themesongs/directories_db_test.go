@@ -162,10 +162,148 @@ func TestResolveFindsThemesInOneOfAnItemsFoldersDB(t *testing.T) {
 	}
 }
 
-// assertIndexedGenericPlan fails unless the generic plan of query bounds cond on
-// index and never reads media_files sequentially. pgx prepares statements, and
-// PostgreSQL may switch them to a generic plan after five executions.
-func assertIndexedGenericPlan(t *testing.T, conn *pgconn.PgConn, query, index, cond string) {
+// The orphan prune deletes a theme only when no video file of the folder lies
+// under its owner, and a missing video still owns its themes until the scanner
+// removes the row. It must also keep the orphan check out of an anti join,
+// which a generic plan can run by reading every video of the folder; a large
+// library turns that into seconds per scan.
+func TestPruneOrphansKeepsOwnedThemesDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := t.Context()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	var folderID int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders(type,name,enabled) VALUES('tvshows','theme prune',true) RETURNING id`).Scan(&folderID); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM item_theme_songs WHERE media_folder_id=$1`, folderID)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_files WHERE media_folder_id=$1`, folderID)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id=$1`, folderID)
+	}()
+	lib := fmt.Sprintf("/theme-prune-%d", time.Now().UnixNano())
+	show := lib + "/Show"
+	// The only video under Show is missing: it still covers the themes above it.
+	if _, err := pool.Exec(ctx, `INSERT INTO media_files(media_folder_id,file_path,file_size,canonical_root_path,missing_since)
+		VALUES($1,$2,1024,$3,now())`, folderID, show+"/Season 2/e2.mkv", show); err != nil {
+		t.Fatal(err)
+	}
+	// Enough unrelated files that reading every video of the folder is the expensive plan.
+	if _, err := pool.Exec(ctx, `INSERT INTO media_files(media_folder_id,file_path,file_size,canonical_root_path)
+		SELECT $1, $2||'/Bulk '||(g/50)||'/Season 1/e'||g||'.mkv', 1024, $2||'/Bulk '||(g/50)
+		FROM generate_series(1, 10000) g`, folderID, lib); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `ANALYZE media_files`); err != nil {
+		t.Fatal(err)
+	}
+
+	repo := NewRepository(pool)
+	owners := []string{show, show + "/Season 1", show + "/Season 1/Disc 1", lib + "/Other"}
+	for _, owner := range owners {
+		file := File{
+			Song:       Song{Title: "Theme", DurationSeconds: 30, Container: "mp3"},
+			AudioCodec: "mp3", AudioChannels: 2, BitrateKbps: 192, SampleRate: 44100,
+			Path: owner + "/theme.mp3", Size: 1000, Modified: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
+		}
+		if err := repo.Replace(ctx, folderID, owner, []File{file}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Run("exact then subtree scan", func(t *testing.T) {
+		// An exact scan reaches only the named owner; its descendant keeps its theme.
+		if err := repo.PruneOrphans(ctx, folderID, show+"/Season 1", true); err != nil {
+			t.Fatal(err)
+		}
+		want := []string{lib + "/Other", show, show + "/Season 1/Disc 1"}
+		if got := themeOwners(t, pool, folderID); !slices.Equal(got, want) {
+			t.Fatalf("owners after exact prune = %q, want %q", got, want)
+		}
+		// A subtree scan also reaches the descendant. The owners above the scope
+		// and outside it stay: Show has a (missing) video and Other is out of scope.
+		if err := repo.PruneOrphans(ctx, folderID, show+"/Season 1", false); err != nil {
+			t.Fatal(err)
+		}
+		want = []string{lib + "/Other", show}
+		if got := themeOwners(t, pool, folderID); !slices.Equal(got, want) {
+			t.Fatalf("owners after subtree prune = %q, want %q", got, want)
+		}
+	})
+
+	conn, err := pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	for _, tc := range []struct {
+		name  string
+		exact bool
+	}{{"generic plan exact", true}, {"generic plan subtree", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			assertPruneGenericPlan(t, conn.Conn().PgConn(), pruneOrphansQuery(tc.exact))
+		})
+	}
+}
+
+// assertPruneGenericPlan fails unless the generic plan of the prune statement
+// probes the folder path index once with both bounds of the owner's path range
+// and never joins the orphan check as an anti join.
+func assertPruneGenericPlan(t *testing.T, conn *pgconn.PgConn, query string) {
+	t.Helper()
+	plan, raw := explainGenericPlan(t, conn, query)
+	const index = "idx_media_files_folder_file_path_pattern"
+	assertIndexedPlan(t, plan, raw, index, "file_path ~>=~")
+	var onIndex []planNode
+	plan.walk(func(node planNode) {
+		if strings.Contains(node.JoinType, "Anti") {
+			t.Errorf("generic plan joins the orphan check as an anti join: %s", raw)
+		}
+		if node.IndexName == index {
+			onIndex = append(onIndex, node)
+		}
+	})
+	if len(onIndex) != 1 {
+		t.Fatalf("generic plan has %d nodes on %s, want 1: %s", len(onIndex), index, raw)
+	}
+	for _, bound := range []string{"file_path ~>=~", "file_path ~<~"} {
+		if !strings.Contains(onIndex[0].IndexCond, bound) {
+			t.Errorf("index condition %q lacks %s: %s", onIndex[0].IndexCond, bound, raw)
+		}
+	}
+}
+
+// themeOwners returns the sorted owner paths of the folder's theme rows.
+func themeOwners(t *testing.T, pool *pgxpool.Pool, folderID int) []string {
+	t.Helper()
+	rows, err := pool.Query(t.Context(), `SELECT owner_path FROM item_theme_songs WHERE media_folder_id=$1 ORDER BY owner_path`, folderID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	got := []string{}
+	for rows.Next() {
+		var owner string
+		if err := rows.Scan(&owner); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, owner)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+// explainGenericPlan returns the generic plan of query and its raw JSON for
+// failure messages.
+func explainGenericPlan(t *testing.T, conn *pgconn.PgConn, query string) (planNode, []byte) {
 	t.Helper()
 	// GENERIC_PLAN needs the simple query protocol to leave $n unbound.
 	results, err := conn.Exec(t.Context(), `EXPLAIN (GENERIC_PLAN, FORMAT JSON) `+query).ReadAll()
@@ -179,8 +317,22 @@ func assertIndexedGenericPlan(t *testing.T, conn *pgconn.PgConn, query, index, c
 	if err := json.Unmarshal(raw, &explained); err != nil || len(explained) != 1 {
 		t.Fatalf("decode plan %s: %v", raw, err)
 	}
+	return explained[0].Plan, raw
+}
+
+// assertIndexedGenericPlan fails unless the generic plan of query bounds cond on
+// index and never reads media_files sequentially. pgx prepares statements, and
+// PostgreSQL may switch them to a generic plan after five executions.
+func assertIndexedGenericPlan(t *testing.T, conn *pgconn.PgConn, query, index, cond string) {
+	t.Helper()
+	plan, raw := explainGenericPlan(t, conn, query)
+	assertIndexedPlan(t, plan, raw, index, cond)
+}
+
+func assertIndexedPlan(t *testing.T, plan planNode, raw []byte, index, cond string) {
+	t.Helper()
 	var indexed bool
-	explained[0].Plan.walk(func(node planNode) {
+	plan.walk(func(node planNode) {
 		if node.RelationName == "media_files" && node.NodeType == "Seq Scan" {
 			t.Errorf("generic plan reads media_files sequentially: %s", raw)
 		}
@@ -195,6 +347,7 @@ func assertIndexedGenericPlan(t *testing.T, conn *pgconn.PgConn, query, index, c
 
 type planNode struct {
 	NodeType     string     `json:"Node Type"`
+	JoinType     string     `json:"Join Type"`
 	RelationName string     `json:"Relation Name"`
 	IndexName    string     `json:"Index Name"`
 	IndexCond    string     `json:"Index Cond"`

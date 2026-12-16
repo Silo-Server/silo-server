@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -270,4 +272,119 @@ func TestRegistrationAndRetitleSerializeOnTheFileRowDB(t *testing.T) {
 			t.Fatalf("parked download is on file %d, want the stand-in", got)
 		}
 	})
+}
+
+func seedGrantDevice(t *testing.T) managedFixture {
+	t.Helper()
+	f := seedManagedFixture(t)
+	key := uuid.NewString()
+	if _, err := f.pool.Exec(t.Context(), `INSERT INTO auth_device_keys
+		(id,user_id,public_key,key_id,kind,name,enrolled_via)
+		VALUES ($1,$2,convert_to(left($1::uuid::text,32),'UTF8'),$1::uuid::text,'app','test','grant')`, key, f.userID); err != nil {
+		t.Fatal(err)
+	}
+	f.deviceA = "silo-app-" + key
+	if err := f.repo.EnsureDevice(t.Context(), f.userID, f.profileA, f.deviceA, "Grant", "test"); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// The download foreign key acquires the account row. A transaction already
+// holding that row must be able to revoke the installation before insert.
+func TestGrantRegistrationLockOrderDB(t *testing.T) {
+	f := seedGrantDevice(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	hold, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = hold.Rollback(ctx) }()
+	if _, err := hold.Exec(ctx, `SELECT 1 FROM users WHERE id=$1 FOR UPDATE`, f.userID); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- f.repo.Create(ctx, f.fenceDownload(f.deviceA, f.fileID, f.contentID, true)) }()
+	waitBlockedBy(ctx, t, f.pool, int(hold.Conn().PgConn().PID()))
+	if _, err := hold.Exec(ctx, `SELECT 1 FROM auth_device_keys WHERE user_id=$1 FOR UPDATE NOWAIT`, f.userID); err != nil {
+		t.Errorf("registration took key before account: %v", err)
+	}
+	if err := hold.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A revoker holding the key must still be able to lock the monitor. Otherwise
+// a concurrent edit or sync that needs the key will deadlock with revocation.
+func TestGrantMonitorLockOrderDB(t *testing.T) {
+	f := seedGrantDevice(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	repo := NewSubscriptionRepository(f.pool)
+	sub, err := repo.Upsert(ctx, &Subscription{ID: f.deviceA, UserID: f.userID, ProfileID: f.profileA, DeviceID: f.deviceA, SeriesID: f.contentID, Mode: "all"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, write := range map[string]func() error{
+		"update": func() error { return repo.Update(ctx, sub) },
+		"mutate": func() error {
+			_, err := repo.Mutate(ctx, sub.UserID, sub.ProfileID, sub.DeviceID, sub.ID, false, func(*Subscription) error { return nil })
+			return err
+		},
+		"sync": func() error {
+			return repo.WithLocked(ctx, sub.UserID, sub.ProfileID, sub.DeviceID, sub.ID, func(_ *Subscription, tx pgx.Tx) error {
+				_, err := (managedRegistryStore{tx}).CreateManagedEntriesBatch(ctx, []*Download{f.fenceDownload(f.deviceA, f.fileID, f.contentID, true)})
+				return err
+			})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			hold, err := f.pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = hold.Rollback(ctx) }()
+			if _, err := hold.Exec(ctx, `SELECT 1 FROM auth_device_keys WHERE user_id=$1 FOR UPDATE`, f.userID); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() { done <- write() }()
+			waitBlockedBy(ctx, t, f.pool, int(hold.Conn().PgConn().PID()))
+			if _, err := hold.Exec(ctx, `SELECT 1 FROM download_subscriptions WHERE id=$1 FOR UPDATE NOWAIT`, sub.ID); err != nil {
+				t.Errorf("writer took monitor before key: %v", err)
+			}
+			if err := hold.Rollback(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+// A replacement may arrive after both an administrator and the app owner
+// have revoked the download. The first revocation keeps its original reason.
+func TestReplacementCannotRestoreARevokedAppDownloadDB(t *testing.T) {
+	ctx := t.Context()
+	f := seedGrantDevice(t)
+	existing := f.fenceDownload("grant-replace-"+f.contentID, f.fileID, f.contentID, true)
+	if err := f.repo.Create(ctx, existing); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.repo.RevokeManaged(ctx, RevokeRequest{IDs: []string{existing.ID}, Reason: "administrator"}, newStorageBatchID()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, "UPDATE auth_device_keys SET revoked_at=now() WHERE user_id=$1", f.userID); err != nil {
+		t.Fatal(err)
+	}
+	next := f.fenceDownload("", f.fileID, f.contentID, true)
+	got, err := f.repo.ReplaceManagedEntry(ctx, existing, next)
+	if err != nil || got.Status != StatusRevoked || got.Revision != existing.Revision {
+		t.Fatalf("stale replacement: %+v %v", got, err)
+	}
 }

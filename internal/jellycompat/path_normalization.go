@@ -133,6 +133,10 @@ func canonicalizeCompatPath(path string) string {
 		return "/Localization/Cultures"
 	case "/syncplay/list":
 		return "/SyncPlay/List"
+	case "/plugins":
+		return "/Plugins"
+	case "/packages":
+		return "/Packages"
 	case "/branding/css":
 		return "/Branding/Css"
 	case "/branding/css.css":

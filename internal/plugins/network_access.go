@@ -62,8 +62,8 @@ type NetworkAccessReport struct {
 }
 
 // NetworkAccessStatusSink receives the status a provider answered to an
-// on-demand read or command, so the host's cached view (WebSocket origin
-// allow list, later stream URL selection) does not wait for the plugin's next
+// on-demand read or command, so the host's cached view (OAuth start
+// origins, later stream URL selection) does not wait for the plugin's next
 // push. *netaccess.Broker implements it.
 type NetworkAccessStatusSink interface {
 	IngressToken(installationID int) (string, bool)

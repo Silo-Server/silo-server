@@ -8,7 +8,6 @@ import {
   formatActivityBucketLabel,
   formatRatePercentNumber,
   parseInsightsUrlState,
-  widgetRangeToInsightsRange,
 } from "./insightsHelpers";
 
 describe("parseInsightsUrlState", () => {
@@ -19,13 +18,6 @@ describe("parseInsightsUrlState", () => {
     expect(state.tz).toBe("America/New_York");
     expect(state.libraryId).toBeUndefined();
     expect(state.userId).toBeUndefined();
-  });
-
-  it("maps dashboard widget ranges", () => {
-    expect(widgetRangeToInsightsRange("hour")).toBe("7d");
-    expect(widgetRangeToInsightsRange("day")).toBe("7d");
-    expect(widgetRangeToInsightsRange("week")).toBe("7d");
-    expect(widgetRangeToInsightsRange("month")).toBe("30d");
   });
 
   it("parses explicit tab, custom range dates, timezone, library, and account", () => {

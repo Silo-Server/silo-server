@@ -3,6 +3,7 @@ import { Check, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { SettingRow } from "@/components/settings/SettingRow";
 import { SettingsGroup } from "@/components/settings/SettingsGroup";
 import { SettingsSubheading } from "@/components/settings/SettingsSubheading";
 import { BadgeImagesControl } from "@/components/overlays/settings/BadgeImagesControl";
@@ -18,6 +19,13 @@ import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { useOverlayPrefs } from "@/hooks/useOverlayPrefs";
+import { useProfileDefaultWriter } from "@/hooks/queries/profileDefaults";
+import {
+  settingsCapabilitiesSupportKey,
+  useEffectiveSettings,
+  useSettingsCapabilities,
+} from "@/hooks/queries/settingValues";
+import { toastSettingWriteError } from "@/hooks/queries/settingWriteOffline";
 import { useShownRatingSources } from "@/hooks/queries/ratingsCapability";
 import { useT, type MessageKey } from "@/i18n";
 import type { EnabledCardQuickActionMode } from "@/lib/cardQuickActions";
@@ -37,6 +45,8 @@ import {
   type OverlayItemConfig,
   type OverlayPosition,
 } from "@/lib/overlays";
+import { SETTING_DEFINITIONS, SETTING_KEYS } from "@/lib/settingsContract";
+import { settingDescription, settingLabel } from "@/lib/settingsText";
 import { cn } from "@/lib/utils";
 
 import { ChoiceButtons } from "@/components/settings/ChoiceButtons";
@@ -111,11 +121,13 @@ function BadgeAdjust({
             aria-label={t("web.settings.cardOverlay.position")}
             className="bg-muted/50 border-border/70 relative aspect-[2/3] w-20 shrink-0 rounded-md border"
           >
-            {/* The top-right corner is the watch-status indicator's. */}
+            {/* The top-right corner is the watch-status indicator's. It and the
+                unselected markers are outlined in --input, the theme's 3:1 control
+                edge; only the selected marker is filled, so any accent stands out. */}
             <span
               aria-hidden="true"
               // eslint-disable-next-line silo/no-physical-direction -- a corner of the artwork
-              className="border-foreground/25 absolute top-1 right-1 h-3.5 w-3.5 rounded-full border border-dashed"
+              className="border-input absolute top-1 right-1 h-3.5 w-3.5 rounded-full border border-dashed"
             />
             {POSITION_OPTIONS.map((option) => {
               const active = config.position === option.value;
@@ -131,7 +143,7 @@ function BadgeAdjust({
                   className={cn(
                     "focus-visible:ring-ring absolute rounded-sm transition-colors focus-visible:ring-2 focus-visible:outline-none",
                     POSITION_CLASSES[option.value],
-                    active ? "bg-primary" : "bg-foreground/15 hover:bg-foreground/30",
+                    active ? "bg-primary" : "border-input hover:border-muted-foreground border",
                   )}
                 />
               );
@@ -276,6 +288,60 @@ function BadgeRow({
   );
 }
 
+const UNSTARTED_COUNTS_KEY = SETTING_KEYS.UI_CARD_UNSTARTED_EPISODE_COUNTS;
+
+/**
+ * The opt-in for episode counts on posters of series and seasons the profile
+ * hasn't started. The count sits in the watch-status corner, not a badge, so
+ * the switch stays visible while badges are off. Hidden against a server whose
+ * manifest predates it.
+ */
+function UnstartedEpisodeCountsRow() {
+  const t = useT();
+  const capabilities = useSettingsCapabilities();
+  const isSupported = settingsCapabilitiesSupportKey(capabilities.data, UNSTARTED_COUNTS_KEY);
+  const { data: effective, isError } = useEffectiveSettings({
+    keys: [UNSTARTED_COUNTS_KEY],
+    enabled: isSupported,
+  });
+  const { save, isSaving } = useProfileDefaultWriter(effective);
+  if (!isSupported) return null;
+
+  const definition = SETTING_DEFINITIONS[UNSTARTED_COUNTS_KEY];
+  // No switch until the saved value is known: a pending or failed first read
+  // must not show the default as if it were the profile's choice. A failed
+  // refetch keeps the switch on the value already read, but that value may be
+  // out of date (after a save whose re-read failed it is the old one), so the
+  // row says the read failed. The effective endpoint resolves an unset key to
+  // the contract default.
+  const value = effective?.[UNSTARTED_COUNTS_KEY]?.value;
+  const known = typeof value === "boolean";
+  return (
+    <SettingRow
+      label={settingLabel(definition)}
+      description={
+        isError
+          ? t("web.settings.cardOverlay.unstartedCountsLoadFailed")
+          : settingDescription(definition)
+      }
+      control={(id) =>
+        known ? (
+          <Switch
+            id={id}
+            checked={value}
+            disabled={isSaving}
+            onCheckedChange={(next) =>
+              save(UNSTARTED_COUNTS_KEY, next).catch((error: unknown) =>
+                toastSettingWriteError(error, t("web.settings.cardOverlay.saveFailed")),
+              )
+            }
+          />
+        ) : null
+      }
+    />
+  );
+}
+
 /**
  * Shortcut buttons and badges on media cards. These preferences are
  * profile-wide and stored apart from the web card layout, so they render even
@@ -390,6 +456,8 @@ export function CardOverlaySettings({ onShortcutsPicked }: { onShortcutsPicked?:
             onCheckedChange={setOverlaysEnabled}
           />
         </div>
+
+        <UnstartedEpisodeCountsRow />
 
         {overlaysEnabled ? (
           <>

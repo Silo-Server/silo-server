@@ -14,6 +14,7 @@ import {
 import { useT } from "@/i18n";
 
 import ActionBar, { type ActionBarProps } from "./ActionBar";
+import { issueTargetOfItem } from "@/lib/issueText";
 import { useDetailWatchedActions } from "./useDetailWatchedActions";
 
 type UserActionProps =
@@ -92,6 +93,7 @@ export default function MediaUserActionBar({ item, ...props }: MediaUserActionBa
         {...props}
         {...watchedActions}
         itemTitle={item.title}
+        reportSubject={props.reportKind ? issueTargetOfItem(item, props.reportKind) : undefined}
         onToggleFavorite={handleToggleFavorite}
         isFavorite={isFavorite}
         onToggleWatchlist={handleToggleWatchlist}

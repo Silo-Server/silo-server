@@ -3,6 +3,7 @@ package nodesource
 import (
 	"fmt"
 	"net/http"
+	"time"
 )
 
 // Source access modes, the node configuration's source_access
@@ -50,8 +51,9 @@ type OpenResponse struct {
 // StatusError is an answer from the core other than the one a source call
 // expects.
 type StatusError struct {
-	Op     string
-	Status int
+	Op         string
+	Status     int
+	RetryAfter time.Duration
 }
 
 func (e *StatusError) Error() string {

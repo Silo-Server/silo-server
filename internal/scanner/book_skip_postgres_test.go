@@ -156,8 +156,8 @@ func seedUnchangedBooks(t testing.TB, pool *pgxpool.Pool, folder *models.MediaFo
 	}{
 		{`INSERT INTO media_items (content_id,type,title,status,genres) SELECT id,$2,id,'local','{}'::text[] FROM unnest($1::text[]) id`, []any{ids, kind}},
 		{`INSERT INTO media_item_libraries (content_id,media_folder_id) SELECT unnest($1::text[]),$2`, []any{ids, folder.ID}},
-		{`INSERT INTO media_files (content_id,media_folder_id,file_path,observed_root_path,canonical_root_path,file_size,file_modified_at,group_key_version)
-    SELECT id,$1,path,root,canonical,4,mtime,$7 FROM unnest($2::text[],$3::text[],$4::text[],$5::text[],$6::timestamptz[]) AS f(id,path,root,canonical,mtime)`, []any{folder.ID, ids, paths, roots, canonicalRoots, mtimes, ebookGroupKeyVersion}},
+		{`INSERT INTO media_files (content_id,media_folder_id,file_path,observed_root_path,canonical_root_path,file_size,file_modified_at,group_key_version,audio_details)
+    SELECT id,$1,path,root,canonical,4,mtime,$7,jsonb_build_object('version',$8::int) FROM unnest($2::text[],$3::text[],$4::text[],$5::text[],$6::timestamptz[]) AS f(id,path,root,canonical,mtime)`, []any{folder.ID, ids, paths, roots, canonicalRoots, mtimes, ebookGroupKeyVersion, models.AudioFileDetailsVersion}},
 	} {
 		if _, err := pool.Exec(ctx, stmt.sql, stmt.args...); err != nil {
 			t.Fatal(err)
@@ -195,34 +195,6 @@ func TestUnchangedBooksDoNotQueryLiteraryWorks(t *testing.T) {
 			}
 		})
 	}
-}
-
-// Run against an otherwise idle migrated Postgres, e.g. -run '^$' -bench
-// BenchmarkUnchangedEbookScan -benchtime=3000x -count=3. Fixtures are outside timing.
-func BenchmarkUnchangedEbookScan(b *testing.B) {
-	pool := newBookScanTestPool(b)
-	folder := newBookScanTestFolder(b, pool, "ebooks")
-	paths := seedUnchangedBooks(b, pool, folder, 3000)
-	s := NewScanner(NewFileRepository(pool), "ffprobe", nil, 1, false, 0)
-	s.SetLiteraryWorkLinker(literaryworks.NewService(literaryworks.NewRepository(pool)))
-	groupLocks := newEbookGroupLocks()
-	counts := &bookQueryCounts{}
-	ctx := context.WithValue(context.Background(), bookQueryTraceKey{}, counts)
-	var skipped int64
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		if err := s.reconcileEbookFile(ctx, folder, paths[i%len(paths)], &skipped, groupLocks); err != nil {
-			b.Fatal(err)
-		}
-	}
-	b.StopTimer()
-	if skipped != int64(b.N) {
-		b.Fatalf("skipped=%d, want %d", skipped, b.N)
-	}
-	b.ReportMetric(float64(counts.total)/float64(b.N), "queries/file")
-	b.ReportMetric(float64(counts.literary)/float64(b.N), "literary-queries/file")
-	b.ReportMetric(float64(counts.elapsed-counts.literaryElapsed)/float64(b.N)/1e3, "skip-query-us/file")
-	b.ReportMetric(float64(counts.literaryElapsed)/float64(b.N)/1e3, "literary-query-us/file")
 }
 
 func TestEbookScanBatchesSkipQueries(t *testing.T) {
@@ -302,41 +274,6 @@ func TestEbookSkipPreloadPreservesEligibility(t *testing.T) {
 			}
 		})
 	}
-}
-
-func BenchmarkUnchangedEbookBatch(b *testing.B) {
-	pool := newBookScanTestPool(b)
-	folder := newBookScanTestFolder(b, pool, "ebooks")
-	paths := seedUnchangedBooks(b, pool, folder, 3000)
-	s := NewScanner(NewFileRepository(pool), "ffprobe", nil, 1, false, 0)
-	s.SetLiteraryWorkLinker(literaryworks.NewService(literaryworks.NewRepository(pool)))
-	groupLocks := newEbookGroupLocks()
-	counts := &bookQueryCounts{}
-	ctx := context.WithValue(context.Background(), bookQueryTraceKey{}, counts)
-	var skipped int64
-	b.ResetTimer()
-	for start := 0; start < b.N; {
-		offset := start % len(paths)
-		count := min(ebookSkipBatchSize, b.N-start, len(paths)-offset)
-		batch := paths[offset : offset+count]
-		state, err := s.fileRepo.loadEbookSkipState(ctx, folder.ID, batch)
-		if err != nil {
-			b.Fatal(err)
-		}
-		for _, path := range batch {
-			if err := s.reconcileEbookFileWithSkipState(ctx, folder, path, &skipped, nil, groupLocks, state); err != nil {
-				b.Fatal(err)
-			}
-		}
-		start += count
-	}
-	b.StopTimer()
-	if skipped != int64(b.N) {
-		b.Fatalf("skipped=%d, want %d", skipped, b.N)
-	}
-	b.ReportMetric(float64(counts.total)/float64(b.N), "queries/file")
-	b.ReportMetric(float64(counts.literary)/float64(b.N), "literary-queries/file")
-	b.ReportMetric(float64(counts.elapsed-counts.literaryElapsed)/float64(b.N)/1e3, "skip-query-us/file")
 }
 
 // Duplicate copies of one recording share an item, and the book's runtime is
@@ -1113,6 +1050,102 @@ JSON
 	if again.FilesDeleted != 0 || again.MembershipsRemoved != 0 || again.ItemsDeleted != 0 {
 		t.Fatalf("rescan after removal removed something: %+v", again)
 	}
+}
+
+// TestScanFolderAudiobookReportsFailuresAndProtectedFilesDB covers issue
+// #5521: an audiobook scan reported no failed books, no files kept because
+// their storage was offline or looked emptied, and no blocked cleanup, so the
+// scan history and the audiobook metadata refresh showed less than happened.
+// Errors counts the books the scan could not read, MissingSkippedProtected the
+// cataloged files it left alone under an offline or suspect-empty root, and
+// EmptyRootGuarded reports a cleanup the empty-root guard blocked.
+func TestScanFolderAudiobookReportsFailuresAndProtectedFilesDB(t *testing.T) {
+	pool := newScannerTestPool(t)
+	ctx := t.Context()
+	base := t.TempDir()
+	rootA, rootB := filepath.Join(base, "a"), filepath.Join(base, "b")
+	ffprobe := filepath.Join(t.TempDir(), "ffprobe")
+	// ffprobe rejects every part of a book whose folder is named Broken.
+	writeFakeTool(t, ffprobe, `#!/bin/sh
+for last; do :; done
+case "$last" in *Broken*) echo "Invalid data found when processing input" >&2; exit 1;; esac
+cat <<'JSON'
+{"format":{"format_name":"mov,mp4,m4a","duration":"3600.0","size":"1","bit_rate":"64000","tags":{"title":"Some Book","artist":"Some Author","date":"2020"}},"streams":[{"index":0,"codec_type":"audio","codec_name":"aac","channels":2}],"chapters":[]}
+JSON
+`)
+	folderID := seedDeadRootTestFolder(t, pool, "audiobooks", fmt.Sprintf("scan-failures-%d", time.Now().UnixNano()))
+	folder := &models.MediaFolder{ID: folderID, Type: "audiobooks", Paths: []string{rootA, rootB}}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id IN (SELECT content_id FROM media_files WHERE media_folder_id = $1)`, folderID)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_item_libraries WHERE media_folder_id = $1`, folderID)
+	})
+	addBook := func(root, name string, parts int) {
+		t.Helper()
+		dir := filepath.Join(root, "Some Author", name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for part := 1; part <= parts; part++ {
+			if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("part%d.m4b", part)), []byte("x"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	s := NewScanner(NewFileRepository(pool), ffprobe, nil, 2, false, time.Hour)
+	scan := func(step string, errors, missing, protected int, guarded bool) {
+		t.Helper()
+		got, err := s.ScanFolder(ctx, folder)
+		if err != nil {
+			t.Fatalf("%s: scan: %v", step, err)
+		}
+		if got.Errors != errors || got.Missing != missing || got.MissingSkippedProtected != protected || got.EmptyRootGuarded != guarded {
+			t.Fatalf("%s: errors/missing/missing_skipped_protected/empty_root_guarded = %d/%d/%d/%v, want %d/%d/%d/%v",
+				step, got.Errors, got.Missing, got.MissingSkippedProtected, got.EmptyRootGuarded, errors, missing, protected, guarded)
+		}
+	}
+
+	addBook(rootA, "Good", 1)
+	addBook(rootA, "Broken", 2)
+	addBook(rootB, "Other", 2)
+	scan("one unreadable book", 1, 0, 0, false)
+
+	// Root B goes offline: its two files are kept, not marked missing.
+	if err := os.RemoveAll(rootB); err != nil {
+		t.Fatal(err)
+	}
+	scan("root offline", 1, 0, 2, false)
+
+	// Root B comes back as an empty mountpoint.
+	if err := os.Mkdir(rootB, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	scan("root suspect-empty", 1, 0, 2, false)
+
+	// Root B can be stat'ed but not read.
+	if os.Geteuid() != 0 {
+		if err := os.Chmod(rootB, 0); err != nil {
+			t.Fatal(err)
+		}
+		// A failed step must not leave t.TempDir unable to remove root B.
+		t.Cleanup(func() { _ = os.Chmod(rootB, 0o755) })
+		scan("root unreadable", 1, 0, 2, false)
+		if err := os.Chmod(rootB, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Both roots walk empty: the guard blocks cleanup until it is confirmed.
+	if err := os.RemoveAll(filepath.Join(rootA, "Some Author")); err != nil {
+		t.Fatal(err)
+	}
+	scan("every root empty", 0, 0, 0, true)
+
+	// Every root offline: the scan reconciles nothing and keeps all three
+	// indexed files.
+	if err := os.RemoveAll(base); err != nil {
+		t.Fatal(err)
+	}
+	scan("every root offline", 0, 0, 3, false)
 }
 
 // TestScanFolderBookLibrariesReportCatalogChangesDB covers issue #5526: ebook

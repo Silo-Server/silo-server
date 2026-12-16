@@ -651,7 +651,9 @@ to the plugin service, so neither package imports the other.
   values were secret, so every value is write-only. The owner's next
   settings save writes the record: a value it replaces is classified by the
   schema then current, and every value it leaves alone stays write-only.
-  Only fields
+  The envelope, the merge of a write over it, the public view and the
+  redaction of plugin text live in `internal/pluginsettings`, so other
+  records that hold plugin settings can share them. Only fields
   the current schema classifies as public are returned, so a stored field a
   plugin upgrade stopped declaring stays hidden. Names are unique per account
   profile. Restoring a backup carries live destinations and webhooks back by

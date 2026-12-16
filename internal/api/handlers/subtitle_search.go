@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"path/filepath"
 
@@ -100,6 +101,7 @@ func (h *SubtitleSearchHandler) searchAuthorizedSubtitles(ctx context.Context, f
 	languages = subtitles.NormalizeBridgeSearchLanguages(languages)
 	meta, err := h.mediaResolver.GetMediaFileWithMetadata(ctx, fileID)
 	if err != nil {
+		slog.ErrorContext(ctx, "subtitle search metadata lookup failed", "component", "api", "media_file_id", fileID, "error", err)
 		return nil, apiError(http.StatusInternalServerError, "metadata_error", "Failed to look up media metadata")
 	}
 	if meta == nil {

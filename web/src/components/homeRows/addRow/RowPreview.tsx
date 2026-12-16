@@ -15,6 +15,8 @@ function emptyMessage(t: Translate, state: PreviewState, offText: string): strin
       return offText;
     case "error":
       return t("web.home.addRow.preview.failed");
+    case "rejected":
+      return t("web.home.addRow.preview.rejected", { reason: state.reason });
     case "ready":
       return state.items.length === 0 ? t("web.home.addRow.preview.empty") : null;
     default:

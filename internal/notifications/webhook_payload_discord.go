@@ -138,6 +138,12 @@ func discordEmbedAuthorLine(row DeliveryRow) string {
 		return "Your request was approved on Silo"
 	case DeliveryTypeRequestDeclined:
 		return "Your request was declined on Silo"
+	case DeliveryTypeIssueResolved:
+		return "Your issue was resolved on Silo"
+	case DeliveryTypeIssueDismissed:
+		return "Your issue was dismissed on Silo"
+	case DeliveryTypeIssueReply:
+		return "An admin replied to your issue on Silo"
 	default:
 		return genericNotificationTitle
 	}
@@ -168,8 +174,13 @@ func buildDiscordDigestEntry(row DeliveryRow, test bool) discordDigestEntry {
 	title := truncateWithEllipsis(discordEmbedTitle(row), discordTitleLimit)
 
 	overview := row.SeriesOverview
-	if row.Type == DeliveryTypeEpisodeAvailable && row.EpisodeOverview != "" {
+	switch {
+	case row.Type == DeliveryTypeEpisodeAvailable && row.EpisodeOverview != "":
 		overview = row.EpisodeOverview
+	case isIssueDeliveryType(row.Type):
+		// An issue notice says what changed (the reply or note), not what
+		// the title is about.
+		overview = issueDisplay(row, NotificationDisplay{}).Body
 	}
 	isRequestType := row.Type == DeliveryTypeRequestFulfilled || isRequestLifecycleType(row.Type)
 	var requestFlags RequestFlags
@@ -249,6 +260,13 @@ func discordEmbedTitle(row DeliveryRow) string {
 			return titleWithYear(row.SeriesTitle, row.Year)
 		}
 		return "Watchlist title available"
+	case DeliveryTypeIssueResolved, DeliveryTypeIssueDismissed, DeliveryTypeIssueReply:
+		// The title rides in the flags, and only while the reporter can
+		// still open it.
+		if subject := issueSubject(parseIssueFlags(row.ReasonFlags)); subject != "" {
+			return subject
+		}
+		return "Issue update"
 	case DeliveryTypeRequestApproved, DeliveryTypeRequestDeclined:
 		// No catalog join exists for an unfulfilled request; the title rides
 		// in the reason flags.

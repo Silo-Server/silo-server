@@ -18,9 +18,14 @@ export function usePersonalApiKeyScopes() {
   });
 }
 
-export function usePersonalApiKeys(profileId: string) {
+export function usePersonalApiKeys(profileId: string, enabled = true) {
   return useInfiniteQuery({
     queryKey: listKey(profileId),
+    enabled,
+    // Keys change from other places too (the admin API Keys page, the primary
+    // profile creating one for this profile), and Settings lists this page
+    // only while the profile holds keys, so check again on every mount.
+    staleTime: 0,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) => listPersonalApiKeysPage(pageParam),
     getNextPageParam: (last) => last.nextCursor,

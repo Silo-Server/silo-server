@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"go.opentelemetry.io/otel/trace"
 
 	evt "github.com/Silo-Server/silo-server/internal/events"
 )
@@ -145,11 +146,21 @@ func (c *socketCloser) closeWhenDone(ctx context.Context) (stop func() bool) {
 
 // recheckSocketAuthority calls check every interval (eventsSessionCheckInterval
 // when it is not positive) until ctx ends and cancels ctx with the first
-// error, which names the close code.
+// error, which names the close code. It stops once less than
+// socketAuthorityCheckTimeout of ctx's deadline is left: the socket closes
+// for its lifetime first, and a check the deadline cuts short would be
+// counted as a database timeout (#5564). A lifetime that is a multiple of
+// interval puts its last tick at the deadline itself.
+//
+// ctx usually carries the upgrade request's server span, which stays open as
+// long as the socket. Each check runs outside that trace, so a socket open
+// for hours does not add the check's database spans to that one trace every
+// interval (#6123); ctx's deadline, cancellation and values still apply.
 func recheckSocketAuthority(ctx context.Context, cancel context.CancelCauseFunc, interval time.Duration, check func(context.Context) error) {
 	if interval <= 0 {
 		interval = eventsSessionCheckInterval
 	}
+	untraced := trace.ContextWithSpanContext(ctx, trace.SpanContext{})
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
@@ -157,7 +168,10 @@ func recheckSocketAuthority(ctx context.Context, cancel context.CancelCauseFunc,
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			checkCtx, stop := context.WithTimeout(ctx, socketAuthorityCheckTimeout)
+			if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < socketAuthorityCheckTimeout {
+				return
+			}
+			checkCtx, stop := context.WithTimeout(untraced, socketAuthorityCheckTimeout)
 			err := check(checkCtx)
 			stop()
 			if err != nil {

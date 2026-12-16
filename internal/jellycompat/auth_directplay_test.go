@@ -52,6 +52,9 @@ func TestPlaybackSessionAuth_ExplicitPlaybackGrant(t *testing.T) {
 		{"login token", "/Videos/item123/stream.mkv", "compat-tok", http.StatusOK},
 		{"playback grant", "/Videos/item123/stream.mkv?playSessionId=ps1", "", http.StatusOK},
 		{"selected source grant", "/Videos/item123/stream.mkv?PlaySessionId=ps1&MediaSourceId=src9", "", http.StatusOK},
+		{"media-source route grant", "/Videos/src9/stream?static=True&PlaySessionId=ps1&MediaSourceId=src9", "", http.StatusOK},
+		{"media-source route grant without query source", "/Videos/src9/stream?static=True&PlaySessionId=ps1", "", http.StatusOK},
+		{"media-source route contradicting query source", "/Videos/src9/stream?static=True&PlaySessionId=ps1&MediaSourceId=other", "", http.StatusUnauthorized},
 		{"foreign source", "/Videos/item123/stream.mkv?PlaySessionId=ps1&MediaSourceId=other", "", http.StatusUnauthorized},
 		{"foreign item", "/Videos/other/stream.mkv?PlaySessionId=ps1", "", http.StatusUnauthorized},
 		{"foreign download", "/Items/other/Download?PlaySessionId=ps1", "", http.StatusUnauthorized},
@@ -122,38 +125,6 @@ func seedDirectPlaySession(t *testing.T, clock func() time.Time) (*SessionStore,
 	return sessions, playback
 }
 
-// Knowing an item or media-source ID must never grant another viewer's session.
-func TestPlaybackSessionAuth_DirectPlayRequiresAuthority(t *testing.T) {
-	now := fixedNow()
-	clock := func() time.Time { return now }
-
-	cases := []struct {
-		name string
-		url  string
-	}{
-		{"stream + mediaSourceId", "/Videos/item123/stream?static=true&mediaSourceId=src9&container=mkv"},
-		{"stream, route-item lookup (no mediaSourceId)", "/Videos/item123/stream?static=true&container=mkv"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			sessions, playback := seedDirectPlaySession(t, clock)
-			var reached bool
-			router := directPlayRouter(t, sessions, playback, nil, nil, &reached)
-
-			req := httptest.NewRequest(http.MethodGet, tc.url, nil)
-			rec := httptest.NewRecorder()
-			router.ServeHTTP(rec, req)
-
-			if rec.Code != http.StatusUnauthorized {
-				t.Fatalf("status = %d, want 401; body=%s", rec.Code, rec.Body.String())
-			}
-			if reached {
-				t.Fatal("item/source identifiers must not authorize the handler")
-			}
-		})
-	}
-}
-
 func requestWithCompatRouteItem(req *http.Request, itemID string) *http.Request {
 	routeCtx := chi.NewRouteContext()
 	routeCtx.URLParams.Add("id", itemID)
@@ -189,6 +160,7 @@ func TestPlaybackSessionAuth_CredentialLessStaticStreamGrant(t *testing.T) {
 		{name: "no source", path: "/Videos/item123/stream?static=true", want: http.StatusUnauthorized},
 		{name: "other source", path: "/Videos/item123/stream?static=true&mediaSourceId=other", want: http.StatusUnauthorized},
 		{name: "other item", path: "/Videos/other/stream?static=true&mediaSourceId=src9", want: http.StatusUnauthorized},
+		{name: "media-source route alias rejected without credential", path: "/Videos/src9/stream?static=true&mediaSourceId=src9", want: http.StatusUnauthorized},
 		{name: "download route", path: "/Items/item123/Download?static=true&mediaSourceId=src9", want: http.StatusUnauthorized},
 		{name: "other address", path: grantPath, peer: "198.51.100.7:4000", want: http.StatusUnauthorized},
 		{name: "proxied request for a directly connected negotiation", path: grantPath, peer: "10.0.0.9:5000", forwarded: "192.0.2.1", directNegotiation: true, want: http.StatusUnauthorized},

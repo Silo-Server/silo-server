@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   deleteAdminSettingValue: vi.fn(),
   v2: vi.fn(),
   sendAudioChoiceRequest: vi.fn(),
+  sendSubtitleChoiceRequest: vi.fn(),
 }));
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: mocks.toastError } }));
@@ -34,10 +35,22 @@ vi.mock("@/api/v2/request", async () => ({
 }));
 
 vi.mock("@/lib/recipes", () => ({ fetchRecipeCatalog: async () => ({ categories: {} }) }));
-vi.mock("@/player/context/PlayerConfigContext", () => ({ usePlayerConfig: () => ({}) }));
+vi.mock("@/player/context/PlayerConfigContext", () => ({
+  usePlayerConfig: () => ({
+    apiBaseUrl: "/api/v2",
+    getAccessToken: () => "token",
+    getProfileId: () => "p1",
+    getDeviceHeaders: () => ({}),
+  }),
+}));
 vi.mock("@/player/utils/audioChoicePersistence", async () => ({
   ...(await vi.importActual<object>("@/player/utils/audioChoicePersistence")),
   sendAudioChoiceRequest: mocks.sendAudioChoiceRequest,
+}));
+vi.mock("@/player/utils/subtitleChoicePersistence", async () => ({
+  ...(await vi.importActual<object>("@/player/utils/subtitleChoicePersistence")),
+  buildSubtitleChoiceRequests: () => [{}],
+  sendSubtitleChoiceRequest: mocks.sendSubtitleChoiceRequest,
 }));
 
 import { ProfileHomeSections } from "@/pages/admin-users/detail/preferences/ProfileHomeSections";
@@ -47,8 +60,7 @@ import {
   useDeleteAllAdminUserDeviceSettingsForDevice,
   useUpdateAdminUserSetting,
 } from "./admin/users";
-import { useSetSubtitlePreference } from "./subtitles";
-import { useSetAudioPreference } from "./trackPreferences";
+import { SettingWriteOfflineError } from "./settingWriteOffline";
 
 const wrapper = ({ children }: { children: ReactNode }) => (
   <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
@@ -116,25 +128,6 @@ describe("write failures whose error text is developer English", () => {
     );
   });
 
-  it("show a title's track choice's own message", async () => {
-    const audio = renderHook(() => useSetAudioPreference(), { wrapper }).result;
-    const subtitle = renderHook(() => useSetSubtitlePreference(), { wrapper }).result;
-    mocks.v2.mockRejectedValue(new TypeError("Failed to fetch"));
-
-    const audioText = await toastFor(() =>
-      audio.current.mutateAsync({
-        prefId: "series-1",
-        trackIndex: 0,
-        track: { index: 0, language: "eng", codec: "aac", channels: 2 } as never,
-      }),
-    );
-    const subtitleText = await toastFor(() =>
-      subtitle.current.mutateAsync({ prefId: "series-1", selection: null }),
-    );
-    expect(audioText).toBe("Failed to save audio preference");
-    expect(subtitleText).toBe("Failed to save subtitle preference");
-  });
-
   it("show a Home sections save's own message, and keep the server's reason", async () => {
     const row = {
       id: "continue_watching",
@@ -192,43 +185,33 @@ describe("write failures whose error text is developer English", () => {
     expect(await toastFor(pick(new PlayerFetchError(422, "That track isn't in this file.")))).toBe(
       "That track isn't in this file.",
     );
+    // Offline it shares the subtitle pick's notice, one for a burst.
+    await toastFor(pick(new SettingWriteOfflineError()));
+    expect(mocks.toastError.mock.calls).toEqual([
+      ["You're offline, so this change wasn't saved", { id: "setting-write-offline" }],
+    ]);
   });
 
-  it("show one offline notice for a burst of saves made offline", async () => {
-    const admin = renderHook(() => useUpdateAdminUserSetting(), { wrapper }).result;
-    const audio = renderHook(() => useSetAudioPreference(), { wrapper }).result;
+  // A player subtitle pick made offline is refused unsent (#4576); the
+  // viewer is told it wasn't saved, as a settings page tells them.
+  it("show the offline notice for a player subtitle pick made offline", async () => {
+    const { result } = renderHook(
+      () =>
+        useTrackChoicePersistence({ seriesId: "series-1", audioTracks: [], subtitleTracks: [] }),
+      { wrapper },
+    );
     mocks.toastError.mockClear();
+    mocks.sendSubtitleChoiceRequest.mockClear();
     onlineManager.setOnline(false);
     try {
-      await act(() =>
-        Promise.all([
-          admin.current
-            .mutateAsync({
-              userId: 1,
-              key: SETTING_KEYS.NAV_SHORTCUTS,
-              identity: { scope: "account" },
-              value: "{}",
-            })
-            .catch(() => undefined),
-          audio.current
-            .mutateAsync({
-              prefId: "series-1",
-              trackIndex: 0,
-              track: { index: 0, language: "eng", codec: "aac", channels: 2 } as never,
-            })
-            .catch(() => undefined),
-        ]),
-      );
+      result.current.saveSubtitleChoice(0);
+      await vi.waitFor(() => expect(mocks.toastError).toHaveBeenCalled());
     } finally {
       onlineManager.setOnline(true);
     }
-    // Sonner shows toasts that share an id as one.
-    const offline = [
-      "You're offline, so this change wasn't saved",
-      { id: "setting-write-offline" },
-    ];
-    expect(mocks.toastError.mock.calls).toEqual([offline, offline]);
-    expect(mocks.setAdminSettingValue).not.toHaveBeenCalled();
-    expect(mocks.v2).not.toHaveBeenCalled();
+    expect(mocks.toastError.mock.calls).toEqual([
+      ["You're offline, so this change wasn't saved", { id: "setting-write-offline" }],
+    ]);
+    expect(mocks.sendSubtitleChoiceRequest).not.toHaveBeenCalled();
   });
 });

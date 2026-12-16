@@ -4,14 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/downloadprepare"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -215,129 +214,6 @@ func TestPreparedTracksFreezeStreamLayoutInExecutionFingerprint(t *testing.T) {
 	}
 }
 
-// resolveToneMapRefusalCase is one TestResolveToneMapTargetRefusals case.
-type resolveToneMapRefusalCase struct {
-	name     string
-	file     *models.MediaFile
-	preparer EncodePreparer
-	settings SettingsReader
-	canceled bool
-	wantErr  func(error) bool
-	// unfrozen asserts the returned target is the one passed in.
-	unfrozen bool
-}
-
-var resolveToneMapTargetRefusalsCases = func() []resolveToneMapRefusalCase {
-	policyOff := staticDownloadSettings{
-		config.Allow4KTranscodeSettingKey:                 "false",
-		config.PlaybackTranscodeHardwareToneMapSettingKey: "false",
-		config.PlaybackTranscodeSoftwareToneMapSettingKey: "false",
-	}
-	softwareOn := staticDownloadSettings{
-		config.Allow4KTranscodeSettingKey:                 "true",
-		config.PlaybackTranscodeSoftwareToneMapSettingKey: "true",
-	}
-	hardwarePQ := tonemap.Capability{Mode: tonemap.ModeHardware, Backend: tonemap.BackendQSV, SourceKinds: []tonemap.SourceKind{tonemap.SourcePQ}}
-	softwarePQ := softwarePQToneMap()[0]
-	fourK := hdrDownloadTestFile()
-	fourK.VideoTracks[0].Height = 2160
-	return []resolveToneMapRefusalCase{
-		{name: "settings unavailable", wantErr: func(err error) bool { return errors.Is(err, ErrQualityUnavailable) }},
-		{name: "policy disabled", settings: policyOff, wantErr: func(err error) bool { return errors.Is(err, ErrQualityUnavailable) }},
-		{name: "4K fails closed when settings are unavailable", file: fourK, wantErr: func(err error) bool {
-			return errors.Is(err, ErrQualityUnavailable) && strings.Contains(err.Error(), "settings are unavailable")
-		}},
-		{name: "settings read failure is a retryable capability failure", settings: failingDownloadSettings{err: context.DeadlineExceeded}, wantErr: func(err error) bool {
-			return errors.Is(err, context.DeadlineExceeded) && errors.Is(err, ErrCapabilityUnavailable) && !errors.Is(err, ErrQualityUnavailable)
-		}},
-		// The 4K restriction applies before dynamic-range handling.
-		{name: "4K SDR", file: &models.MediaFile{VideoTracks: []models.VideoTrack{{Height: 2160, VideoRange: "SDR"}}}, settings: policyOff, wantErr: func(err error) bool {
-			return errors.Is(err, ErrQualityUnavailable) && strings.Contains(err.Error(), "4K transcoding is disabled")
-		}},
-		{name: "4K unknown dynamic range", file: &models.MediaFile{VideoTracks: []models.VideoTrack{{Height: 2160}}}, settings: policyOff, wantErr: func(err error) bool {
-			return errors.Is(err, ErrQualityUnavailable) && strings.Contains(err.Error(), "4K transcoding is disabled")
-		}},
-		{name: "cancellation with an empty executor inventory", settings: softwareOn, canceled: true, wantErr: func(err error) bool { return errors.Is(err, context.Canceled) }},
-		{
-			name:     "saturated executors are capacity, not quality",
-			preparer: capacityAwareToneMapPreparer{capabilities: tonemap.Capabilities{hardwarePQ, softwarePQ}, available: map[tonemap.Mode]bool{}},
-			settings: staticDownloadSettings{
-				config.Allow4KTranscodeSettingKey:                 "true",
-				config.PlaybackTranscodeHardwareToneMapSettingKey: "true",
-				config.PlaybackTranscodeSoftwareToneMapSettingKey: "true",
-			},
-			wantErr: func(err error) bool {
-				return err != nil && errors.Is(err, ErrCapacityUnavailable) && !errors.Is(err, ErrQualityUnavailable)
-			},
-			unfrozen: true,
-		},
-		{
-			name: "incompatible permitted mode remains quality unavailable",
-			preparer: capacityAwareToneMapPreparer{
-				capabilities: tonemap.Capabilities{softwarePQ},
-				available:    map[tonemap.Mode]bool{tonemap.ModeSoftware: true},
-			},
-			settings: staticDownloadSettings{
-				config.Allow4KTranscodeSettingKey:                 "true",
-				config.PlaybackTranscodeHardwareToneMapSettingKey: "true",
-				config.PlaybackTranscodeSoftwareToneMapSettingKey: "false",
-			},
-			wantErr: func(err error) bool { return errors.Is(err, ErrQualityUnavailable) },
-		},
-		{
-			name: "partial inventory error remains retryable when capacity is unknown",
-			preparer: capacityAwareToneMapPreparer{
-				capabilities: tonemap.Capabilities{hardwarePQ},
-				available:    map[tonemap.Mode]bool{},
-				capacityErr:  map[tonemap.Mode]error{tonemap.ModeHardware: context.DeadlineExceeded},
-			},
-			settings: staticDownloadSettings{
-				config.Allow4KTranscodeSettingKey:                 "true",
-				config.PlaybackTranscodeHardwareToneMapSettingKey: "true",
-			},
-			wantErr: func(err error) bool {
-				return errors.Is(err, context.DeadlineExceeded) && errors.Is(err, ErrCapabilityUnavailable) && !errors.Is(err, ErrCapacityUnavailable) && !errors.Is(err, ErrQualityUnavailable)
-			},
-		},
-		{
-			name: "transient capability error before freezing the recipe", preparer: unavailableToneMapPreparer{}, settings: softwareOn,
-			wantErr: func(err error) bool { return errors.Is(err, context.DeadlineExceeded) }, unfrozen: true,
-		},
-	}
-}()
-
-type unavailableToneMapPreparer struct{}
-
-func (unavailableToneMapPreparer) PrepareFile(context.Context, string, playback.TranscodeOpts, string) (PreparedArtifact, error) {
-	return PreparedArtifact{}, nil
-}
-
-func (unavailableToneMapPreparer) ToneMapCapabilities(context.Context) (tonemap.Capabilities, error) {
-	return nil, context.DeadlineExceeded
-}
-
-func (unavailableToneMapPreparer) LocalFallbackAllowed(context.Context) bool { return false }
-
-type capacityAwareToneMapPreparer struct {
-	capabilities tonemap.Capabilities
-	available    map[tonemap.Mode]bool
-	capacityErr  map[tonemap.Mode]error
-}
-
-func (p capacityAwareToneMapPreparer) PrepareFile(context.Context, string, playback.TranscodeOpts, string) (PreparedArtifact, error) {
-	return PreparedArtifact{}, nil
-}
-
-func (p capacityAwareToneMapPreparer) ToneMapCapabilities(context.Context) (tonemap.Capabilities, error) {
-	return p.capabilities, nil
-}
-
-func (p capacityAwareToneMapPreparer) LocalFallbackAllowed(context.Context) bool { return false }
-
-func (p capacityAwareToneMapPreparer) ToneMapModeAvailable(_ context.Context, mode tonemap.Mode, _ tonemap.SourceKind) (bool, error) {
-	return p.available[mode], p.capacityErr[mode]
-}
-
 func hdrDownloadTestFile() *models.MediaFile {
 	return &models.MediaFile{
 		HDR: true,
@@ -417,6 +293,11 @@ type poolHarness struct {
 	queue   []*Artifact
 	running map[string]chan struct{}
 	started int
+	// claimErr, when set, fails the next claim once.
+	claimErr error
+	// expired, when set, makes every running job claimable again, as a
+	// running row is once its lease lapses.
+	expired bool
 }
 
 func newPoolHarness(jobs, limit int) *poolHarness {
@@ -428,9 +309,20 @@ func newPoolHarness(jobs, limit int) *poolHarness {
 	return h
 }
 
-func (h *poolHarness) claim(context.Context) (*Artifact, error) {
+func (h *poolHarness) claim(_ context.Context, running []string) (*Artifact, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if err := h.claimErr; err != nil {
+		h.claimErr = nil
+		return nil, err
+	}
+	if h.expired {
+		for id := range h.running {
+			if !slices.Contains(running, id) {
+				return &Artifact{ID: id}, nil
+			}
+		}
+	}
 	if len(h.queue) == 0 {
 		return nil, ErrNoArtifactJob
 	}
@@ -453,6 +345,12 @@ func (h *poolHarness) run(ctx context.Context, a *Artifact) {
 	}
 	h.mu.Lock()
 	delete(h.running, a.ID)
+	h.mu.Unlock()
+}
+
+func (h *poolHarness) enqueue(id string) {
+	h.mu.Lock()
+	h.queue = append(h.queue, &Artifact{ID: id})
 	h.mu.Unlock()
 }
 
@@ -506,6 +404,103 @@ func TestDrainPoolAppliesRaisedLimitToRunningQueue(t *testing.T) {
 		}
 		if err := <-done; err != nil {
 			t.Fatalf("drainPool: %v", err)
+		}
+	})
+}
+
+// A job queued after the queue ran empty, while an earlier job still encodes,
+// takes a free slot at once instead of waiting for that encode to finish.
+func TestDrainPoolClaimsJobQueuedWhileOthersRun(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newPoolHarness(1, 2)
+		done := h.start(t)
+		if running, _ := h.counts(); running != 1 {
+			t.Fatalf("running = %d with one queued job, want 1", running)
+		}
+
+		h.enqueue("late")
+		settle()
+		if running, started := h.counts(); running != 2 || started != 2 {
+			t.Fatalf("after queuing a job beside a running one: running = %d, started = %d; want 2, 2", running, started)
+		}
+
+		for range 2 {
+			h.finishOne()
+			settle()
+		}
+		if err := <-done; err != nil {
+			t.Fatalf("drainPool: %v", err)
+		}
+	})
+}
+
+// A failed claim while a job runs, such as a database blip, doesn't stop the
+// pool claiming: a job queued after it still starts beside the running one.
+func TestDrainPoolRetriesFailedClaimWhileJobsRun(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newPoolHarness(1, 2)
+		done := h.start(t)
+		h.mu.Lock()
+		h.claimErr = errors.New("connection reset")
+		h.mu.Unlock()
+		settle()
+
+		h.enqueue("late")
+		settle()
+		if running, started := h.counts(); running != 2 || started != 2 {
+			t.Fatalf("after a failed claim: running = %d, started = %d; want 2, 2", running, started)
+		}
+
+		for range 2 {
+			h.finishOne()
+			settle()
+		}
+		if err := <-done; err != nil {
+			t.Fatalf("drainPool: %v", err)
+		}
+	})
+}
+
+// A running job whose lease lapsed, as when its heartbeat failed through a
+// database outage, is claimable again. The pool must not claim and start it a
+// second time, which would encode the same output path twice.
+func TestDrainPoolDoesNotReclaimItsRunningJob(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newPoolHarness(1, 2)
+		done := h.start(t)
+		h.mu.Lock()
+		h.expired = true
+		h.mu.Unlock()
+		settle()
+		if running, started := h.counts(); running != 1 || started != 1 {
+			t.Fatalf("after its lease lapsed: running = %d, started = %d; want 1, 1", running, started)
+		}
+
+		h.finishOne()
+		settle()
+		if err := <-done; err != nil {
+			t.Fatalf("drainPool: %v", err)
+		}
+	})
+}
+
+// Shutdown while the queue is empty and a job still runs ends the pool and
+// its worker; synctest fails the test if either goroutine is left behind.
+func TestDrainPoolStopsOnCancelWhileJobsRun(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newPoolHarness(1, 2)
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan error, 1)
+		go func() {
+			done <- drainPool(ctx, func() int { return int(h.limit.Load()) }, prepareLimitRecheck, h.claim, h.run)
+		}()
+		settle()
+		cancel()
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Fatalf("drainPool after cancel = %v, want context.Canceled", err)
+		}
+		if running, _ := h.counts(); running != 0 {
+			t.Fatalf("running = %d after drainPool returned, want 0", running)
 		}
 	})
 }

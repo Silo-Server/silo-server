@@ -150,15 +150,18 @@ type ItemRef struct {
 	ContentID string `json:"content_id"`
 	// Kind is movie, series, episode, or the item's own type; empty when
 	// the item was not in the catalog when the backup was taken.
-	Kind    string     `json:"kind"`
-	Title   string     `json:"title"`
-	Year    int        `json:"year"`
-	IMDbID  string     `json:"imdb_id"`
-	TMDBID  string     `json:"tmdb_id"`
-	TVDBID  string     `json:"tvdb_id"`
-	Series  *SeriesRef `json:"series"`
-	Season  int        `json:"season"`
-	Episode int        `json:"episode"`
+	Kind   string     `json:"kind"`
+	Title  string     `json:"title"`
+	Year   int        `json:"year"`
+	IMDbID string     `json:"imdb_id"`
+	TMDBID string     `json:"tmdb_id"`
+	TVDBID string     `json:"tvdb_id"`
+	Series *SeriesRef `json:"series"`
+	// Season and Episode are an episode's numbers in its provider's default order
+	// (format version 8 and later), the numbers restore matches by, not the
+	// ones a series shown in another order shows.
+	Season  int `json:"season"`
+	Episode int `json:"episode"`
 }
 
 // SeriesRef is an episode's series.
@@ -518,7 +521,8 @@ func readItemRefs(ctx context.Context, q queryer, ids []string) ([]ItemRef, erro
 	}
 	rows, err = q.Query(ctx, `
 		SELECT e.content_id, COALESCE(e.title, ''), COALESCE(e.imdb_id, ''), COALESCE(e.tmdb_id, ''), COALESCE(e.tvdb_id, ''),
-			COALESCE(e.season_number, 0), COALESCE(e.episode_number, 0), e.series_id, COALESCE(s.title, ''), COALESCE(s.year, 0),
+			COALESCE(e.provider_season_number, e.season_number, 0), COALESCE(e.provider_episode_number, e.episode_number, 0),
+			e.series_id, COALESCE(s.title, ''), COALESCE(s.year, 0),
 			COALESCE(s.imdb_id, ''), COALESCE(s.tmdb_id, ''), COALESCE(s.tvdb_id, '')
 		FROM episodes e LEFT JOIN media_items s ON s.content_id = e.series_id
 		WHERE e.content_id = ANY($1)`, list)

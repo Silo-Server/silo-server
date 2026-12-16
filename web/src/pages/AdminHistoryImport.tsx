@@ -6,6 +6,8 @@ import {
   getAdminImportMapping,
   isAdminImportConflict,
 } from "@/api/v2/adminHistoryImports";
+import { useQueryClient } from "@tanstack/react-query";
+import { adminKeys } from "@/hooks/queries/keys";
 import { useOptionalAuth } from "@/hooks/useAuth";
 import { useState, useMemo, useCallback, useId } from "react";
 import { useSearchParams } from "react-router";
@@ -45,6 +47,7 @@ import { Switch } from "@/components/ui/switch";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -77,11 +80,13 @@ import {
   useCreateAdminMapping,
   useCreateAdminRunForMapping,
   useDeleteAdminMapping,
+  useUpdateAdminMapping,
   useAdminHistoryImportMappings,
 } from "@/hooks/queries/admin/history-import-admin";
 import { useAdminUsers } from "@/hooks/queries/admin/users";
 import { useAdminUserProfiles } from "@/hooks/queries/admin/history";
 import type {
+  AdminUserProfile,
   CreateHistoryImportSourceRequest,
   HistoryImportExternalUser,
   HistoryImportSource,
@@ -1126,23 +1131,199 @@ const LOOKBACK_CHOICES: { value: string; label: MessageKey; hours?: number }[] =
   { value: "720", label: "web.admin.historyImport.lookback.last30Days", hours: 720 },
 ];
 
+function useAdminUserNames() {
+  const { data: users } = useAdminUsers();
+  return useMemo(() => new Map(users?.map((user) => [user.id, user.username])), [users]);
+}
+
+function MappingProfileDialog({
+  mapping,
+  onClose,
+}: {
+  mapping: HistoryImportUserMapping;
+  onClose: () => void;
+}) {
+  const t = useT();
+  // Keep the tag paired with the destination the admin saw, even during a list refresh.
+  const [original, setOriginal] = useState(mapping);
+  const userMap = useAdminUserNames();
+  // Keep the name selected by the admin even if the profile list refreshes.
+  const [choice, setChoice] = useState<AdminUserProfile | null>(null);
+  const queryClient = useQueryClient();
+  const profiles = useAdminUserProfiles(original.silo_user_id);
+  const update = useUpdateAdminMapping();
+  const conflict =
+    isAdminImportConflict(update.error) ||
+    (choice !== null &&
+      profiles.isSuccess &&
+      !profiles.data.some((p) => p.id === choice.id && p.name === choice.name));
+  const canSave =
+    original.etag &&
+    !conflict &&
+    !update.isPending &&
+    !profiles.isFetching &&
+    profiles.isSuccess &&
+    choice !== null &&
+    choice.id !== original.silo_profile_id;
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && !update.isPending && onClose()}>
+      <DialogContent showCloseButton={!update.isPending}>
+        <DialogHeader>
+          <DialogTitle>{t("web.admin.historyImport.discover.selectProfile")}</DialogTitle>
+        </DialogHeader>
+        <DialogDescription className="text-foreground flex items-center gap-2">
+          <bdi>{original.external_user_name || original.external_user_id}</bdi>
+          <ArrowRight className="size-4 shrink-0 rtl:rotate-180" />
+          <bdi>
+            {original.silo_username ||
+              userMap.get(original.silo_user_id) ||
+              t("web.admin.historyImport.userFallback", { id: original.silo_user_id })}
+          </bdi>
+        </DialogDescription>
+        {profiles.isError ? (
+          <div role="alert" className="space-y-2">
+            <p>{t("web.admin.users.detail.common.loadProfilesFailed")}</p>
+            <Button variant="outline" onClick={() => void profiles.refetch()}>
+              {t("common.retry")}
+            </Button>
+          </div>
+        ) : profiles.isPending ? (
+          <p role="status">{t("common.loading")}</p>
+        ) : (
+          <Select
+            value={choice?.id ?? original.silo_profile_id}
+            onValueChange={(id) => setChoice(profiles.data.find((p) => p.id === id) ?? null)}
+            disabled={update.isPending || conflict}
+          >
+            <SelectTrigger
+              className="w-full"
+              aria-label={t("web.admin.historyImport.discover.profile")}
+            >
+              <SelectValue>
+                {choice?.name ?? original.silo_profile_name ?? original.silo_profile_id}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {profiles.data.map((p) => (
+                <SelectItem key={p.id} value={p.id}>
+                  {p.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        {conflict && (
+          <ImportEditorConflict
+            onReload={async () => {
+              const fresh = await getAdminImportMapping(original.id);
+              await Promise.all([
+                queryClient.invalidateQueries({
+                  queryKey: adminKeys.userProfiles(fresh.silo_user_id),
+                }),
+                queryClient.invalidateQueries({
+                  queryKey: adminKeys.historyImportMappings(fresh.source_id),
+                }),
+              ]);
+              setOriginal(fresh);
+              setChoice(null);
+              update.reset();
+            }}
+          />
+        )}
+        <DialogFooter>
+          <Button variant="outline" disabled={update.isPending} onClick={onClose}>
+            {t("common.cancel")}
+          </Button>
+          <Button
+            disabled={!canSave}
+            onClick={() => {
+              if (!canSave || !choice) return;
+              update.mutate(
+                {
+                  id: original.id,
+                  etag: original.etag,
+                  body: { silo_profile_id: choice.id, expected_profile_name: choice.name },
+                },
+                { onSuccess: onClose },
+              );
+            }}
+          >
+            {update.isPending
+              ? t("web.admin.historyImport.credential.saving")
+              : t("web.admin.historyImport.discover.saveMapping")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function SourceMappings({
+  source,
+  hasActiveRuns,
+}: {
+  source: HistoryImportSource;
+  hasActiveRuns: boolean;
+}) {
+  const t = useT();
+  const query = useAdminHistoryImportMappings(source.id, hasActiveRuns);
+  const { data: capabilities } = useAdminHistoryImportCapabilities();
+  const [editTarget, setEditTarget] = useState<HistoryImportUserMapping | null>(null);
+  const editProfile =
+    capabilities?.guarded_runs && capabilities.guarded_profile_edits ? setEditTarget : undefined;
+
+  // A failed refresh must hide stale run actions without discarding an open draft.
+  return (
+    <>
+      {query.isError ? (
+        <div role="alert" className="space-y-2">
+          <p>{t("web.admin.historyImport.page.mappingsFailed")}</p>
+          <Button
+            variant="outline"
+            disabled={query.isFetching}
+            onClick={() => void query.refetch()}
+          >
+            {t("web.admin.historyImport.page.retryMappings")}
+          </Button>
+        </div>
+      ) : query.isPending ? (
+        <p role="status">{t("web.admin.historyImport.page.loadingMappings")}</p>
+      ) : (
+        <MappingsSection
+          source={source}
+          mappings={query.data}
+          capabilities={capabilities}
+          onEdit={editProfile}
+        />
+      )}
+      {editProfile && editTarget && (
+        <MappingProfileDialog mapping={editTarget} onClose={() => setEditTarget(null)} />
+      )}
+    </>
+  );
+}
+
 function MappingsSection({
   source,
   mappings,
+  capabilities,
+  onEdit,
 }: {
   source: HistoryImportSource;
   mappings: HistoryImportUserMapping[];
+  capabilities: ReturnType<typeof useAdminHistoryImportCapabilities>["data"];
+  onEdit?: (mapping: HistoryImportUserMapping) => void;
 }) {
   const t = useT();
   const userIdBase = useId();
+  const userMap = useAdminUserNames();
   const [discoverOpen, setDiscoverOpen] = useState(false);
   const deleteMapping = useDeleteAdminMapping();
   const createRun = useCreateAdminRunForMapping();
   const bulkRun = useAdminBulkRun();
   const [deleteTarget, setDeleteTarget] = useState<HistoryImportUserMapping | null>(null);
   const [deleteConflict, setDeleteConflict] = useState(false);
-  const { data: users = [] } = useAdminUsers();
-  const { data: capabilities } = useAdminHistoryImportCapabilities();
   const [lookback, setLookback] = useState("full");
   // Only Jellyfin sources accept a lookback; the server refuses it elsewhere.
   const lookbackChoices =
@@ -1159,8 +1340,6 @@ function MappingsSection({
           lookback: t(lookbackChoice.label),
         })
       : t("web.admin.historyImport.mappings.runImport");
-
-  if (!source.has_admin_token || source.needs_reconfiguration) return null;
 
   return (
     <div className="space-y-3">
@@ -1191,7 +1370,15 @@ function MappingsSection({
             <Button
               size="sm"
               variant="outline"
-              onClick={() => bulkRun.mutate({ id: source.id, lookbackHours })}
+              onClick={() =>
+                bulkRun.mutate({
+                  id: source.id,
+                  lookbackHours,
+                  mappingEtags: capabilities?.guarded_runs
+                    ? mappings.map((m) => m.etag ?? "")
+                    : undefined,
+                })
+              }
               disabled={bulkRun.isPending || mappings.length > 200}
             >
               {bulkRun.isPending ? (
@@ -1252,11 +1439,15 @@ function MappingsSection({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>{t("web.admin.historyImport.mappings.column.sourceUser")}</TableHead>
+                <TableHead className="[overflow-wrap:anywhere] whitespace-normal">
+                  {t("web.admin.historyImport.mappings.column.sourceUser")}
+                </TableHead>
                 <TableHead className="hidden sm:table-cell">
                   <ArrowRight className="h-3.5 w-3.5" />
                 </TableHead>
-                <TableHead>{t("web.admin.historyImport.mappings.column.siloUser")}</TableHead>
+                <TableHead className="[overflow-wrap:anywhere] whitespace-normal">
+                  {t("web.admin.historyImport.mappings.column.siloUser")}
+                </TableHead>
 
                 <TableHead className="w-24 text-end">
                   {t("web.admin.historyImport.mappings.column.actions")}
@@ -1266,7 +1457,7 @@ function MappingsSection({
             <TableBody>
               {mappings.map((m) => (
                 <TableRow key={m.id}>
-                  <TableCell>
+                  <TableCell className="[overflow-wrap:anywhere] whitespace-normal">
                     <p id={`${userIdBase}-${m.id}`} className="text-sm font-medium">
                       {m.external_user_name || m.external_user_id}
                     </p>
@@ -1274,22 +1465,32 @@ function MappingsSection({
                   <TableCell className="text-muted-foreground hidden sm:table-cell">
                     <ArrowRight className="h-3.5 w-3.5" />
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="[overflow-wrap:anywhere] whitespace-normal">
                     <p className="text-sm">
-                      {users.find((user) => user.id === m.silo_user_id)?.username ||
+                      {m.silo_username ||
+                        userMap.get(m.silo_user_id) ||
                         t("web.admin.historyImport.userFallback", { id: m.silo_user_id })}
                     </p>
-                    {m.silo_profile_name && (
-                      <p className="text-muted-foreground text-xs">{m.silo_profile_name}</p>
+                    {/* Older servers cannot bind a run to the profile shown here. */}
+                    {capabilities?.guarded_runs && (
+                      <p className="text-muted-foreground text-xs">
+                        {m.silo_profile_name || m.silo_profile_id}
+                      </p>
                     )}
                   </TableCell>
 
                   <TableCell>
                     <div className="flex items-center justify-end gap-1">
                       <Button
-                        size="sm"
+                        size="icon-sm"
                         variant="ghost"
-                        onClick={() => createRun.mutate({ id: m.id, lookbackHours })}
+                        onClick={() =>
+                          createRun.mutate({
+                            id: m.id,
+                            lookbackHours,
+                            mappingEtags: capabilities?.guarded_runs ? [m.etag ?? ""] : undefined,
+                          })
+                        }
                         disabled={createRun.isPending}
                         title={runImportLabel}
                         aria-label={runImportLabel}
@@ -1297,8 +1498,21 @@ function MappingsSection({
                       >
                         <Play className="h-3.5 w-3.5" />
                       </Button>
+                      {onEdit && (
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          onClick={() => onEdit(m)}
+                          disabled={!m.etag}
+                          title={t("web.admin.historyImport.discover.selectProfile")}
+                          aria-label={t("web.admin.historyImport.discover.selectProfile")}
+                          aria-describedby={`${userIdBase}-${m.id}`}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
                       <Button
-                        size="sm"
+                        size="icon-sm"
                         variant="ghost"
                         onClick={() => {
                           setDeleteTarget(m);
@@ -1383,16 +1597,10 @@ function RunsSection({ sourceId }: { sourceId: number }) {
     error,
   } = useAdminHistoryImportRuns(sourceId);
   const t = useT();
-  const { data: users = [] } = useAdminUsers();
+  const userMap = useAdminUserNames();
   const cancelRun = useCancelAdminRun();
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [filter, setFilter] = useState<RunFilter>("all");
-
-  const userMap = useMemo(() => {
-    const m = new Map<number, string>();
-    for (const u of users) m.set(u.id, u.username);
-    return m;
-  }, [users]);
 
   const runs = useMemo(() => {
     if (filter === "all") return allRuns;
@@ -1572,6 +1780,12 @@ function RunsSection({ sourceId }: { sourceId: number }) {
                         </div>
                         <div>
                           <p className="font-medium">
+                            {t("web.admin.historyImport.runs.stat.ratings")}
+                          </p>
+                          <p>{numberText(run.ratings_imported)}</p>
+                        </div>
+                        <div>
+                          <p className="font-medium">
                             {t("web.admin.historyImport.runs.stat.watchlist")}
                           </p>
                           <p>{numberText(run.watchlist_added)}</p>
@@ -1699,17 +1913,11 @@ function AdminHistoryImportPage() {
     selectedId && sources.some((s) => s.id === selectedId) ? selectedId : (sources[0]?.id ?? null);
   const selected = sources.find((s) => s.id === effectiveId);
 
-  // Query runs at page level so we can pass hasActiveRuns to mappings for auto-refresh.
   const { data: runs = [] } = useAdminHistoryImportRuns(
     effectiveId ?? undefined,
     effectiveId != null,
   );
   const hasActiveRuns = runs.some(importRunActive);
-
-  const mappingsQuery = useAdminHistoryImportMappings(
-    selected?.has_admin_token ? (effectiveId ?? undefined) : undefined,
-    hasActiveRuns,
-  );
 
   if (capabilities.isLoading || sourcesLoading)
     return <p>{t("web.admin.historyImport.page.loading")}</p>;
@@ -1748,28 +1956,9 @@ function AdminHistoryImportPage() {
           {t("web.admin.historyImport.page.needsReconfiguration")}
         </p>
       ) : null}
-      {/* Mappings */}
-      {selected &&
-        (mappingsQuery.isError ? (
-          <div role="alert" className="space-y-2">
-            <p>{t("web.admin.historyImport.page.mappingsFailed")}</p>
-            <Button
-              variant="outline"
-              disabled={mappingsQuery.isFetching}
-              onClick={() => void mappingsQuery.refetch()}
-            >
-              {t("web.admin.historyImport.page.retryMappings")}
-            </Button>
-          </div>
-        ) : selected.has_admin_token && mappingsQuery.isPending ? (
-          <p role="status">{t("web.admin.historyImport.page.loadingMappings")}</p>
-        ) : (
-          <MappingsSection
-            key={`mappings:${selected.id}`}
-            source={selected}
-            mappings={mappingsQuery.data ?? []}
-          />
-        ))}
+      {selected?.has_admin_token && !selected.needs_reconfiguration && (
+        <SourceMappings key={selected.id} source={selected} hasActiveRuns={hasActiveRuns} />
+      )}
 
       {/* Recent runs */}
       {selected && effectiveId && (
@@ -1817,7 +2006,8 @@ function AdminHistoryImportPage() {
 
 // PlexAdminImportLimits states what an admin-token Plex import cannot read. Plex
 // session history only records finished plays; resume points, titles marked
-// watched, and watchlists are per-user state that only the user's own sign-in reaches.
+// watched, watchlists, and ratings are per-user state that only the user's own
+// sign-in reaches.
 function PlexAdminImportLimits() {
   const t = useT();
   const headingId = useId();
@@ -1837,6 +2027,7 @@ function PlexAdminImportLimits() {
           <li>{t("web.admin.historyImport.plexLimits.resumePoints")}</li>
           <li>{t("web.admin.historyImport.plexLimits.markedWatched")}</li>
           <li>{t("web.admin.historyImport.plexLimits.watchlists")}</li>
+          <li>{t("web.admin.historyImport.plexLimits.ratings")}</li>
         </ul>
         <p>{t("web.admin.historyImport.plexLimits.outro")}</p>
       </div>

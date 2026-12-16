@@ -86,3 +86,26 @@ func TestDeleteAdminAccountNotifiesSessionRevocation(t *testing.T) {
 		})
 	}
 }
+
+func TestPinOnGroupChange(t *testing.T) {
+	gold, copper := int64(3), int64(4)
+	current := &models.User{AccessGroupID: &gold}
+	unpin := false
+	tests := []struct {
+		name  string
+		input models.UpdateUserInput
+		want  *bool
+	}{
+		{"moved to another group", models.UpdateUserInput{AccessGroupID: models.SetValue(copper)}, new(true)},
+		{"same group resent", models.UpdateUserInput{AccessGroupID: models.SetValue(gold)}, nil},
+		{"group not in the request", models.UpdateUserInput{}, nil},
+		{"explicit pin wins", models.UpdateUserInput{AccessGroupID: models.SetValue(copper), AccessGroupPinned: &unpin}, &unpin},
+	}
+	for _, tt := range tests {
+		input := tt.input
+		pinOnGroupChange(current, &input)
+		if (input.AccessGroupPinned == nil) != (tt.want == nil) || (tt.want != nil && *input.AccessGroupPinned != *tt.want) {
+			t.Errorf("%s: pinned = %v, want %v", tt.name, input.AccessGroupPinned, tt.want)
+		}
+	}
+}

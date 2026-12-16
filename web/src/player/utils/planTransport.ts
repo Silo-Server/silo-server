@@ -11,10 +11,12 @@ import type { PlanV3, TrackIdentityV3 } from "../protocol-v3";
  * over the video is not part of that stream; a burned-in one is.
  *
  * Everything the stream is built from has to match: the session, the file,
- * the addresses (a replan signs a new token into the query, so only paths are
- * compared), the headers and how they are refreshed, the audio track, the
- * recipe and how the timeline is anchored. Anything else, such as a proxy
- * address with the token in its path, counts as a new stream.
+ * the addresses (an older server signs a new token into the query, so only
+ * paths are compared), the headers and how they are refreshed, the audio
+ * track, the recipe and how the timeline is anchored. Current servers answer
+ * a subtitle-only change with the playing address unchanged, including a
+ * proxy address with the token in its path; an older server's re-signed
+ * proxy address counts as a new stream.
  */
 export function keepsOriginalStream(current: PlanV3, next: PlanV3): boolean {
   return (

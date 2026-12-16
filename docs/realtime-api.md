@@ -51,13 +51,11 @@ Connect to `GET /api/v2/events/ws` with exactly these offered subprotocols,
 in order: `silo.events.v2`, `silo.ticket.<ticket>`. The server selects only
 `silo.events.v2`, never the credential-bearing entry. Neither bearer tokens nor
 tickets belong in the URL. Only the `channels` query selection is needed for
-clients using declared subscriptions. Request bodies are refused. An `http` or
-`https` Origin must equal the configured public origin, the request's own scheme
-and host, or a connected network access overlay origin (see
-[native-raw-handshakes.md](architecture/native-raw-handshakes.md#websocket-origin-behind-a-reverse-proxy)).
-Forwarded host headers grant no Origin exception. Native clients may omit Origin, and packaged apps
-may send an opaque (`null`) or non-web Origin such as `file://`; both need the same session proof.
-Malformed upgrades and rejected origins do not consume valid tickets.
+clients using declared subscriptions. Request bodies are refused. Any Origin is
+accepted, or none: a page on another origin, a packaged app's `null` or app-scheme
+Origin and a native client all need the same ticket (see
+[native-raw-handshakes.md](architecture/native-raw-handshakes.md#websocket-origin)).
+Malformed upgrades do not consume valid tickets.
 
 Consumption is atomic through Redis `GETDEL`. A Redis failure fails closed.
 Without Redis, tickets are process-local and require affinity to the minting
@@ -85,7 +83,15 @@ The shared event implementation still applies channel eligibility, the subscribe
 grace period, inbound frame limits, snapshots, ping/pong and delivery filtering.
 The handshake version does not rewrite another domain's event payload.
 Web consumers capture account/profile authority before minting and discard
-connection results and frames after that authority changes.
+connection results and frames after that authority changes. When a mint or a
+connection fails, the web app retries after 1 second, doubling to 30 seconds,
+with up to half of each wait taken off at random, and never sooner than a
+refused mint's `Retry-After` (capped at 60 seconds). A connection that receives
+`hello` starts the next reconnect from 1 second again. Some closes set their own
+wait instead (see [Close codes](#close-codes)): after `4001` the web app
+reconnects at once, after `4002` it refreshes the session and waits 30 seconds,
+and after `4004` it waits 5 seconds. A `profile_required` rejection of the
+notifications channel reconnects on its own backoff of up to 5 minutes.
 
 ### API-key handshake
 
@@ -468,9 +474,9 @@ expire unused.
 Connect to `GET /api/v2/playback/sessions/{session_id}/control/ws`
 (`connectPlaybackControlSocket`) offering exactly `silo.playback-control.v2`
 then `silo.ticket.<ticket>`; the server selects only the protocol. Neither
-bearer tokens nor tickets belong in the URL, request bodies are refused, and an
-Origin, when present, must pass the same check as the events socket. Malformed
-upgrades and rejected origins do not consume the credential. At upgrade the
+bearer tokens nor tickets belong in the URL, request bodies are refused, and any
+Origin is accepted, as on the events socket. Malformed upgrades do not consume
+the credential. At upgrade the
 credential is consumed atomically (Redis `GETDEL`; process-local without
 Redis), login authority is re-validated, and ownership and installation are
 re-admitted against the credential's captured binding: a binding that moved
@@ -570,7 +576,7 @@ The existing web initial-room read sends proof only in the header, captures auth
 
 ### Set guest transport policy
 
-`PATCH /api/v2/watch-together/rooms/{room_id}/policy` (`updateWatchTogetherRoomPolicy`) requires authenticated profile authority, the demo guard and both the host account and profile. Its body contains `guest_control_policy`: `host_only` or `guest_play_pause`. This host action does not require guest room proof. Invalid policy returns `422`, non-host authority `403`, missing room `404`, closed room `409`, and unavailable service/token configuration `503`.
+`PATCH /api/v2/watch-together/rooms/{room_id}/policy` (`updateWatchTogetherRoomPolicy`) requires authenticated profile authority, the demo guard and both the host account and profile. Its body contains `guest_control_policy`: `host_only` or `guest_play_pause`. To allow seeking and manual skips, explicitly include `guests_can_seek:true` with `guest_play_pause` on servers advertising `party_upgrades`. Omission or `host_only` clears the extra grant. This host action does not require guest room proof. Invalid policy returns `422`, non-host authority `403`, missing room `404`, closed room `409`, and unavailable service/token configuration `503`.
 
 Success returns a no-store `200` room snapshot and renewed existing room proof. The owning service retains generation-based persistence and local snapshot broadcasts. If a competing writer wins the generation check, it can return the refreshed winning snapshot without retrying or broadcasting the failed write. Clients must use that returned policy rather than assuming the requested value was stored. When the room ends at the requested policy, the server also saves it as the host profile's `watch_party.guest_control_policy` setting (see [settings-api.md](settings-api.md)), so the next room that profile hosts starts with it on every client. A write that loses the generation check to a different policy saves nothing. Concurrent saves are last-writer-wins. A failed save is logged and does not fail the request. Natural-idempotent classification describes the policy value; it does not promise an unchanged generation or suppress successful-write broadcasts.
 
@@ -590,7 +596,7 @@ The actual web code-entry and invite auto-join/retry actions copy input and capt
 
 A changed selection retains the existing service behavior: reset playback anchor to zero and paused, enter waiting with resume-on-ready, advance selection revision and generation, clear prior member playback-session/readiness/buffering/ignore-wait state, and broadcast the room snapshot across connected API servers. The writer locks the authoritative database row and compares resolved content, file and library identity before any reset. An identical current selection preserves anchor, revision, generation, member readiness, waiting timer and broadcasts. That no-op applies only while the room is playing: selecting the item a lobby has merely staged starts it, because staging is not playback. This is a current-state no-op, not a historical replay receipt: after a different intervening selection, the old request can select its content again. The operation remains non-retryable. A competing generation writer can cause the service to return its refreshed winning snapshot without replaying the failed selection. Clients must use the returned snapshot.
 
-The actual web action captures input and authority, sends once without authentication replay, and fences replaced authority, room and request run before publication. A newer held generation is retained only for the same room. Stale receipts do not clear the candidate or display completion feedback. There is no automatic read, rebase or retry after an uncertain result. Success returns the existing room snapshot and renewed room/account/profile proof; that proof is not a session-bound socket credential. A no-op refresh from another node adopts a newer selection revision locally and discards readiness belonging to the prior selection. Room coordination across API servers is described in [Watch Party synchronization](architecture/watch-party-synchronization.md). Native Watch Party UI remains inactive.
+The actual web action captures input and authority, sends once without authentication replay, and fences replaced authority, room and request run before publication. A newer held generation is retained only for the same room. Stale receipts do not clear the candidate or display completion feedback. There is no automatic read, rebase or retry after an uncertain result. Success returns the existing room snapshot and renewed room/account/profile proof; that proof is not a session-bound socket credential. A no-op refresh from another node adopts a newer selection revision locally and discards readiness belonging to the prior selection. Room coordination across API servers is described in [Watch Party synchronization](architecture/watch-party-synchronization.md).
 
 ### Stage room content without starting it
 
@@ -695,7 +701,7 @@ The ticket store itself does not validate current account/session/profile author
 
 `POST /api/v2/watch-together/rooms/{room_id}/ws-ticket` (`createWatchTogetherSocketTicket`) requires authenticated profile/demo authority, an expiring access login session, and the original `X-Room-Token` matching room/account/profile. API keys and profile-only room proof cannot delegate a socket. The room proof must have a valid HS256 signature and signed expiry. Current session validity, enabled account/role, profile PIN verification, viewer scope, and room existence are checked before minting. The response carries `ticket`, `expires_in`, `max_connection_seconds` (300), and `protocol` (`silo.room.v2`). Credential storage failure returns 503; invalid original proof or authority returns 403; closed rooms return 409. No automatic room-proof renewal occurs here.
 
-Connect with `GET /api/v2/watch-together/rooms/{room_id}/ws` (`connectWatchTogetherSocket`), offering exactly `silo.room.v2` and `silo.ticket.<ticket>` in that order. Only `silo.room.v2` is echoed. Request bodies and all query strings are refused, including legacy bearer/profile/PIN/room credentials. A supplied browser Origin must pass the same check as the events socket: the configured public origin, the request's own scheme and host, or a connected overlay origin; absent, opaque (`null`) and non-http(s) Origins are permitted for independently authenticated native callers and packaged apps. Forwarded host headers do not authorize an Origin; only a trusted proxy's single `X-Forwarded-Proto` value can supply the scheme for the request-origin match. Malformed upgrades are refused before consuming the credential. After consumption, current session/account/profile/PIN/scope and room existence are checked again before 101.
+Connect with `GET /api/v2/watch-together/rooms/{room_id}/ws` (`connectWatchTogetherSocket`), offering exactly `silo.room.v2` and `silo.ticket.<ticket>` in that order. Only `silo.room.v2` is echoed. Request bodies and all query strings are refused, including legacy bearer/profile/PIN/room credentials. Any Origin is accepted, or none, as on the events socket; the ticket authorizes. Malformed upgrades are refused before consuming the credential. After consumption, current session/account/profile/PIN/scope and room existence are checked again before 101.
 
 The handler closes the underlying socket at the earlier of five minutes, access expiry, or original room-proof expiry. Every 15 seconds it rechecks current authority and room existence with a two-second validation timeout; errors close the connection rather than extending its deadline, with the close codes in [Close codes](#close-codes). Revocation is therefore bounded by that polling interval and timeout, not instantaneous. Missing Redis prevents runtime socket wiring; Redis errors never use an in-memory fallback.
 
@@ -823,6 +829,58 @@ seconds; it is a safety net rather than the expected path. It takes effect only
 once at least one attached member is ready, so a room where nobody is ready
 keeps waiting. Past the deadline, the first `ready` resumes the room.
 
+
+### Episode countdown, controls and activity
+
+Check `party_upgrades` on `GET /api/v2/watch-together/capabilities`. Apps that
+understand these messages send `{"type":"party_features","preparation":true}`
+after every room socket connection, including a reconnect. Use false if the
+player cannot prepare paused. Keep the existing socket protocol. A client
+without preparation support sees a staged lobby during a pending transition.
+While the server awaits the feature message, that provisional lobby carries
+`preparation_pending: true`. Keep the prepared player on this snapshot, even
+if it arrives over HTTP. A real cancellation returns a lobby without the flag.
+
+- `party_options` is a host message. Send `auto_advance` to change the
+  default for future episodes or send `guest_control_policy` with
+  `guests_can_seek` to change playback permissions. To grant full control,
+  send `guest_play_pause` and true together. Older HTTP requests omit the extra
+  field and clear the seek grant. The host profile stores both choices.
+- Read `self_can_control_transport` and `self_can_seek` independently. A
+  guest uses the same `transport_request` as the host. For a manual intro or
+  recap skip, send a seek with the destination and `intent` of `skip_intro`
+  or `skip_recap`. During preparation use only host transition controls.
+- A host can send `{"type":"party_start","resume":true}` to start the
+  staged title at the offered `resume_position_seconds`. The existing start
+  endpoint plays it from the beginning. Rejoin uses the live room clock.
+- In a picker response prefer `shared_history` when present, even if empty.
+  Keep the current profile's Home resume list private and filter it with
+  `hidden_personal`. Send `hide_together` or `hide_personal` with
+  `content_id` and `hidden:true` for one row. Undo sends false.
+- For `hide_together`, `hide_personal`, `party_start` or `advance_action`,
+  include a unique `request_id` of 1 to 64 ASCII letters, digits, hyphens or
+  underscores to request a reply. Only the sending socket receives
+  `{"type":"party_result","action":"hide_personal","request_id":"hide-1","ok":true}`.
+  The action names the original message type. A rejected operation returns
+  `ok: false` and the usual error. A snapshot may arrive before the reply.
+  If disconnected or connected to a server without replies, check the
+  current picker or room before assuming the change took effect.
+- A playing snapshot with `up_next` identifies the new selection. The object
+  includes `transition_id`, UTC `starts_at`, `ready_count` and
+  `participant_count`. Use the room clock for display. The host sends
+  `advance_action` with the same `transition_id` and `action` set to
+  `play_now` or `cancel`. Cancel keeps the episode staged in the lobby.
+- Start one paused playback attempt with `watch_party_preparation` containing
+  `room_id` and `transition_id`. Attach it on this socket. Report readiness
+  for this session and command once the player can advance from the target.
+  Wait for the scheduled Play command even at zero. Send `party_started`
+  with the attached `session_id` after playback advances.
+- The server sends `room_activity` to other participating clients with
+  `event_id`, `actor_name`, `action` and `position_seconds`. Actions are
+  `joined`, `left`, `play`, `pause`, `seek`, `skip_intro` and `skip_recap`.
+  Display these notices briefly. They carry no authority to move the player.
+  The server allows three seconds for a dropped connection to return before
+  announcing a departure.
 
 ### Room membership and buffering
 

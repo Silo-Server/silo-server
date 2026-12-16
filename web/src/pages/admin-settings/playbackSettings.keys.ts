@@ -6,6 +6,7 @@ import type { Translate } from "@/i18n";
 export const TRANSCODING_ESSENTIAL_KEYS = [
   "playback.transcode_enabled",
   "playback.hw_accel",
+  "playback.transcode_preset",
   "allow_4k_transcode",
   "playback.prefer_lower_version_transcode",
   "playback.allow_hevc_encoding",
@@ -81,6 +82,8 @@ export function remakeDescription(
     : t("web.admin.settings.playback.remake.widthNoPreviews");
 }
 
+export const NEW_PROFILE_SUBTITLES_KEY = "playback.new_profile_subtitles";
+
 export const WATCH_KEYS = ["playback.watched_threshold", "playback.min_resume_threshold"];
 
 export const PAUSED_SESSION_TIMEOUT_KEY = "playback.paused_session_timeout_minutes";
@@ -108,6 +111,7 @@ export const MARKER_KEYS = [
 // loaded or saved here.
 export const KEYS = [
   ...WATCH_KEYS,
+  NEW_PROFILE_SUBTITLES_KEY,
   ...PAUSED_PLAYBACK_KEYS,
   ...SPEED_TEST_KEYS,
   ...TRANSCODING_ESSENTIAL_KEYS,

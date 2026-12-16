@@ -87,7 +87,7 @@ order:
    ending, where `FILE__` removes every trailing newline. Only the container's
    environment counts here: the `.env` in `/config/silo` is read by Silo after
    the init has chosen its services. With the bundled
-   PostgreSQL it defaults `POSTGRES_TUNE` to `auto` with a 50% memory budget;
+   PostgreSQL it defaults `POSTGRES_TUNE` to `auto` with a 25% memory budget;
    a deployment's own database keeps Silo's default, tuning off. A proxy or
    transcode `MODE` turns them all off; a proxy `MODE` also requires both
    URLs, directly or as `_FILE` variants.
@@ -217,9 +217,12 @@ Silo's later `ALTER SYSTEM` writes the same values, so no restart is pending.
 An existing cluster whose `postgresql.auto.conf` holds an older value runs
 with that value until the restart after Silo rewrites it. Of the settings in
 this file, `shared_buffers` is a quarter of the memory budget, up to a fixed
-2GB when the budget is detected, and `max_worker_processes` follows a
-detected CPU count of at most 16. `POSTGRES_TUNE_MEMORY` and
-`POSTGRES_TUNE_CPUS` are used as given, so an explicit
+512MB when the budget is detected, and `max_worker_processes` follows a
+detected CPU count of at most 8. The tuner caps `autovacuum_work_mem` at 64MB,
+and under a detected budget also caps `work_mem` at 16MB,
+`maintenance_work_mem` at 256MB, and WAL size at 256MB–2GB.
+`POSTGRES_TUNE_MEMORY` and `POSTGRES_TUNE_CPUS` are used as given (explicit
+budgets above 2GB also use the 2GB–8GB WAL tier), so an explicit
 `POSTGRES_TUNE_MEMORY` is the way to a larger `shared_buffers`: the tuner's
 `postgresql.auto.conf` loads after `conf.d`, so a local file cannot raise it.
 The ceiling is fixed, not sized from the database, because this file is
@@ -270,14 +273,20 @@ working.
 Meilisearch's own default lets indexing take two thirds of the memory it
 sees, which in this image it shares with PostgreSQL, Redis, Silo, and ffmpeg;
 a full rebuild of a large catalog holds that much for hours. So
-`svc-meilisearch` sets `MEILI_MAX_INDEXING_MEMORY` to a quarter of the
-container's memory, at least 512 MiB, in bytes. It reads the memory from
-`silo memory-limit`, which detects it as `POSTGRES_TUNE_MEMORY=auto` does: a
-finite cgroup limit, else `/host/proc/meminfo`, else `/proc/meminfo`. When
-that fails, Meilisearch keeps its default and the script logs a warning.
-Indexing threads stay at Meilisearch's default of half the CPUs it sees. A
-`MEILI_MAX_INDEXING_MEMORY` or `MEILI_MAX_INDEXING_THREADS` set on the
-container overrides either.
+`svc-meilisearch` sets `MEILI_MAX_INDEXING_MEMORY` to an eighth of the
+container's memory, clamped between 256 MiB and 512 MiB, in bytes. It reads
+the memory from `silo memory-limit`, which detects it as
+`POSTGRES_TUNE_MEMORY=auto` does: a finite cgroup limit, else
+`/host/proc/meminfo`, else `/proc/meminfo`. When that fails, the script logs a
+warning and falls back to 512 MiB. `MEILI_MAX_INDEXING_THREADS`
+defaults to 2 (1 on a single-CPU host), and `MIMALLOC_ARENA_EAGER_COMMIT=0`
+with `MIMALLOC_PURGE_DELAY=10` returns freed indexing memory promptly. When
+the container sees more than 4 CPUs and `MEILI_MAX_INDEXING_THREADS` is at most
+4 (including the default), the script also caps Meilisearch's affinity to 4 of
+the container's online allowed CPUs so its HTTP and scheduler pools do not spawn
+dozens of idle threads on many-core hosts. Setting `MEILI_MAX_INDEXING_MEMORY`,
+`MEILI_MAX_INDEXING_THREADS`, or `MIMALLOC_*` on the container overrides these
+defaults.
 
 ## Nodes
 

@@ -10,8 +10,9 @@ import (
 )
 
 // A provisional item's sidecar artwork is written only while the row is still
-// provisional with the sources and images lock the writer read: a match or an
-// admin's artwork pick or lock that committed in between is not overwritten.
+// provisional with the sources and locks of the written slots the writer read:
+// a match or an admin's artwork pick or lock that committed in between is not
+// overwritten.
 func TestUpdateProvisionalArtworkIsCompareAndSetDB(t *testing.T) {
 	pool := newTestPool(t)
 	ctx := context.Background()
@@ -63,6 +64,31 @@ func TestUpdateProvisionalArtworkIsCompareAndSetDB(t *testing.T) {
 	}
 	if got := read().PosterSourcePath; got != "file:///m/a-poster.jpg?v=1-1" {
 		t.Fatalf("locked poster source = %q, want it untouched", got)
+	}
+
+	// A lock of the written slot set since the read stops the write; a lock
+	// of another slot does not.
+	for _, tc := range []struct {
+		name  string
+		lock  int
+		wrote bool
+	}{
+		{"poster lock", fieldPosterLocked, false},
+		{"backdrop lock", fieldBackdropLocked, true},
+	} {
+		if _, err := pool.Exec(ctx, `UPDATE media_items SET locked_fields = '{}', poster_source_path = 'file:///m/a-poster.jpg?v=1-1' WHERE content_id = $1`, contentID); err != nil {
+			t.Fatal(err)
+		}
+		snapshot = read()
+		if _, err := pool.Exec(ctx, `UPDATE media_items SET locked_fields = $2::int[] WHERE content_id = $1`, contentID, []int{tc.lock}); err != nil {
+			t.Fatal(err)
+		}
+		if ok, err := repo.UpdateProvisionalArtwork(ctx, snapshot, posterUpdate("file:///m/c-poster.jpg?v=1-1")); err != nil || ok != tc.wrote {
+			t.Fatalf("poster write after a %s = %v, %v; want written %v", tc.name, ok, err, tc.wrote)
+		}
+	}
+	if _, err := pool.Exec(ctx, `UPDATE media_items SET locked_fields = '{}', poster_source_path = 'file:///m/a-poster.jpg?v=1-1' WHERE content_id = $1`, contentID); err != nil {
+		t.Fatal(err)
 	}
 
 	// The item was matched since the read: nothing is written.

@@ -62,7 +62,7 @@ and the admin fixes it from the Plugins page.
 ## Ingress token and access path
 
 The server must know which requests arrived through a provider so stream URLs
-and WebSocket origin checks can act on it, and it must learn that from
+and network sign-in can act on it, and it must learn that from
 something a client cannot forge. Trusted-proxy CIDRs would not do: the
 plugin's loopback source is indistinguishable from any other local proxy.
 
@@ -88,10 +88,9 @@ plugin's loopback source is indistinguishable from any other local proxy.
   never grants or changes authorization.
 - `clientip` already trusts loopback, so the forwarded headers are honoured.
   Operators who narrow `clientip.trusted_proxies` must keep loopback.
-- `socketOriginAllowed` accepts the overlay origins of providers currently
-  connected on this host (`StatusCache.ConnectedOrigins`) next to
-  `server.public_url` and the request's own origin, so a browser reaching Silo over the overlay can open
-  WebSockets.
+- The OAuth start accepts the overlay origins of providers currently
+  connected on this host (`StatusCache.ConnectedOrigins`) as known start
+  origins, next to `server.public_url`.
 
 Downstream, `Path.Provider` selects the proxy origin a client is handed: a
 tailnet client cannot reach a LAN proxy origin, so a provider path returns
@@ -117,7 +116,7 @@ Plugins push status on every change through
 installation in `netaccess.StatusCache` and logs state transitions only,
 never `auth_url`. The admin API still asks the plugin directly (`GetStatus`,
 `Connect`, `Disconnect`, ten-second timeout each) and writes the answer back
-into the cache so the origin allow list does not wait for the next push. Each
+into the cache so the known OAuth start origins do not wait for the next push. Each
 push and each read go through one converter
 (`pluginhost.NetworkAccessStatusFromProto`) so the two views cannot drift.
 

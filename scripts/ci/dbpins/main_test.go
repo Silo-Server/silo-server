@@ -48,33 +48,47 @@ func TestGoTestArgsAnchorsEveryName(t *testing.T) {
 	}
 }
 
-func TestGoTestArgsPrioritizesSlowPackagesFirst(t *testing.T) {
-	pins := []pin{
-		{"./internal/small", "TestS1"},
-		{"./internal/small", "TestS2"},
-		{"./internal/small", "TestS3"},
-		{"./cmd/silo", "TestCmd"},
-		{"./internal/catalog", "TestC1"},
-		{"./internal/catalog", "TestC2"},
-		{"./internal/backup", "TestB1"},
-	}
-	got := goTestArgs(pins, false)
-	wantDirs := []string{"./internal/backup", "./internal/catalog", "./cmd/silo", "./internal/small"}
-	if dirs := got[len(got)-4:]; !reflect.DeepEqual(dirs, wantDirs) {
-		t.Fatalf("dirs = %q, want %q", dirs, wantDirs)
-	}
-	wantShared := []string{"./internal/small", "./cmd/silo", "./internal/catalog", "./internal/backup"}
-	if dirs := goTestArgs(pins, true); !reflect.DeepEqual(dirs[len(dirs)-4:], wantShared) {
-		t.Fatalf("shared dirs = %q, want %q", dirs[len(dirs)-4:], wantShared)
-	}
-}
-
 // The committed lists must parse and name each test once between them, so a
 // malformed edit fails make test-go rather than only the CI job that has a
 // database.
-func TestCommittedListsParse(t *testing.T) {
-	if _, err := readLists([]string{"../db-pins.txt", "../db-contracts.txt"}); err != nil {
+func TestCommittedListsAndShards(t *testing.T) {
+	pins, err := readLists([]string{"../db-pins.txt", "../db-contracts.txt"})
+	if err != nil {
 		t.Fatal(err)
+	}
+	seen := make(map[pin]bool)
+	owner := make(map[string]string)
+	for _, shard := range []string{"1/2", "2/2"} {
+		group, err := selectShard(pins, shard)
+		if err != nil || len(group) == 0 {
+			t.Fatalf("shard %s: %d tests, %v", shard, len(group), err)
+		}
+		backup := 0
+		for _, p := range group {
+			if seen[p] {
+				t.Fatalf("duplicate test %v", p)
+			}
+			seen[p] = true
+			if p.dir == "./internal/backup" {
+				backup++
+				continue
+			}
+			if previous := owner[p.dir]; previous != "" && previous != shard {
+				t.Fatalf("split package %s", p.dir)
+			}
+			owner[p.dir] = shard
+		}
+		if backup == 0 {
+			t.Fatalf("shard %s has no backup tests", shard)
+		}
+	}
+	for _, p := range pins {
+		if !seen[p] {
+			t.Fatalf("missing test %v", p)
+		}
+	}
+	if _, err := selectShard(pins, "3/2"); err == nil {
+		t.Fatal("accepted invalid shard")
 	}
 }
 
@@ -210,9 +224,10 @@ func TestSummarizeRunReportsNonExitWaitErrorsAlongsideMissingPins(t *testing.T) 
 	}
 }
 
-// cloneEnv drops the wrapper's own variables and repoints a database variable
-// only when it names the template, however its host, port and options are
-// spelled.
+// cloneEnv drops the wrapper's own variables, hands the test binary the template
+// and the run token under names that do not start the wrapper, and repoints a
+// database variable only when it names the template, however its host, port and
+// options are spelled.
 func TestCloneEnv(t *testing.T) {
 	const template = "postgres://u:p@localhost:5432/silo_test?sslmode=disable"
 	const clone = "postgres://u:p@localhost:5432/dbpins_x?sslmode=disable"
@@ -227,6 +242,8 @@ func TestCloneEnv(t *testing.T) {
 		"SILO_TEST_DATABASE_URL=" + clone,
 		"SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL=" + clone,
 		"OTHER=" + template,
+		"DBPINS_TEST_TEMPLATE_URL=" + template,
+		"DBPINS_TEST_RUN=0123abcd",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("env = %q, want %q", got, want)
@@ -247,7 +264,7 @@ func TestCloneEnv(t *testing.T) {
 // a URL at the copy, or at the maintenance database, must drop it.
 func TestWithDatabaseDropsTheDatabaseOverride(t *testing.T) {
 	for _, override := range []string{"dbname", "database"} {
-		template := "postgres://u:p@localhost/ignored?" + override + "=silo_test&sslmode=disable"
+		template := "postgres://u:p@localhost/ignored?" + override + "=silo_test&options=-c%20jit%3Don&sslmode=disable"
 		if name, err := databaseName(template); err != nil || name != "silo_test" {
 			t.Fatalf("%s: databaseName = %q, %v; want silo_test", override, name, err)
 		}
@@ -255,7 +272,7 @@ func TestWithDatabaseDropsTheDatabaseOverride(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got != "postgres://u:p@localhost/postgres?sslmode=disable" {
+		if got != "postgres://u:p@localhost/postgres?options=-c%20jit%3Don&sslmode=disable" {
 			t.Fatalf("%s: withDatabase = %q", override, got)
 		}
 	}
@@ -269,22 +286,5 @@ func TestCloneNameFitsPostgres(t *testing.T) {
 	}
 	if len(name) > 63 || !strings.HasPrefix(name, clonePrefix+"0123abcd_") || !strings.Contains(name, "another_long_package_name_") {
 		t.Fatalf("clone name %q (%d bytes)", name, len(name))
-	}
-}
-
-func TestExecArg(t *testing.T) {
-	for input, want := range map[string]string{
-		"/tmp/dbpins":       "/tmp/dbpins",
-		"/tmp/my dir/bin":   "'/tmp/my dir/bin'",
-		"/tmp/o'brien/bin":  `"/tmp/o'brien/bin"`,
-		`/tmp/a "b"/dbpins`: `'/tmp/a "b"/dbpins'`,
-	} {
-		got, err := execArg(input)
-		if err != nil || got != want {
-			t.Fatalf("execArg(%q) = %q, %v; want %q", input, got, err, want)
-		}
-	}
-	if _, err := execArg(`/tmp/a'b"c/dbpins`); err == nil {
-		t.Fatal("execArg accepted path with both quote kinds")
 	}
 }

@@ -43,11 +43,15 @@ func (s *Service) ReplicaGate() ReplicaGate {
 // projectDirect turns an otherwise on direct row off while new direct
 // connections are unavailable: when the replica gate says so, or when the
 // engine is stopped for a stated cause such as a failed start. A restart in
-// progress or a start still held for its handler is not a cause.
+// progress or a start still held for its handler is not a cause. It also
+// replaces the reachability row with this process's passive estimate, so the
+// status read, the check's log and the replica's log show one row; the caller
+// holds s.mu and not the lifecycle lock.
 func (s *Service) projectDirect(features []Feature, enabled bool) {
 	if !enabled {
 		return
 	}
+	s.overlayReachability(features, time.Now())
 	reason := ""
 	if gate := s.ReplicaGate(); !gate.Available {
 		reason = gate.Reason
@@ -127,6 +131,9 @@ type replicaMonitor struct {
 
 func newReplicaMonitor(presence replicaPresence, lease *redisEngineLease, logger *slog.Logger) *replicaMonitor {
 	runCtx, interrupt := context.WithCancel(context.Background())
+	if lease != nil && lease.logger == nil {
+		lease.logger = logger
+	}
 	return &replicaMonitor{presence: presence, lease: lease, logger: logger, pending: true, changed: make(chan struct{}, 1),
 		stop: make(chan context.Context), done: make(chan struct{}), runCtx: runCtx, interrupt: interrupt}
 }
@@ -211,7 +218,7 @@ func (m *replicaMonitor) run(ctx context.Context) {
 		// engine drained; the release must not inherit that.
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(cleanup), 2*time.Second)
 		defer cancel()
-		if err := m.lease.release(cleanup); err != nil {
+		if err := m.lease.release(cleanup, time.Now()); err != nil {
 			m.stopErr = err
 			m.logger.WarnContext(cleanup, "direct connections: engine lease release failed", "component", "directconn", "error", err)
 		}
@@ -291,7 +298,7 @@ func (m *replicaMonitor) update(ctx context.Context) (leaseFailed bool) {
 	}
 	if m.lease.lastRenew.IsZero() && censusErr == nil && count <= 1 {
 		var acquired bool
-		acquired, leaseErr = m.lease.acquire(leaseCtx, now)
+		acquired, _, leaseErr = m.lease.acquire(leaseCtx, now)
 		pending = acquired || leaseErr != nil
 		succeeded = acquired
 	}
@@ -313,9 +320,16 @@ func (m *replicaMonitor) update(ctx context.Context) (leaseFailed bool) {
 	m.held, m.pending = m.lease.held(time.Now()), pending
 	m.deadline = m.lease.lastRenew.Add(engineLeaseSelfStop)
 	m.grant = m.lease.grant
+	// A clean grant, one that replaced a tombstone of this Redis instance, has no
+	// hold: its former holder released after its engine closed. The flag is read
+	// from the lease on every pass, so a clean grant stays clean across renewals
+	// and a late renewal that reopened the grant is cold.
 	m.holdUntil = time.Time{}
 	if !m.lease.grantStart.IsZero() {
-		m.holdUntil = m.lease.grantStart.Add(engineLeaseTTL)
+		m.holdUntil = m.lease.grantStart
+		if !m.lease.clean {
+			m.holdUntil = m.lease.grantStart.Add(engineLeaseTTL)
+		}
 	}
 	if succeeded {
 		m.leaseOK++

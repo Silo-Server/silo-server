@@ -49,8 +49,10 @@ GET /Localization/Cultures	non-media
 GET /MediaSegments/{id}	non-media
 GET /Movies/Recommendations	non-media
 GET /Movies/{id}/Similar	non-media
+GET /Packages	non-media
 GET /Persons	non-media
 GET /Playback/BitrateTest	media	transfer	viewer_egress	false	true
+GET /Plugins	non-media
 POST /QuickConnect/Authorize	non-media
 GET /QuickConnect/Connect	non-media
 GET /QuickConnect/Enabled	non-media
@@ -225,8 +227,10 @@ GET /Localization/Cultures	non-media
 GET /MediaSegments/{id}	non-media
 GET /Movies/Recommendations	non-media
 GET /Movies/{id}/Similar	non-media
+GET /Packages	non-media
 GET /Persons	non-media
 GET /Playback/BitrateTest	media	transfer	viewer_egress	false	true
+GET /Plugins	non-media
 POST /QuickConnect/Authorize	non-media
 GET /QuickConnect/Connect	non-media
 GET /QuickConnect/Enabled	non-media

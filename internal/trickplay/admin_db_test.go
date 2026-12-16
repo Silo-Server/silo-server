@@ -195,6 +195,18 @@ func TestAdminResolvesMultiEpisodeFileDB(t *testing.T) {
 	if _, err := admin.ItemStatus(t.Context(), outside); !errors.Is(err, ErrItemNotFound) {
 		t.Fatalf("outside range: %v", err)
 	}
+	// Shown in another order, the range spans episodes by the numbers files
+	// are named with: the covered episode shown at E3 is filed at E2, and the
+	// one shown at E2 is filed at E3.
+	f.exec(t, `UPDATE public.episodes SET episode_number=99, file_season_number=1, file_episode_number=3 WHERE content_id=$1`, outside)
+	f.exec(t, `UPDATE public.episodes SET episode_number=3, file_season_number=1, file_episode_number=2 WHERE content_id=$1`, second)
+	f.exec(t, `UPDATE public.episodes SET episode_number=2 WHERE content_id=$1`, outside)
+	if status, err := admin.ItemStatus(t.Context(), second); err != nil || len(status) != 1 || status[0].FileID != fileID {
+		t.Fatalf("covered episode shown at E3: %+v %v", status, err)
+	}
+	if _, err := admin.ItemStatus(t.Context(), outside); !errors.Is(err, ErrItemNotFound) {
+		t.Fatalf("episode shown at E2 outside the range: %v", err)
+	}
 	f.exec(t, `UPDATE public.media_files SET missing_since=now() WHERE id=$1`, fileID)
 	for _, episode := range []string{first, second} {
 		status, err := admin.ItemStatus(t.Context(), episode)

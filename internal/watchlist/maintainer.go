@@ -7,6 +7,7 @@ package watchlist
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -100,15 +101,18 @@ func (m *Maintainer) process(ctx context.Context, userID int, profileID string, 
 	if err != nil {
 		return err
 	}
+	// A failed removal does not stop the others: nothing reports a movie
+	// again once it is watched.
+	var errs []error
 	for _, item := range items {
 		if item == nil || item.Type != mediaTypeMovie {
 			continue
 		}
 		if err := m.removeFromWatchlist(ctx, store, userID, profileID, item); err != nil {
-			return err
+			errs = append(errs, err)
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 func (m *Maintainer) removeFromWatchlist(ctx context.Context, store maintainerStore, userID int, profileID string, item *models.MediaItem) error {

@@ -12,6 +12,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/clientmetadata"
+	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/streamlocation"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
@@ -123,7 +124,11 @@ type Session struct {
 	SegmentDuration    int // HLS segment length in seconds (cadence)
 
 	Position float64
-	IsPaused bool
+	// PositionAt is when Position was last observed or the pause state last
+	// changed. While playing, the player is near Position plus the time since
+	// PositionAt; admin views extrapolate from it between reports.
+	PositionAt time.Time
+	IsPaused   bool
 	// Watch measures how much of the session was actually watched; Position
 	// is only where the player is now. See WatchTime.
 	Watch WatchTime
@@ -135,6 +140,8 @@ type Session struct {
 	// ReportedListening is the highest running listening total the client
 	// has reported for the play (see UpdateProgressReported).
 	ReportedListening float64
+	// PreparingParty occupies a stream slot but has yet to start playback.
+	PreparingParty bool
 	// StopReported marks a session a client reported stopped without an ID
 	// that could end it (#1454). It only hides the session from the live
 	// admin view: pause state and idle grace are untouched, so a stale stop
@@ -147,6 +154,7 @@ type Session struct {
 	StartedAt                  time.Time
 	UpdatedAt                  time.Time
 	LastActivityAt             time.Time
+	LastPlaybackAt             time.Time // when the play last made progress; see TouchPlayback and TouchPosition
 	PlanCommittedAt            time.Time // when the current plan reached the client; see StartupSessionGrace
 	activeTransportCount       int
 	replacementPlayMethod      PlayMethod
@@ -161,6 +169,16 @@ type Session struct {
 	// node, so this server never sees the transport request that would
 	// otherwise keep it alive. See SetRemoteTransport.
 	remoteTransport bool
+	// recentSegments is the media TouchPlayback counted last.
+	recentSegments httpstream.RecentSegments
+	// position is what TouchPosition judges the next report against.
+	position positionProgress
+	// progress is what this server saves to the shared store (saveProgress).
+	progress savedProgress
+	// ExpiredStalled is set only on the copy the reaper hands to the expire
+	// hooks, for a play that ends for lack of progress. That is already
+	// decided: the copy's contact, which is fresh, says nothing about it.
+	ExpiredStalled bool
 }
 
 // SessionStreamState stores the mutable stream-specific details that can
@@ -269,6 +287,7 @@ type SessionReplacementRollback struct {
 	previousEffectiveMediaFileID int
 	previousStreamState          SessionStreamState
 	previousPosition             float64
+	previousPositionAt           time.Time
 	previousPaused               bool
 	previousPositionSequence     int64
 	previousWatch                WatchTime
@@ -316,7 +335,7 @@ type ClientInfo struct {
 // identity, so clamping only at session creation would let a client's oversized
 // header through to both.
 func (c ClientInfo) Normalized() ClientInfo {
-	c.Name = normalizeClientMetadataValue(c.Name, clientmetadata.Name)
+	c.Name = clientmetadata.NormalizeName(c.Name)
 	c.Version = normalizeClientMetadataValue(c.Version, clientmetadata.Version)
 	c.Build = normalizeClientMetadataValue(c.Build, clientmetadata.Build)
 	c.Channel = normalizeClientMetadataValue(c.Channel, clientmetadata.Channel)
@@ -403,7 +422,13 @@ type SessionManager struct {
 	compatAdminEnd       CompatAdminEnd
 	// deliveryActivityReader reports media that another node served for a
 	// remote-transport session. See SetDeliveryActivityReader.
-	deliveryActivityReader SessionActivityReader
+	deliveryActivityReader DeliveryActivityReader
+	// sharedProgress decides with every server's progress whether a stalled
+	// play ends. See SetSharedProgress.
+	sharedProgress       SharedProgressStore
+	sharedProgressStopID func(sessionID string) string
+	// unheld is the progress seen for sessions with no copy here, by session ID.
+	unheld map[string]*unheldProgress
 	// transportStops holds the stop channels of media transports this replica
 	// is currently serving, keyed by session ID. See WatchTransportStop.
 	transportStops map[string]map[chan struct{}]struct{}
@@ -498,6 +523,21 @@ const (
 	// pressing Play after a long pause freeze the client (issue #243).
 	// Keep in sync with pausedSessionGrace in internal/worker/cleanup.go.
 	DefaultPausedSessionGrace = 30 * time.Minute
+
+	// NoProgressSlotGrace is how long a session may go without playback
+	// progress (LastPlaybackAt) before it stops holding one of its user's
+	// stream slots, paused or not and native or Jellyfin alike (#666, #5497).
+	// Progress is media reaching its client or, for a play sent as one
+	// response, its position moving forward (TouchPosition). The session is
+	// not ended: it stays resumable, and counts again once it progresses.
+	NoProgressSlotGrace = 5 * time.Minute
+
+	// NoProgressSessionGrace is how long a session may go without playback
+	// progress before it ends, under the same terms, except a native session
+	// whose last report was a pause: the paused timeout decides that one
+	// (pausedLeftToTimeout). Progress on every server counts: see
+	// SharedProgressStore and SessionExpiryCandidate.
+	NoProgressSessionGrace = 30 * time.Minute
 )
 
 // NewSessionManager creates a SessionManager with the given concurrency limits.
@@ -714,7 +754,9 @@ func newSession(
 	// the manager from the Jellyfin and Audiobookshelf compat surfaces, which
 	// build a ClientInfo from their own header vocabularies.
 	clientInfo := ClientInfoFromContext(ctx).Normalized()
+	preparing, _ := ctx.Value(partyPreparationKey{}).(bool)
 	return &Session{
+		PreparingParty:         preparing,
 		ID:                     uuid.New().String(),
 		UserID:                 userID,
 		ProfileID:              profileID,
@@ -727,7 +769,7 @@ func newSession(
 		StreamLocation:         string(streamlocation.FromContext(ctx)),
 		RoutingNetworkProvider: new(netaccess.PathFromContext(ctx).Provider),
 		Position:               0,
-		IsPaused:               false,
+		IsPaused:               preparing,
 		ClientName:             clientInfo.Name,
 		ClientVersion:          clientInfo.Version,
 		ClientBuild:            clientInfo.Build,
@@ -738,7 +780,9 @@ func newSession(
 		IsJellyfinCompat:       clientInfo.IsCompat,
 		StartedAt:              now,
 		UpdatedAt:              now,
+		PositionAt:             now,
 		LastActivityAt:         now,
+		LastPlaybackAt:         now,
 		PlanCommittedAt:        now,
 	}
 }
@@ -781,14 +825,7 @@ func (m *SessionManager) RegisterReconstructed(s *Session) *Session {
 	if existing, ok := m.sessions[s.ID]; ok {
 		return existing
 	}
-	now := time.Now()
-	if s.StartedAt.IsZero() {
-		s.StartedAt = now
-	}
-	s.UpdatedAt = now
-	s.LastActivityAt = now
-	s.PlanCommittedAt = now
-	m.sessions[s.ID] = s
+	m.registerRebuiltLocked(s)
 	return s
 }
 
@@ -838,15 +875,31 @@ func (m *SessionManager) RegisterReconstructedWithLimits(ctx context.Context, s 
 		return nil, ErrTooManyTranscodes
 	}
 
+	m.registerRebuiltLocked(s)
+	return s, nil
+}
+
+func (m *SessionManager) registerRebuiltLocked(s *Session) {
 	now := time.Now()
 	if s.StartedAt.IsZero() {
 		s.StartedAt = now
 	}
 	s.UpdatedAt = now
+	if s.PositionAt.IsZero() {
+		s.PositionAt = now
+	}
 	s.LastActivityAt = now
+	// A rebuilt copy may carry the play's shared progress (SharedProgressAt).
+	if s.LastPlaybackAt.IsZero() || s.LastPlaybackAt.After(now) {
+		s.LastPlaybackAt = now
+	}
+	// A retry can arrive after this server dropped its idle copy while
+	// another server kept the attempt alive.
+	if u := m.unheld[s.ID]; u != nil {
+		s.recentSegments = u.segments
+	}
 	s.PlanCommittedAt = now
 	m.sessions[s.ID] = s
-	return s, nil
 }
 
 // RollbackReconstructedToneMap removes a failed tone-map reconstruction only
@@ -1048,6 +1101,8 @@ func (m *SessionManager) UpdateProgress(sessionID string, position float64, isPa
 // leaves the listening baseline where it was, so the next rise is still
 // capped by all the time since the last one. A client that has not reported a
 // total is measured from its position instead, as UpdateProgress does.
+// For direct Audiobookshelf playback a moving position also counts as
+// progress. An HLS transcode needs delivered segments.
 func (m *SessionManager) UpdateProgressReported(sessionID string, position, total float64) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -1061,6 +1116,10 @@ func (m *SessionManager) UpdateProgressReported(sessionID string, position, tota
 	s.StopReported = false
 	s.streamRevision++
 	m.touchSessionLocked(s)
+	s.PositionAt = s.UpdatedAt
+	if s.OutputProtocol != OutputProtocolHLS && s.position.observe(PositionReport{Position: position, Runtime: s.TimelineDuration}, s.UpdatedAt) {
+		s.progressLocked(s.UpdatedAt)
+	}
 	switch {
 	case total <= 0 && s.ReportedListening <= 0:
 		s.Watch.Observe(position, false, s.UpdatedAt)
@@ -1092,6 +1151,7 @@ func (m *SessionManager) updateProgress(sessionID string, position float64, isPa
 	// would restart the watch-time interval and make the next report look
 	// like a seek, so only a sample newer than any applied is observed.
 	unseen := sequence < 0 || sequence > s.positionSequence
+	wasPaused := s.IsPaused
 	s.Position = position
 	s.positionSequence = max(s.positionSequence, sequence)
 	if sequence < 0 || sequence > s.confirmedPauseSequence {
@@ -1100,6 +1160,18 @@ func (m *SessionManager) updateProgress(sessionID string, position float64, isPa
 	s.StopReported = false
 	s.streamRevision++
 	m.touchSessionLocked(s)
+	// The first advancing frame, not the transport setup time, starts
+	// the play. Initial preparation calls UpdateProgress with isPaused=true.
+	if s.PreparingParty && !s.IsPaused {
+		s.PreparingParty = false
+		s.StartedAt = s.UpdatedAt
+		s.Watch = WatchTime{}
+	}
+	// A replayed sample is not a new observation of the play head; stamping
+	// it would make admin views step the extrapolated position back.
+	if unseen || s.IsPaused != wasPaused {
+		s.PositionAt = s.UpdatedAt
+	}
 	if unseen {
 		s.Watch.Observe(s.Position, s.IsPaused, s.UpdatedAt)
 	}
@@ -1141,6 +1213,9 @@ func (m *SessionManager) SetPaused(sessionID string, paused bool, acceptedSequen
 		s.streamRevision++
 	}
 	if changed || adopted {
+		// A resume restarts the play head from Position now, and an adopted
+		// report is the newest position this session knows.
+		s.PositionAt = now
 		// The measurement then follows the confirmed state, which the adopted
 		// report may not share. A confirmation carries no position of its
 		// own, so s.Position can predate the pause. Measuring a pause there
@@ -1230,7 +1305,9 @@ func (m *SessionManager) MarkPlanCommitted(sessionID string) error {
 	// pass as play. No report can precede this; the attempt the client
 	// reports against is saved after it.
 	s.Watch = WatchTime{}
-	s.Watch.Observe(s.Position, s.IsPaused, s.PlanCommittedAt)
+	if !s.PreparingParty {
+		s.Watch.Observe(s.Position, s.IsPaused, s.PlanCommittedAt)
+	}
 	return nil
 }
 
@@ -1283,7 +1360,7 @@ func applySessionStreamStateLocked(s *Session, state SessionStreamState) {
 		s.RemuxDVMode = state.RemuxDVMode
 	}
 	s.ClientIP = state.ClientIP
-	if value := normalizeClientMetadataValue(state.ClientName, 128); value != "" {
+	if value := clientmetadata.NormalizeName(state.ClientName); value != "" {
 		s.ClientName = value
 	}
 	if value := normalizeClientMetadataValue(state.ClientVersion, 64); value != "" {
@@ -1480,6 +1557,7 @@ func (m *SessionManager) applyReplacementLocked(
 	}
 	if replacement.PositionSeconds != nil {
 		rollback.previousPosition = s.Position
+		rollback.previousPositionAt = s.PositionAt
 		rollback.previousPaused = s.IsPaused
 		rollback.previousPositionSequence = s.positionSequence
 		rollback.previousWatch = s.Watch
@@ -1503,6 +1581,7 @@ func (m *SessionManager) applyReplacementLocked(
 	m.touchSessionLocked(s)
 	s.PlanCommittedAt = s.LastActivityAt
 	if replacement.PositionSeconds != nil {
+		s.PositionAt = s.UpdatedAt
 		s.Watch.Observe(s.Position, s.IsPaused, s.UpdatedAt)
 	}
 	return rollback, nil
@@ -1527,6 +1606,7 @@ func (m *SessionManager) RollbackReplacement(sessionID string, rollback SessionR
 	restoreSessionStreamStateLocked(s, rollback.previousStreamState)
 	if rollback.restoreProgress {
 		s.Position = rollback.previousPosition
+		s.PositionAt = rollback.previousPositionAt
 		s.IsPaused = rollback.previousPaused
 		s.positionSequence = rollback.previousPositionSequence
 		s.Watch = rollback.previousWatch
@@ -1754,8 +1834,44 @@ func (m *SessionManager) TouchActivity(sessionID string) error {
 	return nil
 }
 
+// TouchPlayback records that media bytes reached the session's client, without
+// counting as contact: it moves LastPlaybackAt only. Call it once bytes of a
+// successful response are out (httpstream.NotifyDelivery), never for a request
+// alone, or a client retrying a failing request would look like it is playing.
+// Playlists, init segments, subtitles and other sidecars must not call it: a
+// player that is playing fetches media too.
+//
+// LastPlaybackAt is the session's playback-progress clock. It starts when the
+// session is created and moves when media is delivered for it (here, or by a
+// node: see its delivery records) or TouchPosition sees its playback move.
+// Other reports, pings, playlists, replans, open responses and control messages
+// never move it. A server also shares it with the others (saveProgress). See
+// NoProgressSlotGrace and NoProgressSessionGrace.
+//
+// segment is the media segment's index, or WholeStream for a direct or
+// progressive response; httpstream.RecentSegments says which ones count. With
+// no copy of the session here, the media still counts as the play's shared
+// progress.
+func (m *SessionManager) TouchPlayback(sessionID string, segment int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	now := time.Now()
+	if s, ok := m.sessions[sessionID]; ok {
+		if s.recentSegments.Progress(segment) {
+			s.progressLocked(now)
+		}
+	} else if u := m.unheldLocked(sessionID, now); u != nil && u.segments.Progress(segment) {
+		u.at = now
+	}
+}
+
+// WholeStream is the TouchPlayback segment of a direct or progressive response.
+const WholeStream = httpstream.WholeStream
+
 // BeginTransport increments the count of in-flight media transport requests
-// for the session and refreshes its activity timestamp.
+// for the session and refreshes its activity timestamp. Opening and closing a
+// response is contact; only the media it delivers is progress (TouchPlayback).
 func (m *SessionManager) BeginTransport(sessionID string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -1799,7 +1915,7 @@ func (m *SessionManager) SetRemoteTransport(sessionID string, remote bool) error
 }
 
 // EndTransport decrements the count of in-flight media transport requests for
-// the session and refreshes its activity timestamp.
+// the session and refreshes its activity timestamp, as BeginTransport does.
 func (m *SessionManager) EndTransport(sessionID string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -2207,33 +2323,47 @@ func (m *SessionManager) CleanStale() []*Session {
 
 // CleanInactive removes sessions whose last playback activity exceeds the
 // provided grace period. Sessions with an active media transport request are
-// preserved even if they have not emitted a recent heartbeat yet. Unlike
+// preserved even if they have not emitted a recent heartbeat yet, unless they
+// have made no playback progress for NoProgressSessionGrace. Unlike
 // CleanStale it applies no startup window.
 func (m *SessionManager) CleanInactive(activeIdle, pausedIdle time.Duration) []*Session {
 	return m.cleanInactive(activeIdle, pausedIdle, 0)
 }
 
 func (m *SessionManager) cleanInactive(activeIdle, pausedIdle, startupIdle time.Duration) []*Session {
-	m.refreshDeliveryActivity(activeIdle, pausedIdle, startupIdle)
+	unread := m.refreshDeliveryActivity(activeIdle, pausedIdle, startupIdle)
 	protected := m.refreshCompatActivity(activeIdle, pausedIdle, startupIdle)
+	// Save what this server knows before any play is judged by shared progress.
+	m.saveProgress()
+	m.refreshSharedProgress()
+	over := m.expireStalled(activeIdle, pausedIdle, startupIdle, unread)
 	m.mu.Lock()
 
 	now := time.Now()
-	claimed := m.claimCompatExpiryLocked(now, activeIdle, pausedIdle, startupIdle, protected)
+	claimed := m.claimCompatExpiryLocked(now, activeIdle, pausedIdle, startupIdle, protected, unread)
 	var expired []*Session
 	for id, s := range m.sessions {
-		if protected[s] || s.IsJellyfinCompat && claimed != nil && !claimed[id] {
+		idle := !protected[s] && m.idleLocked(s, now, activeIdle, pausedIdle, startupIdle)
+		// Without a shared store or claim, this server's own copy decides.
+		stalled := !unread[s] && !protected[s] && playbackStalled(s, now, NoProgressSessionGrace)
+		ends := idle || over[s] || stalled && m.sharedProgress == nil && !pausedLeftToTimeout(s)
+		if s.IsJellyfinCompat {
+			ends = (idle || stalled) && (claimed == nil || claimed[id])
+		}
+		if !ends {
 			continue
 		}
-		if s.activeTransportCount > 0 {
-			continue
+		// A play that made no progress can still have a response open.
+		m.stopTransportsLocked(id)
+		cp := *s
+		cp.ExpiredStalled = over[s] || stalled && !idle
+		if idle && !cp.ExpiredStalled && s.recentSegments != (httpstream.RecentSegments{}) {
+			if u := m.unheldLocked(id, now); u != nil {
+				u.segments = s.recentSegments
+			}
 		}
-		activeIdle, pausedIdle := remoteTransportGrace(s, activeIdle, pausedIdle)
-		if m.sessionIsInactiveLocked(s, now, activeIdle, pausedIdle, startupIdle) {
-			cp := *s
-			expired = append(expired, &cp)
-			delete(m.sessions, id)
-		}
+		expired = append(expired, &cp)
+		delete(m.sessions, id)
 	}
 	hooks := append([]func(*Session){}, m.expireHooks...)
 	m.mu.Unlock()
@@ -2254,9 +2384,17 @@ func (m *SessionManager) touchSessionLocked(s *Session) {
 
 // countsTowardLimitsLocked reports whether s holds one of its user's slots.
 // A positive pausedSlotGrace caps how long a paused session holds the slot
-// after its last activity, below its whole paused grace.
+// after its last activity, below its whole paused grace. Only the stream count
+// passes one, and only the stream count releases a session that has gone
+// NoProgressSlotGrace without playback progress.
 func (m *SessionManager) countsTowardLimitsLocked(s *Session, now time.Time, pausedSlotGrace time.Duration) bool {
 	if s == nil {
+		return false
+	}
+	// A session without playback progress frees its stream slot even while its
+	// client keeps reporting, Jellyfin sessions included. The sweep refreshes
+	// this copy from shared progress before the slot is due for release.
+	if pausedSlotGrace > 0 && playbackStalled(s, now, NoProgressSlotGrace) {
 		return false
 	}
 	// Shared compatibility activity may be newer than this replica's snapshot.
@@ -2329,8 +2467,24 @@ func (m *SessionManager) sessionIsInactiveLocked(s *Session, now time.Time, acti
 	if startupIdle > 0 && s.PlanCommittedAt.Add(startupIdle).After(now) {
 		return false
 	}
-
 	return !lastActivity.Add(grace).After(now)
+}
+
+// playbackStalled reports whether s has gone grace without playback progress.
+// Nothing else keeps it: not a pause, an open response or a replan.
+func playbackStalled(s *Session, now time.Time, grace time.Duration) bool {
+	return s != nil && !s.LastPlaybackAt.IsZero() && !s.LastPlaybackAt.Add(grace).After(now)
+}
+
+// pausedLeftToTimeout reports whether s is a native play whose last report was
+// a pause. Such a play is not ended for lack of progress: the paused timeout
+// decides, with its setting (off, or longer than NoProgressSessionGrace) and
+// its Watch Together, Cast and audio-only exemptions, and the paused contact
+// grace ends it once its client goes quiet. It still releases its stream slot.
+// Only a server without a shared store goes by its copy's pause state; with
+// one, the store judges the attempt's last accepted sample (ExpireStalled).
+func pausedLeftToTimeout(s *Session) bool {
+	return s != nil && !s.IsJellyfinCompat && s.IsPaused
 }
 
 // String returns a human-readable summary of a session.

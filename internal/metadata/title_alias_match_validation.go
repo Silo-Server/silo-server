@@ -148,6 +148,13 @@ func providerTitleAliasMatch(
 			unresolved = true
 			continue
 		}
+		// An alias-only match did not resemble the candidate's primary or
+		// original title; reject it when the local video file's duration
+		// clearly contradicts the provider's runtime.
+		if isMovieTypeAlias(strings.ToLower(strings.TrimSpace(hints.Type))) &&
+			movieAliasRuntimeIncompatible(hints.DurationSeconds, result.Runtime) {
+			continue
+		}
 		titles := []string{result.Title, result.OriginalTitle}
 		for _, alias := range result.TitleAliases {
 			titles = append(titles, alias.Title)

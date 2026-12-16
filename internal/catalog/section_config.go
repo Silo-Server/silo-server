@@ -2,6 +2,8 @@ package catalog
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -58,7 +60,7 @@ func ParseSectionQueryDefinition(config json.RawMessage) (QueryDefinition, error
 		Order            string          `json:"order"`
 	}
 	if err := json.Unmarshal(config, &legacy); err != nil {
-		return QueryDefinition{}, err
+		return QueryDefinition{}, ConfigDecodeError(err, invalidQueryDefinitionText)
 	}
 
 	if legacy.FilterType != "" || legacy.FilterLibraryID != nil || len(legacy.FilterLibraryIDs) > 0 || legacy.Order != "" || isLegacySectionSort(legacy.Sort) {
@@ -67,11 +69,28 @@ func ParseSectionQueryDefinition(config json.RawMessage) (QueryDefinition, error
 
 	var def QueryDefinition
 	if err := json.Unmarshal(config, &def); err != nil {
-		return QueryDefinition{}, err
+		return QueryDefinition{}, ConfigDecodeError(err, invalidQueryDefinitionText)
 	}
 	def = def.Normalize()
 	return def, def.Validate()
 }
+
+// ConfigDecodeError describes a config that failed to decode without
+// repeating it, since the message reaches API responses. The decoder's own
+// text carries the rejected number, a character of the input and Go type
+// names. A wrong-typed value names its top-level config key: that key is
+// always a field of the target struct, while deeper path segments can be map
+// keys the client wrote. Any other failure gets generic.
+func ConfigDecodeError(err error, generic string) error {
+	var typeErr *json.UnmarshalTypeError
+	if errors.As(err, &typeErr) && typeErr.Field != "" {
+		key, _, _ := strings.Cut(typeErr.Field, ".")
+		return fmt.Errorf("%s has the wrong type", key)
+	}
+	return errors.New(generic)
+}
+
+const invalidQueryDefinitionText = "config is not a valid query definition"
 
 func isLegacySectionSort(raw json.RawMessage) bool {
 	return len(raw) > 0 && raw[0] == '"'

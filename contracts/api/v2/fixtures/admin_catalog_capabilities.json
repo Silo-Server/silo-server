@@ -1,5 +1,5 @@
 {
-  "revision": "a67a713464a15b9c6de44e1479336bce046681cf1e962d1d9016304696e0d15a",
+  "revision": "87ed2f969d24f16ec7d7c81e2bf71e1f696803213b2b6badcc3b870a70e47304",
   "state": "available",
   "allowed": true,
   "item_listing": true,
@@ -9,5 +9,8 @@
   "item_metadata": true,
   "item_metadata_reset": true,
   "item_file_paths": true,
-  "item_posters": false
+  "item_posters": false,
+  "metadata_listing": true,
+  "image_slot_locks": true,
+  "episode_stills": true
 }

@@ -36,9 +36,14 @@ type Runner struct {
 	// starts ffmpeg.
 	Exec ExecFunc
 	// Capabilities returns the binary's inventory when a run needs it, which
-	// only software tone mapping of images and sheets does so far. Nil means
-	// LoadCapabilities; tests replace it.
+	// HDR tone mapping of images and sheets does. Nil means LoadCapabilities;
+	// tests replace it.
 	Capabilities func(ctx context.Context, ffmpegPath string) (Capabilities, error)
+	// IsIntelVAAPI reports whether a VAAPI render device is an Intel GPU,
+	// which tone maps HDR images on OpenCL rather than downloading for
+	// software conversion. Nil defaults to tonemap.IsIntelDRMDevice; tests
+	// replace it so they do not depend on the host machine's GPUs.
+	IsIntelVAAPI func(device string) bool
 	// Fallback reports whether a run moves on to its next attempt after
 	// attempt failed with failure. Nil always moves on. A run never moves on
 	// once the caller's context has ended.

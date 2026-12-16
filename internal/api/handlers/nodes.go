@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -218,13 +219,14 @@ func transcodeNodeArtifactOverridesChanged(before, after *nodepool.Node) bool {
 }
 
 // transcodeNodeSourceAccessChanged reports whether an update changed how a
-// transcode node reads its sources. The node applies it to the jobs it starts
-// after its next configuration read.
+// transcode node reads its sources: its source access or its path mappings.
+// The node applies either to the jobs it starts after its next configuration
+// read.
 func transcodeNodeSourceAccessChanged(before, after *nodepool.Node) bool {
 	if before == nil || after == nil || after.Type != nodepool.NodeTypeTranscode {
 		return false
 	}
-	return before.SourceAccess != after.SourceAccess
+	return before.SourceAccess != after.SourceAccess || !slices.Equal(before.PathMappings, after.PathMappings)
 }
 
 func sameOptionalInt64(a, b *int64) bool {
@@ -306,7 +308,7 @@ const nodeConfigReloadTimeout = 10 * time.Second
 // Fenced on the node's URL by the pools themselves, like every other health
 // write: the row can be repointed while a check is in flight.
 func (h *NodeHandler) applyHealthToPools(node *nodepool.Node, report nodepool.HealthReport) {
-	checkedAt := time.Now()
+	checkedAt := report.CheckedAt()
 	switch node.Type {
 	case nodepool.NodeTypeProxy:
 		if h.proxyPool != nil {

@@ -16,6 +16,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/ai/jobrunner"
 	"github.com/Silo-Server/silo-server/internal/ai/llm"
 	aitranslate "github.com/Silo-Server/silo-server/internal/ai/translate"
+	"github.com/Silo-Server/silo-server/internal/lang"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/subtitles"
@@ -217,18 +218,11 @@ func (s *Service) Enqueue(ctx context.Context, req JobRequest) (*Job, error) {
 		return nil, fmt.Errorf("%w: unsupported job kind %q", ErrInvalidRequest, req.Kind)
 	}
 
-	// A plain transcribe has no target language (the track comes out in the
-	// spoken language); when provided it acts as a language hint. Every other
-	// kind requires a valid target.
-	if req.Kind == JobKindTranscribe && strings.TrimSpace(req.TargetLanguage) == "" {
-		req.TargetLanguage = ""
-	} else {
-		target, err := subtitles.NormalizeLanguageCode(req.TargetLanguage)
-		if err != nil {
-			return nil, fmt.Errorf("%w: invalid target language %q", ErrInvalidRequest, req.TargetLanguage)
-		}
-		req.TargetLanguage = target
+	target, err := normalizeJobTargetLanguage(req.Kind, req.TargetLanguage)
+	if err != nil {
+		return nil, err
 	}
+	req.TargetLanguage = target
 	req.SourceLanguage = normalizeOptionalLanguageCode(req.SourceLanguage)
 
 	source, stable := strconv.Itoa(req.SourceIndex), false
@@ -251,7 +245,7 @@ func (s *Service) Enqueue(ctx context.Context, req JobRequest) (*Job, error) {
 	// in-flight job above costs nothing, so it stays allowed at the limit.
 	// Enforcement happens inside InsertJob, atomically with the insert, so
 	// concurrent requests cannot race past the limit.
-	quota := s.transcribeQuotaSpec(req)
+	quota := s.jobQuotaSpec(req)
 
 	job := &Job{
 		MediaFileID:     req.MediaFileID,
@@ -331,8 +325,48 @@ func (s *Service) dispatch(job Job, textConfig *llm.Config) {
 		}
 		s.run(ctx, &job)
 	}, func(ctx context.Context) {
-		_ = s.repo.FailJob(ctx, job.ID, JobStatusCancelled, storedCancelledBeforeStart)
+		s.stopBeforeStart(ctx, &job, context.Canceled)
 	})
+}
+
+// The runner either aborted in the queue or failed to confirm admission.
+// No provider ran, even if the database applied the start and lost its reply.
+func (s *Service) stopBeforeStart(ctx context.Context, job *Job, err error) {
+	if !errors.Is(err, jobrunner.ErrJobTerminal) {
+		status, message := JobStatusFailed, storedAdmissionFailed
+		if errors.Is(err, context.Canceled) || errors.Is(ctx.Err(), context.Canceled) {
+			status, message = JobStatusCancelled, storedCancelledBeforeStart
+		} else {
+			s.logger.WarnContext(ctx, "failed to start subtitle ai job", "job", job.ID, "error", err)
+		}
+		if dbErr := s.recordStoppedJob(context.WithoutCancel(ctx), job.ID, status, message); dbErr != nil {
+			s.logger.WarnContext(ctx, "failed to record subtitle ai job outcome", "job", job.ID, "error", dbErr)
+		}
+	}
+	s.notifyStoppedJob(ctx, job)
+}
+
+// Retry a failed cleanup write within the original five-second budget.
+// FailJob updates only active rows, so a retry preserves a cancellation or
+// a committed write whose reply was lost.
+func (s *Service) recordStoppedJob(ctx context.Context, id int64, status JobStatus, message string) error {
+	finishCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	for range 2 {
+		attemptCtx, stop := context.WithTimeout(finishCtx, time.Second)
+		err := s.repo.FailJob(attemptCtx, id, status, message)
+		stop()
+		if err == nil {
+			return nil
+		}
+		select {
+		case <-finishCtx.Done():
+			return err
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+	// Leave the remaining time for a slow database.
+	return s.repo.FailJob(finishCtx, id, status, message)
 }
 
 func (s *Service) run(ctx context.Context, job *Job) {
@@ -346,12 +380,19 @@ func (s *Service) run(ctx context.Context, job *Job) {
 		}
 	}()
 
+	// Another server may have canceled the job while it waited for a slot.
+	// Require the guarded transition to running before starting any work.
+	message := "Loading subtitle"
+	if job.Kind.IsTranscribe() {
+		message = "Preparing audio"
+	}
+	if err := s.repo.UpdateProgress(ctx, job.ID, JobStatusRunning, 0, message); err != nil {
+		s.stopBeforeStart(ctx, job, err)
+		return
+	}
 	if job.Kind.IsTranscribe() {
 		s.runTranscribe(ctx, job)
 		return
-	}
-	if err := s.repo.UpdateProgress(ctx, job.ID, JobStatusRunning, 0, "Loading subtitle"); err != nil {
-		s.logger.WarnContext(ctx, "failed to mark subtitle ai job running", "job", job.ID, "error", err)
 	}
 
 	if s.sourceChanged(ctx, job) {
@@ -414,10 +455,6 @@ func (s *Service) run(ctx context.Context, job *Job) {
 // too. The transcript doubles as a cache: a later translation to another
 // language can use it as a plain text source without re-running ASR.
 func (s *Service) runTranscribe(ctx context.Context, job *Job) {
-	if err := s.repo.UpdateProgress(ctx, job.ID, JobStatusRunning, 0, "Preparing audio"); err != nil {
-		s.logger.WarnContext(ctx, "failed to mark subtitle ai job running", "job", job.ID, "error", err)
-	}
-
 	file, err := s.files.GetByID(ctx, job.MediaFileID)
 	if err != nil {
 		s.finishWithError(ctx, job, fmt.Errorf("load media file: %w", err))
@@ -531,7 +568,7 @@ func (s *Service) runTranscribe(ctx context.Context, job *Job) {
 		Data:        SerializeSRT(transcriptCues),
 	})
 	if err != nil {
-		s.finishWithError(ctx, job, fmt.Errorf("store transcribed subtitle: %w", err))
+		s.finishWithErrorNotify(ctx, job, fmt.Errorf("store transcribed subtitle: %w", err), !liveTranslate.failedNotified)
 		return
 	}
 	if s.notifierFor(job) != nil {
@@ -665,15 +702,41 @@ func transcribedReleaseName(lang string) string {
 	return fmt.Sprintf("%s (AI transcribed)", name)
 }
 
+// Only report the durable outcome. Another server may have won the race
+// to cancel a queued job or a job about to publish live subtitles.
+func (s *Service) notifyStoppedJob(ctx context.Context, job *Job) {
+	notifier := s.notifierFor(job)
+	if job.SessionID == "" || notifier == nil {
+		return
+	}
+	finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+	defer cancel()
+	finished, err := s.repo.GetJob(finishCtx, job.ID)
+	if err != nil || finished == nil {
+		return
+	}
+	var message string
+	switch {
+	case finished.Status == JobStatusCancelled:
+		message = failureCancelled
+	case finished.Status == JobStatusFailed && finished.ErrorMessage == storedAdmissionFailed:
+		message = failureGeneric
+	default:
+		return
+	}
+	notifier.TranslationFailed(finishCtx, job.SessionID, job.MediaFileID, job.ID, liveTrackKey(job.ID), message)
+}
+
 func (s *Service) finishWithError(ctx context.Context, job *Job, err error) {
 	s.finishWithErrorNotify(ctx, job, err, true)
 }
 
 func (s *Service) finishWithErrorNotify(ctx context.Context, job *Job, err error, notify bool) {
-	// Another terminal transition may already own the outcome. An uncertain
-	// commit can have completed successfully, so neither a failure write nor
-	// a definitive notification is justified until that state is reconciled.
+	// Never replace an existing or uncertain publication outcome.
 	if errors.Is(err, subtitles.ErrAIJobInactive) || errors.Is(err, subtitles.ErrAIPublicationUncertain) {
+		if notify {
+			s.notifyStoppedJob(ctx, job)
+		}
 		return
 	}
 	// The job keeps a viewer-facing reason; the raw error, which can carry
@@ -817,15 +880,27 @@ func isParsableTextFormat(format string) bool {
 }
 
 func normalizeOptionalLanguageCode(value string) string {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return ""
+	return lang.TranslationTag(value)
+}
+
+// normalizeJobTargetLanguage validates req.TargetLanguage for kind. A plain
+// transcribe accepts an empty target (no hint) or a valid BCP 47 hint;
+// translation kinds require a target and fold prompt-equivalent region/script
+// variants onto one canonical key via aitranslate.CanonicalTargetTag.
+func normalizeJobTargetLanguage(kind JobKind, raw string) (string, error) {
+	if kind == JobKindTranscribe && strings.TrimSpace(raw) == "" {
+		return "", nil
 	}
-	code, err := subtitles.NormalizeLanguageCode(value)
-	if err != nil {
-		return ""
+	var target string
+	if kind == JobKindTranscribe {
+		target = lang.TranslationTag(raw)
+	} else {
+		target = aitranslate.CanonicalTargetTag(raw)
 	}
-	return code
+	if target == "" {
+		return "", fmt.Errorf("%w: invalid target language %q", ErrInvalidRequest, raw)
+	}
+	return target, nil
 }
 
 func translatedReleaseName(sourceLang, targetLang string) string {

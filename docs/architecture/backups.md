@@ -38,7 +38,11 @@ the private bucket ([Destinations](#destinations), [Encryption](#encryption)).
 
 - `server-id` is `server.identity_id` (`internal/serveridentity`). Every server
   writes and rotates only its own prefix; other prefixes at the destination
-  are listed by id and otherwise left alone. `backups/uploads/` holds
+  are listed by id and otherwise left alone. A server that took another's
+  identity in a full restore ([Server identity on a full
+  restore](#server-identity-on-a-full-restore)) uses that server's prefix, so
+  two such servers running at once on one destination rotate away each
+  other's backups. `backups/uploads/` holds
   [uploaded restore sets](#uploads) and is never a server id.
 - The folder name is the backup id: `20261031T040000.123Z-nightly`. The time
   is the start of the run in UTC, to the millisecond; ids written to the
@@ -271,12 +275,14 @@ can be fetched again and is not copied. Nothing under `backups/` is ever a
 blob a backup carries.
 
 Blobs are copied after the snapshot closes, so the copy is not frozen with it.
-A key replaced in place (library posters, some collection images) may carry
-bytes newer than the snapshot. A referenced key can be deleted during the
-backup: superseded collection image revisions and replaced downloaded
-subtitles are deleted immediately, and only derived media images go through
-the delayed `blob_gc_queue`. No delay is guaranteed for the blobs a backup
-copies. A key missing at copy time is recorded in `missing_blobs` and the
+A key replaced in place (a legacy library poster, some collection images) may
+carry bytes newer than the snapshot. A referenced key can be deleted during the
+backup: replaced downloaded subtitles are deleted immediately, and derived
+media images go through the delayed `blob_gc_queue`. Superseded collection
+image revisions and replaced versioned library posters are queued for the
+artwork revision collector and kept for the retention period (76 hours), not
+deleted at once. No delay is guaranteed for
+the blobs a backup copies. A key missing at copy time is recorded in `missing_blobs` and the
 backup completes with warnings: the database and every other blob are still a
 valid recovery point. Any other read error fails the backup.
 
@@ -544,9 +550,14 @@ unencrypted copy to this server instead of the S3 bucket, and one of
 
 ## Before upgrades
 
-Every API server runs migrations at startup, and so does `silo --migrate-only`.
-Both run `database.MigrateAtStartup`, which takes a database backup first
-whenever migrations are pending:
+A frontend node serves the native API but leaves migrations to the primary.
+Before opening its listener, it checks that PostgreSQL can call the subtitle
+language and Dolby Vision rule functions. The check runs once. A rollback
+must drain and stop upgraded nodes before dropping those functions.
+
+Integrated and API nodes run `database.MigrateAtStartup` at startup, as does
+`silo --migrate-only`. The sequence includes a backup when migrations are
+pending.
 
 1. Take the wrapper lock (`SILOMIGR`, a session advisory lock on a connection
    of its own, outside the pool), waiting while another server holds it.
@@ -573,9 +584,11 @@ point, the backup or migration in flight is canceled and startup fails.
 goose runs each migration in a transaction unless it is marked
 `-- +goose NO TRANSACTION`, so a canceled transactional migration rolls
 back. A `NO TRANSACTION` migration (a concurrent index build, a backfill
-that commits in batches) can stop with its earlier statements committed:
-the next start runs it again, and the `before-upgrade` backup is the way
-back to the database as it was before any of them ran.
+that commits in batches) can stop with its earlier statements committed.
+Goose has no record of that unfinished version, so `DownTo` skips it and
+can leave an index that PostgreSQL still updates on writes. The next start
+retries the migration. Restoring the `before-upgrade` backup returns the
+database to its state before any of those statements ran.
 
 A start after failed migrations does not back up the database those
 migrations left. It keeps the earlier attempt's backup, logging its id, when
@@ -690,6 +703,23 @@ place: it skips only the carried tables the schema does not have (printing
 them; the live rows of those tables are not carried) and writes only the
 columns it has.
 
+### Sync v2 and earlier backups
+
+Manifest verification checks the restored schema before credential carry.
+A restore onto the same deployment can therefore have a v1 migration
+history and v2 keys. When the restore carries a 32-byte commitment for
+a matching account, `prepareSigningCommitments` retires legacy keys and
+replaces the old length checks in the carry transaction. The v2 startup migration can run
+again because the constraints keep their names. The previous release
+cannot use those commitments. `--accept-lost-credentials` does not
+disable the carry for a verified backup of the same deployment.
+
+[Separate mode](#separate-mode) carries no live credentials and omits the
+backup's app keys, revocation history and sessions. Accounts, roles and
+passwords revert to their state at backup time. The
+[user manual](https://siloserver.org/docs/backup-restore) covers recovery
+with the previous release and the credentials that must be replaced.
+
 ## Restore set
 
 `restore-set.tar` duplicates a small part of the database as versioned JSON
@@ -708,14 +738,17 @@ users/<account id>.json           version 2 and later
 blobs/<object key>
 ```
 
-`restore-set.json` has `format: "silo-restore-set"`, `version` (7: version 2
+`restore-set.json` has `format: "silo-restore-set"`, `version` (8: version 2
 added the users section; version 3 the home sections section, template
 collections in `collections.json`, and an omitted item's `cause` and
 `error`; version 4 a home section's `web_only`; version 5 no new field, but a
 server smart collection's rules now draw from their own `library_ids`, so a
 restore pins an older set's smart collection rules to the collection's
 libraries; version 6 a home section's `title_key` and `title_args`; version 7
-a rating's `score`, 1 to 10, in place of its whole stars), the source
+a rating's `score`, 1 to 10, in place of its whole stars; version 8 a
+library's `episode_order_provider`, and an episode reference's `season` and
+`episode` in its provider's default order, which restore matches by, rather
+than the numbers a series shown in another order shows), the source
 server id and name, Silo version, creation time, `SECRET_KEY` check value, and
 a section index: for each section its item count, each of its files with
 size and SHA-256, and the blob keys its documents reference. Plugin archive
@@ -737,7 +770,8 @@ format version: an older reader refuses a newer set as "from a newer Silo"
 instead of failing on what it does not know, and a set that claims an older
 version while holding something added later (`users` in version 1,
 `home_sections` or template collections in version 2, a `web_only` section
-in version 3, a `title_key` section in version 5) is refused. A set without
+in version 3, a `title_key` section in version 5, a library episode order in
+version 7) is refused. A set without
 `web_only` reads it as false, the column's default. A set without `title_key`
 reads every title as typed text, so a restored title never gains a key; a
 keyed title keeps its key and arguments when a restore creates or replaces the
@@ -745,7 +779,7 @@ section. A restore never takes a key away: replacing a section with a title
 that has no key leaves the key the section already has when the title is the
 same text, because the two then show the same English, and a set written
 before version 6 cannot say whether its title was typed. The restore preview
-reports a section that differs only by its key as changed. Readers accept versions 1 to 7; version 7 is always written.
+reports a section that differs only by its key as changed. Readers accept versions 1 to 8; version 8 is always written.
 
 | Section | Holds | Blob prefixes |
 |---|---|---|
@@ -753,7 +787,7 @@ reports a section that differs only by its key as changed. Readers accept versio
 | `plugins` | per installation: plugin id, version, enabled state, installation id, the stored archive (`plugin_archives`, a record only: never installed), and `plugin_runtime_configs` rows as stored | none |
 | `settings` | `server_settings` rows the restore table offers, as stored | none |
 | `users` | one document per account: the account's fields, its profiles with their fields and data by data type, and the items that data names (see [Users](#users)) | `profile-avatars/` (operational store), `user-collection-images/` |
-| `collections` | manually managed admin collections with their library scope, group, and items; template-bundle collections (see below); uploaded item and season artwork (`upload://` sources); branding assets | `collection-images/`, `local/`, `branding/` |
+| `collections` | manually managed admin collections with their library scope, group, and items; template-bundle collections (see below); uploaded item, season and episode artwork (`upload://` sources); branding assets | `collection-images/`, `local/`, `branding/` |
 | `home_sections` | every admin `page_sections` row of the home page and each library page as it is now, and the collection a section manages | none |
 
 Encrypted values stay ciphertext under their source AAD: settings under
@@ -1054,8 +1088,9 @@ library sharing a folder with another library here cannot be restored, nor
 can one with a folder this server cannot open (an absolute directory it
 can read, checked by opening it and reading at most one entry). A library
 entry lists at most 64 folders, none twice. A restored library gets a new id, reserved
-before its transaction so its poster is written under
-`library-posters/<new id>` first; after commit the library editor's
+before its transaction so its poster is written first: a versioned poster
+under `library-posters/<new id>/poster/original.<sha256><ext>`, named from the
+restored bytes, and a legacy one under `library-posters/<new id><ext>`; after commit the library editor's
 follow-ups run: sections, provider chain, monitoring, and the first scan
 (see [Follow-ups](#follow-ups)).
 The job records a library map (backup id to local id), matched or restored,
@@ -1080,7 +1115,7 @@ library or created; only an ungrouped membership is changed, so a group an
 admin chose since stays, and a re-run repairs a membership left ungrouped. Items not in this catalog
 are left out. Uploaded item and season artwork is published for the same
 content id, whose blob key is the same on every server, as an upload does,
-with the images lock. Branding assets write their blob and then their setting
+with the lock of its slot. Branding assets write their blob and then their setting
 through the admin settings write path. Item artwork or a branding asset this
 server already shows as the backup has it is the same only when its files
 (the artwork's stored family, the branding blob) are in the assets store,
@@ -1226,6 +1261,15 @@ are written under ids the restore just took, so a legitimate restore finds
 them absent or equal; an archive naming a live asset's key cannot replace
 it, whether or not the item's transaction later commits.
 
+A collection's uploaded poster or backdrop is also reserved with the artwork
+revision collector before the restore copies it (`catalog.ReserveArtworkInTx`,
+in the item's transaction), so the collector cannot delete the copied objects
+between the copy and the commit of the row that names them. While a collector
+worker holds the copied path, the item fails with `ErrCollectionArtHeld` and
+restores when run again. The reservation commits with the item: an
+item that never commits leaves no reservation, and the objects it wrote stay
+until an operator removes them.
+
 A restored blob meets the checks an upload of its kind meets, before it
 reaches storage (`checkRestoredBlob`): a branding asset its kind's size limit,
 the type its extension serves, and the kind's processing
@@ -1340,7 +1384,10 @@ access resolver (`internal/access/resolver.go`) reads to decide access:
 `is_child`, `max_content_rating`, `max_advisory_age`, `require_advisory_age`,
 `requests_blocked`, `library_restrictions_enabled`, the allowed libraries
 (`user_profile_allowed_libraries`), and `max_playback_quality`. The PIN
-revision is not carried; a restored profile starts its own. A profile restored
+revision is not carried; a restored profile starts its own. The shared
+profile ID is not carried either: a restored profile has no `sync_id` and
+none of the columns that go with it, and an uploaded avatar's hash is not
+restored. A full database restore carries all of it. A profile restored
 as the account's primary drops its library limit, since the primary profile
 inherits its account's libraries (`access.ProfileLibraryLimit`); credential
 carry reads a primary profile's stored limit the same way.
@@ -1361,7 +1408,8 @@ nothing.
 | `preferences` | `userstore/pgstore` | `user_setting_values` (profile, client-family, library, and series scopes), `user_audio_preferences`, `user_subtitle_preferences`, `user_library_playback_preferences`, `user_series_playback_preferences`, `user_collection_sort_preferences`, the home and library page layout (`user_settings` section overrides), and the preference columns of `user_profiles` | each differing value overwritten, under the account's preference-settings lock; setting keys, scopes, and values checked against this server's settings contract, others left out. A page layout replaces the profile's overrides of that page: the library is mapped, an admin section found by id (on another server only one of the same type, as a restore creates a section with its backup id) or else by type and title with one candidate, and library ids in section configuration remapped, and so are the collections it names (`library_collection_id`, `user_collection_id`, in `config` and `user_config`) through `Target.Collection`: an admin collection as the restore's collections and sections match it (a carried or template collection, a section-managed one through its section, and on the server that wrote the backup any collection still here by its id), a personal one as the account's personal collection import matches it (on the same server the account's collection by its id, else the one native collection with its name of its creator's profile here); an override with no counterpart is left out and counted, never written with a dangling id. Overrides are JSON no schema constrains, so an export leaves out one the reader would refuse, and one naming a section or collection that is gone, rather than make the document unreadable; a comparison leaves the same ones out of the layout here |
 | `notifications` | `notifications` | `notification_preferences`, `profile_series_notification_mutes` | preferences (`enabled`, `notify_next_up`) overwritten; mutes added. An older backup's `notify_favorites`, `notify_watchlist` and `notify_continue_watching` are accepted and ignored, and an export does not write them |
 
-Never carried: login sessions, API keys, push and device registrations,
+Never carried: login sessions, API keys, app keys (an account a restore set
+creates has none, and signs in another way to enroll), push and device registrations,
 device-scoped settings, watch-provider and history-import credentials,
 external sign-in links (OAuth, plugin identities, Discord), email delivery
 addresses (they must be verified here), webhooks, downloads, logs, derived
@@ -1548,7 +1596,18 @@ profiles, and their chosen data commit together. Avatars and personal
 collection posters are written under keys for the new ids
 (`profile-avatars/<account>/<profile>/`, `user-collection-images/<id>/`)
 with the exclusive create of [Blobs a restore writes](#blobs-a-restore-writes)
-before the rows that reference them. The report lists each account with
+before the rows that reference them. An avatar the backup stores in a version
+directory (`profile-avatars/<account>/<profile>/<revision>/`) keeps its
+directory name under the new ids, and the restore writes nothing for it until it
+has read and checked both files. Each file meets the checks of an upload, both
+are WebP, `w256.webp` is 256 px square and at most 2 MiB, and the hash of the
+two files equals the directory name. A pair that fails the format, size, or hash
+check is dropped with the note that its avatar was missing from the backup; a
+file the upload checks refuse fails the account item. An avatar stored as a flat
+pair is copied flat, as before. Creating a profile in an account that existed
+before the restore first locks the account's row (`FOR KEY SHARE`), so an
+account delete either waits for the restore's commit, or commits first and the
+account's item fails with no avatar file written. The report lists each account with
 `created`, its local id, the titles that did not match, and per profile the
 outcome and what each data type added, updated, left unchanged, and left out.
 A restore publishes no per-item realtime events for user data; clients read
@@ -1922,8 +1981,54 @@ live server has it, deleting one the live server lacks so its default
 applies, whichever deployment the backup came from: they describe this
 server, as a selective restore never writes them
 (`CarryServerSpecificSettings`). The signing keys a restore rotates keep
-their new values. `TestServerSpecificSettingsComeFromTheLiveServerDB`
-checks every classified one.
+their new values. The one exception is the server identity on a server
+with no accounts ([Server identity on a full
+restore](#server-identity-on-a-full-restore)).
+`TestServerSpecificSettingsComeFromTheLiveServerDB` checks every classified
+one.
+
+### Server identity on a full restore
+
+Every signed app key request names the server identity
+(`server.identity_id`), and the server refuses one that names another
+([app-keys.md](app-keys.md)). So which identity a full restore leaves
+decides whether the backup's app keys work. `checkDeployment` decides it
+once, when it reads the live server's identity, and the restore passes the
+decision (`deployment`) to the step that carries server-specific settings:
+
+- **The deployment the backup came from**: the identities are the same.
+  Nothing is said about it.
+- **Another deployment's backup, onto a server with no accounts** (the live
+  `users` table has no rows, or does not exist): the restored server keeps
+  the backup's identity, with the backup's app keys
+  (`deployment.takesBackupIdentity`). This is the move to new hardware:
+  install Silo with the same `SECRET_KEY`, start it, create no account, and
+  run the full restore with `--accept-lost-credentials`. It does not depend
+  on `setup.completed`, on whether the live server has minted an identity,
+  or on whether the manifest authenticates. The restore reads `users` again
+  once the live database is idle and stops (`ErrLiveInUse`) if an account
+  appeared since.
+- **Another deployment's backup, onto a server with an account**: the
+  restored server keeps the live identity, as for every other
+  server-specific setting. The backup's app keys are restored as rows, so
+  each public key stays enrolled once, but revoked (`AppKeysRevoked`): they
+  name the other server.
+
+Everything else about another deployment's backup is unchanged: it needs
+`--accept-lost-credentials` and carries no live credential. The restore
+says which identity the restored server will answer with before anything
+changes (with the reason the backup is not this deployment's, and in the
+`ErrOtherDeployment` refusal) and again when it carries the settings, where
+it says devices sign in by key only when the restore kept app keys (not for
+a backup that predates them, or when the carry fell back to leaving every
+credential out). When it takes the backup's identity it leads with the
+action, before anything changes and again at the end: shut down the server
+the backup came from and keep it off. The journal records the decision, so
+`--recover` repeats that reminder when it finishes the swap. Two servers that answer as one confuse the apps
+([server-identity.md](server-identity.md#identity)), share a backup prefix,
+and accept each other's app keys, so a key revoked on one keeps working on
+the other. The server cannot detect a twin, so it warns and never refuses.
+`TestFullRestoreOntoAnotherServerDB` covers both cases through the swap.
 
 ### Interrupted work
 
@@ -2043,15 +2148,122 @@ that holds a bearer secret or a public capability, each one way:
   same decision as accounts (see Accounts roll back): their switches are
   kept at the stricter value (`stricterFlags`) and grants made from them
   are compared, but their limits roll back with the accounts.
+- App keys (`auth_person_keys`, `auth_device_keys`) are carried with the
+  backup's rows kept (`restoredStay`): on a full restore the live server's
+  row wins wherever it has one, and a row only the backup has stays. A live
+  key is written only onto the same account (`sameAccount`): the restored
+  data has an account with its account's id and creation time. Once a
+  restore has moved the account id sequence back, an account created on the
+  live server since can hold an id another account has in the backup; that
+  account's keys go with it, as its other credentials do, and are listed as
+  dropped, while the backup's account keeps its own keys as the backup has
+  them. Unlike the other carried credentials, a live key of the same
+  account is written whatever authority the backup gives the account; only
+  a key enrolled since the backup is revoked where the backup gives more
+  authority (below), and the keys the backup holds keep their live state.
+  Key rows are never deleted while their account exists, so on the
+  deployment the backup came from a key revoked since stays revoked, a key
+  enrolled since keeps working, and a person key replaced since stays
+  replaced. On a server that never held these keys the backup's keys come
+  back as the backup has them, so a key revoked after the backup works again
+  there, and so does a person key replaced after it, as a password changed
+  after the backup does: after such a restore people check their devices
+  list in their account. `appKeySettle` then keeps the rules the tables rely on,
+  revoking rather than deleting, so a revoked public key can never be
+  enrolled again:
+  - A public key is enrolled once. A restored row whose public key or key
+    id a live row of another id holds, on an account that is the same
+    account in the restored data (the backup's account deleted since, and
+    the key enrolled again on one the backup also has), is left out and
+    listed; the live row wins it.
+  - A restored row whose public key or key id a live row of any other
+    account holds (one the backup doesn't have, or one whose id the backup
+    gives to another account) is kept revoked and listed as now enrolled to
+    another account (`movedAppKeys`), whether that account took the
+    backup's account's id or a fresh one. The live server knows the app
+    install moved to someone else, so the restore fails safe rather than
+    signing the install in as the backup's account. The row is kept,
+    revoked, because key rows are revoked rather than deleted while their
+    account exists; no devices list shows a revoked key. The live row is
+    not written (it is not the same account), so the public key ends up
+    enrolled once, as the revoked row. The unique public key and key id
+    include revoked rows, so that install can't enroll the same key again
+    while the backup's account exists: the person using it signs in another
+    way, and the app enrolls a new key. The account the live server enrolled
+    it to rolls back with the accounts and isn't in the restored data.
+  - Restored person keys are staged as revoked before the live rows are
+    written, so a person key replaced since doesn't break the one-live-key
+    index.
+  - A key enrolled since the backup on an account the backup gives more
+    authority (not in `carried_owners`) is revoked, as a promotion revokes
+    keys; the keys the backup holds keep their live state.
+  - A provider-bound key whose `(identity_id, user_id)` has no sign-in link
+    once the links are carried is revoked. A restore can move the identity
+    sequence back, so a later link could reuse the number.
+  - A waiting device key only the backup has is revoked; the device enrolls
+    again. The live server's waiting keys stay waiting, their 24 hours
+    counted from when they were made.
+
+  Login sessions stay left out, so each device signs in again with its key
+  and opens a new session. Another deployment's backup has no live rows to
+  carry and no sign-in links, so its keys come back with the provider-bound
+  ones revoked, and stay usable only where the restored server takes the
+  backup's identity ([Server identity on a full
+  restore](#server-identity-on-a-full-restore)). A separate restore, and the
+  fallback that leaves out every credential when the backup's older schema
+  can't be carried, keep none (`AppKeysLeftOut`), and an account a restore
+  set creates has none. A backup taken before the key tables existed
+  restores with no keys. Once the keys and the access settings are settled,
+  every full restore lists each enabled account the restored database leaves
+  with no way to sign in under its app key switch (`auth.app_key_sign_in`, off
+  in demo mode) and `auth.local_password_login`: no provider identity it can
+  sign in with (a provider that can sign people in from an ordinary device:
+  an enabled installation with an enabled binding that is not a network
+  identity binding, and a public URL for an OAuth one), no
+  password that signs in, and no key that does (`StrandedAccounts`, built on
+  `auth.AccountHasNoWayInSQL`, the rule the sign-in switch checks use; see
+  app-keys.md, "Keys are never the only way in"). Every account is
+  considered, not only key holders, so a password-only account a restored
+  "local passwords off" strands is listed too, and so is an account from a
+  backup that predates the key tables. The list runs before the restored
+  database is migrated, so an older backup is read with the rule as it stood
+  when the backup was taken: without keys when it has no key tables, and
+  with no break-glass administrator and no provider refusal when it predates
+  those columns. Keys the restore revoked or left out
+  are revoked or absent in the restored rows, so they count as gone, and so
+  does a live key of an account that is not the same account in the restored
+  data: the restore doesn't write it, and keeps the backup's key that shares
+  its public key or key id revoked. It prints how many accounts and the
+  first 20 by name and id, then how many more, and the remedy true for the
+  restored switches: a password or a provider account while local passwords
+  are on; a provider account, or a password for a break-glass administrator
+  it names, while they are off. It changes nothing and never fails the
+  restore. What a person sees for what is left out:
+  - Login sessions: every app signs in again; one with a working key does
+    so by itself.
+  - Waiting keys: the device asks to enroll again and waits for an admin's
+    approval again.
+  - Sign-in challenges: a sign-in in progress fails once and the app asks
+    for a new challenge.
+  - Used grant IDs (`auth_grant_uses`): a grant lives five minutes, so a
+    restore never revives one that was used.
+  - Device sign-ins, including ones approved in advance: a TV waiting to be
+    signed in shows a new code, approved again.
 - Restored with live credentials (`secretScrubbed`): connections to outside
   services that other restored data refers to (history import sources,
-  subtitle provider accounts, autoscan targets, request integrations). The
-  backup's rows come back, but each takes its address and credentials from
-  the live row with its key, so neither the backup's credentials reach a
-  service again nor the live ones the backup's address; a row the live
-  server does not have (deleted since, or any row of another deployment's
-  backup) comes back with its credentials cleared and turned off, and the
-  command lists it.
+  subtitle provider accounts, autoscan targets, request integrations, issue
+  tracker connections). The backup's rows come back, but each takes its
+  address and credentials from the live row with its key, so neither the
+  backup's credentials reach a service again nor the live ones the backup's
+  address; a row the live server does not have (deleted since, or any row of
+  another deployment's backup) comes back with its credentials cleared and
+  turned off, and the command lists it. A column naming another restored row
+  (`fromLiveRefs`: a tracker connection's borrowed request server) takes the
+  live value when the restore brought that row back. Otherwise the live
+  choice can't be kept and replaced the backup's, so the row comes back with
+  neither, turned off, and the command lists it. A borrowed server the live
+  server no longer has comes back turned off, and a turned-off server lends a
+  tracker nothing.
 - Restored with the data: what looks like a secret admits no one to this
   server or belongs to the record it comes with (URL slugs, worker leases,
   delivery histories, account passwords and profile PINs with their
@@ -2138,8 +2350,9 @@ neither list.
   anything changes and needs `--accept-lost-credentials`; it then carries
   none of them, deleting the backup's own, so everyone signs in again and
   admins create keys, invitations, and links again
-  (`ErrOtherDeployment`, `checkDeployment`). Stricter-of server settings,
-  which are not tied to ids, still apply.
+  (`ErrOtherDeployment`, `checkDeployment`). The backup's app keys are the
+  exception, above. Stricter-of server settings, which are not tied to ids,
+  still apply.
 - In the same transaction, a full restore keeps each security, access,
   sharing, or outbound switch inside an otherwise restored table at the
   stricter of the backup's and the live server's value (`stricterFlags`),
@@ -2222,7 +2435,7 @@ neither list.
   key name; values are compared decrypted, and one that does not decrypt
   counts as wider. The command lists each setting it kept.
 - Separate mode (`--into`) restores a copy, not the live server: it deletes
-  the backup's carried credentials and carries none.
+  the backup's carried credentials, app keys included, and carries none.
 
 ### Separate mode
 
@@ -2247,8 +2460,14 @@ It deletes the backup destination settings too (`backup.destination` and
 `backup.s3.*`): the copy keeps the backed-up server's id, so backing up to
 that bucket would rotate away the original's backups. The copy backs up to
 its own storage until an admin names a destination. The copy
-gets none of the backup's long-lived credentials
+gets none of the backup's long-lived credentials, app keys included
 ([Credentials](#credentials)).
+
+The server's local network TLS key is derived from `SECRET_KEY`
+(`internal/lantls`), not stored in the database. A restore of either kind
+under the same `SECRET_KEY` keeps every device's pin; under another
+`SECRET_KEY` the server presents a new key, and every device reports that
+the server's key changed.
 The target stays open for the operator to point `DATABASE_URL` and the
 artwork storage settings at. `--database-only` replaces `--blobs-into` and warns that uploaded
 artwork, avatars, and branding will be missing. Separate mode clears no

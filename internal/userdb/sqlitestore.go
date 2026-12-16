@@ -10,12 +10,21 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
+	"github.com/Silo-Server/silo-server/internal/settingsresolve"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // SQLiteUserStore implements userstore.UserStore using a per-user SQLite database.
 type SQLiteUserStore struct {
-	db *sql.DB
+	userID          int
+	cleanup         *partyCleanup
+	db              *sql.DB
+	profileDefaults settingsresolve.ServerSettings
+}
+
+func (s *SQLiteUserStore) WithProfileDefaults(reader settingsresolve.ServerSettings) *SQLiteUserStore {
+	s.profileDefaults = reader
+	return s
 }
 
 // NewSQLiteUserStore wraps an existing *sql.DB as a UserStore.
@@ -38,8 +47,11 @@ func (s *SQLiteUserStore) ListAllSectionOverrides(ctx context.Context) ([]userst
 
 // --- Profiles ---
 
-func (s *SQLiteUserStore) CreateProfile(_ context.Context, p userstore.Profile) error {
-	return CreateProfile(s.db, p)
+func (s *SQLiteUserStore) CreateProfile(ctx context.Context, p userstore.Profile) error {
+	return s.WithPreferenceSettingsTransaction(ctx, func(tx userstore.PreferenceSettingsWriter) error {
+		_, err := userstore.CreateProfileWithSubtitles(ctx, tx, p, nil)
+		return err
+	})
 }
 
 func (s *SQLiteUserStore) GetProfile(_ context.Context, id string) (*userstore.Profile, error) {
@@ -55,7 +67,12 @@ func (s *SQLiteUserStore) UpdateProfile(_ context.Context, id string, u userstor
 }
 
 func (s *SQLiteUserStore) DeleteProfile(ctx context.Context, id string) ([]string, error) {
-	return DeleteProfile(ctx, s.db, id)
+	collections, err := deleteProfile(ctx, s.db, id, s.cleanup != nil)
+	if err == nil && s.cleanup != nil {
+		// The profile handler may still hold a PostgreSQL avatar lock.
+		s.cleanup.schedule(s.userID)
+	}
+	return collections, err
 }
 
 // --- Progress ---
@@ -226,8 +243,8 @@ func (s *SQLiteUserStore) VisibleHistoryTimestamps(_ context.Context, profileID 
 	return VisibleHistoryTimestamps(s.db, profileID, mediaItemIDs, at)
 }
 
-func (s *SQLiteUserStore) RemoveHistoryItems(_ context.Context, profileID string, mediaItemIDs []string, removedAt time.Time) error {
-	return RemoveHistoryItems(s.db, profileID, mediaItemIDs, removedAt)
+func (s *SQLiteUserStore) RemoveHistoryItems(ctx context.Context, profileID string, mediaItemIDs []string, removedAt time.Time) error {
+	return s.RemoveHistoryWithBookmarks(ctx, profileID, mediaItemIDs, mediaItemIDs, removedAt)
 }
 
 func (s *SQLiteUserStore) ClearWatchedState(_ context.Context, profileID string, mediaItemIDs []string, clearedAt time.Time) error {
@@ -318,6 +335,19 @@ func (s *SQLiteUserStore) AddToWatchlistAt(_ context.Context, profileID, mediaIt
 	return AddToWatchlistAt(s.db, profileID, mediaItemID, addedAt)
 }
 
+func (s *SQLiteUserStore) AddPromotedWatchlistEntry(_ context.Context, profileID, mediaItemID string, addedAt time.Time, source string) (bool, error) {
+	return addWatchlistEntry(s.db, profileID, mediaItemID, addedAt, source)
+}
+
+func (s *SQLiteUserStore) RemoveObservedWatchlistEntry(ctx context.Context, profileID, mediaItemID, version string) (bool, error) {
+	result, err := s.db.ExecContext(ctx, `DELETE FROM watchlist WHERE profile_id=? AND media_item_id=? AND COALESCE(entry_version,'legacy')=?`, profileID, mediaItemID, version)
+	if err != nil {
+		return false, err
+	}
+	rows, err := result.RowsAffected()
+	return rows > 0, err
+}
+
 func (s *SQLiteUserStore) RemoveFromWatchlist(_ context.Context, profileID, mediaItemID string) (bool, error) {
 	return RemoveFromWatchlist(s.db, profileID, mediaItemID)
 }
@@ -372,6 +402,18 @@ func (s *SQLiteUserStore) DeleteCollection(_ context.Context, id string) error {
 
 func (s *SQLiteUserStore) AddCollectionItem(_ context.Context, collectionID, mediaItemID string, position int) error {
 	return AddCollectionItem(s.db, collectionID, mediaItemID, position)
+}
+
+var _ userstore.CollectionItemsAppender = (*SQLiteUserStore)(nil)
+
+func (s *SQLiteUserStore) AppendCollectionItems(ctx context.Context, collectionID string, mediaItemIDs []string) ([]string, error) {
+	var added []string
+	err := s.withImmediateSettingsTransaction(ctx, func(exec preferenceSettingsExecutor) error {
+		var err error
+		added, err = AppendCollectionItems(ctx, exec, collectionID, mediaItemIDs)
+		return err
+	})
+	return added, err
 }
 
 func (s *SQLiteUserStore) RemoveCollectionItem(_ context.Context, collectionID, mediaItemID string) error {
@@ -429,8 +471,11 @@ func (s *SQLiteUserStore) ListSectionOverrides(_ context.Context, profileID, sco
 	return ListSectionOverrides(s.db, profileID, scope, libraryID)
 }
 
-func (s *SQLiteUserStore) SaveSectionOverrides(_ context.Context, profileID, scope, libraryID string, overrides []userstore.SectionOverride) error {
-	return SaveSectionOverrides(s.db, profileID, scope, libraryID, overrides)
+func (s *SQLiteUserStore) SaveSectionOverrides(ctx context.Context, profileID, scope, libraryID string, listed []string, overrides []userstore.SectionOverride) error {
+	if listed == nil {
+		return SaveSectionOverrides(s.db, profileID, scope, libraryID, overrides)
+	}
+	return s.saveScopedSectionOverrides(ctx, profileID, scope, libraryID, listed, overrides)
 }
 
 func (s *SQLiteUserStore) RenameCollectionRows(ctx context.Context, kind, collectionID, oldTitle, newTitle string, visibleTo func(profileID string) bool) error {
@@ -555,6 +600,12 @@ func (s *SQLiteUserStore) GetCollectionSortPreference(_ context.Context, profile
 	return GetCollectionSortPreference(s.db, profileID, collectionKind, collectionID)
 }
 
+var _ userstore.CollectionSortPreferenceLister = (*SQLiteUserStore)(nil)
+
+func (s *SQLiteUserStore) ListCollectionSortPreferences(ctx context.Context, profileID string) ([]userstore.CollectionSortPreference, error) {
+	return ListCollectionSortPreferences(ctx, s.db, profileID)
+}
+
 func (s *SQLiteUserStore) ClearCollectionSortPreference(_ context.Context, profileID, collectionKind, collectionID string) error {
 	return ClearCollectionSortPreference(s.db, profileID, collectionKind, collectionID)
 }
@@ -643,6 +694,6 @@ func (s *SQLiteUserStore) DeleteExpiredSettingMutations(_ context.Context, befor
 	return DeleteExpiredSettingMutations(s.db, before)
 }
 
-func (s *SQLiteUserStore) ListAdminSettingValuesPage(ctx context.Context, after userstore.SettingIdentity, limit int) ([]userstore.SettingValue, bool, error) {
-	return listAdminSettingValuesPage(ctx, s.db, after, limit)
+func (s *SQLiteUserStore) ListAdminSettingValuesPage(ctx context.Context, filter userstore.AdminSettingValueFilter, after userstore.SettingIdentity, limit int) ([]userstore.SettingValue, bool, error) {
+	return listAdminSettingValuesPage(ctx, s.db, filter, after, limit)
 }

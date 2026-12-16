@@ -39,21 +39,59 @@ A Jellyfin user is one household profile on one account. Its `Id` is a
 deterministic UUID derived from the account and profile. It is sent the way
 Jellyfin serializes a Guid: 32 lowercase hex digits without dashes, in the user
 DTO, `SessionInfo.UserId`, `/Sessions`, and `UserDataChanged` socket messages.
-Seerr's avatar proxy rejects any other shape. Routes and queries that take a
+Seerr's avatar proxy rejects any other shape.
+
+A password sign-in (`POST /Users/AuthenticateByName`) names the profile as
+`account#Profile`. The bare account name picks a profile only in two cases:
+exactly one profile is named like the account (compared without case), or,
+failing that, exactly one profile has no PIN. Otherwise it is refused and the
+person types `account#Profile`. So adding a second profile with no PIN can
+make the bare name stop working at the next sign-in; sessions already open
+keep working. `GET /api/v2/profiles/set` and the `putProfileSet` answer say
+which way it goes (`jellyfin_bare_name_sign_in`, see
+[auth-api.md](auth-api.md#the-profile-set)). The first case compares with the
+name the person typed, so it never applies to someone who signs in with their
+email address.
+
+Routes and queries that take a
 user ID also accept the dashed form, which clients that signed in before this
 format still send. Media-source IDs take the same form (see
 [Playback negotiation and media](#playback-negotiation-and-media)). Item,
 library, and server IDs keep the dashed form.
 
-The user DTO carries `PrimaryImageTag` when the profile has an uploaded avatar
+`HasPassword` and `HasConfiguredPassword` are `true` when a password signs the
+account in here: its own Silo password, or a directory (LDAP) sign-in that takes
+its name (`auth.Service.PasswordSignInFor`, read once per response). They are
+`false` for an account with no password, such as one that signs in only with
+Silo app keys or an external provider, and while the account holds a temporary
+password. Jellyfin Web's sign-in screen opens a user without a password without
+asking for one; such an account signs in with [Quick Connect](#quick-connect).
+`HasConfiguredEasyPassword` stays `false`, `Configuration.EnableLocalPassword`
+stays `false`, and the policy's `AuthenticationProviderId` and
+`PasswordResetProviderId` stay `silo-local`.
+
+The user DTO carries `PrimaryImageTag` when the profile has a preset or uploaded avatar
 and the caller signed in (a session for an `sa_` API key is never stored, so
 its avatar could not be served).
-The tag changes whenever the profile row changes, so a new upload busts client
-caches. Preset avatars are SVGs that most Jellyfin clients cannot draw, so they
-get no tag. `GET`/`HEAD /UserImage?userId=` and `/Users/{id}/Images/Primary`
-are anonymous, as in Jellyfin. They resolve the ID through the stored compat
-sessions, so any replica answers. They return the 256px WebP with
-`Last-Modified`, or `404` for a user with no uploaded avatar, an unknown ID, or
+The tag of an avatar stored in a version directory
+(`profile-avatars/{user}/{profile}/{revision}/original.webp`) is derived from
+that key alone, so it changes with each new picture and not when the profile is
+renamed or edited. The tag of an avatar an older build stored as a flat pair
+(`profile-avatars/{user}/{profile}/original.webp`) also changes whenever the
+profile row changes, because that pair can be overwritten in place. Either way a
+new upload busts client caches. A [farm preset](images-api.md#profile-avatars)
+has a tag derived from the bundled PNG path. `GET`/`HEAD /UserImage?userId=` and
+`/Users/{id}/Images/Primary` are anonymous, as in Jellyfin. They resolve the ID
+through the stored compat sessions, so any replica answers. For a preset they return a
+256px PNG with a digest `ETag` and `private, no-cache`, even on servers without
+upload storage. For uploads they return the 256px WebP with `Last-Modified`, a strong `ETag` (a versioned avatar's
+revision, which names its bytes, or a quoted digest of a legacy avatar's bytes),
+and `Cache-Control`: `private, max-age=604800, immutable` for a versioned avatar
+requested with its current tag, and `private, no-cache` for every other request
+(a legacy avatar, no tag, or a stale tag), which a client revalidates with
+`If-None-Match` and gets `304` when the bytes are unchanged. A versioned avatar's
+`304` is answered without reading the image from storage.
+They answer `404` for a user with no avatar, an unknown ID, or
 no live session. A compat session whose login session was signed out or
 expired does not count as live. Seerr falls back to its default avatar on that
 `404`. Unlike item artwork, these routes spend the per-IP rate-limit budget,
@@ -71,6 +109,7 @@ because each request reads the session, profile, and blob stores.
 | `GET /Localization/Cultures` | Language choices with two- and three-letter ISO codes. Accepts case-insensitive paths, including `/Localization/cultures`. |
 | `GET /UserViews/GroupingOptions`, `/Users/{userId}/GroupingOptions` | Authenticated empty array; library grouping is unsupported. The legacy alias requires the current profile's user ID. |
 | `GET /SyncPlay/List` | Authenticated empty array for client discovery. Group playback remains unsupported and user policy reports `SyncPlayAccess: "None"`. |
+| `GET /Plugins`, `GET /Packages` | Authenticated empty arrays; Silo has no Jellyfin plugins. Infuse lists both while adding a server and fails the add when either request fails. Jellyfin restricts both to administrators; Silo answers every signed-in user, as every compat user reports `IsAdministrator: false`. Paths match case-insensitively. Installing or configuring plugins is not served. |
 
 User-data updates support `Played`, `IsFavorite`, `PlaybackPositionTicks`,
 `PlayedPercentage`, `LastPlayedDate`, and `PlayCount` values 0 or 1. Omitted
@@ -148,9 +187,10 @@ BCP 47 tags. Returning an unchanged language choice preserves a native region or
 script preference, such as `pt-BR`; selecting a different language replaces it,
 and an empty or null preference clears it.
 
-`AudioLanguagePreference` `OriginalLanguage` stores the settings-contract tag
-`x-silo-original` and reads back as `OriginalLanguage`; playback then prefers
-each item's original-language audio, as native clients do.
+Setting `AudioLanguagePreference` to `OriginalLanguage` selects each title's
+original language. Silo uses the native tag `x-silo-original` for this choice.
+An unset or cleared audio preference also reads back as `OriginalLanguage`.
+Sending that value back unchanged leaves the stored preference alone.
 
 Movie and episode detail responses select `DefaultSubtitleStreamIndex` from the
 viewer's effective subtitle mode and language, including downloaded subtitles.
@@ -172,7 +212,13 @@ empty `SubtitleStreamIndex` when playback starts from a series page. An explicit
 `PlaybackInfo` defaults follow the viewer's settings. `DefaultAudioStreamIndex`
 is the audio track Silo selects for the viewer (audio language preference,
 original language, and the series' remembered track), falling back to the
-file's default track. `DefaultSubtitleStreamIndex` follows Jellyfin 12.1's
+file's default track when no language matches. If transcoding is disabled and
+the selected track cannot play, Silo checks for a compatible track in the same
+language. When only a dub can play, `PlaybackInfo` returns `NoCompatibleStream`
+for a single version. A client can request the dub explicitly with
+`AudioStreamIndex`.
+
+`DefaultSubtitleStreamIndex` follows Jellyfin 12.1's
 `MediaStreamSelector` for the effective subtitle mode and language, judged
 against the starting audio track, with one change: Jellyfin sorts external files
 first, while Silo ranks them by Jellyfin's remaining rules and uses the source
@@ -256,9 +302,19 @@ recursively even without `Recursive`. A non-recursive library browse whose
 `Episode` comes only from `ExcludeItemTypes` returns the library's direct
 children, which are never episodes. `IsFavorite=true` and an `Ids` list
 narrow both parts the same way, so `Ids` with a type filter that names
-`Episode` returns the named episodes. On such a lookup a series or season
-`ParentId` keeps only its own episodes, and a collection `ParentId` lists
-none of the named episodes. Without `IncludeItemTypes` or `ExcludeItemTypes`,
+`Episode` returns the named episodes. A series or season `ParentId` keeps
+such a lookup to its own episodes, as in Jellyfin, and a collection
+`ParentId` keeps it to the collection's members, the episodes of an
+episode-scoped smart collection included. A recursive lookup that also
+filters or sorts and asks for the collection's playable leaves (an
+`IncludeItemTypes` that names `Episode` but no `Series` or `Season`, or
+`Filters=IsNotFolder` or `IsFolder=false`) keeps only the members that listing
+returns: movies and episodes, and, when it allows `Episode`, the episodes of
+member series in place of the series. It leaves out other members, such as
+series. An `Ids` lookup that neither filters nor sorts does not apply a
+collection `ParentId` yet (#5771). A catalog, search, or user-state filter
+keeps it to the direct members, as it does the listing. Without
+`IncludeItemTypes` or `ExcludeItemTypes`,
 a favorites request at the user root or a recursive one under a library
 `ParentId`, and an `Ids` lookup that also filters or sorts, ask for every type,
 as in Jellyfin, so they return favorite or named episodes the same way. A
@@ -280,8 +336,21 @@ filters, searches, or sorts, that list is capped at 1,000 rows. Other `/Items`
 browsing retains the 24-row default.
 
 `/Items?ParentId={boxSetId}` lists a collection's members (movies, series, and
-the episodes of episode-scoped smart collections) in collection order unless
-`SortBy` is sent. Members get the same detail fields, such as `MediaSources` and
+the episodes of episode-scoped smart collections) in the order the native API
+lists the collection for that viewer, unless the request sends `SortBy` or a
+catalog or user-state filter: the profile's saved sort for the collection, then
+the collection's default sort, then its own order (stored order, or a smart
+query's own sort). A sort by a rating the administrator hides is skipped, and a
+smart collection whose own sort is by a hidden rating lists its members by date
+added, newest first, or by the creator's default sort when that is shown. A
+listing that filters by item type keeps the catalog's sort, except that an
+episode-scoped smart collection lists in its own order, which is date added,
+newest first, when that order is by a hidden rating. A saved sort on
+viewer state (progress, date viewed, plays) applies only on a server whose user
+store runs catalog SQL; otherwise the listing keeps the collection's own order,
+except that a smart collection whose own sort is by a hidden rating still lists
+as described above. The Play all listing below follows the same order. Members
+get the same detail fields, such as `MediaSources` and
 `Path`, as they do when listed from their library. Episode-scoped smart
 collections honor `SortBy` over their own members; catalog and user-state
 filters on them are not supported yet and return no episodes.
@@ -299,8 +368,11 @@ poster and the collage is built in the background for the next request.
 `IncludeItemTypes` that names `Episode` but not `Series` or `Season`, returns the
 collection's playable leaves for Play all and Shuffle: movies and episodes, with
 member series expanded to the episodes that have a live file in a library the
-profile may access. Regular seasons come first, then specials. `SortBy=Random`
-shuffles the leaves; other sorts keep collection order. Other recursive
+profile may access. Regular seasons come first, then specials. Without `SortBy`
+the leaves follow the resolved order described above, on the direct and the
+expanded path alike; `SortBy=Random` shuffles them; any other `SortBy` keeps
+collection order (stored order, or a smart query's own sort, which is date
+added, newest first, when that sort is by a hidden rating). Other recursive
 requests list the members. For members and leaves alike, `Limit=0` returns no
 `Items`, only `TotalRecordCount`.
 
@@ -316,13 +388,40 @@ can show quality across a library without fetching each item. `IsHD` means
 720 lines and up, on lists and detail alike, as in Jellyfin; series and seasons
 carry none of the three. Similar and Suggestions ignore `Fields`.
 
+As in Jellyfin, a list sends an optional field only when `Fields` names it,
+including a list that maps item details, such as `/Items?Ids=` or a library
+list with `Fields=MediaSources`: `Overview`, `Genres`, `Studios`, `Taglines`,
+`ProductionLocations`, `ProviderIds`, `RemoteTrailers`, `OriginalTitle`,
+`SortName`, `Path`, `DateCreated`, `People`, `MediaSources`, `MediaStreams`,
+`Chapters` and `EnableMediaSourceDisplay`. An `/Items?Ids=` request without
+`Fields` gets none of them, on its BoxSet and Collections rows too.
+`SortBy=SortName` still orders by each item's sort title when the response
+leaves `SortName` out. `HasSubtitles` counts downloaded and uploaded subtitles
+whatever `Fields` asks for. Episodes on `/Shows/{id}/Episodes` and
+`/Shows/Upcoming` carry `Overview` and `ProviderIds` only on request.
+`/Persons` sends a person's biography as `Overview` only for `Fields=Overview`,
+and a `Primary` image tag only when `EnableImages`, `ImageTypeLimit` and
+`EnableImageTypes` allow one. Item detail and `/Persons/{name}` send every
+field, and `/Persons/{name}` ignores the image options.
+
 Item list fields such as `Genres`, `GenreItems`, `Studios`, `Tags`,
 `Taglines`, `People`, `MediaSources` and `MediaStreams` follow Jellyfin, which
 leaves out null fields but sends empty arrays: a list field the response fills
 is `[]` when the item has none, and an empty one that `Fields` didn't request is
-left out, including on `/Items?Ids=` without `Fields`. Item detail fills every
-list field. Roku (BrightScript) clients index some of these arrays without
-checking that they exist.
+left out. Item detail fills every list field. Roku (BrightScript) clients index
+some of these arrays without checking that they exist.
+
+Item, list, filter, genre, studio, person, recommendation and public system
+JSON replies of up to 256 KiB, and `/web` index pages, carry a weak `ETag`
+(the first 128 bits of the body's SHA-256) and `Cache-Control: private,
+no-cache`. A `GET` or `HEAD` whose `If-None-Match` names that tag gets `304`
+with `Vary: Accept-Encoding`, after authentication and access checks. A longer
+reply, such as a large `Limit` page with `MediaSources`, has no `ETag` and is
+not hashed. The compatibility router compresses the media types on the shared
+compressor's default list except WebVTT, such as JSON, HTML, CSS, JavaScript
+and SVG. It leaves media, raster images, WebVTT, ASS and SRT subtitles and
+font attachments uncompressed, so every subtitle track states its
+`Content-Length`.
 
 The Resume lists honor `ParentId`: a library limits them to that library, and
 a series or season to its episodes. A series or season is answered from the
@@ -380,10 +479,11 @@ the primary first, and is empty when the item has no primary backdrop.
 | `GET /Items/{id}/Images/Disc` | The disc art; 404 without one. |
 | `GET /Items/{id}/Images/Backdrop/{index}` | Index 0 (or no index) is the primary backdrop; index `i` is the item's `i`-th backdrop after it, 404 past the last. Other image types ignore the index. |
 | `GET /Items/{id}/Images` | Jellyfin's image list: one entry per type in `ImageTags` and one `Backdrop` entry per backdrop tag, with its `ImageIndex`. `Width` and `Height` are omitted because Silo does not record artwork dimensions. |
-| `HEAD /Items/{id}/Images/{type}[/{index}]` | `200` with no body when the GET would serve the image, without redirecting or proxying it; Roku checks for a logo this way. |
+| `HEAD /Items/{id}/Images/{type}[/{index}]` | `200` with no body when the GET would serve the image, without redirecting or proxying it; Roku checks for a logo this way. Where the server streams stored artwork it asks the store, and answers `404` when the object is missing (see [Image delivery](#image-delivery)). |
 
-An episode's `ParentThumbImageTag` still names its series' backdrop; the series'
-`Thumb` route serves its landscape thumb when it has one.
+An episode's `ParentThumbImageTag` names its series' thumb, or its backdrop
+when the series has no thumb, which is the image the series' `Thumb` route
+serves.
 
 | Routes | Behavior |
 |---|---|
@@ -399,7 +499,7 @@ An episode's `ParentThumbImageTag` still names its series' backdrop; the series'
 | `GET /Videos/{id}/AdditionalParts` | An empty `QueryResult`. Silo lists each file as a version, not as an additional part. |
 | `GET /Movies/Recommendations` | The profile's cached recommendation rows, filtered for the session and kept to movies, in Jellyfin's category shape. Only rows a Jellyfin heading describes truthfully are sent: up to two Because You Watched rows anchored on a movie as `SimilarToRecentlyPlayed` with the watched title as `BaselineItemName`, then taste-cluster rows as `SimilarToLikedItem` with the cluster's genre label (jellyfin-web shows "Because you watched {0}" and "Because you like {0}"). A library `ParentId` (jellyfin-web sends the movie library it shows suggestions for) keeps the titles and watched titles to that library; a library the session cannot browse, or any other parent, gets `[]`. A row whose watched title is a series or one the session cannot see, the main For You row, an unlabeled cluster, Similar Users and the server-wide rows are left out; a profile without such rows gets `[]`. A title appears in the first category that holds it, each category has its own `CategoryId`, and `categoryLimit` (default 5) and `itemLimit` (default 8) apply. |
 | `GET /Items/{id}/Similar`, `/Movies/{id}/Similar`, `/Shows/{id}/Similar` | With recommendations enabled, the item's nearest titles by embedding and co-watch, in that order, keeping those the session may see; otherwise, or when none is left, the top-rated titles of the same type in the item's first genre. An item the session cannot see answers an empty list. |
-| `GET /Persons`, `/Persons/{name}` | People with a credit on a movie, series, or episode visible to the current profile, under the native person-detail rule: an episode credit counts when the profile can see the parent series. `/Persons` accepts Jellyfin 12's `StartIndex`, `NameStartsWith`, `NameLessThan`, and `NameStartsWithOrGreater` (lowercased name comparisons) and a library, movie, series, or episode `ParentId`; a series parent includes its episodes' guest stars, a library parent includes the guest stars of its series, and other parents match nobody. Pages without `SearchTerm` hold up to 100 people; searches stay capped at 20. Person photo tags are signed and appear only in responses that passed this visibility check. `GET /Items/{personId}/Images/Primary` accepts a matching signed `tag` without authentication, as Jellyfin Web sends image requests without credentials; otherwise the session must see a credit for the person. Either check runs before cached artwork is used. |
+| `GET /Persons`, `/Persons/{name}` | People with a credit on a movie, series, or episode visible to the current profile, under the native person-detail rule: an episode credit counts when the profile can see the parent series. `/Persons` accepts Jellyfin 12's `StartIndex`, `NameStartsWith`, `NameLessThan`, and `NameStartsWithOrGreater` (lowercased name comparisons) and a library, movie, series, or episode `ParentId`; a series parent includes its episodes' guest stars, a library parent includes the guest stars of its series, and other parents match nobody. Pages without `SearchTerm` hold up to 100 people; searches stay capped at 20. A `SearchTerm` treats punctuation literally and matches anywhere in the name, except that a one- or two-character term matches only the start of the name or of a word after a space; a Chinese, Japanese, Korean, Thai, Lao, Khmer or Burmese term of that length still matches anywhere, since those names run together without spaces. Search pages walk the matches in person ID order, not alphabetically, and each page is sorted by name. Identical requests return the same page, so paging through an unchanged catalog reaches every match once. A search is never counted, unlike Jellyfin's full count: when the client asks for a total (`EnableTotalRecordCount`, on by default), `TotalRecordCount` is `StartIndex` plus the page length, plus one when more matches follow so clients request the next page. A page that returns people and holds the last match, full or short, gives the exact total; a page past the last result returns no people and `StartIndex` as the total. A search under a movie, series or episode `ParentId` matches anywhere in the name, keeps name order and counts exactly. Person photo tags are signed and appear only in responses that passed this visibility check. `GET /Items/{personId}/Images/Primary` accepts a matching signed `tag` without authentication, as Jellyfin Web sends image requests without credentials; otherwise the session must see a credit for the person. Either check runs before cached artwork is used. |
 
 `/Library/VirtualFolders` reports `LibraryOptions.EnableRealtimeMonitor` from
 Silo's configuration: `true` only while both the server-wide
@@ -416,6 +516,77 @@ and the `Tags` and `HasSubtitles` item filters remain outside this subset.
 names a studio, it returns no items. Episode listings filter by the parent
 series' studios, except the `AdjacentTo` window of `/Shows/{id}/Episodes`.
 Season listings do not filter by studio.
+
+### Image Delivery
+
+An image tag is a signature over the item, the image type and the stored path
+of the image. It changes when the item gets a different image, and rotating
+`auth.jwt_secret` rotates every tag. The routes under `/Items/{id}/Images`
+answer as follows.
+
+- **Selection.** A tag that names the image the route shows selects it. A tag
+  that names the same slot in another stored language (a French poster, for
+  example) selects that image. A missing, stale or unmatched tag gets the image
+  the route shows now. A tag for another language selects its image also when
+  the item shows no image of its own in that slot. A non-empty tag that names no
+  image the route shows makes the route read the item's stored languages, except
+  for a local extra and for `Backdrop/{n}` above 0, which have no other
+  languages; if that read fails, the route answers `503` instead of an image.
+- **Exact responses.** A response is exact when its tag selected the image, the
+  store returned the rung the request asked for, and the stored key never
+  changes its bytes. An exact response carries the long header its key earns:
+  `public, max-age=2592000, immutable` for catalog art, admin collection
+  uploads and versioned library posters, with `public` replaced by `private`
+  when a session, not the tag, authorized the request. A personal collection
+  upload earns `private, max-age=604800, immutable`. Where the server streams
+  the image, any other revisioned key with a known link expiry earns
+  `private, max-age=<seconds left>, immutable`, for the rest of that link's
+  life. Every other response is revalidated: `private, no-cache` where the
+  server streams the image, and the `no-store` set where it redirects.
+- **Streaming and redirects.** The server streams the stored bytes, with an
+  `ETag`, `Range` and `If-None-Match` support, on a local store and on S3
+  installs with token delivery. A client that cannot follow redirects, such as
+  Infuse, gets the bytes on every install. Other S3 installs answer `302`. An
+  exact redirect carries `Cache-Control: private, max-age=N`, where `N` is the
+  link's remaining life less a margin of five minutes or half the remaining
+  life, whichever is smaller; with under two seconds left, or with no known
+  expiry, it carries the `no-store` set. Provider URLs and plugin images are
+  proxied or redirected with the `no-store` set.
+- **Vary.** Every image response, errors and `304` included, names
+  `Authorization`, `X-Emby-Authorization`, `X-Emby-Token` and
+  `X-Mediabrowser-Token`, and also `User-Agent` on installs that redirect,
+  because the client decides there between a redirect and bytes. These join the
+  fields the CORS middleware names, such as `Origin`.
+- **HEAD.** Where the server streams, a `HEAD` asks the store: `200` with the
+  headers its `GET` carries when the object exists, `404` when it is missing and
+  `503` when the store fails. A
+  request that redirects (not an Infuse-style or proxied request) answers
+  `HEAD` with `200` and no storage read. A key under a namespace the artwork
+  routes never serve (backups, diagnostics and catalog seeds, in any letter
+  case) answers `404` to every method on every install.
+- **Store budget.** A stored image read, `HEAD` or `GET`, that the store has not
+  answered within 30 seconds answers `503` before any byte is sent. A BoxSet
+  rendition and the original it falls back on share those 30 seconds. They
+  cover the store's answer only: once it answers, the body streams for as long
+  as it takes.
+- **Library posters.** A library's poster is selected by its verified tag. A
+  stale or missing tag gets the current poster from a session that sees the
+  library (as `private, no-cache` where the server streams, and as a `302`
+  with the `no-store` set where it redirects), and `404` from any other request. A
+  versioned poster stays in storage for 76 hours after it is replaced or
+  cleared, at the default link grace; deleting a whole library is outside that
+  promise.
+- **BoxSets.** Where the server streams, a BoxSet's uploaded or collage image
+  is served as the narrowest stored rendition that is at least four fifths of
+  the requested width, and as the original when none is. A rendition the store
+  does not hold (a BoxSet restored from a backup may keep only its original) is
+  answered with the original as `private, no-cache`. Where the install
+  redirects, the client is sent the original. With no size parameters that
+  width is the card's for a poster and the medium rung for a backdrop. A generated or bundled
+  poster is `private, no-cache` with an `ETag`, and answers `304` to a matching
+  `If-None-Match`. The Collections tile keeps `public, max-age=86400`.
+
+User avatars follow [Users and avatars](#users-and-avatars).
 
 ## Playback negotiation and media
 
@@ -487,7 +658,14 @@ unless the body names a `MediaSourceId`. A stale body `MediaSourceId` falls back
 to the route's version, and a route version the item no longer has answers
 `404`. The negotiated session keeps that media-source id as its route item id,
 in the form Silo sends it, so the stream URLs it hands out and later session
-reports can carry that id.
+reports can carry that id. When a client instead negotiates `PlaybackInfo` on
+the item id and then opens a stream or manifest route under an offered
+`MediaSources[i].Id` (as Kodi's JellyCon does with
+`/Videos/{mediaSourceId}/stream?static=True&PlaySessionId=...&MediaSourceId={mediaSourceId}`),
+`PlaySessionId` grants, per-play `tag` grants, and token-authenticated route
+resolution accept that offered media-source id in the item position as long as
+any `MediaSourceId` parameter matches it. The credential-less address-only
+static-stream grant still requires the negotiated route item id.
 
 Media-source ids take Jellyfin's Guid form, 32 lowercase hex digits without
 dashes, like user ids. Infuse cuts a dashed `MediaSourceId` at its first dash
@@ -539,7 +717,8 @@ id, then by width as a string, with `Interval` in milliseconds; a version
 without previews is absent. `GET /Videos/{itemId}/Trickplay/{width}/{index}.jpg`
 proxies a sheet (Roku does not follow image redirects) with an `ETag` and
 `private, no-cache`, requiring revalidation after a source switch or
-regeneration, and `…/tiles.m3u8` writes Jellyfin's HLS image playlist.
+regeneration; `HEAD` answers with the same headers and no body.
+`…/tiles.m3u8` writes Jellyfin's HLS image playlist.
 Where Jellyfin puts the caller's token on each sheet URL, Silo puts the
 `PlaySessionId` of a live play of the caller that covers that item and
 source: the one the playlist request names, else the most recent. With no
@@ -770,7 +949,10 @@ their own playback grants until they start or expire.
 Subtitle inventory preserves text and bitmap tracks. Selected embedded text or
 bitmap subtitles can burn through the existing local or remote full-encode
 path when that output is supported. Unsupported output combinations are not
-advertised as playable.
+advertised as playable. A selected subtitle that a remux or HLS copy cannot
+carry, such as a bitmap track, rules out those routes, but a source that still
+direct plays keeps any `SupportsDirectStream` it was offered, with its static
+`DirectStreamUrl`, because the original file carries the track.
 
 Playback negotiation reads `DeviceProfile.SubtitleProfiles`. For a text track
 delivered separately from the video, it prefers a matching external format and
@@ -786,9 +968,9 @@ the same delivery URL.
 
 | Routes | Behavior |
 |---|---|
-| `GET /Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/stream.{format}` | VTT/SRT conversion, Jellyfin `.js` track-event JSON, and requested timing windows; raw ASS when compatible with the request. Subtitle bytes are sent with `Content-Length`, which Infuse needs to load an external subtitle. |
+| `GET /Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/stream.{format}` | VTT/SRT conversion, Jellyfin `.js` track-event JSON, and requested timing windows; raw ASS when compatible with the request. Subtitle bytes are sent with `Content-Length`, which Infuse needs to load an external subtitle, a weak `ETag` and `Cache-Control: private, no-cache`; `If-None-Match` naming the tag gets `304`. |
 | `GET /Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/{startPositionTicks}/stream.{format}` | Path start position, with query `StartPositionTicks` taking precedence. |
-| `GET /Videos/{itemId}/{mediaSourceId}/Attachments/{index}` | Actual embedded font bytes by original container stream index, with item/source access checks. |
+| `GET /Videos/{itemId}/{mediaSourceId}/Attachments/{index}` | Actual embedded font bytes by original container stream index, with item/source access checks, a weak `ETag` and `Cache-Control: private, no-cache`; `If-None-Match` naming the tag gets `304`. |
 | `GET /Playback/BitrateTest` | Returns `Size` random bytes, 1 to 100,000,000; default 102,400. Random bytes keep a compressing proxy from shrinking the probe and inflating the measured bandwidth. |
 
 Text subtitles support `EndPositionTicks`, `CopyTimestamps`, and
@@ -842,6 +1024,24 @@ starting another.
 
 
 ## Sessions and socket
+
+`POST /Users/AuthenticateByName` treats `owner#Kids` as a request for the
+`Kids` profile on `owner` when that account exists, even if another account
+has the full username `owner#Kids`.
+
+When a username and email identify the same account without a profile suffix,
+both select the profile named after the account's username. For an account
+without a username, Silo matches the login name instead. It rejects ambiguous
+matches. If none matches, sign-in requires exactly one profile without a PIN.
+An explicit suffix selects the named profile. Only local accounts can use
+`password#PIN` to sign in to a PIN-protected profile.
+Directory sign-in sends the password as typed.
+
+A failed `AuthenticateByName` answers `401` with `Error: "InvalidUsernameOrPassword"`
+and the same message, "Invalid username or password. Accounts without a password
+sign in with Quick Connect.", whether the name has no account, the password is
+wrong, or the account has no password. All three take the same work, so neither
+the answer nor its timing tells a stranger which names exist or have a password. Refusals of the server's sign-in policy keep their own messages, below.
 
 Sign-in refuses an account holding a temporary password with `401` and a message to
 sign in to Silo first: Jellyfin clients cannot run the password change it requires
@@ -913,7 +1113,10 @@ apply to the returned list. Each entry's `Id` is 32 lowercase hex characters
 that stay the same for the life of the play; it is derived from the
 `PlaySessionId`, is not accepted in its place, and authorizes nothing. Current native play state is included when locally
 available and its account/profile ownership matches; unavailable remote state
-is omitted.
+is omitted. `NowPlayingItem` carries the fields Jellyfin's session list keeps,
+such as `Overview`, `Genres`, `Studios`, `ProviderIds`, `Path` and `Chapters`,
+without `People`, `MediaSources`, `SortName`, `CanDownload` or
+`MediaSourceCount`; its `MediaStreams` are the playing version's.
 
 Direct players such as webOS may send an empty `PlaySessionId` on
 `/Sessions/Playing`, `/Sessions/Playing/Progress`, and `/Sessions/Playing/Stopped`.
@@ -954,7 +1157,17 @@ Shared expiry and pings are serialized: a successful ping prevents stale cleanup
 while an already-retired session rejects the ping. A shared-store failure defers
 compat session cleanup instead of treating unknown activity as inactivity.
 Retained compatibility sessions count toward stream and transcode limits until
-removal; shared-store failures conservatively retain that capacity.
+removal; shared-store failures conservatively retain that capacity. The one
+exception is a session that makes no playback progress, whatever its client
+pings or reports. Progress is media reaching the client or, for a direct or
+progressive remux play, reports that show playback moving forward. After 5
+minutes without it, a session stops counting toward the stream limit but stays
+resumable and keeps its transcode slot. After 30 minutes it is offered to the
+shared expiry claim, which retires the play once no server has saved progress for
+31 minutes, and refuses one whose last progress is unknown or being saved. A
+session offered because its contact stopped is judged by `UpdatedAt`. See
+[playback lifecycle](architecture/playback-lifecycle.md#liveness-and-playback-progress).
+
 Pings do not extend the absolute playback-grant lifetime; expiry requires fresh
 playback negotiation. `/socket` uses the Jellyfin keepalive
 exchange: `ForceKeepAlive` with a 60-second timeout and `KeepAlive`
@@ -975,8 +1188,12 @@ connection's shared budget, as described in
 - `POST /Users/AuthenticateByName` spends the per-IP and `login` budgets before
   the global budget, like native sign-in (`POST /api/v2/auth/login`). It shares
   the per-IP `login` counter with every native operation that spends that
-  budget. The account name also spends its
-  sign-in attempt budget, shared with native sign-in on every node
+  budget. Once that budget is spent, a device known for the sign-in name
+  at the same address can still sign in. For `alice#Kids`, the server checks
+  whether the device is known for `alice`
+  ([Sign-in rate limits](auth-api.md#sign-in-rate-limits)). The account name
+  also has an attempt budget shared with native sign-in across all nodes.
+  Copies of one password check count once until the repeat limit is reached
   ([Sign-in attempts per name](auth-api.md#sign-in-attempts-per-name)); a
   locked name answers 429 `TooManyRequests` with `Retry-After`. It reads at
   most 64 KiB of the body: when decoding the JSON value needs more, it answers

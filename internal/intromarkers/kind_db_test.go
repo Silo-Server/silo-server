@@ -2,7 +2,10 @@ package intromarkers
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
+	"math"
 	"os"
 	"slices"
 	"testing"
@@ -11,7 +14,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/database"
+	"github.com/Silo-Server/silo-server/internal/markers"
 	"github.com/Silo-Server/silo-server/internal/mediaartifact"
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/migrations"
 )
 
@@ -72,6 +78,17 @@ func TestSeasonStateIsKeyedByAnalysisHashPostgres(t *testing.T) {
 				t.Fatalf("partial state should hold for the retry interval and lapse after it: %+v", loaded)
 			}
 		}
+	}
+
+	// Withdrawing a chapter intro unsettles the intro analysis alone.
+	if err := repo.UnsettleSeasonState(ctx, state, introHash); err != nil {
+		t.Fatal(err)
+	}
+	if loaded, err := repo.LoadSeasonState(ctx, state, introHash); err != nil || loaded != nil {
+		t.Fatalf("intro state after unsettling = %+v, %v; want none", loaded, err)
+	}
+	if loaded, err := repo.LoadSeasonState(ctx, state, otherHash); err != nil || loaded == nil {
+		t.Fatalf("other kind's state after unsettling the intro = %+v, %v; want it kept", loaded, err)
 	}
 }
 
@@ -158,5 +175,457 @@ func TestEligibleCandidatePagesHoldWholeSeasonsPostgres(t *testing.T) {
 			t.Fatalf("page %d: cursor ended with seasons left", i+1)
 		}
 		after = next
+	}
+}
+
+// The first release lost its logo and recap but retained their chapter
+// times. A second file has both online timings. A third really includes
+// the recap. A repeat scan must keep the correct theme on each copy.
+func TestReconcileRecapOffsetIntrosPostgres(t *testing.T) {
+	pool := movieTestPool(t)
+	ctx := t.Context()
+	ids := seedSilenceBackfillFixture(t, pool)
+	// This fixture uses one bigint beyond the fingerprint table's integer key.
+	if err := pool.QueryRow(ctx, `UPDATE media_files SET id = DEFAULT WHERE id = $1 RETURNING id`, ids[2]).Scan(&ids[2]); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`UPDATE media_files SET codec_audio='aac',
+	    chapters='[{"title":"Studio Logo","start_seconds":0,"end_seconds":12},
+	               {"title":"Recap","start_seconds":12,"end_seconds":90},
+	               {"title":"Scene","start_seconds":90,"end_seconds":102},
+	               {"title":"Intro","start_seconds":102,"end_seconds":152}]',
+	    intro_start=102,intro_end=156,intro_markers_algorithm='chapter:silence:v2',
+	    intro_markers_confidence=0.98 WHERE id=ANY($1)`, ids)
+	exec(`UPDATE media_files SET chapters='[]',intro_markers_source='plugin',intro_markers_algorithm='introdb:v4',
+	    intro_start=30,intro_end=80,marker_segments='[{"kind":"intro","start_seconds":30,"end_seconds":80},
+	    {"kind":"intro","start_seconds":120,"end_seconds":170}]' WHERE id=$1`, ids[1])
+
+	// A second copy has no named chapters and only the displaced online
+	// timing. Its audio must independently confirm the correction.
+	var copyID int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_files (media_folder_id,file_path,episode_id,season_number,episode_number,
+	    file_size,file_hash,duration,codec_audio,intro_start,intro_end,intro_markers_source,intro_markers_algorithm,intro_markers_confidence)
+	    SELECT media_folder_id,file_path||'.copy',episode_id,season_number,episode_number,
+	    file_size,'copy',duration,codec_audio,102,152,'plugin','introdb:v4',1 FROM media_files WHERE id=$1 RETURNING id`, ids[0]).Scan(&copyID); err != nil {
+		t.Fatal(err)
+	}
+	ids = append(ids, copyID)
+
+	// Refresh the copy that includes the recap. Its silence extension
+	// matches the later timing, but only the audio can decide between cuts.
+	pair := scanner.MarkerUpdate{MarkersSource: models.MarkerSourcePlugin, MarkersConfidence: new(0.6),
+		Segments: []models.MarkerSegment{
+			{Kind: "intro", StartSeconds: 12, EndSeconds: 62},
+			{Kind: "intro", StartSeconds: 102, EndSeconds: 152},
+		}}
+	if wrote, err := scanner.NewFileRepository(pool).UpsertMarkers(ctx, ids[2], pair); err != nil || !wrote {
+		t.Fatalf("provider refresh blocked by a chapter after a recap: wrote=%t, err=%v", wrote, err)
+	}
+
+	cfg := DefaultConfig("ffmpeg")
+	cfg.SilenceRefinementEnabled = false
+	repo := NewRepository(pool)
+	theme := randomPoints(400, 5600, 1)
+	// The synthetic points are independent. Align the shared theme on the
+	// same coarse sampling step so comparison can find the intact cut too.
+	positions := []int{92, 236, 820, 100}
+	for i, id := range ids {
+		c := Candidate{FileID: id}
+		if err := pool.QueryRow(ctx, `SELECT file_hash, file_size, duration FROM media_files WHERE id=$1`, id).
+			Scan(&c.FileHash, &c.FileSize, &c.DurationSeconds); err != nil {
+			t.Fatal(err)
+		}
+		fp := cachedFingerprint(c, cfg, pointsSharing(1400, uint64(i+1), theme, positions[i]))
+		if err := repo.UpsertFingerprint(ctx, *fp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: cfg, logger: slog.New(slog.DiscardHandler)}
+	var snapshot []Candidate
+	for pass := range 2 {
+		snapshot = scanIntroFiles(t, pool, a, ids)
+		if pass == 0 {
+			// The scan read a provider marker on the extra copy. Another
+			// comparison has now corrected it before this scan can write.
+			checkConcurrentIntroPatch(t, repo, snapshot, copyID)
+		}
+		for i, id := range ids {
+			var start, end float64
+			var ranges int
+			if err := pool.QueryRow(ctx, `SELECT intro_start,intro_end,jsonb_array_length(marker_segments) FROM media_files WHERE id=$1`, id).Scan(&start, &end, &ranges); err != nil {
+				t.Fatal(err)
+			}
+			want := []float64{12, 30, 102, 13}[i]
+			if math.Abs(start-want) > 2 || math.Abs(end-want-50) > 5 || ranges > 1 {
+				t.Errorf("file %d has %.3f–%.3f (%d segments), want one intro near %.0f–%.0f", id, start, end, ranges, want, want+50)
+			}
+		}
+	}
+	// A named recap keeps its chapters out of audio alignment. The write
+	// still needs those same chapters to verify an unmatched withdrawal.
+	checkRecapWithdrawal(t, a, repo, snapshot, ids[2])
+
+	// A scheduled comparison can finish after an episode refresh wrote a
+	// different result with the same detector on the same file.
+	before := snapshot[0]
+	if !before.holdsRecapCorrection() {
+		t.Fatal("expected a stored recap correction")
+	}
+	if wrote, err := repo.PatchMarker(ctx, MarkerPatch{Kind: kindIntro, FileID: before.FileID, ExpectedFile: before.expectedFile(),
+		Source: models.MarkerSourceScanner, Algorithm: ChromaprintRecapAlgorithm, Start: 14, End: 64, Confidence: 0.9}); err != nil || !wrote {
+		t.Fatalf("refresh correction: wrote=%t, err=%v", wrote, err)
+	}
+	if cleared, err := repo.WithdrawMarker(ctx, MarkerWithdrawal{Kind: kindIntro, FileID: before.FileID,
+		Algorithm: ChromaprintRecapAlgorithm, ExpectedFile: before.expectedFile()}); err != nil || cleared {
+		t.Fatalf("stale withdrawal of refreshed correction: cleared=%t, err=%v", cleared, err)
+	}
+
+	// A later probe supplies corrected chapter metadata. It should regain
+	// precedence once the chapter no longer matches the displaced cut.
+	exec(`UPDATE media_files SET chapters='[{"title":"Intro","start_seconds":11,"end_seconds":62}]' WHERE id=$1`, ids[0])
+	scanIntroFiles(t, pool, a, ids)
+	var start float64
+	if err := pool.QueryRow(ctx, `SELECT intro_start FROM media_files WHERE id=$1`, ids[0]).Scan(&start); err != nil || start != 11 {
+		t.Fatalf("updated chapter: start=%v, err=%v", start, err)
+	}
+}
+
+func checkRecapWithdrawal(t *testing.T, a *Analyzer, repo *Repository, files []Candidate, id int) {
+	t.Helper()
+	ctx := t.Context()
+	group := newCandidateGroup(files, kindIntro)
+	i := slices.IndexFunc(group.Candidates, func(c Candidate) bool { return c.FileID == id })
+	if i < 0 || group.Candidates[i].recap.prefix == 0 {
+		t.Fatal("missing recap candidate")
+	}
+	if err := repo.UpsertFingerprint(ctx, *cachedFingerprint(group.Candidates[i], a.config, randomPoints(1400, 822, 0))); err != nil {
+		t.Fatal(err)
+	}
+	got, err := a.analyzeGroup(ctx, group, analyzeGroupOptions{force: true, patchFileIDs: map[int]struct{}{id: {}}})
+	if err != nil || len(got.Errors) != 0 || got.ChromaprintMarkersWithdrawn != 1 {
+		t.Fatalf("withdrawal with unchanged recap chapters: withdrawn=%d, err=%v, errors=%v", got.ChromaprintMarkersWithdrawn, err, got.Errors)
+	}
+}
+
+func checkConcurrentIntroPatch(t *testing.T, repo *Repository, snapshot []Candidate, copyID int) {
+	t.Helper()
+	i := slices.IndexFunc(snapshot, func(c Candidate) bool { return c.FileID == copyID })
+	if i < 0 || !snapshot[i].providerIntro() {
+		t.Fatal("expected to start with a provider intro")
+	}
+	patch := MarkerPatch{Kind: kindIntro, FileID: copyID, ExpectedFile: snapshot[i].expectedFile(),
+		Source: models.MarkerSourceScanner, Algorithm: ChromaprintAlgorithm, Start: 102, End: 152, Confidence: 0.65}
+	if wrote, err := repo.PatchMarker(t.Context(), patch); err != nil || wrote {
+		t.Fatalf("stale comparison overwrote the newer correction: wrote=%t, err=%v", wrote, err)
+	}
+}
+
+func scanIntroFiles(t *testing.T, pool *pgxpool.Pool, a *Analyzer, ids []int) []Candidate {
+	t.Helper()
+	ctx := t.Context()
+	// Restrict the scheduled scan to this fixture's page.
+	rows, err := pool.Query(ctx, baseCandidateSelect+" AND mf.id = ANY($1) ORDER BY mf.id", ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := scanCandidates(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, jobs := a.checkEpisodePage(ctx, EpisodeMarkerKinds{Intro: true}, false, files)
+	if len(page.Errors) > 0 {
+		t.Fatal(page.Errors)
+	}
+	for _, job := range jobs {
+		summary, err := a.analyzeJob(ctx, job, analyzeGroupOptions{persistState: true, unsettledFileIDs: job.unsettledFileIDs})
+		if err != nil || len(summary.Errors) > 0 {
+			t.Fatalf("analyze group: %v, %v", err, summary.Errors)
+		}
+	}
+	return files
+}
+
+// The source sorts after an existing copy and before a new one. A third
+// copy in another edition has no comparison partners.
+func TestCorrectDisplacedIntroOnEachComparedVersion(t *testing.T) {
+	pool := movieTestPool(t)
+	ctx := t.Context()
+	ids := seedSilenceBackfillFixture(t, pool)
+	if err := pool.QueryRow(ctx, `UPDATE media_files SET id=DEFAULT WHERE id=$1 RETURNING id`, ids[2]).Scan(&ids[2]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		UPDATE media_files SET codec_audio = 'aac', chapters = '[]',
+			intro_markers_algorithm = NULL, intro_markers_source = NULL,
+			intro_markers_confidence = NULL, intro_start = NULL, intro_end = NULL
+		WHERE id = ANY($1)`, ids); err != nil {
+		t.Fatal(err)
+	}
+	add := func(edition, chapters string) int {
+		t.Helper()
+		var id int
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO media_files (
+				media_folder_id, file_path, episode_id, season_number, episode_number,
+				file_size, file_hash, duration, codec_audio, edition_key, chapters)
+			SELECT media_folder_id, file_path || $2, episode_id, season_number, episode_number,
+				file_size, file_hash || $2, duration, codec_audio, $3, $4
+			FROM media_files WHERE id = $1 RETURNING id`, ids[0], fmt.Sprintf("-version-%d", len(ids)), edition, chapters).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+		return id
+	}
+	source := add("", `[{"title":"Intro","start_seconds":102,"end_seconds":152}]`)
+	fresh := add("", "[]")
+	other := add("other", "[]")
+	// Episode 2 has an orphaned copy. Its chapter pass clears it before
+	// the comparison places the theme using the same page of candidates.
+	if _, err := pool.Exec(ctx, `
+		UPDATE media_files SET intro_start = 102, intro_end = 152, intro_markers_source = 'scanner',
+			intro_markers_confidence = 0.85, intro_markers_algorithm = 'episode-version-copy:v1'
+		WHERE id = ANY($1)`, []int{ids[0], ids[1], other}); err != nil {
+		t.Fatal(err)
+	}
+	cfg := DefaultConfig("ffmpeg")
+	cfg.SilenceRefinementEnabled = false
+	repo := NewRepository(pool)
+	theme := randomPoints(400, 5600, 1)
+	for i, id := range ids {
+		c := Candidate{FileID: id}
+		if err := pool.QueryRow(ctx, `SELECT file_hash,file_size,duration FROM media_files WHERE id=$1`, id).Scan(&c.FileHash, &c.FileSize, &c.DurationSeconds); err != nil {
+			t.Fatal(err)
+		}
+		pos := []int{92, 236, 820, 92, 92, 92}[i]
+		if err := repo.UpsertFingerprint(ctx, *cachedFingerprint(c, cfg, pointsSharing(1400, uint64(i+1), theme, pos))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a := &Analyzer{repo: repo, extractor: &fakeFingerprintExtractor{}, config: cfg, logger: slog.New(slog.DiscardHandler)}
+	// The first file is the earlier copy of the source episode.
+	initial := scanIntroFiles(t, pool, a, ids)
+	first, partner := initial[0], initial[1]
+	check := func() {
+		t.Helper()
+		for _, id := range []int{ids[0], ids[1], source, fresh, other} {
+			var start, end float64
+			if err := pool.QueryRow(ctx, `SELECT coalesce(intro_start,-1),coalesce(intro_end,-1) FROM media_files WHERE id=$1`, id).Scan(&start, &end); err != nil {
+				t.Fatal(err)
+			}
+			want := 12.0
+			switch id {
+			case ids[1]:
+				want = 30
+			case other:
+				want = 102
+			}
+			if math.Abs(start-want) > 2 || math.Abs(end-want-50) > 3 {
+				t.Errorf("file %d got %.2f–%.2f, want %.0f–%.0f", id, start, end, want, want+50)
+			}
+		}
+	}
+
+	check()
+	// A forced refresh on an older server can put the displaced chapter
+	// back without changing the episode, its chapters or the season state.
+	wrote, err := scanner.NewFileRepository(pool).UpsertMarkers(ctx, source, scanner.MarkerUpdate{
+		MarkersSource: models.MarkerSourceScanner, MarkersAlgorithm: ChapterAlgorithm,
+		MarkersConfidence: new(0.95), IntroStart: new(102.0), IntroEnd: new(152.0),
+	})
+	if err != nil || !wrote {
+		t.Fatalf("restoring old chapter: wrote=%t, err=%v", wrote, err)
+	}
+	scanIntroFiles(t, pool, a, ids)
+	check()
+	refresh, err := a.AnalyzeEpisodeKinds(ctx, first.EpisodeID, EpisodeMarkerKinds{Intro: true})
+	if err != nil || len(refresh.Errors) != 0 || refresh.ChromaprintMarkersWritten != 0 {
+		t.Fatalf("refresh rewrote unchanged corrections: writes=%d, err=%v, errors=%v", refresh.ChromaprintMarkersWritten, err, refresh.Errors)
+	}
+	check()
+
+	checkRevisionAfterProbe(t, pool, a, first, source)
+	var start float64
+	scanIntroFiles(t, pool, a, ids)
+	if err := pool.QueryRow(ctx, "SELECT intro_start FROM media_files WHERE id=$1", source).Scan(&start); err != nil || start != 730 {
+		t.Fatalf("new chapter outside the sample: start=%v, err=%v", start, err)
+	}
+
+	checkCopyAfterPartnerLoss(t, pool, a, first, partner, other)
+}
+
+func checkCopyAfterPartnerLoss(t *testing.T, pool *pgxpool.Pool, a *Analyzer, first, partner Candidate, other int) {
+	t.Helper()
+	ctx := t.Context()
+	// Only a different edition still supplies the original chapter.
+	// The corrected copy loses its theme partner, then runs a chapter
+	// pass that could copy those same bounds back.
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET chapters='[{"title":"Intro","start_seconds":102,"end_seconds":152}]',
+		intro_markers_algorithm=$2 WHERE id=$1`, other, ChapterAlgorithm); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.repo.UpsertFingerprint(ctx, *cachedFingerprint(partner, a.config, randomPoints(1400, 722, 0))); err != nil {
+		t.Fatal(err)
+	}
+	remaining := []int{first.FileID, partner.FileID, other}
+	scanIntroFiles(t, pool, a, remaining)
+	files := scanIntroFiles(t, pool, a, remaining)
+	var start float64
+	if err := pool.QueryRow(ctx, "SELECT coalesce(intro_start,-1) FROM media_files WHERE id=$1", first.FileID).Scan(&start); err != nil || math.Abs(start-12) > 2 {
+		t.Fatalf("corrected version after partner loss: before second pass=%v, start=%v, err=%v", files[0].marker(kindIntro).present(), start, err)
+	}
+}
+
+func checkRevisionAfterProbe(t *testing.T, pool *pgxpool.Pool, a *Analyzer, first Candidate, source int) {
+	t.Helper()
+	ctx := t.Context()
+	// A new comparison would move an existing correction from 18 seconds
+	// back to 12. It reads the original chapter before a concurrent probe.
+	if wrote, err := a.repo.PatchMarker(ctx, MarkerPatch{
+		Kind: kindIntro, FileID: source, Source: models.MarkerSourceScanner,
+		Algorithm: markers.ChromaprintDisplacedAlgorithm, Start: 18, End: 67, Confidence: 0.90,
+	}); err != nil || !wrote {
+		t.Fatalf("seeding earlier correction: wrote=%t, err=%v", wrote, err)
+	}
+	beforeProbe, err := a.repo.ListCandidatesForGroup(ctx, first.MediaFolderID, first.SeasonID, first.AnalysisGroupKey())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A later probe can supply a chapter the comparison never sampled.
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET chapters='[{"title":"Intro","start_seconds":730,"end_seconds":779}]' WHERE id=$1`, source); err != nil {
+		t.Fatal(err)
+	}
+	summary, err := a.analyzeGroup(ctx, newCandidateGroup(beforeProbe, kindIntro), analyzeGroupOptions{
+		force: true, patchFileIDs: map[int]struct{}{source: {}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var start float64
+	if err := pool.QueryRow(ctx, "SELECT intro_start FROM media_files WHERE id=$1", source).Scan(&start); err != nil || start != 18 || len(summary.Errors) == 0 {
+		t.Fatalf("revision used obsolete chapters: start=%v, err=%v, errors=%v", start, err, summary.Errors)
+	}
+}
+
+// A probe can change chapter evidence without invalidating the audio marker.
+// Only a scan that saw the new chapter may restore it when the match is lost.
+func TestChapterFallbackAfterProbePostgres(t *testing.T) {
+	pool := movieTestPool(t)
+	ctx := t.Context()
+	id := seedSilenceBackfillFixture(t, pool)[0]
+	var ep string
+	if err := pool.QueryRow(ctx, `
+		UPDATE media_files SET intro_start = 12, intro_end = 62, intro_markers_algorithm = $2
+		WHERE id = $1 RETURNING episode_id`, id, markers.ChromaprintDisplacedAlgorithm).Scan(&ep); err != nil {
+		t.Fatal(err)
+	}
+	repo := NewRepository(pool)
+	a := &Analyzer{repo: repo, config: DefaultConfig("ffmpeg"), logger: slog.New(slog.DiscardHandler)}
+	read := func() Candidate {
+		t.Helper()
+		files, err := repo.ListCandidatesForEpisode(ctx, ep)
+		if err != nil || len(files) != 1 {
+			t.Fatalf("loading candidate: count=%d, err=%v", len(files), err)
+		}
+		return files[0]
+	}
+	before := read()
+	// A corrected copy can have no chapters of its own when a scan
+	// decides to withdraw the audio marker.
+	if _, err := pool.Exec(ctx, "UPDATE media_files SET chapters = '[]' WHERE id = $1", id); err != nil {
+		t.Fatal(err)
+	}
+	withoutChapter := read()
+	if _, err := pool.Exec(ctx, `
+		UPDATE media_files SET chapters = '[{"title":"Opening","start_seconds":730,"end_seconds":779}]'
+		WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.reconcileUnmatchedIntro(ctx, withoutChapter, false, &RunSummary{}); !errors.Is(err, scanner.ErrStaleMarkerUpdate) {
+		t.Fatalf("withdrawal ignored the new chapter: err=%v, marker present=%t", err, read().marker(kindIntro).present())
+	}
+	err := a.reconcileUnmatchedIntro(ctx, before, false, &RunSummary{})
+	after := read()
+	if !after.marker(kindIntro).present() {
+		t.Fatal("obsolete fallback cleared the audio marker")
+	}
+	if !errors.Is(err, scanner.ErrStaleMarkerUpdate) || *after.IntroStart != 12 || *after.IntroEnd != 62 {
+		t.Fatalf("obsolete fallback: intro=%.3f–%.3f, err=%v", *after.IntroStart, *after.IntroEnd, err)
+	}
+	// A scheduled chapter pass can also replace a correction when the
+	// chapter duration has changed since the original match.
+	_, summary, _, _ := a.processChapterCandidates(ctx, []Candidate{before}, chapterProcessingOptions{})
+	if len(summary.Errors) == 0 || summary.ChapterMarkersWritten != 0 {
+		t.Fatalf("scheduled scan accepted a stale chapter: wrote=%d, errors=%v", summary.ChapterMarkersWritten, summary.Errors)
+	}
+	// Thumbnail generation updates the same column without changing timing.
+	if _, err := pool.Exec(ctx, `
+		UPDATE media_files SET chapters = jsonb_set(chapters, '{0,thumbnail_path}', '"frame.jpg"')
+		WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.reconcileUnmatchedIntro(ctx, after, false, &RunSummary{}); err != nil {
+		t.Fatal(err)
+	}
+	got := read()
+	if !got.marker(kindIntro).present() || *got.IntroStart != 730 || *got.IntroEnd != 779 {
+		t.Fatal("retry did not restore the new 730–779 second chapter")
+	}
+}
+
+// A forced pass may lose its source write to another scan. A scheduled
+// pass may already have selected that same chapter for copying.
+func TestChapterCopyAfterSourceCorrectionPostgres(t *testing.T) {
+	pool := movieTestPool(t)
+	ctx := t.Context()
+	source := seedSilenceBackfillFixture(t, pool)[0]
+	var ep string
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO media_files (media_folder_id, file_path, episode_id, season_number,
+			episode_number, file_size, file_hash, duration, edition_key)
+		SELECT media_folder_id, file_path || '.copy', episode_id, season_number,
+			episode_number, file_size, file_hash || '.copy', duration, 'other'
+		FROM media_files WHERE id = $1 RETURNING episode_id`, source).Scan(&ep); err != nil {
+		t.Fatal(err)
+	}
+	repo := NewRepository(pool)
+	a := &Analyzer{repo: repo, config: DefaultConfig("ffmpeg"), logger: slog.New(slog.DiscardHandler)}
+	files, err := repo.ListCandidatesForEpisode(ctx, ep)
+	if err != nil || len(files) != 2 || files[0].FileID != source {
+		t.Fatalf("reading versions: count=%d, err=%v", len(files), err)
+	}
+	correction := introPatch(files[0], Segment{Start: 12, End: 72, Confidence: 0.9, Algorithm: markers.ChromaprintDisplacedAlgorithm})
+	correction.ReplaceScannerIntro = true
+	if wrote, err := repo.PatchMarker(ctx, correction); err != nil || !wrote {
+		t.Fatalf("correcting source: wrote=%t, err=%v", wrote, err)
+	}
+	for _, force := range []bool{true, false} {
+		a.processChapterCandidates(ctx, files, chapterProcessingOptions{forceExistingScanner: force, allowEpisodeCopy: true})
+		var start *float64
+		if err := pool.QueryRow(ctx, "SELECT intro_start FROM media_files WHERE id=$1", files[1].FileID).Scan(&start); err != nil {
+			t.Fatal(err)
+		}
+		if start != nil {
+			t.Fatalf("force=%t: copied a rejected chapter at %.3f", force, *start)
+		}
+	}
+
+	// A fresh pass can still copy a new chapter it just wrote.
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET chapters='[{"title":"Opening","start_seconds":11,"end_seconds":71}]' WHERE id=$1`, source); err != nil {
+		t.Fatal(err)
+	}
+	files, err = repo.ListCandidatesForEpisode(ctx, ep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, summary, _, _ := a.processChapterCandidates(ctx, files, chapterProcessingOptions{allowEpisodeCopy: true})
+	var start float64
+	if err := pool.QueryRow(ctx, "SELECT intro_start FROM media_files WHERE id=$1", files[1].FileID).Scan(&start); err != nil || start != 11 {
+		t.Fatalf("copy of new chapter: start=%v, err=%v, errors=%v", start, err, summary.Errors)
 	}
 }

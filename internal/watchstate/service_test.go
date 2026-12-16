@@ -59,18 +59,6 @@ func TestJellycompatDatedMarkPlayedBoundsFutureDate(t *testing.T) {
 	}
 }
 
-type testItemRepo struct {
-	items map[string]*models.MediaItem
-}
-
-func (r testItemRepo) GetByID(_ context.Context, contentID string) (*models.MediaItem, error) {
-	item, ok := r.items[contentID]
-	if !ok {
-		return nil, catalog.ErrItemNotFound
-	}
-	return item, nil
-}
-
 type testEpisodeRepo struct {
 	episodes map[string]*models.Episode
 	byKey    map[string]*models.Episode
@@ -87,6 +75,17 @@ func (r testEpisodeRepo) GetByID(_ context.Context, contentID string) (*models.E
 func (r testEpisodeRepo) GetBySeriesAndNumber(_ context.Context, seriesID string, season, episode int) (*models.Episode, error) {
 	got, ok := r.byKey[seriesID]
 	if !ok || got.SeasonNumber != season || got.EpisodeNumber != episode {
+		return nil, catalog.ErrEpisodeNotFound
+	}
+	return got, nil
+}
+
+func (r testEpisodeRepo) GetBySeriesAndProviderNumber(_ context.Context, seriesID string, season, episode int) (*models.Episode, error) {
+	got, ok := r.byKey[seriesID]
+	if !ok {
+		return nil, catalog.ErrEpisodeNotFound
+	}
+	if s, e := got.ProviderNumbers(); s != season || e != episode {
 		return nil, catalog.ErrEpisodeNotFound
 	}
 	return got, nil
@@ -335,43 +334,6 @@ func createWatchstateProfile(t *testing.T, store userstore.UserStore) {
 	if err := store.CreateProfile(context.Background(), userstore.Profile{ID: "profile-1", Name: "Profile"}); err != nil {
 		t.Fatalf("CreateProfile: %v", err)
 	}
-}
-
-// batchTestEpisodeRepo is testEpisodeRepo plus the GetByIDs batch capability,
-// so the bulk identity path is what gets exercised. It counts calls to prove
-// a series mark no longer issues one lookup per episode.
-type batchTestEpisodeRepo struct {
-	testEpisodeRepo
-	batchCalls int
-}
-
-func (r *batchTestEpisodeRepo) GetByIDs(_ context.Context, contentIDs []string) ([]*models.Episode, error) {
-	r.batchCalls++
-	found := make([]*models.Episode, 0, len(contentIDs))
-	for _, contentID := range contentIDs {
-		if episode, ok := r.episodes[contentID]; ok {
-			found = append(found, episode)
-		}
-	}
-	return found, nil
-}
-
-// batchTestProviderIDRepo adds the GetByContentIDs batch capability and counts
-// calls, pinning that a whole series resolves in one provider-ID query.
-type batchTestProviderIDRepo struct {
-	testProviderIDRepo
-	batchCalls int
-}
-
-func (r *batchTestProviderIDRepo) GetByContentIDs(_ context.Context, contentIDs []string) (map[string][]*models.MediaItemProviderID, error) {
-	r.batchCalls++
-	out := make(map[string][]*models.MediaItemProviderID, len(contentIDs))
-	for _, contentID := range contentIDs {
-		if rows, ok := r.ids[contentID]; ok {
-			out[contentID] = rows
-		}
-	}
-	return out, nil
 }
 
 // TestManualMarkWatchedSeriesIsAtomicOnCancel is the regression test for the

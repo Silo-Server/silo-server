@@ -238,7 +238,10 @@ export default function PersonDetail() {
 
             {/* Bio */}
             {bio && (
-              <p className="text-muted-foreground max-w-2xl text-sm leading-relaxed whitespace-pre-line">
+              <p
+                dir="auto"
+                className="bidi-text text-muted-foreground max-w-2xl text-sm leading-relaxed whitespace-pre-line"
+              >
                 {bio}
               </p>
             )}

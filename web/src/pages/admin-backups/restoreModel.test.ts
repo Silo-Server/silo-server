@@ -211,11 +211,6 @@ const index = indexItems(SET);
 const [anna, ben, cara] = SET.sections[1]!.items;
 
 describe("choosing items", () => {
-  it("chooses the library a collection needs", () => {
-    const change = chooseItems(index, new Set(), ["collections:collection:9"]);
-    expect([...change.selection].sort()).toEqual(["collections:collection:9", "libraries:1"]);
-  });
-
   it("chooses what a requirement itself requires", () => {
     const change = chooseItems(index, new Set(), ["home_sections:section:5"]);
     expect([...change.selection].sort()).toEqual([

@@ -15,6 +15,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/ratingsources"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -182,6 +183,9 @@ type CatalogResolver struct {
 	seekAnchors *seekAnchorCache
 	// letterIndexes serves the A-Z bar; see letterIndexCache.
 	letterIndexes *letterIndexCache
+	// ratingPolicy tells which optional ratings clients are shown, so a saved,
+	// default or own sort by a hidden one is skipped. Nil shows only IMDb and TMDB.
+	ratingPolicy *ratingsources.Policy
 }
 
 // WatchlistPromoter moves a profile's watchlist entries for titles the
@@ -416,14 +420,15 @@ func (r *CatalogResolver) resolveDirectSearchSource(ctx context.Context, req Cat
 	result, err := provider.Search(ctx, CatalogSearchRequest{
 		Definition:   definition,
 		CursorPaging: req.CursorPaging, GroupByWork: req.GroupByWork,
-		Continuation: catalogSearchContinuation(req.After),
-		Seek:         req.Seek,
-		Query:        req.SearchQuery,
-		ItemTypes:    itemTypes,
-		Limit:        req.Limit,
-		Offset:       req.Offset,
-		Access:       searchAccess,
-		SkipTotal:    req.SkipTotal,
+		Continuation:   catalogSearchContinuation(req.After),
+		Seek:           req.Seek,
+		Query:          req.SearchQuery,
+		ItemTypes:      itemTypes,
+		Limit:          req.Limit,
+		Offset:         req.Offset,
+		Access:         searchAccess,
+		SkipTotal:      req.SkipTotal,
+		SessionAccount: req.SearchSessionAccount,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("searching catalog items: %w", err)
@@ -451,11 +456,17 @@ func (r *CatalogResolver) previewQuerySource(ctx context.Context, req CatalogReq
 	if req.SnapshotAt != nil {
 		snapshot = *req.SnapshotAt
 	}
+	newExecutor := func() *QueryExecutor {
+		if req.rowSource != nil {
+			return req.rowSource.Executor(r.itemRepo.pool, &snapshot)
+		}
+		return r.queryExecutorForScope(req.Query.MediaScope, &snapshot)
+	}
 	var executor previewExecutor
-	if r.previewExecutorForScope != nil {
+	if r.previewExecutorForScope != nil && req.rowSource == nil {
 		executor = r.previewExecutorForScope(req.Query.MediaScope, &snapshot)
 	} else {
-		executor = r.queryExecutorForScope(req.Query.MediaScope, &snapshot)
+		executor = newExecutor()
 	}
 
 	// Push NamePrefix into the SQL WHERE clause so the database can use
@@ -467,7 +478,7 @@ func (r *CatalogResolver) previewQuerySource(ctx context.Context, req CatalogReq
 		if err := r.requireQueryStore(ctx, req.Query, access); err != nil {
 			return nil, err
 		}
-		pager := r.queryExecutorForScope(req.Query.MediaScope, &snapshot)
+		pager := newExecutor()
 		pager.GroupByWork = req.GroupByWork
 		if req.SnapshotAt != nil {
 			// The client pins this snapshot for the whole browse, so its
@@ -571,6 +582,9 @@ func (r *CatalogResolver) resolveSectionSource(ctx context.Context, req CatalogR
 			ResolvedSort:   req.ResolvedSort,
 			SkipTotal:      req.SkipTotal,
 			UseSourceOrder: useSourceOrder,
+			// A section's watchlist row promotes as the profile's own
+			// watchlist read does, unless the caller opted out.
+			SkipWatchlistPromotion: req.SkipWatchlistPromotion,
 		}, access)
 	case "recently_added":
 		if result, handled, err := r.resolveRecentTVSectionSource(ctx, req, access, section); handled || err != nil {
@@ -589,14 +603,35 @@ func (r *CatalogResolver) resolveSectionSource(ctx context.Context, req CatalogR
 		if section.Scope == "library" && section.LibraryID != nil {
 			def.LibraryIDs = []int{*section.LibraryID}
 		}
-		return r.resolveQuerySource(ctx, CatalogRequest{
+		// The rail lists this row through the same plan, so a sort by a hidden
+		// rating orders both by date added. Like the rail, a row on the
+		// viewer's own state (watched, favorited, ...) reads it for the
+		// requesting profile; any other row reads no user scope.
+		rowAccess := access
+		if !def.IsPersonalized() {
+			rowAccess = stripCatalogUserScope(access)
+		}
+		// The plan may move the row's rules into a membership subquery, so the
+		// store check reads the row's own query.
+		if err := r.requireQueryStore(ctx, def, rowAccess); err != nil {
+			return nil, err
+		}
+		plan, err := planCustomRowQuery(r.ratingSelection(ctx, def.Sort), def, rowAccess)
+		if err != nil {
+			return nil, err
+		}
+		rowReq := CatalogRequest{
 			Source:       CatalogSourceQuery,
-			Query:        def,
+			Query:        plan.Def,
 			Limit:        req.Limit,
 			Offset:       req.Offset,
 			CursorPaging: req.CursorPaging, GroupByWork: req.GroupByWork, After: req.After, Seek: req.Seek,
 			SkipTotal: req.SkipTotal,
-		}, stripCatalogUserScope(access))
+		}
+		if plan.HasSource() {
+			rowReq.rowSource = &plan
+		}
+		return r.resolveQuerySource(ctx, rowReq, rowAccess)
 	default:
 		return resolveRowBackedSectionSource(ctx, req, section)
 	}
@@ -797,6 +832,7 @@ func (r *CatalogResolver) resolveLibraryCollectionSource(ctx context.Context, re
 
 	return r.resolveCollectionWithEffectiveSort(
 		ctx, req, access, userstore.CollectionKindLibrary, collection.ID, collection.SortConfig,
+		collectionOwnSort(collection.CollectionType, collection.QueryDefinition),
 		func(req CatalogRequest) (*CatalogResult, error) {
 			return r.resolveLibraryCollectionItems(ctx, req, access, collection, collectionRepo)
 		},
@@ -810,7 +846,7 @@ func (r *CatalogResolver) resolveLibraryCollectionItems(
 	collection *models.LibraryCollection,
 	collectionRepo *LibraryCollectionRepository,
 ) (*CatalogResult, error) {
-	membership, err := catalogLibraryCollectionMembership(collection, access)
+	membership, err := r.catalogLibraryCollectionMembership(ctx, collection, access)
 	if err != nil {
 		return nil, err
 	}
@@ -924,6 +960,7 @@ func (r *CatalogResolver) resolveUserCollectionSource(ctx context.Context, req C
 
 	return r.resolveCollectionWithEffectiveSort(
 		ctx, req, access, userstore.CollectionKindUser, collection.ID, []byte(collection.SortConfig),
+		collectionOwnSort(collection.CollectionType, []byte(collection.QueryDefinition)),
 		func(req CatalogRequest) (*CatalogResult, error) {
 			return r.resolveUserCollectionItems(ctx, req, access, store, collection)
 		},
@@ -940,6 +977,7 @@ func (r *CatalogResolver) resolveCollectionWithEffectiveSort(
 	access AccessFilter,
 	kind, collectionID string,
 	sortConfig []byte,
+	ownSort QuerySort,
 	resolve func(CatalogRequest) (*CatalogResult, error),
 ) (*CatalogResult, error) {
 	// A sort in the request is the viewer's live choice and always wins; only
@@ -951,7 +989,7 @@ func (r *CatalogResolver) resolveCollectionWithEffectiveSort(
 		req.Query.Sort = *req.ResolvedSort
 		req.UseSourceOrder = req.Query.Sort.Field == ""
 	case req.UseSourceOrder:
-		if qs, ok := r.EffectiveCollectionSort(ctx, access, kind, collectionID, sortConfig); ok {
+		if qs, ok := r.EffectiveCollectionSort(ctx, access, kind, collectionID, sortConfig, ownSort); ok {
 			req.Query.Sort = qs
 			req.UseSourceOrder = false
 		}
@@ -1020,7 +1058,7 @@ func (r *CatalogResolver) resolveUserCollectionItems(
 }
 
 func (r *CatalogResolver) resolvePersonalSource(ctx context.Context, req CatalogRequest, access AccessFilter) (*CatalogResult, error) {
-	if req.Source == CatalogSourceWatchlist && r.watchlistPromoter != nil {
+	if req.Source == CatalogSourceWatchlist && r.watchlistPromoter != nil && !req.SkipWatchlistPromotion {
 		r.watchlistPromoter.PromoteWatchlist(ctx, access)
 	}
 	if req.CursorPaging {
@@ -1055,9 +1093,10 @@ func (r *CatalogResolver) resolvePersonalSource(ctx context.Context, req Catalog
 }
 
 // resolvePersonalSourceEffectiveSort applies personal-list precedence:
-// explicit request sort, then the profile's saved preference, then source
-// order. An added_at preference stays on the exact source-order path because
-// loadPersonalSourceIDs orders it using the list entry timestamps.
+// explicit request sort, then the profile's saved preference when clients are
+// shown the rating it sorts by, then source order. An added_at preference
+// stays on the exact source-order path because loadPersonalSourceIDs orders it
+// using the list entry timestamps.
 func (r *CatalogResolver) resolvePersonalSourceEffectiveSort(ctx context.Context, req CatalogRequest, access AccessFilter) CatalogRequest {
 	// A frozen sort was already resolved for an earlier page of this request;
 	// re-reading the preference here could order later pages differently.
@@ -1076,6 +1115,11 @@ func (r *CatalogResolver) resolvePersonalSourceEffectiveSort(ctx context.Context
 	}
 	qs, ok := NormalizePersonalSourceSort(pref.SortField, pref.SortOrder)
 	if !ok {
+		return req
+	}
+	// A saved sort by a rating clients are not shown is skipped: the list
+	// keeps its own order, as it does for a sort that no longer validates.
+	if !SortShown(r.ratingSelection(ctx, qs), qs) {
 		return req
 	}
 	req.Query.Sort = qs
@@ -1595,6 +1639,7 @@ const (
 	columnStudios          = "studios"
 	columnNetworks         = "networks"
 	columnCountries        = "countries"
+	columnKeywords         = "keywords"
 	columnOriginalLanguage = "original_language"
 	columnContentRating    = "content_rating"
 )
@@ -1960,6 +2005,7 @@ var catalogQueryRuleFields = map[string]bool{
 	"studio":            true,
 	"network":           true,
 	"country":           true,
+	ruleFieldKeyword:    true,
 	"original_language": true,
 	"content_rating":    true,
 	"added_at":          true,
@@ -2003,6 +2049,7 @@ var catalogPersonalRuleFields = map[string]bool{
 	"studio":            true,
 	"network":           true,
 	"country":           true,
+	ruleFieldKeyword:    true,
 	"original_language": true,
 	"content_rating":    true,
 	"added_at":          true,
@@ -2229,6 +2276,14 @@ func normalizeCatalogSectionLibraryIDs(single *int, multiple []int) []int {
 	return result
 }
 
+// ParseCatalogCollectionQueryDefinition decodes a server smart collection's
+// stored query_definition JSON, translating legacy section filter payloads
+// (filter_type, filter_library_id, filter_library_ids) into a normalized,
+// validated QueryDefinition.
+func ParseCatalogCollectionQueryDefinition(config json.RawMessage) (QueryDefinition, error) {
+	return parseCatalogCollectionQueryDefinition(config)
+}
+
 func parseCatalogCollectionQueryDefinition(config json.RawMessage) (QueryDefinition, error) {
 	if len(bytesTrimSpace(config)) == 0 || string(bytesTrimSpace(config)) == "{}" || string(bytesTrimSpace(config)) == "null" {
 		return QueryDefinition{}.Normalize(), nil
@@ -2265,8 +2320,8 @@ func bytesTrimSpace(raw []byte) []byte {
 
 // catalogLibraryCollectionMembership resolves how the catalog lists a library
 // collection's members for the viewer, within the libraries access allows.
-func catalogLibraryCollectionMembership(collection *models.LibraryCollection, access AccessFilter) (LibraryCollectionMembership, error) {
-	membership, err := ResolveLibraryCollectionMembership(collection, access)
+func (r *CatalogResolver) catalogLibraryCollectionMembership(ctx context.Context, collection *models.LibraryCollection, access AccessFilter) (LibraryCollectionMembership, error) {
+	membership, err := ResolveLibraryCollectionMembership(collection, access, LibraryCollectionRatingSelection(ctx, r.ratingPolicy, collection))
 	if err != nil {
 		return LibraryCollectionMembership{}, fmt.Errorf("%w: library collection query_definition: %w", ErrInvalidCatalogRequest, err)
 	}
@@ -2422,7 +2477,7 @@ func (r *CatalogResolver) loadCollectionSource(ctx context.Context, req CatalogR
 		if err != nil || collection.Visibility != LibraryCollectionVisibilityVisible {
 			return "", nil, ErrCatalogSourceNotFound
 		}
-		membership, err := catalogLibraryCollectionMembership(collection, access)
+		membership, err := r.catalogLibraryCollectionMembership(ctx, collection, access)
 		if err != nil {
 			return "", nil, err
 		}
@@ -2842,11 +2897,16 @@ func filterCatalogSearchItems(items []*models.MediaItem, raw string) []*models.M
 
 // filterCatalogNamePrefix is the in-memory form of sortTitlePrefixCondition:
 // it matches the sort title, falling back to title when sort_title is empty,
-// so offset and cursor pages agree on which letter an item belongs to.
+// so offset and cursor pages agree on which letter an item belongs to. A
+// prefix of LetterOther keeps the titles the letter index files under it.
 func filterCatalogNamePrefix(items []*models.MediaItem, raw string) []*models.MediaItem {
 	prefix := strings.ToLower(strings.TrimSpace(raw))
 	if prefix == "" {
 		return items
+	}
+	matches := func(key string) bool { return strings.HasPrefix(strings.ToLower(key), prefix) }
+	if prefix == LetterOther {
+		matches = func(key string) bool { return letterOf(key) == LetterOther }
 	}
 
 	filtered := make([]*models.MediaItem, 0, len(items))
@@ -2859,7 +2919,7 @@ func filterCatalogNamePrefix(items []*models.MediaItem, raw string) []*models.Me
 		if key == "" {
 			key = item.Title
 		}
-		if strings.HasPrefix(strings.ToLower(key), prefix) {
+		if matches(key) {
 			filtered = append(filtered, item)
 		}
 	}
@@ -2966,6 +3026,8 @@ func catalogRuleMatchesItem(item *models.MediaItem, rule QueryRule) bool {
 		return compareCatalogStringSlice(item.Networks, rule.Op, rule.Value)
 	case "country":
 		return compareCatalogStringSlice(item.Countries, rule.Op, rule.Value)
+	case ruleFieldKeyword:
+		return compareCatalogStringSlice(item.Keywords, rule.Op, rule.Value)
 	case "original_language":
 		return compareCatalogString(item.OriginalLanguage, rule.Op, rule.Value)
 	case "content_rating":

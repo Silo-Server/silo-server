@@ -5,6 +5,7 @@ import { t } from "@/i18n";
 import type { UserDevice } from "@/api/types";
 
 import { deviceKeys, settingsKeys } from "./keys";
+import { invalidateAdminDeviceOverrideCounts } from "./admin/userKeys";
 
 /**
  * The signed-in viewer's own device registry.
@@ -35,7 +36,10 @@ export function useMyDevices(options?: { household?: boolean; enabled?: boolean 
   });
 }
 
-/** Both mutations move settings, so both invalidate the value caches too. */
+/**
+ * Both mutations move settings, so both invalidate the value caches and the
+ * admin device override counts too.
+ */
 function useDeviceMutation(forget: boolean) {
   const qc = useQueryClient();
 
@@ -52,6 +56,7 @@ function useDeviceMutation(forget: boolean) {
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: deviceKeys.all });
       void qc.invalidateQueries({ queryKey: [...settingsKeys.all, "values"] });
+      void invalidateAdminDeviceOverrideCounts(qc);
     },
   });
 }

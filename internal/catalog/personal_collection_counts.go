@@ -164,7 +164,8 @@ func countCollectionBatch(ctx context.Context, pool *pgxpool.Pool, batch []colle
 		parts = append(parts, fmt.Sprintf("SELECT $%d::text, (%s)", idArg, rebindSQLPlaceholders(q.sql, len(args))))
 		args = append(args, q.args...)
 	}
-	rows, err := pool.Query(ctx, strings.Join(parts, " UNION ALL "), args...)
+	batchSQL := strings.Join(parts, " UNION ALL ")
+	rows, err := pool.Query(ctx, batchSQL, ruleQueryArgs(pool, batchSQL, args)...)
 	if err == nil {
 		for rows.Next() {
 			var id string
@@ -189,7 +190,7 @@ func countCollectionBatch(ctx context.Context, pool *pgxpool.Pool, batch []colle
 	var failures []error
 	for _, q := range batch {
 		var count int
-		if err := pool.QueryRow(ctx, q.sql, q.args...).Scan(&count); err != nil {
+		if err := pool.QueryRow(ctx, q.sql, ruleQueryArgs(pool, q.sql, q.args)...).Scan(&count); err != nil {
 			failures = append(failures, fmt.Errorf("collection %s: %w", q.id, err))
 			continue
 		}

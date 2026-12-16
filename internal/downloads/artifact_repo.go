@@ -154,11 +154,16 @@ func (r *ArtifactRepository) GetByKey(ctx context.Context, mediaFileID int, form
 // row can carry an unowned lease_expires_at after a pause or a retirement
 // took it from a worker that may still be running; it waits that out. FOR UPDATE
 // SKIP LOCKED makes concurrent workers (and nodes) safe without double-encoding.
-// Returns ErrNoArtifactJob when nothing is claimable.
-func (r *ArtifactRepository) ClaimNext(ctx context.Context, owner string, lease time.Duration) (*Artifact, error) {
+// running lists the jobs the caller still encodes; none of them is claimed,
+// even once its lease has expired. Returns ErrNoArtifactJob when nothing is
+// claimable.
+func (r *ArtifactRepository) ClaimNext(ctx context.Context, owner string, lease time.Duration, running []string) (*Artifact, error) {
 	leaseSecs := int(lease.Seconds())
 	if leaseSecs <= 0 {
 		leaseSecs = 60
+	}
+	if running == nil {
+		running = []string{} // a NULL array would exclude every row
 	}
 	a, err := scanArtifact(r.pool.QueryRow(ctx,
 		`UPDATE download_artifacts
@@ -179,12 +184,13 @@ func (r *ArtifactRepository) ClaimNext(ctx context.Context, owner string, lease 
 		             AND (next_retry_at IS NULL OR next_retry_at <= now()) AND (lease_expires_at IS NULL OR lease_expires_at <= now()))
 		            OR (status IN ('running', 'tone_map_running', 'audio_v2_running', 'tracks_v1_running') AND lease_expires_at < now()))
 		       AND NOT (a.last_used_at < now() - make_interval(secs => $3) AND `+abandonedPreparationPredicate+`)
+		       AND NOT (a.id = ANY($4::text[]))
 		     ORDER BY created_at, id
 		     LIMIT 1
 		     FOR UPDATE SKIP LOCKED
 		 )
 		 RETURNING `+artifactColumns,
-		owner, leaseSecs, abandonedPreparationGrace.Seconds(),
+		owner, leaseSecs, abandonedPreparationGrace.Seconds(), running,
 	))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

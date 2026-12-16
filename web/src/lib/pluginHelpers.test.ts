@@ -10,8 +10,6 @@ import {
   pluginPagePath,
   pluginResourceLinks,
   safeExternalURL,
-  sourceLabel,
-  tierNotice,
 } from "./pluginPresentation";
 import {
   matchesInstalledFilter,
@@ -71,17 +69,6 @@ describe("pluginPresentation", () => {
     expect(pluginPagePath("silo.example", { repositoryId: 7, version: "2.0+beta" })).toBe(
       "/admin/plugins/silo.example?repository=7&version=2.0%2Bbeta",
     );
-  });
-
-  it("labels every tier and gives community and external plugins a notice", () => {
-    expect(sourceLabel("silo")).toBe("Silo maintained");
-    expect(sourceLabel("approved_community")).toBe("Approved community");
-    expect(sourceLabel("external")).toBe("External source");
-    expect(tierNotice("silo")).toBeNull();
-    expect(tierNotice("approved_community")).toMatch(/Reviewed by Silo maintainers/);
-    expect(tierNotice("external")).toMatch(/Silo has not reviewed this plugin/);
-    expect(sourceLabel("unverified")).toBe("Unverified");
-    expect(tierNotice("unverified")).toMatch(/can't verify it or check it for updates/);
   });
 
   it("treats an installation without a repository as Unverified", () => {

@@ -46,6 +46,24 @@ const (
 	// First/LastAirDate so a refresh (or an NFO at priority 1) cannot
 	// overwrite manual corrections.
 	FieldReleaseDates
+	// FieldPoster, FieldBackdrop, FieldLogo and FieldStill each lock one
+	// image on the row that holds the lock: a movie or series (poster,
+	// backdrop, logo), a season (poster, backdrop) or an episode (still).
+	// An admin image pick sets the one it fills. FieldImages still locks
+	// every image of a movie or series, and of a series' seasons and
+	// episodes. Their values (14-17) are part of the API contract.
+	FieldPoster
+	FieldBackdrop
+	FieldLogo
+	FieldStill
+	// FieldSeries locks an audiobook's series and its position in it, which
+	// a scan otherwise reads from the tags. Its value (18) is part of the API
+	// contract.
+	FieldSeries
+	// FieldLanguage locks an item's original_language so a scan does not
+	// overwrite a manual edit (including clearing it). Its value (19) is part
+	// of the API contract.
+	FieldLanguage
 )
 
 // RefreshPriority controls queue ordering.
@@ -103,6 +121,10 @@ type ProcessRequest struct {
 	// fallback is the fallback-language text processInternal fetched for the
 	// gaps its providers left; mergeAndPersist applies it to a base-row write.
 	fallback *fallbackText
+	// sidecarMatch holds the local sidecar files an initial match is reading,
+	// stamped before and after its reads; nil records nothing. See
+	// local_sidecar_match.go.
+	sidecarMatch *matchSidecars
 }
 
 // writesFieldsOnly reports whether the request merges provider fields into an
@@ -149,6 +171,8 @@ type MatchDecision struct {
 	// sidecar (NFO) the server could not read rather than by a provider, so
 	// the queue's message points at the share instead of a provider outage.
 	localSidecarUnreadable bool
+	// Local evidence from the search that produced this movie decision.
+	localMovieDigest string
 }
 
 type MatchDecisionCandidate struct {
@@ -193,6 +217,8 @@ const (
 	MatchRejectionBelowFloor MatchRejection = "below_floor"
 	// The best candidate's year is more than two years from the parsed year.
 	MatchRejectionYearMismatch MatchRejection = "year_mismatch"
+	// A movie candidate's runtime contradicts the file's duration.
+	MatchRejectionRuntimeMismatch MatchRejection = "runtime_mismatch"
 	// A single candidate that nothing corroborates scored below the
 	// lone-candidate bar.
 	MatchRejectionLoneCandidate MatchRejection = "lone_candidate"
@@ -218,6 +244,7 @@ type MatchHints struct {
 	SeasonNum                 int
 	EpisodeNum                int
 	HintSource                string // "xattr", "nfo", "folder", "filename"
+	DurationSeconds           int64  // Probed duration of the representative media file in seconds, or 0 when unknown.
 	FilePath                  string // Absolute path to media file (legacy local-provider field)
 	RepresentativeFilePath    string
 	ObservedRootPath          string
@@ -549,6 +576,9 @@ type SeasonsRequest struct {
 	ProviderIDs map[string]string
 	ContentType string
 	Language    string
+	// Ordering names one of the provider's episode orders (ListEpisodeOrders);
+	// empty is its default order.
+	Ordering string
 	// Local sidecar context (additive, internal — mirrors MetadataRequest).
 	// SeriesRootPaths are directories already validated as safe for
 	// directory-level sidecars (the series root); SeasonDirectoryPaths maps
@@ -566,6 +596,8 @@ type EpisodesRequest struct {
 	ProviderIDs  map[string]string
 	SeasonNumber int
 	Language     string
+	// Ordering as on SeasonsRequest; SeasonNumber is a season of that order.
+	Ordering string
 	// Local sidecar context (additive, internal). SeriesRootPaths as on
 	// SeasonsRequest; EpisodeFilePaths maps each filename-derived episode
 	// number within SeasonNumber to that episode's media file paths.
@@ -602,6 +634,14 @@ type SeasonResult struct {
 	// this provider poster instead.
 	remotePosterPath      string
 	remotePosterThumbhash string
+	// customPoster is an admin's uploaded poster for an arranged season
+	// (applyCustomLayout); it replaces the provider's poster on the row.
+	customPoster *CustomSeasonPoster
+	// artworkOnly marks a result that carries the poster the libraries offer and
+	// nothing else (a reconcile's, or a child the files no longer answer for):
+	// persisting writes the poster of the stored season it names, when two
+	// libraries share the season, and no other column but updated_at.
+	artworkOnly bool
 }
 
 // EpisodeResult carries episode data from a provider.
@@ -621,6 +661,23 @@ type EpisodeResult struct {
 	StillPath        string
 	StillSourcePath  string
 	StillThumbhash   string
+	// DefaultSeasonNumber and DefaultEpisodeNumber place the episode in the
+	// provider's default order when it was fetched in another order; nil
+	// when the provider did not say.
+	DefaultSeasonNumber  *int
+	DefaultEpisodeNumber *int
+	// FileSeasonNumber and FileEpisodeNumber are the numbers a file name
+	// gives this episode, in the order the series' files are named in;
+	// FileNumbered is false when that order does not have the episode.
+	// Set by assignFileNumbers before persisting.
+	FileSeasonNumber  int
+	FileEpisodeNumber int
+	FileNumbered      bool
+	// ProviderSeasonNumber and ProviderEpisodeNumber place the episode in
+	// its structure provider's default order, for services that address
+	// episodes by number. Set by assignProviderNumbers before a layout.
+	ProviderSeasonNumber  int
+	ProviderEpisodeNumber int
 
 	// stillFallback is the remote still a local one displaced while results
 	// merged; the episode shows it until the local copy is cached.
@@ -628,4 +685,6 @@ type EpisodeResult struct {
 	// titleLocal marks a title from the library's own files, which stands
 	// even when it looks like a numbered stand-in.
 	titleLocal bool
+	// artworkOnly is SeasonResult.artworkOnly for an episode's still.
+	artworkOnly bool
 }

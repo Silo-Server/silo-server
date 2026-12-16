@@ -277,7 +277,7 @@ function PollEventInspectorBody({
         {event.error_message ? (
           <div
             tabIndex={0}
-            className="border-destructive/30 bg-destructive/10 text-destructive focus-visible:ring-ring mt-1 max-h-32 overflow-y-auto overscroll-contain rounded-md border px-3 py-2 text-xs [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:outline-none"
+            className="border-destructive/30 bg-destructive/10 text-destructive-label focus-visible:ring-ring mt-1 max-h-32 overflow-y-auto overscroll-contain rounded-md border px-3 py-2 text-xs [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:outline-none"
           >
             {event.error_message}
           </div>

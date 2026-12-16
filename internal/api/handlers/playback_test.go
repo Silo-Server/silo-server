@@ -234,7 +234,9 @@ func (failingSessionManager) UpdateStreamState(string, playback.SessionStreamSta
 
 func (failingSessionManager) MarkPlanCommitted(string) error { return nil }
 
-func (failingSessionManager) TouchActivity(string) error { return nil }
+func (failingSessionManager) TouchActivity(string) error                    { return nil }
+func (failingSessionManager) TouchPlayback(string, int)                     {}
+func (failingSessionManager) TouchPosition(string, playback.PositionReport) {}
 
 func (failingSessionManager) BeginTransport(string) error { return nil }
 
@@ -1112,6 +1114,8 @@ func TestStartPlaybackV2AudioLanguageResolvesCanonically(t *testing.T) { //nolin
 		}
 	}
 
+	// The item's original language from its metadata; empty means unknown.
+	itemOriginalLanguage := ""
 	startPlayback := func(
 		t *testing.T,
 		store userstore.UserStore,
@@ -1125,6 +1129,7 @@ func TestStartPlaybackV2AudioLanguageResolvesCanonically(t *testing.T) { //nolin
 		handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{}}
 		handler.StoreProvider = testUserStoreProvider{store: store}
 		handler.ItemAccess = allowAllPlaybackItemAccess{}
+		handler.OriginalLangLookup = staticOriginalLanguage(itemOriginalLanguage)
 		if file.EpisodeID != "" {
 			handler.EpisodeLookup = testEpisodeLookup{episode: &models.Episode{ContentID: file.EpisodeID, SeriesID: "series-1"}}
 		}
@@ -1222,6 +1227,56 @@ func TestStartPlaybackV2AudioLanguageResolvesCanonically(t *testing.T) { //nolin
 		episode.EpisodeID = "episode-1"
 		if index := startPlayback(t, store, episode, "apple-tv", nil); index != 3 {
 			t.Fatalf("AudioTrackIndex = %d, want 3 (series \"fr\" track)", index)
+		}
+	})
+
+	t.Run("unset plays the original language over the default-flagged track", func(t *testing.T) {
+		itemOriginalLanguage = "fr"
+		t.Cleanup(func() { itemOriginalLanguage = "" })
+		store := newPlaybackTestStore(t)
+		// The legacy column is a migration source only; it must not count as a
+		// preference.
+		setLegacyLanguage(t, store, "eng")
+
+		if index := startPlayback(t, store, newFile(t), "", nil); index != 3 {
+			t.Fatalf("AudioTrackIndex = %d, want 3 (original \"fr\" track)", index)
+		}
+		if err := store.DeleteAudioPreference(context.Background(), "profile-1", "movie-1"); err != nil {
+			t.Fatalf("DeleteAudioPreference: %v", err)
+		}
+		// A specific language that matches no track keeps the file's default,
+		// not the original language.
+		setCanonicalLanguage(t, store, userstore.SettingIdentity{Scope: settingscontract.ScopeProfile}, "de")
+		if index := startPlayback(t, store, newFile(t), "", nil); index != 0 {
+			t.Fatalf("AudioTrackIndex = %d, want 0 (default track for an unmatched \"de\")", index)
+		}
+	})
+
+	t.Run("a saved untagged track does not pin commentary on the next episode", func(t *testing.T) {
+		itemOriginalLanguage = "en"
+		t.Cleanup(func() { itemOriginalLanguage = "" })
+		store := newPlaybackTestStore(t)
+		if err := store.SetAudioPreference(t.Context(), userstore.AudioPreference{
+			ProfileID: "profile-1", SeriesID: "series-1", AudioTrackIndex: 1,
+			TrackSignature: &userstore.AudioTrackSignature{Codec: "aac"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		file := newFile(t)
+		file.ContentID, file.EpisodeID = "", "episode-2"
+		file.AudioTracks[1].Language, file.AudioTracks[1].Title = "eng", "Commentary"
+		if index := startPlayback(t, store, file, "", nil); index != 0 {
+			t.Fatalf("started track %d, want main mix at 0", index)
+		}
+	})
+
+	t.Run("unset with an unknown original language plays the default-flagged track", func(t *testing.T) {
+		store := newPlaybackTestStore(t)
+		file := newFile(t)
+		file.AudioTracks[0].Default = false
+		file.AudioTracks[2].Default = true
+		if index := startPlayback(t, store, file, "", nil); index != 2 {
+			t.Fatalf("AudioTrackIndex = %d, want 2 (default-flagged track)", index)
 		}
 	})
 
@@ -1335,17 +1390,17 @@ func TestStartPlaybackV2MarksMissingFileAndSkipsSessionCreation(t *testing.T) {
 
 type testSeasonEpisodeLookup struct {
 	testEpisodeLookup
-	season []*models.Episode
+	spanned []string
 }
 
-func (l testSeasonEpisodeLookup) ListBySeason(context.Context, string, int) ([]*models.Episode, error) {
-	return l.season, nil
+func (l testSeasonEpisodeLookup) SpannedEpisodeIDs(context.Context, int) ([]string, error) {
+	return l.spanned, nil
 }
 
 // A completed multi-episode file marks the episodes of its range it serves
 // watched, so the next episode offered is not the same file again (issue
-// #739). Episodes past the lookup bound don't resolve to the file and stay
-// unwatched.
+// #739). Episodes the catalog does not list as served (past the lookup bound,
+// catalog.SpannedEpisodesSQL) stay unwatched.
 func TestPersistStopAndHistory_MarksSpannedEpisodesWatched(t *testing.T) {
 	store := newPlaybackTestStore(t)
 	file := &models.MediaFile{
@@ -1362,13 +1417,13 @@ func TestPersistStopAndHistory_MarksSpannedEpisodesWatched(t *testing.T) {
 	}
 	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
 	handler.StoreProvider = testUserStoreProvider{store: store}
-	season := make([]*models.Episode, 0, 12)
-	for number := 1; number <= 12; number++ {
-		season = append(season, episode(number))
+	spanned := make([]string, 0, 10)
+	for number := 2; number <= 11; number++ {
+		spanned = append(spanned, episode(number).ContentID)
 	}
 	handler.EpisodeLookup = testSeasonEpisodeLookup{
 		testEpisodeLookup: testEpisodeLookup{episode: episode(1)},
-		season:            season,
+		spanned:           spanned,
 	}
 
 	handler.persistStopAndHistory(context.Background(), &playback.Session{
@@ -1449,4 +1504,11 @@ func TestTranscodeServeRefusesSupersededTransport(t *testing.T) {
 			}
 		})
 	}
+}
+
+// staticOriginalLanguage answers every item's original language with itself.
+type staticOriginalLanguage string
+
+func (s staticOriginalLanguage) GetOriginalLanguage(context.Context, string) (string, error) {
+	return string(s), nil
 }

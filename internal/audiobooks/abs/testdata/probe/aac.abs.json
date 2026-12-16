@@ -1,0 +1,15 @@
+{
+  "format": "raw ADTS AAC (Advanced Audio Coding)",
+  "bitRate": 96059,
+  "codec": "aac",
+  "timeBase": "1/28224000",
+  "channels": 2,
+  "channelLayout": "stereo",
+  "language": null,
+  "embeddedCoverArt": null,
+  "trackNumFromMeta": null,
+  "discNumFromMeta": null,
+  "trackNumFromFilename": null,
+  "discNumFromFilename": null,
+  "metaTags": {}
+}

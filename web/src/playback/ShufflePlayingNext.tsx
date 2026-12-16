@@ -5,6 +5,7 @@ import { V2ProblemError } from "@/api/v2/request";
 import { advanceShuffle, deleteShuffle, skipShuffleItem, type Shuffle } from "@/api/v2/shuffles";
 import { LineTitle } from "@/components/TitleLine";
 import type { ContinueWatchingItem } from "@/hooks/queries/progress";
+import { seasonDisplayName } from "@/lib/seasonLabels";
 import { shuffleKeys } from "@/hooks/queries/keys";
 import { useT, type Translate } from "@/i18n";
 import { useShuffle } from "@/hooks/queries/shuffles";
@@ -154,8 +155,16 @@ function shuffleNextHeading(shuffle: Shuffle): string {
 
 /** Names what the shuffle draws from: "Movies", "Breaking Bad · Season 2". */
 function shuffleScopeLabel(shuffle: Shuffle, t: Translate): ReactNode {
-  const { title, parent_title: parentTitle } = shuffle.scope;
-  const scope = <LineTitle>{title}</LineTitle>;
+  const { kind, title, parent_title: parentTitle } = shuffle.scope;
+  // A season scope stores the provider title. Its picks carry the season number.
+  const number = shuffle.current.season_number ?? shuffle.next.season_number;
+  const label =
+    kind !== "season"
+      ? title
+      : number == null
+        ? t("web.detail.seasons.seasonFallback")
+        : seasonDisplayName(number);
+  const scope = <LineTitle>{label}</LineTitle>;
   return parentTitle
     ? t("web.player.shuffle.scopeWithParent", {
         parent: <LineTitle>{parentTitle}</LineTitle>,

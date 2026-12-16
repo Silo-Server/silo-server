@@ -4,14 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
-	"strings"
 	"time"
 
 	"github.com/oklog/ulid/v2"
 	"google.golang.org/protobuf/types/known/structpb"
 
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+
+	"github.com/Silo-Server/silo-server/internal/pluginsettings"
 )
 
 // pluginValidateTimeout bounds a plugin's ValidateDestination call.
@@ -300,7 +300,7 @@ func (s *PluginDestinationService) view(d PluginDestination, channels []PluginCh
 	if err != nil {
 		return view
 	}
-	view.Settings, view.SecretsSet = publicPluginSettings(*view.Channel, stored)
+	view.Settings, view.SecretsSet = stored.Public(view.Channel.fields())
 	return view
 }
 
@@ -349,7 +349,7 @@ func (s *PluginDestinationService) validate(ctx context.Context, channel PluginC
 	}
 	if !resp.GetValid() {
 		// The reason reaches the client, and secret settings never may.
-		message := redactPluginText(resp.GetMessage(), &channel, settings, stored)
+		message := pluginsettings.RedactText(resp.GetMessage(), channel.settingsFields(), settings, stored)
 		if message == "" {
 			message = "The plugin didn't accept these settings."
 		}
@@ -358,84 +358,20 @@ func (s *PluginDestinationService) validate(ctx context.Context, channel PluginC
 	return nil
 }
 
-// mergePluginSettings applies a settings write over stored settings: a
-// non-secret field is set, or removed when sent as null; a secret field is
-// set only when sent non-empty, so leaving it blank keeps the stored value;
-// clearSecrets removes secrets. A field saved as secret counts as secret
-// even when the current schema no longer marks it, until a write replaces
-// it, which then takes the current schema's classification. Fields the
-// schema doesn't declare are refused in the write and dropped from the
-// stored settings: a plugin update that removed or renamed a setting would
-// otherwise keep sending the old key to validation, which the owner can't
-// see or remove.
+// mergePluginSettings applies a settings write over stored settings
+// (pluginsettings.Merge), answering a field the schema doesn't declare or a
+// clear of a non-secret field as the destination API's errors.
 func mergePluginSettings(channel PluginChannel, stored pluginSettings, write map[string]any, clearSecrets []string) (pluginSettings, error) {
-	declared := channel.declaredFields()
-	merged := make(map[string]any, len(stored.Values)+len(write))
-	for key, value := range stored.Values {
-		if _, ok := declared[key]; ok {
-			merged[key] = value
+	merged, err := pluginsettings.Merge(channel.fields(), stored, write, clearSecrets)
+	if unknown, ok := errors.AsType[*pluginsettings.UnknownFieldsError](err); ok {
+		fields := make([]PluginSettingError, 0, len(unknown.Fields))
+		for _, key := range unknown.Fields {
+			fields = append(fields, PluginSettingError{Field: key, Code: "unknown_field", Message: "Not a setting of this destination."})
 		}
+		return pluginSettings{}, &PluginDestinationSettingsError{Fields: fields}
 	}
-	var unknown []PluginSettingError
-	for key := range write {
-		if _, ok := declared[key]; !ok {
-			unknown = append(unknown, PluginSettingError{Field: key, Code: "unknown_field", Message: "Not a setting of this destination."})
-		}
+	if errors.Is(err, pluginsettings.ErrNotSecret) {
+		return pluginSettings{}, fmt.Errorf("%w: %w", ErrPluginDestinationInvalid, err)
 	}
-	if len(unknown) > 0 {
-		slices.SortFunc(unknown, func(a, b PluginSettingError) int { return strings.Compare(a.Field, b.Field) })
-		return pluginSettings{}, &PluginDestinationSettingsError{Fields: unknown}
-	}
-	replaced := make(map[string]bool, len(write))
-	for key, value := range write {
-		if stored.isSecret(channel, key) {
-			if text, isString := value.(string); value == nil || (isString && text == "") {
-				continue
-			}
-		}
-		replaced[key] = true
-		if value == nil {
-			delete(merged, key)
-			continue
-		}
-		merged[key] = value
-	}
-	for _, key := range clearSecrets {
-		if !stored.isSecret(channel, key) {
-			return pluginSettings{}, fmt.Errorf("%w: %q is not a secret setting", ErrPluginDestinationInvalid, key)
-		}
-		delete(merged, key)
-	}
-	secret := []string{}
-	for key := range merged {
-		// A value the save didn't replace keeps its record; settings without
-		// one keep every such value write-only.
-		if slices.Contains(channel.SecretFields, key) || (stored.isSecret(channel, key) && !replaced[key]) {
-			secret = append(secret, key)
-		}
-	}
-	slices.Sort(secret)
-	return pluginSettings{Values: merged, WriteOnly: secret}, nil
-}
-
-// publicPluginSettings returns the stored settings the owner may read (the
-// fields the current schema declares public and that weren't saved as
-// secret) and the names of the secret fields that hold a value. A stored
-// field the schema no longer declares is neither returned nor named.
-func publicPluginSettings(channel PluginChannel, stored pluginSettings) (map[string]any, []string) {
-	declared := channel.declaredFields()
-	public := make(map[string]any, len(stored.Values))
-	var set []string
-	for key, value := range stored.Values {
-		if _, ok := declared[key]; !ok {
-			continue
-		}
-		if stored.isPublic(&channel, key) {
-			public[key] = value
-		} else {
-			set = append(set, key)
-		}
-	}
-	slices.Sort(set)
-	return public, set
+	return merged, err
 }

@@ -76,7 +76,7 @@ func TestBucketLimitedPublicOperationsDocument429(t *testing.T) {
 				continue
 			}
 			bucket, _ := op.Metadata[metaRateLimitBucket].(string)
-			if chain, _ := gateChain(deps, ClassPublic, "", false, false, false, bucket); len(chain) == 0 {
+			if chain, _ := gateChain(deps, ClassPublic, "", OriginDecisions{}, false, false, false, false, bucket); len(chain) == 0 {
 				continue
 			}
 			limited++
@@ -704,6 +704,9 @@ func TestRegisterRefusesBadConcurrencyDeclarations(t *testing.T) {
 		"conditional without Status": {conditional(http.MethodHead), func(r *Registry, op Operation) {
 			Register(r, op, func(context.Context, *okIn) (*noStatus, error) { return nil, nil })
 		}, "Status"},
+		"weak validator on guarded PUT": {func() Operation { op := guarded(http.MethodPut); op.WeakValidator = true; return op }(), func(r *Registry, op Operation) {
+			Register(r, op, func(context.Context, *okIn) (*okOut, error) { return nil, nil })
+		}, "weak validator is for conditional reads"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

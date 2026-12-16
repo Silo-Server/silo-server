@@ -191,6 +191,14 @@ func otherLine(row DeliveryRow) string {
 	if row.Type == DeliveryTypePluginDestinationAutoDisabled {
 		return "A notification destination stopped working — open notification settings to fix it"
 	}
+	switch row.Type {
+	case DeliveryTypeIssueResolved, DeliveryTypeIssueDismissed, DeliveryTypeIssueReply:
+		display := issueDisplay(row, NotificationDisplay{})
+		if flags := parseIssueFlags(row.ReasonFlags); flags.Note != "" {
+			return display.Title + " — " + flags.Note
+		}
+		return display.Title
+	}
 	return genericNotificationTitle
 }
 

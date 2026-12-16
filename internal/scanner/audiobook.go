@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // narratorSuffixRE matches a trailing "read by X" / "(Read by X)" /
@@ -78,7 +79,8 @@ func audiobookDedupeTitlesMatch(a, b string) bool {
 type parsedAudiobook struct {
 	Title string
 	// Author and Narrator are the first of Authors and Narrators, the
-	// people named by the author and narrator tags.
+	// people named by the author and narrator tags, or by the book's path
+	// when the tags name none.
 	Author         string
 	Narrator       string
 	Authors        []string
@@ -102,13 +104,15 @@ type parsedAudiobook struct {
 // For single-file .m4b audiobooks there is exactly one entry; for
 // multi-file folders (Task 7) there is one per file.
 type parsedAudiobookFile struct {
-	Path          string
-	Chapters      []ChapterInfo
-	Duration      int    // seconds
-	Bitrate       int    // kbps
-	CodecAudio    string // aac, mp3, opus, flac
-	Container     string // m4b, mp3, mka, ...
-	AudioChannels int
+	Path            string
+	Chapters        []ChapterInfo
+	Duration        int                      // seconds
+	PreciseDuration float64                  // fractional seconds, from the probe
+	AudioDetails    *models.AudioFileDetails // per-file audio details, from the probe
+	Bitrate         int                      // kbps
+	CodecAudio      string                   // aac, mp3, opus, flac
+	Container       string                   // m4b, mp3, mka, ...
+	AudioChannels   int
 	// Size and ModifiedAt are captured before probing so the persisted row
 	// can be checked against them after the probe: a file replaced mid-scan
 	// must not store old probe facts under the new file's identity.
@@ -127,13 +131,15 @@ type parsedAudiobookFile struct {
 // files, so the caller can skip it. Every other error (including an
 // ffprobe binary that cannot be executed) is a real failure and must be
 // reported by the caller.
+// libraryRoots are the library's configured roots, which place the book's
+// path for the fallbacks applyFilesystemFallbacks reads from it.
 // allowedPaths is the inventory accepted by discovery, including ignore rules.
 // A nil inventory allows every audio file in the folder. walked, when set, is
 // what the walk read of the folder (audiobookWalkedBook.partsOrRelist).
-func parseAudiobookFolder(ctx context.Context, ffprobePath string, folderPath string, allowedPaths map[string]bool, walked *audiobookWalkedBook) (*parsedAudiobook, error) {
+func parseAudiobookFolder(ctx context.Context, ffprobePath string, folderPath string, libraryRoots []string, allowedPaths map[string]bool, walked *audiobookWalkedBook) (*parsedAudiobook, error) {
 	var book *parsedAudiobook
 	err := walked.partsOrRelist(folderPath, allowedPaths, func(parts []string) (err error) {
-		book, err = parseAudiobookParts(ctx, ffprobePath, folderPath, parts)
+		book, err = parseAudiobookParts(ctx, ffprobePath, folderPath, libraryRoots, parts)
 		return err
 	})
 	return book, err
@@ -146,22 +152,10 @@ type probedAudiobookPart struct {
 	tags map[string]string
 }
 
-// parseAudiobookParts probes a book's audio files (in audiobookBookParts order)
-// and assembles the book:
-//   - A part ffprobe rejects as damaged is left out with a warning; the book
-//     is built from the readable parts, and fails only when none is readable.
-//     Any other probe failure (ffprobe missing, unreadable storage) fails the
-//     book so a transient problem cannot drop parts.
-//   - Parts follow their disc and track tags when audiobookPartOrder trusts
-//     them, a disc folder's number standing in for a missing disc tag;
-//     otherwise the disc-folder then filename order they arrive in.
-//   - Book tags come from the first part. In a multi-file book whose title
-//     tags name the parts ("Chapter 01"), the album tag is the book title.
-//   - A part keeps its embedded chapters; a part of a multi-file book without
-//     them gets one chapter named after its file, even when it is the only
-//     readable part.
-func parseAudiobookParts(ctx context.Context, ffprobePath, folderPath string, audioFiles []string) (*parsedAudiobook, error) {
-	book := &parsedAudiobook{}
+// probeAudiobookParts probes each of a book's audio files, in the order
+// given. A file ffprobe rejects, or one rejected before, joins
+// book.UnreadableParts instead.
+func probeAudiobookParts(ctx context.Context, ffprobePath, folderPath string, audioFiles []string, book *parsedAudiobook) ([]probedAudiobookPart, error) {
 	parts := make([]probedAudiobookPart, 0, len(audioFiles))
 	for _, path := range audioFiles {
 		info, err := fspath.Stat(path)
@@ -173,7 +167,7 @@ func parseAudiobookParts(ctx context.Context, ffprobePath, folderPath string, au
 			book.UnreadableParts = append(book.UnreadableParts, path)
 			continue
 		}
-		probed, err := ProbeFile(ctx, ffprobePath, path)
+		probed, err := ProbeAudioFile(ctx, ffprobePath, path)
 		if err != nil {
 			if !IsProbeRejection(ctx, path, err) {
 				return nil, fmt.Errorf("probe audiobook file %s: %w", path, err)
@@ -187,17 +181,44 @@ func parseAudiobookParts(ctx context.Context, ffprobePath, folderPath string, au
 		parts = append(parts, probedAudiobookPart{
 			tags: probed.FormatTags,
 			file: parsedAudiobookFile{
-				Path:          path,
-				Chapters:      probed.Chapters,
-				Duration:      probed.Duration,
-				Bitrate:       probed.Bitrate,
-				CodecAudio:    probed.CodecAudio,
-				Container:     probed.Container,
-				AudioChannels: probed.AudioChannels,
-				Size:          size,
-				ModifiedAt:    modTime,
+				Path:            path,
+				Chapters:        probed.Chapters,
+				Duration:        probed.Duration,
+				PreciseDuration: probed.PreciseDuration,
+				AudioDetails:    probed.AudioDetails,
+				Bitrate:         probed.Bitrate,
+				CodecAudio:      probed.CodecAudio,
+				Container:       probed.Container,
+				AudioChannels:   probed.AudioChannels,
+				Size:            size,
+				ModifiedAt:      modTime,
 			},
 		})
+	}
+	return parts, nil
+}
+
+// parseAudiobookParts probes a book's audio files (in audiobookBookParts order)
+// and assembles the book:
+//   - A part ffprobe rejects as damaged is left out with a warning; the book
+//     is built from the readable parts, and fails only when none is readable.
+//     Any other probe failure (ffprobe missing, unreadable storage) fails the
+//     book so a transient problem cannot drop parts.
+//   - Parts follow their disc and track tags when audiobookPartOrder trusts
+//     them, a disc folder's number standing in for a missing disc tag;
+//     otherwise the disc-folder then filename order they arrive in.
+//   - Book tags come from the first part. In a multi-file book whose title
+//     tags name the parts ("Chapter 01"), the album tag is the book title.
+//     The book's path fills what the tags leave empty
+//     (applyFilesystemFallbacks).
+//   - A part keeps its embedded chapters; a part of a multi-file book without
+//     them gets one chapter named after its file, even when it is the only
+//     readable part.
+func parseAudiobookParts(ctx context.Context, ffprobePath, folderPath string, libraryRoots, audioFiles []string) (*parsedAudiobook, error) {
+	book := &parsedAudiobook{}
+	parts, err := probeAudiobookParts(ctx, ffprobePath, folderPath, audioFiles, book)
+	if err != nil {
+		return nil, err
 	}
 	if len(parts) == 0 {
 		return nil, &noReadableAudiobookPartError{folder: folderPath, paths: book.UnreadableParts}
@@ -246,18 +267,22 @@ func parseAudiobookParts(ctx context.Context, ffprobePath, folderPath string, au
 			book.Title = strings.TrimSpace(bookTags["album"])
 		}
 	}
-	book.applyFilesystemFallbacks(folderPath, audioFiles)
+	book.applyFilesystemFallbacks(folderPath, libraryRoots, audioFiles)
 
 	book.Files = make([]parsedAudiobookFile, len(parts))
 	for i, p := range parts {
 		file := p.file
 		if len(audioFiles) > 1 && len(file.Chapters) == 0 {
 			stem := strings.TrimSuffix(filepath.Base(file.Path), filepath.Ext(file.Path))
+			end := float64(file.Duration)
+			if file.PreciseDuration > 0 {
+				end = file.PreciseDuration
+			}
 			file.Chapters = []ChapterInfo{{
 				Index:        i,
 				Title:        fspath.Display(stem),
 				StartSeconds: 0,
-				EndSeconds:   float64(file.Duration),
+				EndSeconds:   end,
 			}}
 		}
 		book.Files[i] = file
@@ -323,22 +348,61 @@ func (b *parsedAudiobook) populateFromTags(tags map[string]string) {
 	b.Genres = parseGenresFromTags(tags)
 }
 
-func (b *parsedAudiobook) applyFilesystemFallbacks(folderPath string, audioFiles []string) {
-	if b == nil || strings.TrimSpace(b.Title) != "" {
+// applyFilesystemFallbacks fills the fields the tags left empty from the
+// book's path, as Audiobookshelf's default metadata precedence does (folder
+// structure first, audio tags over it): parseAudiobookPath reads the authors,
+// narrators, series and its position, year, ASIN, and title. A series
+// position fills a series the tags name only when the folder names the same
+// series. A loose file in a library root says nothing but its title, its file
+// name.
+func (b *parsedAudiobook) applyFilesystemFallbacks(folderPath string, libraryRoots, audioFiles []string) {
+	if b == nil {
 		return
 	}
-	b.Title = deriveAudiobookTitleFromFilesystem(folderPath, audioFiles)
+	var folder audiobookPathMetadata
+	if len(audioFiles) != 1 || audioFiles[0] != folderPath {
+		folder = parseAudiobookPath(audiobookBookPath(folderPath, libraryRoots))
+	}
+	if strings.TrimSpace(b.Title) == "" {
+		b.Title = deriveAudiobookTitleFromFilesystem(folderPath, folder.Title, audioFiles)
+	}
+	if len(b.Authors) == 0 && len(folder.Authors) > 0 {
+		b.Authors, b.Author = folder.Authors, folder.Authors[0]
+	}
+	if len(b.Narrators) == 0 && len(folder.Narrators) > 0 {
+		b.Narrators, b.Narrator = folder.Narrators, folder.Narrators[0]
+	}
+	if folder.Series != "" {
+		switch {
+		case strings.TrimSpace(b.Series) == "":
+			b.Series, b.SeriesPosition = folder.Series, folder.SeriesSequence
+		case strings.TrimSpace(b.SeriesPosition) == "" && strings.EqualFold(strings.TrimSpace(b.Series), strings.TrimSpace(folder.Series)):
+			b.SeriesPosition = folder.SeriesSequence
+		}
+	}
+	if b.Year == 0 {
+		b.Year = folder.Year
+	}
+	if b.ASIN == "" {
+		b.ASIN = folder.ASIN
+	}
 }
 
-func deriveAudiobookTitleFromFilesystem(folderPath string, audioFiles []string) string {
+// deriveAudiobookTitleFromFilesystem names a book whose tags give no title:
+// by the title its path gives (folderTitle), else by its only file's name,
+// else by its folder's name. A loose single-file book is named by its file.
+func deriveAudiobookTitleFromFilesystem(folderPath, folderTitle string, audioFiles []string) string {
+	looseFile := len(audioFiles) == 1 && audioFiles[0] == folderPath
 	var candidates []string
-	if len(audioFiles) != 1 || audioFiles[0] != folderPath {
-		// A loose single-file book is rooted at, and named by, its file alone.
-		candidates = append(candidates, filepath.Base(folderPath))
+	if !looseFile {
+		candidates = append(candidates, folderTitle)
 	}
 	if len(audioFiles) == 1 {
 		file := audioFiles[0]
 		candidates = append(candidates, strings.TrimSuffix(filepath.Base(file), filepath.Ext(file)))
+	}
+	if !looseFile {
+		candidates = append(candidates, filepath.Base(folderPath))
 	}
 	for _, candidate := range candidates {
 		if cleaned := cleanAudiobookFilesystemTitle(fspath.Display(candidate)); cleaned != "" {

@@ -1,7 +1,10 @@
 package proxy
 
 import (
+	"bytes"
+	"context"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -33,6 +36,7 @@ func TestTranscodeProxyAcknowledgesOnlyFullDownstreamResponse(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var acknowledgements atomic.Int32
+			acked := make(chan struct{}, 4)
 			seenRange := make(chan string, 1)
 			node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.Method {
@@ -48,6 +52,7 @@ func TestTranscodeProxyAcknowledgesOnlyFullDownstreamResponse(t *testing.T) {
 						t.Errorf("ack generation = %q, want %q", r.Header.Get(transcodeproxy.GenerationHeader), generation)
 					}
 					acknowledgements.Add(1)
+					acked <- struct{}{}
 					w.WriteHeader(http.StatusNoContent)
 				default:
 					http.Error(w, "unexpected method", http.StatusMethodNotAllowed)
@@ -70,6 +75,13 @@ func TestTranscodeProxyAcknowledgesOnlyFullDownstreamResponse(t *testing.T) {
 			}
 			if got := rr.Header().Get(transcodeproxy.GenerationHeader); got != "" {
 				t.Fatalf("internal generation leaked downstream: %q", got)
+			}
+			for range tt.wantAck {
+				select {
+				case <-acked:
+				case <-time.After(5 * time.Second):
+					t.Fatalf("timed out waiting for async segment acknowledgement")
+				}
 			}
 			if got := acknowledgements.Load(); got != tt.wantAck {
 				t.Fatalf("acknowledgements = %d, want %d", got, tt.wantAck)
@@ -157,5 +169,46 @@ func TestTranscodeProxyFailsPromptlyOnHungNode(t *testing.T) {
 	}
 	if took := time.Since(started); took > 10*time.Second {
 		t.Fatalf("proxy answered after %v, want under 10s", took)
+	}
+}
+
+// A player that seeks drops the segment request it had in flight; the proxy
+// still answers 502 but does not log a server failure.
+func TestTranscodeProxyDoesNotLogAnAbandonedSegment(t *testing.T) {
+	arrived := make(chan struct{})
+	node := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		close(arrived)
+		<-r.Context().Done()
+	}))
+	defer node.Close()
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	server := newCompletionTestProxy(transcodeproxy.NodeClient())
+	claims := &streamtoken.Claims{SessionID: "public", TranscodeNode: node.URL}
+	ctx, cancel := context.WithCancel(t.Context())
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/stream/transcode/token/segment/seg_00007.ts", nil)
+	defer cancel()
+	go func() {
+		select {
+		case <-arrived:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	rr := httptest.NewRecorder()
+	server.proxyToTranscodeNode(rr, req, claims, "/transcode/remote/segment/seg_00007.ts", "")
+	select {
+	case <-arrived:
+	default:
+		t.Fatal("the relay never reached the node, so nothing was abandoned")
+	}
+	if rr.Code != http.StatusBadGateway {
+		t.Fatalf("status = %d, want 502", rr.Code)
+	}
+	if strings.Contains(logs.String(), "level=ERROR") {
+		t.Fatalf("an abandoned segment request was logged as a failure: %q", logs.String())
 	}
 }
