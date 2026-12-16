@@ -6053,6 +6053,19 @@ func newDirectCoordination(ctx context.Context, db *pgxpool.Pool, users userstor
 		slog.ErrorContext(ctx, "direct connections: enrollment unavailable", "component", "directconn", "error", err)
 		return nil
 	}
+	if db != nil {
+		// Redis can still hold direct enrollments from before the v2 migration.
+		// Withdraw by session owner before attaching the engine. A newer
+		// enrollment for the same device belongs to its own session.
+		cleanup, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		ended, err := auth.NewAppKeyRepository(db).RetiredKeySessions(cleanup, directconn.EnrollmentLease)
+		if err != nil {
+			slog.WarnContext(ctx, "direct connections: could not read retired key sessions", "error", err)
+		} else {
+			auth.WithdrawSessions(cleanup, coordination, ended)
+		}
+	}
 	return coordination
 }
 

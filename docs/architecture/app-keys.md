@@ -61,6 +61,16 @@ sessions opened by those device keys. It preserves the rows for history.
 Users need to enroll again. A rollback requires removing v2 keys first and
 leaves v1 keys and sessions revoked.
 
+Direct connection enrollments in Redis can survive a restart. Before the
+engine starts, the server withdraws entries still owned by v1 sessions
+revoked within the enrollment lease. A renewal by another session stays
+active. If cleanup fails the ticket expires within ten minutes.
+
+A full restore copies live credentials before startup migrations run.
+When it carries v2 keys into a v1 backup, it retires the old keys and
+updates both key constraints in the restore transaction. Startup can
+then run the migration normally.
+
 `auth_person_keys` and `auth_device_keys` hold the commitment, its key ID, the
 account, how the key was enrolled (`enrolled_via`) and when it was created
 and revoked. A device key also has a name and platform for display, the

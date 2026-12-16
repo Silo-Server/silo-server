@@ -501,6 +501,8 @@
 ./internal/apiv2 TestKeyListCarriesEnrolledAddressDB
 ./migrations TestAppKeyEnrolledIPMigrationUpAndDownPostgres
 ./migrations TestSyncV2SigningCommitmentsPostgres
+./cmd/silo TestSyncV2WithdrawsRetiredDirectSessionsDB
+./internal/backup TestCarrySyncV2KeysIntoV1BackupDB
 ./internal/apiv2 TestProfileSetNameConflictOnTheWireDB
 ./internal/apiv2 TestClearOverrideNameConflictOnTheWireDB
 ./internal/apiv2 TestClearOverridePreconditionDB
