@@ -107,7 +107,7 @@ look changed on every sync and restart its timer.
 
 For an idle task, a changed interval normally starts at reload. Before the
 first run, a changed plugin default still counts from first registration.
-When a saved interval replaces a default, replicas use the save time even
+When a saved interval replaces a default interval, replicas use the save time even
 if the interval is identical. A newer uninterrupted local run takes
 precedence.
 

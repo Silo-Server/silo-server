@@ -311,7 +311,7 @@ func (m *TaskManager) savedSchedule(ctx context.Context, w *taskWorker) ([]Trigg
 
 // ReloadSchedule applies schedule edits and plugin default changes after Start.
 // A first default interval counts from registration. A saved interval replacing
-// a default counts from the save time, even if its length is unchanged.
+// a default interval counts from the save time, even if the length is unchanged.
 // A failed reload keeps the old schedule until the registry retries.
 // Only tasks that do not follow defaults can seed a saved schedule.
 func (m *TaskManager) ReloadSchedule(ctx context.Context, key string, presentationChanged bool) error {
