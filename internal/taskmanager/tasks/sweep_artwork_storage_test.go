@@ -10,12 +10,13 @@ import (
 )
 
 type fakeSweepRunner struct {
-	stats       metadata.ArtworkStorageSweepStats
-	err         error
-	seen        artworkSweepCheckpoint
-	tracked     []string
-	aliased     []string
-	prefixesErr error
+	stats        metadata.ArtworkStorageSweepStats
+	err          error
+	seen         artworkSweepCheckpoint
+	tracked      []string
+	aliased      []string
+	prefixesErr  error
+	beforeReturn func()
 }
 
 func (f *fakeSweepRunner) Prefixes(context.Context) ([]string, []string, error) {
@@ -24,6 +25,9 @@ func (f *fakeSweepRunner) Prefixes(context.Context) ([]string, []string, error) 
 
 func (f *fakeSweepRunner) SweepPrefix(_ context.Context, prefix, token string, _ int) (metadata.ArtworkStorageSweepStats, error) {
 	f.seen = artworkSweepCheckpoint{Prefix: prefix, Token: token}
+	if f.beforeReturn != nil {
+		f.beforeReturn()
+	}
 	return f.stats, f.err
 }
 
@@ -75,6 +79,25 @@ func TestSweepArtworkStoragePersistsProgressBeforeUnsafePage(t *testing.T) {
 	saved := sweepCheckpointAfter(t, artworkSweepCheckpoint{Prefix: "tvdb/", Token: "tvdb/page-9"}, runner)
 	if saved.Prefix != "tvdb/" || saved.Token != "tvdb/page-10" {
 		t.Fatalf("checkpoint after a later unsafe page = %+v, want completed-page progress", saved)
+	}
+}
+
+func TestSweepArtworkStorageDoesNotOverwriteAnotherNodesProgress(t *testing.T) {
+	const newer = `{"identity":"store","prefix":"tmdb/","token":"tmdb/page-2"}`
+	store := &fakeSettingsStore{values: map[string]string{
+		ArtworkStorageSweepCheckpointKey: `{"identity":"store","prefix":"local/","token":"local/page-1"}`,
+	}}
+	runner := &fakeSweepRunner{
+		stats: metadata.ArtworkStorageSweepStats{Skipped: true, Pages: 1, NextToken: "local/page-2"},
+		// Another node advances the cursor after the sweep lock is released.
+		beforeReturn: func() { store.values[ArtworkStorageSweepCheckpointKey] = newer },
+	}
+	task := NewSweepArtworkStorageTask(runner, store, "store")
+	if err := task.Execute(t.Context(), &fakeProgress{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.values[ArtworkStorageSweepCheckpointKey]; got != newer {
+		t.Fatalf("delayed save replaced the next prefix with %s", got)
 	}
 }
 

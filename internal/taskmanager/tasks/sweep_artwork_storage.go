@@ -98,10 +98,9 @@ func (t *SweepArtworkStorageTask) ShouldRun(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
-func (t *SweepArtworkStorageTask) readCheckpoint(ctx context.Context) artworkSweepCheckpoint {
+func (t *SweepArtworkStorageTask) parseCheckpoint(raw string) artworkSweepCheckpoint {
 	start := artworkSweepCheckpoint{Identity: t.identity, Prefix: artworkSweepCorePrefixes[0]}
-	raw, err := t.settings.Get(ctx, ArtworkStorageSweepCheckpointKey)
-	if err != nil || raw == "" {
+	if raw == "" {
 		return start
 	}
 	var saved artworkSweepCheckpoint
@@ -144,12 +143,19 @@ func (t *SweepArtworkStorageTask) sweepPrefixes(ctx context.Context) (core, trac
 	return core, tracked, nil
 }
 
-func (t *SweepArtworkStorageTask) saveCheckpoint(ctx context.Context, cp artworkSweepCheckpoint) {
+func (t *SweepArtworkStorageTask) saveCheckpoint(ctx context.Context, previous string, cp artworkSweepCheckpoint) {
 	encoded, err := json.Marshal(cp)
 	if err != nil {
 		return
 	}
-	if err := t.settings.Set(ctx, ArtworkStorageSweepCheckpointKey, string(encoded)); err != nil {
+	// SweepPrefix releases its lock before returning. Publish progress only if
+	// another node hasn't moved the cursor since this run read it.
+	if err := t.settings.UpdateAtomic(ctx, func(current map[string]string) (map[string]string, error) {
+		if current[ArtworkStorageSweepCheckpointKey] != previous {
+			return nil, nil
+		}
+		return map[string]string{ArtworkStorageSweepCheckpointKey: string(encoded)}, nil
+	}); err != nil {
 		// Losing the cursor costs re-walking a prefix, which is wasted listing
 		// but never wrong: the sweep is idempotent.
 		slog.WarnContext(ctx, "artwork storage sweep: saving checkpoint failed",
@@ -196,7 +202,11 @@ func (t *SweepArtworkStorageTask) Execute(ctx context.Context, progress taskmana
 		return nil
 	}
 
-	cp := t.readCheckpoint(ctx)
+	previous, err := t.settings.Get(ctx, ArtworkStorageSweepCheckpointKey)
+	if err != nil {
+		return fmt.Errorf("reading artwork storage sweep checkpoint: %w", err)
+	}
+	cp := t.parseCheckpoint(previous)
 	progress.Report(5, fmt.Sprintf("Sweeping %s", cp.Prefix))
 
 	stats, err := t.runner.SweepPrefix(ctx, cp.Prefix, cp.Token, artworkSweepPagesPerRun)
@@ -216,8 +226,6 @@ func (t *SweepArtworkStorageTask) Execute(ctx context.Context, progress taskmana
 	// to it, by which time the GC may have caught up with what stopped it.
 	switch {
 	case stats.Skipped && stats.Pages == 0:
-	case stats.Skipped:
-		t.saveCheckpoint(ctx, artworkSweepCheckpoint{Identity: t.identity, Prefix: cp.Prefix, Token: stats.NextToken})
 	case stats.PrefixDone, stats.StoppedOnAnomaly:
 		// Without the tracked prefixes there is no telling which comes next.
 		// Leave the cursor where this run found it and fail; the next run walks
@@ -230,10 +238,10 @@ func (t *SweepArtworkStorageTask) Execute(ctx context.Context, progress taskmana
 		// With every prefix left out there is nothing safe to sweep next;
 		// keep the cursor, and the next finished run asks again.
 		if next := nextPrefix(core, tracked, cp.Prefix); next != "" {
-			t.saveCheckpoint(ctx, artworkSweepCheckpoint{Identity: t.identity, Prefix: next})
+			t.saveCheckpoint(ctx, previous, artworkSweepCheckpoint{Identity: t.identity, Prefix: next})
 		}
 	default:
-		t.saveCheckpoint(ctx, artworkSweepCheckpoint{Identity: t.identity, Prefix: cp.Prefix, Token: stats.NextToken})
+		t.saveCheckpoint(ctx, previous, artworkSweepCheckpoint{Identity: t.identity, Prefix: cp.Prefix, Token: stats.NextToken})
 	}
 
 	if data, marshalErr := json.Marshal(stats); marshalErr == nil {

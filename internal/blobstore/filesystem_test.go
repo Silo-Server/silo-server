@@ -84,6 +84,37 @@ func TestFilesystemReportsProbedKeyCaseSensitivityThroughWrappers(t *testing.T) 
 	}
 }
 
+func TestFilesystemChecksCaseThroughReadOnlyAncestor(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("directory permissions do not apply to root")
+	}
+	dir := t.TempDir()
+	s, err := NewFilesystem(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The root was verified earlier. The nested mount may compare names
+	// differently, so check the actual lookup even on a case-folding host.
+	s.keysCaseSensitive.Store(true)
+	parent := filepath.Join(dir, "local")
+	if err := os.MkdirAll(filepath.Join(parent, "Poster"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(parent, 0555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(parent, 0755) })
+	_, err = os.Stat(filepath.Join(parent, "poster"))
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	want := os.IsNotExist(err)
+	got, err := s.KeysCaseSensitive(t.Context(), "local")
+	if err != nil || got != want {
+		t.Fatalf("read-only ancestor: case-sensitive = %t, err = %v, want %t", got, err, want)
+	}
+}
+
 func TestFilesystemFailedReprobeInvalidatesKeyCaseSensitivity(t *testing.T) {
 	t.Parallel()
 	s, err := NewFilesystem(t.TempDir())

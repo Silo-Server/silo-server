@@ -792,7 +792,7 @@ func probeKeysCaseSensitive(root *os.Root, file *os.File, name string) (bool, er
 }
 
 // KeysCaseSensitive reports only a result established by a successful Probe,
-// then verifies dir's actual lookup behavior with an exclusive temporary file.
+// then verifies dir's actual lookup behavior with a temporary or existing name.
 // Probing names rather than filesystem flags covers mount options such as
 // NTFS3 nocase as well as native per-directory case folding.
 func (f *Filesystem) KeysCaseSensitive(ctx context.Context, dir string) (bool, error) {
@@ -813,6 +813,9 @@ func (f *Filesystem) KeysCaseSensitive(ctx context.Context, dir string) (bool, e
 	}
 	defer func() { _ = root.Close() }()
 	file, name, err := temporary(root, dir, ".probe-case-")
+	if errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.EROFS) {
+		return readOnlyCaseSensitive(ctx, root, dir)
+	}
 	if err != nil {
 		return false, err
 	}
@@ -822,6 +825,57 @@ func (f *Filesystem) KeysCaseSensitive(ctx context.Context, dir string) (bool, e
 		err = closeErr
 	}
 	return caseSensitive, err
+}
+
+// Deleting artwork needs write access to its parent, not every ancestor.
+// In a read-only directory, compare an existing ASCII name with a casing
+// variant. Without a stable name to test, leave the page untouched.
+func readOnlyCaseSensitive(ctx context.Context, root *os.Root, dir string) (bool, error) {
+	d, err := root.Open(dir)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = d.Close() }()
+	for {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		entries, err := d.ReadDir(32)
+		if errors.Is(err, io.EOF) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		for _, entry := range entries {
+			name := entry.Name()
+			if strings.IndexFunc(name, func(r rune) bool { return r > 127 }) >= 0 {
+				continue
+			}
+			variant := strings.ToUpper(name)
+			if variant == name {
+				variant = strings.ToLower(name)
+			}
+			if variant == name {
+				continue
+			}
+			key := path.Join(dir, name)
+			exact, err := root.Lstat(key)
+			if err != nil {
+				return false, err
+			}
+			other, err := root.Lstat(path.Join(dir, variant))
+			if err != nil && !os.IsNotExist(err) {
+				return false, err
+			}
+			if err == nil && os.SameFile(exact, other) {
+				return false, nil
+			}
+			// A concurrent removal or replacement can also change the lookup.
+			current, err := root.Lstat(key)
+			return err == nil && os.SameFile(exact, current), err
+		}
+	}
 }
 
 // Identity is the absolute root, so two mounts of different directories never
