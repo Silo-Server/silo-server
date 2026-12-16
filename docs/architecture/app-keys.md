@@ -50,14 +50,18 @@ Closing enrollment alone keeps them working.
   person allowed. `status` is `active`, or `pending` and `denied` for a key
   waiting for, or refused, an approval.
 
-Both kinds are ECDSA P-256 keys. A public key travels as base64url without
-padding of the 65-byte uncompressed point (`0x04`, then X and Y). The server
-refuses any value that is not a point on the curve. A key's ID is base64url
-without padding of the first 16 bytes of SHA-256 of those 65 bytes.
+Both kinds use ML-DSA-44. A key's public identity is a commitment, the
+SHA-256 digest of its 1312-byte verification key. Its ID is the first 16
+bytes of SHA-256 of that commitment. Both travel as base64url without padding.
 
 ## Storage
 
-`auth_person_keys` and `auth_device_keys` hold the public key, its key ID, the
+The Sync v2 migration retires all v1 person and device keys and revokes
+sessions opened by those device keys. It preserves the rows for history.
+Users need to enroll again. A rollback requires removing v2 keys first and
+leaves v1 keys and sessions revoked.
+
+`auth_person_keys` and `auth_device_keys` hold the commitment, its key ID, the
 account, how the key was enrolled (`enrolled_via`) and when it was created
 and revoked. A device key also has a name and platform for display, the
 person key that vouched for it (`person_key_id`), and when it last signed in.
@@ -205,20 +209,22 @@ revocation has ended the key's sessions.
 
 ## Protocol
 
-The protocol is named `silo-sync-v1`. Its test vectors are committed under
-`internal/appkeys/testdata/vectors/v1` and refreshed with
+The protocol is named `silo-sync-v2`. Its test vectors are committed under
+`internal/appkeys/testdata/vectors/v2` and refreshed with
 `scripts/sync-app-key-vectors`; `internal/appkeys` reads every case, so a
 refreshed file that adds a case type the code doesn't handle fails the test.
 
-A signed request is an envelope of a base64url payload and an ECDSA P-256
-signature over `silo-sync-v1.<purpose>.<payload>`. The verifier takes the
+A signed request carries a base64url payload and an ML-DSA-44 signature
+over `silo-sync-v2.<purpose>.<payload>` with an empty context. The signer
+encodes its verification key and the 2420-byte signature together, key first.
+The server checks the full commitment and verifies the signature. It takes the
 purpose from the route, never from the payload, so a message signed for one
 route never verifies at another; the payload must then name the same purpose.
 It checks the signature first and parses the payload after: nothing is
 re-serialised. The envelope and the key body have each member once; a body
 that repeats one is refused. Inside the signed payload a repeated member keeps
 its last value, as JSON readers do: a signer never repeats one, and the
-signature covers the payload as sent. Enrolling purposes (`introduce`, `enroll`) also carry
+signature covers the payload as sent. Enrolling purposes (`introduce`, `enroll`, `redeem`) also carry
 `device_sig`, the new device key's signature over the same bytes, which proves
 the caller holds the key being enrolled; every other purpose refuses it. The
 payload names this server's `server_id` and its own `iat` and `exp`: at most
@@ -1736,9 +1742,11 @@ accepted. A `Host` header on a direct connection is chosen by the client, so
 this catches a mistaken client, not a hostile relay.
 
 That is why the answer is sealed. Its plaintext, which holds the session
-tokens, is encrypted to `reply_key`, a one-time key inside the signed payload:
-ECDH P-256 with a fresh server key, HKDF-SHA256 over `Z || E || P` salted with
-the challenge, AES-256-GCM. A fake server that relays a device's request to the
+tokens, is encrypted to `reply_key`, a fresh ML-KEM-768 encapsulation key
+`P` inside the signed payload. The server encapsulates a shared secret `Z`
+and sends the KEM ciphertext `E` in `epk`. It derives the AES-256-GCM key
+using HKDF-SHA256 over `Z || E || P` with the challenge as salt and
+`silo-sync-v2.reply` as info. A fake server that relays a device's request to the
 real one can read nothing it gets back, and can't swap the reply key without
 breaking the signature. Refusals are not sealed.
 
