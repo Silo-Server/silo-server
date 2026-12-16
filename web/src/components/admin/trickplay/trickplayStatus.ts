@@ -49,7 +49,7 @@ export function libraryTrickplayDetail(library: AdminTrickplayLibrary): string {
   return t("web.admin.common.trickplay.badge.detail", { details: parts.join(" · ") });
 }
 
-/** A file the status dialog lists: any state but missing, a file the last scan did not find. */
+/** A file the status dialog lists: any state but missing, a file the scanner took out of the library. */
 export type ListedTrickplayFile = AdminTrickplayFile & {
   state: Exclude<AdminTrickplayFile["state"], "missing">;
 };

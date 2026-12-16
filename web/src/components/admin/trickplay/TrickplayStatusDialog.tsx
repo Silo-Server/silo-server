@@ -102,8 +102,8 @@ function TrickplayStatusDialogContent({
   const t = useT();
   const status = useAdminItemTrickplay(itemId, { enabled: open });
   const regenerate = useRegenerateItemTrickplay();
-  // A file the last scan did not find has left the item: a replaced file's
-  // old failure must not show next to its replacement.
+  // A file the scanner has taken out of the library has left the item: a
+  // replaced file's old failure must not show next to its replacement.
   const files = (status.data ?? []).filter(isListedTrickplayFile);
   const loadingLabel = t("web.admin.common.trickplay.dialog.loading");
   const allOff = files.length > 0 && files.every((file) => file.state === "off");

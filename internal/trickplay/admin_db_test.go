@@ -232,17 +232,26 @@ func TestAdminResolvesMultiEpisodeFileDB(t *testing.T) {
 
 func TestAdminClassifiesIneligibleFilesDB(t *testing.T) {
 	f := newFixture(t)
-	for change, want := range map[string]string{
-		"missing_since=now()": stateMissing, "probe_updated_at=NULL": stateUnusable,
-		"duration=0": stateUnusable, "video_tracks='[]'::jsonb": stateUnusable,
+	for _, c := range []struct {
+		change    string
+		previewOn bool
+		want      string
+	}{
+		{"missing_since=now()", true, stateMissing},
+		// A missing file in a library with previews off still reports missing,
+		// so the dialog hides a replaced file there too (#5749).
+		{"missing_since=now()", false, stateMissing},
+		{"probe_updated_at=NULL", true, stateUnusable},
+		{"duration=0", true, stateUnusable},
+		{"video_tracks='[]'::jsonb", true, stateUnusable},
 	} {
-		folder := f.library(t, "movies", true)
-		file := f.file(t, folder, change)
+		folder := f.library(t, "movies", c.previewOn)
+		file := f.file(t, folder, c.change)
 		content := fmt.Sprintf("movie:ineligible-%d", file)
-		f.exec(t, `UPDATE media_files SET content_id=$1, `+change+` WHERE id=$2`, content, file)
+		f.exec(t, `UPDATE media_files SET content_id=$1, `+c.change+` WHERE id=$2`, content, file)
 		status, err := NewAdmin(f.pool, identityStore(testStore), nil).ItemStatus(t.Context(), content)
-		if err != nil || len(status) != 1 || status[0].State != want {
-			t.Fatalf("%s: %+v %v", change, status, err)
+		if err != nil || len(status) != 1 || status[0].State != c.want {
+			t.Fatalf("%s (previews on: %v): %+v %v", c.change, c.previewOn, status, err)
 		}
 	}
 }

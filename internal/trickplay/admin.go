@@ -45,9 +45,10 @@ const stateMissing = "missing"
 // FileStatus is one media file's previews.
 type FileStatus struct {
 	FileID int
-	// State is pending, running, ready, or unusable; off when the file's
-	// library does not generate previews; or missing when the scanner has
-	// taken the file out of the library.
+	// State is missing when the scanner has taken the file out of the
+	// library, whatever the library's settings; otherwise off when the file's
+	// library does not generate previews, or pending, running, ready, or
+	// unusable.
 	State string
 	// Servable reports sheets players are served now; a regeneration keeps
 	// serving the previous sheets until it publishes.
@@ -111,9 +112,9 @@ func (a *Admin) ItemStatus(ctx context.Context, itemID string) ([]FileStatus, er
 	}
 	rows, err := a.pool.Query(ctx, `
 		SELECT mf.id, CASE
+		       WHEN mf.missing_since IS NOT NULL THEN $3
 		       WHEN NOT f.trickplay_enabled OR f.enabled IS FALSE
 		         OR lower(btrim(f.type)) <> ALL($2::text[]) THEN 'off'
-		       WHEN mf.missing_since IS NOT NULL THEN $3
 		       WHEN lower(btrim(f.type)) = ANY($2::text[])
 		         AND mf.probe_updated_at IS NOT NULL AND mf.duration > 0
 		         AND jsonb_typeof(mf.video_tracks) = 'array' AND jsonb_array_length(mf.video_tracks) > 0

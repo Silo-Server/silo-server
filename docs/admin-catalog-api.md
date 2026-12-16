@@ -712,12 +712,12 @@ sheets came from: `generated` (FFmpeg), `sidecar_trickplay`, or `sidecar_bif`.
 `sidecar_status` says why the file has no sidecar previews: `awaiting_sidecar`
 (its library only imports sidecars and none is there yet; the file stays
 `pending`), `sidecar_stale` (the sidecar's journal names another version of the
-video), or `sidecar_invalid` (the sidecar cannot be used). `state` is `off` for a disabled library, a library with an
-unsupported type, or one with previews turned off; `missing` for a file the
-scanner has taken out of the library (deleted, moved, or holding no video);
-`unusable` for another ineligible file or one whose
-sampling failed on the file's data several times in a row; otherwise it
-reflects `pending`,
+video), or `sidecar_invalid` (the sidecar cannot be used). `state` is `missing`
+for a file the scanner has taken out of the library (deleted, moved, or holding
+no video), whatever its library's settings; `off` for a disabled library, a
+library with an unsupported type, or one with previews turned off; `unusable`
+for another ineligible file or one whose sampling failed on the file's data
+several times in a row; otherwise it reflects `pending`,
 `running`, or `ready`. An eligible file with
 no queue row yet reports `pending`. `servable` independently reports whether
 the current store has a published revision matching the file: previous sheets
