@@ -1,11 +1,20 @@
 package bandwidthprobe
 
 import (
+	"net/http"
 	"sync"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 const (
+	// GroupHeader identifies four equal downloads of one manual measurement.
+	// The ungrouped response advertises support on the actual serving node.
+	GroupHeader = "Silo-Probe-Group"
+	Supported   = "supported"
+	groupWidth  = 4
+
 	// bandwidthProbeMaxInFlight bounds the probes one account can run at once
 	// on this server. A client needs one at a time; the request rate limiter
 	// counts requests, not the bytes each one streams.
@@ -34,7 +43,37 @@ type Limiter struct {
 	inFlight int
 }
 
+// Group checks the optional group header before any reservation or redirect.
+// A group never authorizes a request. Each download authenticates normally.
+func Group(h http.Header, size int) (string, bool) {
+	values := h.Values(GroupHeader)
+	if len(values) == 0 {
+		return "", true
+	}
+	if len(values) != 1 || size > MaxSize/groupWidth {
+		return "", false
+	}
+	id, err := uuid.Parse(values[0])
+	if err != nil || id == uuid.Nil || id.String() != values[0] {
+		return "", false
+	}
+	return values[0], true
+}
+
+func SetGroupHeader(h http.Header, group string) {
+	if group == "" {
+		group = Supported
+	}
+	h.Set(GroupHeader, group)
+}
+
+type probeGroup struct {
+	size, joined, active int
+	window               time.Time
+}
+
 type bandwidthProbeAccount struct {
+	groups      map[string]*probeGroup
 	inFlight    int
 	windowStart time.Time
 	// windowBytes is what the window has granted: sizes reserved by running
@@ -45,7 +84,7 @@ type bandwidthProbeAccount struct {
 // Acquire reserves a probe slot and size bytes of the account's window. It
 // returns the window the reservation belongs to, for release, or how long to
 // wait before retrying when the account is over either limit.
-func (l *Limiter) Acquire(userID, size int, now time.Time) (bool, time.Time, time.Duration) {
+func (l *Limiter) Acquire(userID, size int, group string, now time.Time) (bool, time.Time, time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	// Forget accounts with nothing running whose window has passed. Probes are
@@ -64,18 +103,38 @@ func (l *Limiter) Acquire(userID, size int, now time.Time) (bool, time.Time, tim
 	if now.Sub(account.windowStart) >= bandwidthProbeWindow {
 		account.windowStart, account.windowBytes = now, 0
 	}
+	// Reserve all four shares on the first request. Later arrivals must
+	// still be able to join when this group took the last available slot.
+	reserve := size
+	if group != "" {
+		if g := account.groups[group]; g != nil {
+			if g.joined >= groupWidth || g.size != size {
+				return false, time.Time{}, 5 * time.Second
+			}
+			g.joined++
+			g.active++
+			return true, g.window, 0
+		}
+		reserve *= groupWidth
+	}
 	if l.inFlight >= bandwidthProbeNodeMaxInFlight {
 		return false, time.Time{}, bandwidthProbeNodeRetryAfter
 	}
 	if account.inFlight >= bandwidthProbeMaxInFlight {
 		return false, time.Time{}, 5 * time.Second
 	}
-	if account.windowBytes+size > bandwidthProbeWindowBytes {
+	if reserve > bandwidthProbeWindowBytes-account.windowBytes {
 		return false, time.Time{}, account.windowStart.Add(bandwidthProbeWindow).Sub(now)
 	}
 	l.inFlight++
 	account.inFlight++
-	account.windowBytes += size
+	account.windowBytes += reserve
+	if group != "" {
+		if account.groups == nil {
+			account.groups = make(map[string]*probeGroup)
+		}
+		account.groups[group] = &probeGroup{size: size, joined: 1, active: 1, window: account.windowStart}
+	}
 	return true, account.windowStart, 0
 }
 
@@ -83,12 +142,23 @@ func (l *Limiter) Acquire(userID, size int, now time.Time) (bool, time.Time, tim
 // send, as when the client closed the connection once it had timed enough.
 // The refund only goes back to the window that granted it; a later window
 // never held the reservation.
-func (l *Limiter) Release(userID, unsent int, granted, now time.Time) {
+func (l *Limiter) Release(userID, unsent int, group string, granted, now time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.inFlight--
 	account := l.accounts[userID]
-	account.inFlight--
+	if group != "" {
+		g := account.groups[group]
+		g.active--
+		if g.active == 0 {
+			// A canceled test may never open all four connections.
+			unsent += (groupWidth - g.joined) * g.size
+			delete(account.groups, group)
+		}
+	}
+	if account.groups[group] == nil {
+		l.inFlight--
+		account.inFlight--
+	}
 	if account.windowStart.Equal(granted) {
 		account.windowBytes = max(0, account.windowBytes-unsent)
 	}
