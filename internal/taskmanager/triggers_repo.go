@@ -82,3 +82,19 @@ func (m *TaskManager) recordRegistration(ctx context.Context, w *taskWorker) (ti
 	}
 	return seen, err
 }
+
+// Read a plugin interval and its timestamp from the same revision. A second
+// read can fail or see a later edit after the triggers have already loaded.
+func (m *TaskManager) scheduleForReload(ctx context.Context, w *taskWorker) (Schedule, bool, error) {
+	repo, ok := m.triggerRepo.(GuardedTriggerRepository)
+	if !ok || !followsDefaultTriggers(w.task) || isManualOnly(w.task) {
+		configs, unsaved, err := m.savedSchedule(ctx, w)
+		return Schedule{Triggers: configs}, unsaved, err
+	}
+	schedule, err := repo.GetSchedule(ctx, w.task.Key())
+	if err != nil || schedule.Revision != 0 {
+		return schedule, false, err
+	}
+	schedule.Triggers = w.task.DefaultTriggers()
+	return schedule, true, nil
+}

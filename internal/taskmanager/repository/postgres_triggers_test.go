@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"testing"
@@ -93,6 +94,59 @@ func (c observedClaims) ClaimFiring(ctx context.Context, key string, slot time.T
 	return won, err
 }
 
+// The database goes away after the replica has read the saved schedule.
+type interruptedScheduleRead struct {
+	*PgTriggerRepository
+	offline bool
+}
+
+func (r *interruptedScheduleRead) GetSchedule(ctx context.Context, key string) (taskmanager.Schedule, error) {
+	if r.offline {
+		return taskmanager.Schedule{}, errors.New("connection reset")
+	}
+	snapshot, err := r.PgTriggerRepository.GetSchedule(ctx, key)
+	r.offline = snapshot.Revision != 0
+	return snapshot, err
+}
+
+func (r *interruptedScheduleRead) GetTriggers(ctx context.Context, key string) ([]taskmanager.TriggerConfig, error) {
+	configs, err := r.PgTriggerRepository.GetTriggers(ctx, key)
+	r.offline = configs != nil
+	return configs, err
+}
+
+func checkRemoteIntervalSave(t *testing.T, repo *PgTriggerRepository, task defaultIntervalTask) {
+	t.Helper()
+	ctx := t.Context()
+	pool := repo.pool
+	if _, err := pool.Exec(ctx, "UPDATE task_default_first_seen SET first_seen_at=now()-interval '30 minutes' WHERE task_key=$1", task.key); err != nil {
+		t.Fatal(err)
+	}
+	reader := &interruptedScheduleRead{PgTriggerRepository: repo}
+	m := taskmanager.New(reader, NewPgExecutionRepository(pool), triggers.New, slog.New(slog.DiscardHandler))
+	m.SetFiringClaims(NewPgFiringClaims(pool))
+	m.Register(task)
+	m.Start(ctx)
+	defer m.Stop()
+	if _, err := repo.ReplaceSchedule(ctx, task.key, 0, task.DefaultTriggers()); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := repo.GetSchedule(ctx, task.key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.ReloadSchedule(ctx, task.key, false); err != nil {
+		t.Fatal(err)
+	}
+	reader.offline = false
+	if err := m.ReloadSchedule(ctx, task.key, false); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := m.GetTaskInfo(task.key).NextRunAt, saved.SavedAt.Add(task.interval); got == nil || !got.Equal(want) {
+		t.Fatalf("remote save: got %v, want %v", got, want)
+	}
+}
+
 func TestOverdueDefaultAdmissionDB(t *testing.T) {
 	pool := taskHistoryTestPool(t)
 	ctx := t.Context()
@@ -165,27 +219,7 @@ func TestOverdueDefaultAdmissionDB(t *testing.T) {
 	})
 	t.Run("another replica saved the same interval", func(t *testing.T) {
 		task := overdue(t)
-		if _, err := pool.Exec(ctx, "UPDATE task_default_first_seen SET first_seen_at=now()-interval '30 minutes' WHERE task_key=$1", task.key); err != nil {
-			t.Fatal(err)
-		}
-		m := taskmanager.New(repo, NewPgExecutionRepository(pool), triggers.New, slog.New(slog.DiscardHandler))
-		m.SetFiringClaims(claims)
-		m.Register(task)
-		m.Start(ctx)
-		defer m.Stop()
-		if _, err := repo.ReplaceSchedule(ctx, task.key, 0, task.DefaultTriggers()); err != nil {
-			t.Fatal(err)
-		}
-		saved, err := repo.GetSchedule(ctx, task.key)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := m.ReloadSchedule(ctx, task.key, false); err != nil {
-			t.Fatal(err)
-		}
-		if got, want := m.GetTaskInfo(task.key).NextRunAt, saved.SavedAt.Add(task.interval); got == nil || !got.Equal(want) {
-			t.Fatalf("remote save: got %v, want %v", got, want)
-		}
+		checkRemoteIntervalSave(t, repo, task)
 	})
 	t.Run("still unsaved", func(t *testing.T) {
 		if !start(t, overdue(t), triggers.New) {

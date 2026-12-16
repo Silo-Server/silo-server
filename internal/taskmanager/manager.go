@@ -330,7 +330,8 @@ func (m *TaskManager) ReloadSchedule(ctx context.Context, key string, presentati
 		w.scheduleMu.Unlock()
 		return ErrTaskNotFound
 	}
-	configs, unsaved, err := m.savedSchedule(ctx, w)
+	schedule, unsaved, err := m.scheduleForReload(ctx, w)
+	configs := schedule.Triggers
 	// Saving the same interval on another replica changes both its
 	// deadline and its admission rule, even when the fields match.
 	w.mu.RLock()
@@ -338,8 +339,8 @@ func (m *TaskManager) ReloadSchedule(ctx context.Context, key string, presentati
 	w.mu.RUnlock()
 	scheduleChanged := err == nil && (newlySaved || !w.runsSchedule(configs))
 	var base *ExecutionResult
-	if newlySaved {
-		base, err = m.firstRunBase(ctx, w, false, configs)
+	if newlySaved && !schedule.SavedAt.IsZero() {
+		base = &ExecutionResult{TaskKey: key, CompletedAt: schedule.SavedAt}
 	}
 	if unsaved && (scheduleChanged || !w.pendingRegistration.IsZero()) {
 		if historyErr := m.reloadLastResult(ctx, w); hasInterval(configs) {
