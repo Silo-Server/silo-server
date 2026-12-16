@@ -8,8 +8,8 @@
  * idempotent server-side on `playback_attempt_id` plus the body digest, so a
  * retry after a lost reply returns the stored decision instead of a second
  * session. A 4xx is final: nothing is retained and the caller decides what
- * to do. A start answered with 500 or 501 is final too: repeating it will
- * not help.
+ * to do. A 500 or 501 answer to the first start sent is final too:
+ * repeating it will not help.
  */
 
 import { problemDisplayText } from "@/api/v2/request";
@@ -169,11 +169,13 @@ async function requestPlaybackStartV2(
   // Built once from the first capabilities read that succeeds, so every
   // retry sends the identical body.
   let start: { installationId: string; payload: string } | undefined;
+  let startsSent = 0;
   for (let attempt = 0; ; attempt++) {
     options.signal?.throwIfAborted();
     try {
       start ??= startBody(await playbackCapabilitiesV2(config), body);
       const { installationId, payload } = start;
+      startsSent++;
       const controller = new AbortController();
       const timer = setTimeout(
         () => controller.abort(new DOMException("Playback start timed out", "TimeoutError")),
@@ -228,9 +230,12 @@ async function requestPlaybackStartV2(
       }
     } catch (error) {
       if (options.signal?.aborted) throw error;
-      // A capabilities read that failed leaves `start` unset; only the start's
-      // own answer can be a final server failure.
-      const final = !isTransientPlayerRequestError(error) || (start && isServerFailure(error));
+      // Only the answer to the first start sent can be a final server failure.
+      // A capabilities read sends no start. After a start without a usable
+      // answer, the server may already hold its session, and retrying the
+      // identical body is how the player gets the stored decision back.
+      const final =
+        !isTransientPlayerRequestError(error) || (startsSent === 1 && isServerFailure(error));
       if (final || Date.now() >= deadline) throw error;
       await pause(Math.min(5_000, 500 * 2 ** attempt, deadline - Date.now()), options.signal);
       if (Date.now() >= deadline) throw error;

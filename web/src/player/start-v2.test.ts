@@ -237,7 +237,9 @@ describe("startPlaybackV2", () => {
     expect(await result).toMatchObject({ outcome: "playable" });
   });
 
-  it("retries a lost successful body with the identical start", async () => {
+  // The server may already hold the lost start's session, so a 500 on the
+  // retry is not final: the next retry replays the stored decision.
+  it("retries a lost successful body with the identical start, past a 500", async () => {
     vi.useFakeTimers();
     const lost = json(wireDecision(), 201);
     vi.spyOn(lost, "text").mockRejectedValue(new TypeError("lost response body"));
@@ -245,14 +247,15 @@ describe("startPlaybackV2", () => {
       .fn()
       .mockResolvedValueOnce(json(capabilities))
       .mockResolvedValueOnce(lost)
+      .mockResolvedValueOnce(problem(500, "internal_error"))
       .mockResolvedValueOnce(json(wireDecision(), 201));
     vi.stubGlobal("fetch", fetcher);
     const result = startPlaybackV2(config, fixtureStartRequestV3()).catch(
       (error: unknown) => error,
     );
-    await vi.advanceTimersByTimeAsync(500);
+    await vi.advanceTimersByTimeAsync(1_500);
     expect(await result).toMatchObject({ outcome: "playable" });
-    expect(fetcher.mock.calls[1]![1].body).toBe(fetcher.mock.calls[2]![1].body);
+    expect(fetcher.mock.calls[1]![1].body).toBe(fetcher.mock.calls[3]![1].body);
   });
 
   it("bounds stalled response bodies and the final retry by the whole budget", async () => {
