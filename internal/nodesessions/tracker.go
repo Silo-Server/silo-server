@@ -1,7 +1,6 @@
 package nodesessions
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -17,9 +16,17 @@ const (
 	keyPrefix  = "silo:sessions:"
 	sessionTTL = 60 * time.Second
 	refreshInt = 30 * time.Second
-	// cleanupTimeout bounds the writes refresh sends under the tracker lock, so
-	// a slow Redis cannot stall Hold, release, or ActiveCount for long.
-	cleanupTimeout = time.Second
+	// recordWriteTimeout bounds one batch of session record writes.
+	recordWriteTimeout = 2 * time.Second
+	// failedBatchPause is how long the flusher waits after a failed batch
+	// before it sends the next. A batch that timed out was abandoned with its
+	// connection, but its commands may already be on their way and can still
+	// reach Redis; the pause lets such a late write land before the writes
+	// that must follow it.
+	failedBatchPause = 2 * time.Second
+	// maxWriteRetries is how many times a write from a failed batch is sent
+	// again when nothing newer replaced it.
+	maxWriteRetries = 3
 )
 
 // SessionInfo represents an active streaming session stored in Redis.
@@ -73,6 +80,18 @@ type Tracker struct {
 	delivered   map[string]time.Time       // last write of each delivery record, by Redis key
 	recentMedia map[string]*recentMedia    // media segments served last, by playback session
 	lingering   map[string][]byte          // record of a session in touched by a lingering release
+	touchedRecs map[string][]byte          // record the first Touch wrote for a session in touched
+
+	// pending is the latest write of each session record that is not sent yet,
+	// by session ID. One flusher sends them, so requests never wait on Redis.
+	pending map[string]recordWrite
+	// flushing is set while the flusher goroutine runs.
+	flushing bool
+	// queued numbers the writes in the order they were queued. Every write
+	// numbered up to settled has been sent, replaced by a newer write that was
+	// sent, or given up on. progress is closed and replaced when settled grows.
+	queued, settled uint64
+	progress        chan struct{}
 
 	// deliveryWrites counts RecordDelivery's Redis writes in flight, so a test
 	// can wait for them.
@@ -109,9 +128,12 @@ func NewTracker(rdb *redis.Client, nodeURL, nodeName, nodeType string) *Tracker 
 		nodeHash:    hex.EncodeToString(h[:4]), // 8 hex chars
 		sessions:    make(map[string]*trackedSession),
 		touched:     make(map[string]time.Time),
+		touchedRecs: make(map[string][]byte),
 		delivered:   make(map[string]time.Time),
 		recentMedia: make(map[string]*recentMedia),
 		lingering:   make(map[string][]byte),
+		pending:     make(map[string]recordWrite),
+		progress:    make(chan struct{}),
 	}
 }
 
@@ -163,17 +185,15 @@ func (tr *Tracker) Track(ctx context.Context, info SessionInfo) {
 		slog.DebugContext(ctx, "session track marshal failed", "component", "nodesessions", "error", err)
 		return
 	}
-	key := tr.redisKey(info.SessionID)
-	if err := tr.rdb.Set(ctx, key, data, sessionTTL).Err(); err != nil {
-		slog.DebugContext(ctx, "session track set failed", "component", "nodesessions", "error", err, "session", info.SessionID)
-		return
-	}
-
 	tr.mu.Lock()
-	if _, ok := tr.sessions[info.SessionID]; !ok {
-		tr.sessions[info.SessionID] = &trackedSession{}
+	defer tr.mu.Unlock()
+	entry, ok := tr.sessions[info.SessionID]
+	if !ok {
+		entry = &trackedSession{}
+		tr.sessions[info.SessionID] = entry
 	}
-	tr.mu.Unlock()
+	entry.record = data
+	tr.queueWriteLocked(info.SessionID, setRecord(data, sessionTTL, "track"))
 }
 
 // Hold registers one in-flight request for a session and returns the func
@@ -182,14 +202,18 @@ func (tr *Tracker) Track(ctx context.Context, info SessionInfo) {
 // session stays tracked until the last one is released. Remove and Cleanup
 // still end the session outright; a hold taken before them releases as a
 // no-op. Calling the returned func more than once has no further effect.
-func (tr *Tracker) Hold(ctx context.Context, info SessionInfo) func(context.Context) {
-	entry := tr.hold(ctx, info, false)
+//
+// Neither Hold nor its release waits on Redis: they change the session in
+// memory and queue its record's write (see queueWriteLocked). The contexts
+// are not used for the write, which outlives the request.
+func (tr *Tracker) Hold(_ context.Context, info SessionInfo) func(context.Context) {
+	entry := tr.hold(info, false)
 	if entry == nil {
 		return func(context.Context) {}
 	}
 	var once sync.Once
-	return func(ctx context.Context) {
-		once.Do(func() { tr.release(ctx, info.SessionID, entry, false) })
+	return func(context.Context) {
+		once.Do(func() { tr.release(info.SessionID, entry, false) })
 	}
 }
 
@@ -203,21 +227,22 @@ func (tr *Tracker) Hold(ctx context.Context, info SessionInfo) func(context.Cont
 // was. A plain Hold for the session ends a running linger: the session moved
 // to another transport, whose own hold carries it. While holds of both kinds
 // overlap, the latest one decides which the session is. The first Touch for the
-// session after a lingering release writes its own record.
-func (tr *Tracker) HoldLingering(ctx context.Context, info SessionInfo) func(ctx context.Context, delivered bool) {
-	entry := tr.hold(ctx, info, true)
+// session after a lingering release writes its own record. Like Hold, it does
+// not wait on Redis.
+func (tr *Tracker) HoldLingering(_ context.Context, info SessionInfo) func(ctx context.Context, delivered bool) {
+	entry := tr.hold(info, true)
 	if entry == nil {
 		return func(context.Context, bool) {}
 	}
 	var once sync.Once
-	return func(ctx context.Context, delivered bool) {
-		once.Do(func() { tr.release(ctx, info.SessionID, entry, delivered) })
+	return func(_ context.Context, delivered bool) {
+		once.Do(func() { tr.release(info.SessionID, entry, delivered) })
 	}
 }
 
-// hold registers one in-flight request for the session and writes its record.
-// It returns nil when the tracker has no Redis.
-func (tr *Tracker) hold(ctx context.Context, info SessionInfo, lingering bool) *trackedSession {
+// hold registers one in-flight request for the session and queues its
+// record's write. It returns nil when the tracker has no Redis.
+func (tr *Tracker) hold(info SessionInfo, lingering bool) *trackedSession {
 	if tr.rdb == nil {
 		return nil
 	}
@@ -236,13 +261,11 @@ func (tr *Tracker) hold(ctx context.Context, info SessionInfo, lingering bool) *
 		if _, lingers := tr.lingering[info.SessionID]; lingers {
 			delete(tr.lingering, info.SessionID)
 			delete(tr.touched, info.SessionID)
+			delete(tr.touchedRecs, info.SessionID)
 		}
 	}
+	tr.queueWriteLocked(info.SessionID, setRecord(data, sessionTTL, "hold"))
 	tr.mu.Unlock()
-
-	if err := tr.rdb.Set(ctx, tr.redisKey(info.SessionID), data, sessionTTL).Err(); err != nil {
-		slog.DebugContext(ctx, "session hold set failed", "component", "nodesessions", "error", err, "session", info.SessionID)
-	}
 	return entry
 }
 
@@ -250,15 +273,11 @@ func (tr *Tracker) hold(ctx context.Context, info SessionInfo, lingering bool) *
 // the session is a direct play (its latest hold was a lingering one) and a
 // request holding it delivered media, the last release moves it to the touched
 // set instead, and its record expires when its count does.
-func (tr *Tracker) release(ctx context.Context, sessionID string, entry *trackedSession, delivered bool) {
-	// The request that held the session may be canceled by now, and its end
-	// must still reach Redis, within a bound.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
-	defer cancel()
+func (tr *Tracker) release(sessionID string, entry *trackedSession, delivered bool) {
 	tr.mu.Lock()
+	defer tr.mu.Unlock()
 	if tr.sessions[sessionID] != entry {
 		// Remove or Cleanup already ended the session this hold belonged to.
-		tr.mu.Unlock()
 		return
 	}
 	if delivered {
@@ -266,22 +285,15 @@ func (tr *Tracker) release(ctx context.Context, sessionID string, entry *tracked
 	}
 	entry.holds--
 	if entry.holds > 0 {
-		tr.mu.Unlock()
 		return
 	}
 	delete(tr.sessions, sessionID)
 	if record, ttl, ok := tr.lingerAfterLocked(sessionID, entry); ok {
-		tr.mu.Unlock()
-		tr.writeLinger(ctx, sessionID, record, ttl)
+		tr.queueWriteLocked(sessionID, setRecord(record, ttl, "linger"))
 		return
 	}
-	delete(tr.touched, sessionID)
-	delete(tr.lingering, sessionID)
-	tr.mu.Unlock()
-
-	if err := tr.rdb.Del(ctx, tr.redisKey(sessionID)).Err(); err != nil {
-		slog.DebugContext(ctx, "session release failed", "component", "nodesessions", "error", err, "session", sessionID)
-	}
+	tr.forgetTouchedLocked(sessionID)
+	tr.queueWriteLocked(sessionID, deleteRecord("release"))
 }
 
 // lingerAfterLocked reports whether a session whose last hold was just
@@ -296,6 +308,7 @@ func (tr *Tracker) lingerAfterLocked(sessionID string, entry *trackedSession) ([
 	if entry.delivered {
 		tr.touched[sessionID] = time.Now()
 		tr.lingering[sessionID] = entry.record
+		delete(tr.touchedRecs, sessionID)
 		return entry.record, sessionTTL, true
 	}
 	record, lingers := tr.lingering[sessionID]
@@ -304,29 +317,6 @@ func (tr *Tracker) lingerAfterLocked(sessionID string, entry *trackedSession) ([
 		return nil, 0, false
 	}
 	return record, left, true
-}
-
-// writeLinger writes a lingering session's record with the time it has left.
-// The write runs outside the lock, so Remove or Cleanup can end the session
-// before it lands: a record written for a session the tracker no longer knows
-// is deleted again.
-func (tr *Tracker) writeLinger(ctx context.Context, sessionID string, record []byte, ttl time.Duration) {
-	key := tr.redisKey(sessionID)
-	if err := tr.rdb.Set(ctx, key, record, ttl).Err(); err != nil {
-		slog.DebugContext(ctx, "session linger set failed", "component", "nodesessions", "error", err, "session", sessionID)
-	}
-	// The check and the delete run under the lock, so a Hold or Touch that
-	// registers the session again sends its SET after them.
-	tr.mu.Lock()
-	defer tr.mu.Unlock()
-	_, held := tr.sessions[sessionID]
-	_, touched := tr.touched[sessionID]
-	if held || touched {
-		return
-	}
-	if err := tr.rdb.Del(ctx, key).Err(); err != nil {
-		slog.DebugContext(ctx, "session linger cleanup failed", "component", "nodesessions", "error", err, "session", sessionID)
-	}
 }
 
 // Touch registers or refreshes an ephemeral session that has no explicit end,
@@ -338,6 +328,7 @@ func (tr *Tracker) Touch(ctx context.Context, info SessionInfo) {
 		return
 	}
 	tr.mu.Lock()
+	defer tr.mu.Unlock()
 	_, known := tr.touched[info.SessionID]
 	if _, lingered := tr.lingering[info.SessionID]; lingered {
 		// The record in Redis is the lingering release's, not this Touch's.
@@ -345,71 +336,60 @@ func (tr *Tracker) Touch(ctx context.Context, info SessionInfo) {
 		delete(tr.lingering, info.SessionID)
 	}
 	tr.touched[info.SessionID] = time.Now()
-	tr.mu.Unlock()
 	if known {
 		return
 	}
-
+	// Only a session's first Touch writes, so the record is encoded here, under
+	// the lock: its write has to be queued in the same step as the change.
 	data, err := json.Marshal(info)
 	if err != nil {
 		slog.DebugContext(ctx, "session touch marshal failed", "component", "nodesessions", "error", err)
 		return
 	}
-	if err := tr.rdb.Set(ctx, tr.redisKey(info.SessionID), data, sessionTTL).Err(); err != nil {
-		slog.DebugContext(ctx, "session touch set failed", "component", "nodesessions", "error", err, "session", info.SessionID)
-	}
+	tr.touchedRecs[info.SessionID] = data
+	tr.queueWriteLocked(info.SessionID, setRecord(data, sessionTTL, "touch"))
 }
 
 // Remove deletes a session from Redis and the in-memory set, regardless of
-// any holds on it.
-func (tr *Tracker) Remove(ctx context.Context, sessionID string) {
+// any holds on it. The delete is queued behind the session's earlier writes.
+func (tr *Tracker) Remove(_ context.Context, sessionID string) {
 	if tr.rdb == nil {
 		return
 	}
 	tr.mu.Lock()
+	defer tr.mu.Unlock()
 	delete(tr.sessions, sessionID)
-	delete(tr.touched, sessionID)
-	delete(tr.lingering, sessionID)
-	tr.mu.Unlock()
-
-	if err := tr.rdb.Del(ctx, tr.redisKey(sessionID)).Err(); err != nil {
-		slog.DebugContext(ctx, "session remove failed", "component", "nodesessions", "error", err, "session", sessionID)
-	}
+	tr.forgetTouchedLocked(sessionID)
+	tr.queueWriteLocked(sessionID, deleteRecord("remove"))
 }
 
-// Cleanup deletes all session keys for this node. Called on graceful shutdown.
+// Cleanup deletes all session keys for this node. Called on graceful shutdown,
+// it replaces the queued write of each session it ends with a delete and
+// waits, until ctx ends, for those deletes to be sent. Writes queued after it
+// do not hold it up.
 func (tr *Tracker) Cleanup(ctx context.Context) {
 	if tr.rdb == nil {
 		return
 	}
 	tr.mu.Lock()
-	ids := make([]string, 0, len(tr.sessions)+len(tr.touched))
 	for id := range tr.sessions {
-		ids = append(ids, id)
+		tr.queueWriteLocked(id, deleteRecord("cleanup"))
 	}
 	for id := range tr.touched {
-		if _, dup := tr.sessions[id]; !dup {
-			ids = append(ids, id)
-		}
+		tr.queueWriteLocked(id, deleteRecord("cleanup"))
 	}
 	tr.sessions = make(map[string]*trackedSession)
 	tr.touched = make(map[string]time.Time)
 	tr.lingering = make(map[string][]byte)
+	tr.touchedRecs = make(map[string][]byte)
 	// Delivery records stay in Redis: the deliveries happened, and the records
 	// expire on their own within DeliveryWindow.
 	tr.delivered = make(map[string]time.Time)
+	upTo := tr.queued
 	tr.mu.Unlock()
 
-	if len(ids) == 0 {
-		return
-	}
-
-	pipe := tr.rdb.Pipeline()
-	for _, id := range ids {
-		pipe.Del(ctx, tr.redisKey(id))
-	}
-	if _, err := pipe.Exec(ctx); err != nil {
-		slog.DebugContext(ctx, "session cleanup pipeline failed", "component", "nodesessions", "error", err)
+	if upTo > 0 {
+		tr.waitSettled(ctx, upTo)
 	}
 }
 
@@ -433,123 +413,237 @@ func (tr *Tracker) StartRefresh(ctx context.Context) {
 	}()
 }
 
-// refreshAll extends the TTL of every active session. A held session's record
-// is written again rather than extended, so one deleted while a request still
-// holds it comes back within a refresh interval: the last release's DEL for an
-// earlier request can land after the next request's SET.
-func (tr *Tracker) refreshAll(ctx context.Context) {
+// refreshAll writes the record of every active session again, so a record
+// that went missing or was overwritten while the session goes on (a failed
+// write, a write that landed out of order after a failed batch, or a Redis
+// that lost it) is right again within a refresh interval. A held or tracked
+// session gets a full TTL, a session kept by Touch gets the record its first
+// Touch wrote with a full TTL, and a lingering session gets its record with
+// the time its linger has left. A refresh write never replaces a write that is
+// still queued: that write is the tracker's latest decision for the record.
+func (tr *Tracker) refreshAll(_ context.Context) {
 	now := time.Now()
 	tr.mu.Lock()
-	ids := make([]string, 0, len(tr.sessions)+len(tr.touched))
-	held := make(map[string][]byte)
+	defer tr.mu.Unlock()
 	for id, entry := range tr.sessions {
-		if entry.holds > 0 {
-			held[id] = entry.record
-			continue
+		if entry.record != nil {
+			tr.queueWriteLocked(id, refreshRecord(entry.record, sessionTTL))
 		}
-		ids = append(ids, id)
 	}
 	for id, last := range tr.touched {
 		if now.Sub(last) > sessionTTL {
 			// Idle ephemeral session: stop refreshing and let the Redis
 			// key expire on its own.
-			delete(tr.touched, id)
-			delete(tr.lingering, id)
+			tr.forgetTouchedLocked(id)
 			continue
 		}
 		if _, dup := tr.sessions[id]; dup {
 			continue
 		}
-		if _, lingers := tr.lingering[id]; lingers {
-			// The lingering release gave the record the time left to its
-			// count's end; a full TTL here would keep a stopped play listed
-			// after the node stopped counting it.
+		if record, lingers := tr.lingering[id]; lingers {
+			// A full TTL here would keep a stopped play listed after the
+			// node stopped counting it.
+			tr.queueWriteLocked(id, refreshRecord(record, sessionTTL-now.Sub(last)))
 			continue
 		}
-		ids = append(ids, id)
+		if record, ok := tr.touchedRecs[id]; ok {
+			tr.queueWriteLocked(id, refreshRecord(record, sessionTTL))
+		}
 	}
 	tr.pruneDeliveredLocked(now)
-	tr.mu.Unlock()
+}
 
-	if len(ids) == 0 && len(held) == 0 {
-		return
-	}
+// forgetTouchedLocked drops a session from the touched set. The caller holds
+// the lock.
+func (tr *Tracker) forgetTouchedLocked(sessionID string) {
+	delete(tr.touched, sessionID)
+	delete(tr.lingering, sessionID)
+	delete(tr.touchedRecs, sessionID)
+}
 
-	pipe := tr.rdb.Pipeline()
-	for _, id := range ids {
-		pipe.Expire(ctx, tr.redisKey(id), sessionTTL)
+// recordWrite is one queued write of a session record: a SET of record that
+// expires at expires, or a DEL when record is nil. refresh marks a refresh's
+// write, which never replaces a queued one.
+type recordWrite struct {
+	record  []byte
+	expires time.Time
+	refresh bool
+	// cause names what queued the write, for the log of a failed one.
+	cause string
+	// seq is the write's number in queue order; retries counts how many times
+	// it was sent again after a failed batch.
+	seq     uint64
+	retries int
+}
+
+func setRecord(record []byte, ttl time.Duration, cause string) recordWrite {
+	return recordWrite{record: record, expires: time.Now().Add(ttl), cause: cause}
+}
+
+func deleteRecord(cause string) recordWrite {
+	return recordWrite{cause: cause}
+}
+
+func refreshRecord(record []byte, ttl time.Duration) recordWrite {
+	w := setRecord(record, ttl, "refresh")
+	w.refresh = true
+	return w
+}
+
+// queueWriteLocked queues w as the next write of sessionID's record. The
+// caller holds the lock and has just changed the session, so the queue holds
+// each record's writes in the order the tracker changed the session, and only
+// the latest one is kept: a write that is not sent yet is replaced by a newer
+// one rather than sent after it. A refresh's write never replaces a queued
+// SET or DEL, which already decide the record.
+//
+// One flusher goroutine sends the queue as pipelined batches, one batch at a
+// time, so while Redis answers, a record's writes reach it in the order the
+// tracker decided them. A batch that fails can still reach Redis late on its
+// abandoned connection, so the flusher pauses for failedBatchPause before the
+// next batch, and sends a failed write again when nothing newer replaced it.
+// A write that arrives later than that pause can still land out of order. The
+// next refresh writes the record of every session the tracker still counts
+// again, so such a record is wrong for at most one refresh interval, and the
+// record of a session that ended expires within sessionTTL. The flusher
+// starts with the first queued write and exits once the queue is empty.
+// Memory is bounded by one queued write per session.
+//
+// A new session's first record is sent at once unless a batch is already in
+// flight, in which case it goes with the next batch, about one Redis round trip
+// later. Readers of these records (the admin active-streams view and stream
+// telemetry parity) already accept records that are up to a refresh interval
+// stale, and the node's own count (ActiveCount) changes at once.
+func (tr *Tracker) queueWriteLocked(sessionID string, w recordWrite) {
+	if w.refresh {
+		if _, queued := tr.pending[sessionID]; queued {
+			return
+		}
 	}
-	for id, record := range held {
-		pipe.Set(ctx, tr.redisKey(id), record, sessionTTL)
-	}
-	if _, err := pipe.Exec(ctx); err != nil {
-		// Some writes may still have landed, so reconcile them anyway.
-		slog.DebugContext(ctx, "session refresh pipeline failed", "component", "nodesessions", "error", err)
-	}
-	if len(held) > 0 {
-		tr.reconcileAfterRefresh(ctx, held)
+	tr.queued++
+	w.seq = tr.queued
+	tr.pending[sessionID] = w
+	if !tr.flushing {
+		tr.flushing = true
+		go tr.flushWrites()
 	}
 }
 
-// reconcileAfterRefresh repairs the records refresh wrote back for sessions
-// that changed while the write was in flight, since that write can land after
-// a newer one. A session that ended (a last release, Remove, or Cleanup) has
-// its record deleted. A session Hold registered again, or held with a newer
-// record, gets its current record written. A session only Touch registered
-// again has its record deleted and its touch forgotten, so the next Touch
-// writes its own record. A session a lingering last release moved to the
-// touched set keeps its touch and gets the release's record written again
-// with the time its linger has left. The writes run under the lock so a Hold or Touch that
-// registers the session again sends its SET after them.
-func (tr *Tracker) reconcileAfterRefresh(ctx context.Context, written map[string][]byte) {
+// flushWrites sends the queued writes until none is left.
+func (tr *Tracker) flushWrites() {
+	for {
+		tr.mu.Lock()
+		if len(tr.pending) == 0 {
+			tr.flushing = false
+			tr.mu.Unlock()
+			return
+		}
+		batch := tr.pending
+		tr.pending = make(map[string]recordWrite, len(batch))
+		tr.mu.Unlock()
+
+		failed := tr.sendWrites(batch)
+		tr.finishBatch(batch, failed)
+		if failed {
+			time.Sleep(failedBatchPause)
+		}
+	}
+}
+
+// finishBatch queues again the writes of a failed batch that nothing newer
+// replaced, then records how far the queue has settled.
+func (tr *Tracker) finishBatch(batch map[string]recordWrite, failed bool) {
 	tr.mu.Lock()
 	defer tr.mu.Unlock()
-	var stale []string
-	current := make(map[string][]byte)
-	lingering := make(map[string]lingerWrite)
-	for id, record := range written {
-		if entry, ok := tr.sessions[id]; ok {
-			if entry.record != nil && !bytes.Equal(entry.record, record) {
-				current[id] = entry.record
-			}
+	var last uint64
+	for id, w := range batch {
+		last = max(last, w.seq)
+		if !failed || w.retries >= maxWriteRetries {
 			continue
 		}
-		if lingered, ok := tr.lingering[id]; ok {
-			// The refresh write gave the record a full TTL, whatever it
-			// holds: it goes back to the time the linger has left.
-			if left := sessionTTL - time.Since(tr.touched[id]); left > 0 {
-				lingering[id] = lingerWrite{record: lingered, ttl: left}
-				continue
-			}
-			delete(tr.lingering, id)
+		if _, newer := tr.pending[id]; newer {
+			continue
 		}
-		delete(tr.touched, id)
-		stale = append(stale, tr.redisKey(id))
+		// With nothing newer queued, this write is still what the tracker
+		// decided for the record.
+		w.retries++
+		tr.pending[id] = w
 	}
-	if len(stale) == 0 && len(current) == 0 && len(lingering) == 0 {
-		return
+	settled := last
+	for _, w := range tr.pending {
+		if w.seq <= settled {
+			settled = w.seq - 1
+		}
 	}
-	// Refresh's own context can be canceled once its writes are out; the
-	// repair still has to land.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
-	defer cancel()
-	pipe := tr.rdb.Pipeline()
-	if len(stale) > 0 {
-		pipe.Del(ctx, stale...)
-	}
-	for id, record := range current {
-		pipe.Set(ctx, tr.redisKey(id), record, sessionTTL)
-	}
-	for id, write := range lingering {
-		pipe.Set(ctx, tr.redisKey(id), write.record, write.ttl)
-	}
-	if _, err := pipe.Exec(ctx); err != nil {
-		slog.DebugContext(ctx, "session refresh reconcile failed", "component", "nodesessions", "error", err)
+	if settled > tr.settled {
+		tr.settled = settled
+		close(tr.progress)
+		tr.progress = make(chan struct{})
 	}
 }
 
-// lingerWrite is a lingering session's record and the time its linger has left.
-type lingerWrite struct {
-	record []byte
-	ttl    time.Duration
+// sendWrites sends one batch of record writes in one pipeline, logs each
+// write that failed, and reports whether the batch failed.
+func (tr *Tracker) sendWrites(batch map[string]recordWrite) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), recordWriteTimeout)
+	defer cancel()
+	now := time.Now()
+	ids := make([]string, 0, len(batch))
+	pipe := tr.rdb.Pipeline()
+	for id, w := range batch {
+		ids = append(ids, id)
+		key := tr.redisKey(id)
+		switch ttl := w.expires.Sub(now); {
+		case w.record != nil && ttl > 0:
+			pipe.Set(ctx, key, w.record, ttl)
+		default:
+			// A record whose time ran out while it waited is deleted, like
+			// one that ended.
+			pipe.Del(ctx, key)
+		}
+	}
+	cmds, err := pipe.Exec(ctx)
+	if err == nil {
+		return false
+	}
+	logged := false
+	for i, cmd := range cmds {
+		if cmdErr := cmd.Err(); cmdErr != nil {
+			logged = true
+			slog.Debug("session record write failed", "component", "nodesessions", "cause", batch[ids[i]].cause, "error", cmdErr, "session", ids[i])
+		}
+	}
+	if !logged {
+		slog.Debug("session record batch failed", "component", "nodesessions", "error", err, "writes", len(ids))
+	}
+	return true
+}
+
+// waitWrites waits until no queued write is left unsettled, including writes
+// queued while it waits, or ctx ends.
+func (tr *Tracker) waitWrites(ctx context.Context) {
+	tr.waitSettled(ctx, 0)
+}
+
+// waitSettled waits until the writes numbered up to upTo have settled, or ctx
+// ends. An upTo of 0 waits for every write queued by then.
+func (tr *Tracker) waitSettled(ctx context.Context, upTo uint64) {
+	for {
+		tr.mu.Lock()
+		target := upTo
+		if target == 0 {
+			target = tr.queued
+		}
+		if tr.settled >= target {
+			tr.mu.Unlock()
+			return
+		}
+		progress := tr.progress
+		tr.mu.Unlock()
+		select {
+		case <-progress:
+		case <-ctx.Done():
+			return
+		}
+	}
 }

@@ -52,6 +52,7 @@ func TestListAllUsesBatchedMGetAndPreservesSemantics(t *testing.T) {
 			StartedAt: time.Now().UTC().Format(time.RFC3339),
 		})
 	}
+	tr.waitWrites(ctx)
 	// One undecodable record under the session prefix.
 	rdb.Set(ctx, keyPrefix+tr.NodeHash()+":corrupt", "{not-json", time.Minute)
 
@@ -91,6 +92,7 @@ func TestListAllFallsBackToGetWhenMGetFails(t *testing.T) {
 	for i := range 5 {
 		tr.Track(ctx, SessionInfo{SessionID: "sess-" + strconv.Itoa(i), NodeURL: "http://proxy-1:8080", NodeName: "proxy-1", Type: "direct_play"})
 	}
+	tr.waitWrites(ctx)
 	unreadable := keyPrefix + tr.NodeHash() + ":sess-0"
 	rdb.AddHook(&failingReadHook{key: unreadable})
 
@@ -113,6 +115,7 @@ func TestListAllFallbackReadsStopAtLimitAndCancellation(t *testing.T) {
 	for i := range 50 {
 		tr.Track(t.Context(), SessionInfo{SessionID: "sess-" + strconv.Itoa(i), NodeURL: "http://proxy-1:8080", NodeName: "proxy-1", Type: "direct_play"})
 	}
+	tr.waitWrites(t.Context())
 	hook := &failingReadHook{}
 	rdb.AddHook(hook)
 

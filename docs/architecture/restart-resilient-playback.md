@@ -154,7 +154,19 @@ depend on the descriptor strategy. A proxy calls the Redis-backed node-session
 tracker (`internal/nodesessions/tracker.go`) on every serve, and a transcode node
 keeps the same records in memory and reports them to the API every second
 ([transcode nodes](transcode-nodes.md#reports)), tied to actual byte-serving (so a non-cooperative client or replayed token still shows
-up) and surviving a central restart. G9 scores only the *durable, identity-rich*
+up) and surviving a central restart. The proxy never makes a request wait on
+that write: a serve changes the node's own count at once and queues the
+record, and one background flusher sends the queue in pipelined batches, one
+batch at a time and only the latest write per session, so a record reaches
+Redis about one round trip after the serve starts (two when a batch is already
+in flight). While Redis answers, a record's writes land in the order the node
+decided them. After a failed batch the flusher pauses for two seconds, so a
+write from the abandoned connection can still land first, and then sends the
+writes that follow it, or the failed write again. A write delayed past that
+pause can still land out of order. Every 30 seconds the proxy rewrites the
+record of each session it still counts, so such a record is wrong for at most
+one refresh interval, and an ended session's record expires within its
+60-second TTL. G9 scores only the *durable, identity-rich*
 (who + what + recipe) slice on top of that.
 
 ---
@@ -682,7 +694,7 @@ sequenceDiagram
         alt deny
             N-->>C: 410 (no media bytes)
         else allow / absent
-            N->>R: Track silo:sessions:{node}:{sid}  (uid, mfid from claims)
+            N--)R: Track silo:sessions:{node}:{sid}  (uid, mfid from claims; queued, not awaited)
             N->>T: proxy /transcode/{sid}/...
             T-->>N: bytes
             N-->>C: bytes
