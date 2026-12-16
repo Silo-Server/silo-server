@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { EpisodeListItem, Season } from "@/api/types";
 import { episodeAirDateLabel } from "@/lib/episodeCardLabels";
-import { episodePage, findEpisodes, rowForEpisode, selectSeason } from "./seriesNavigation";
+import {
+  episodePage,
+  findEpisodes,
+  rangeLabel,
+  rowForEpisode,
+  selectSeason,
+} from "./seriesNavigation";
 
 const season = (n: number): Season => ({
   content_id: "s" + n,
@@ -58,6 +64,20 @@ describe("series navigation", () => {
       expect(findEpisodes(rows, q).map((match) => match.content_id)).toEqual(["second"]);
     }
     expect(findEpisodes(rows, "750")).toHaveLength(0);
+  });
+
+  it("includes a missing stack at a page boundary without treating it as playable", () => {
+    const rows = Array.from({ length: 49 }, (_, i) => row(i + 1));
+    const stack = { key: "stack:e50", episode: row(50), last: row(74), node: null };
+    const next = {
+      ...row(75),
+      episode_number_end: 76,
+      spanned_episodes: [{ content_id: "second", episode_number: 76, title: "" }],
+    };
+    const slides = [...rows, stack, next];
+    expect(episodePage(slides, "second")).toBe(1);
+    expect(rangeLabel(slides, 0)).toBe("1–74");
+    expect(rangeLabel(slides, 1)).toBe("75–76");
   });
 
   it("prefers the exact episode number while finding numbers in titles and displayed air dates", () => {

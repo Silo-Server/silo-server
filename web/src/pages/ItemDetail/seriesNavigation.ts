@@ -1,9 +1,28 @@
+import type { ReactNode } from "react";
 import type { EpisodeListItem, ItemDetail, Season, SpannedEpisode } from "@/api/types";
 import { episodeAirDateLabel } from "@/lib/episodeCardLabels";
 import { episodeRangeEnd } from "@/lib/episodeRange";
 import { codeNumber, t } from "@/i18n";
 
 export const EPISODES_PER_PAGE = 50;
+
+/** The carousel pages by visible cards. A folded run occupies one slot. */
+export interface UnavailableEpisodeCard {
+  key: string;
+  episode: EpisodeListItem;
+  last?: EpisodeListItem;
+  node: ReactNode;
+}
+
+export type EpisodeSlide = EpisodeListItem | UnavailableEpisodeCard;
+
+export function slideEpisode(slide: EpisodeSlide) {
+  return "node" in slide ? slide.episode : slide;
+}
+
+export function slideKey(slide: EpisodeSlide) {
+  return "node" in slide ? slide.key : slide.content_id;
+}
 
 /** Listing order puts specials first. Selection only opens them on purpose. */
 export function selectSeason(
@@ -22,25 +41,28 @@ export function selectSeason(
   );
 }
 
-export function rowForEpisode(rows: EpisodeListItem[], id?: string) {
+export function rowForEpisode(rows: EpisodeSlide[], id?: string) {
   return id
     ? rows.find(
-        (row) =>
-          row.content_id === id || row.spanned_episodes?.some((part) => part.content_id === id),
+        (row): row is EpisodeListItem =>
+          !("node" in row) &&
+          (row.content_id === id ||
+            row.spanned_episodes?.some((part) => part.content_id === id) === true),
       )
     : undefined;
 }
 
-export function episodePage(rows: EpisodeListItem[], id?: string) {
+export function episodePage(rows: EpisodeSlide[], id?: string) {
   const row = rowForEpisode(rows, id);
   return row ? Math.floor(rows.indexOf(row) / EPISODES_PER_PAGE) : 0;
 }
 
 /** A page is a slice of visible rows, even when numbering has gaps or starts at 700. */
-export function rangeLabel(rows: EpisodeListItem[], page: number, episodeLabels?: string) {
+export function rangeLabel(rows: EpisodeSlide[], page: number, episodeLabels?: string) {
   const start = page * EPISODES_PER_PAGE;
-  const first = rows[start]!;
-  const last = rows[Math.min(start + EPISODES_PER_PAGE, rows.length) - 1]!;
+  const first = slideEpisode(rows[start]!);
+  const end = rows[Math.min(start + EPISODES_PER_PAGE, rows.length) - 1]!;
+  const last = "node" in end ? (end.last ?? end.episode) : end;
   const from =
     episodeAirDateLabel(episodeLabels, first.air_date) ?? codeNumber(first.episode_number);
   const to =

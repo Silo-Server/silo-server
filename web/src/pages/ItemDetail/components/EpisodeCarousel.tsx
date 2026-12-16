@@ -10,8 +10,16 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useOverlayPrefs } from "@/hooks/useOverlayPrefs";
 import { useT } from "@/i18n";
 import { getSeasonDisplayTitle } from "@/lib/seasonLabels";
+import { useUnavailableEpisodeCards } from "../useUnavailableEpisodeCards";
 import { useEpisodeTargetLabel } from "../useEpisodeTargetLabel";
-import { EPISODES_PER_PAGE, episodePage, rangeLabel, rowForEpisode } from "../seriesNavigation";
+import {
+  EPISODES_PER_PAGE,
+  episodePage,
+  rangeLabel,
+  rowForEpisode,
+  slideEpisode,
+  slideKey,
+} from "../seriesNavigation";
 import { episodeLinkLibraryId, formatSeasonProgress } from "../itemDetailLayout";
 import EpisodeCard from "./EpisodeCard";
 import EpisodePicker from "./EpisodePicker";
@@ -59,7 +67,7 @@ export default function EpisodeCarousel({
   // Keep observing the overview after closing it so an accepted translation can finish.
   const [panel, setPanel] = useState<"unopened" | "open" | "closed">("unopened");
   const showSeason = panel === "open";
-  const [browse, setBrowse] = useState<{ page: number; index: number }>();
+  const [browse, setBrowse] = useState<{ page: number; index: number } | { key: string }>();
   // Only reset season-specific controls. Keep the pill strip and its focus
   // mounted while the new episode list loads.
   const [previousSeason, setPreviousSeason] = useState(season.content_id);
@@ -82,14 +90,36 @@ export default function EpisodeCarousel({
     season_number: season.season_number,
     pending_translation_language: pendingLanguage ?? detail.data?.pending_translation_language,
   });
+  const extra = useUnavailableEpisodeCards(
+    { ...season, series_id: seriesId },
+    episodes,
+    loading || error,
+    libraryId,
+    episodeLabels,
+    (key) => setBrowse({ key }),
+  );
+  // Keep the playable list separate for search, resume, and playback.
+  const slides = extra.length
+    ? [...episodes, ...extra].sort(
+        (a, b) => slideEpisode(a).episode_number - slideEpisode(b).episode_number,
+      )
+    : episodes;
   const target = rowForEpisode(episodes, playId);
   const targetLabel = useEpisodeTargetLabel(target, playId, episodeLabels, libraryId);
   const currentId = selectedId ?? target?.content_id;
   const wide = useMediaQuery("(min-width: 48rem)");
-  const lastPage = Math.max(0, Math.ceil(episodes.length / EPISODES_PER_PAGE) - 1);
-  const page = Math.min(lastPage, browse?.page ?? episodePage(episodes, currentId));
+  const lastPage = Math.max(0, Math.ceil(slides.length / EPISODES_PER_PAGE) - 1);
+  const cardIndex =
+    browse && "key" in browse ? slides.findIndex((slide) => slideKey(slide) === browse.key) : -1;
+  const position = browse && "page" in browse ? browse : undefined;
+  const page = Math.min(
+    lastPage,
+    cardIndex >= 0
+      ? Math.floor(cardIndex / EPISODES_PER_PAGE)
+      : (position?.page ?? episodePage(slides, currentId)),
+  );
   const start = page * EPISODES_PER_PAGE;
-  const visible = episodes.slice(start, start + EPISODES_PER_PAGE);
+  const visible = slides.slice(start, start + EPISODES_PER_PAGE);
   const selected = rowForEpisode(visible, currentId);
   const { prefs, quickActionMode } = useOverlayPrefs();
   const spoilers = useEpisodeSpoilerPrefs();
@@ -105,18 +135,28 @@ export default function EpisodeCarousel({
     useCarouselEmbla({ options: { slidesToScroll: 1 } });
   // Leave some context on desktop, but lead with the selected card on phones.
   const offset = wide ? 1 : 0;
-  const initial = browse?.index ?? (selected ? Math.max(0, visible.indexOf(selected) - offset) : 0);
+  const initial =
+    cardIndex >= 0
+      ? cardIndex - start
+      : (position?.index ?? (selected ? Math.max(0, visible.indexOf(selected) - offset) : 0));
   // Reposition only on a deliberate selection or range change, never on a
   // watch status refresh or a drag. Embla trims duplicate snaps at the end.
   useLayoutEffect(() => {
     if (!emblaApi) return;
-    emblaApi.scrollTo(initial, true);
+    const align = () => emblaApi.scrollTo(initial, true);
+    align();
+    // Availability can arrive after the first list. Embla rebuilds its
+    // snap points after layout when cards are inserted ahead of the target.
+    emblaApi.on("slidesChanged", align);
+    return () => {
+      emblaApi.off("slidesChanged", align);
+    };
   }, [emblaApi, page, initial, browse, selectedId]);
   function go(index: number, end = false) {
     setBrowse({ page: index, index: end ? EPISODES_PER_PAGE - 1 : 0 });
   }
   function reveal(row: EpisodeListItem) {
-    const index = episodes.indexOf(row);
+    const index = slides.indexOf(row);
     setBrowse({
       page: Math.floor(index / EPISODES_PER_PAGE),
       index: Math.max(0, (index % EPISODES_PER_PAGE) - offset),
@@ -174,6 +214,7 @@ export default function EpisodeCarousel({
           <EpisodePicker
             key={season.content_id}
             episodes={episodes}
+            slides={slides}
             page={page}
             onSelect={openEpisode}
             episodeLabels={episodeLabels}
@@ -200,7 +241,7 @@ export default function EpisodeCarousel({
           >
             <Ellipsis aria-hidden="true" />
           </Button>
-          {episodes.length > 1 && (
+          {slides.length > 1 && (
             <div className="hidden gap-2 sm:flex">
               {arrow(true)}
               {arrow(false)}
@@ -244,25 +285,29 @@ export default function EpisodeCarousel({
           className="embla__viewport -mx-1 overflow-hidden px-1 py-1"
         >
           <ul className="embla__container flex cursor-grab list-none gap-4" role="list">
-            {visible.map((episode, i) => (
+            {visible.map((slide, i) => (
               <li
-                key={episode.content_id}
+                key={slideKey(slide)}
                 className="embla__slide w-[min(64vw,17rem)] shrink-0 lg:w-[clamp(14rem,20vw,22rem)]"
-                data-episode={episode.episode_number}
+                data-episode={slideEpisode(slide).episode_number}
                 aria-posinset={start + i + 1}
-                aria-setsize={episodes.length}
+                aria-setsize={slides.length}
               >
-                <EpisodeCard
-                  episode={episode}
-                  playbackEpisode={playback?.get(episode.content_id) ?? episode}
-                  current={episode === selected}
-                  preserveScroll={!!selectedId}
-                  libraryId={libraryId}
-                  episodeLabels={episodeLabels}
-                  overlayPrefs={prefs}
-                  quickActionMode={quickActionMode}
-                  spoilerPrefs={spoilers}
-                />
+                {"node" in slide ? (
+                  slide.node
+                ) : (
+                  <EpisodeCard
+                    episode={slide}
+                    playbackEpisode={playback?.get(slide.content_id) ?? slide}
+                    current={slide === selected}
+                    preserveScroll={!!selectedId}
+                    libraryId={libraryId}
+                    episodeLabels={episodeLabels}
+                    overlayPrefs={prefs}
+                    quickActionMode={quickActionMode}
+                    spoilerPrefs={spoilers}
+                  />
+                )}
               </li>
             ))}
           </ul>
@@ -279,7 +324,7 @@ export default function EpisodeCarousel({
             onClick={() => go(page - 1)}
           >
             <ChevronLeft aria-hidden="true" className="rtl:rotate-180" />
-            {page > 0 && rangeLabel(episodes, page - 1, episodeLabels)}
+            {page > 0 && rangeLabel(slides, page - 1, episodeLabels)}
           </Button>
           {targetLabel && (
             <Button variant="ghost" size="sm" onClick={goTarget}>
@@ -295,7 +340,7 @@ export default function EpisodeCarousel({
             aria-label={page < lastPage ? undefined : t("web.detail.carousel.scrollRight")}
             onClick={() => go(page + 1)}
           >
-            {page < lastPage && rangeLabel(episodes, page + 1, episodeLabels)}
+            {page < lastPage && rangeLabel(slides, page + 1, episodeLabels)}
             <ChevronRight aria-hidden="true" className="rtl:rotate-180" />
           </Button>
         </div>

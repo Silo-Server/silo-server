@@ -48,7 +48,6 @@ runs:
       run: echo "version=$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
 
     - name: Restore the shared Go module cache
-      if: runner.environment == 'github-hosted'
       id: modules
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -61,7 +60,7 @@ runs:
     # at the same time. Both compilers together nearly fill the runner's
     # 16 GiB. Build one package at a time and keep the build cache on disk.
     - name: Limit memory use during Go lint
-      if: runner.environment == 'github-hosted' && inputs.cache-name == 'lint'
+      if: inputs.cache-name == 'lint' || inputs.cache-name == 'router'
       shell: bash
       run: |
         echo "GOFLAGS=-p=1" >> "$GITHUB_ENV"
@@ -71,20 +70,19 @@ runs:
     # background. On tmpfs, those writes and the job's compile output stay off
     # the disk the install writes to. The path, and so the cache key, is unchanged.
     #
-    # Keep vet, lint and test on disk. After a dependency update the
+    # Use tmpfs only for database jobs. After a dependency update the
     # restored build cache and new objects can fill the runner's 8 GB
     # tmpfs. Go then drops index writes, so a later go list or go test
     # -race can report missing packages. PRs use this action from their
     # own checkout even when the workflow runs from main.
     - name: Keep the Go build cache in memory
-      if: runner.environment == 'github-hosted' && inputs.cache-name != 'vet' && inputs.cache-name != 'lint' && inputs.cache-name != 'test'
+      if: inputs.cache-name == 'integration' || startsWith(inputs.cache-name, 'db-')
       shell: bash
       run: |
         mkdir -p ~/.cache/go-build
         sudo mount -t tmpfs -o "uid=$(id -u),gid=$(id -g),mode=0755" tmpfs ~/.cache/go-build
 
     - name: Restore the Go build cache
-      if: runner.environment == 'github-hosted'
       id: cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -95,7 +93,6 @@ runs:
           go-${{ inputs.cache-name }}-${{ runner.os }}-${{ steps.go.outputs.version }}-
 
     - name: Mark restored Go cache entries unused
-      if: runner.environment == 'github-hosted'
       shell: bash
       env:
         DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}

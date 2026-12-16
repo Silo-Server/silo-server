@@ -31,7 +31,8 @@ and `allowed` is `true`; a server without playback wired answers
 server instance UUID that diagnostics also report. `protocol_versions` is
 `[3]`. `features` is the v3 server feature set plus `sequenced_progress_v1`,
 `fixed_media_file_v1`, `marker_segments_v1`, `trickplay_v1`,
-`bandwidth_probe_v1` and `connection_speed_v1`. With `connection_speed_v1` the
+`bandwidth_probe_v1`, `connection_speed_v1` and `parallel_bandwidth_probe_v1`.
+With `connection_speed_v1` the
 response adds `bandwidth_probe_url`, the media-path probe below, on the origin
 the request arrived on, with `X-Forwarded-Proto` and `X-Forwarded-Host`
 counted only from a trusted proxy. A reverse proxy that rewrites `Host` to a
@@ -90,6 +91,36 @@ valid only for probes; the proxy applies the same limits. When the API serves
 direct play, it sends the bytes itself. When a proxy-only policy has no proxy
 that serves probes, the answer is `503 dependency_unavailable`, never a
 measurement of the API path.
+
+### Parallel speed measurement
+
+With `parallel_bandwidth_probe_v1`, Android can compare one connection with
+four during a manual test. The initial GET still measures one connection.
+The node serving the bytes confirms support with the response header
+`Silo-Probe-Group: supported`. Without that header, use the single result.
+This allows a server to route to an older proxy during an upgrade.
+
+For the parallel phase, repeat the final GET on four connections with the
+same fresh, canonical, nonzero UUID in `Silo-Probe-Group`. Use the selected
+proxy URL directly when redirected. Keep the same authentication policy on
+each GET. Each successful response echoes the UUID. A redirect, refusal or
+missing echo on any member invalidates the comparison.
+
+On each node, overlapping requests with the same account and UUID hold one
+slot until the last request ends. The first reserves four equal shares, each
+at most 250,000,000 bytes. If the ten minute window expires while a group
+is active, each new member must fit the current byte allowance. Refunds for
+unsent bytes and unused shares apply only to the window that reserved them.
+A fifth request or a different size in an active group gets 429. The limits
+above therefore allow at most 16 simultaneous downloads per node and eight
+per account. Each download still counts towards actual egress.
+
+Android requests up to 200 MB for each of the five transfers, with 3 seconds
+for the baseline and 7 seconds for the parallel phase. Only the single
+connection rate goes to the results endpoint and playback planner. The
+combined rate is local to the client.
+
+### Web scheduling
 
 The web app reads the connection endpoint as soon as a profile is active, when
 a tab hidden for a minute or more is shown again, after the browser reports a

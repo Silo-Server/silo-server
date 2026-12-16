@@ -1,12 +1,12 @@
 {
   "description": "The pairing QR string, join links, the Allow access entry link, and the two address forms: origin and server address. Error codes are @silo-sync/core's parser errors.",
-  "protocol": "silo-sync-v1",
+  "protocol": "silo-sync-v2",
   "cases": [
     {
       "type": "pairing-qr",
       "name": "IPv4",
       "valid": true,
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.192.168.1.20:52830",
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.192.168.1.20:52830",
       "length": 116,
       "session_id": "OheCrSGXshurMXhW9ZLo9Q",
       "key": "PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw",
@@ -16,7 +16,7 @@
       "type": "pairing-qr",
       "name": "bracketed unique-local IPv6",
       "valid": true,
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.[fd12:3456:789a::20]:52830",
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.[fd12:3456:789a::20]:52830",
       "length": 124,
       "session_id": "OheCrSGXshurMXhW9ZLo9Q",
       "key": "PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw",
@@ -26,7 +26,7 @@
       "type": "pairing-qr",
       "name": "bracketed global IPv6",
       "valid": true,
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.[2001:db8::20]:52830",
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.[2001:db8::20]:52830",
       "length": 118,
       "session_id": "OheCrSGXshurMXhW9ZLo9Q",
       "key": "PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw",
@@ -36,7 +36,7 @@
       "type": "pairing-qr",
       "name": "empty LAN part",
       "valid": true,
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.",
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.",
       "length": 98,
       "session_id": "OheCrSGXshurMXhW9ZLo9Q",
       "key": "PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw",
@@ -46,7 +46,7 @@
       "type": "pairing-qr",
       "name": "a DNS name filling the string to 213 bytes",
       "valid": true,
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:52830",
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:52830",
       "length": 213,
       "session_id": "OheCrSGXshurMXhW9ZLo9Q",
       "key": "PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw",
@@ -56,7 +56,7 @@
       "type": "pairing-qr",
       "name": "a host name with underscores and edge hyphens",
       "valid": true,
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw._my_tv-.-local:52830",
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw._my_tv-.-local:52830",
       "length": 118,
       "session_id": "OheCrSGXshurMXhW9ZLo9Q",
       "key": "PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw",
@@ -66,7 +66,7 @@
       "type": "pairing-qr",
       "name": "an upper-case host name, lower-cased",
       "valid": true,
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.My_TV-.Local:52830",
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.My_TV-.Local:52830",
       "length": 116,
       "session_id": "OheCrSGXshurMXhW9ZLo9Q",
       "key": "PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw",
@@ -77,7 +77,7 @@
       "type": "pairing-qr",
       "name": "an upper-case IPv6 literal, lower-cased",
       "valid": true,
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.[FD12:3456:789A::20]:52830",
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.[FD12:3456:789A::20]:52830",
       "length": 124,
       "session_id": "OheCrSGXshurMXhW9ZLo9Q",
       "key": "PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw",
@@ -88,7 +88,7 @@
       "type": "pairing-qr",
       "name": "drop a LAN part with no port",
       "valid": true,
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.192.168.1.20",
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.192.168.1.20",
       "length": 110,
       "session_id": "OheCrSGXshurMXhW9ZLo9Q",
       "key": "PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw",
@@ -99,7 +99,7 @@
       "type": "pairing-qr",
       "name": "drop a LAN part with an empty port",
       "valid": true,
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.192.168.1.20:",
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.192.168.1.20:",
       "length": 111,
       "session_id": "OheCrSGXshurMXhW9ZLo9Q",
       "key": "PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw",
@@ -110,7 +110,7 @@
       "type": "pairing-qr",
       "name": "drop a LAN part with a port with a leading zero",
       "valid": true,
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.192.168.1.20:052830",
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.192.168.1.20:052830",
       "length": 117,
       "session_id": "OheCrSGXshurMXhW9ZLo9Q",
       "key": "PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw",
@@ -121,7 +121,7 @@
       "type": "pairing-qr",
       "name": "drop a LAN part with a link-local IPv6 address",
       "valid": true,
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.[fe80::1]:52830",
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.[fe80::1]:52830",
       "length": 113,
       "session_id": "OheCrSGXshurMXhW9ZLo9Q",
       "key": "PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw",
@@ -132,7 +132,7 @@
       "type": "pairing-qr",
       "name": "drop a LAN part with an IPv6 zone ID",
       "valid": true,
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.[fd12::20%25en0]:52830",
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.[fd12::20%25en0]:52830",
       "length": 120,
       "session_id": "OheCrSGXshurMXhW9ZLo9Q",
       "key": "PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw",
@@ -143,7 +143,7 @@
       "type": "pairing-qr",
       "name": "drop a LAN part with an IPv4-mapped IPv6 address, in hex",
       "valid": true,
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.[::ffff:7f00:1]:52830",
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.[::ffff:7f00:1]:52830",
       "length": 119,
       "session_id": "OheCrSGXshurMXhW9ZLo9Q",
       "key": "PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw",
@@ -154,7 +154,7 @@
       "type": "pairing-qr",
       "name": "drop a LAN part with an IPv4-mapped IPv6 address, dotted",
       "valid": true,
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.[::ffff:127.0.0.1]:52830",
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.[::ffff:127.0.0.1]:52830",
       "length": 122,
       "session_id": "OheCrSGXshurMXhW9ZLo9Q",
       "key": "PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw",
@@ -165,7 +165,7 @@
       "type": "pairing-qr",
       "name": "drop a LAN part with an IPv6 literal with a dotted tail",
       "valid": true,
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.[fd12::192.168.1.20]:52830",
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.[fd12::192.168.1.20]:52830",
       "length": 124,
       "session_id": "OheCrSGXshurMXhW9ZLo9Q",
       "key": "PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw",
@@ -176,7 +176,7 @@
       "type": "pairing-qr",
       "name": "drop a LAN part with a non-canonical IPv6 spelling",
       "valid": true,
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.[fd12:0:0::20]:52830",
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.[fd12:0:0::20]:52830",
       "length": 118,
       "session_id": "OheCrSGXshurMXhW9ZLo9Q",
       "key": "PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw",
@@ -187,7 +187,7 @@
       "type": "pairing-qr",
       "name": "drop a LAN part with a hexadecimal IPv4 part",
       "valid": true,
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.0x7f.0.0.1:52830",
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.0x7f.0.0.1:52830",
       "length": 114,
       "session_id": "OheCrSGXshurMXhW9ZLo9Q",
       "key": "PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw",
@@ -198,7 +198,7 @@
       "type": "pairing-qr",
       "name": "drop a LAN part with a numeric last label",
       "valid": true,
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.server.1:52830",
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.server.1:52830",
       "length": 112,
       "session_id": "OheCrSGXshurMXhW9ZLo9Q",
       "key": "PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw",
@@ -209,7 +209,7 @@
       "type": "pairing-qr",
       "name": "drop a LAN part with a single number",
       "valid": true,
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.12345:52830",
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.12345:52830",
       "length": 109,
       "session_id": "OheCrSGXshurMXhW9ZLo9Q",
       "key": "PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw",
@@ -220,7 +220,7 @@
       "type": "pairing-qr",
       "name": "drop a LAN part with a single hexadecimal number",
       "valid": true,
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.0x1f:52830",
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.0x1f:52830",
       "length": 108,
       "session_id": "OheCrSGXshurMXhW9ZLo9Q",
       "key": "PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw",
@@ -231,7 +231,7 @@
       "type": "pairing-qr",
       "name": "drop a LAN part with a short IPv4 form",
       "valid": true,
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.127.1:52830",
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.127.1:52830",
       "length": 109,
       "session_id": "OheCrSGXshurMXhW9ZLo9Q",
       "key": "PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw",
@@ -242,7 +242,7 @@
       "type": "pairing-qr",
       "name": "drop a LAN part with an IPv4 part with a leading zero",
       "valid": true,
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.192.168.001.20:52830",
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.192.168.001.20:52830",
       "length": 118,
       "session_id": "OheCrSGXshurMXhW9ZLo9Q",
       "key": "PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw",
@@ -253,7 +253,7 @@
       "type": "pairing-qr",
       "name": "drop a LAN part with a non-ASCII host",
       "valid": true,
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.télé.local:52830",
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.télé.local:52830",
       "length": 116,
       "session_id": "OheCrSGXshurMXhW9ZLo9Q",
       "key": "PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw",
@@ -264,7 +264,7 @@
       "type": "pairing-qr",
       "name": "drop a LAN part with a trailing dot",
       "valid": true,
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.tv.local.:52830",
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.tv.local.:52830",
       "length": 113,
       "session_id": "OheCrSGXshurMXhW9ZLo9Q",
       "key": "PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw",
@@ -275,7 +275,7 @@
       "type": "pairing-qr",
       "name": "drop a LAN part with an empty label",
       "valid": true,
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.tv..local:52830",
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.tv..local:52830",
       "length": 113,
       "session_id": "OheCrSGXshurMXhW9ZLo9Q",
       "key": "PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw",
@@ -286,7 +286,7 @@
       "type": "pairing-qr",
       "name": "drop a LAN part with a 64-character label",
       "valid": true,
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:52830",
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:52830",
       "length": 168,
       "session_id": "OheCrSGXshurMXhW9ZLo9Q",
       "key": "PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw",
@@ -299,7 +299,7 @@
       "valid": false,
       "reason": "wrong version token",
       "error": "version",
-      "string": "https://siloserver.org/pair#v1.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.192.168.1.20:52830"
+      "string": "https://sync-demo.test/pair#v1.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.192.168.1.20:52830"
     },
     {
       "type": "pairing-qr",
@@ -307,7 +307,7 @@
       "valid": false,
       "reason": "a 31-byte key",
       "error": "key",
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Ow.192.168.1.20:52830"
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Ow.192.168.1.20:52830"
     },
     {
       "type": "pairing-qr",
@@ -315,7 +315,7 @@
       "valid": false,
       "reason": "a 15-byte session ID",
       "error": "session_id",
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.192.168.1.20:52830"
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.192.168.1.20:52830"
     },
     {
       "type": "pairing-qr",
@@ -323,7 +323,7 @@
       "valid": false,
       "reason": "214 bytes",
       "error": "too_long",
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:52830"
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:52830"
     },
     {
       "type": "pairing-qr",
@@ -331,7 +331,7 @@
       "valid": false,
       "reason": "no LAN separator",
       "error": "parts",
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw"
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmbNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw"
     },
     {
       "type": "pairing-qr",
@@ -339,14 +339,14 @@
       "valid": false,
       "reason": "an LF inside the key",
       "error": "key",
-      "string": "https://siloserver.org/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmb\nNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.192.168.1.20:52830"
+      "string": "https://sync-demo.test/pair#v2.OheCrSGXshurMXhW9ZLo9Q.PpIAOMGEmb\nNuds62KWVKjAWmq3X46-Ps95gIyYP4Oxw.192.168.1.20:52830"
     },
     {
       "type": "join-link",
       "name": "https form",
       "valid": true,
       "form": "https",
-      "string": "https://siloserver.org/join#v1.aHR0cHM6Ly9tZWRpYS5leGFtcGxlLmNvbQ.2t5oNw5THx0tyCc3SnhX0kz2PYJup7MIdr0Mmx9ps0o",
+      "string": "https://sync-demo.test/join#v1.aHR0cHM6Ly9tZWRpYS5leGFtcGxlLmNvbQ.2t5oNw5THx0tyCc3SnhX0kz2PYJup7MIdr0Mmx9ps0o",
       "address": "https://media.example.com",
       "app_code": "2t5oNw5THx0tyCc3SnhX0kz2PYJup7MIdr0Mmx9ps0o"
     },
@@ -364,7 +364,7 @@
       "name": "an address with a path",
       "valid": true,
       "form": "https",
-      "string": "https://siloserver.org/join#v1.aHR0cHM6Ly9leGFtcGxlLmNvbS9zaWxv.2t5oNw5THx0tyCc3SnhX0kz2PYJup7MIdr0Mmx9ps0o",
+      "string": "https://sync-demo.test/join#v1.aHR0cHM6Ly9leGFtcGxlLmNvbS9zaWxv.2t5oNw5THx0tyCc3SnhX0kz2PYJup7MIdr0Mmx9ps0o",
       "address": "https://example.com/silo",
       "app_code": "2t5oNw5THx0tyCc3SnhX0kz2PYJup7MIdr0Mmx9ps0o"
     },
@@ -383,7 +383,7 @@
       "valid": false,
       "reason": "wrong version token",
       "error": "version",
-      "string": "https://siloserver.org/join#v2.aHR0cHM6Ly9tZWRpYS5leGFtcGxlLmNvbQ.2t5oNw5THx0tyCc3SnhX0kz2PYJup7MIdr0Mmx9ps0o"
+      "string": "https://sync-demo.test/join#v2.aHR0cHM6Ly9tZWRpYS5leGFtcGxlLmNvbQ.2t5oNw5THx0tyCc3SnhX0kz2PYJup7MIdr0Mmx9ps0o"
     },
     {
       "type": "join-link",
@@ -399,7 +399,7 @@
       "valid": false,
       "reason": "a 31-byte app code",
       "error": "app_code",
-      "string": "https://siloserver.org/join#v1.aHR0cHM6Ly9tZWRpYS5leGFtcGxlLmNvbQ.2t5oNw5THx0tyCc3SnhX0kz2PYJup7MIdr0Mmx9psw"
+      "string": "https://sync-demo.test/join#v1.aHR0cHM6Ly9tZWRpYS5leGFtcGxlLmNvbQ.2t5oNw5THx0tyCc3SnhX0kz2PYJup7MIdr0Mmx9psw"
     },
     {
       "type": "join-link",
@@ -415,7 +415,7 @@
       "valid": false,
       "reason": "an LF inside the app code",
       "error": "app_code",
-      "string": "https://siloserver.org/join#v1.aHR0cHM6Ly9tZWRpYS5leGFtcGxlLmNvbQ.2t5oNw5THx\n0tyCc3SnhX0kz2PYJup7MIdr0Mmx9ps0o"
+      "string": "https://sync-demo.test/join#v1.aHR0cHM6Ly9tZWRpYS5leGFtcGxlLmNvbQ.2t5oNw5THx\n0tyCc3SnhX0kz2PYJup7MIdr0Mmx9ps0o"
     },
     {
       "type": "scan-code",
@@ -494,7 +494,7 @@
       "valid": false,
       "reason": "the https join link",
       "error": "link",
-      "string": "https://siloserver.org/join#v1.aHR0cHM6Ly9tZWRpYS5leGFtcGxlLmNvbQ.2t5oNw5THx0tyCc3SnhX0kz2PYJup7MIdr0Mmx9ps0o"
+      "string": "https://sync-demo.test/join#v1.aHR0cHM6Ly9tZWRpYS5leGFtcGxlLmNvbQ.2t5oNw5THx0tyCc3SnhX0kz2PYJup7MIdr0Mmx9ps0o"
     },
     {
       "type": "scan-code",
@@ -948,12 +948,12 @@
       "type": "allow-link",
       "name": "return-link form",
       "valid": true,
-      "page_origin": "https://sync.siloserver.org",
-      "string": "https://sync.siloserver.org/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8vc2lsby1ncmFudHMifQ",
-      "request_json": "{\"name\":\"Example Player\",\"key\":\"BENo1hDSgZqxAymcAvFkbSX8AGX6i0mfvhyOz749Dw80E-nLNAeHfItCEqtjpp9ASEdB_NXZd20PrmhR6NgOba8\",\"return\":\"exampleplayer://silo-grants\"}",
+      "page_origin": "https://sync.sync-demo.test",
+      "string": "https://sync.sync-demo.test/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwicmV0dXJuIjoiZXhhbXBsZXBsYXllcjovL3NpbG8tZ3JhbnRzIn0",
+      "request_json": "{\"name\":\"Example Player\",\"key\":\"bQvx_F11pym-xVNPx5EunbrPhc5AuEQ-CRId5vYcEBc\",\"return\":\"exampleplayer://silo-grants\"}",
       "request": {
         "name": "Example Player",
-        "key": "BENo1hDSgZqxAymcAvFkbSX8AGX6i0mfvhyOz749Dw80E-nLNAeHfItCEqtjpp9ASEdB_NXZd20PrmhR6NgOba8",
+        "key": "bQvx_F11pym-xVNPx5EunbrPhc5AuEQ-CRId5vYcEBc",
         "return": "exampleplayer://silo-grants"
       }
     },
@@ -961,14 +961,14 @@
       "type": "allow-link",
       "name": "multiple account keys",
       "valid": true,
-      "page_origin": "https://sync.siloserver.org",
-      "string": "https://sync.siloserver.org/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJrZXlzIjpbIkJDV3IxRFN3Y3c1NlNGa1FhMjU4WHJRbmphQzhhMTBDV0F3bUZtcEFhMWhZT3I5UkJha3lZdEdVTy1nN1V3dFVJdS00ajRreFVvc1Y4cGE3YS1qUXJlTSJdLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8vc2lsby1ncmFudHMifQ",
-      "request_json": "{\"name\":\"Example Player\",\"key\":\"BENo1hDSgZqxAymcAvFkbSX8AGX6i0mfvhyOz749Dw80E-nLNAeHfItCEqtjpp9ASEdB_NXZd20PrmhR6NgOba8\",\"keys\":[\"BCWr1DSwcw56SFkQa258XrQnjaC8a10CWAwmFmpAa1hYOr9RBakyYtGUO-g7UwtUIu-4j4kxUosV8pa7a-jQreM\"],\"return\":\"exampleplayer://silo-grants\"}",
+      "page_origin": "https://sync.sync-demo.test",
+      "string": "https://sync.sync-demo.test/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwia2V5cyI6WyIza1JxYWlnblJhelBvd2FqVnoxUG1EWW1GQnNBV3c5M09SMmp3eWRDd19nIl0sInJldHVybiI6ImV4YW1wbGVwbGF5ZXI6Ly9zaWxvLWdyYW50cyJ9",
+      "request_json": "{\"name\":\"Example Player\",\"key\":\"bQvx_F11pym-xVNPx5EunbrPhc5AuEQ-CRId5vYcEBc\",\"keys\":[\"3kRqaignRazPowajVz1PmDYmFBsAWw93OR2jwydCw_g\"],\"return\":\"exampleplayer://silo-grants\"}",
       "request": {
         "name": "Example Player",
-        "key": "BENo1hDSgZqxAymcAvFkbSX8AGX6i0mfvhyOz749Dw80E-nLNAeHfItCEqtjpp9ASEdB_NXZd20PrmhR6NgOba8",
+        "key": "bQvx_F11pym-xVNPx5EunbrPhc5AuEQ-CRId5vYcEBc",
         "keys": [
-          "BCWr1DSwcw56SFkQa258XrQnjaC8a10CWAwmFmpAa1hYOr9RBakyYtGUO-g7UwtUIu-4j4kxUosV8pa7a-jQreM"
+          "3kRqaignRazPowajVz1PmDYmFBsAWw93OR2jwydCw_g"
         ],
         "return": "exampleplayer://silo-grants"
       }
@@ -977,12 +977,12 @@
       "type": "allow-link",
       "name": "relay form",
       "valid": true,
-      "page_origin": "https://sync.siloserver.org",
-      "string": "https://sync.siloserver.org/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJyZWxheSI6eyJzZXNzaW9uIjoiRzFlUEo5TVc5QVZUcmlTYmhMcUlRZyIsImtleSI6Ikx2T19LMk9aOGE5TlNRdGpZT1hMLURLdjlwRmZmTlMyWTZ4eVpmaUFDVDgifX0",
-      "request_json": "{\"name\":\"Example Player\",\"key\":\"BENo1hDSgZqxAymcAvFkbSX8AGX6i0mfvhyOz749Dw80E-nLNAeHfItCEqtjpp9ASEdB_NXZd20PrmhR6NgOba8\",\"relay\":{\"session\":\"G1ePJ9MW9AVTriSbhLqIQg\",\"key\":\"LvO_K2OZ8a9NSQtjYOXL-DKv9pFffNS2Y6xyZfiACT8\"}}",
+      "page_origin": "https://sync.sync-demo.test",
+      "string": "https://sync.sync-demo.test/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwicmVsYXkiOnsic2Vzc2lvbiI6IkcxZVBKOU1XOUFWVHJpU2JoTHFJUWciLCJrZXkiOiJMdk9fSzJPWjhhOU5TUXRqWU9YTC1ES3Y5cEZmZk5TMlk2eHlaZmlBQ1Q4In19",
+      "request_json": "{\"name\":\"Example Player\",\"key\":\"bQvx_F11pym-xVNPx5EunbrPhc5AuEQ-CRId5vYcEBc\",\"relay\":{\"session\":\"G1ePJ9MW9AVTriSbhLqIQg\",\"key\":\"LvO_K2OZ8a9NSQtjYOXL-DKv9pFffNS2Y6xyZfiACT8\"}}",
       "request": {
         "name": "Example Player",
-        "key": "BENo1hDSgZqxAymcAvFkbSX8AGX6i0mfvhyOz749Dw80E-nLNAeHfItCEqtjpp9ASEdB_NXZd20PrmhR6NgOba8",
+        "key": "bQvx_F11pym-xVNPx5EunbrPhc5AuEQ-CRId5vYcEBc",
         "relay": {
           "session": "G1ePJ9MW9AVTriSbhLqIQg",
           "key": "LvO_K2OZ8a9NSQtjYOXL-DKv9pFffNS2Y6xyZfiACT8"
@@ -993,12 +993,12 @@
       "type": "allow-link",
       "name": "relay form naming a self-hosted relay",
       "valid": true,
-      "page_origin": "https://sync.siloserver.org",
-      "string": "https://sync.siloserver.org/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJyZWxheSI6eyJzZXNzaW9uIjoiRzFlUEo5TVc5QVZUcmlTYmhMcUlRZyIsImtleSI6Ikx2T19LMk9aOGE5TlNRdGpZT1hMLURLdjlwRmZmTlMyWTZ4eVpmaUFDVDgiLCJ1cmwiOiJodHRwczovL3BhaXIuZXhhbXBsZS5uZXQifX0",
-      "request_json": "{\"name\":\"Example Player\",\"key\":\"BENo1hDSgZqxAymcAvFkbSX8AGX6i0mfvhyOz749Dw80E-nLNAeHfItCEqtjpp9ASEdB_NXZd20PrmhR6NgOba8\",\"relay\":{\"session\":\"G1ePJ9MW9AVTriSbhLqIQg\",\"key\":\"LvO_K2OZ8a9NSQtjYOXL-DKv9pFffNS2Y6xyZfiACT8\",\"url\":\"https://pair.example.net\"}}",
+      "page_origin": "https://sync.sync-demo.test",
+      "string": "https://sync.sync-demo.test/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwicmVsYXkiOnsic2Vzc2lvbiI6IkcxZVBKOU1XOUFWVHJpU2JoTHFJUWciLCJrZXkiOiJMdk9fSzJPWjhhOU5TUXRqWU9YTC1ES3Y5cEZmZk5TMlk2eHlaZmlBQ1Q4IiwidXJsIjoiaHR0cHM6Ly9wYWlyLmV4YW1wbGUubmV0In19",
+      "request_json": "{\"name\":\"Example Player\",\"key\":\"bQvx_F11pym-xVNPx5EunbrPhc5AuEQ-CRId5vYcEBc\",\"relay\":{\"session\":\"G1ePJ9MW9AVTriSbhLqIQg\",\"key\":\"LvO_K2OZ8a9NSQtjYOXL-DKv9pFffNS2Y6xyZfiACT8\",\"url\":\"https://pair.example.net\"}}",
       "request": {
         "name": "Example Player",
-        "key": "BENo1hDSgZqxAymcAvFkbSX8AGX6i0mfvhyOz749Dw80E-nLNAeHfItCEqtjpp9ASEdB_NXZd20PrmhR6NgOba8",
+        "key": "bQvx_F11pym-xVNPx5EunbrPhc5AuEQ-CRId5vYcEBc",
         "relay": {
           "session": "G1ePJ9MW9AVTriSbhLqIQg",
           "key": "LvO_K2OZ8a9NSQtjYOXL-DKv9pFffNS2Y6xyZfiACT8",
@@ -1011,11 +1011,11 @@
       "name": "a self-hosted page, configured",
       "valid": true,
       "page_origin": "https://sync.example.net",
-      "string": "https://sync.example.net/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8vc2lsby1ncmFudHMifQ",
-      "request_json": "{\"name\":\"Example Player\",\"key\":\"BENo1hDSgZqxAymcAvFkbSX8AGX6i0mfvhyOz749Dw80E-nLNAeHfItCEqtjpp9ASEdB_NXZd20PrmhR6NgOba8\",\"return\":\"exampleplayer://silo-grants\"}",
+      "string": "https://sync.example.net/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwicmV0dXJuIjoiZXhhbXBsZXBsYXllcjovL3NpbG8tZ3JhbnRzIn0",
+      "request_json": "{\"name\":\"Example Player\",\"key\":\"bQvx_F11pym-xVNPx5EunbrPhc5AuEQ-CRId5vYcEBc\",\"return\":\"exampleplayer://silo-grants\"}",
       "request": {
         "name": "Example Player",
-        "key": "BENo1hDSgZqxAymcAvFkbSX8AGX6i0mfvhyOz749Dw80E-nLNAeHfItCEqtjpp9ASEdB_NXZd20PrmhR6NgOba8",
+        "key": "bQvx_F11pym-xVNPx5EunbrPhc5AuEQ-CRId5vYcEBc",
         "return": "exampleplayer://silo-grants"
       }
     },
@@ -1024,11 +1024,11 @@
       "name": "a self-hosted page on a non-default port, configured",
       "valid": true,
       "page_origin": "https://sync.example.net:8443",
-      "string": "https://sync.example.net:8443/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJyZWxheSI6eyJzZXNzaW9uIjoiRzFlUEo5TVc5QVZUcmlTYmhMcUlRZyIsImtleSI6Ikx2T19LMk9aOGE5TlNRdGpZT1hMLURLdjlwRmZmTlMyWTZ4eVpmaUFDVDgifX0",
-      "request_json": "{\"name\":\"Example Player\",\"key\":\"BENo1hDSgZqxAymcAvFkbSX8AGX6i0mfvhyOz749Dw80E-nLNAeHfItCEqtjpp9ASEdB_NXZd20PrmhR6NgOba8\",\"relay\":{\"session\":\"G1ePJ9MW9AVTriSbhLqIQg\",\"key\":\"LvO_K2OZ8a9NSQtjYOXL-DKv9pFffNS2Y6xyZfiACT8\"}}",
+      "string": "https://sync.example.net:8443/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwicmVsYXkiOnsic2Vzc2lvbiI6IkcxZVBKOU1XOUFWVHJpU2JoTHFJUWciLCJrZXkiOiJMdk9fSzJPWjhhOU5TUXRqWU9YTC1ES3Y5cEZmZk5TMlk2eHlaZmlBQ1Q4In19",
+      "request_json": "{\"name\":\"Example Player\",\"key\":\"bQvx_F11pym-xVNPx5EunbrPhc5AuEQ-CRId5vYcEBc\",\"relay\":{\"session\":\"G1ePJ9MW9AVTriSbhLqIQg\",\"key\":\"LvO_K2OZ8a9NSQtjYOXL-DKv9pFffNS2Y6xyZfiACT8\"}}",
       "request": {
         "name": "Example Player",
-        "key": "BENo1hDSgZqxAymcAvFkbSX8AGX6i0mfvhyOz749Dw80E-nLNAeHfItCEqtjpp9ASEdB_NXZd20PrmhR6NgOba8",
+        "key": "bQvx_F11pym-xVNPx5EunbrPhc5AuEQ-CRId5vYcEBc",
         "relay": {
           "session": "G1ePJ9MW9AVTriSbhLqIQg",
           "key": "LvO_K2OZ8a9NSQtjYOXL-DKv9pFffNS2Y6xyZfiACT8"
@@ -1041,8 +1041,8 @@
       "valid": false,
       "reason": "wrong version token",
       "error": "version",
-      "page_origin": "https://sync.siloserver.org",
-      "string": "https://sync.siloserver.org/allow#v2.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8vc2lsby1ncmFudHMifQ"
+      "page_origin": "https://sync.sync-demo.test",
+      "string": "https://sync.sync-demo.test/allow#v2.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwicmV0dXJuIjoiZXhhbXBsZXBsYXllcjovL3NpbG8tZ3JhbnRzIn0"
     },
     {
       "type": "allow-link",
@@ -1050,8 +1050,8 @@
       "valid": false,
       "reason": "both return and relay",
       "error": "answer",
-      "page_origin": "https://sync.siloserver.org",
-      "string": "https://sync.siloserver.org/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8vc2lsby1ncmFudHMiLCJyZWxheSI6eyJzZXNzaW9uIjoiRzFlUEo5TVc5QVZUcmlTYmhMcUlRZyIsImtleSI6Ikx2T19LMk9aOGE5TlNRdGpZT1hMLURLdjlwRmZmTlMyWTZ4eVpmaUFDVDgifX0"
+      "page_origin": "https://sync.sync-demo.test",
+      "string": "https://sync.sync-demo.test/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwicmV0dXJuIjoiZXhhbXBsZXBsYXllcjovL3NpbG8tZ3JhbnRzIiwicmVsYXkiOnsic2Vzc2lvbiI6IkcxZVBKOU1XOUFWVHJpU2JoTHFJUWciLCJrZXkiOiJMdk9fSzJPWjhhOU5TUXRqWU9YTC1ES3Y5cEZmZk5TMlk2eHlaZmlBQ1Q4In19"
     },
     {
       "type": "allow-link",
@@ -1059,8 +1059,8 @@
       "valid": false,
       "reason": "repeated account key",
       "error": "key",
-      "page_origin": "https://sync.siloserver.org",
-      "string": "https://sync.siloserver.org/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJrZXlzIjpbIkJFTm8xaERTZ1pxeEF5bWNBdkZrYlNYOEFHWDZpMG1mdmh5T3o3NDlEdzgwRS1uTE5BZUhmSXRDRXF0anBwOUFTRWRCX05YWmQyMFBybWhSNk5nT2JhOCJdLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8veCJ9"
+      "page_origin": "https://sync.sync-demo.test",
+      "string": "https://sync.sync-demo.test/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwia2V5cyI6WyJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIl0sInJldHVybiI6ImV4YW1wbGVwbGF5ZXI6Ly94In0"
     },
     {
       "type": "allow-link",
@@ -1068,17 +1068,17 @@
       "valid": false,
       "reason": "malformed additional key",
       "error": "key",
-      "page_origin": "https://sync.siloserver.org",
-      "string": "https://sync.siloserver.org/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJrZXlzIjpbImZha2UiXSwicmV0dXJuIjoiZXhhbXBsZXBsYXllcjovL3gifQ"
+      "page_origin": "https://sync.sync-demo.test",
+      "string": "https://sync.sync-demo.test/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwia2V5cyI6WyJmYWtlIl0sInJldHVybiI6ImV4YW1wbGVwbGF5ZXI6Ly94In0"
     },
     {
       "type": "allow-link",
-      "name": "refuse a key not on the curve",
+      "name": "refuse a truncated signing commitment",
       "valid": false,
-      "reason": "a key not on the curve",
+      "reason": "a truncated signing commitment",
       "error": "key",
-      "page_origin": "https://sync.siloserver.org",
-      "string": "https://sync.siloserver.org/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTQiLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8veCJ9"
+      "page_origin": "https://sync.sync-demo.test",
+      "string": "https://sync.sync-demo.test/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJDX0g4WFhXbktiN0ZVMF9Ia1M2ZHVzLUZ6a0M0UkQ0SkVoM205aHdRRnciLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8veCJ9"
     },
     {
       "type": "allow-link",
@@ -1086,8 +1086,8 @@
       "valid": false,
       "reason": "an LF inside the key",
       "error": "key",
-      "page_origin": "https://sync.siloserver.org",
-      "string": "https://sync.siloserver.org/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2daXG5xeEF5bWNBdkZrYlNYOEFHWDZpMG1mdmh5T3o3NDlEdzgwRS1uTE5BZUhmSXRDRXF0anBwOUFTRWRCX05YWmQyMFBybWhSNk5nT2JhOCIsInJldHVybiI6ImV4YW1wbGVwbGF5ZXI6Ly94In0"
+      "page_origin": "https://sync.sync-demo.test",
+      "string": "https://sync.sync-demo.test/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5XG5tLXhWTlB4NUV1bmJyUGhjNUF1RVEtQ1JJZDV2WWNFQmMiLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8veCJ9"
     },
     {
       "type": "allow-link",
@@ -1095,8 +1095,8 @@
       "valid": false,
       "reason": "a relay url with a trailing slash",
       "error": "relay",
-      "page_origin": "https://sync.siloserver.org",
-      "string": "https://sync.siloserver.org/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJyZWxheSI6eyJzZXNzaW9uIjoiRzFlUEo5TVc5QVZUcmlTYmhMcUlRZyIsImtleSI6Ikx2T19LMk9aOGE5TlNRdGpZT1hMLURLdjlwRmZmTlMyWTZ4eVpmaUFDVDgiLCJ1cmwiOiJodHRwczovL3BhaXIuZXhhbXBsZS5uZXQvIn19"
+      "page_origin": "https://sync.sync-demo.test",
+      "string": "https://sync.sync-demo.test/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwicmVsYXkiOnsic2Vzc2lvbiI6IkcxZVBKOU1XOUFWVHJpU2JoTHFJUWciLCJrZXkiOiJMdk9fSzJPWjhhOU5TUXRqWU9YTC1ES3Y5cEZmZk5TMlk2eHlaZmlBQ1Q4IiwidXJsIjoiaHR0cHM6Ly9wYWlyLmV4YW1wbGUubmV0LyJ9fQ"
     },
     {
       "type": "allow-link",
@@ -1104,8 +1104,8 @@
       "valid": false,
       "reason": "a 31-byte relay key",
       "error": "relay",
-      "page_origin": "https://sync.siloserver.org",
-      "string": "https://sync.siloserver.org/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJyZWxheSI6eyJzZXNzaW9uIjoiRzFlUEo5TVc5QVZUcmlTYmhMcUlRZyIsImtleSI6Ikx2T19LMk9aOGE5TlNRdGpZT1hMLURLdjlwRmZmTlMyWTZ4eVpmaUFDUSJ9fQ"
+      "page_origin": "https://sync.sync-demo.test",
+      "string": "https://sync.sync-demo.test/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwicmVsYXkiOnsic2Vzc2lvbiI6IkcxZVBKOU1XOUFWVHJpU2JoTHFJUWciLCJrZXkiOiJMdk9fSzJPWjhhOU5TUXRqWU9YTC1ES3Y5cEZmZk5TMlk2eHlaZmlBQ1EifX0"
     },
     {
       "type": "allow-link",
@@ -1113,8 +1113,8 @@
       "valid": false,
       "reason": "a self-hosted page's link, read by a client set to the hosted page",
       "error": "prefix",
-      "page_origin": "https://sync.siloserver.org",
-      "string": "https://sync.example.net/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8vc2lsby1ncmFudHMifQ"
+      "page_origin": "https://sync.sync-demo.test",
+      "string": "https://sync.example.net/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwicmV0dXJuIjoiZXhhbXBsZXBsYXllcjovL3NpbG8tZ3JhbnRzIn0"
     },
     {
       "type": "allow-link",
@@ -1123,7 +1123,7 @@
       "reason": "the hosted page's link, read by a client set to a self-hosted page",
       "error": "prefix",
       "page_origin": "https://sync.example.net",
-      "string": "https://sync.siloserver.org/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8vc2lsby1ncmFudHMifQ"
+      "string": "https://sync.sync-demo.test/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwicmV0dXJuIjoiZXhhbXBsZXBsYXllcjovL3NpbG8tZ3JhbnRzIn0"
     },
     {
       "type": "allow-link",
@@ -1132,7 +1132,7 @@
       "reason": "a self-hosted link without the configured port",
       "error": "prefix",
       "page_origin": "https://sync.example.net:8443",
-      "string": "https://sync.example.net/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8vc2lsby1ncmFudHMifQ"
+      "string": "https://sync.example.net/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwicmV0dXJuIjoiZXhhbXBsZXBsYXllcjovL3NpbG8tZ3JhbnRzIn0"
     },
     {
       "type": "allow-link",
@@ -1140,8 +1140,8 @@
       "valid": false,
       "reason": "a look-alike host with the hosted name as a prefix",
       "error": "prefix",
-      "page_origin": "https://sync.siloserver.org",
-      "string": "https://sync.siloserver.org.example.org/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8vc2lsby1ncmFudHMifQ"
+      "page_origin": "https://sync.sync-demo.test",
+      "string": "https://sync.sync-demo.test.example.org/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwicmV0dXJuIjoiZXhhbXBsZXBsYXllcjovL3NpbG8tZ3JhbnRzIn0"
     },
     {
       "type": "allow-link",
@@ -1149,8 +1149,8 @@
       "valid": false,
       "reason": "a look-alike host with a hyphen for the dot",
       "error": "prefix",
-      "page_origin": "https://sync.siloserver.org",
-      "string": "https://sync-siloserver.org/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8vc2lsby1ncmFudHMifQ"
+      "page_origin": "https://sync.sync-demo.test",
+      "string": "https://sync-sync-demo.test/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwicmV0dXJuIjoiZXhhbXBsZXBsYXllcjovL3NpbG8tZ3JhbnRzIn0"
     },
     {
       "type": "allow-link",
@@ -1158,8 +1158,8 @@
       "valid": false,
       "reason": "an upper-case host",
       "error": "prefix",
-      "page_origin": "https://sync.siloserver.org",
-      "string": "https://SYNC.siloserver.org/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8vc2lsby1ncmFudHMifQ"
+      "page_origin": "https://sync.sync-demo.test",
+      "string": "https://SYNC.sync-demo.test/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwicmV0dXJuIjoiZXhhbXBsZXBsYXllcjovL3NpbG8tZ3JhbnRzIn0"
     },
     {
       "type": "allow-link",
@@ -1167,8 +1167,8 @@
       "valid": false,
       "reason": "a trailing dot on the host",
       "error": "prefix",
-      "page_origin": "https://sync.siloserver.org",
-      "string": "https://sync.siloserver.org./allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8vc2lsby1ncmFudHMifQ"
+      "page_origin": "https://sync.sync-demo.test",
+      "string": "https://sync.sync-demo.test./allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwicmV0dXJuIjoiZXhhbXBsZXBsYXllcjovL3NpbG8tZ3JhbnRzIn0"
     },
     {
       "type": "allow-link",
@@ -1176,8 +1176,8 @@
       "valid": false,
       "reason": "the default port written out",
       "error": "prefix",
-      "page_origin": "https://sync.siloserver.org",
-      "string": "https://sync.siloserver.org:443/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8vc2lsby1ncmFudHMifQ"
+      "page_origin": "https://sync.sync-demo.test",
+      "string": "https://sync.sync-demo.test:443/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwicmV0dXJuIjoiZXhhbXBsZXBsYXllcjovL3NpbG8tZ3JhbnRzIn0"
     },
     {
       "type": "allow-link",
@@ -1185,8 +1185,8 @@
       "valid": false,
       "reason": "http",
       "error": "prefix",
-      "page_origin": "https://sync.siloserver.org",
-      "string": "http://sync.siloserver.org/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8vc2lsby1ncmFudHMifQ"
+      "page_origin": "https://sync.sync-demo.test",
+      "string": "http://sync.sync-demo.test/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwicmV0dXJuIjoiZXhhbXBsZXBsYXllcjovL3NpbG8tZ3JhbnRzIn0"
     },
     {
       "type": "allow-link",
@@ -1194,8 +1194,8 @@
       "valid": false,
       "reason": "user info before the host",
       "error": "prefix",
-      "page_origin": "https://sync.siloserver.org",
-      "string": "https://user@sync.siloserver.org/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8vc2lsby1ncmFudHMifQ"
+      "page_origin": "https://sync.sync-demo.test",
+      "string": "https://user@sync.sync-demo.test/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwicmV0dXJuIjoiZXhhbXBsZXBsYXllcjovL3NpbG8tZ3JhbnRzIn0"
     },
     {
       "type": "allow-link",
@@ -1204,7 +1204,7 @@
       "reason": "a configured page origin over http",
       "error": "page_origin",
       "page_origin": "http://sync.example.net",
-      "string": "http://sync.example.net/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8vc2lsby1ncmFudHMifQ"
+      "string": "http://sync.example.net/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwicmV0dXJuIjoiZXhhbXBsZXBsYXllcjovL3NpbG8tZ3JhbnRzIn0"
     },
     {
       "type": "allow-link",
@@ -1213,7 +1213,7 @@
       "reason": "a configured page origin in upper case",
       "error": "page_origin",
       "page_origin": "https://Sync.example.net",
-      "string": "https://sync.example.net/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8vc2lsby1ncmFudHMifQ"
+      "string": "https://sync.example.net/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwicmV0dXJuIjoiZXhhbXBsZXBsYXllcjovL3NpbG8tZ3JhbnRzIn0"
     },
     {
       "type": "allow-link",
@@ -1222,7 +1222,7 @@
       "reason": "a configured page origin with a trailing slash",
       "error": "page_origin",
       "page_origin": "https://sync.example.net/",
-      "string": "https://sync.example.net/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8vc2lsby1ncmFudHMifQ"
+      "string": "https://sync.example.net/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwicmV0dXJuIjoiZXhhbXBsZXBsYXllcjovL3NpbG8tZ3JhbnRzIn0"
     },
     {
       "type": "allow-link",
@@ -1231,7 +1231,7 @@
       "reason": "a configured page origin with a path",
       "error": "page_origin",
       "page_origin": "https://sync.example.net/page",
-      "string": "https://sync.example.net/page/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8vc2lsby1ncmFudHMifQ"
+      "string": "https://sync.example.net/page/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwicmV0dXJuIjoiZXhhbXBsZXBsYXllcjovL3NpbG8tZ3JhbnRzIn0"
     },
     {
       "type": "allow-link",
@@ -1240,7 +1240,7 @@
       "reason": "a configured page origin with the default port",
       "error": "page_origin",
       "page_origin": "https://sync.example.net:443",
-      "string": "https://sync.example.net/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8vc2lsby1ncmFudHMifQ"
+      "string": "https://sync.example.net/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwicmV0dXJuIjoiZXhhbXBsZXBsYXllcjovL3NpbG8tZ3JhbnRzIn0"
     },
     {
       "type": "allow-link",
@@ -1249,7 +1249,7 @@
       "reason": "a configured page origin with a trailing dot",
       "error": "page_origin",
       "page_origin": "https://sync.example.net.",
-      "string": "https://sync.example.net/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8vc2lsby1ncmFudHMifQ"
+      "string": "https://sync.example.net/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwicmV0dXJuIjoiZXhhbXBsZXBsYXllcjovL3NpbG8tZ3JhbnRzIn0"
     },
     {
       "type": "allow-link",
@@ -1258,7 +1258,7 @@
       "reason": "a configured page origin with user info",
       "error": "page_origin",
       "page_origin": "https://user@sync.example.net",
-      "string": "https://sync.example.net/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8vc2lsby1ncmFudHMifQ"
+      "string": "https://sync.example.net/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwicmV0dXJuIjoiZXhhbXBsZXBsYXllcjovL3NpbG8tZ3JhbnRzIn0"
     },
     {
       "type": "allow-link",
@@ -1267,7 +1267,7 @@
       "reason": "an empty configured page origin",
       "error": "page_origin",
       "page_origin": "",
-      "string": "https://sync.example.net/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJCRU5vMWhEU2dacXhBeW1jQXZGa2JTWDhBR1g2aTBtZnZoeU96NzQ5RHc4MEUtbkxOQWVIZkl0Q0VxdGpwcDlBU0VkQl9OWFpkMjBQcm1oUjZOZ09iYTgiLCJyZXR1cm4iOiJleGFtcGxlcGxheWVyOi8vc2lsby1ncmFudHMifQ"
+      "string": "https://sync.example.net/allow#v1.eyJuYW1lIjoiRXhhbXBsZSBQbGF5ZXIiLCJrZXkiOiJiUXZ4X0YxMXB5bS14Vk5QeDVFdW5iclBoYzVBdUVRLUNSSWQ1dlljRUJjIiwicmV0dXJuIjoiZXhhbXBsZXBsYXllcjovL3NpbG8tZ3JhbnRzIn0"
     },
     {
       "type": "origin",

@@ -703,6 +703,23 @@ place: it skips only the carried tables the schema does not have (printing
 them; the live rows of those tables are not carried) and writes only the
 columns it has.
 
+### Sync v2 and earlier backups
+
+Manifest verification checks the restored schema before credential carry.
+A restore onto the same deployment can therefore have a v1 migration
+history and v2 keys. When the restore carries a 32-byte commitment for
+a matching account, `prepareSigningCommitments` retires legacy keys and
+replaces the old length checks in the carry transaction. The v2 startup migration can run
+again because the constraints keep their names. The previous release
+cannot use those commitments. `--accept-lost-credentials` does not
+disable the carry for a verified backup of the same deployment.
+
+[Separate mode](#separate-mode) carries no live credentials and omits the
+backup's app keys, revocation history and sessions. Accounts, roles and
+passwords revert to their state at backup time. The
+[user manual](https://siloserver.org/docs/backup-restore) covers recovery
+with the previous release and the credentials that must be replaced.
+
 ## Restore set
 
 `restore-set.tar` duplicates a small part of the database as versioned JSON

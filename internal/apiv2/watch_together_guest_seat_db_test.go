@@ -90,7 +90,7 @@ func newGuestSeatRoutes(t *testing.T) *guestSeatRoutes {
 		VALUES ($1, 'p-owner', 'Host'), ($2, 'p-owner', 'Guest')`, hostID, guestID); err != nil {
 		t.Fatal(err)
 	}
-	publicKey := make([]byte, 65)
+	publicKey := make([]byte, 32)
 	if _, err := rand.Read(publicKey); err != nil {
 		t.Fatal(err)
 	}

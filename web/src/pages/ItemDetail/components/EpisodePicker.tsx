@@ -7,10 +7,16 @@ import { Input } from "@/components/ui/input";
 import { useT } from "@/i18n";
 import { formatEpisodeLabel, labelsEpisodesByAirDate } from "@/lib/episodeCardLabels";
 import { cn } from "@/lib/utils";
-import { EPISODES_PER_PAGE, findEpisodes, rangeLabel } from "../seriesNavigation";
+import {
+  EPISODES_PER_PAGE,
+  findEpisodes,
+  rangeLabel,
+  type EpisodeSlide,
+} from "../seriesNavigation";
 
 interface Props {
   episodes: EpisodeListItem[];
+  slides: EpisodeSlide[];
   page: number;
   onSelect: (row: EpisodeListItem, id: string) => void;
   episodeLabels?: string;
@@ -21,6 +27,7 @@ interface Props {
 
 export default function EpisodePicker({
   episodes,
+  slides,
   page,
   onSelect,
   episodeLabels,
@@ -61,7 +68,7 @@ export default function EpisodePicker({
     return () => section?.removeEventListener("keydown", shortcut);
   }, []);
   const matches = mode && term.trim() ? findEpisodes(episodes, term, episodeLabels) : null;
-  const latest = episodes.at(-1)!;
+  const latest = episodes.at(-1);
   const name = (row: EpisodeListItem) =>
     formatEpisodeLabel({ ...row, episode_labels: episodeLabels });
   function select(row: EpisodeListItem, id: string) {
@@ -89,7 +96,7 @@ export default function EpisodePicker({
         aria-haspopup="dialog"
         onClick={(e) => open(e.currentTarget, "ranges")}
       >
-        <span className="max-w-[55vw] truncate">{rangeLabel(episodes, page, episodeLabels)}</span>
+        <span className="max-w-[55vw] truncate">{rangeLabel(slides, page, episodeLabels)}</span>
         <ChevronDown aria-hidden="true" />
       </Button>
       <Button
@@ -152,14 +159,16 @@ export default function EpisodePicker({
               {t("web.home.rows.kinds.nextUp")} {targetLabel}
             </Button>
           )}
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-auto max-w-full flex-wrap whitespace-normal"
-            onClick={() => select(latest, latest.content_id)}
-          >
-            {t("web.notifications.series.sortLatestEpisode")} {name(latest)}
-          </Button>
+          {latest && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-auto max-w-full flex-wrap whitespace-normal"
+              onClick={() => select(latest, latest.content_id)}
+            >
+              {t("web.notifications.series.sortLatestEpisode")} {name(latest)}
+            </Button>
+          )}
         </div>
         {matches ? (
           <div className="overlay-scroll max-h-80 overflow-y-auto">
@@ -200,11 +209,11 @@ export default function EpisodePicker({
                 : "grid-cols-2 min-[380px]:grid-cols-3 sm:grid-cols-4",
             )}
           >
-            {Array.from({ length: Math.ceil(episodes.length / EPISODES_PER_PAGE) }, (_, index) => {
+            {Array.from({ length: Math.ceil(slides.length / EPISODES_PER_PAGE) }, (_, index) => {
               const start = index * EPISODES_PER_PAGE;
-              const seen = episodes
+              const seen = slides
                 .slice(start, start + EPISODES_PER_PAGE)
-                .every((row) => row.user_data?.played);
+                .every((row) => !("node" in row) && row.user_data?.played);
               return (
                 <button
                   key={index}
@@ -221,7 +230,7 @@ export default function EpisodePicker({
                     onPage(index);
                   }}
                 >
-                  {rangeLabel(episodes, index, episodeLabels)}
+                  {rangeLabel(slides, index, episodeLabels)}
                   {seen && <Check aria-hidden="true" className="size-3.5" />}
                 </button>
               );
