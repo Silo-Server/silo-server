@@ -469,10 +469,14 @@ func checkDeferredConversion(t *testing.T, independent bool) {
 	if err := store.Put(ctx, poster, []byte("old poster")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, "UPDATE media_items SET poster_path=$1 WHERE content_id=$2", poster, old); err != nil {
+	if _, err := pool.Exec(ctx, "UPDATE media_items SET poster_path=$1, status='unmatched' WHERE content_id=$2", poster, old); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(l.root, "Film-trailer.mkv")
+	if _, err := pool.Exec(ctx, `INSERT INTO movie_match_queue (media_file_id, media_folder_id, state, parked_at)
+		SELECT id, media_folder_id, 'parked', now() FROM media_files WHERE content_id=$1`, old); err != nil {
+		t.Fatal(err)
+	}
 	var attachErr error
 	if independent {
 		batch := models.MovieExtraBatch{FolderID: id, Paths: []string{path}, LeaseToken: "conversion"}
@@ -500,5 +504,12 @@ func checkDeferredConversion(t *testing.T, independent bool) {
 	}
 	if _, err := store.Stat(ctx, poster); !errors.Is(err, blobstore.ErrNotFound) {
 		t.Fatalf("former item's unreferenced poster remains: %v", err)
+	}
+	var want []string
+	if independent {
+		want = []string{"conversion"}
+	}
+	if got := l.lines("remaining claims", `SELECT lease_token FROM movie_match_queue WHERE media_folder_id=$1`); !slices.Equal(got, want) {
+		t.Fatalf("remaining movie claims = %q, want %q", got, want)
 	}
 }

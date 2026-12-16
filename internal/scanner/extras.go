@@ -847,16 +847,23 @@ func (s *Scanner) saveExtra(ctx context.Context, extra models.MediaExtra, file *
 // The scan's membership sweep can finish before a deferred conversion.
 // Preserve the old links until conversion and cleanup commit together.
 func (s *Scanner) saveDeferredExtraFile(ctx context.Context, tx pgx.Tx, file models.MediaFile) ([]string, error) {
+	var primaryID int
 	var contentID, episodeID string
 	err := tx.QueryRow(ctx, `
-		SELECT COALESCE(content_id, ''), COALESCE(episode_id, '')
-		FROM media_files WHERE file_path=$1 AND media_folder_id=$2
-		FOR NO KEY UPDATE`, file.FilePath, file.MediaFolderID).Scan(&contentID, &episodeID)
+		SELECT id, COALESCE(content_id, ''), COALESCE(episode_id, '')
+		FROM media_files WHERE file_path=$1 AND media_folder_id=$2 AND extra_id IS NULL
+		FOR NO KEY UPDATE`, file.FilePath, file.MediaFolderID).Scan(&primaryID, &contentID, &episodeID)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err
 	}
 	if _, err := s.fileRepo.UpsertTx(ctx, tx, file); err != nil {
 		return nil, err
+	}
+	// Conversion keeps the file ID, but the matcher can no longer claim it.
+	if primaryID != 0 {
+		if _, err := tx.Exec(ctx, "DELETE FROM movie_match_queue WHERE media_file_id=$1", primaryID); err != nil {
+			return nil, err
+		}
 	}
 	return s.libraryRepo.ReconcileConvertedFileTx(ctx, tx, file.MediaFolderID, contentID, episodeID)
 }
