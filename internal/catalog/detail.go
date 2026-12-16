@@ -5648,30 +5648,6 @@ const ownEpisodeOrder = `(o.provider <> '' OR o.order_id <> '' OR o.file_order <
 // only sets file_order changes file matching, not the seasons.
 const renumberingEpisodeOrder = `(o.order_id <> '' OR o.layout <> 'seasons' OR (o.provider <> '' AND o.provider <> 'tmdb'))`
 
-// RenumbersSeasons checks both the configured order and the numbering applied
-// by metadata. Only an unconfigured series needs the default episode chain.
-func (r *ItemRepository) RenumbersSeasons(ctx context.Context, seriesID string, defaultProvider func(context.Context, string) (string, error)) (bool, error) {
-	var renumbered bool
-	var provider string
-	err := r.pool.QueryRow(ctx, `
-		SELECT EXISTS (SELECT 1 FROM series_episode_orders o WHERE o.series_id = $1 AND `+renumberingEpisodeOrder+`)
-		    OR EXISTS (SELECT 1 FROM episodes e WHERE e.series_id = $1 AND NOT e.unlisted
-		               AND (e.provider_numbering <> 'tmdb' OR e.provider_season_number <> e.season_number)),
-		    COALESCE((SELECT provider FROM series_episode_orders WHERE series_id = $1 AND provider <> ''),
-		        (SELECT f.episode_order_provider
-		         FROM media_item_libraries mil
-		         JOIN media_folders f ON f.id = mil.media_folder_id
-		         WHERE mil.content_id = $1 AND f.enabled AND f.episode_order_provider <> ''
-		         ORDER BY f.sort_order, f.id LIMIT 1), '')`, seriesID).Scan(&renumbered, &provider)
-	if err != nil || renumbered {
-		return renumbered, err
-	}
-	if provider == "" && defaultProvider != nil {
-		provider, err = defaultProvider(ctx, seriesID)
-	}
-	return provider != "" && provider != "tmdb", err
-}
-
 // episodeOrderSummary reads the series' own episode order; nil while it
 // follows its library or on a read failure, which only hides the label.
 func (s *DetailService) episodeOrderSummary(ctx context.Context, seriesID string) *EpisodeOrderSummary {

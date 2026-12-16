@@ -789,7 +789,9 @@ request covers the season), or `none`, with `season_number`. A `requestable` ans
 profile made the active request), `following` (it will be notified when the title arrives, because
 it made the request or follows it) and the series' `tmdb_id`. When someone else made the request,
 the card offers following it with `followRequestMedia` (`PUT /api/v2/requests/follows/series/{tmdb_id}`)
-and stops following with `unfollowRequestMedia`; a follow covers the title's active request, not
+and stops following with `unfollowRequestMedia`. For both operations send the season's
+`catalog_season_id` as a query parameter. If the series match changes, the server returns
+409 without changing the follow. Refresh the card before trying again. A follow covers the title's active request, not
 one season, and stopping removes every follow the profile has on the title, including one on an
 earlier request still waiting for its episodes. It is read from the database alone: no TMDB call and no watchlist
 update, so a season page can read it on every view. `requestable` promises that the series is in
@@ -816,7 +818,8 @@ still disagree about which episodes belong to the requested TMDB season.
 
 Send the complete offered body to `createRequest`, including `catalog_season_id`. The server
 checks the visible season again and locks the series and season mapping while inserting the
-request. If the series match or season number changed, refresh the offer after HTTP 409.
+request. It rechecks saved episode order and applied numbering in that transaction. If a
+refresh is writing the order or the mapping has changed, refresh the offer after HTTP 409.
 Requests made from discovery omit the catalog ID.
 
 The read takes the same

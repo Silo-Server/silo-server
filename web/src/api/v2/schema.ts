@@ -173835,7 +173835,10 @@ export interface operations {
   };
   followRequestMedia: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description When following or unfollowing from a season card, send its catalog season ID. A changed series match returns 409. */
+        catalog_season_id?: string;
+      };
       header: {
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -173955,7 +173958,10 @@ export interface operations {
   };
   unfollowRequestMedia: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description When following or unfollowing from a season card, send its catalog season ID. A changed series match returns 409. */
+        catalog_season_id?: string;
+      };
       header: {
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
@@ -174017,6 +174023,15 @@ export interface operations {
       };
       /** @description Not Acceptable */
       406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
         headers: {
           [name: string]: unknown;
         };

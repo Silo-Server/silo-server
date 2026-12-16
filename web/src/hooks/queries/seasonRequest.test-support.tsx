@@ -93,9 +93,13 @@ export function stubServer(states: Record<string, StateAnswer>, capability = "av
         }
         return reply();
       }
-      const follow = url.match(/\/api\/v2\/requests\/follows\/series\/(\d+)$/);
+      const follow = new URL(url, "http://localhost").pathname.match(
+        /\/api\/v2\/requests\/follows\/series\/(\d+)$/,
+      );
       if (follow && (method === "PUT" || method === "DELETE")) {
-        calls.push(`${method} follow ${follow[1]}`);
+        calls.push(
+          `${method} follow ${follow[1]} ${new URL(url, "http://localhost").searchParams.get("catalog_season_id")}`,
+        );
         const answer = () => {
           if (follows.fail) return problem(follows.fail);
           for (const [id, answer] of Object.entries(states)) {

@@ -204,15 +204,15 @@ func (f *fakeRequests) BrowseGenre(_ context.Context, viewer mediarequests.Viewe
 	return f.browse(viewer, "genre", slug, mediaType, sort, page)
 }
 
-func (f *fakeRequests) Follow(_ context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) (mediarequests.RequestState, error) {
-	if err := f.record(viewer, "follow", mediaType, tmdbID); err != nil {
+func (f *fakeRequests) Follow(_ context.Context, viewer mediarequests.Viewer, target mediarequests.FollowTarget) (mediarequests.RequestState, error) {
+	if err := f.record(viewer, "follow", target.MediaType, target.TMDBID); err != nil {
 		return mediarequests.RequestState{}, err
 	}
 	return mediarequests.RequestState{Status: mediarequests.StatusPending, Reason: "already_requested", Following: true}, nil
 }
 
-func (f *fakeRequests) Unfollow(_ context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) error {
-	return f.record(viewer, "unfollow", mediaType, tmdbID)
+func (f *fakeRequests) Unfollow(_ context.Context, viewer mediarequests.Viewer, target mediarequests.FollowTarget) error {
+	return f.record(viewer, "unfollow", target.MediaType, target.TMDBID)
 }
 
 // SeasonRequestState offers season 1 and reports season 2 as requested by
@@ -367,5 +367,18 @@ func TestCatalogRequestRejectsStaleOffer(t *testing.T) {
 	got := service.lastCreate
 	if rec.Code != http.StatusCreated || got.CatalogSeason == nil || got.TVDBID == nil || *got.TVDBID != 900000042 || got.IMDbID != "tt900000043" {
 		t.Fatalf("current offer: HTTP %d, submitted %+v", rec.Code, got)
+	}
+}
+
+func TestCatalogFollowRejectsRematchedSeries(t *testing.T) {
+	deps, _ := catalogDeps(t)
+	deps.Requests = fixtureRequests()
+	h := NewHandler(deps)
+	viewer := with(bearer(memberToken), "X-Profile-Id", "p-owner")
+	for _, method := range []string{http.MethodPut, http.MethodDelete} {
+		rec := do(t, h, method, Prefix+"/requests/follows/series/900000044?catalog_season_id=series:signal-harbor-S02", "", viewer)
+		if rec.Code != http.StatusConflict {
+			t.Errorf("%s stale follow: HTTP %d, want 409", method, rec.Code)
+		}
 	}
 }

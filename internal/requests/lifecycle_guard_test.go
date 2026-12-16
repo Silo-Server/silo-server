@@ -14,6 +14,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 // lifecycleTestRepository gives each test its own schema holding copies of the
@@ -863,6 +865,15 @@ func TestCatalogSeasonChangedDuringCreateDatabase(t *testing.T) {
 	for _, sql := range []string{
 		"CREATE TABLE media_items (LIKE public.media_items INCLUDING ALL)",
 		"CREATE TABLE seasons (LIKE public.seasons INCLUDING ALL)",
+		"CREATE TABLE media_item_libraries (LIKE public.media_item_libraries INCLUDING ALL)",
+		"CREATE TABLE media_folders (LIKE public.media_folders INCLUDING ALL)",
+		"CREATE TABLE library_provider_chains (LIKE public.library_provider_chains INCLUDING ALL)",
+		"CREATE TABLE plugin_installations (LIKE public.plugin_installations INCLUDING ALL)",
+		"CREATE TABLE series_episode_orders (LIKE public.series_episode_orders INCLUDING ALL)",
+		"CREATE TABLE episodes (LIKE public.episodes INCLUDING ALL)",
+		"CREATE TABLE episode_libraries (LIKE public.episode_libraries INCLUDING ALL)",
+		"INSERT INTO episodes (content_id, series_id, season_number, episode_number, title) VALUES ('ep', 'series', 1, 1, 'Pilot')",
+		"INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ('ep', 1)",
 		"INSERT INTO media_items (content_id, type, title, tmdb_id) VALUES ('series', 'series', 'Harbor', '42-harbor')",
 		"INSERT INTO seasons (content_id, series_id, season_number, title) VALUES ('season', 'series', 2, 'Winter')",
 	} {
@@ -894,6 +905,45 @@ func TestCatalogSeasonChangedDuringCreateDatabase(t *testing.T) {
 		t.Fatalf("replaced TVDB match: got %v, want conflict", err)
 	}
 	if _, err := pool.Exec(ctx, "UPDATE media_items SET tvdb_id=''"); err != nil {
+		t.Fatal(err)
+	}
+	// The order save precedes the refresh, so neither the season row nor
+	// the provider IDs have changed yet.
+	if _, err := pool.Exec(ctx, "INSERT INTO series_episode_orders (series_id, provider) VALUES ('series', 'tvdb')"); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"season", ""} {
+		record.Input.CatalogSeason.SeasonContentID = id
+		if _, err := repo.CreateRequest(ctx, record); !errors.Is(err, ErrInvalidState) {
+			t.Errorf("order changed for season %q: got %v, want conflict", id, err)
+		}
+	}
+	if _, err := pool.Exec(ctx, "DELETE FROM series_episode_orders"); err != nil {
+		t.Fatal(err)
+	}
+	record.Input.CatalogSeason.SeasonContentID = "season"
+	// A change to the default chain does not touch series_episode_orders.
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_folders (id, type, name, enabled) VALUES (1, 'series', 'Library', true);
+		INSERT INTO media_item_libraries (media_folder_id, content_id) VALUES (1, 'series');
+		INSERT INTO plugin_installations (id, plugin_id, version, install_path, enabled)
+			VALUES (1, 'fixture.metadata', '1.0.0', '/plugins/fixture', true);
+		INSERT INTO library_provider_chains (media_folder_id, plugin_installation_id, capability_id, capability_type, content_level, priority, enabled)
+			VALUES (1, 1, 'tmdb', 'metadata_provider.v1', 'episode', 1, true)`); err != nil {
+		t.Fatal(err)
+	}
+	order, err := catalog.ReadSeasonRequestOrder(ctx, pool, "series")
+	if err != nil {
+		t.Fatal(err)
+	}
+	record.Input.CatalogSeason.Order = order
+	if _, err := pool.Exec(ctx, "UPDATE library_provider_chains SET capability_id='tvdb'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.CreateRequest(ctx, record); !errors.Is(err, ErrInvalidState) {
+		t.Fatalf("default chain changed: got %v, want conflict", err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE library_provider_chains SET capability_id='tmdb'"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := repo.CreateRequest(ctx, record); err != nil {

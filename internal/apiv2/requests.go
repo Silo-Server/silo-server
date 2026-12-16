@@ -482,6 +482,7 @@ func registerRequests(reg *Registry) {
 	unfollow := humaOp(http.MethodDelete, Prefix+"/requests/follows/{media_type}/{tmdb_id}", opUnfollowRequestMedia, requestsTag,
 		"Stop following a title.")
 	unfollow.DefaultStatus = http.StatusNoContent
+	unfollow.Errors = []int{http.StatusConflict}
 	Register(reg, Operation{Operation: unfollow, Class: ClassProfileScoped, DemoRestricted: true, ServiceBacked: true, RetrySafety: RetrySafetyNaturalIdempotent, Origins: grantedRefusedRequestFlow}, reg.unfollowRequestMedia)
 
 	get := humaOp(http.MethodGet, Prefix+"/requests/{id}", opGetRequest, requestsTag,
@@ -654,24 +655,53 @@ type RequestMediaStateOutput struct {
 	Body RequestMediaState
 }
 
-func (reg *Registry) followRequestMedia(ctx context.Context, in *RequestMediaDetailInput) (*RequestMediaStateOutput, error) {
+type RequestFollowInput struct {
+	RequestMediaDetailInput
+	CatalogSeasonID string `query:"catalog_season_id" doc:"When following or unfollowing from a season card, send its catalog season ID. A changed series match returns 409."`
+}
+
+func (reg *Registry) followTarget(ctx context.Context, in *RequestFollowInput) (mediarequests.FollowTarget, *Problem) {
+	target := mediarequests.FollowTarget{MediaType: mediarequests.MediaType(in.MediaType), TMDBID: in.TMDBID}
+	if in.CatalogSeasonID == "" {
+		return target, nil
+	}
+	title, p := reg.catalogSeasonTitle(ctx, in.CatalogSeasonID, "")
+	if p != nil && p.Status != http.StatusNotFound {
+		return target, p
+	}
+	if title == nil || title.SeriesContentID == "" || title.TMDBID != in.TMDBID || target.MediaType != mediarequests.MediaTypeSeries {
+		return target, NewProblem(TypeConflict, "The series match has changed. Refresh the season and try again.")
+	}
+	target.CatalogSeriesID = title.SeriesContentID
+	return target, nil
+}
+
+func (reg *Registry) followRequestMedia(ctx context.Context, in *RequestFollowInput) (*RequestMediaStateOutput, error) {
 	svc, viewer, p := reg.requestViewer(ctx)
 	if p != nil {
 		return nil, p
 	}
-	state, err := svc.Follow(ctx, viewer, mediarequests.MediaType(in.MediaType), in.TMDBID)
+	target, p := reg.followTarget(ctx, in)
+	if p != nil {
+		return nil, p
+	}
+	state, err := svc.Follow(ctx, viewer, target)
 	if err != nil {
 		return nil, requestProblem(err)
 	}
 	return &RequestMediaStateOutput{Body: requestMediaStateOf(state)}, nil
 }
 
-func (reg *Registry) unfollowRequestMedia(ctx context.Context, in *RequestMediaDetailInput) (*struct{}, error) {
+func (reg *Registry) unfollowRequestMedia(ctx context.Context, in *RequestFollowInput) (*struct{}, error) {
 	svc, viewer, p := reg.requestViewer(ctx)
 	if p != nil {
 		return nil, p
 	}
-	if err := svc.Unfollow(ctx, viewer, mediarequests.MediaType(in.MediaType), in.TMDBID); err != nil {
+	target, p := reg.followTarget(ctx, in)
+	if p != nil {
+		return nil, p
+	}
+	if err := svc.Unfollow(ctx, viewer, target); err != nil {
 		return nil, requestProblem(err)
 	}
 	return nil, nil

@@ -578,10 +578,19 @@ export function useSeasonRequest(
   const follow = useMutation({
     mutationKey: SEASON_FOLLOW_MUTATION,
     retry: false,
-    mutationFn: ({ tmdbId, on }: { seriesId: string; tmdbId: number; on: boolean }) =>
+    mutationFn: ({
+      tmdbId,
+      on,
+      seasonId,
+    }: {
+      seriesId: string;
+      seasonId: string;
+      tmdbId: number;
+      on: boolean;
+    }) =>
       on
-        ? followRequestMediaV2("series", tmdbId).then(() => undefined)
-        : unfollowRequestMediaV2("series", tmdbId),
+        ? followRequestMediaV2("series", tmdbId, seasonId).then(() => undefined)
+        : unfollowRequestMediaV2("series", tmdbId, seasonId),
     onSuccess: (_data, variables) => {
       toast.success(
         variables.on
@@ -660,7 +669,7 @@ export function useSeasonRequest(
       toggle: () => {
         if (followPending || followingFor.current.has(seriesId)) return;
         followingFor.current.add(seriesId);
-        follow.mutate({ seriesId, tmdbId, on: !answer.following });
+        follow.mutate({ seriesId, seasonId, tmdbId, on: !answer.following });
       },
     };
   }

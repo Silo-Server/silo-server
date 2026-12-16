@@ -110,17 +110,17 @@ func TestRenumbersSeasonsFollowsLibraryNumberingDB(t *testing.T) {
 			if tc.seriesOrder == "tmdb" {
 				batchEquivExec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, provider_numbering)
 					VALUES ($1, $2, 1, 1, 'Fallback', 'tvdb')`, series+"-ep", series)
-				renumbered, err := NewItemRepository(pool).RenumbersSeasons(ctx, series, nil)
-				if err != nil || !renumbered {
-					t.Fatalf("TVDB fallback under TMDB order: renumbered = %v, err = %v", renumbered, err)
+				renumbered, err := NewItemRepository(pool).SeasonRequestOrder(ctx, series, nil)
+				if err != nil || !renumbered.Renumbered {
+					t.Fatalf("TVDB fallback under TMDB order: order = %v, err = %v", renumbered, err)
 				}
 				batchEquivExec(t, pool, `UPDATE episodes SET provider_numbering = 'tmdb' WHERE series_id = $1`, series)
 			}
-			got, err := NewItemRepository(pool).RenumbersSeasons(ctx, series, nil)
+			got, err := NewItemRepository(pool).SeasonRequestOrder(ctx, series, nil)
 			if err != nil {
 				t.Fatalf("RenumbersSeasons: %v", err)
 			}
-			if got != tc.wantRenumbers {
+			if got.Renumbered != tc.wantRenumbers {
 				t.Fatalf("RenumbersSeasons = %v, want %v", got, tc.wantRenumbers)
 			}
 		})

@@ -31,10 +31,10 @@ describe("useSeasonRequest following", () => {
     await waitFor(() => expect(label(result.current)).toBe("follow:true:false"));
     await waitFor(() => expect(label(copy.result.current)).toBe("follow:true:false"));
     expect(server.count("PUT follow")).toBe(1);
-    expect(server.calls).toContain("PUT follow 1416");
+    expect(server.calls).toContain("PUT follow 1416 season-2");
     click(result.current);
     await waitFor(() => expect(label(result.current)).toBe("follow:false:false"));
-    expect(server.calls).toContain("DELETE follow 1416");
+    expect(server.calls).toContain("DELETE follow 1416 season-2");
     await mutationsSettled(queryClient);
     queryClient.clear();
   });
@@ -175,7 +175,7 @@ describe("useSeasonRequest following", () => {
     server.follows.fail = 0;
     click(result.current);
     await mutationsSettled(queryClient);
-    await waitFor(() => expect(server.calls).toContain("DELETE follow 1416"));
+    await waitFor(() => expect(server.calls).toContain("DELETE follow 1416 season-2"));
     const read = () => queryClient.getQueryState(requestKeys.seasonState("series-1", "season-2"));
     await waitFor(() => expect(read()?.status === "error" && read()?.fetchStatus).toBe("idle"));
     expect(result.current.kind).toBe("none");

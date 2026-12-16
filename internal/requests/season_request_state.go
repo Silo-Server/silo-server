@@ -26,6 +26,7 @@ const (
 // SeasonRequestTitle is a library series and one of its seasons, with the
 // identifiers the catalog holds for it.
 type SeasonRequestTitle struct {
+	Order catalog.SeasonRequestOrder
 	// SeasonContentID is empty for a synthetic season derived from episodes.
 	SeasonContentID string
 	// SeriesContentID is the library series' content ID; the season's counts

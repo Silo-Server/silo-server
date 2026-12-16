@@ -411,7 +411,7 @@ func (h *CatalogResourceHandler) ItemUnavailableEpisodes(ctx context.Context, v 
 // external identifiers, title and year, and the season number. Missing
 // identifiers stay zero; the request state then has nothing to offer. A series
 // whose episode order, or its library's, renumbers its seasons
-// (RenumbersSeasons) gets no identifiers either:
+// (SeasonRequestOrder) gets no identifiers either:
 // its season numbers need not be TMDB's, so a request could name the wrong
 // season.
 func (h *CatalogResourceHandler) SeasonRequestTitle(ctx context.Context, v ItemViewer, id string) (mediarequests.SeasonRequestTitle, error) {
@@ -447,11 +447,11 @@ func (h *CatalogResourceHandler) SeasonRequestTitle(ctx context.Context, v ItemV
 	if season != nil {
 		out.SeasonContentID = season.ContentID
 	}
-	renumbered, err := h.items.itemRepo.RenumbersSeasons(ctx, seriesID, h.DefaultEpisodeProvider)
+	out.Order, err = h.items.itemRepo.SeasonRequestOrder(ctx, seriesID, h.DefaultEpisodeProvider)
 	if err != nil {
 		return mediarequests.SeasonRequestTitle{}, apiError(http.StatusInternalServerError, "internal_error", failed)
 	}
-	if renumbered {
+	if out.Order.Renumbered {
 		return out, nil
 	}
 	out.SetProviderIDs(series.TmdbID, series.TvdbID, series.ImdbID)

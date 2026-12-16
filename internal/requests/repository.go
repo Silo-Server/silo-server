@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/secret"
 )
 
@@ -385,6 +386,15 @@ type requestExecutor interface {
 func lockCatalogSeason(ctx context.Context, tx pgx.Tx, input CreateRequestInput) error {
 	target := input.CatalogSeason
 	changed := &InvalidStateError{Detail: "The season request has changed. Refresh the season and try again."}
+	// Do not wait behind a refresh that may need another pool connection.
+	var locked bool
+	if err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock_shared(hashtextextended($1, 0))`,
+		catalog.EpisodeOrderWritesLock(target.SeriesContentID)).Scan(&locked); err != nil {
+		return err
+	}
+	if !locked {
+		return changed
+	}
 	var tmdb, tvdb, imdb string
 	err := tx.QueryRow(ctx, `SELECT COALESCE(tmdb_id, ''), COALESCE(tvdb_id, ''), COALESCE(imdb_id, '') FROM media_items
 		WHERE content_id = $1 AND type = 'series' FOR SHARE`, target.SeriesContentID).Scan(&tmdb, &tvdb, &imdb)
@@ -401,6 +411,13 @@ func lockCatalogSeason(ctx context.Context, tx pgx.Tx, input CreateRequestInput)
 		(current.TVDBID == nil) != (target.TVDBID == nil) ||
 		(current.TVDBID != nil && *current.TVDBID != *target.TVDBID) ||
 		len(input.Seasons) != 1 || input.Seasons[0] != target.Season {
+		return changed
+	}
+	order, err := catalog.ReadSeasonRequestOrder(ctx, tx, target.SeriesContentID)
+	if err != nil {
+		return err
+	}
+	if order.Renumbered || order != target.Order {
 		return changed
 	}
 	var exists bool

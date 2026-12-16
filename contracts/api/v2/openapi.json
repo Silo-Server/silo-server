@@ -269268,6 +269268,16 @@
               "minimum": 1,
               "type": "integer"
             }
+          },
+          {
+            "description": "When following or unfollowing from a season card, send its catalog season ID. A changed series match returns 409.",
+            "explode": false,
+            "in": "query",
+            "name": "catalog_season_id",
+            "schema": {
+              "description": "When following or unfollowing from a season card, send its catalog season ID. A changed series match returns 409.",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -269323,6 +269333,16 @@
               }
             },
             "description": "Not Acceptable"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
             "content": {
@@ -269441,6 +269461,16 @@
               "format": "int64",
               "minimum": 1,
               "type": "integer"
+            }
+          },
+          {
+            "description": "When following or unfollowing from a season card, send its catalog season ID. A changed series match returns 409.",
+            "explode": false,
+            "in": "query",
+            "name": "catalog_season_id",
+            "schema": {
+              "description": "When following or unfollowing from a season card, send its catalog season ID. A changed series match returns 409.",
+              "type": "string"
             }
           }
         ],
