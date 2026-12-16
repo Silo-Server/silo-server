@@ -23,6 +23,13 @@ func NewPgFiringClaims(pool *pgxpool.Pool) *PgFiringClaims {
 	return &PgFiringClaims{pool: pool}
 }
 
+// A first schedule edit and a default claim must agree which came first.
+// There is no task_schedules row to lock until that edit commits.
+func lockTaskFirings(ctx context.Context, tx pgx.Tx, key string) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('task_firing_claims:' || $1, 0))`, key)
+	return err
+}
+
 // ClaimFiring takes a transaction-scoped advisory lock on the task, so claims
 // of one task run one at a time, then inserts the claim unless one exists at
 // slot, or taken within window of due or of now, or whose own firing was
@@ -33,16 +40,16 @@ func NewPgFiringClaims(pool *pgxpool.Pool) *PgFiringClaims {
 // pruned in the same transaction, by one claim at a time: a task that stopped firing (an uninstalled
 // plugin's) doesn't keep its claims, and a short-interval task never prunes
 // a long-interval task's claim inside that claim's window.
-func (r *PgFiringClaims) ClaimFiring(ctx context.Context, key string, slot time.Time, window time.Duration, due time.Time) (bool, error) {
+func (r *PgFiringClaims) ClaimFiring(ctx context.Context, key string, slot time.Time, window time.Duration, due time.Time, requireUnsaved bool) (bool, error) {
 	window = max(window, 0)
 	won := false
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('task_firing_claims:' || $1, 0))`, key); err != nil {
+		if err := lockTaskFirings(ctx, tx, key); err != nil {
 			return fmt.Errorf("locking task firing claims: %w", err)
 		}
 		var taken bool
 		if err := tx.QueryRow(ctx, `
-			SELECT EXISTS (
+			SELECT ($5 AND EXISTS (SELECT 1 FROM task_schedules WHERE task_key = $1)) OR EXISTS (
 				SELECT 1 FROM task_firing_claims
 				WHERE task_key = $1
 				  AND (slot = $2
@@ -51,7 +58,7 @@ func (r *PgFiringClaims) ClaimFiring(ctx context.Context, key string, slot time.
 				                OR claimed_at > clock_timestamp() - $3 * interval '1 microsecond'))
 				       OR (due_at > $4::timestamptz - $3 * interval '1 microsecond'
 				           AND due_at < $4::timestamptz + $3 * interval '1 microsecond'))
-			)`, key, slot, window.Microseconds(), due).Scan(&taken); err != nil {
+			)`, key, slot, window.Microseconds(), due, requireUnsaved).Scan(&taken); err != nil {
 			return fmt.Errorf("reading task firing claims: %w", err)
 		}
 		if taken {

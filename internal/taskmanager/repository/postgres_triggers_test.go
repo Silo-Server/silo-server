@@ -21,6 +21,7 @@ func (t defaultIntervalTask) Name() string                                      
 func (defaultIntervalTask) Description() string                                         { return "" }
 func (defaultIntervalTask) Category() taskmanager.TaskCategory                          { return taskmanager.TaskCategorySystem }
 func (defaultIntervalTask) IsHidden() bool                                              { return false }
+func (defaultIntervalTask) ClaimsFirings() bool                                         { return true }
 func (defaultIntervalTask) FollowsDefaultTriggers() bool                                { return true }
 func (defaultIntervalTask) Execute(context.Context, taskmanager.ProgressReporter) error { return nil }
 func (t defaultIntervalTask) DefaultTriggers() []taskmanager.TriggerConfig {
@@ -66,6 +67,107 @@ func TestUnsavedDefaultIntervalSurvivesRestartDB(t *testing.T) {
 	if got := start(2*time.Hour, 0); !got.Equal(first.Add(time.Hour)) {
 		t.Fatalf("changed default due at %v, want %v", got, first.Add(time.Hour))
 	}
+}
+
+type blockingDefaultTask struct {
+	defaultIntervalTask
+	running chan struct{}
+}
+
+func (task blockingDefaultTask) Execute(ctx context.Context, _ taskmanager.ProgressReporter) error {
+	close(task.running)
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+type observedClaims struct {
+	*PgFiringClaims
+	result chan bool
+}
+
+func (c observedClaims) ClaimFiring(ctx context.Context, key string, slot time.Time, window time.Duration, due time.Time, requireUnsaved bool) (bool, error) {
+	won, err := c.PgFiringClaims.ClaimFiring(ctx, key, slot, window, due, requireUnsaved)
+	if err == nil {
+		c.result <- won
+	}
+	return won, err
+}
+
+func TestOverdueDefaultAdmissionDB(t *testing.T) {
+	pool := taskHistoryTestPool(t)
+	ctx := t.Context()
+	repo := NewPgTriggerRepository(pool)
+	claims := NewPgFiringClaims(pool)
+	start := func(t *testing.T, task defaultIntervalTask, factory taskmanager.TriggerFactory) bool {
+		t.Helper()
+		observed := observedClaims{claims, make(chan bool, 1)}
+		m := taskmanager.New(repo, NewPgExecutionRepository(pool), factory, slog.New(slog.DiscardHandler))
+		m.SetFiringClaims(observed)
+		m.Register(task)
+		m.Start(ctx)
+		defer m.Stop()
+		select {
+		case won := <-observed.result:
+			return won
+		case <-time.After(5 * time.Second):
+			t.Fatal("no firing decision")
+			return false
+		}
+	}
+	overdue := func(t *testing.T) defaultIntervalTask {
+		t.Helper()
+		key := taskKey(t, pool, "overdue")
+		t.Cleanup(func() {
+			for _, table := range []string{"task_default_first_seen", "task_firing_claims", "task_schedules"} {
+				_, _ = pool.Exec(context.Background(), "DELETE FROM "+table+" WHERE task_key=$1", key)
+			}
+		})
+		if _, err := pool.Exec(ctx, `INSERT INTO task_default_first_seen (task_key,first_seen_at) VALUES ($1,now()-interval '3 hours')`, key); err != nil {
+			t.Fatal(err)
+		}
+		return defaultIntervalTask{key, time.Hour}
+	}
+	t.Run("another replica still running", func(t *testing.T) {
+		task := overdue(t)
+		winner := taskmanager.New(repo, NewPgExecutionRepository(pool), triggers.New, slog.New(slog.DiscardHandler))
+		winner.SetFiringClaims(claims)
+		running := make(chan struct{})
+		winner.Register(blockingDefaultTask{task, running})
+		winner.Start(ctx)
+		defer winner.Stop()
+		select {
+		case <-running:
+		case <-time.After(5 * time.Second):
+			t.Fatal("first replica did not start")
+		}
+		// Model an on-time winner still running past the claim window.
+		var onTime bool
+		if err := pool.QueryRow(ctx, `UPDATE task_firing_claims c SET claimed_at=due_at
+   FROM task_default_first_seen s WHERE c.task_key=$1 AND s.task_key=c.task_key
+   RETURNING c.due_at = s.first_seen_at + interval '1 hour'`, task.key).Scan(&onTime); err != nil || !onTime {
+			t.Fatalf("first claim did not name the original deadline: %v", err)
+		}
+		if start(t, task, triggers.New) {
+			t.Fatal("late replica claimed the same first firing")
+		}
+	})
+	t.Run("schedule cleared during load", func(t *testing.T) {
+		task := overdue(t)
+		clearBeforeArming := func(cfg taskmanager.TriggerConfig) taskmanager.Trigger {
+			if _, err := repo.ReplaceSchedule(ctx, task.key, 0, nil); err != nil {
+				t.Fatal(err)
+			}
+			return triggers.New(cfg)
+		}
+		if start(t, task, clearBeforeArming) {
+			t.Fatal("claimed a default after a saved clear")
+		}
+	})
+	t.Run("still unsaved", func(t *testing.T) {
+		if !start(t, overdue(t), triggers.New) {
+			t.Fatal("skipped an unclaimed first firing")
+		}
+	})
 }
 
 // A saved schedule reports when its triggers were saved, and saving it again

@@ -102,7 +102,7 @@ type recordingClaims struct {
 	slots []time.Time
 }
 
-func (c *recordingClaims) ClaimFiring(_ context.Context, _ string, slot time.Time, _ time.Duration, _ time.Time) (bool, error) {
+func (c *recordingClaims) ClaimFiring(_ context.Context, _ string, slot time.Time, _ time.Duration, _ time.Time, _ bool) (bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.slots = append(c.slots, slot)
@@ -150,7 +150,7 @@ func TestTriggerLoopRunsOnlyClaimedFirings(t *testing.T) {
 	configured := func(cfg TriggerConfig) Trigger {
 		return configuredTrigger{testTrigger: newTestTrigger(), cfg: cfg}
 	}
-	w.setTriggers([]TriggerConfig{{Type: TriggerTypeInterval, IntervalMs: 20}}, configured, nil, false)
+	w.setTriggers([]TriggerConfig{{Type: TriggerTypeInterval, IntervalMs: 20}}, configured, nil, false, false)
 	go m.triggerLoop(ctx, w)
 
 	deadline := time.After(time.Second)
@@ -211,7 +211,7 @@ func TestRetiredWorkerDoesNotClaimFiring(t *testing.T) {
 	hourly := TriggerConfig{Type: TriggerTypeInterval, IntervalMs: 3_600_000}
 	w.setTriggers([]TriggerConfig{hourly}, func(cfg TriggerConfig) Trigger {
 		return configuredTrigger{testTrigger: newTestTrigger(), cfg: cfg}
-	}, nil, false)
+	}, nil, false, false)
 	loopDone := make(chan struct{})
 	go func() {
 		m.triggerLoop(ctx, w)
@@ -235,7 +235,7 @@ type gatedFiringClaim struct {
 	release chan struct{}
 }
 
-func (c gatedFiringClaim) ClaimFiring(ctx context.Context, _ string, _ time.Time, _ time.Duration, _ time.Time) (bool, error) {
+func (c gatedFiringClaim) ClaimFiring(ctx context.Context, _ string, _ time.Time, _ time.Duration, _ time.Time, _ bool) (bool, error) {
 	close(c.entered)
 	select {
 	case <-c.release:
@@ -263,7 +263,7 @@ func TestRetirementRecordsRunForClaimAlreadyInFlight(t *testing.T) {
 			t.Fatal(err)
 		}
 		trigger := oneShotTestTrigger{configuredTrigger{testTrigger: newTestTrigger(), cfg: TriggerConfig{Type: TriggerTypeStartup}}}
-		w.setTriggers([]TriggerConfig{trigger.Config()}, func(TriggerConfig) Trigger { return trigger }, nil, false)
+		w.setTriggers([]TriggerConfig{trigger.Config()}, func(TriggerConfig) Trigger { return trigger }, nil, false, false)
 		go m.triggerLoop(ctx, w)
 		trigger.ch <- struct{}{}
 		<-claim.entered

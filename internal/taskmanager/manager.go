@@ -246,10 +246,10 @@ func (m *TaskManager) loadWorker(ctx context.Context, w *taskWorker) error {
 		err = historyErr
 	}
 	if base == nil && err == nil && (unsaved || historyErr == nil) {
-		base, err = m.firstRunBase(ctx, key, unsaved, configs)
+		base, err = m.firstRunBase(ctx, w, unsaved, configs)
 	}
 	if err == nil {
-		w.setTriggers(configs, m.triggerFactory, base, false)
+		w.setTriggers(configs, m.triggerFactory, base, unsaved, false)
 	}
 	w.scheduleMu.Unlock()
 	return err
@@ -333,20 +333,22 @@ func (m *TaskManager) ReloadSchedule(ctx context.Context, key string, presentati
 	configs, unsaved, err := m.savedSchedule(ctx, w)
 	scheduleChanged := err == nil && !w.runsSchedule(configs)
 	var base *ExecutionResult
-	if scheduleChanged && unsaved {
+	if unsaved && (scheduleChanged || !w.pendingRegistration.IsZero()) {
 		if historyErr := m.reloadLastResult(ctx, w); hasInterval(configs) {
 			err = historyErr
 		}
 		w.mu.RLock()
 		neverRun := w.lastResult == nil
 		w.mu.RUnlock()
-		if err == nil && neverRun {
-			base, err = m.firstRunBase(ctx, key, true, configs)
+		if !neverRun {
+			w.pendingRegistration = time.Time{}
+		} else if err == nil {
+			base, err = m.firstRunBase(ctx, w, true, configs)
 		}
 	}
 	installed := scheduleChanged && err == nil
 	if installed {
-		w.setTriggers(configs, m.triggerFactory, base, true)
+		w.setTriggers(configs, m.triggerFactory, base, unsaved, true)
 	}
 	w.scheduleMu.Unlock()
 	if installed || presentationChanged {
@@ -893,7 +895,7 @@ func (m *TaskManager) UpdateTriggers(key string, triggerConfigs []TriggerConfig)
 		return err
 	}
 
-	w.setTriggers(triggerConfigs, m.triggerFactory, nil, true)
+	w.setTriggers(triggerConfigs, m.triggerFactory, nil, false, true)
 	w.notify()
 	return nil
 }
@@ -941,7 +943,7 @@ func (m *TaskManager) UpdateSchedule(ctx context.Context, key string, expected i
 	if err != nil {
 		return Schedule{}, err
 	}
-	w.setTriggers(saved.Triggers, m.triggerFactory, nil, true)
+	w.setTriggers(saved.Triggers, m.triggerFactory, nil, false, true)
 	w.notify()
 	return saved, nil
 }

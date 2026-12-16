@@ -55,9 +55,18 @@ history determines the next interval. Disabling a task keeps its first
 registration time. Re-enabling the same task under the same installation
 can therefore run it immediately if its first interval has elapsed.
 
+When a first interval is overdue, each server claims the original deadline
+even if its timer fires much later. PostgreSQL serializes the claim with
+schedule edits. If an administrator has already saved a schedule, including
+an empty one, the default cannot claim that firing. An edit does not cancel
+a run already admitted.
+
 Daily, weekly and startup defaults run even if Silo cannot read history or
-record the registration time. Silo still tries to record that time so a
-later switch to an interval can use it.
+record the registration time. After a failed write the worker remembers
+when it first tried and retries on sync, even if the default is unchanged.
+The timer stays armed. A later switch to an interval uses the time recorded
+in PostgreSQL. If the worker disappears before any server records it, the
+next registration starts the clock.
 
 For an unsaved interval, the registry retries a failed history read or
 registration on the next sync. Until then, a task loading at startup or

@@ -17,7 +17,7 @@ type TriggerRepository interface {
 }
 
 type defaultRegistrationStore interface {
-	RecordDefaultFirstSeen(context.Context, string) (time.Time, error)
+	RecordDefaultFirstSeen(context.Context, string, time.Duration) (time.Time, error)
 }
 
 // Schedule is the persisted configuration, independent of live worker state.
@@ -42,13 +42,12 @@ type GuardedTriggerRepository interface {
 
 // A task's first interval counts from its schedule edit or, for unsaved
 // defaults, from first registration. Neither moves on restart.
-func (m *TaskManager) firstRunBase(ctx context.Context, key string, unsaved bool, configs []TriggerConfig) (*ExecutionResult, error) {
+func (m *TaskManager) firstRunBase(ctx context.Context, w *taskWorker, unsaved bool, configs []TriggerConfig) (*ExecutionResult, error) {
+	key := w.task.Key()
 	var base time.Time
 	var err error
 	if unsaved {
-		if repo, ok := m.triggerRepo.(defaultRegistrationStore); ok {
-			base, err = repo.RecordDefaultFirstSeen(ctx, key)
-		}
+		base, err = m.recordRegistration(ctx, w)
 	} else if repo, ok := m.triggerRepo.(GuardedTriggerRepository); ok {
 		var schedule Schedule
 		schedule, err = repo.GetSchedule(ctx, key)
@@ -65,4 +64,21 @@ func (m *TaskManager) firstRunBase(ctx context.Context, key string, unsaved bool
 		return nil, nil
 	}
 	return &ExecutionResult{TaskKey: key, CompletedAt: base}, nil
+}
+
+// Caller holds scheduleMu. Subtract the time spent waiting for a retry
+// from the database clock so replica clock differences don't move the base.
+func (m *TaskManager) recordRegistration(ctx context.Context, w *taskWorker) (time.Time, error) {
+	repo, ok := m.triggerRepo.(defaultRegistrationStore)
+	if !ok {
+		return time.Time{}, nil
+	}
+	if w.pendingRegistration.IsZero() {
+		w.pendingRegistration = time.Now()
+	}
+	seen, err := repo.RecordDefaultFirstSeen(ctx, w.task.Key(), time.Since(w.pendingRegistration))
+	if err == nil {
+		w.pendingRegistration = time.Time{}
+	}
+	return seen, err
 }

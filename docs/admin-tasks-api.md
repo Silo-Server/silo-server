@@ -135,10 +135,11 @@ its last renewal. A graceful shutdown cancels runs in progress, records them
 the same way, and waits up to five seconds for those writes. The admin API
 reports these as ordinary failures. A task's interval counts from its last run
 that wasn't interrupted, so a run cut off by a restart runs again once due.
-At startup, a task that has never run counts from when its schedule was
-saved. A plugin task without a saved schedule counts from its first
-registration, using the current binding or manifest interval. Restarting
-the server does not postpone that first run.
+At startup, a task that has never run counts its first interval from when
+its schedule was saved. For an unsaved plugin interval, the current binding
+or manifest interval counts from first registration. Restarting the server
+does not postpone that first run. Daily, weekly and startup triggers follow
+their own schedules.
 
 `GET /api/v2/admin/tasks/refresh_metadata/metrics` returns typed queue counters
 and at most ten entries per sample list. Other tasks return 404. A sample's
