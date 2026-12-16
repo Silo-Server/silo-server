@@ -423,3 +423,51 @@ func TestFullScanInBatchesFindsCatalogedExtrasDB(t *testing.T) {
 		t.Fatalf("rescan: file rows changed: before %v, after %v", idsBefore, idsAfter)
 	}
 }
+
+// The match worker can convert a file after the scan that handed it off
+// already finished reconciling library memberships.
+func TestDeferredExtraConversionDB(t *testing.T) {
+	pool := newScannerTestPool(t)
+	ctx := t.Context()
+	l := newBatchedScanLibrary(t, pool, "movies", []string{"Film.mkv", "Film-trailer.mkv"}, 1)
+	id := l.folder.ID
+	if _, err := pool.Exec(ctx, `INSERT INTO media_folder_paths (media_folder_id, path) VALUES ($1, $2)`, id, l.root); err != nil {
+		t.Fatal(err)
+	}
+	movie := fmt.Sprintf("movie-conversion-%d", id)
+	old := movie + "-old"
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.WithoutCancel(ctx), `DELETE FROM media_items WHERE content_id IN ($1, $2)`, movie, old)
+	})
+	for name, owner := range map[string]string{"Film.mkv": movie, "Film-trailer.mkv": old} {
+		if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status, genres)
+			VALUES ($1, 'movie', $2, 'matched', '{}'::text[])`, owner, name); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := l.scanner.fileRepo.Upsert(ctx, models.MediaFile{
+			MediaFolderID: id, FilePath: filepath.Join(l.root, name), ContentID: owner, FileSize: 1,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := l.scanner.libraryRepo.Upsert(ctx, owner, id, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := filepath.Join(l.root, "Film-trailer.mkv")
+	batch := models.MovieExtraBatch{FolderID: id, Paths: []string{path}, LeaseToken: "conversion"}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO movie_match_queue (media_file_id, media_folder_id, lease_token, deferred_extra_paths)
+		SELECT id, media_folder_id, $2, $3 FROM media_files WHERE content_id=$1
+		RETURNING media_file_id`, movie, batch.LeaseToken, batch.Paths).Scan(&batch.FileID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.scanner.AttachMovieExtras(ctx, batch); err != nil {
+		t.Fatal(err)
+	}
+	if file, err := l.scanner.fileRepo.GetByPath(ctx, path); err != nil || file.ExtraID == "" || file.ContentID != "" {
+		t.Fatalf("trailer not converted: %+v, %v", file, err)
+	}
+	if got := l.lines("after conversion", `SELECT content_id FROM media_item_libraries WHERE media_folder_id=$1`); !slices.Equal(got, []string{movie}) {
+		t.Fatalf("visible movies = %v, want only %s", got, movie)
+	}
+}

@@ -7,21 +7,23 @@ import (
 	"log/slog"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // MovieExtraAttacher publishes the owners the scanner actually updated, even
 // when another path in the batch still needs a retry.
-func (w *MatchWorker) MovieExtraAttacher(attach func(context.Context, int, []string) (map[string]struct{}, error)) func(context.Context, int, []string) error {
-	return func(ctx context.Context, folderID int, paths []string) error {
-		parents, err := attach(ctx, folderID, paths)
+func (w *MatchWorker) MovieExtraAttacher(attach func(context.Context, models.MovieExtraBatch) (map[string]struct{}, error)) func(context.Context, models.MovieExtraBatch) error {
+	return func(ctx context.Context, batch models.MovieExtraBatch) error {
+		parents, err := attach(ctx, batch)
 		for parent := range parents {
-			w.publishCatalogItemChanged(ctx, folderID, parent, "metadata_updated")
+			w.publishCatalogItemChanged(ctx, batch.FolderID, parent, "metadata_updated")
 		}
 		return err
 	}
 }
 
-func (r *MovieMatchQueueRepository) SetExtraAttacher(attach func(context.Context, int, []string) error) {
+func (r *MovieMatchQueueRepository) SetExtraAttacher(attach func(context.Context, models.MovieExtraBatch) error) {
 	r.attachExtras = attach
 }
 
@@ -33,7 +35,7 @@ func (r *MovieMatchQueueRepository) DeferMovieExtras(ctx context.Context, folder
  SELECT mf.id, mf.file_path
  FROM movie_match_queue q JOIN media_files mf ON mf.id=q.media_file_id
  LEFT JOIN media_items mi ON mi.content_id=mf.content_id
- WHERE q.media_folder_id=$1 AND mf.media_folder_id=$1 AND q.state='pending'
+ WHERE q.media_folder_id=$1 AND mf.media_folder_id=$1 AND q.state IN ('pending', 'parked')
    AND `+movieQueueFileNeedsMatchCond, folderID)
 	if err != nil {
 		return nil, err
@@ -61,14 +63,14 @@ func (r *MovieMatchQueueRepository) DeferMovieExtras(ctx context.Context, folder
 		if len(paths) == 0 {
 			continue
 		}
-		// Failed matches can display extras now. Keep the paths too, since a
-		// later match may delete the provisional owner during a rebind.
+		// Failed matches can display extras now. Even a parked match can
+		// later be retried and delete the provisional owner during a rebind.
 		var waitForMatch bool
 		err := r.pool.QueryRow(ctx, `
  UPDATE movie_match_queue q
  SET deferred_extra_paths=ARRAY(SELECT DISTINCT unnest(deferred_extra_paths || $3::text[]))
  FROM media_files mf LEFT JOIN media_items mi ON mi.content_id=mf.content_id
- WHERE q.media_folder_id=$1 AND q.media_file_id=$2 AND q.state='pending'
+ WHERE q.media_folder_id=$1 AND q.media_file_id=$2 AND q.state IN ('pending', 'parked')
    AND mf.id=$2 AND mf.media_folder_id=$1 AND mf.file_path=$4
    AND `+movieQueueFileNeedsMatchCond+`
  RETURNING q.failure_kind='' AND lower(trim(COALESCE(mi.status, 'pending')))='pending'`, folderID, m.id, paths, m.path).Scan(&waitForMatch)
@@ -88,25 +90,24 @@ func (r *MovieMatchQueueRepository) DeferMovieExtras(ctx context.Context, folder
 // A successful match keeps its lease until the scanner acknowledges the paths.
 // Failed matches already have their own schedule and keep the paths for retry.
 func (r *MovieMatchQueueRepository) finishExtras(ctx context.Context, row pgx.Row, fileID int, token string, attached bool) error {
-	var folderID int
-	var paths []string
-	err := row.Scan(&folderID, &paths)
+	batch := models.MovieExtraBatch{FileID: fileID, LeaseToken: token}
+	err := row.Scan(&batch.FolderID, &batch.Paths, &batch.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("finishing movie queue row: %w", err)
 	}
-	if attached || len(paths) == 0 {
+	if attached || len(batch.Paths) == 0 {
 		return nil
 	}
 	if r.attachExtras == nil {
 		err = errors.New("movie extra attacher unavailable")
 	} else {
-		err = r.attachExtras(ctx, folderID, paths)
+		err = r.attachExtras(ctx, batch)
 	}
 	if err != nil {
-		slog.WarnContext(ctx, "metadata: attaching deferred extras failed", "folder_id", folderID, "error", err)
+		slog.WarnContext(ctx, "metadata: attaching deferred extras failed", "folder_id", batch.FolderID, "error", err)
 	}
 	if token == "" {
 		return nil

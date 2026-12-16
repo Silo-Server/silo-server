@@ -141,6 +141,16 @@ type MovieMatchJob struct {
 	ExtrasOnly     bool
 }
 
+// MovieExtraBatch identifies the queue row handing its paths to the scanner.
+// A failed match releases its lease, so its update time identifies that attempt.
+type MovieExtraBatch struct {
+	UpdatedAt  time.Time
+	FolderID   int
+	FileID     int
+	LeaseToken string
+	Paths      []string
+}
+
 // MovieMatchQueueEntry represents one pending or parked movie-file job.
 type MovieMatchQueueEntry struct {
 	MediaFileID               int

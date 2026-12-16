@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -10,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/fspath"
@@ -614,9 +617,15 @@ func (c *extrasClassifier) deferredExtra(path string) (extraCandidate, bool, err
 	return extra, true, nil
 }
 
+type deferredAttachment struct {
+	batch   models.MovieExtraBatch
+	parents map[string]struct{}
+}
+
 // AttachMovieExtras processes only the paths discovered by the original walk.
 // Recheck the current roots, ignore rules and ownership before acknowledgement.
-func (s *Scanner) AttachMovieExtras(ctx context.Context, folderID int, paths []string) (map[string]struct{}, error) {
+func (s *Scanner) AttachMovieExtras(ctx context.Context, batch models.MovieExtraBatch) (map[string]struct{}, error) {
+	folderID, paths := batch.FolderID, batch.Paths
 	folder, err := s.folderRepo.GetByID(ctx, folderID)
 	if err != nil || folder == nil || !folder.Enabled {
 		return nil, err
@@ -645,7 +654,7 @@ func (s *Scanner) AttachMovieExtras(ctx context.Context, folderID int, paths []s
 		return nil, err
 	}
 	parents := make(map[string]struct{})
-	stats := s.processExtraFiles(ctx, folder, extras, existing, nil, parents)
+	stats := s.processExtraFiles(ctx, folder, extras, existing, nil, &deferredAttachment{batch, parents})
 	if failures+stats.Errors > 0 || len(stats.Deferred) > 0 {
 		return parents, fmt.Errorf("attaching movie extras: %d file errors, %d unresolved owners", failures+stats.Errors, len(stats.Deferred))
 	}
@@ -665,7 +674,7 @@ func (s *Scanner) processExtraFiles(
 	extras []extraCandidate,
 	existingByPath map[string]*scanStateFile,
 	sidecars SidecarListing,
-	parents map[string]struct{},
+	deferred *deferredAttachment,
 ) extrasScanStats {
 	var stats extrasScanStats
 	if len(extras) == 0 || s.extraRepo == nil {
@@ -712,46 +721,34 @@ func (s *Scanner) processExtraFiles(
 		existing := existingByPath[candidate.Path]
 		extraID := extraContentID(candidate.Path, parentID, existing)
 
-		// Upsert the entity before the unchanged check so parent/kind/title
-		// converge on every scan (a rematched parent or reclassified kind
-		// must not be masked by an unchanged file), and the sidecar image
-		// too: replacing only the image leaves the video unchanged.
-		stillSource, err := s.extraRepo.Upsert(ctx, models.MediaExtra{
+		// Always refresh the parent, classification and still image, even
+		// when the backing video is unchanged.
+		extra := models.MediaExtra{
 			ContentID: extraID,
 			ParentID:  parentID,
 			Kind:      candidate.Kind,
 			Title:     naming.ExtraTitleFromFile(candidate.Path),
-		})
+		}
+		fileModifiedAt := normalizeFileModifiedAt(info.ModTime())
+		var file *models.MediaFile
+		if !extraFileUnchanged(existing, extraID, info.Size(), fileModifiedAt) {
+			file = &models.MediaFile{
+				MediaFolderID: folder.ID, FilePath: candidate.Path, FileSize: info.Size(),
+				FileModifiedAt: &fileModifiedAt, ExtraID: extraID,
+			}
+			s.probeExtraFile(ctx, file, existing)
+		}
+		stillSource, err := s.saveExtra(ctx, extra, file, deferred)
 		if err != nil {
 			slog.WarnContext(ctx, "scanner: extra upsert failed", "component", "scanner", "path", candidate.Path, "error", err)
 			stats.Errors++
 			continue
 		}
-		if parents != nil {
-			parents[parentID] = struct{}{}
-		}
 		s.syncExtraStill(ctx, extraID, candidate.Path, stillSource, stillDirs)
 
-		fileModifiedAt := normalizeFileModifiedAt(info.ModTime())
-		if extraFileUnchanged(existing, extraID, info.Size(), fileModifiedAt) {
+		if file == nil {
 			stats.Unchanged++
-			continue
-		}
-
-		mf := models.MediaFile{
-			MediaFolderID:  folder.ID,
-			FilePath:       candidate.Path,
-			FileSize:       info.Size(),
-			FileModifiedAt: &fileModifiedAt,
-			ExtraID:        extraID,
-		}
-		if err := s.upsertExtraFile(ctx, mf, existing); err != nil {
-			slog.WarnContext(ctx, "scanner: extra file upsert failed", "component", "scanner", "path", candidate.Path, "error", err)
-			stats.Errors++
-			continue
-		}
-
-		if existing == nil {
+		} else if existing == nil {
 			stats.New++
 		} else {
 			stats.Updated++
@@ -775,15 +772,15 @@ func (stats extrasScanStats) log(ctx context.Context, folderID int) {
 	}
 }
 
-func (s *Scanner) upsertExtraFile(ctx context.Context, mf models.MediaFile, existing *scanStateFile) error {
+func (s *Scanner) probeExtraFile(ctx context.Context, mf *models.MediaFile, existing *scanStateFile) {
 	hints := s.gatherHints(mf.FilePath)
 	probe, probeSource, probeRejected := s.probeFile(ctx, mf.FilePath, probeRejectionStands(existing, mf.FileSize, *mf.FileModifiedAt))
 
 	mf.FileHash = hints.FileHash
 	if probe != nil {
-		applyProbeData(&mf, probe, probeSource)
+		applyProbeData(mf, probe, probeSource)
 	} else if probeRejected {
-		markProbeRejected(&mf)
+		markProbeRejected(mf)
 	}
 	if mf.SubtitleTracks == nil {
 		mf.SubtitleTracks = []models.SubtitleTrack{}
@@ -791,12 +788,62 @@ func (s *Scanner) upsertExtraFile(ctx context.Context, mf models.MediaFile, exis
 	if mf.ExternalSubtitles == nil {
 		mf.ExternalSubtitles = []models.ExternalSubtitle{}
 	}
+}
 
-	// The upsert clears content/episode linkage atomically when extra_id
-	// is set, so a pre-existing primary row (e.g. a "-trailer" file
-	// previously scanned as a movie version) converts in one statement.
-	_, err := s.fileRepo.Upsert(ctx, mf)
-	return err
+func (s *Scanner) saveExtra(ctx context.Context, extra models.MediaExtra, file *models.MediaFile, deferred *deferredAttachment) (string, error) {
+	if deferred == nil {
+		source, err := s.extraRepo.Upsert(ctx, extra)
+		if err == nil && file != nil {
+			_, err = s.fileRepo.Upsert(ctx, *file)
+		}
+		return source, err
+	}
+
+	// A successor can take over during probing. Hold the claim only for
+	// the catalog writes so the old worker cannot undo its replacement.
+	var source, former string
+	batch := deferred.batch
+	err := pgx.BeginFunc(ctx, s.fileRepo.Pool(), func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `SELECT 1 FROM movie_match_queue
+			WHERE media_file_id=$1 AND media_folder_id=$2 AND lease_token=$3
+			  AND ($3 <> '' OR updated_at=$4) FOR SHARE`,
+			batch.FileID, batch.FolderID, batch.LeaseToken, batch.UpdatedAt)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return errors.New("movie extra claim superseded")
+		}
+		source, former, err = s.extraRepo.UpsertTx(ctx, tx, extra)
+		if err != nil || file == nil {
+			return err
+		}
+		return s.saveDeferredExtraFile(ctx, tx, *file)
+	})
+	if err == nil {
+		deferred.parents[extra.ParentID] = struct{}{}
+		if former != "" {
+			deferred.parents[former] = struct{}{}
+		}
+	}
+	return source, err
+}
+
+// The scan's membership sweep can finish before a deferred conversion.
+// Preserve the old links until conversion and cleanup commit together.
+func (s *Scanner) saveDeferredExtraFile(ctx context.Context, tx pgx.Tx, file models.MediaFile) error {
+	var contentID, episodeID string
+	err := tx.QueryRow(ctx, `
+		SELECT COALESCE(content_id, ''), COALESCE(episode_id, '')
+		FROM media_files WHERE file_path=$1 AND media_folder_id=$2
+		FOR NO KEY UPDATE`, file.FilePath, file.MediaFolderID).Scan(&contentID, &episodeID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	if _, err := s.fileRepo.UpsertTx(ctx, tx, file); err != nil {
+		return err
+	}
+	return s.libraryRepo.ReconcileConvertedFileTx(ctx, tx, file.MediaFolderID, contentID, episodeID)
 }
 
 // extraContentID is the content id for an extra backed by path: the id its

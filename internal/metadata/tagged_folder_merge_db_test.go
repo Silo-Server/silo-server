@@ -573,12 +573,32 @@ func checkLateMovieVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 	worker := metadata.NewMatchWorker(h.service, files, 1, 1, time.Hour)
-	queue.SetExtraAttacher(worker.MovieExtraAttacher(h.scan.AttachMovieExtras))
+	attach := worker.MovieExtraAttacher(h.scan.AttachMovieExtras)
+	var successor models.MovieMatchJob
+	queue.SetExtraAttacher(func(ctx context.Context, batch models.MovieExtraBatch) error {
+		// Transfer the lease after the old worker has begun attachment.
+		if _, err := h.pool.Exec(ctx, "UPDATE movie_match_queue SET available_at=NOW() WHERE media_file_id=$1", batch.FileID); err != nil {
+			t.Fatal(err)
+		}
+		claimed, err := queue.ClaimByFolderAndPathPrefix(ctx, folder.ID, dir, 1, time.Time{})
+		if err != nil || len(claimed) != 1 || claimed[0].File.ID != batch.FileID {
+			t.Fatalf("reclaim attachment: %v, %v", claimed, err)
+		}
+		successor = claimed[0]
+		return attach(ctx, batch)
+	})
 	worker.SetMovieFileClaimer(&heldMovieClaim{queue, jobs[0]})
 	if n, err := worker.ProcessBatch(ctx); err != nil || n != 1 {
 		t.Fatalf("match: %d, %v", n, err)
 	}
 	item := h.expectMatched(t, movie, batman)
+	if got, err := catalog.NewExtraRepository(h.pool).ListWithFilesByParentID(ctx, item.contentID); err != nil || len(got) != 0 {
+		t.Fatalf("superseded worker attached trailer: %v, %v", got, err)
+	}
+	queue.SetExtraAttacher(attach)
+	if err := queue.Delete(ctx, successor.File.ID, successor.LeaseToken); err != nil {
+		t.Fatal(err)
+	}
 	h.expectSingleTrailer(t, item.contentID)
 	checkAttachmentError(t, queue, folder.ID)
 	if err := files.UpdateContentID(ctx, late.ID, late.FilePath, item.contentID); err != nil {
@@ -766,6 +786,17 @@ func (h *ingestHarness) checkNewOwner(t *testing.T, worker *metadata.MatchWorker
 	if _, err := scanner.NewFileRepository(h.pool).Upsert(ctx, models.MediaFile{MediaFolderID: folder.ID, FilePath: path, ContentID: id}); err != nil {
 		t.Fatal(err)
 	}
+	// A previous scan assigned the trailer to a third movie that still exists.
+	former := fmt.Sprintf("former-%d", folder.ID)
+	if _, err := h.pool.Exec(ctx, "INSERT INTO media_items (content_id,type,title,status) VALUES ($1,'movie','Former','matched')", former); err != nil {
+		t.Fatal(err)
+	}
+	trailer := filepath.Join(dir, taggedName(batman)+"-trailer.mkv")
+	if _, err := catalog.NewExtraRepository(h.pool).Upsert(ctx, models.MediaExtra{
+		ContentID: contentid.ForLocal(trailer), ParentID: former, Kind: models.ExtraKindTrailer, Title: "Trailer",
+	}); err != nil {
+		t.Fatal(err)
+	}
 	hub := notifications.NewHub("test", nil)
 	worker.SetRealtimeHub(hub)
 	events, stop := hub.Subscribe()
@@ -775,14 +806,17 @@ func (h *ingestHarness) checkNewOwner(t *testing.T, worker *metadata.MatchWorker
 		t.Fatalf("attachment: %d, %v", n, err)
 	}
 	h.expectSingleTrailer(t, id)
-	var changed []string
+	// The first worker stopped after linking Batman. Recovery must announce
+	// that match as well as the new movie that received the trailer.
+	changed := make(map[string]int)
 	for event := range events {
 		if event.Type == notifications.TypeCatalogItemChanged {
-			changed = append(changed, event.ContentID)
+			changed[event.ContentID]++
 		}
 	}
-	if len(changed) != 1 || changed[0] != id {
-		t.Fatalf("changed %v, want only %s", changed, id)
+	recovered := "movie-tmdb-" + batman.tmdb
+	if len(changed) != 3 || changed[former] != 1 || changed[recovered] != 1 || changed[id] != 1 {
+		t.Fatalf("changed %v, want %s, %s and %s once each", changed, recovered, id, former)
 	}
 }
 
@@ -806,22 +840,24 @@ func (h *ingestHarness) expectSingleTrailer(t *testing.T, id string) {
 	}
 }
 
-func failedExtraAttachment(t *testing.T, attach func(context.Context, int, []string) error, dir, scenario string) func(context.Context, int, []string) error {
+func failedExtraAttachment(t *testing.T, attach func(context.Context, models.MovieExtraBatch) error, dir, scenario string) func(context.Context, models.MovieExtraBatch) error {
 	t.Helper()
-	return func(ctx context.Context, id int, paths []string) error {
+	return func(ctx context.Context, batch models.MovieExtraBatch) error {
 		if scenario == "directory offline" {
 			link := filepath.Join(dir, "Extras")
 			if err := os.Symlink(link+".missing", link); err != nil {
 				t.Fatal(err)
 			}
-			return attach(ctx, id, []string{filepath.Join(link, "Other.mkv"), paths[0]})
+			batch.Paths = []string{filepath.Join(link, "Other.mkv"), batch.Paths[0]}
+			return attach(ctx, batch)
 		}
 		if scenario == "trailer offline" {
-			link := filepath.Join(filepath.Dir(paths[0]), "Offline.mkv")
+			link := filepath.Join(filepath.Dir(batch.Paths[0]), "Offline.mkv")
 			if err := os.Symlink(link+".missing", link); err != nil {
 				t.Fatal(err)
 			}
-			return attach(ctx, id, []string{link})
+			batch.Paths = []string{link}
+			return attach(ctx, batch)
 		}
 		if scenario == "symlink offline" {
 			offline := filepath.Join(dir, "offline")
@@ -831,13 +867,16 @@ func failedExtraAttachment(t *testing.T, attach func(context.Context, int, []str
 			if err := os.Symlink(filepath.Join(offline, "missing"), filepath.Join(offline, "Film.mkv")); err != nil {
 				t.Fatal(err)
 			}
-			return attach(ctx, id, []string{filepath.Join(offline, "Trailers", "First Look.mkv")})
+			batch.Paths = []string{filepath.Join(offline, "Trailers", "First Look.mkv")}
+			return attach(ctx, batch)
 		}
 		if scenario == "owner unavailable" {
-			return attach(ctx, id, []string{filepath.Join(dir, "offline", "Trailers", "First Look.mkv")})
+			batch.Paths = []string{filepath.Join(dir, "offline", "Trailers", "First Look.mkv")}
+			return attach(ctx, batch)
 		}
 		if scenario == "extra stat failed" {
-			return attach(ctx, id, []string{filepath.Join(filepath.Dir(paths[0]), strings.Repeat("x", 256)+".mkv")})
+			batch.Paths = []string{filepath.Join(filepath.Dir(batch.Paths[0]), strings.Repeat("x", 256)+".mkv")}
+			return attach(ctx, batch)
 		}
 		return context.Canceled
 	}
@@ -847,7 +886,7 @@ func (h *ingestHarness) checkParkedMovie(t *testing.T, worker *metadata.MatchWor
 	t.Helper()
 	ctx := t.Context()
 	id := job.File.MediaFolderID
-	queue.SetExtraAttacher(func(context.Context, int, []string) error { return context.Canceled })
+	queue.SetExtraAttacher(func(context.Context, models.MovieExtraBatch) error { return context.Canceled })
 	for attempt := range 3 {
 		if attempt > 0 {
 			job = h.reclaimMovie(t, queue, filepath.Dir(movie), job)
@@ -1041,6 +1080,11 @@ func checkExactTrailer(t *testing.T, parked, siblings bool) {
 	h := newIngestHarness(t, &stubTMDB{movies: []catalogMovie{batman, monk, bataan}})
 	root := t.TempDir()
 	folder := h.movieLibrary(t, root)
+	if parked {
+		// Retrying the provisional movie will merge it into this existing item.
+		writeMovieFile(t, filepath.Join(root, "Original"), taggedName(batman)+".mkv")
+		h.ingest(t, folder)
+	}
 	if siblings {
 		root = filepath.Join(root, "Collection")
 		writeMovieFile(t, root, taggedName(monk)+".mkv")
@@ -1068,13 +1112,21 @@ func checkExactTrailer(t *testing.T, parked, siblings bool) {
 	}
 	if parked {
 		h.expectSingleTrailer(t, job.File.ContentID)
-		return
+		if n, err := queue.RetryNowByFolder(ctx, folder.ID); err != nil || n != 1 {
+			t.Fatalf("retry parked movie: %d, %v", n, err)
+		}
+		job = h.reclaimMovie(t, queue, root, job)
 	}
 	worker := metadata.NewMatchWorker(h.service, files, 1, 1, time.Hour)
 	queue.SetExtraAttacher(worker.MovieExtraAttacher(h.scan.AttachMovieExtras))
 	worker.SetMovieFileClaimer(&heldMovieClaim{queue, job})
 	if n, err := worker.ProcessBatch(ctx); err != nil || n != 1 {
 		t.Fatalf("match movie: %d, %v", n, err)
+	}
+	if parked {
+		item := h.expectMatched(t, movie, batman)
+		h.expectSingleTrailer(t, item.contentID)
+		return
 	}
 	if item := h.itemOf(t, movie); item.status != "matched" || item.contentID != job.File.ContentID {
 		t.Fatalf("expected confirmed skeleton, got %+v", item)
@@ -1107,7 +1159,12 @@ func checkUnmatchedTrailer(t *testing.T) {
 		t.Fatal(err)
 	}
 	worker := metadata.NewMatchWorker(h.service, files, 1, 1, time.Hour)
-	queue.SetExtraAttacher(worker.MovieExtraAttacher(h.scan.AttachMovieExtras))
+	attach := worker.MovieExtraAttacher(h.scan.AttachMovieExtras)
+	var failed models.MovieExtraBatch
+	queue.SetExtraAttacher(func(ctx context.Context, batch models.MovieExtraBatch) error {
+		failed = batch
+		return attach(ctx, batch)
+	})
 	process := func(job models.MovieMatchJob) {
 		worker.SetMovieFileClaimer(&heldMovieClaim{queue, job})
 		if _, err := worker.ProcessBatch(ctx); err != nil {
@@ -1121,8 +1178,16 @@ func checkUnmatchedTrailer(t *testing.T) {
 		t.Fatalf("expected unmatched version, got %+v", item)
 	}
 	h.expectSingleTrailer(t, item.contentID)
+	// Both failed attempts release their leases. The older attachment
+	// must still be fenced out while the newer one is waiting for retry.
+	previous := failed
+	job := h.reclaimMovie(t, queue, dir, jobs[0])
+	process(job)
+	if _, err := h.scan.AttachMovieExtras(ctx, previous); err == nil {
+		t.Fatal("attachment from the previous failure was still accepted")
+	}
 	provider.movies = []catalogMovie{batman}
-	process(h.reclaimMovie(t, queue, dir, jobs[0]))
+	process(h.reclaimMovie(t, queue, dir, job))
 	h.expectMatched(t, movie, batman)
 	h.expectSingleTrailer(t, owner.contentID)
 }

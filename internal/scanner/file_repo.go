@@ -3489,7 +3489,7 @@ func (r *FileRepository) GetByExtraID(ctx context.Context, extraID string) ([]*m
 // path for a possible rebind. A pending skeleton must wait for matching.
 const extraParentID = `COALESCE(e.series_id, CASE WHEN NOT EXISTS (
 	SELECT 1 FROM movie_match_queue q JOIN media_items mi ON mi.content_id = mf.content_id
-	WHERE q.media_file_id = mf.id AND q.state = 'pending'
+	WHERE q.media_file_id = mf.id AND q.state IN ('pending', 'parked')
 	  AND (lower(trim(mi.status)) = 'pending'
 	       OR (lower(trim(mi.status)) IN ('unmatched', 'ambiguous')
 	           AND NOT COALESCE($4 = ANY(q.deferred_extra_paths), false)))

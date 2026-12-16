@@ -835,7 +835,8 @@ func (w *MatchWorker) processQueuedMovieFile(ctx context.Context, job models.Mov
 	}
 
 	if job.ExtrasOnly {
-		return w.finishQueuedMovie(ctx, job, "")
+		// The previous worker may have committed the match before publishing it.
+		return w.finishQueuedMovie(ctx, job, file.ContentID)
 	}
 	skeleton, reusedLinkedItem, err := w.queuedMovieSkeleton(ctx, file, job.RerunRequested, folder.paths...)
 	if err != nil {

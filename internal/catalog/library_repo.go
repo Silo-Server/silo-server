@@ -520,18 +520,48 @@ func (r *LibraryItemRepository) reconcileMemberships(ctx context.Context, folder
 }
 
 func (r *LibraryItemRepository) reconcileMembershipsOnce(ctx context.Context, folderID int, contentIDs, protectedPathPrefixes []string, onlyFileless bool) (int, int, []string, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return 0, 0, nil, fmt.Errorf("beginning membership reconciliation transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	removed, deleted, dirs, err := r.reconcileMembershipsTx(ctx, tx, folderID, contentIDs, protectedPathPrefixes, onlyFileless)
+	if err != nil {
+		return 0, 0, nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, 0, nil, fmt.Errorf("committing membership reconciliation transaction: %w", err)
+	}
+	return removed, deleted, dirs, nil
+}
+
+// ReconcileConvertedFileTx repairs a primary file's former memberships in the
+// transaction that cleared its links. Like ReconcileRelinkedItems, it leaves
+// items with missing files for a scan that knows which roots are reachable.
+func (r *LibraryItemRepository) ReconcileConvertedFileTx(ctx context.Context, tx pgx.Tx, folderID int, contentID, episodeID string) error {
+	if episodeID != "" {
+		_, seriesIDs, err := deleteStaleEpisodeMemberships(ctx, tx, folderID, []string{episodeID})
+		if err != nil {
+			return err
+		}
+		if err := RecomputeSeriesEpisodeMembershipDenorms(ctx, tx, seriesIDs); err != nil {
+			return err
+		}
+	}
+	if contentID == "" {
+		return nil
+	}
+	_, _, _, err := r.reconcileMembershipsTx(ctx, tx, folderID, []string{contentID}, nil, true)
+	return err
+}
+
+func (r *LibraryItemRepository) reconcileMembershipsTx(ctx context.Context, tx pgx.Tx, folderID int, contentIDs, protectedPathPrefixes []string, onlyFileless bool) (int, int, []string, error) {
 	args := []any{folderID}
 	itemPredicate := ""
 	if contentIDs != nil {
 		args = append(args, contentIDs)
 		itemPredicate = " AND mil.content_id = ANY($2::text[])"
 	}
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return 0, 0, nil, fmt.Errorf("beginning membership reconciliation transaction: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
 	// Manga series items (type='manga') are virtual parents with no media_file of
 	// their own — their membership is keyed to having chapters, not files. Exclude
 	// them here so file-presence reconciliation never sweeps a live series; orphan
@@ -630,10 +660,6 @@ func (r *LibraryItemRepository) reconcileMembershipsOnce(ctx context.Context, fo
 				return 0, 0, nil, fmt.Errorf("enqueueing catalog search orphan deletes: %w", err)
 			}
 		}
-	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return 0, 0, nil, fmt.Errorf("committing membership reconciliation transaction: %w", err)
 	}
 
 	return len(removedContentIDs), deletedItems, orphanedImageDirs, nil
