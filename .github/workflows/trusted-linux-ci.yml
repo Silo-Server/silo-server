@@ -34,10 +34,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          # Paginate so pruning covers every cache on this ref, even above the CLI's default list limit.
-          gh api --paginate -X GET "repos/$GH_REPO/actions/caches" \
+          # Docker waits for CI success. Cache API errors should only cost
+          # cache hits. Never choose entries to delete from a partial list.
+          if ! gh api --paginate -X GET "repos/$GH_REPO/actions/caches" \
             -f ref="$GITHUB_REF" -f per_page=100 \
-            --jq '.actions_caches[] | {id, key, ref, createdAt: .created_at}' > "$RUNNER_TEMP/go-caches.json"
+            --jq '.actions_caches[] | {id, key, ref, createdAt: .created_at}' > "$RUNNER_TEMP/go-caches.json"; then
+            echo "::warning::Could not list all CI caches. Skipping cleanup."
+            exit 0
+          fi
           cache_ids="$(jq -sr --arg ref "$GITHUB_REF" '
             map(select(.ref == $ref)) |
             # Retire the old per-job caches, including the unsplit DB job.
@@ -53,7 +57,9 @@ jobs:
           while IFS= read -r cache_id; do
             [ -n "$cache_id" ] || continue
             echo "Deleting CI cache: $cache_id"
-            gh cache delete "$cache_id"
+            if ! gh cache delete "$cache_id"; then
+              echo "::warning::Could not delete CI cache $cache_id."
+            fi
           done <<< "$cache_ids"
 
   # Select jobs with the tools from main even when a PR changes them.
