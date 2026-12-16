@@ -762,6 +762,90 @@ an episode date a provider has since corrected takes "Replace all metadata".
 
 `/api/v1` and the Jellyfin-compatible API are unchanged.
 
+## Upcoming and missing episodes
+
+`GET /api/v2/catalog/items/{id}/unavailable-episodes` (`listCatalogItemUnavailableEpisodes`)
+lists the episodes of a season item that no library has a file for, in episode order. It answers
+with the same episode list items as `listCatalogItemEpisodes` and takes the same artwork and
+library query parameters. Only listed episodes with an `air_date` appear; unlisted and undated
+episodes do not. The list holds both episodes still to air and aired ones still missing: a client
+compares `air_date` (a calendar date, no time zone) with its own local date, treating today and
+later as upcoming. An episode whose `still_is_episode_still` is `false` carries series artwork in
+`still_url`, not a still of its own. A season the catalog only knows from its episodes (no season
+row) answers an empty list, and 404 when none of its episodes is in a library, as item detail does;
+the request state below answers the same 404.
+
+Season pages show these episodes as cards among the ones the library has: upcoming ones faded with
+their air date, missing ones marked missing, with more than three missing episodes in a row folded
+into one card. A missing card's request asks for the episode's season, since requests name
+seasons; it is offered under the same conditions as requesting a missing season on the series
+page.
+
+`GET /api/v2/catalog/items/{id}/request-state` (`getCatalogItemRequestState`) answers what a
+missing card offers for a season item: `state` is `requestable`, `requested` (the title's active
+request covers the season), or `none`, with `season_number`. A `requestable` answer carries
+`request`, a `MediaRequestCreate` body naming only that season, which the client posts to
+`createRequest` unchanged. A `requested` answer also carries `requested_by_viewer` (the viewing
+profile made the active request), `following` (it will be notified when the title arrives, because
+it made the request or follows it) and the series' `tmdb_id`. When someone else made the request,
+the card offers following it with `followRequestMedia` (`PUT /api/v2/requests/follows/series/{tmdb_id}`)
+and stops following with `unfollowRequestMedia`. For both operations send the season's
+`catalog_season_id` as a query parameter. If the series match changes or the season no longer
+resolves, the server returns 409 without changing the follow. For example, a reorder can move
+every episode out of a synthetic season. Refresh the card before trying again. A change to
+numbering still permits a follow when the season resolves to the same series. A follow covers the title's
+active request. Stopping removes every follow the profile has on the title, including one on an
+earlier request still waiting for its episodes. It is read from the database alone: no TMDB call and no watchlist
+update, so a season page can read it on every view. `requestable` promises that the series is in
+the library, the season is not complete there and no active request covers it, and the profile
+may request it now, as the series request page decides it. One exception: the read does not know
+TMDB's season list, so a season TMDB does not list (yet, or under another number) can answer
+`requestable`. `createRequest` then refuses it with a 4xx when it can read the series from TMDB;
+when that TMDB read fails, it skips its season checks (whether TMDB lists the season and whether the library already has it complete) and accepts the named season; its other checks still apply. When several catalog copies share a title, the read counts the copy
+selected by the same external ID lookup as `createRequest`, without writing provider IDs. A profile with an age-rating limit
+always gets `none`, because checking the title's certification needs TMDB; it requests from the
+request page. A series without a TMDB ID answers `none`, and so does a series an admin gave an
+episode order that can renumber its seasons (another order than the provider's default, another
+layout than the provider's seasons, or TVDB as the provider): its season numbers need not be
+TMDB's, so a request could name the wrong season. Choosing a file naming scheme or selecting
+TMDB's default order does not by itself suppress a request.
+A series with no provider of its own answers `none` too when its library's episode order provider
+is TVDB (the first enabled library holding it that sets one, as metadata reads it). The read also checks the episode rows. If metadata recorded a provider other than TMDB or
+a season number different from the original, the answer stays `none` even when the configured
+order is TMDB. When neither the series nor its libraries select a provider, the server checks
+the first remote episode provider in the series' default chain. A TVDB chain suppresses
+the offer even when the episode rows have no recorded provider. A chain led by TMDB keeps it.
+If that chain also includes TVDB and a row has no recorded numbering, the two providers can
+still disagree about which episodes belong to the requested TMDB season.
+
+Send the complete offered body to `createRequest`, including `catalog_season_id`. The server
+checks the visible season again and locks the series and season mapping while inserting the
+request. It rechecks saved episode order and applied numbering in that transaction. If a
+refresh is writing the order or the mapping has changed, refresh the offer after HTTP 409.
+Requests made from discovery omit the catalog ID.
+
+The read takes the same
+`library_id` parameter and visibility rules as the season itself, so a season the viewer cannot
+open answers 404. Clients read it only for a season with a missing card, treat a failure or 404 as
+`none`. After posting a request, whatever its outcome, they treat every loaded season of the title as stale
+and offer it no Request chip until a new read of that season succeeds. While the reads they start at
+once are running, they offer no Request chip for the title at all. When each read runs is up to the
+client: the web app reads the seasons on screen at once and the others when they are shown again.
+
+`GET /api/v2/capabilities/unavailable-episodes` (`getUnavailableEpisodesCapability`) reports
+`state: available` on servers that offer the list and the request state. A client checks it before
+calling either and shows no such cards on servers without it.
+
+The administrator setting `catalog.show_unavailable_episodes` (default `true`) turns the feature
+off server-wide. Off, the capability reports `state: disabled`, the list answers an empty `200`
+without looking up the item or checking its ID (an unknown or hidden item id also gets one), and
+the request state
+answers `none`, without a restart. The request state still checks that the viewer can see the
+season, so it keeps answering `404` for one they cannot. A client still holding an earlier
+`available` answer reads those empty answers, so it shows no new cards either. Query validation
+done before the handler still applies while the setting is off: an invalid artwork parameter such
+as `image_size` or `still_width` still gets a `422`.
+
 ## External IDs on cards
 
 Movie and series cards carry `imdb_id`, `tmdb_id`, and `tvdb_id`, the same IDs
