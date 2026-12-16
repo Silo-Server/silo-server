@@ -3739,6 +3739,7 @@ func (s *MetadataService) mergeAndPersist(
 		itemWriteSteps{
 			sidecar:            sidecarRecord,
 			movieFileID:        req.movieFileID,
+			fieldsOnly:         req.writesFieldsOnly(),
 			identityChosen:     req.Mode == ModeIdentify,
 			clearLocalizations: clearLocalizations,
 			clearChildEdits:    replacesShow,
@@ -4026,6 +4027,7 @@ func (s *MetadataService) clearUnlistedCredits(ctx context.Context, contentID st
 // Identify dropping its work ids, and the work ids the providers' answers claim.
 type itemWriteSteps struct {
 	movieFileID int
+	fieldsOnly  bool
 	// sidecar, when set, stores the sidecar record of the files an initial match
 	// read, in the transaction that moves the item to matched, when the row was
 	// absent or a skeleton (writeItemWithMatchRecord).
@@ -4195,6 +4197,17 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 	}
 	if err := catalog.GuardMetadataCurationItems(ctx, tx, item.ContentID); err != nil {
 		return err
+	}
+	// A conversion to an extra may have removed the movie since the merge
+	// read it. Hold the existing row through the fields-only upsert.
+	if steps.fieldsOnly {
+		tag, err := tx.Exec(ctx, "SELECT 1 FROM media_items WHERE content_id=$1 FOR UPDATE", item.ContentID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return catalog.ErrItemNotFound
+		}
 	}
 	// A Reset to Provider drops the stored locks before the upsert, whose
 	// artwork columns read them, and commits or fails with the reset's values.

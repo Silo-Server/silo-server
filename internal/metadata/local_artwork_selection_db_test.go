@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -658,6 +659,47 @@ func selectionCorrectionDropsPreviousArt(t *testing.T) {
 		t.Errorf("banner = %q from %q, want none: the previous match's image", item.BannerPath, item.BannerSourcePath)
 	}
 	f.assertSource(item, ArtworkSlotBackdrop, bFanart, "B owns it and has no view")
+}
+
+func TestFieldsOnlyWriteAfterExtraConversionDB(t *testing.T) {
+	for _, mode := range []string{"bulk enrichment", "local reapply"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newSelectionFixture(t)
+			ctx := context.Background()
+			f.seed(f.id, models.MediaItem{}, f.a)
+
+			// The provider-ID read follows the item read. Finish converting
+			// its last file to a trailer in between, on another connection.
+			config := f.pool.Config()
+			converted := false
+			config.PrepareConn = func(ctx context.Context, _ *pgx.Conn) (bool, error) {
+				if converted {
+					return true, nil
+				}
+				err := pgx.BeginFunc(ctx, f.pool, func(tx pgx.Tx) error {
+					_, err := catalog.NewLibraryItemRepository(f.pool).ReconcileConvertedFileTx(ctx, tx, f.a.id, f.id, "")
+					return err
+				})
+				converted = err == nil
+				return converted, err
+			}
+			providers, err := pgxpool.NewWithConfig(ctx, config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer providers.Close()
+			f.service.providerIDRepo = catalog.NewProviderIDRepository(providers)
+			req := ProcessRequest{ContentID: f.id, FolderID: strconv.Itoa(f.a.id), Mode: ModeScheduledRefresh,
+				Language: "en", enrichmentOnly: mode == "bulk enrichment", localReapply: mode == "local reapply"}
+			_, err = f.service.mergeAndPersist(ctx, req, &MetadataResult{HasMetadata: true, Title: "Film"}, nil, nil, nil, "movie")
+			if !converted || !errors.Is(err, catalog.ErrItemNotFound) {
+				t.Errorf("converted = %v, write error = %v, want missing item", converted, err)
+			}
+			if _, err := f.items.GetByID(ctx, f.id); !errors.Is(err, catalog.ErrItemNotFound) {
+				t.Fatalf("former movie after conversion: %v, want missing item", err)
+			}
+		})
+	}
 }
 
 // A title held by several libraries picks each artwork slot's image from what

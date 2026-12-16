@@ -120,6 +120,7 @@
 ./internal/scanner TestScanLeavesOutFilesWithoutVideoDB
 ./internal/scanner TestScanFileRetiresFileWithoutVideoDB
 ./internal/scanner TestMatchLinkRefusedAfterRetitleDB
+./internal/metadata TestFieldsOnlyWriteAfterExtraConversionDB
 ./internal/metadata TestFirstScanAttachesTrailerAfterMovieMatchDB
 ./internal/metadata TestFirstScanAttachesTrailerWithIndependentMovieLeaseDB
 ./internal/metadata TestSkeletonUndoFollowsTheLinkDB

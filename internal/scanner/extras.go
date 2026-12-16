@@ -580,7 +580,7 @@ func (s *Scanner) linkedExtraOwner(ctx context.Context, folderID int, dir, stem,
 	if stem == "" {
 		return false
 	}
-	parent, err := s.fileRepo.findExtraParentForStem(ctx, folderID, dir, stem, extraPath, excludePaths)
+	parent, err := findExtraParentForStem(ctx, s.fileRepo.pool, folderID, dir, stem, extraPath, excludePaths)
 	return err == nil && parent != nil && parent.id != ""
 }
 
@@ -712,8 +712,10 @@ func (s *Scanner) processExtraFiles(
 			continue
 		}
 
-		parent, err := s.resolveExtraParent(ctx, folder.ID, candidate, rootSet,
-			batchByLookupDir[extraParentLookupDir(candidate)])
+		resolve := func(db fileQueryer) (extraParent, error) {
+			return resolveExtraParent(ctx, db, folder.ID, candidate, rootSet, batchByLookupDir[extraParentLookupDir(candidate)])
+		}
+		parent, err := resolve(s.fileRepo.pool)
 		if err != nil {
 			slog.WarnContext(ctx, "scanner: extra parent lookup failed", "component", "scanner", "path", candidate.Path, "error", err)
 			stats.Errors++
@@ -749,7 +751,7 @@ func (s *Scanner) processExtraFiles(
 			}
 			s.probeExtraFile(ctx, file, existing)
 		}
-		stillSource, err := s.saveExtra(ctx, extra, file, deferred)
+		stillSource, err := s.saveExtra(ctx, extra, file, deferred, resolve)
 		if err != nil {
 			slog.WarnContext(ctx, "scanner: extra upsert failed", "component", "scanner", "path", candidate.Path, "error", err)
 			stats.Errors++
@@ -801,7 +803,7 @@ func (s *Scanner) probeExtraFile(ctx context.Context, mf *models.MediaFile, exis
 	}
 }
 
-func (s *Scanner) saveExtra(ctx context.Context, extra models.MediaExtra, file *models.MediaFile, deferred *deferredAttachment) (string, error) {
+func (s *Scanner) saveExtra(ctx context.Context, extra models.MediaExtra, file *models.MediaFile, deferred *deferredAttachment, resolve func(fileQueryer) (extraParent, error)) (string, error) {
 	if deferred == nil {
 		source, err := s.extraRepo.Upsert(ctx, extra)
 		if err == nil && file != nil {
@@ -819,7 +821,7 @@ func (s *Scanner) saveExtra(ctx context.Context, extra models.MediaExtra, file *
 		if batch != nil {
 			tag, err := tx.Exec(ctx, `SELECT 1 FROM movie_match_queue
 			WHERE media_file_id=$1 AND media_folder_id=$2 AND lease_token=$3
-			  AND ($3 <> '' OR updated_at=$4) FOR SHARE`,
+			  AND ($3 <> '' OR updated_at=$4) FOR NO KEY UPDATE`,
 				batch.FileID, batch.FolderID, batch.LeaseToken, batch.UpdatedAt)
 			if err != nil {
 				return err
@@ -830,8 +832,29 @@ func (s *Scanner) saveExtra(ctx context.Context, extra models.MediaExtra, file *
 		}
 		var err error
 		source, former, err = s.extraRepo.UpsertTx(ctx, tx, extra)
-		if err != nil || file == nil {
+		if err != nil {
 			return err
+		}
+		// Different movie jobs can share a path. Recheck after the upsert
+		// serializes their writes, including when the file is unchanged.
+		current, err := resolve(tx)
+		if err != nil {
+			return err
+		}
+		if current.id != extra.ParentID {
+			return errors.New("movie extra owner changed")
+		}
+		// Record moves with the claim so recovery can still notify the
+		// previous owners after the catalog only shows the new one.
+		if batch != nil && former != "" && former != extra.ParentID {
+			if _, err := tx.Exec(ctx, `UPDATE movie_match_queue
+				SET extra_former_owners = array_append(extra_former_owners, $2)
+				WHERE media_file_id=$1 AND NOT ($2 = ANY(extra_former_owners))`, batch.FileID, former); err != nil {
+				return err
+			}
+		}
+		if file == nil {
+			return nil
 		}
 		orphanedImageDirs, err = s.saveDeferredExtraFile(ctx, tx, *file)
 		return err
@@ -904,8 +927,8 @@ func extraContentID(path, parentID string, existing *scanStateFile) string {
 // fall back to the unambiguous-directory rule. Library roots never bind.
 // excludePaths are extra files whose rows must not count toward the
 // directory's owners (see processExtraFiles).
-func (s *Scanner) resolveExtraParent(
-	ctx context.Context,
+func resolveExtraParent(
+	ctx context.Context, db fileQueryer,
 	folderID int,
 	candidate extraCandidate,
 	rootSet map[string]bool,
@@ -915,7 +938,7 @@ func (s *Scanner) resolveExtraParent(
 	if candidate.SupplementalDir == "" {
 		stem := extraParentStem(candidate.Path)
 		if stem != "" {
-			parent, err := s.fileRepo.findExtraParentForStem(ctx, folderID, dir, stem, candidate.Path, excludePaths)
+			parent, err := findExtraParentForStem(ctx, db, folderID, dir, stem, candidate.Path, excludePaths)
 			if err != nil {
 				return extraParent{}, err
 			}
@@ -930,7 +953,7 @@ func (s *Scanner) resolveExtraParent(
 		// single owner.
 		return extraParent{}, nil
 	}
-	return s.fileRepo.findExtraParentForDir(ctx, folderID, dir, candidate.Path, excludePaths)
+	return findExtraParentForDir(ctx, db, folderID, dir, candidate.Path, excludePaths)
 }
 
 func extraParentStem(path string) string {

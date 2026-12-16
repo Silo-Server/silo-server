@@ -16,6 +16,11 @@ import (
 func (w *MatchWorker) MovieExtraAttacher(attach func(context.Context, models.MovieExtraBatch) (map[string]struct{}, error)) func(context.Context, models.MovieExtraBatch) error {
 	return func(ctx context.Context, batch models.MovieExtraBatch) error {
 		parents, err := attach(ctx, batch)
+		for _, former := range batch.FormerOwners {
+			if _, published := parents[former]; !published {
+				w.publishCatalogItemChanged(ctx, batch.FolderID, former, "metadata_updated")
+			}
+		}
 		for parent := range parents {
 			w.publishCatalogItemChanged(ctx, batch.FolderID, parent, "metadata_updated")
 		}
@@ -92,7 +97,7 @@ func (r *MovieMatchQueueRepository) DeferMovieExtras(ctx context.Context, folder
 // state so their provisional attachment cannot acknowledge the next attempt.
 func (r *MovieMatchQueueRepository) finishExtras(ctx context.Context, row pgx.Row, fileID int, attached bool) error {
 	batch := models.MovieExtraBatch{FileID: fileID}
-	err := row.Scan(&batch.FolderID, &batch.Paths, &batch.UpdatedAt, &batch.LeaseToken)
+	err := row.Scan(&batch.FolderID, &batch.Paths, &batch.UpdatedAt, &batch.LeaseToken, &batch.FormerOwners)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}

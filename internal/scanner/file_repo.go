@@ -3505,10 +3505,10 @@ const extraParentSelection = `CASE WHEN count(owner) = count(*) AND min(owner) =
 
 // Prefer an exact filename stem to dotted variants such as Movie.1080p.mkv.
 // Within the winning group every primary must agree, including pending files.
-func (r *FileRepository) findExtraParentForStem(ctx context.Context, folderID int, dir, stem, extraPath string, excludePaths []string) (*extraParent, error) {
+func findExtraParentForStem(ctx context.Context, db fileQueryer, folderID int, dir, stem, extraPath string, excludePaths []string) (*extraParent, error) {
 	base := filepath.Join(dir, stem)
 	var parent extraParent
-	err := r.pool.QueryRow(ctx, `
+	err := db.QueryRow(ctx, `
 		WITH candidates AS (
 			SELECT `+extraParentID+` AS owner,
 			       substr(mf.file_path, length($3::text) + 2) AS suffix
@@ -3534,13 +3534,13 @@ func (r *FileRepository) findExtraParentForStem(ctx context.Context, folderID in
 // owner and bind the extra to the wrong item. Rows at excludePaths are
 // ignored: they are extras still carrying a primary link from before they
 // were classified.
-func (r *FileRepository) findExtraParentForDir(ctx context.Context, folderID int, dir, extraPath string, excludePaths []string) (extraParent, error) {
+func findExtraParentForDir(ctx context.Context, db fileQueryer, folderID int, dir, extraPath string, excludePaths []string) (extraParent, error) {
 	if excludePaths == nil {
 		excludePaths = []string{}
 	}
 	// Three distinct rows suffice for two known owners plus a possible NULL.
 	var parent extraParent
-	err := r.pool.QueryRow(ctx, `
+	err := db.QueryRow(ctx, `
 		WITH candidates AS (
 			SELECT DISTINCT `+extraParentID+` AS owner
 			FROM media_files mf

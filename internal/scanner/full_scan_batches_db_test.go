@@ -512,4 +512,67 @@ func checkDeferredConversion(t *testing.T, independent bool) {
 	if got := l.lines("remaining claims", `SELECT lease_token FROM movie_match_queue WHERE media_folder_id=$1`); !slices.Equal(got, want) {
 		t.Fatalf("remaining movie claims = %q, want %q", got, want)
 	}
+	if independent {
+		t.Run("competing claims", func(t *testing.T) { l.checkCompetingClaims(t, path, movie) })
+	}
+}
+
+func (l *batchedScanLibrary) checkCompetingClaims(t *testing.T, path, movie string) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	next := movie + "-next"
+	t.Cleanup(func() {
+		_, _ = l.pool.Exec(context.Background(), "DELETE FROM media_items WHERE content_id=$1", next)
+	})
+	if _, err := l.pool.Exec(ctx, "INSERT INTO media_items (content_id,type,title,status) VALUES ($1,'movie','Next','matched')", next); err != nil {
+		t.Fatal(err)
+	}
+	first := models.MovieExtraBatch{FolderID: l.folder.ID, Paths: []string{path}, LeaseToken: "conversion"}
+	second := first
+	second.LeaseToken = "other"
+	version, err := l.scanner.fileRepo.Upsert(ctx, models.MediaFile{MediaFolderID: l.folder.ID, FilePath: filepath.Join(l.root, "Film.1080p.mkv"), ContentID: next, FileSize: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second.FileID = version.ID
+	if _, err := l.pool.Exec(ctx, "INSERT INTO movie_match_queue (media_file_id,media_folder_id,lease_token,deferred_extra_paths) VALUES ($1,$2,$3,$4)", second.FileID, second.FolderID, second.LeaseToken, second.Paths); err != nil {
+		t.Fatal(err)
+	}
+
+	// Hold the first claim after the filename lookup, before its write.
+	tx, err := l.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if err := tx.QueryRow(ctx, "SELECT media_file_id FROM movie_match_queue WHERE media_folder_id=$1 AND lease_token=$2 FOR UPDATE", first.FolderID, first.LeaseToken).Scan(&first.FileID); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { _, err := l.scanner.AttachMovieExtras(ctx, first); done <- err }()
+	for {
+		var blocked bool
+		if err := l.pool.QueryRow(ctx, "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid)))", int(tx.Conn().PgConn().PID())).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		if blocked {
+			break
+		}
+	}
+	if _, err := l.pool.Exec(ctx, "UPDATE media_files SET content_id=$1 WHERE id=$2", next, first.FileID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.scanner.AttachMovieExtras(ctx, second); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err == nil {
+		t.Fatal("stale claim did not request a retry")
+	}
+	var owner string
+	if err := l.pool.QueryRow(ctx, "SELECT parent_id FROM media_extras WHERE content_id=(SELECT extra_id FROM media_files WHERE file_path=$1)", path).Scan(&owner); err != nil || owner != next {
+		t.Fatalf("owner after stale claim = %q, want %q: %v", owner, next, err)
+	}
 }
