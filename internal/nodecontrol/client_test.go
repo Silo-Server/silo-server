@@ -258,3 +258,31 @@ func TestShipLogsKeepsABatchAnOldCoreChargedTwice(t *testing.T) {
 		t.Fatalf("the drain took %v, past its %v stop timeout", elapsed, stopTimeout)
 	}
 }
+
+// A proxy's reporter carries its delivery records newest first, keeps the
+// newest when there are more than a report holds, and marks every report a
+// shadow report when asked.
+func TestReporterCarriesTheNewestDeliveries(t *testing.T) {
+	reporter := NewReporter(nil, func() []nodesessions.SessionInfo { return nil }, nil)
+	records := make([]nodesessions.DeliveryRecord, MaxReportDeliveries+1)
+	for i := range records {
+		// Oldest first, as a provider may list them.
+		records[i] = nodesessions.DeliveryRecord{SessionID: strconv.Itoa(i), Kind: nodesessions.DeliveryKindMedia, AgeMillis: int64(len(records) - i)}
+	}
+	reporter.SetDeliveries(func() []nodesessions.DeliveryRecord { return records })
+	reporter.SetShadow(true)
+	body, err := reporter.next()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var report Report
+	if err := json.Unmarshal(body, &report); err != nil {
+		t.Fatal(err)
+	}
+	if !report.Shadow || !report.Truncated || len(report.Deliveries) != MaxReportDeliveries {
+		t.Fatalf("shadow %v, truncated %v, %d deliveries; want a truncated shadow report of %d", report.Shadow, report.Truncated, len(report.Deliveries), MaxReportDeliveries)
+	}
+	if first, last := report.Deliveries[0].AgeMillis, report.Deliveries[len(report.Deliveries)-1].AgeMillis; first != 1 || last != MaxReportDeliveries {
+		t.Fatalf("ages run %d to %d, want the newest %d from 1", first, last, MaxReportDeliveries)
+	}
+}

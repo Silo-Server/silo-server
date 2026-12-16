@@ -2,11 +2,15 @@ package nodecontrol
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
+	"github.com/Silo-Server/silo-server/internal/nodedeclare"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 )
 
@@ -108,5 +112,83 @@ func TestRegistrationOverTheWire(t *testing.T) {
 	}
 	if _, err := oldClient.Register(t.Context(), Registration{}); Status(err) != http.StatusNotFound {
 		t.Fatalf("older core: %v, want status 404", err)
+	}
+}
+
+// validatingNodes applies a declaration the way the core's store checks it,
+// by the declaring row's type, and records what it accepted.
+type validatingNodes struct {
+	nodes    *fakeNodes
+	declared map[int]nodepool.UpdateNodeInput
+}
+
+func (v *validatingNodes) DeclareNode(ctx context.Context, id int, input nodepool.UpdateNodeInput) (*nodepool.Node, bool, error) {
+	node, err := v.nodes.GetByID(ctx, id)
+	if err != nil {
+		return nil, false, err
+	}
+	if err := nodepool.ValidateDeclaration(node.Type, input); err != nil {
+		return nil, false, err
+	}
+	v.declared[id] = input
+	node.EnvManaged = input.SetFields()
+	return node, true, nil
+}
+
+// A proxy declares its public URL and bandwidth cap over the control plane,
+// with the rules its own database declaration follows.
+func TestProxyRegistrationDeclaresItsFields(t *testing.T) {
+	f := newControlFixture(t)
+	proxyKey := f.addKeyedProxy(3, "edge-3")
+	registrar := &validatingNodes{nodes: f.nodes, declared: map[int]nodepool.UpdateNodeInput{}}
+	f.server.opts.Registrar = registrar
+	core := httptest.NewServer(f.handler)
+	t.Cleanup(core.Close)
+	proxy, err := NewClient(core.URL, proxyKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	publicURL, bandwidth := "https://edge.example.com", 50_000
+	result, err := proxy.Register(t.Context(), Registration{PublicURL: &publicURL, MaxBandwidthKbps: &bandwidth})
+	if err != nil {
+		t.Fatal(err)
+	}
+	declared := registrar.declared[3]
+	if declared.PublicURL == nil || *declared.PublicURL != publicURL || declared.MaxBandwidthKbps == nil || *declared.MaxBandwidthKbps != bandwidth {
+		t.Fatalf("declared %+v, want the public URL and bandwidth cap", declared)
+	}
+	if fmt.Sprint(result.EnvManaged) != "[public_url max_bandwidth_kbps]" {
+		t.Fatalf("env_managed %v", result.EnvManaged)
+	}
+
+	// A proxy's name and URL are its identity, never declared.
+	name := "edge-renamed"
+	got := f.serve(3, proxyKey, http.MethodPut, PathRegistration, Registration{Name: &name}, nil)
+	var refusal RegistrationRefusal
+	if got.Code != http.StatusUnprocessableEntity || json.Unmarshal(got.Body.Bytes(), &refusal) != nil || refusal.Field != nodepool.FieldName {
+		t.Fatalf("a proxy declaring its name: %d %s, want 422 naming name", got.Code, got.Body.String())
+	}
+}
+
+// Every field a node of either type declares from its environment survives
+// the trip through a Registration, so a node never silently stops declaring
+// one (which would also release its lock).
+func TestRegistrationCarriesEveryDeclarableField(t *testing.T) {
+	env := map[string]string{
+		"SILO_NODE_PUBLIC_URL": "https://edge.example.com", "SILO_NODE_GROUP": "rack-a", "SILO_NODE_MAX_STREAMS": "10",
+		"SILO_NODE_MAX_BANDWIDTH_KBPS": "50000", "SILO_NODE_NAME": "gpu-7", "SILO_NODE_URL": "http://gpu-7:8080",
+		"SILO_NODE_MAX_TRANSCODES": "2", "SILO_NODE_SOURCE_ACCESS": "core", "SILO_NODE_HW_ACCEL": "vaapi",
+		"SILO_NODE_HW_DEVICE": "/dev/dri/renderD128", "SILO_NODE_DOWNLOAD_ARTIFACT_DIR": "/srv/artifacts",
+		"SILO_NODE_DOWNLOAD_ARTIFACT_MAX_BYTES": "1000",
+	}
+	for _, nodeType := range []string{nodepool.NodeTypeProxy, nodepool.NodeTypeTranscode} {
+		input, err := nodedeclare.FromEnv(nodeType, func(name string) string { return env[name] })
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := RegistrationFrom(input).Input().SetFields(), nodepool.DeclarableFields(nodeType); !slices.Equal(got, want) {
+			t.Errorf("%s: a registration carries %v, want %v", nodeType, got, want)
+		}
 	}
 }

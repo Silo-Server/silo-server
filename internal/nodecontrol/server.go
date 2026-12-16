@@ -217,13 +217,14 @@ func (s *Server) HandleConfig(w http.ResponseWriter, r *http.Request) {
 
 // nodeConfig builds node id's configuration from the server settings and its
 // row's overrides, as a proxy's database watcher (internal/nodeconfig) reads
-// them.
+// them. A proxy's document also carries the proxy section; a transcode node's
+// never does, so its revision is the one it had before proxies had documents.
 func (s *Server) nodeConfig(ctx context.Context, id int) (NodeConfig, error) {
 	node, err := s.opts.Nodes.GetByID(ctx, id)
 	if err != nil {
 		return NodeConfig{}, err
 	}
-	if node == nil || node.Type != nodepool.NodeTypeTranscode {
+	if node == nil || !servesConfig(node.Type) {
 		return NodeConfig{}, nodepool.ErrNodeNotFound
 	}
 	settings, err := s.opts.Settings(ctx)
@@ -234,7 +235,11 @@ func (s *Server) nodeConfig(ctx context.Context, id int) (NodeConfig, error) {
 	if err != nil {
 		return NodeConfig{}, err
 	}
-	return buildNodeConfig(node, cfg, settings), nil
+	var proxy *ProxyConfig
+	if node.Type == nodepool.NodeTypeProxy {
+		proxy = buildProxyConfig(cfg)
+	}
+	return buildNodeConfig(node, cfg, settings, proxy), nil
 }
 
 // nodeSourceAccess is the source access mode a node's document names: the
@@ -246,7 +251,7 @@ func nodeSourceAccess(node *nodepool.Node) string {
 	return nodesource.ModeLocal
 }
 
-func buildNodeConfig(node *nodepool.Node, cfg *config.Config, settings map[string]string) NodeConfig {
+func buildNodeConfig(node *nodepool.Node, cfg *config.Config, settings map[string]string, proxy *ProxyConfig) NodeConfig {
 	artifactDir := cfg.Download.ArtifactDir
 	if node.DownloadArtifactDirOverride != nil {
 		if override := strings.TrimSpace(*node.DownloadArtifactDirOverride); override != "" {
@@ -285,6 +290,7 @@ func buildNodeConfig(node *nodepool.Node, cfg *config.Config, settings map[strin
 			Level: cfg.Server.LogLevel, Format: cfg.Server.LogFormat, Quiet: cfg.Server.LogQuiet,
 			CaptureLevel: captureLevel,
 		},
+		Proxy: proxy,
 	})
 }
 
@@ -331,6 +337,10 @@ return 1
 
 func reportFenceKey(nodeID int) string { return "silo:nodereport:" + strconv.Itoa(nodeID) }
 
+// shadowReportFenceKey is the fence of a node's shadow reports: its own key,
+// so a shadow report never refuses a real one, or the other way round.
+func shadowReportFenceKey(nodeID int) string { return reportFenceKey(nodeID) + ":shadow" }
+
 // readRequestBody reads a node request body bounded to maxBytes after optional
 // gzip decompression. Both the raw compressed stream and the decompressed
 // output are capped at maxBytes so a crafted gzip stream cannot expand beyond
@@ -365,8 +375,10 @@ func readRequestBody(w http.ResponseWriter, r *http.Request, maxBytes int64) ([]
 
 // HandleReport serves POST /api/internal/nodes/self/report: it fences the
 // report on (boot_id, seq), then replaces the calling node's session records
-// and telemetry snapshot with what it lists. An older or repeated report gets
-// 409 and changes nothing.
+// and telemetry snapshot with what it lists, and writes the delivery records
+// it carries. An older or repeated report gets 409 and changes nothing. A
+// shadow report is checked and fenced the same way, on its own fence, and
+// then discarded.
 //
 // Two replicas can pass the fence for consecutive reports and write them in
 // the opposite order; the view is then one report old until the next one
@@ -390,12 +402,19 @@ func (s *Server) HandleReport(w http.ResponseWriter, r *http.Request) {
 	}
 	boot, err := strconv.ParseUint(report.BootID, 10, 64)
 	if err != nil || boot == 0 || boot > math.MaxInt64 || strconv.FormatUint(boot, 10) != report.BootID {
+		s.countShadow(report.Shadow, id, shadowInvalid)
 		http.Error(w, "boot_id must be a positive decimal integer", http.StatusBadRequest)
 		return
 	}
-	if len(report.Sessions) > MaxReportSessions ||
+	if len(report.Sessions) > MaxReportSessions || len(report.Deliveries) > MaxReportDeliveries ||
 		(report.Telemetry != nil && (len(report.Telemetry.Sessions) > MaxReportSessions || len(report.Telemetry.Transfers) > MaxReportTransfers)) {
-		http.Error(w, "report exceeds its session or transfer bound", http.StatusRequestEntityTooLarge)
+		s.countShadow(report.Shadow, id, shadowInvalid)
+		http.Error(w, "report exceeds its session, transfer or delivery bound", http.StatusRequestEntityTooLarge)
+		return
+	}
+	if err := nodesessions.ValidateDeliveries(report.Deliveries); err != nil {
+		s.countShadow(report.Shadow, id, shadowInvalid)
+		s.reportFailed(w, r, id, err, true)
 		return
 	}
 	if s.opts.Redis == nil {
@@ -415,7 +434,11 @@ func (s *Server) HandleReport(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "report unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	accepted, err := reportFence.Run(ctx, s.opts.Redis, []string{reportFenceKey(id)},
+	fenceKey := reportFenceKey(id)
+	if report.Shadow {
+		fenceKey = shadowReportFenceKey(id)
+	}
+	accepted, err := reportFence.Run(ctx, s.opts.Redis, []string{fenceKey},
 		report.BootID, strconv.FormatUint(report.Seq, 10), reportFenceTTL.Milliseconds()).Int()
 	if err != nil {
 		if s.shouldWarn(id, "fence") {
@@ -425,17 +448,23 @@ func (s *Server) HandleReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if accepted != 1 {
+		s.countShadow(report.Shadow, id, shadowConflict)
 		http.Error(w, "report is not newer than the last one accepted", http.StatusConflict)
 		return
 	}
 
 	now := s.now()
 	latest := now.Add(maxClockSkew)
+	if report.Shadow {
+		s.discardShadowReport(w, r, id, report, now, latest)
+		return
+	}
 	if err := nodesessions.IngestNodeSessions(ctx, s.opts.Redis, id, node.URL, node.Name, report.Sessions, latest); err != nil {
 		s.reportFailed(w, r, id, err, errors.Is(err, nodesessions.ErrInvalidSession))
 		return
 	}
-	if s.opts.StreamEnds != nil {
+	// A proxy runs no transcode, so a stream end it reports names no file.
+	if s.opts.StreamEnds != nil && node.Type != nodepool.NodeTypeProxy {
 		for _, session := range report.Sessions {
 			if session.StreamEndSeconds <= 0 {
 				continue
@@ -456,10 +485,37 @@ func (s *Server) HandleReport(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if report.Truncated && s.shouldWarn(id, "truncated") {
-		slog.WarnContext(ctx, "a transcode node has more sessions or transfers than one report carries; the admin views show its newest only",
-			"component", "nodecontrol", "node_id", id, "max_sessions", MaxReportSessions, "max_transfers", MaxReportTransfers)
+	// Clients reach a transcode node's media through a relay (an API server or
+	// a proxy), which accounts for the delivery itself; only a proxy serves
+	// clients directly, so only its delivery records are written.
+	if node.Type == nodepool.NodeTypeProxy {
+		if err := nodesessions.IngestDeliveries(ctx, s.opts.Redis, report.Deliveries); err != nil {
+			s.reportFailed(w, r, id, err, errors.Is(err, nodesessions.ErrInvalidDelivery))
+			return
+		}
 	}
+	if report.Truncated && s.shouldWarn(id, "truncated") {
+		slog.WarnContext(ctx, "a node has more sessions, transfers or deliveries than one report carries; the admin views show its newest only",
+			"component", "nodecontrol", "node_id", id, "node_type", node.Type,
+			"max_sessions", MaxReportSessions, "max_transfers", MaxReportTransfers, "max_deliveries", MaxReportDeliveries)
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// discardShadowReport answers a shadow report that passed its fence: it
+// checks the sessions and telemetry as ingest would, counts the report, and
+// writes nothing.
+func (s *Server) discardShadowReport(w http.ResponseWriter, r *http.Request, id int, report Report, now, latest time.Time) {
+	err := nodesessions.ValidateNodeSessions(report.Sessions)
+	if err == nil && report.Telemetry != nil {
+		err = streamtelemetry.ValidateNodeSnapshot(*report.Telemetry, now, latest)
+	}
+	if err != nil {
+		s.countShadow(true, id, shadowInvalid)
+		s.reportFailed(w, r, id, err, true)
+		return
+	}
+	s.countShadow(true, id, shadowAccepted)
 	w.WriteHeader(http.StatusNoContent)
 }
 

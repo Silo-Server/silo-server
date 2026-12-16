@@ -25,7 +25,7 @@ const maxSessionIDLen = 256
 var ErrInvalidSession = errors.New("nodesessions: invalid session record")
 
 // nodeKeyPrefix is the prefix of the session keys the core writes for
-// transcode node nodeID: silo:sessions:n<id>:. It shares keyPrefix, so every
+// node nodeID: silo:sessions:n<id>:. It shares keyPrefix, so every
 // reader that scans silo:sessions:* finds these records next to the ones a
 // Tracker writes under the hash of its URL, and it cannot collide with those:
 // a URL hash is hex, which has no "n".
@@ -62,7 +62,8 @@ return #KEYS - 1
 `)
 
 // IngestNodeSessions makes sessions the complete set of session records of
-// transcode node nodeID, as the node's last report listed them. It writes
+// node nodeID, a transcode node or a proxy, as the node's last report listed
+// them. It writes
 // each record under the authenticated node id
 // (silo:sessions:n<id>:<session>, with a Tracker's TTL), in the record shape a
 // Tracker writes, so readers of silo:sessions:* (ListAll and the admin node
@@ -87,8 +88,8 @@ func IngestNodeSessions(ctx context.Context, rdb *redis.Client, nodeID int, node
 	args[0] = sessionTTL.Milliseconds()
 	seen := make(map[string]struct{}, len(sessions))
 	for _, info := range sessions {
-		if info.SessionID == "" || len(info.SessionID) > maxSessionIDLen {
-			return fmt.Errorf("%w: session id must be 1-%d bytes", ErrInvalidSession, maxSessionIDLen)
+		if err := validSessionID(info.SessionID); err != nil {
+			return err
 		}
 		if _, dup := seen[info.SessionID]; dup {
 			continue
@@ -103,6 +104,25 @@ func IngestNodeSessions(ctx context.Context, rdb *redis.Client, nodeID int, node
 	args = append(args, prefix)
 	if err := replaceNodeSessions.Run(ctx, rdb, keys, args...).Err(); err != nil {
 		return fmt.Errorf("write node sessions: %w", err)
+	}
+	return nil
+}
+
+// ValidateNodeSessions checks a reported session set as IngestNodeSessions
+// does, without writing it.
+func ValidateNodeSessions(sessions []SessionInfo) error {
+	for _, info := range sessions {
+		if err := validSessionID(info.SessionID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validSessionID refuses a reported session id that cannot key a record.
+func validSessionID(id string) error {
+	if id == "" || len(id) > maxSessionIDLen {
+		return fmt.Errorf("%w: session id must be 1-%d bytes", ErrInvalidSession, maxSessionIDLen)
 	}
 	return nil
 }

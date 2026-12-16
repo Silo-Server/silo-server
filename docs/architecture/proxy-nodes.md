@@ -234,3 +234,132 @@ A zero or nil verifier refuses every token.
 
 Key storage, rotation and which servers mint this format are not decided
 yet; the library holds keys in memory only.
+
+## Control plane
+
+The core's signed node routes `GET self/config`, `PUT self/registration`,
+`POST self/report` and `POST self/logs` serve a proxy as they serve a
+transcode node: the handlers take the node's id from `RequireNode`, read its
+row, and act on the row's type. Nothing here lets a proxy call a route before
+`RequireNode` accepts its key. The transcode-only routes (`resolve`,
+`sources/open`, source bytes, `revoke-recipes`, `address`, `pairing`) are not
+for proxies.
+
+### Configuration
+
+`nodecontrol.Server.nodeConfig` builds a document for a transcode or proxy row
+and answers `404` for any other. A proxy's document has the same shared
+sections a transcode node's has, built the same way (the server settings with
+the row's acceleration and download overrides, which is also what the
+database watcher, `nodeconfig.Watcher`, gives a proxy today), plus a `proxy`
+section (`nodecontrol.ProxyConfig`, `internal/nodecontrol/proxy_config.go`):
+
+```json
+{
+  "revision": "<sha256 of the rest of the document>",
+  "node": {"id": 3, "name": "edge-3", "url": "http://edge-3:8090"},
+  "drain_requested": false,
+  "playback": {"ffmpeg_path": "", "transcode_dir": "", "...": "as for a transcode node"},
+  "logging": {"level": "", "format": "", "quiet": "", "capture_level": ""},
+  "proxy": {
+    "trusted_proxies": "",
+    "download": {"server_bandwidth_bps": 0, "user_bandwidth_bps": 0}
+  }
+}
+```
+
+Between them these carry every configuration value proxy mode reads today:
+
+| Proxy reads | From the document |
+|---|---|
+| Its row id and name (`Watcher.NodeRowID`) | `node` |
+| FFmpeg path (fonts, theme audio, subtitles) | `playback.ffmpeg_path` |
+| Transcode directory (artifact and segment paths) | `playback.transcode_dir` |
+| Trusted reverse proxies (`clientIPResolverFromConfig`) | `proxy.trusted_proxies`, as stored; `""` is the built-in default |
+| Download bandwidth caps (`Server.SetDownloadBandwidth`) | `proxy.download`, in bytes a second; `0` is unlimited |
+| Log level, format, quiet filter, capture level | `logging` |
+
+`NodeConfigBody.ApplyTo` writes the proxy section into the `config.Config`
+fields the proxy's code reads (`ClientIP.TrustedProxies`,
+`Download.ServerBandwidthBPS`, `Download.UserBandwidthBPS`), so a
+`nodeconfig.Remote` built from a proxy's document gives the same values as
+the watcher (`TestConfigServesAProxysDocument`). The document never carries
+`auth.jwt_secret`. Stream token keys and the grant cache and revocation sync
+settings are not in it yet; they belong to later phases, and must be added
+`omitempty` so a proxy's revision moves only when they are set.
+
+The section is omitted from a transcode node's document, so its bytes and
+revision are what they were before proxies had documents
+(`TestTranscodeDocumentRevisionIsPinned` pins two revisions).
+
+### Registration
+
+`nodecontrol.Registration` gains `public_url` and `max_bandwidth_kbps`, the
+two proxy fields a transcode node never had. The core applies a registration
+with `nodepool.AdminConfigurationStore.Declare`, which checks it against the
+row's type with the same `validateDeclaration` a proxy's own declaration to
+the database (`cmd/silo/proxy_declaration.go`, `DeclareProxy`) goes through. A
+proxy may declare `public_url`, `group`, `max_jobs` and `max_bandwidth_kbps`;
+its name and URL are its identity and are refused, as is any transcode field,
+with `422` naming the field. A relative `public_url` or a negative cap is
+refused the same way. `nodecontrol.RegistrationFrom` carries every field
+`nodedeclare.FromEnv` reads for either type
+(`TestRegistrationCarriesEveryDeclarableField`).
+
+### Reports
+
+A proxy's report (`POST self/report`) is fenced on `(boot_id, seq)` exactly as
+a transcode node's is.
+
+- **Sessions** go through `nodesessions.IngestNodeSessions`, keyed
+  `silo:sessions:n<row id>:<session id>` with the row's registered URL and
+  name. A proxy that writes its own records (`nodesessions.Tracker`) keys them
+  by the hash of `SILO_NODE_URL` and names that URL. Every reader of proxy
+  sessions (`nodesessions.ListAll`, the admin node sessions view, telemetry
+  parity) scans `silo:sessions:*` and reads the URL and name in the record, not
+  the key, so both forms are read alike; the admin view filters by the row's
+  URL, which the ingested records always carry. The two forms never coexist
+  for one proxy: a proxy writes its own records or reports them, and the
+  records of a mode it leaves expire within their 60-second TTL. Open for
+  maintainers: this keeps the `n<id>` keys (question 10 of the plan).
+- **Stream ends** are ignored for a proxy, which runs no transcode.
+- **Telemetry** is ingested as publisher `node:<row id>`.
+- **Deliveries** (`deliveries`, `nodesessions.DeliveryRecord`): each record
+  names a session, a kind (`media`, playback progress, or `contact`, any other
+  playback response) and its age in milliseconds when the proxy built the
+  report. `nodesessions.IngestDeliveries` writes each to the key
+  `Tracker.RecordDelivery` writes (`silo:playback-progress:` or
+  `silo:playback-contact:`, and the legacy `silo:playback-delivery:` for media)
+  with the remaining lifetime `window - age`: an age below zero counts as zero,
+  and a record older than its window writes nothing. `RecentDeliveries` dates a
+  record by its remaining lifetime, so it reads the time the proxy served the
+  client, on the core's Redis clock. A record is only ever extended, never
+  shortened, so a report cannot make a session that another node served since
+  look older, and resending a record is harmless. Unlike sessions, deliveries
+  are not a complete set: a session a report leaves out keeps its records.
+  Bound: 4,000 records per report (`MaxReportDeliveries`, `413` beyond); the
+  reporter keeps the newest and marks the report truncated. Only a proxy's
+  records are written: clients reach a transcode node's media through a relay,
+  which accounts for the delivery itself, so a transcode node's are ignored.
+- **Shadow reports** (`"shadow": true`): a proxy that still writes its own
+  records to Redis can send what it would report. The core checks the report
+  as it would a real one (bounds, session ids, telemetry, deliveries), fences
+  it on its own key (`silo:nodereport:<id>:shadow`, so shadow and real reports
+  of one node never refuse each other), and then discards it: the fence is the
+  only thing it writes. Each one is counted in
+  `silo_node_shadow_reports_total{node, outcome}` (`accepted`, `invalid`,
+  `conflict`). Open for maintainers: shadow reports are discarded and only
+  counted; whether mismatches should surface anywhere else is question 16.
+
+A core without the shadow field would ingest a shadow report as a real one.
+That cannot happen in practice: a proxy's signed requests are accepted only by
+a core whose `RequireNode` takes proxy keys, which ships with this handling.
+
+On the node, `nodecontrol.Reporter.SetDeliveries` supplies the records (called
+once per report; a record should be listed again until a report carrying it
+succeeds) and `Reporter.SetShadow` marks every report a shadow report.
+
+### Logs
+
+`POST self/logs` needs nothing proxy-specific: a proxy's batch is filed under
+`<name>#<id>` (`nodecontrol.LogNodeID`) like a transcode node's.

@@ -2,6 +2,7 @@ package nodesessions
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"sync"
@@ -229,5 +230,67 @@ func requireDelivery(t *testing.T, rdb *redis.Client, id string, media bool) {
 			t.Fatalf("no record for %s; got %+v", id, recent)
 		}
 		time.Sleep(5 * time.Millisecond) //nolint:forbidigo // polls observable state: the Redis record
+	}
+}
+
+// Reported delivery records land on the keys RecordDelivery writes, with the
+// lifetime they would have left had the node written them when it served the
+// client, so RecentDeliveries reads the same times. A record is only ever
+// extended, never made to look older.
+func TestIngestDeliveriesKeepsTheirTimes(t *testing.T) {
+	mr := miniredis.RunT(t)
+	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	t.Cleanup(func() { _ = rdb.Close() })
+	// Served 25 seconds ago by another node, which wrote the record itself.
+	if err := rdb.Set(t.Context(), contactKeyPrefix+"older-elsewhere", 1, DeliveryWindow-25*time.Second).Err(); err != nil {
+		t.Fatal(err)
+	}
+	// Served a second ago by another node.
+	if err := rdb.Set(t.Context(), deliveryKeyPrefix+"newer-elsewhere", 1, DeliveryWindow-time.Second).Err(); err != nil {
+		t.Fatal(err)
+	}
+	err := IngestDeliveries(t.Context(), rdb, []DeliveryRecord{
+		{SessionID: "media", Kind: DeliveryKindMedia, AgeMillis: 15_000},
+		{SessionID: "contact", Kind: DeliveryKindContact, AgeMillis: 2_000},
+		{SessionID: "skewed", Kind: DeliveryKindContact, AgeMillis: -60_000},
+		{SessionID: "expired", Kind: DeliveryKindMedia, AgeMillis: DeliveryWindow.Milliseconds()},
+		// Newer than the stored record extends it; older leaves it.
+		{SessionID: "older-elsewhere", Kind: DeliveryKindContact, AgeMillis: 5_000},
+		{SessionID: "newer-elsewhere", Kind: DeliveryKindMedia, AgeMillis: 60_000},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	recent, err := RecentDeliveries(t.Context(), rdb, []string{"media", "contact", "skewed", "expired", "older-elsewhere", "newer-elsewhere"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		at   time.Time
+		age  time.Duration
+	}{
+		{"media", recent["media"].Media, 15 * time.Second},
+		{"contact", recent["contact"].Contact, 2 * time.Second},
+		{"negative age", recent["skewed"].Contact, 0},
+		{"extended record", recent["older-elsewhere"].Contact, 5 * time.Second},
+		{"kept record", recent["newer-elsewhere"].Media, time.Second},
+	} {
+		if got := time.Since(tc.at); got < tc.age-time.Second || got > tc.age+time.Second {
+			t.Errorf("%s: delivered %v ago, want %v", tc.name, got, tc.age)
+		}
+	}
+	if !recent["contact"].Media.IsZero() {
+		t.Error("a contact record reads as media")
+	}
+	if _, ok := recent["expired"]; ok {
+		t.Error("a record older than its window was written")
+	}
+	// The older API reads media from the legacy record, dated the same way.
+	if ttl := mr.TTL(legacyDeliveryKeyPrefix + "media"); ttl != legacyDeliveryWindow-15*time.Second {
+		t.Errorf("legacy record lifetime %v, want %v", ttl, legacyDeliveryWindow-15*time.Second)
+	}
+	if err := IngestDeliveries(t.Context(), rdb, []DeliveryRecord{{SessionID: "x", Kind: "progress"}}); !errors.Is(err, ErrInvalidDelivery) {
+		t.Errorf("unknown kind: %v, want ErrInvalidDelivery", err)
 	}
 }

@@ -1,10 +1,12 @@
 package nodecontrol
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -32,8 +34,9 @@ type ReportPoster interface {
 	PostReport(ctx context.Context, report []byte) error
 }
 
-// Reporter sends a transcode node's sessions and stream telemetry to the core
-// every ReportInterval, in place of the node writing them to Redis.
+// Reporter sends a node's sessions, stream telemetry and, for a proxy,
+// delivery records to the core every ReportInterval, in place of the node
+// writing them to Redis.
 type Reporter struct {
 	client ReportPoster
 	bootID string
@@ -42,6 +45,11 @@ type Reporter struct {
 	sessions func() []nodesessions.SessionInfo
 	// telemetry sweeps the node's stream telemetry; nil sends none.
 	telemetry func() streamtelemetry.Snapshot
+	// deliveries lists the delivery records to send; nil sends none. See
+	// SetDeliveries.
+	deliveries func() []nodesessions.DeliveryRecord
+	// shadow marks every report a shadow report; see SetShadow.
+	shadow bool
 	// maxBody bounds an encoded report; MaxBodyBytes outside tests.
 	maxBody int
 
@@ -64,6 +72,24 @@ func NewReporter(client ReportPoster, sessions func() []nodesessions.SessionInfo
 		maxBody:   MaxBodyBytes,
 		warnings:  logthrottle.New[string](reportFailureLogInterval),
 	}
+}
+
+// SetDeliveries has every report carry the delivery records fn lists, for a
+// proxy that reports them instead of writing them to Redis. fn is called once
+// per report, from Run's goroutine. The core only ever extends a record, so
+// fn may list a record again in later reports; it should, until a report
+// carrying it succeeds, as a failed report's records are not sent again
+// otherwise. Call before Run.
+func (r *Reporter) SetDeliveries(fn func() []nodesessions.DeliveryRecord) {
+	r.deliveries = fn
+}
+
+// SetShadow marks every report a shadow report: the core checks and fences it
+// like a real one, on a fence of its own, and writes nothing. A proxy that
+// still writes its own records to Redis uses it to show what it would report.
+// Call before Run.
+func (r *Reporter) SetShadow(shadow bool) {
+	r.shadow = shadow
 }
 
 // Run reports every ReportInterval until ctx ends. A report the core refuses
@@ -114,20 +140,29 @@ func (r *Reporter) reportOnce(ctx context.Context) {
 }
 
 // next builds the next report. It carries the newest MaxReportSessions
-// sessions and the MaxReportTransfers most recently active transfers, marked
-// truncated when there were more, and halves both bounds only while the
-// encoding still exceeds MaxBodyBytes.
+// sessions, the MaxReportTransfers most recently active transfers and the
+// MaxReportDeliveries newest delivery records, marked truncated when there
+// were more, and halves the bounds only while the encoding still exceeds
+// MaxBodyBytes.
 func (r *Reporter) next() ([]byte, error) {
 	sessions := r.sessions()
 	var snapshot streamtelemetry.Snapshot
 	if r.telemetry != nil {
 		snapshot = r.telemetry()
 	}
-	report := Report{BootID: r.bootID, Seq: r.seq.Add(1)}
-	maxSessions, maxTransfers := MaxReportSessions, MaxReportTransfers
+	var deliveries []nodesessions.DeliveryRecord
+	if r.deliveries != nil {
+		// Newest first, so a bound keeps the records that matter most.
+		deliveries = slices.SortedStableFunc(slices.Values(r.deliveries()), func(a, b nodesessions.DeliveryRecord) int {
+			return cmp.Compare(a.AgeMillis, b.AgeMillis)
+		})
+	}
+	report := Report{BootID: r.bootID, Seq: r.seq.Add(1), Shadow: r.shadow}
+	maxSessions, maxTransfers, maxDeliveries := MaxReportSessions, MaxReportTransfers, MaxReportDeliveries
 	for {
-		report.Truncated = len(sessions) > maxSessions
+		report.Truncated = len(sessions) > maxSessions || len(deliveries) > maxDeliveries
 		report.Sessions = sessions[:min(len(sessions), maxSessions)]
+		report.Deliveries = deliveries[:min(len(deliveries), maxDeliveries)]
 		report.Telemetry = nil
 		if r.telemetry != nil {
 			wire, omitted, err := streamtelemetry.EncodeNodeSnapshot(snapshot, maxSessions, maxTransfers)
@@ -141,10 +176,10 @@ func (r *Reporter) next() ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		if len(body) <= r.maxBody || (maxSessions == 0 && maxTransfers == 0) {
+		if len(body) <= r.maxBody || (maxSessions == 0 && maxTransfers == 0 && maxDeliveries == 0) {
 			return body, nil
 		}
-		maxSessions, maxTransfers = maxSessions/2, maxTransfers/2
+		maxSessions, maxTransfers, maxDeliveries = maxSessions/2, maxTransfers/2, maxDeliveries/2
 	}
 }
 

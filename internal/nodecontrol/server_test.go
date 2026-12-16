@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -14,7 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus/testutil"
+
 	"github.com/Silo-Server/silo-server/internal/cache"
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/nodesessions"
@@ -544,5 +548,235 @@ func TestGzipBodyLimitAndUnsupportedEncoding(t *testing.T) {
 		if unsupported.Code != http.StatusUnsupportedMediaType {
 			t.Fatalf("%s unsupported encoding: %d, want 415", path, unsupported.Code)
 		}
+	}
+}
+
+// keyedProxies is a credential registry that also holds keys for proxy rows,
+// as one does once proxies can be issued keys, so a proxy's requests reach
+// the handlers through RequireNode as a transcode node's do.
+type keyedProxies struct {
+	*fakeNodes
+	proxyKeys map[int]string
+}
+
+func (k keyedProxies) NodeKey(id int) (string, error) {
+	if key, ok := k.proxyKeys[id]; ok {
+		return key, nil
+	}
+	return k.fakeNodes.NodeKey(id)
+}
+
+func (k keyedProxies) ReloadNodeKey(id int) (string, error) { return k.NodeKey(id) }
+
+// addKeyedProxy registers a proxy row with a key RequireNode accepts, the
+// fixture's only keyed proxy, and returns the key.
+func (f *controlFixture) addKeyedProxy(id int, name string) string {
+	f.t.Helper()
+	f.nodes.add(f.t, nodepool.Node{ID: id, Name: name, Type: nodepool.NodeTypeProxy, URL: "http://" + name + ":8090", Enabled: true})
+	key, err := nodepool.GenerateNodeKey(id)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	f.handler = mountForTest(f.server, keyedProxies{fakeNodes: f.nodes, proxyKeys: map[int]string{id: key}})
+	return key
+}
+
+// A proxy's document carries every setting a proxy reads from its database
+// watcher today: applied to a default config, it gives the values the
+// watcher's config has for each of them.
+func TestConfigServesAProxysDocument(t *testing.T) {
+	f := newControlFixture(t)
+	f.settings["clientip.trusted_proxies"] = "10.0.0.0/8,192.168.0.0/16"
+	f.settings["download.server_bandwidth_mbps"] = "800"
+	f.settings["download.user_bandwidth_mbps"] = "40"
+	key := f.addKeyedProxy(3, "edge-3")
+
+	doc, etag := f.config(3, key)
+	if etag != `"`+doc.Revision+`"` || newNodeConfig(doc.NodeConfigBody).Revision != doc.Revision {
+		t.Fatalf("ETag %q, revision %q: not the hash of the body", etag, doc.Revision)
+	}
+	if doc.Node != (NodeIdentity{ID: 3, Name: "edge-3", URL: "http://edge-3:8090"}) {
+		t.Fatalf("identity %+v", doc.Node)
+	}
+	want := &ProxyConfig{TrustedProxies: "10.0.0.0/8,192.168.0.0/16",
+		Download: ProxyDownloadConfig{ServerBandwidthBPS: 800 * 125000, UserBandwidthBPS: 40 * 125000}}
+	if !reflect.DeepEqual(doc.Proxy, want) {
+		t.Fatalf("proxy section %+v, want %+v", doc.Proxy, want)
+	}
+
+	// Every Config field proxy mode reads (internal/proxy, the proxy branch
+	// of cmd/silo, the watcher's log settings), as the watcher builds it from
+	// the same settings.
+	watcher, err := config.LoadFromDB(maps.Clone(f.settings))
+	if err != nil {
+		t.Fatal(err)
+	}
+	remote, err := config.LoadFromDB(map[string]string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc.ApplyTo(remote)
+	for _, field := range []struct {
+		name      string
+		got, want any
+	}{
+		{"playback.ffmpeg_path", remote.Playback.FFmpegPath, watcher.Playback.FFmpegPath},
+		{"playback.transcode_dir", remote.Playback.TranscodeDir, watcher.Playback.TranscodeDir},
+		{"clientip.trusted_proxies", remote.ClientIP.TrustedProxies, watcher.ClientIP.TrustedProxies},
+		{"download server bandwidth", remote.Download.ServerBandwidthBPS, watcher.Download.ServerBandwidthBPS},
+		{"download user bandwidth", remote.Download.UserBandwidthBPS, watcher.Download.UserBandwidthBPS},
+		{"server.log_level", remote.Server.LogLevel, watcher.Server.LogLevel},
+		{"server.log_format", remote.Server.LogFormat, watcher.Server.LogFormat},
+		{"server.log_quiet", remote.Server.LogQuiet, watcher.Server.LogQuiet},
+	} {
+		if field.got != field.want {
+			t.Errorf("%s: document gives %v, watcher %v", field.name, field.got, field.want)
+		}
+	}
+	if doc.Logging.CaptureLevel != "warn" {
+		t.Errorf("capture level %q, want warn", doc.Logging.CaptureLevel)
+	}
+	if bytes.Contains(f.serve(3, key, http.MethodGet, PathConfig, nil, nil).Body.Bytes(), []byte("must-never-reach-a-node")) {
+		t.Fatal("the proxy's configuration carries the JWT secret")
+	}
+
+	// A proxy-only setting moves the proxy's revision.
+	f.settings["download.user_bandwidth_mbps"] = "20"
+	if changed, _ := f.config(3, key); changed.Revision == doc.Revision {
+		t.Fatal("revision did not move with a proxy setting")
+	}
+
+	// Log batches work for a proxy as they do for a transcode node.
+	batch := LogBatch{Entries: []opslog.Entry{{Timestamp: time.Now(), Level: "INFO", Component: "proxy", Message: "one"}}}
+	if got := f.serve(3, key, http.MethodPost, PathLogs, batch, nil); got.Code != http.StatusNoContent {
+		t.Fatalf("proxy logs: %d %s", got.Code, got.Body.String())
+	}
+	f.logs.mu.Lock()
+	stored := len(f.logs.batches["edge-3#3"])
+	f.logs.mu.Unlock()
+	if stored != 1 {
+		t.Fatalf("stored batches %v, want one entry under edge-3#3", f.logs.batches)
+	}
+}
+
+// A transcode node's document must stay byte-identical as proxy fields are
+// added, or every transcode node reloads its configuration on the core's
+// upgrade. These revisions are the ones the document had before proxies had
+// documents.
+func TestTranscodeDocumentRevisionIsPinned(t *testing.T) {
+	body := NodeConfigBody{
+		Node:           NodeIdentity{ID: 7, Name: "gpu-7", URL: "http://gpu-7:8080"},
+		DrainRequested: true,
+		SourceAccess:   nodesource.ModeCore,
+		PathMappings:   []nodesource.PathMapping{{ServerPath: "/media", NodePath: "/mnt/media"}},
+		Playback: PlaybackConfig{FFmpegPath: "/opt/ffmpeg/bin/ffmpeg", HWAccel: "qsv", HWDevice: "/dev/dri/renderD128",
+			TranscodeDir: "/var/silo/transcode", SegmentRetentionSeconds: 900, TrickplayNodeCapacity: 4, TranscodePreset: "balanced"},
+		Download:  DownloadConfig{ArtifactDir: "/var/silo/artifacts", ArtifactMaxBytes: 1000},
+		Subtitles: SubtitlesConfig{SyncNodeCapacity: 3},
+		Logging:   LoggingConfig{Level: "debug", Format: "json", Quiet: "scanner", CaptureLevel: "warn"},
+	}
+	if got := newNodeConfig(body).Revision; got != "2c81703dc5efdac497273bcd453722808041c70ec12b0616d1e8a8aeb28f9e6b" {
+		t.Errorf("revision with path mappings moved to %s", got)
+	}
+	body.PathMappings = nil
+	if got := newNodeConfig(body).Revision; got != "bc49dff09f4ef784b83b7b18cfa90f9318c342a70fa40582c60ba1591719250d" {
+		t.Errorf("revision without path mappings moved to %s", got)
+	}
+}
+
+// A proxy's report files its sessions under its row id with its registered
+// URL and name, as a transcode node's are, and writes its delivery records
+// where RecentDeliveries reads them, dated by their age. A transcode node's
+// delivery records are not written.
+func TestProxyReportWritesSessionsAndDeliveries(t *testing.T) {
+	f := newControlFixture(t)
+	key := f.addKeyedProxy(3, "edge-3")
+	report := testReport("1800000000000000000", 1, "play-1")
+	report.Sessions[0].Type = "direct_play"
+	report.Deliveries = []nodesessions.DeliveryRecord{
+		{SessionID: "play-1", Kind: nodesessions.DeliveryKindMedia, AgeMillis: 15_000},
+	}
+	if got := f.serve(3, key, http.MethodPost, PathReport, report, nil); got.Code != http.StatusNoContent {
+		t.Fatalf("proxy report: %d %s", got.Code, got.Body.String())
+	}
+	if got := f.sessions(); fmt.Sprint(got) != "map[http://edge-3:8090 edge-3:[play-1]]" {
+		t.Fatalf("sessions %v, want play-1 under the proxy's row", got)
+	}
+	if exists, _ := f.redis.Exists(t.Context(), "silo:sessions:n3:play-1").Result(); exists != 1 {
+		t.Fatal("the proxy's session is not keyed by its row id")
+	}
+	recent, err := nodesessions.RecentDeliveries(t.Context(), f.redis, []string{"play-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if age := time.Since(recent["play-1"].Media); age < 14*time.Second || age > 17*time.Second {
+		t.Fatalf("media delivery %v ago, want 15s", age)
+	}
+
+	// A transcode node serves clients only through a relay, which records
+	// their deliveries; it cannot keep a session alive itself.
+	gpuKey := f.addNode(7, "gpu-7")
+	gpuReport := testReport("1800000000000000000", 1)
+	gpuReport.Deliveries = []nodesessions.DeliveryRecord{{SessionID: "kept-alive", Kind: nodesessions.DeliveryKindMedia}}
+	if got := f.serve(7, gpuKey, http.MethodPost, PathReport, gpuReport, nil); got.Code != http.StatusNoContent {
+		t.Fatalf("transcode node report: %d", got.Code)
+	}
+	if recent, err := nodesessions.RecentDeliveries(t.Context(), f.redis, []string{"kept-alive"}); err != nil || len(recent) != 0 {
+		t.Fatalf("a transcode node's delivery record was written: %v %v", recent, err)
+	}
+
+	bad := testReport("1800000000000000000", 2)
+	bad.Deliveries = []nodesessions.DeliveryRecord{{SessionID: "play-1", Kind: "progress"}}
+	if got := f.serve(3, key, http.MethodPost, PathReport, bad, nil); got.Code != http.StatusBadRequest {
+		t.Fatalf("unknown delivery kind: %d, want 400", got.Code)
+	}
+}
+
+// A shadow report is checked and fenced like a real one and then discarded:
+// it writes no session, telemetry or delivery record, and its fence is its
+// own, so it never refuses the node's real reports.
+func TestShadowReportWritesNothing(t *testing.T) {
+	f := newControlFixture(t)
+	key := f.addKeyedProxy(3, "edge-3")
+	const boot = "1800000000000000000"
+	shadow := func(seq uint64) Report {
+		report := testReport(boot, seq, "play-1")
+		report.Shadow = true
+		report.Deliveries = []nodesessions.DeliveryRecord{{SessionID: "play-1", Kind: nodesessions.DeliveryKindContact}}
+		snapshot := streamtelemetry.Snapshot{Sessions: []streamtelemetry.SessionView{{SessionID: "play-1", Subject: streamtelemetry.UserSubject(3),
+			StartedAt: time.Now(), LastByteAccepted: time.Now()}}}
+		wire, _, err := streamtelemetry.EncodeNodeSnapshot(snapshot, MaxReportSessions, MaxReportTransfers)
+		if err != nil {
+			t.Fatal(err)
+		}
+		report.Telemetry = &wire
+		return report
+	}
+	accepted := func() float64 { return testutil.ToFloat64(nodeShadowReports.WithLabelValues("3", shadowAccepted)) }
+	before := accepted()
+	if got := f.serve(3, key, http.MethodPost, PathReport, shadow(5), nil); got.Code != http.StatusNoContent {
+		t.Fatalf("shadow report: %d %s", got.Code, got.Body.String())
+	}
+	if got := accepted() - before; got != 1 {
+		t.Fatalf("counted %v accepted shadow reports, want 1", got)
+	}
+	keys, err := f.redis.Keys(t.Context(), "*").Result()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(keys) != "["+shadowReportFenceKey(3)+"]" {
+		t.Fatalf("a shadow report wrote %v, want its fence only", keys)
+	}
+	if got := f.serve(3, key, http.MethodPost, PathReport, shadow(5), nil); got.Code != http.StatusConflict {
+		t.Fatalf("replayed shadow report: %d, want 409", got.Code)
+	}
+	invalid := shadow(6)
+	invalid.Sessions[0].SessionID = ""
+	if got := f.serve(3, key, http.MethodPost, PathReport, invalid, nil); got.Code != http.StatusBadRequest {
+		t.Fatalf("shadow report with an invalid session: %d, want 400", got.Code)
+	}
+	// A real report below the shadow sequence passes its own fence.
+	if got := f.serve(3, key, http.MethodPost, PathReport, testReport(boot, 1, "play-1"), nil); got.Code != http.StatusNoContent {
+		t.Fatalf("real report after shadow reports: %d", got.Code)
 	}
 }

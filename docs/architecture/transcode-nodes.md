@@ -332,7 +332,11 @@ as an administrator's edit does; the core does not ask the node to reload,
 since it reads its configuration next. An empty body unlocks every field and
 changes nothing else, which is what a node with no declaration variables sends.
 A body with a field the core does not know is refused whole, so a misspelled
-field cannot read as an empty declaration.
+field cannot read as an empty declaration. The fields a node may declare follow
+its row's type (`nodepool.DeclarableFields`): a proxy declares `public_url`,
+`group`, `max_jobs` and `max_bandwidth_kbps` instead, never its name or URL
+([proxy nodes](proxy-nodes.md#control-plane)), and each side's fields are
+refused with `422` on the other.
 
 The table is for a node that declares something. A node that declares nothing
 sends its empty body once and starts whatever the answer: a failure is tried
@@ -417,8 +421,13 @@ returns the calling node's document, `nodecontrol.NodeConfig`:
 The core builds it per request from the server settings with the node row's
 acceleration and download overrides applied (the same `EffectiveHWAccel` the
 dispatcher names in a start request). The strong `ETag` is the revision;
-`If-None-Match` naming it gets `304`. `404` means the row is gone or is not a
-transcode node; `503` means the settings cannot be read. A test fails when
+`If-None-Match` naming it gets `304`. `404` means the row is gone or is
+neither a transcode node nor a proxy; `503` means the settings cannot be read.
+A proxy's document adds a `proxy` section
+([proxy nodes](proxy-nodes.md#control-plane)); a transcode node's never has
+one, and every field added for proxies is omitted when unset, so a transcode
+node's revision is the one it had before (pinned by
+`TestTranscodeDocumentRevisionIsPinned`). A test fails when
 `internal/transcodenode` reads a configuration field the document does not
 carry.
 
@@ -484,6 +493,10 @@ their records. `HandleReport`:
    (`nodecontrol.PublisherID`). The core's clock sets the capture time, and any
    reported time more than 30 seconds past the core's clock is moved back to
    that bound.
+
+A proxy's report also carries `deliveries`, and a report can be marked
+`shadow`; see [proxy nodes](proxy-nodes.md#control-plane). A transcode node
+sends neither, so its reports are unchanged.
 
 Bounds: 2,000 sessions and 2,000 transfers per report (`413` beyond), inside the
 1 MiB body. A node with more sends the newest sessions and the most recently
