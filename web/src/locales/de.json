@@ -197,6 +197,12 @@
       "value": "Erneut versuchen"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Folgen konnten nicht geladen werden."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,
@@ -539,6 +545,12 @@
       "value": "Dieser Knoten wird über die Bereitstellungskonfiguration des Servers festgelegt. Entferne ihn dort und starte die API-Server neu, um ihn hier zu verwalten."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Diese Kopplung ist abgelaufen, wurde abgebrochen oder bereits verwendet. Kopple den Mac im Admin-Bereich erneut."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -663,6 +675,12 @@
     {
       "type": 0,
       "value": "Zu viele Anfragen. Warte kurz und versuche es erneut."
+    }
+  ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Melde dich erneut an und versuche es dann sofort noch einmal."
     }
   ],
   "error.request_timeout": [
@@ -1185,6 +1203,30 @@
     {
       "type": 0,
       "value": "Neuerscheinungen"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Titel, die jemand angefragt hat und die jetzt in der Mediathek sind."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Kürzlich angefragt"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Titel, die du angefragt hast und die jetzt in der Mediathek sind."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Deine Anfragen"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -2119,6 +2161,468 @@
       "pluralType": "cardinal"
     }
   ],
+  "profiles.farm.alpaca": [
+    {
+      "type": 0,
+      "value": "Alpaka"
+    }
+  ],
+  "profiles.farm.amina": [
+    {
+      "type": 0,
+      "value": "Amina mit orangem Hidschab"
+    }
+  ],
+  "profiles.farm.animals": [
+    {
+      "type": 0,
+      "value": "Tiere"
+    }
+  ],
+  "profiles.farm.apple": [
+    {
+      "type": 0,
+      "value": "Apfel"
+    }
+  ],
+  "profiles.farm.arun": [
+    {
+      "type": 0,
+      "value": "Arun mit blauer Kappe"
+    }
+  ],
+  "profiles.farm.barn": [
+    {
+      "type": 0,
+      "value": "Scheune"
+    }
+  ],
+  "profiles.farm.bea": [
+    {
+      "type": 0,
+      "value": "Bea mit rotem Stirnband"
+    }
+  ],
+  "profiles.farm.buildings": [
+    {
+      "type": 0,
+      "value": "Gebäude"
+    }
+  ],
+  "profiles.farm.carrot": [
+    {
+      "type": 0,
+      "value": "Karotte"
+    }
+  ],
+  "profiles.farm.cat": [
+    {
+      "type": 0,
+      "value": "Hofkatze"
+    }
+  ],
+  "profiles.farm.corn": [
+    {
+      "type": 0,
+      "value": "Mais"
+    }
+  ],
+  "profiles.farm.cow": [
+    {
+      "type": 0,
+      "value": "Kuh"
+    }
+  ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "Agrarflugzeug"
+    }
+  ],
+  "profiles.farm.dev": [
+    {
+      "type": 0,
+      "value": "Dev mit lila Turban"
+    }
+  ],
+  "profiles.farm.donkey": [
+    {
+      "type": 0,
+      "value": "Esel"
+    }
+  ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "Zweifelnder Bauer"
+    }
+  ],
+  "profiles.farm.duck": [
+    {
+      "type": 0,
+      "value": "Ente"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "Aufgeregter Welpe"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "Hofquad"
+    }
+  ],
+  "profiles.farm.farmers": [
+    {
+      "type": 0,
+      "value": "Menschen vom Hof"
+    }
+  ],
+  "profiles.farm.farmhouse": [
+    {
+      "type": 0,
+      "value": "Bauernhaus"
+    }
+  ],
+  "profiles.farm.goat": [
+    {
+      "type": 0,
+      "value": "Ziege"
+    }
+  ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "Gewächshaus"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "Grinsender Bauer"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "Mürrisches Lama"
+    }
+  ],
+  "profiles.farm.hana": [
+    {
+      "type": 0,
+      "value": "Hana mit gelbem Sonnenschild"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "Fröhlicher Frosch"
+    }
+  ],
+  "profiles.farm.harvest": [
+    {
+      "type": 0,
+      "value": "Ernte"
+    }
+  ],
+  "profiles.farm.harvester": [
+    {
+      "type": 0,
+      "value": "Mähdrescher"
+    }
+  ],
+  "profiles.farm.hen": [
+    {
+      "type": 0,
+      "value": "Henne"
+    }
+  ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "Hochlandrindkalb"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "Schnatternde Gans"
+    }
+  ],
+  "profiles.farm.horse": [
+    {
+      "type": 0,
+      "value": "Pferd"
+    }
+  ],
+  "profiles.farm.june": [
+    {
+      "type": 0,
+      "value": "June mit Strohhut"
+    }
+  ],
+  "profiles.farm.kit": [
+    {
+      "type": 0,
+      "value": "Kit mit petrolfarbener Mütze"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "Lachende Kuh"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "Lachender Bauer"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "Lachendes Pferd"
+    }
+  ],
+  "profiles.farm.loader": [
+    {
+      "type": 0,
+      "value": "Kompaktlader"
+    }
+  ],
+  "profiles.farm.lou": [
+    {
+      "type": 0,
+      "value": "Lou mit grüner Brille"
+    }
+  ],
+  "profiles.farm.luis": [
+    {
+      "type": 0,
+      "value": "Luis mit Cowboyhut"
+    }
+  ],
+  "profiles.farm.machines": [
+    {
+      "type": 0,
+      "value": "Maschinen"
+    }
+  ],
+  "profiles.farm.malik": [
+    {
+      "type": 0,
+      "value": "Malik mit Locs"
+    }
+  ],
+  "profiles.farm.max": [
+    {
+      "type": 0,
+      "value": "Max mit roten Locken"
+    }
+  ],
+  "profiles.farm.mei": [
+    {
+      "type": 0,
+      "value": "Mei mit silbernem Haar"
+    }
+  ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "Milchtankwagen"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "Nervöser Waschbär"
+    }
+  ],
+  "profiles.farm.otis": [
+    {
+      "type": 0,
+      "value": "Otis mit weißem Schnurrbart"
+    }
+  ],
+  "profiles.farm.pickup": [
+    {
+      "type": 0,
+      "value": "Pick-up"
+    }
+  ],
+  "profiles.farm.pig": [
+    {
+      "type": 0,
+      "value": "Schwein"
+    }
+  ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "Obst- und Gemüsestand"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "Stolzer Truthahn"
+    }
+  ],
+  "profiles.farm.pumpkin": [
+    {
+      "type": 0,
+      "value": "Kürbis"
+    }
+  ],
+  "profiles.farm.rabbit": [
+    {
+      "type": 0,
+      "value": "Kaninchen"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "Roter Traktor"
+    }
+  ],
+  "profiles.farm.rosa": [
+    {
+      "type": 0,
+      "value": "Rosa mit roter Brille"
+    }
+  ],
+  "profiles.farm.samir": [
+    {
+      "type": 0,
+      "value": "Samir mit grauem Bart"
+    }
+  ],
+  "profiles.farm.sheep": [
+    {
+      "type": 0,
+      "value": "Schaf"
+    }
+  ],
+  "profiles.farm.sheepdog": [
+    {
+      "type": 0,
+      "value": "Hütehund"
+    }
+  ],
+  "profiles.farm.silo": [
+    {
+      "type": 0,
+      "value": "Getreidesilo"
+    }
+  ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "Skeptischer Bauer"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "Skeptische Eule"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "Schlafendes Schaf"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "Schläfriges Entenküken"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "Lächelnder Bauer"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "Verschmitzt grinsender Fuchs"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "Erschrockene Henne"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "Erschrockenes Kaninchen"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "Überraschter Bauer"
+    }
+  ],
+  "profiles.farm.tala": [
+    {
+      "type": 0,
+      "value": "Tala mit Zopf"
+    }
+  ],
+  "profiles.farm.tractor": [
+    {
+      "type": 0,
+      "value": "Traktor"
+    }
+  ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "Wasserturm"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "Wassermühle"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "Pfeifender Bauer"
+    }
+  ],
+  "profiles.farm.windmill": [
+    {
+      "type": 0,
+      "value": "Windmühle"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "Zwinkernder Bauer"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "Zwinkerndes Schwein"
+    }
+  ],
   "requests.error.create": [
     {
       "type": 0,
@@ -2223,6 +2727,12 @@
     {
       "type": 0,
       "value": "Aus"
+    }
+  ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Die Helligkeit wird nur auf diesem Gerät gespeichert. Andere Geräte verwenden die Einstellungen des Profils."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
@@ -2414,7 +2924,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Wähle, welche gesprochene Sprache Silo zuerst bevorzugen soll."
+      "value": "Wähle, welche gesprochene Sprache Silo zuerst abspielt. „Originalsprache“ wählt die Sprache, in der der jeweilige Titel gedreht wurde."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2426,7 +2936,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Keine Vorgabe"
+      "value": "Originalsprache"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -2639,6 +3149,18 @@
       "value": "Maximale Bitrate"
     }
   ],
+  "settingsManifest.playback.next_up_enabled.description": [
+    {
+      "type": 0,
+      "value": "Zeigt gegen Ende einer Folge die Karte „Nächste Folgen“ an."
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.label": [
+    {
+      "type": 0,
+      "value": "Nächste Folgen anzeigen"
+    }
+  ],
   "settingsManifest.playback.next_up_prompt_seconds.description": [
     {
       "type": 0,
@@ -2745,6 +3267,18 @@
     {
       "type": 0,
       "value": "Darstellung der Untertitel"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Lege die Untertitelhelligkeit getrennt für die Wiedergabe in SDR, HDR und Dolby Vision fest."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Untertitelhelligkeit"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -3359,6 +3893,18 @@
       "value": "Schnellaktionen auf Karten aktiviert"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Zeigt auf dem Poster einer Serie oder Staffel an, wie viele Folgen sie hat, bevor du sie zu schauen beginnst."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Folgenanzahl bei nicht begonnenen Serien"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -3785,6 +4331,84 @@
       "value": "Zufallswiedergabe beenden"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ist der Watch Party beigetreten"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " hat die Watch Party verlassen"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " hat pausiert"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " hat die Wiedergabe fortgesetzt"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ist zu "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " gesprungen"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " hat das Intro übersprungen"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " hat den Rückblick übersprungen"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -3807,6 +4431,172 @@
     {
       "type": 0,
       "value": "Watch Party beenden"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "Nach einer Folge"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Nächste Folge automatisch abspielen"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Abbrechen"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Wiedergabesteuerung"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "Startet in "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " Sek."
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Alle"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "In deiner Watch-Party-Auswahl ausgeblendet"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Für mich ausblenden"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Nur Gastgeber"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Gäste können abspielen und pausieren"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Nur wer die Party leitet, kann spulen"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Weiterschauen"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Jetzt abspielen"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "Nächste Folge wird vorbereitet…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": " von "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " bereit"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Von vorne beginnen"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Bei "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " fortsetzen"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Alle können abspielen, pausieren, spulen und Intros überspringen"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "Wird gestartet…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "Als Nächstes für alle"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Gemeinsam weiterschauen"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Rückgängig"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Auf Gastgeber warten"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -9540,7 +10330,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Die Ignorierdateien der Mediathek schließen diese Datei aus, daher wurde sie nicht gescannt."
+      "value": "Scans überspringen diesen Pfad, weil die Datei oder ein Ordner versteckt ist oder eine Ignorierregel der Mediathek ihn ausschließt."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -23054,7 +23844,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Dieses Konto kann sich nicht mit einem Passwort anmelden und kann daher nicht als Notfallkonto dienen. Lege ein Passwort dafür fest."
+      "value": "Dieses Konto kann sich nicht mit einem Passwort anmelden und kann daher nicht als Notfallkonto dienen."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -23493,6 +24283,12 @@
     {
       "type": 0,
       "value": " kann sich mit einem Silo-Passwort anmelden."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Bitte den Server-Eigentümer, ein Silo-Passwort für dein Konto festzulegen."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -26330,6 +27126,12 @@
     {
       "type": 0,
       "value": "Jetzt erneut versuchen"
+    }
+  ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "Die Laufzeit des Films weicht zu stark von der Länge der Videodatei ab."
     }
   ],
   "web.admin.common.libraryEditor.matcher.score": [
@@ -36412,6 +37214,12 @@
       "value": ", um zu einer anderen Admin-Seite zu springen."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Untertitelhelligkeit"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -45629,6 +46437,12 @@
       "value": "Um diese zu übernehmen, importiert jede Person aus ihrem eigenen Plex-Konto unter Einstellungen → Verlaufsimport."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Bewertungen"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -45947,6 +46761,12 @@
     {
       "type": 0,
       "value": "Zugeordnet"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Bewertungen"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -49971,6 +50791,932 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.insights.problems.card.failedStarts": [
+    {
+      "type": 0,
+      "value": "Fehlgeschlagene Starts"
+    }
+  ],
+  "web.admin.insights.problems.card.inSessions": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " von "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " Sitzung"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " von "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " Sitzungen"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " von "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " Sitzungen"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.card.inSessionsOnly": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " in Sitzungen"
+    }
+  ],
+  "web.admin.insights.problems.card.notCounted": [
+    {
+      "type": 0,
+      "value": "Nicht als Probleme gezählt"
+    }
+  ],
+  "web.admin.insights.problems.card.problems": [
+    {
+      "type": 0,
+      "value": "Probleme"
+    }
+  ],
+  "web.admin.insights.problems.card.refusedByServer": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " vom Server abgelehnt"
+    }
+  ],
+  "web.admin.insights.problems.card.refusedStarts": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " abgelehnter Start"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " abgelehnte Starts"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " abgelehnte Starts"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.card.webUnverified": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " Web-Sitzung nicht verifiziert"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " Web-Sitzungen nicht verifiziert"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " Web-Sitzungen nicht verifiziert"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.chip.device": [
+    {
+      "type": 0,
+      "value": "Gerät: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.insights.problems.column.clientDevice": [
+    {
+      "type": 0,
+      "value": "Client / Gerät"
+    }
+  ],
+  "web.admin.insights.problems.column.evidence": [
+    {
+      "type": 0,
+      "value": "Beleg"
+    }
+  ],
+  "web.admin.insights.problems.column.kind": [
+    {
+      "type": 0,
+      "value": "Art"
+    }
+  ],
+  "web.admin.insights.problems.column.last": [
+    {
+      "type": 0,
+      "value": "Zuletzt"
+    }
+  ],
+  "web.admin.insights.problems.column.problem": [
+    {
+      "type": 0,
+      "value": "Problem"
+    }
+  ],
+  "web.admin.insights.problems.column.reason": [
+    {
+      "type": 0,
+      "value": "Grund"
+    }
+  ],
+  "web.admin.insights.problems.column.times": [
+    {
+      "type": 0,
+      "value": "Anzahl"
+    }
+  ],
+  "web.admin.insights.problems.column.title": [
+    {
+      "type": 0,
+      "value": "Titel"
+    }
+  ],
+  "web.admin.insights.problems.column.when": [
+    {
+      "type": 0,
+      "value": "Wann"
+    }
+  ],
+  "web.admin.insights.problems.column.who": [
+    {
+      "type": 0,
+      "value": "Wer"
+    }
+  ],
+  "web.admin.insights.problems.column.withPicture": [
+    {
+      "type": 0,
+      "value": "Mit Bild"
+    }
+  ],
+  "web.admin.insights.problems.coverage": [
+    {
+      "type": 5,
+      "value": "sessions_amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bild in "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": " von "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " Sitzung gemeldet."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bild in "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": " von "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " Sitzungen gemeldet."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bild in "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": " von "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " Sitzungen gemeldet."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 5,
+      "value": "unreported_amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": " Sitzung hat keine Berichte gesendet."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": " Sitzungen haben keine Berichte gesendet."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": " Sitzungen haben keine Berichte gesendet."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " Berichte seit "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.insights.problems.empty.noProblems": [
+    {
+      "type": 0,
+      "value": "Keine Probleme in diesem Zeitraum."
+    }
+  ],
+  "web.admin.insights.problems.empty.noReports": [
+    {
+      "type": 0,
+      "value": "Für diese Sitzungen sind keine Wiedergabeberichte verfügbar. Berichte gibt es erst ab diesem Update, und manche Apps, etwa Jellyfin-Player, senden nie welche."
+    }
+  ],
+  "web.admin.insights.problems.empty.noSessions": [
+    {
+      "type": 0,
+      "value": "Keine Sitzungen in diesem Zeitraum."
+    }
+  ],
+  "web.admin.insights.problems.evidence.noPicture": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " nach dem Start ohne Bild beendet"
+    }
+  ],
+  "web.admin.insights.problems.evidence.playerError": [
+    {
+      "type": 0,
+      "value": "Player-Fehler: "
+    },
+    {
+      "type": 1,
+      "value": "classification"
+    }
+  ],
+  "web.admin.insights.problems.evidence.serverEnded": [
+    {
+      "type": 0,
+      "value": "Server hat die Sitzung beendet"
+    }
+  ],
+  "web.admin.insights.problems.evidence.stalled": [
+    {
+      "type": 1,
+      "value": "stall"
+    },
+    {
+      "type": 0,
+      "value": " Stillstand in "
+    },
+    {
+      "type": 1,
+      "value": "played"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": " %)"
+    }
+  ],
+  "web.admin.insights.problems.filter.allReasons": [
+    {
+      "type": 0,
+      "value": "Alle Gründe"
+    }
+  ],
+  "web.admin.insights.problems.group.noConversion": [
+    {
+      "type": 0,
+      "value": "Keine Konvertierung"
+    }
+  ],
+  "web.admin.insights.problems.group.unknown": [
+    {
+      "type": 0,
+      "value": "Unbekannt"
+    }
+  ],
+  "web.admin.insights.problems.group.unverified": [
+    {
+      "type": 0,
+      "value": "("
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " nicht verifiziert)"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.adaptationReason": [
+    {
+      "type": 0,
+      "value": "Konvertierungsgrund"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.client": [
+    {
+      "type": 0,
+      "value": "Client"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.device": [
+    {
+      "type": 0,
+      "value": "Gerät"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.hint": [
+    {
+      "type": 0,
+      "value": "Klicke auf eine Zeile, um danach zu filtern"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.label": [
+    {
+      "type": 0,
+      "value": "Gruppieren nach"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.playMethod": [
+    {
+      "type": 0,
+      "value": "Wiedergabemethode"
+    }
+  ],
+  "web.admin.insights.problems.kind.endedBeforePicture": [
+    {
+      "type": 0,
+      "value": "Vor dem Bild beendet"
+    }
+  ],
+  "web.admin.insights.problems.kind.failedStart": [
+    {
+      "type": 0,
+      "value": "Fehlgeschlagener Start"
+    }
+  ],
+  "web.admin.insights.problems.kind.fault": [
+    {
+      "type": 0,
+      "value": "Fehler"
+    }
+  ],
+  "web.admin.insights.problems.kind.heavyBuffering": [
+    {
+      "type": 0,
+      "value": "Starkes Puffern"
+    }
+  ],
+  "web.admin.insights.problems.kind.notSupported": [
+    {
+      "type": 0,
+      "value": "Nicht unterstützt"
+    }
+  ],
+  "web.admin.insights.problems.kind.policy": [
+    {
+      "type": 0,
+      "value": "Richtlinie"
+    }
+  ],
+  "web.admin.insights.problems.policyRefusals": [
+    {
+      "type": 0,
+      "value": "Durch Richtlinie abgelehnt: "
+    },
+    {
+      "type": 1,
+      "value": "policy"
+    },
+    {
+      "type": 0,
+      "value": ". Nicht als Probleme gezählt."
+    }
+  ],
+  "web.admin.insights.problems.reason.adaptation_exhausted": [
+    {
+      "type": 0,
+      "value": "Alle Wege bereits versucht"
+    }
+  ],
+  "web.admin.insights.problems.reason.adaptation_unavailable": [
+    {
+      "type": 0,
+      "value": "Kein Weg, den der Client abspielen kann"
+    }
+  ],
+  "web.admin.insights.problems.reason.audio_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "Audio kann nicht konvertiert werden"
+    }
+  ],
+  "web.admin.insights.problems.reason.audio_transcoding_disabled": [
+    {
+      "type": 0,
+      "value": "Audio-Transkodierung deaktiviert"
+    }
+  ],
+  "web.admin.insights.problems.reason.bitrate_policy_unavailable": [
+    {
+      "type": 0,
+      "value": "Kein Weg innerhalb des Bitratenlimits"
+    }
+  ],
+  "web.admin.insights.problems.reason.capacity_unavailable": [
+    {
+      "type": 0,
+      "value": "Keine Kapazität verfügbar"
+    }
+  ],
+  "web.admin.insights.problems.reason.client_hls_unsupported": [
+    {
+      "type": 0,
+      "value": "HLS vom Client nicht unterstützt"
+    }
+  ],
+  "web.admin.insights.problems.reason.conversion_tool_unavailable": [
+    {
+      "type": 0,
+      "value": "Konvertierungstool fehlt"
+    }
+  ],
+  "web.admin.insights.problems.reason.dv_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "Dolby Vision kann nicht konvertiert werden"
+    }
+  ],
+  "web.admin.insights.problems.reason.hdr_transcode_unsupported": [
+    {
+      "type": 0,
+      "value": "HDR kann nicht transkodiert werden"
+    }
+  ],
+  "web.admin.insights.problems.reason.internal_error": [
+    {
+      "type": 0,
+      "value": "Serverfehler"
+    }
+  ],
+  "web.admin.insights.problems.reason.local_transcode_disabled": [
+    {
+      "type": 0,
+      "value": "Transkodierung auf diesem Server deaktiviert"
+    }
+  ],
+  "web.admin.insights.problems.reason.no_alternate_version": [
+    {
+      "type": 0,
+      "value": "Keine andere Version zum Abspielen"
+    }
+  ],
+  "web.admin.insights.problems.reason.policy_denied": [
+    {
+      "type": 0,
+      "value": "Durch Serverrichtlinie abgelehnt"
+    }
+  ],
+  "web.admin.insights.problems.reason.route_capacity_unavailable": [
+    {
+      "type": 0,
+      "value": "Keine Kapazität auf dem Weg"
+    }
+  ],
+  "web.admin.insights.problems.reason.routing_policy_unsatisfied": [
+    {
+      "type": 0,
+      "value": "Kein von der Routing-Richtlinie erlaubter Weg"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_metadata_incomplete": [
+    {
+      "type": 0,
+      "value": "Datei noch nicht analysiert"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_unavailable": [
+    {
+      "type": 0,
+      "value": "Datei nicht verfügbar"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_unreadable": [
+    {
+      "type": 0,
+      "value": "Datei kann nicht gelesen werden"
+    }
+  ],
+  "web.admin.insights.problems.reason.stream_limit_reached": [
+    {
+      "type": 0,
+      "value": "Stream-Limit erreicht"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_burn_in_source_unsupported": [
+    {
+      "type": 0,
+      "value": "Untertitel kann aus seiner Quelle nicht eingebrannt werden"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_codec_unsupported": [
+    {
+      "type": 0,
+      "value": "Untertitelformat nicht unterstützt"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "Untertitel kann nicht eingebrannt werden"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_track_invalid": [
+    {
+      "type": 0,
+      "value": "Untertitelspur ungültig"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_track_unavailable": [
+    {
+      "type": 0,
+      "value": "Untertitelspur nicht verfügbar"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_unavailable_in_version": [
+    {
+      "type": 0,
+      "value": "Untertitel nicht in dieser Version"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_limit_reached": [
+    {
+      "type": 0,
+      "value": "Transkodierungslimit erreicht"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_node_unavailable": [
+    {
+      "type": 0,
+      "value": "Kein Transkodierungsknoten verfügbar"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_start_failed": [
+    {
+      "type": 0,
+      "value": "Transkodierung konnte nicht gestartet werden"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcoding_disabled": [
+    {
+      "type": 0,
+      "value": "Transkodierung deaktiviert"
+    }
+  ],
+  "web.admin.insights.problems.reason.video_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "Video kann nicht konvertiert werden"
+    }
+  ],
+  "web.admin.insights.problems.recentProblems": [
+    {
+      "type": 0,
+      "value": "Letzte Probleme"
+    }
+  ],
+  "web.admin.insights.problems.refusalRetention": [
+    {
+      "type": 0,
+      "value": "Abgelehnte Starts werden 90 Tage lang aufbewahrt."
+    }
+  ],
+  "web.admin.insights.problems.refusedStarts": [
+    {
+      "type": 0,
+      "value": "Abgelehnte Starts"
+    }
+  ],
+  "web.admin.insights.problems.truncated.groups": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Die "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " Gruppe mit den meisten Sitzungen wird angezeigt."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Die "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " Gruppen mit den meisten Sitzungen werden angezeigt."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Die "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " Gruppen mit den meisten Sitzungen werden angezeigt."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " Grenze den Zeitraum oder die Filter ein, um mehr zu sehen."
+    }
+  ],
+  "web.admin.insights.problems.truncated.newest": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Die neueste "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " Zeile wird angezeigt."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Die neuesten "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " Zeilen werden angezeigt."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Die neuesten "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " Zeilen werden angezeigt."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " Grenze den Zeitraum oder die Filter ein, um mehr zu sehen."
+    }
+  ],
+  "web.admin.insights.problems.unverifiedTooltip": [
+    {
+      "type": 0,
+      "value": "Player von Silo Web, die vor diesem Update geladen wurden, können ein blockiertes Autoplay als Puffern zählen. Ihre Pufferwerte werden ausgelassen, bis die Seite neu geladen wird."
+    }
+  ],
   "web.admin.insights.range.1y": [
     {
       "type": 0,
@@ -50087,6 +51833,12 @@
     {
       "type": 0,
       "value": "Personen"
+    }
+  ],
+  "web.admin.insights.tabs.problems": [
+    {
+      "type": 0,
+      "value": "Probleme"
     }
   ],
   "web.admin.insights.tabs.titles": [
@@ -55379,6 +57131,250 @@
       "value": "Nicht zugeordnet"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Öffne die App Silo Node auf dem Mac und füge diesen Text dort ein. Er funktioniert einmal, innerhalb einer Stunde."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "App Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Kopplung abbrechen"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Eigene Adressen"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Gib beide Adressen selbst ein, zum Beispiel hinter einem Reverse Proxy."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Lokales Netzwerk"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Der Server und der Mac sind im selben Netzwerk."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Beide sind im selben Tailnet. Tailscale muss direkt auf dem Rechner des Servers laufen, nicht nur im Silo-Tailscale-Plugin."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Wie Server und Mac einander erreichen"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Die Adressen dieses Servers konnten nicht geladen werden, daher kann noch keine Kopplung erstellt werden."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Kopiert"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Kopieren"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Kopplung erstellen"
+    }
+  ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Silo Node herunterladen"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Der Mac hat eine Adresse außerhalb deines Netzwerks oder von Tailscale gemeldet. Verwende eigene Adressen."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Ein anderer Knoten verwendet bereits die Adresse des Macs."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Der Server hat den Mac erreicht, konnte aber nicht auslesen, was er kann."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "FFmpeg auf dem Mac hat die VideoToolbox-Prüfung nicht bestanden. Sieh im Protokoll des Knotens auf dem Mac nach."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Unter der Adresse des Macs antwortet etwas anderes. Prüfe den Port oder verwende eigene Adressen."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Der Server kann den Mac nicht erreichen. Wenn die Firewall des Macs aktiv ist, erlaube eingehende Verbindungen für den Silo-Knoten oder verwende eigene Adressen."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Adresse, die der Server für den Mac verwendet"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Name"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Das sieht nach einer öffentlichen Adresse aus, daher würde das Video des Knotens dein Netzwerk verlassen. Verwende nach Möglichkeit eine lokale oder Tailscale-Adresse."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Der Mac braucht Apple Silicon und einen Benutzer, der angemeldet bleibt. Aktiviere auf einem Mac mini ohne Bildschirm die automatische Anmeldung und verhindere den Ruhezustand."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Adresse, die der Mac für diesen Server verwendet"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Der Mac wird eingerichtet. Der Server prüft, ob er ihn erreichen kann …"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ist bereit und konvertiert Video mit VideoToolbox."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Diese Kopplung ist abgelaufen. Beginne von vorn."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Der Mac versucht es weiter, bis diese Kopplung abläuft."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Diese Kopplung wurde abgebrochen."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Warte auf den Mac …"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Öffne Terminal auf dem Mac, füge diesen Befehl ein und drücke Return. Er funktioniert einmal, innerhalb einer Stunde."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Diese Verbindung ist nicht verschlüsselt. Verwende sie nur in einem Netzwerk, dem du vertraust."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo-Container"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Ein anderer Rechner führt das Silo-Docker-Image als Transkodierknoten aus. Du gibst seine Adresse ein."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Wie der Knoten läuft"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac mit Apple Silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Die App Silo Node koppelt den Mac mit diesem Server, und der Mac konvertiert Video mit seiner eigenen Hardware."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -55749,6 +57745,41 @@
     {
       "type": 0,
       "value": "Knoten löschen"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mediathek-Ordner, den dieser Knoten nicht lesen darf:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Mediathek-Ordner, die dieser Knoten nicht lesen darf:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Der Knoten sieht diese Ordner, darf sie aber nicht lesen. Korrigiere die Ordnerberechtigungen oder erlaube den Knoten auf einem Mac unter Systemeinstellungen › Datenschutz & Sicherheit › Dateien und Ordner. Bis dahin laufen Aufträge für Dateien darin auf einem anderen Knoten oder dem Server."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -56275,6 +58306,68 @@
     {
       "type": 0,
       "value": "Transkodierknoten 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Ordner hinzufügen"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Der Knoten darf diesen Ordner nicht lesen. Korrigiere die Berechtigungen oder erlaube den Knoten auf einem Mac unter Systemeinstellungen › Datenschutz & Sicherheit › Dateien und Ordner."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Mediathek-Ordner auf diesem Knoten"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Nur nötig, wenn dieser Knoten die Mediathek unter anderen Pfaden einhängt als der Server, etwa ein Mac, der eine SMB-Freigabe unter /Volumes einhängt. Ordner, die du nicht aufführst, werden über den Pfad des Servers gelesen."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Gib beide Ordner als vollständige Pfade an, die mit / beginnen."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Der Knoten sieht diesen Ordner nicht. Prüfe, ob die Freigabe auf ihm eingehängt ist."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Derselbe Ordner auf diesem Knoten"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Ordner "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " entfernen"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Ordner auf dem Server"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -57205,6 +59298,41 @@
     {
       "type": 0,
       "value": "Netz"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mediathek-Ordner fehlt auf diesem Knoten:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Mediathek-Ordner fehlen auf diesem Knoten:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Aufträge für Dateien in einem fehlenden Ordner laufen auf einem anderen Knoten oder dem Server, bis der Ordner auf diesem Knoten wieder verfügbar ist."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -69688,6 +71816,18 @@
       "value": "Allgemein"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
+    {
+      "type": 0,
+      "value": "Titelseiten zeigen Folgen und Staffeln an, die bereits ausgestrahlt wurden, aber nicht in der Mediathek sind, sowie solche, die noch nicht ausgestrahlt wurden."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.label": [
+    {
+      "type": 0,
+      "value": "Fehlende und kommende Folgen anzeigen"
+    }
+  ],
   "web.admin.settings.libraryMetadata.maturity.description": [
     {
       "type": 0,
@@ -70206,6 +72346,12 @@
       "value": "Einrichten"
     }
   ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Nur Teilen"
+    }
+  ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
     {
       "type": 0,
@@ -70508,6 +72654,90 @@
       "value": "Online-Marker synchronisieren"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", Eintrag "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Entfernen"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Jede Adresse steht unter der Quelle, die sie zuerst gefunden hat. Daher kann einer deiner Einträge in einer anderen Gruppe erscheinen, und eine geänderte Adresse kann etwa fünf Minuten lang doppelt erscheinen."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Deine angekündigten Endpunkte"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "Abgeleitet von UDP-Port "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Auf diesem Server erkannt"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Dein Eintrag"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Host-Adresse"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Portweiterleitung des Routers"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Öffentliche Adresse über STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "Aus STUN und Port geschätzt"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Adressen, die dieser Server Geräten anbietet"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -70546,10 +72776,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Adresse hinzufügen"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "Zusätzliche Adressen, über die Geräte versuchen können, diesen Server direkt zu erreichen: bis zu acht Einträge im Format host:port, durch Kommas getrennt, als IP-Adressen oder DNS-Namen. Verwende den externen Port, den dein Router oder deine Firewall weiterleitet; er kann vom eigenen UDP-Port des Servers abweichen."
+      "value": "Bis zu 8 zusätzliche Adressen, die Geräte versuchen können, jeweils eine IP-Adresse oder ein DNS-Name mit dem externen Port, den dein Router oder deine Firewall weiterleitet; er kann vom UDP-Port des Servers abweichen."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -70592,10 +72828,80 @@
       "value": "Kein Gerät ist direkt mit diesem Server verbunden."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Kein Gerät entspricht „"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "“."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Remote-Adresse"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Nach Gerät oder Konto suchen"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " von "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " Gerät angezeigt"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " von "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " Geräten angezeigt"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -70694,10 +73000,28 @@
       "value": "Socket-Sendepuffer"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Netzwerk"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Dieser Server"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Host-Optimierung"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Host-Optimierung und Listener"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -70802,6 +73126,16 @@
       "value": "Port-Mapping"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "Öffentliche IP: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -70823,7 +73157,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Wenn du diese Option aktivierst, wird ein UDP-Port für direkte Verbindungen geöffnet und beim Router eine Portweiterleitung angefordert, sofern „Portweiterleitung“ aktiviert ist. „Prüfung ausführen“ prüft nur den aktuellen Status."
+      "value": "„Prüfung ausführen“ fragt die STUN-Server nach der öffentlichen Adresse dieses Servers und sucht, wenn „Portweiterleitung“ aktiviert ist, nach einem Router, der Ports zuordnen kann – ohne etwas zu ändern."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -71146,16 +73480,56 @@
       "value": "Unbekannt"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Server hinzufügen"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "Bis zu 8 kommagetrennte Einträge im Format host:port. Lass das Feld leer, um die Standardwerte zu verwenden."
+      "value": "Bis zu 8 Server, die Silo seine öffentliche Adresse mitteilen; ohne Einträge verwendet Silo seine Standardwerte."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "STUN-Server"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " Gerät direkt verbunden"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " Geräte direkt verbunden"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -73902,6 +76276,18 @@
       "value": "In Mediathek speichern"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Lege fest, wie Untertitel aussehen und wann sie erscheinen. Bestehende Profile behalten ihre Einstellungen."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Untertitel für neue Profile"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -74372,6 +76758,36 @@
     {
       "type": 0,
       "value": "Aus der 1080p-Version statt aus der 4K-Datei transkodieren, wenn beide vorhanden sind."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Transkodier-Voreinstellung"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Ausgewogen"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Wägt bei transkodierter Wiedergabe Kodiergeschwindigkeit und Stream-Kapazität gegen die Bildqualität ab."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Qualität"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Geschwindigkeit"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -78408,6 +80824,18 @@
       "value": "Löschen fehlgeschlagen."
     }
   ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Auf diesem Server werden noch Anfragen bearbeitet. Warte, bis sie abgeschlossen sind, oder deaktiviere zuerst den Server: Beim Löschen eines deaktivierten Servers werden sie als fehlgeschlagen markiert, damit sie erneut versucht werden können."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Routing-Regeln senden noch Anfragen an diesen Server. Leite sie an einen anderen Server um, bevor du ihn löschst. Beim Standard-Routing sind diese Regeln pausiert: Wechsle zum erweiterten Routing, um sie zu ändern."
+    }
+  ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [
     {
       "type": 1,
@@ -81716,6 +84144,18 @@
       "value": "Poster-Anfragen"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Silo-App-Anmeldung: Challenge"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Silo-App-Anmeldung: Anmelden und Geräte hinzufügen"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -81732,6 +84172,12 @@
     {
       "type": 0,
       "value": "Passwort ändern"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Silo-App: Profiländerungen"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -81924,6 +84370,386 @@
     {
       "type": 0,
       "value": "Sicherheit"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "Anmeldelink für "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " erstellen"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "Personen melden sich ohne Passwort mit der Silo-App auf Geräten an, die sie hinzugefügt haben, und eine Änderung hier gilt, sobald du sie bestätigst."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Silo-App"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Mit der Silo-App anmelden"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Lege eine öffentliche Server-URL fest, bevor du einen Anmeldelink erstellst."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Anmeldelink gültig bis "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "Du kannst für dieses Konto keinen Anmeldelink erstellen. Prüfe seine Anmeldeeinstellungen."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "Die Anmeldung mit Passwort ist ausgeschaltet, daher kann dieses Konto keinen Anmeldelink verwenden. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Verknüpfe ein Konto bei einem Anmeldeanbieter"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " damit oder schalte die Anmeldung mit Passwort wieder ein und gib dem Konto ein Passwort."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "Es konnte nicht geprüft werden, wer noch eine Möglichkeit zur Anmeldung braucht."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "Es wird geprüft, wer noch eine Möglichkeit zur Anmeldung braucht…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Neuen Link erstellen"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "Neuen Anmeldelink für "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " erstellen"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Kein gültiger Anmeldelink"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Kein Passwort und kein Konto bei einem Anmeldeanbieter"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "Ein Link funktioniert einmal und 24 Stunden lang. Wer vor Ablauf kein Passwort festlegt, braucht einen neuen Link von dir."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "Die Anmeldung einer Person hat sich inzwischen geändert: Ein Link wurde verwendet oder ist abgelaufen, oder jemand Neues meldet sich nur noch mit der Silo-App an. Die Liste ist wieder aktuell: Erstelle einen Link, wo einer fehlt."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Ausschalten"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Wenn du dies ausschaltest, werden alle Geräte abgemeldet, die mit der Silo-App angemeldet sind."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "„Ausschalten“ ist verfügbar, sobald jedes Konto oben einen Anmeldelink hat."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "„Ausschalten“ ist verfügbar, sobald jedes Konto oben einen Anmeldelink oder ein Konto bei einem Anmeldeanbieter hat."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Es konnte nicht geprüft werden, welche Konten sich nur mit der Silo-App anmelden, daher kann die Option noch nicht ausgeschaltet werden."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Es wird geprüft, welche Konten sich nur mit der Silo-App anmelden…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "Jedes Konto hat eine andere Möglichkeit zur Anmeldung."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Geräte, die diese Personen über ein Gerät mit der Silo-App freigegeben haben, behalten ihre eigenen Sitzungen: ein Fernseher, eine mit Quick Connect gekoppelte Jellyfin-App oder eine Übergabe der Fernwiedergabe. Um sie abzumelden, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "beende die Sitzungen dieses Kontos"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " unter „Benutzer“."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "Du bist hier mit der Silo-App angemeldet, daher meldet dich das Ausschalten auch von dieser Seite ab. Um dich erneut anzumelden, brauchst du ein Passwort oder den Anmeldeanbieter."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "Wer den Server besitzt, ist gerade mit der Silo-App angemeldet. Das Ausschalten würde diese Person abmelden, daher kann nur sie selbst die Option ausschalten, solange das so ist."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Konto meldet sich nur mit der Silo-App an."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Konten melden sich nur mit der Silo-App an."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Erstelle für jedes einen Anmeldelink, damit ein Passwort festgelegt werden kann."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Konto meldet sich nur mit der Silo-App an."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Konten melden sich nur mit der Silo-App an."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Die Anmeldung mit Passwort ist ausgeschaltet, daher kann nur ein Notfall-Admin einen Anmeldelink verwenden. Alle anderen brauchen ein Konto bei einem Anmeldeanbieter."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Anmeldung mit der Silo-App ausschalten?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "Wird ausgeschaltet…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Einschalten"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Geräte mit einem Silo-App-Schlüssel melden sich von selbst wieder an. Niemand muss etwas tun."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Anmeldung mit der Silo-App einschalten?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "Wird eingeschaltet…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "Diese Einstellung konnte nicht geändert werden. Versuche es erneut."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "Die Einstellungen wurden seit dem Laden dieser Seite an anderer Stelle geändert. Die Seite zeigt jetzt die aktuellen Einstellungen. Wenn du auf dieser Seite ungespeicherte Änderungen hast, verwirf sie zuerst und versuche es dann erneut."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "Diese Konten haben sich nur mit der Silo-App angemeldet. Jedes braucht ein Passwort, das die Person über einen Anmeldelink festlegen kann, oder ein Konto bei einem Anmeldeanbieter."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Diese Konten haben sich nur mit der Silo-App angemeldet. Die Anmeldung mit Passwort ist ausgeschaltet, daher braucht jedes ein Konto bei einem Anmeldeanbieter; nur ein Notfall-Admin kann über einen Anmeldelink ein Passwort festlegen."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Person hat sich noch nicht wieder angemeldet"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Personen haben sich noch nicht wieder angemeldet"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Die Anmeldung mit der Silo-App ist ausgeschaltet. Geräte, die sie verwendet haben, sind abgemeldet."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Die Anmeldung mit der Silo-App ist eingeschaltet."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -83068,6 +85894,52 @@
       "value": "Benutzern das Erstellen von API-Schlüsseln erlauben"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "Die Anmeldung mit Passwort kann nicht ausgeschaltet werden, solange diese Konten aufgeführt sind. Verknüpfe jedes über seine Seite unter „Benutzer“ mit einem "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "-Konto oder gib einem Notfall-Admin ein Passwort."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Konto hätte nur noch Silo-App-Schlüssel oder keinen Zugang mehr"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Konten hätten nur noch Silo-App-Schlüssel oder keinen Zugang mehr"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -83086,6 +85958,20 @@
     {
       "type": 0,
       "value": " an."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Solange die Anmeldung mit Passwort ausgeschaltet ist, können sich nur Notfall-Admins mit einem Passwort anmelden. Du kannst für andere Konten weiterhin ein Passwort festlegen, sie können es aber erst verwenden, wenn du die Anmeldung mit Passwort wieder einschaltest. Verknüpfe jedes Konto mit einem "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "-Konto, bevor du fortfährst. Würdest du seine App-Schlüssel widerrufen, hätte es keine Möglichkeit mehr, sich anzumelden."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -83142,6 +86028,26 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Anbieterkonto verknüpfen"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "Anbieterkonto für "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " verknüpfen"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -83246,6 +86152,32 @@
       "value": "Alle Konten können sich danach weiterhin anmelden."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sofern diese Person kein Notfall-Admin ist, kann sie sich nicht mit einem Passwort anmelden, solange die Anmeldung mit Passwort ausgeschaltet ist."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Nur Notfall-Admins können sich mit einem Passwort anmelden, solange die Anmeldung mit Passwort ausgeschaltet ist."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -83258,10 +86190,22 @@
       "value": "E-Mail-Abgleich ist deaktiviert"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Anmeldung nur noch mit App-Schlüsseln"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "Keine E-Mail"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "Anmeldung gar nicht mehr möglich"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -86012,6 +88956,154 @@
     {
       "type": 0,
       "value": "Benutzer-ID"
+    }
+  ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "Automatisch"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "Transkription und Übersetzung"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "Untertitel-Auftrag für "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " abbrechen"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "Der Untertitel-Auftrag konnte nicht abgebrochen werden."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "Abgeschlossen"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "Letzte 24 Stunden"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "Keine abgeschlossenen oder fehlgeschlagenen Aufträge in diesem Zeitraum."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "Fehlgeschlagen"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "Datei "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "Der Verlauf der Untertitel-Aufträge konnte nicht geladen werden."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "Häufigste Sprachen nach abgeschlossenen Aufträgen"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "Die Untertitel-Aufträge konnten nicht geladen werden."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "Letzte 30 Tage"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "Weitere Aufträge anzeigen"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "Zeitraum"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "Letzte Aufträge"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "Angefragt von "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "KI-Untertitel-Aufträge"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "Transkription"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "Übersetzung"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "Unbekannte anfragende Person"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "Letzte 7 Tage"
     }
   ],
   "web.admin.subtitles.page.loadFailed": [
@@ -94764,7 +97856,7 @@
     },
     {
       "type": 0,
-      "value": " kann bei der nächsten Synchronisierung der App zurückkehren, sofern ihre Profile es noch enthalten. Das Smartphone von "
+      "value": " kann bei der nächsten Synchronisierung der App zurückkehren, sofern ihre Profile es noch enthalten. Das Gerät von "
     },
     {
       "type": 1,
@@ -94792,7 +97884,7 @@
   "web.admin.users.detail.profiles.setEdits.noticeWoken": [
     {
       "type": 0,
-      "value": "Aufgehoben. Das Smartphone von "
+      "value": "Aufgehoben. Das Gerät von "
     },
     {
       "type": 1,
@@ -98092,6 +101184,20 @@
       "value": "Anmeldung genehmigen"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " auf "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -98134,6 +101240,12 @@
       "value": "Wähle „Silo öffnen“, um in der Silo-App auf diesem Gerät fortzufahren. Wenn die App nicht installiert ist, installiere sie, kehre zu diesem Tab zurück und wähle erneut „Silo öffnen“."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Code manuell eingeben"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -98144,6 +101256,12 @@
     {
       "type": 0,
       "value": "Silo öffnen"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Stattdessen Code scannen oder eingeben"
     }
   ],
   "web.auth.appCode.renew": [
@@ -98168,6 +101286,18 @@
     {
       "type": 0,
       "value": "Scanne diesen Code mit dem Scanner in der Silo-App, oder gib die Serveradresse und den Code unten ein oder kopiere sie."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Scanne den Code mit der Silo-App, um dein Konto zu erstellen. Wer diesen Code hat, kann an deiner Stelle beitreten. Halte ihn geheim."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Scanne den Code mit der Silo-App, um dich anzumelden. Wer diesen Code hat, kann sich bei diesem Konto anmelden. Halte ihn geheim."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -102015,6 +105145,12 @@
     {
       "type": 0,
       "value": "Auf der Merkliste"
+    }
+  ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Schlagwort"
     }
   ],
   "web.collections.builder.fieldLastAirDate": [
@@ -110907,6 +114043,30 @@
       "value": "Folgt"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBList-Reihenfolge"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Eigene Reihenfolge"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Eigene Reihenfolge übernimmt die Reihenfolge, die auf der MDBList-Seite der Liste von Hand mit Custom Order festgelegt wurde. Behalte die MDBList-Rangfolge für Listen, die niemand umsortiert hat. Private Listen kommen immer in MDBList-Rangfolge. Damit Titel in dieser Reihenfolge angezeigt werden, lass Reihenfolge auf Listenreihenfolge eingestellt."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBList-Rangfolge"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -117107,6 +120267,272 @@
       "value": "Ja"
     }
   ],
+  "web.detail.missing.aired": [
+    {
+      "type": 0,
+      "value": "Ausgestrahlt am "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", fehlt, ausgestrahlt am "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.fold": [
+    {
+      "type": 0,
+      "value": "Einklappen"
+    }
+  ],
+  "web.detail.missing.notifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " ist bereits angefragt. Lass dich benachrichtigen, wenn die Anfrage abgeschlossen ist"
+    }
+  ],
+  "web.detail.missing.notifyMe": [
+    {
+      "type": 0,
+      "value": "Benachrichtigen"
+    }
+  ],
+  "web.detail.missing.notifying": [
+    {
+      "type": 0,
+      "value": "Benachrichtigung aktiv"
+    }
+  ],
+  "web.detail.missing.request": [
+    {
+      "type": 0,
+      "value": "Anfragen"
+    }
+  ],
+  "web.detail.missing.requestHint": [
+    {
+      "type": 0,
+      "value": "Fragt "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " für die fehlenden Folgen an"
+    }
+  ],
+  "web.detail.missing.requested": [
+    {
+      "type": 0,
+      "value": "Angefragt"
+    }
+  ],
+  "web.detail.missing.requesting": [
+    {
+      "type": 0,
+      "value": "Wird angefragt …"
+    }
+  ],
+  "web.detail.missing.showAll": [
+    {
+      "type": 0,
+      "value": "Alle anzeigen"
+    }
+  ],
+  "web.detail.missing.stackAired": [
+    {
+      "type": 0,
+      "value": "Ausgestrahlt "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fehlende Folge"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fehlende Folgen"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fehlende Folge"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fehlende Folgen"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " bis "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ". Alle anzeigen."
+    }
+  ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fehlende Folge"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fehlende Folgen"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ". Alle anzeigen."
+    }
+  ],
+  "web.detail.missing.stopNotifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " ist bereits angefragt. Benachrichtigungen für die gesamte Anfrage ausschalten"
+    }
+  ],
+  "web.detail.missing.tag": [
+    {
+      "type": 0,
+      "value": "Fehlt"
+    }
+  ],
   "web.detail.overview.byAuthors": [
     {
       "type": 0,
@@ -117609,6 +121035,222 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.seasons.missingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", fehlt. "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Folge ausgestrahlt"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Folgen ausgestrahlt"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.missingMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Folge ausgestrahlt"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Folgen ausgestrahlt"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRun": [
+    {
+      "type": 0,
+      "value": "Staffeln "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " fehlen"
+    }
+  ],
+  "web.detail.seasons.missingRunCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Staffel"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Staffeln"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRunFold": [
+    {
+      "type": 0,
+      "value": "Einklappen"
+    }
+  ],
+  "web.detail.seasons.missingRunLabel": [
+    {
+      "type": 0,
+      "value": "Staffeln "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " bis "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " fehlen, "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Staffel"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Staffeln"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". Alle anzeigen."
+    }
+  ],
+  "web.detail.seasons.missingRunTitle": [
+    {
+      "type": 0,
+      "value": "Staffeln "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.seasons.missingTag": [
+    {
+      "type": 0,
+      "value": "Fehlt"
+    }
+  ],
   "web.detail.seasons.navigationRegion": [
     {
       "type": 0,
@@ -117663,6 +121305,30 @@
     {
       "type": 0,
       "value": " insgesamt"
+    }
+  ],
+  "web.detail.seasons.upcomingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", demnächst. Premiere am "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.upcomingTag": [
+    {
+      "type": 0,
+      "value": "Demnächst"
     }
   ],
   "web.detail.seasons.watchedCount": [
@@ -118083,6 +121749,88 @@
     {
       "type": 0,
       "value": "Wird übersetzt…"
+    }
+  ],
+  "web.detail.upcoming.airs": [
+    {
+      "type": 0,
+      "value": "Ausstrahlung – "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.airsToday": [
+    {
+      "type": 0,
+      "value": "Läuft heute"
+    }
+  ],
+  "web.detail.upcoming.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", läuft am "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.inDays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "in "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Tag"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "in "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Tagen"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.upcoming.tag": [
+    {
+      "type": 0,
+      "value": "Demnächst"
+    }
+  ],
+  "web.detail.upcoming.tomorrow": [
+    {
+      "type": 0,
+      "value": "morgen"
     }
   ],
   "web.detail.versions.editionButton": [
@@ -122550,6 +126298,12 @@
       "value": "Ausgewählt anhand deines Wiedergabeverlaufs"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Was du angefragt hast und jetzt in der Mediathek ist"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -122708,6 +126462,12 @@
       "value": "Die neuesten nach Erscheinungsdatum"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Anfragen von allen, jetzt in der Mediathek"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -122722,6 +126482,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Die eigenen Anfragen jeder Person, jetzt in der Mediathek"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -124040,10 +127806,22 @@
       "value": "Titel nach Erscheinungsdatum, neueste zuerst."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Anfragen von allen, jetzt in der Mediathek."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Ausgewählt anhand des eigenen Wiedergabeverlaufs jeder Person."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Die eigenen Anfragen jeder Person, jetzt in der Mediathek."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -124250,10 +128028,22 @@
       "value": "Neuerscheinungen"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Kürzlich angefragt"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Empfohlen für dich"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Deine Anfragen"
     }
   ],
   "web.home.rows.kinds.retiredAward": [
@@ -133647,6 +137437,36 @@
       "value": "Diese Person konnte nicht geladen werden"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "Es können keine Titel außerhalb der Mediathek angezeigt werden."
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "Die Titel außerhalb der Mediathek können nicht geladen werden."
+    }
+  ],
+  "web.person.missingRequestStatusFailed": [
+    {
+      "type": 0,
+      "value": "Es kann nicht geprüft werden, ob Anfragen aktiviert sind, daher können diese Titel gerade nicht angefragt werden."
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "Anfragen sind auf diesem Server deaktiviert, daher können diese Titel nicht angefragt werden."
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "Diese Person ist nicht mit TMDB verknüpft, daher können keine Titel außerhalb der Mediathek aufgelistet werden."
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -133705,6 +137525,18 @@
     {
       "type": 0,
       "value": "Diese Person ist nicht verfügbar"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "In der Mediathek"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "Nicht in der Mediathek"
     }
   ],
   "web.player.audioMenu.defaultBadge": [
@@ -135937,6 +139769,12 @@
       "value": "Ein Administrator hat diese Wiedergabesitzung beendet."
     }
   ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "Die Wiedergabe wurde beendet, weil sie zu lange hing."
+    }
+  ],
   "web.player.session.endedPausedTimeout": [
     {
       "type": 0,
@@ -136685,6 +140523,12 @@
       "value": "Kein anderes Profil hat ein Limit für Altersfreigabe oder Altersempfehlung."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Ausgewählte Profile können jeden Titel in dieser Sammlung ansehen, auch wenn er über ihrem Limit liegt. Titel, die bei Aktualisierungen der Sammlung hinzukommen, werden ebenfalls erlaubt."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -136875,6 +140719,90 @@
     {
       "type": 0,
       "value": "Wird gesucht…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Server-Sammlung · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " Titel"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Server-Sammlung · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " Titel"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Server-Sammlung · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " Titel · Pausiert: Diese Server-Sammlung ist ausgeblendet"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Server-Sammlung · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " Titel · Pausiert: Diese Server-Sammlung ist ausgeblendet"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -137254,7 +141182,7 @@
   "web.profiles.editor.presetsHint": [
     {
       "type": 0,
-      "value": "Wähle einen DiceBear-Stil, lass dir zufällig lustige Optionen anzeigen oder lass das Feld leer, um die Initialen zu behalten. Ein eigenes Bild hat Vorrang vor vorgefertigten Avataren."
+      "value": "Wähle einen Avatar oder lass das Feld leer, um die Initialen anzuzeigen."
     }
   ],
   "web.profiles.editor.presetsShowing": [
@@ -137365,6 +141293,12 @@
     {
       "type": 0,
       "value": "Wird gespeichert…"
+    }
+  ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Lege Avatar, Name und Zugriffsregeln fest. Nur wer das Konto besitzt, kann eine synchronisierte PIN ändern."
     }
   ],
   "web.profiles.editor.titleEdit": [
@@ -141006,6 +144940,30 @@
       "value": "Barrierefreiheit"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Passwort festlegen"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "Dieses Konto hat noch kein Passwort. Lege eines fest, um dich auf der Website dieses Servers und in Apps anzumelden, die nach einem Passwort fragen."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Passwort festgelegt. Du kannst dich jetzt damit anmelden."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "Wird festgelegt…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -141046,6 +145004,18 @@
     {
       "type": 0,
       "value": "Nur das Hauptprofil kann das gemeinsame Passwort des Kontos ändern. Dein aktuelles Passwort ist erforderlich."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Das Passwort konnte nicht festgelegt werden."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "Dieses Konto hat bereits ein Passwort. Du kannst es auf dieser Seite ändern."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -142138,6 +146108,20 @@
       "value": "Gerät entfernen"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "Durch das Entfernen von "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " wird die App abgemeldet und künftige Downloads werden gestoppt. Bereits gespeicherte Dateien können auf dem Gerät verbleiben. Um diese App wieder zu verwenden, erlaube sie in Silo Sync."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -142377,7 +146361,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "Andere App"
+      "value": "Drittanbieter"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -142636,6 +146620,12 @@
       "value": "Schnellaktionen konnten nicht zurückgesetzt werden"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Die Einstellung konnte nicht gespeichert werden"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -142726,6 +146716,12 @@
     {
       "type": 0,
       "value": "“ eingeschaltet ist."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Die Einstellung konnte nicht geladen werden. Lade die Seite neu, um es erneut zu versuchen."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
@@ -143324,6 +147320,12 @@
     {
       "type": 0,
       "value": "Kompatibilität der Einstellungen konnte nicht geprüft werden"
+    }
+  ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Helligkeit ändern"
     }
   ],
   "web.settings.device.changedCount": [
@@ -144604,6 +148606,12 @@
     {
       "type": 0,
       "value": "Fortschritt"
+    }
+  ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Bewertungen"
     }
   ],
   "web.settings.historyImport.metric.skipped": [
@@ -146045,7 +150053,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Wiedergabeverlauf, Merkliste und Favoriten einmalig aus Emby, Plex oder Jellyfin übernehmen."
+      "value": "Wiedergabeverlauf einmalig aus Emby, Plex oder Jellyfin übernehmen, samt Merkliste, Favoriten und Bewertungen, soweit die Quelle sie speichert."
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -147638,6 +151646,12 @@
     {
       "type": 0,
       "value": "Gib die PIN des Hauptprofils ein, um einen Code für die Silo-App zu erhalten."
+    }
+  ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Melde dich auf dieser Website über deinen Anbieter an und versuche es dann erneut mit „In Silo öffnen“."
     }
   ],
   "web.settings.openInSilo.title": [
@@ -150713,7 +154727,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Melde dich erneut an, um deine Geräte zu verwalten"
+      "value": "Um hier weiterzuschauen, verwalte deine Geräte in der Silo-App oder melde dich in einem privaten Browserfenster bei diesem Server an."
     }
   ],
   "web.settings.signInAgain.useApp": [
@@ -150780,6 +154794,60 @@
     {
       "type": 0,
       "value": "Hintergrund & Position"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Lege die Untertitelhelligkeit getrennt für die Wiedergabe in SDR, HDR und Dolby Vision fest. Dunkelt Text-, ASS- und PGS-Untertitel ab, ohne sie transparent zu machen."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Helligkeit für die Wiedergabe in Dolby Vision."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Helligkeit für Dolby Vision"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Helligkeit für die Wiedergabe in HDR10, HDR10+ und HLG."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "Helligkeit für HDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Dynamikbereich der Vorschau"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Helligkeit für die Wiedergabe mit Standard-Dynamikumfang (SDR)."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "Helligkeit für SDR"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Helligkeit"
     }
   ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
@@ -151262,6 +155330,46 @@
     {
       "type": 0,
       "value": "Deckkraft des Hintergrunds"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Helligkeit"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Wiedergabe in "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Dunkelt Text-, ASS- und PGS-Untertitel ab, ohne sie transparent zu machen."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

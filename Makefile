@@ -411,7 +411,7 @@ verify-migrations: migrate-validate
 		go run ./scripts/ci/migrationcheck -base "$$base"
 
 # Use the same Prometheus release locally and in CI.
-PROMTOOL ?= docker run --rm --pull=never --entrypoint promtool -v "$(CURDIR)/deploy/observability:/rules:ro" -w /rules prom/prometheus:v3.5.0
+PROMTOOL ?= docker run --rm --pull=missing --entrypoint promtool -v "$(CURDIR)/deploy/observability:/rules:ro" -w /rules prom/prometheus:v3.13.7
 verify-prometheus-rules:
 	$(PROMTOOL) test rules silo.rules.test.yml
 
@@ -451,6 +451,18 @@ install-hooks:
 # Fetch and build the pinned Jellyfin Web component into a gitignored local cache.
 jellyfin-web:
 	go run ./cmd/silo/ compat-web install --dir "$(JELLYFIN_WEB_INSTALL_DIR)" --version "$(JELLYFIN_WEB_VERSION)"
+
+# Scanning, matching, and artwork benchmarks (see internal/scanbench/README.md).
+.PHONY: scanbench-match scanbench-micro scanbench-pipeline
+SCANBENCH_ARGS ?=
+scanbench-match:
+	go run ./cmd/scanbench match $(SCANBENCH_ARGS)
+
+scanbench-micro:
+	go test -run '^$$' -bench . -benchmem ./internal/scanbench/...
+
+scanbench-pipeline:
+	go run ./cmd/scanbench pipeline $(SCANBENCH_ARGS)
 
 # Clean build artifacts
 clean:

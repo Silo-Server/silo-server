@@ -229,6 +229,53 @@ func (f *fakeAdminInsights) ReadAdminInsightsLibrary(_ context.Context, q handle
 	}, nil
 }
 
+func (f *fakeAdminInsights) ReadAdminInsightsProblems(_ context.Context, q handlers.AdminInsightsProblemsQuery, refresh bool) (*handlers.AdminInsightsProblems, error) {
+	f.lastRefresh = refresh
+	if f.err != nil {
+		return nil, f.err
+	}
+	if q.TZ == "Invalid/Zone" {
+		return nil, handlers.ErrInvalidInsightsQuery
+	}
+	since := fixedTime().AddDate(0, 0, -20)
+	season, episode := 1, 2
+	failure := "decode_error"
+	return &handlers.AdminInsightsProblems{
+		From: fixedTime().AddDate(0, 0, -29), To: fixedTime(), TZ: q.TZ, GroupBy: handlers.InsightsProblemsGroupClient,
+		Coverage: handlers.AdminInsightsProblemsCoverage{
+			Sessions: 1240, ReportingSessions: 1102, PicturedSessions: 1060, UnreportedSessions: 138, UnverifiedWebSessions: 3,
+			ReportsSince: &since, RefusalsSince: fixedTime().AddDate(0, 0, -90),
+		},
+		Totals: handlers.AdminInsightsProblemsTotals{
+			Problems: 37, FailedStarts: 12, HeavyBuffering: 20, EndedBeforePicture: 21,
+			RefusedStarts: handlers.AdminInsightsProblemsRefusals{Fault: 5, NotSupported: 14, Policy: 18},
+		},
+		NotSupportedReasons: []handlers.AdminInsightsNotSupportedReason{{Reason: "client_hls_unsupported", Count: 14, Clients: []string{"Silo Roku"}}},
+		Groups: []handlers.AdminInsightsProblemsGroup{{
+			Key: "Silo Apple TV", Sessions: 410, PicturedSessions: 402, FailedStarts: 3, EndedBeforePicture: 6, HeavyBuffering: 9, RefusedStarts: 1,
+		}},
+		Problems: []handlers.AdminInsightsProblemSession{
+			{
+				Kind: handlers.InsightsProblemKindHeavyBuffering, SessionID: "sess-1", StartedAt: fixedTime().Add(-8 * time.Minute), EndedAt: fixedTime().Add(-time.Minute),
+				MediaItemID: "ep-1", MediaType: "episode", Title: "Good News About Hell", SeriesTitle: "Severance", SeasonNumber: &season, EpisodeNumber: &episode,
+				UserID: 7, UserName: "alex", ProfileID: "p-main", ProfileName: "Alex", ClientName: "Silo Android", DevicePlatform: "android", DeviceModel: "Pixel 9",
+				PlayMethod: "direct", EndReason: "stopped", PlayedMs: 410_000, StallTotalMs: 52_000, StallCount: 3,
+			},
+			{
+				Kind: handlers.InsightsProblemKindFailedStart, SessionID: "sess-2", StartedAt: fixedTime().Add(-3 * time.Hour), EndedAt: fixedTime().Add(-3 * time.Hour),
+				MediaItemID: "movie-1", MediaType: "movie", Title: "Dune", UserID: 7, UserName: "alex", ProfileID: "p-main", ProfileName: "Alex",
+				ClientName: "Silo Web", DevicePlatform: "web", PlayMethod: "transcode", AdaptationReasons: []string{"bandwidth_limit"}, EndReason: "stopped",
+				FailureClassification: &failure,
+			},
+		},
+		Refusals: []handlers.AdminInsightsProblemRefusal{{
+			Reason: "client_hls_unsupported", Kind: handlers.InsightsRefusalKindNotSupported, Count: 14, LastAt: fixedTime().Add(-4 * time.Hour),
+			MediaItemID: "movie-1", MediaType: "movie", Title: "Dune", UserID: 7, UserName: "alex", ProfileID: "p-main", ProfileName: "Alex",
+			ClientName: "Silo Roku", DevicePlatform: "roku", DeviceModel: "Ultra",
+		}},
+	}, nil
+}
+
 func (f *fakeAdminInsights) ReadAdminInsightsTitle(_ context.Context, q handlers.AdminInsightsTitleQuery) (*handlers.AdminInsightsTitle, error) {
 	if f.err != nil {
 		return nil, f.err
@@ -296,6 +343,7 @@ func adminInsightsFixtureCases() []fixtureCase {
 		{name: "get_admin_insights_titles_ok", operationID: "getAdminInsightsTitles", method: http.MethodGet, path: Prefix + "/admin/insights/titles?range=30d&tz=UTC&sort=plays&limit=10", headers: actingRequestAdmin, status: 200, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AdminInsightsTitles", scenario: "Administrator insights titles ranks the most watched movies, series and libraries."},
 		{name: "get_admin_insights_title_ok", operationID: "getAdminInsightsTitle", method: http.MethodGet, path: Prefix + "/admin/insights/titles/series-1?range=30d&tz=UTC", headers: actingRequestAdmin, status: 200, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AdminInsightsTitle", scenario: "Administrator insights title detail returns a series' plays over time, viewers, and episodes."},
 		{name: "get_admin_insights_ai_ok", operationID: "getAdminInsightsAI", method: http.MethodGet, path: Prefix + "/admin/insights/ai?range=30d", headers: actingRequestAdmin, status: 200, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AdminInsightsAI", scenario: "Administrator insights AI usage returns token and audio totals per model, feature and UTC day."},
+		{name: "get_admin_insights_problems_ok", operationID: "getAdminInsightsProblems", method: http.MethodGet, path: Prefix + "/admin/insights/problems?range=30d&tz=UTC&group_by=client", headers: actingRequestAdmin, status: 200, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AdminInsightsProblems", scenario: "Administrator insights problems returns failed starts, sessions that ended before a picture, heavy buffering and refused starts with coverage, groups, the newest problem sessions and the newest refusals."},
 		{name: "get_admin_insights_library_ok", operationID: "getAdminInsightsLibrary", method: http.MethodGet, path: Prefix + "/admin/insights/library?range=30d&tz=UTC", headers: actingRequestAdmin, status: 200, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AdminInsightsLibrary", scenario: "Administrator insights library returns per-library coverage, plays by genre, decade and rating, and how soon new titles get a first play."},
 	}
 }
@@ -326,6 +374,7 @@ func TestAdminInsightsValidationAndMonitorScope(t *testing.T) {
 		"/admin/insights/titles?range=30d&refresh=true",
 		"/admin/insights/titles/series-1?range=30d",
 		"/admin/insights/library?range=30d&refresh=true",
+		"/admin/insights/problems?range=30d&refresh=true",
 		"/admin/insights/ai?range=30d&refresh=true",
 		"/admin/playback-history/sess-1",
 	} {
@@ -346,10 +395,14 @@ func TestAdminInsightsValidationAndMonitorScope(t *testing.T) {
 
 	// Invalid timezone maps to 422 validation_failed; missing session detail maps to 404 not_found.
 	requireProblem(t, do(t, h, http.MethodGet, Prefix+"/admin/insights/activity?tz=Invalid/Zone", "", bearer("sa_admin")), TypeValidationFailed)
+	zone := requireProblem(t, do(t, h, http.MethodGet, Prefix+"/admin/insights/problems?tz=Invalid/Zone", "", bearer("sa_admin")), TypeValidationFailed)
+	if len(zone.Errors) != 1 || zone.Errors[0].Location != "query.tz" || zone.Errors[0].Code != codeInvalid {
+		t.Errorf("invalid Problems timezone: expected a query.tz field error, got %+v", zone.Errors)
+	}
 	requireProblem(t, do(t, h, http.MethodGet, Prefix+"/admin/playback-history/missing", "", bearer("sa_admin")), TypeNotFound)
 
 	// A profile filter needs its account: profile ids such as "default" repeat across accounts.
-	for _, path := range []string{"/admin/insights/activity?profile_id=default", "/admin/insights/titles?profile_id=default", "/admin/insights/titles/series-1?profile_id=default"} {
+	for _, path := range []string{"/admin/insights/activity?profile_id=default", "/admin/insights/titles?profile_id=default", "/admin/insights/titles/series-1?profile_id=default", "/admin/insights/problems?profile_id=default"} {
 		requireProblem(t, do(t, h, http.MethodGet, Prefix+path, "", bearer("sa_admin")), TypeValidationFailed)
 	}
 	requireProblem(t, do(t, h, http.MethodGet, Prefix+"/admin/insights/titles/missing", "", bearer("sa_admin")), TypeNotFound)
@@ -361,7 +414,7 @@ func TestAdminInsightsValidationAndMonitorScope(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &caps); err != nil {
 		t.Fatal(err)
 	}
-	if !caps.Available || !caps.NodeEgressDaily {
+	if !caps.Available || !caps.NodeEgressDaily || !caps.Problems {
 		t.Fatalf("unexpected capabilities: %+v", caps)
 	}
 

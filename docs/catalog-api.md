@@ -3,6 +3,20 @@
 > **API lifecycle:** this documents the stable `/api/v2` native contract, which locks with Silo
 > 1.0. See [the native API contract](architecture/api-contract.md).
 
+## Refreshing recommendations
+
+`GET /api/v2/recommendations/discover` may return an opaque
+`X-Silo-Discover-Scope` header on a successful read and on a 429 or 5xx problem
+after the server resolves the viewer’s access. On a transient failure, the server
+checks access again and omits the header if the policy changed during the read
+or the second check was inconclusive. Confirmation also requires an active
+credential. For profiles with a rating ceiling, the server verifies any allowance
+for unrated titles directly against the current setting. The value only supports equality
+checks for the current viewer. It grants no access. A client may keep previously
+displayed rows after a transient failure only when both responses have the same
+nonempty value and the active profile and session are unchanged. If the server
+cannot confirm the policy, the client needs a new successful read.
+
 ## Recommendation limits
 
 `GET /api/v2/recommendations/because-watched/{item_id}` accepts `limit` from
@@ -401,13 +415,16 @@ read: one the key's account owns. `mdblist_account_lists` in the
 `getAdminCollectionCapabilities` document is `true` when the server has a key.
 
 - **Sync.** A sync reads the list's public feed first, so a public list costs no API quota.
+  The feed gets the stored link's query, so a link with `?sort=usort` follows the list owner's
+  Custom Order; a link without a `sort` gets the feed's rank order.
   When the feed refuses the list with its error object, as it does for a private list, the
   sync reads the list through the MDBList API with the server's key: it looks up the list's
   IDs from its `/lists/{user}/{slug}` URL (a movie list and a show list sharing one name have
-  two), reads each, and keeps MDBList's rank order. A link by numeric ID (`/lists/{id}`) skips
-  the lookup. Other paths, such as an external list's, keep the feed's refusal. When this read
-  fails, the stored sync message says why and what to change: no key, a key MDBList rejected,
-  a key that can't read the list, or the key's daily limit.
+  two), reads each, and keeps MDBList's rank order, even when the link asks for Custom Order.
+  A link by numeric ID (`/lists/{id}`) skips the lookup. Other paths, such as an external
+  list's, keep the feed's refusal. When this read fails, the stored sync message says why and
+  what to change: no key, a key MDBList rejected, a key that can't read the list, or the key's
+  daily limit.
 - **Picking a list.** `listAdminMDBListLists` (`GET /api/v2/admin/collections/mdblist/lists`)
   returns the lists of the account that owns the key: its own, private ones included, then the
   ones it liked. Each item's `url` is what an import stores; a movie list and a show list that
@@ -875,7 +892,8 @@ clients can update. See
 The household's primary profile can let a limited profile watch specific movies
 and series above its rating or advisory-age limit. Detect support with
 `GET /api/v2/capabilities/title-allowances`; it reports `unsupported` on a
-server whose user store is not PostgreSQL. Every operation below needs the
+server whose user store is not PostgreSQL, and `server_collections: true` when
+visible server collections can be allowed live. Every operation below needs the
 acting profile to manage the household (the verified primary profile) and
 answers `403` otherwise.
 
@@ -904,6 +922,18 @@ answers `403` otherwise.
   after the profile's limits are cleared.
   `GET /api/v2/profiles/{id}/allowed-collections` lists them, with `live: false`
   for a collection that no longer qualifies and so allows nothing.
+- `PUT` and `DELETE /api/v2/profiles/{id}/allowed-server-collections/{collection_id}`
+  allow a visible server collection the account can access as it changes:
+  manual edits, synced list updates (MDBList, TMDb), and smart server
+  collection refreshes all update what the profile sees (smart memberships
+  refresh on allow, rule edit, after library scans, and hourly). `PUT` refuses
+  a profile with no limit with `422 validation_failed` (`no_maturity_limits` at
+  `path.id`), and answers `404 not_found` for a missing, hidden, or
+  out-of-scope server collection. `DELETE` runs neither check, so it removes an
+  allowance even after the collection is hidden or the profile's limits are
+  cleared. `GET /api/v2/profiles/{id}/allowed-server-collections` lists them
+  newest first, with `live: false` while the collection is hidden or outside
+  the account's libraries.
 - `POST /api/v2/profiles/{id}/allowed-titles/copy-collection` with
   `{"collection_id": ...}` allows the movies and series a personal collection
   holds now, in libraries the profile can reach (for a smart collection, what its query matches for the acting
@@ -934,9 +964,9 @@ and episodes, and when the user store has no episode rollup. "Available" and "wa
 while it belongs to a library, and is watched when its visible progress or a
 visible completed history row says so. Clients draw the episodes-left mark in a
 card's top-right status corner from the pair (see
-[card-overlays.md](architecture/card-overlays.md)). `played` still comes from the
-completion query; the counts come from one batched rollup per kind for just the
-unfinished series and seasons on the page.
+[card-overlays.md](architecture/card-overlays.md)). One batched rollup per kind
+gives both for the series and seasons on the page: a series or season is
+`played` when it has available episodes and the profile watched all of them.
 
 ## Watchlist titles outside the library
 
@@ -968,10 +998,20 @@ Unknown rule fields and unsupported operators return `422`.
 
 `name_prefix` matches the start of the key title sorting uses: the sort title,
 or the title when no sort title is set. "The Hobbit" with sort title
-"Hobbit, The" matches `h`, not `t` or `the`. Jellyfin's `NameStartsWith`
-follows the same rule, except in an Episode browse, which matches the
-episode's title. Recently added TV also matches an episode's own title so
-episode cards can be found by name.
+"Hobbit, The" matches `h`, not `t` or `the`. `name_prefix=#` lists the
+titles the [letter index](#letter-index) files under `#`: those whose
+key starts with anything but a letter A to Z after the index folds accents,
+such as a digit, a symbol, or another script.
+
+Recently added TV matches either the series sort key or the episode title.
+For example, `name_prefix=#` can return the episode "Alpha" from the series
+"1923". PostgreSQL cursor searches with `q` and no rule groups currently
+ignore `name_prefix` for every prefix, including `#`.
+
+Jellyfin item and episode browses also treat `NameStartsWith=#` as the
+`#` group. An Episode browse matches the episode's own title. Genre,
+studio, season, person, and collection (BoxSet name) lists still match
+`#` as written.
 
 Both operations return shared catalog cards, `page.next_cursor`, `page.has_more`,
 `total`, `total_exact`, and `window_cursor`. Send `next_cursor` unchanged as
@@ -998,6 +1038,27 @@ query cap, and requested sort. Changing these inputs starts a new traversal.
 `skip_total` may change between windows without invalidating the cursor. The
 cursor retains a resolved saved sort so later pages do not reread a changed
 preference. A nonexact total is an estimate or lower bound, not a verified final result count.
+
+For an `episode` query sorted by `date_viewed` with only the `watched is true`
+rule, cursor pages read plays in order. Counting all matches would read the
+profile's entire history. A library filter still allows this shortcut. A
+`name_prefix`, another rule, a search or grouping by work keeps the usual
+count behavior.
+
+This also applies to a personal smart collection with that query when the
+request adds no search, title prefix, rules, library, type, `query_limit` or
+sort, and no saved sort, collection default sort or display filter overrides
+the query. The See all page of a custom filter or genre row with that query
+works the same way. Manual and library collections, a person's titles,
+personal lists and See all pages for recently added, recently released and
+random rows keep the usual count behavior.
+
+When the client requests a total, a streamed page reports the position after
+the page (including any `seek`), plus one if more rows remain. Only a first
+page that holds the whole result returns `total_exact: true`. Later pages
+report an estimate because a rewatch can move an episode ahead of the cursor.
+With `skip_total=true`, streamed pages return `total: 0` and
+`total_exact: false`.
 
 SQL query continuation retains the complete typed ordering tuple, including the
 unique item identity and explicit null ordering. Page rows and an optional count
@@ -1037,7 +1098,7 @@ PostgreSQL's earliest date (4714 BC), a non-numeric bound,
 a decade that is not a year from 10 on (decade 0 would catch every title with no
 year), a `title` or `show_title` value that is empty or not a string, or a
 `latest_episode_added` or `last_air_date` bound that is not a date (`2024-01-31`)
-or an RFC 3339 time.
+or an RFC 3339 time, or a `keyword` value that is empty or not a string.
 
 A Smart collection also needs at least one complete rule, since empty rule groups
 match every title. A rule is complete when it has a field, an operator and a value
@@ -1053,6 +1114,7 @@ restore doesn't apply it.
 | --- | --- | --- |
 | `contains`, `not_contains`, `is`, `is_not`, `begins_with`, `ends_with` | `title`, `show_title` | string, compared ignoring case; `%` and `_` match literally |
 | `is`, `is_not` | `decade` | the decade's first year (`1990` matches 1990 to 1999) |
+| `is`, `is_not` | `keyword` | one whole keyword, compared ignoring case and surrounding spaces |
 | `gt`, `gte`, `lt`, `lte`, `between` | `runtime` (minutes), `rating_imdb`, `rating_tmdb`, `rating_rt_critic`, `rating_rt_audience` | number, or `[min, max]` for `between` |
 | `gt`, `lt`, `between`, `in_last`, `not_in_last` | `added_at`, `release_date`, `latest_episode_added`, `last_air_date` | ISO date, `[from, to]`, or a span such as `30d` (`h`, `d`, `w`, `m` for months, `y`) |
 
@@ -1063,6 +1125,19 @@ to select watched episodes of a show while excluding particular episode titles.
 `GET /api/v2/catalog/search/capabilities` advertises `show_title_rules: true`
 when the server accepts the field. Clients should offer it only in episode
 rule editors and only while that flag is true.
+
+`keyword` compares a title's `keywords`: what its metadata provider supplied,
+or the `<tag>` values of its NFO file, which replace the provider's when both
+exist. Sonarr and Radarr write their tags into NFO files as `<tag>`, so a
+`custom_filter` row or Smart collection can follow a download client's tag. A
+tag added to the NFO after Silo first read it can take a metadata refresh of
+that title to reach its keywords, and a locked Tags field keeps the stored
+keywords.
+`is_not` also matches a title with no keywords. In the `episode` scope an
+episode takes its show's keywords. The comparison reads each candidate's
+keywords rather than the keywords index, so pair it with a library or type
+rule on a large catalog. `GET /api/v2/catalog/search/capabilities` advertises
+`keyword_rules: true` when the server accepts the field.
 
 `not_in_last` keeps titles whose date falls before the span; a title without the
 date matches neither `in_last` nor `not_in_last`, and a title with no runtime
@@ -1201,9 +1276,9 @@ A title files under the first character of its title sort key, the same key
 "The Hobbit" with sort title "Hobbit, The" files under H. Accented Latin
 initials fold to their base letter ("Élite" under E). Digits, symbols, and
 other scripts file under `#`. A letter missing from the list has no titles.
-The folding is the index's own: `name_prefix` still matches the characters
-as written, so `name_prefix=e` leaves out "Élite", and `#` has no
-`name_prefix` equivalent.
+`name_prefix=#` lists exactly the titles under `#`. The folding is
+otherwise the index's own: a letter `name_prefix` still matches the characters
+as written, so `name_prefix=e` leaves out "Élite".
 
 `position` is the zero-based index of the letter's first title in
 `queryCatalogItems` with the same scope and rules, `sort: "title"`, the same
@@ -1877,6 +1952,10 @@ ordinary localized fields; these members describe it:
   nothing about the overview.
 - `pending_translation_language` on the item detail is this profile's
   metadata language when the item's description is not available in it yet.
+  It is absent when that language is not a registered
+  `language[-script][-region]` tag (a private-use, extension or variant form),
+  since such a tag can't be a translation target. Otherwise it is the stored
+  language tag unchanged, the same key later detail reads use.
   `POST /api/v2/catalog/items/{id}/translate-description` with that value as
   `target_language` queues the translation, and a later detail read carries
   the translated text. Reading the detail queues nothing. `on_view` from

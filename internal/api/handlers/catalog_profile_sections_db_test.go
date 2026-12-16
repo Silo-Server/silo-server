@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -181,4 +182,50 @@ type failingSectionStore struct {
 
 func (s *failingSectionStore) ListSectionOverrides(context.Context, string, string, string) ([]userstore.SectionOverride, error) {
 	return nil, s.err
+}
+
+// A custom filter row on the viewer's own state (watched is false) lists that
+// profile's unwatched titles on its See all page, as its rail does.
+func TestCatalogProfileCustomFilterSectionReadsProfileStateDB(t *testing.T) {
+	f := newPagingIntegrationFixture(t)
+	ctx := t.Context()
+	provider := pgstore.NewPostgresProvider(f.pool)
+	store, err := provider.ForUser(ctx, f.account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile := f.ids[0] + "-owner"
+	if err := store.CreateProfile(ctx, userstore.Profile{ID: profile, Name: profile}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.MarkWatched(ctx, profile, f.ids[1], 0); err != nil {
+		t.Fatal(err)
+	}
+	rowID := f.ids[0] + "-unwatched"
+	if err := store.SaveSectionOverrides(ctx, profile, "home", "", nil, []userstore.SectionOverride{{
+		ID: rowID, IsUserAdded: true, UserSectionType: "custom_filter", UserTitle: "Unwatched",
+		UserConfig: fmt.Sprintf(`{"library_ids":[%d],"match":"all","groups":[{"match":"all","rules":[{"field":"watched","op":"is","value":false}]}],"sort":{"field":"added_at","order":"desc"}}`, f.library),
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	h := NewSectionHandler(sections.NewRepository(f.pool), nil)
+	h.StoreProvider = provider
+	resolver := catalog.NewCatalogResolver(catalog.NewBrowseRepository(f.pool), catalog.NewItemRepository(f.pool)).WithUserStoreProvider(provider).WithSectionResolver(h)
+	viewer := catalog.AccessFilter{UserID: f.account, ProfileID: profile, AllowedLibraryIDs: []int{f.library}}
+	c := apimw.SetClaims(ctx, &auth.Claims{UserID: f.account})
+	c = apimw.SetProfileID(c, profile)
+	c = access.SetScope(c, access.Scope{UserID: f.account, ProfileID: profile, AllowedLibraryIDs: []int{f.library}, LibrariesRestricted: true})
+
+	page, err := resolver.Resolve(c, catalog.CatalogRequest{Source: catalog.CatalogSourceSection, Scope: "home", SectionID: rowID, CursorPaging: true, Limit: 10, SkipTotal: true}, viewer)
+	if err != nil {
+		t.Fatalf("browse unwatched row: %v", err)
+	}
+	var got []string
+	for _, item := range page.Items {
+		got = append(got, item.ContentID)
+	}
+	slices.Sort(got)
+	if want := f.ids[2:]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("unwatched row = %v, want %v", got, want)
+	}
 }

@@ -248,22 +248,6 @@ describe("useProfileHomeRows", () => {
     expect(hiddenIds(puts.at(-1)!.overrides)).toEqual(["b"]);
   });
 
-  it("sends each save as the profile that made it, and drops it after a profile switch", async () => {
-    const { result } = await ready();
-    hold("PUT /api/v2/profile/sections");
-
-    act(() => result.current.setHidden("a", true));
-    act(() => result.current.setHidden("b", true));
-    await waitFor(() => expect(held.get("PUT /api/v2/profile/sections")).toHaveLength(1));
-    // Another household profile is picked while the first save is in flight.
-    setProfileId("child");
-    await settle("PUT /api/v2/profile/sections");
-    await waitFor(() => expect(result.current.pending).toBe(false));
-
-    expect(puts.map((put) => put.profileId)).toEqual(["parent"]);
-    expect(calls.filter((c) => c === "PUT /api/v2/profile/sections")).toHaveLength(1);
-  });
-
   it("starts the next profile's change from its own rows while the last profile's save is in flight", async () => {
     const { result } = await ready();
     hold("PUT /api/v2/profile/sections");

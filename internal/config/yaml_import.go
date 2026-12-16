@@ -224,6 +224,7 @@ func YAMLToSettingsMap(path string) (map[string]string, error) {
 		m["playback.chapter_thumbnail_node_capacity"] = strconv.Itoa(raw.Playback.ChapterThumbnailNodeCapacity)
 	}
 	m["playback.transcode_enabled"] = strconv.FormatBool(raw.Playback.TranscodeEnabled)
+	setIfNonEmpty(m, PlaybackTranscodePresetSettingKey, raw.Playback.TranscodePreset)
 
 	// Redis
 	m["redis.url"] = raw.Redis.URL

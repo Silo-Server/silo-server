@@ -22,6 +22,9 @@ import (
 // context, channels, log sink). Those are re-wired on reconstruct from the
 // live config and request.
 type RecipeCard struct {
+	// Read from the current attempt during recovery. This state can change
+	// after the card is issued, so never freeze it into a token or recipe.
+	PreparingParty       bool      `json:"-"`
 	SessionID            string    `json:"session_id"`
 	UserID               int       `json:"user_id"`
 	ProfileID            string    `json:"profile_id"`
@@ -119,6 +122,8 @@ type RecipeCard struct {
 	SourceVideoProgressive     bool                   `json:"source_video_progressive,omitempty"`
 	SourceVideoWidth           int                    `json:"source_video_width,omitempty"`
 	SourceVideoHeight          int                    `json:"source_video_height,omitempty"`
+	SourceFrameRate            float64                `json:"source_frame_rate,omitempty"`
+	TranscodePreset            string                 `json:"transcode_preset,omitempty"`
 	SourceAudioChannels        int                    `json:"source_audio_channels,omitempty"`
 	SoftwareVideoDecode        bool                   `json:"software_video_decode,omitempty"`
 	ToneMapPolicy              tonemap.Policy         `json:"tone_map_policy,omitempty"`
@@ -140,6 +145,7 @@ type RecipeCard struct {
 	KeyframePlaylist           bool                   `json:"keyframe_playlist,omitempty"`
 	KeyframePlanned            bool                   `json:"keyframe_planned,omitempty"`
 	KeyframePlanResume         bool                   `json:"keyframe_plan_resume,omitempty"`
+	KeyframePlanTimeline       *float64               `json:"keyframe_plan_timeline,omitempty"`
 	SeekSeconds                float64                `json:"seek_seconds"`
 	StreamOriginSeconds        float64                `json:"stream_origin_seconds,omitempty"`
 	CopySeekAnchorResolved     bool                   `json:"copy_seek_anchor_resolved,omitempty"`
@@ -295,6 +301,8 @@ func NewRecipeCard(userID int, profileID string, mediaFileID int, transcodeNodeU
 		SourceVideoProgressive:     opts.SourceVideoProgressive,
 		SourceVideoWidth:           opts.SourceVideoWidth,
 		SourceVideoHeight:          opts.SourceVideoHeight,
+		SourceFrameRate:            opts.SourceFrameRate,
+		TranscodePreset:            opts.TranscodePreset,
 		SourceAudioChannels:        opts.SourceAudioChannels,
 		SoftwareVideoDecode:        opts.SoftwareVideoDecode,
 		ToneMapPolicy:              opts.ToneMapPolicy,
@@ -315,6 +323,7 @@ func NewRecipeCard(userID int, profileID string, mediaFileID int, transcodeNodeU
 		KeyframePlaylist:           opts.KeyframePlaylist,
 		KeyframePlanned:            opts.KeyframePlanned,
 		KeyframePlanResume:         opts.KeyframePlanResume,
+		KeyframePlanTimeline:       opts.KeyframePlanTimeline,
 		SeekSeconds:                opts.SeekSeconds,
 		StreamOriginSeconds:        opts.StreamOriginSeconds,
 		CopySeekAnchorResolved:     opts.CopySeekAnchorResolved,
@@ -411,6 +420,8 @@ func (c RecipeCard) TranscodeOpts(outputDir, ffmpegPath string, logSink FFmpegLo
 		SourceVideoProgressive:     c.SourceVideoProgressive,
 		SourceVideoWidth:           c.SourceVideoWidth,
 		SourceVideoHeight:          c.SourceVideoHeight,
+		SourceFrameRate:            c.SourceFrameRate,
+		TranscodePreset:            c.TranscodePreset,
 		SourceAudioChannels:        c.SourceAudioChannels,
 		SoftwareVideoDecode:        c.SoftwareVideoDecode,
 		ToneMapPolicy:              c.ToneMapPolicy,
@@ -432,6 +443,7 @@ func (c RecipeCard) TranscodeOpts(outputDir, ffmpegPath string, logSink FFmpegLo
 		KeyframePlaylist:           c.KeyframePlaylist,
 		KeyframePlanned:            c.KeyframePlanned,
 		KeyframePlanResume:         c.KeyframePlanResume,
+		KeyframePlanTimeline:       c.KeyframePlanTimeline,
 		SeekSeconds:                c.SeekSeconds,
 		StreamOriginSeconds:        c.StreamOriginSeconds,
 		CopySeekAnchorResolved:     c.CopySeekAnchorResolved,
@@ -551,6 +563,8 @@ func (c RecipeCard) ToClaims() streamtoken.Claims {
 		SourceVideoProgressive:     c.SourceVideoProgressive,
 		SourceVideoWidth:           c.SourceVideoWidth,
 		SourceVideoHeight:          c.SourceVideoHeight,
+		SourceFrameRate:            c.SourceFrameRate,
+		TranscodePreset:            c.TranscodePreset,
 		SourceAudioChannels:        sourceAudioChannels,
 		SoftwareVideoDecode:        c.SoftwareVideoDecode,
 		ToneMapPolicy:              string(c.ToneMapPolicy),
@@ -569,6 +583,8 @@ func (c RecipeCard) ToClaims() streamtoken.Claims {
 		VideoRange:                 c.VideoRange,
 		CopyVideoMPEGTS:            c.CopyVideoMPEGTS,
 		KeyframePlaylist:           c.KeyframePlaylist,
+		KeyframePlanned:            c.KeyframePlanned,
+		KeyframePlanTimeline:       c.KeyframePlanTimeline,
 		KeyframePlanResume:         c.KeyframePlanResume,
 		SeekSeconds:                c.SeekSeconds,
 		StreamOriginSeconds:        c.StreamOriginSeconds,
@@ -692,6 +708,8 @@ func RecipeCardFromClaims(c *streamtoken.Claims) RecipeCard {
 		SourceVideoProgressive:        c.SourceVideoProgressive,
 		SourceVideoWidth:              c.SourceVideoWidth,
 		SourceVideoHeight:             c.SourceVideoHeight,
+		SourceFrameRate:               c.SourceFrameRate,
+		TranscodePreset:               c.TranscodePreset,
 		SourceAudioChannels:           c.SourceAudioChannels,
 		SoftwareVideoDecode:           c.SoftwareVideoDecode,
 		ToneMapPolicy:                 tonemap.Policy(c.ToneMapPolicy),
@@ -710,6 +728,8 @@ func RecipeCardFromClaims(c *streamtoken.Claims) RecipeCard {
 		VideoRange:                    c.VideoRange,
 		CopyVideoMPEGTS:               c.CopyVideoMPEGTS,
 		KeyframePlaylist:              c.KeyframePlaylist,
+		KeyframePlanned:               c.KeyframePlanned,
+		KeyframePlanTimeline:          c.KeyframePlanTimeline,
 		KeyframePlanResume:            c.KeyframePlanResume,
 		SeekSeconds:                   c.SeekSeconds,
 		StreamOriginSeconds:           c.StreamOriginSeconds,

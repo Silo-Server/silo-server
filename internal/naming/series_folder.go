@@ -25,8 +25,8 @@ func parseSeriesFolderIdentity(name string) (title string, year, season int, sea
 	// S-245). Its explicit year establishes the complete title boundary.
 	if title, year := parseTitleYearCandidate(name); year != 0 {
 		surface := normalizeNameSeparators(stripFolderTags(name))
-		if match := inferBracketTitleYearRe.FindStringIndex(surface); match != nil {
-			suffix := strings.Trim(surface[match[1]:], " ._-")
+		if loc, ok := matchTitleYear(surface, true); ok {
+			suffix := strings.Trim(surface[loc.end:], " ._-")
 			if token, ok := parseEpisodeToken(suffix, nil, false, false); ok {
 				return title, year, token.season, token.seasonKnown
 			}

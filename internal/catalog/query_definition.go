@@ -47,6 +47,7 @@ var queryFieldDefs = map[string]queryFieldDef{
 	"studio":            {columnSQL: "studios", isArray: true, executable: true, validOps: map[string]bool{"is": true, "is_not": true}},
 	"network":           {columnSQL: "networks", isArray: true, executable: true, validOps: map[string]bool{"is": true, "is_not": true}},
 	"country":           {columnSQL: "countries", isArray: true, executable: true, validOps: map[string]bool{"is": true, "is_not": true}},
+	ruleFieldKeyword:    {columnSQL: columnKeywords, executable: true, validOps: map[string]bool{"is": true, "is_not": true}},
 	"original_language": {columnSQL: "original_language", executable: true, validOps: map[string]bool{"is": true, "is_not": true}},
 	"content_rating":    {columnSQL: "content_rating", executable: true, validOps: map[string]bool{"is": true, "is_not": true}},
 	"added_at":          {columnSQL: "created_at", executable: true, validOps: map[string]bool{"gt": true, "lt": true, "between": true, "in_last": true}},
@@ -98,6 +99,7 @@ const (
 	ruleOpBeginsWith             = "begins_with"
 	ruleOpEndsWith               = "ends_with"
 	ruleFieldDecade              = "decade"
+	ruleFieldKeyword             = "keyword"
 	ruleFieldShowTitle           = "show_title"
 	latestEpisodeAddedColumn     = "latest_episode_added_at"
 	latestAvailableAirDateColumn = "latest_available_episode_air_date_at"
@@ -135,9 +137,9 @@ func validateRuleValue(rule QueryRule) error {
 		return nil
 	}
 	switch rule.Field {
-	case querySortTitle, ruleFieldShowTitle:
+	case querySortTitle, ruleFieldShowTitle, ruleFieldKeyword:
 		// An empty value would make contains, begins_with and ends_with match
-		// every title.
+		// every title, and a keyword rule would match nothing.
 		if text, ok := rule.Value.(string); !ok || strings.TrimSpace(text) == "" {
 			return fmt.Errorf("%s requires a non-empty string", rule.Field)
 		}

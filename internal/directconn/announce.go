@@ -36,7 +36,7 @@ const (
 
 // endpointSetter is the engine's announced endpoint list.
 type endpointSetter interface {
-	SetStaticEndpoints([]netip.AddrPort) error
+	SetAdvertisedEndpoints([]netip.AddrPort) error
 }
 
 // nameResolver is the part of *net.Resolver the announcer uses.
@@ -90,7 +90,7 @@ type nameAnswers struct {
 }
 
 // announcer owns the engine's announced endpoint list: the only caller of
-// SetStaticEndpoints for one engine. It turns the setting into literal
+// SetAdvertisedEndpoints for one engine. It turns the setting into literal
 // addresses plus the answers of the listed names, resolves the names every
 // announceRefresh, and keeps a name's last good answers for announceKeep.
 // One goroutine owns its state; update hands it the latest list.
@@ -369,7 +369,7 @@ func candidates(entries []announceEntry, names map[string]*nameAnswers, now time
 // compare against: the engine ignores an equal list. A refusal other than a
 // closed engine logs one Warn record; the next computation is the retry.
 func (a *announcer) apply(ctx context.Context, entries []announceEntry, names map[string]*nameAnswers, now time.Time) time.Time {
-	if err := a.set.SetStaticEndpoints(candidates(entries, names, now)); err != nil && !errors.Is(err, net.ErrClosed) {
+	if err := a.set.SetAdvertisedEndpoints(candidates(entries, names, now)); err != nil && !errors.Is(err, net.ErrClosed) {
 		a.logger.WarnContext(ctx, "direct connections: announced endpoints refused by the engine", "component", "directconn", "error", err)
 	}
 	return now

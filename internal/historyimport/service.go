@@ -71,6 +71,8 @@ type Service struct {
 	// signals hears once per run that the profile's signals changed. Nil
 	// reports nothing.
 	signals SignalsChangedNotifier
+	// ratings writes imported ratings (see SetRatingsWriter).
+	ratings RatingsWriter
 }
 
 func NewService(bgContext context.Context, repo *Repository, storeProvider userstore.UserStoreProvider) *Service {
@@ -127,11 +129,11 @@ func (s *Service) notifySignalsChanged(ctx context.Context, userID int, profileI
 
 // runChangedSignals reports whether a run should report that it changed the
 // profile's recommendation signals: every completed run, and a failed run
-// that had already written progress, history, favorites or watchlist entries,
-// since records are written one by one.
+// that had already written progress, history, favorites, ratings or watchlist
+// entries, since records are written one by one.
 func runChangedSignals(completed bool, summary ExecutionSummary) bool {
 	return completed || summary.ProgressUpdated > 0 || summary.HistoryCreated > 0 ||
-		summary.FavoritesImported > 0 || summary.WatchlistAdded > 0
+		summary.FavoritesImported > 0 || summary.RatingsImported > 0 || summary.WatchlistAdded > 0
 }
 
 func (s *Service) SetStableIdentityResolver(identity *watchstate.StableIdentityResolver) {
@@ -480,6 +482,7 @@ func (s *Service) executeRunWithClaim(run *Run, provider Provider, claim RunClai
 		"progress_updated", summary.ProgressUpdated,
 		"history_created", summary.HistoryCreated,
 		"favorites_imported", summary.FavoritesImported,
+		"ratings_imported", summary.RatingsImported,
 		"skipped", summary.Skipped,
 		"warnings", len(summary.Warnings),
 	)
@@ -663,6 +666,9 @@ func (a *runApplier) applyRecord(ctx context.Context, record Record, match *Matc
 			summary.FavoritesImported++
 		}
 	}
+	if record.Rating > 0 {
+		a.applyRating(ctx, record, match)
+	}
 	// Watchlist entries carry no watch state: the matched item joins the
 	// importing profile's watchlist and the progress pipeline is skipped.
 	if record.Watchlisted {
@@ -674,7 +680,7 @@ func (a *runApplier) applyRecord(ctx context.Context, record Record, match *Matc
 		}
 		return
 	}
-	if record.FavoriteOnly {
+	if record.NoWatchState {
 		return
 	}
 
@@ -821,7 +827,8 @@ func userFacingRunError(summary ExecutionSummary, err error) string {
 	if errors.Is(err, ErrUpstreamResponseTooLarge) {
 		return RunErrorSourceTooLarge
 	}
-	if summary.Fetched > 0 || summary.Matched > 0 || summary.ProgressUpdated > 0 || summary.HistoryCreated > 0 || summary.FavoritesImported > 0 {
+	if summary.Fetched > 0 || summary.Matched > 0 || summary.ProgressUpdated > 0 || summary.HistoryCreated > 0 ||
+		summary.FavoritesImported > 0 || summary.RatingsImported > 0 {
 		return RunErrorStoppedEarly
 	}
 	return RunErrorNotCompleted

@@ -5,8 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/historyimport"
@@ -37,7 +43,7 @@ type fakeAdminHistoryImports struct {
 }
 
 func fixtureAdminHistoryImports() *fakeAdminHistoryImports {
-	return &fakeAdminHistoryImports{source: historyimport.Source{ID: 1, Name: "Source", SourceType: "emby", BaseURL: "https://source.example.test", Enabled: true, HasAdminToken: true, Revision: 1}, mapping: historyimport.UserMapping{ID: 2, SourceID: 1, ExternalUserID: "external", ExternalUserName: "Example", SiloUserID: 3, SiloProfileID: "profile", Revision: 2}, run: historyimport.Run{ID: "run-1", UserID: 3, ProfileID: "profile", SourceType: "emby", ConnectionMode: "admin_token", Status: "queued", CreatedAt: fixedTime()}}
+	return &fakeAdminHistoryImports{source: historyimport.Source{ID: 1, Name: "Source", SourceType: "emby", BaseURL: "https://source.example.test", Enabled: true, HasAdminToken: true, Revision: 1}, mapping: historyimport.UserMapping{ID: 2, SourceID: 1, ExternalUserID: "external", ExternalUserName: "Example", SiloUserID: 3, SiloProfileID: "profile", SiloUsername: "household", SiloProfileName: "Sam", Revision: 2}, run: historyimport.Run{ID: "run-1", UserID: 3, ProfileID: "profile", SourceType: "emby", ConnectionMode: "admin_token", Status: "queued", CreatedAt: fixedTime()}}
 }
 func (f *fakeAdminHistoryImports) GetAdminSource(context.Context, int) (*historyimport.Source, error) {
 	r := f.source
@@ -46,6 +52,9 @@ func (f *fakeAdminHistoryImports) GetAdminSource(context.Context, int) (*history
 func (f *fakeAdminHistoryImports) GetMapping(context.Context, int) (*historyimport.UserMapping, error) {
 	r := f.mapping
 	return &r, nil
+}
+func (f *fakeAdminHistoryImports) UpdateMappingConditional(_ context.Context, _ int, _ historyimport.UpdateMappingInput, guard historyimport.MappingGuard) (*historyimport.UserMapping, error) {
+	return &f.mapping, guard(&f.mapping)
 }
 func (f *fakeAdminHistoryImports) UpdateSourceConditional(_ context.Context, _ int, in historyimport.UpdateSourceInput, rev int64) (*historyimport.Source, error) {
 	if f.race {
@@ -285,5 +294,181 @@ func TestAdminHistorySourceCallFailuresKeepTheirStatus(t *testing.T) {
 				t.Fatal("credential echoed", r.Body.String())
 			}
 		})
+	}
+}
+
+func TestAdminHistoryMappingDestination(t *testing.T) {
+	f := fixtureAdminHistoryImports()
+	h := adminHistoryHandler(f)
+	caps := do(t, h, http.MethodGet, Prefix+"/admin/history-imports/capabilities", "", actingRequestAdmin)
+	var features map[string]any
+	if err := json.Unmarshal(caps.Body.Bytes(), &features); err != nil || features["guarded_runs"] != true || features["guarded_profile_edits"] != true {
+		t.Fatalf("missing destination checks for the profile editor: %s", caps.Body)
+	}
+	path := Prefix + "/admin/history-imports/mappings"
+	list := do(t, h, http.MethodGet, path, "", actingRequestAdmin)
+	detail := do(t, h, http.MethodGet, path+"/2", "", actingRequestAdmin)
+	tag := detail.Header().Get("ETag")
+	var page struct {
+		Items []map[string]string `json:"items"`
+	}
+	if err := json.Unmarshal(list.Body.Bytes(), &page); err != nil || len(page.Items) != 1 {
+		t.Fatal(list.Body.String())
+	}
+	if tag == "" || page.Items[0]["etag"] != tag || page.Items[0]["silo_username"] != "household" || page.Items[0]["silo_profile_name"] != "Sam" {
+		t.Fatalf("list does not identify the editable destination: %s", list.Body)
+	}
+	f.mapping.SiloProfileName = "Lee"
+	renamed := do(t, h, http.MethodGet, path+"/2", "", actingRequestAdmin)
+	if !strings.Contains(renamed.Body.String(), `"silo_profile_name":"Lee"`) || renamed.Header().Get("ETag") == tag {
+		t.Fatal("profile rename did not change the representation and tag", renamed.Body.String())
+	}
+	requireProblem(t, do(t, h, http.MethodPut, path+"/2", `{"silo_profile_id":"new"}`, with(actingRequestAdmin, "If-Match", tag)), TypePreconditionFailed)
+}
+
+// Hold the mapping until the request reaches its write. A concurrent rename
+// changes the tag even though it leaves the mapping revision untouched.
+func TestAdminImportDestinationGuardsDB(t *testing.T) {
+	pool := viewerAccessTestPool(t)
+	ctx := t.Context()
+	var user, source, first, second int
+	name := "import-" + uuid.NewString()
+	if err := pool.QueryRow(ctx, "INSERT INTO users(username,role) VALUES($1,'user') RETURNING id", name).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		mustExec(t, pool, "DELETE FROM users WHERE id=$1", user)
+		mustExec(t, pool, "DELETE FROM history_import_sources WHERE id=$1", source)
+	})
+	mustExec(t, pool, "INSERT INTO user_profiles(user_id,id,name) VALUES ($1,'a','Sam'),($1,'b','Lee')", user)
+	if err := pool.QueryRow(ctx, "INSERT INTO history_import_sources(name,source_type,base_url,admin_token,enabled) VALUES($1,'jellyfin','https://example.test','fixture',true) RETURNING id", name).Scan(&source); err != nil {
+		t.Fatal(err)
+	}
+	for key, id := range map[string]*int{"one": &first, "two": &second} {
+		if err := pool.QueryRow(ctx, "INSERT INTO history_import_user_mappings(source_id,external_user_id,silo_user_id,silo_profile_id) VALUES($1,$2,$3,'a') RETURNING id", source, key, user).Scan(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	deps := requestDeps(fixtureRequests())
+	deps.AdminHistoryImports = historyimport.NewService(ctx, historyimport.NewRepository(pool, nil), nil)
+	h := NewHandler(deps)
+	path := Prefix + "/admin/history-imports/mappings/"
+	mapping := path + strconv.Itoa(first)
+	readTag := func(t *testing.T, id int) string {
+		t.Helper()
+		r := do(t, h, http.MethodGet, path+strconv.Itoa(id), "", actingRequestAdmin)
+		if r.Code != 200 || r.Header().Get("ETag") == "" {
+			t.Fatal(r.Code, r.Body.String())
+		}
+		return r.Header().Get("ETag")
+	}
+
+	t.Run("rename during edit", func(t *testing.T) {
+		tag := readTag(t, first)
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		if _, err = tx.Exec(ctx, "SELECT id FROM history_import_user_mappings WHERE id=$1 FOR UPDATE", first); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan *httptest.ResponseRecorder, 1)
+		go func() {
+			done <- do(t, h, http.MethodPut, mapping, `{"silo_profile_id":"b"}`, with(actingRequestAdmin, "If-Match", tag))
+		}()
+		wait, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		for blocked := false; !blocked; {
+			if err = pool.QueryRow(wait, "SELECT EXISTS(SELECT FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid)))", tx.Conn().PgConn().PID()).Scan(&blocked); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err = tx.Exec(ctx, "UPDATE user_profiles SET name='Alex' WHERE user_id=$1 AND id='a'", user); err != nil {
+			t.Fatal(err)
+		}
+		if err = tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case r := <-done:
+			requireProblem(t, r, TypePreconditionFailed)
+			if current := readTag(t, first); current == tag || r.Header().Get("ETag") != current {
+				t.Fatalf("expected updated ETag %s, got %s", current, r.Header().Get("ETag"))
+			}
+		case <-wait.Done():
+			t.Fatal(wait.Err())
+		}
+	})
+	checkBusyMappingTargets(t, pool, h, user, first, readTag(t, first))
+	t.Run("run only reviewed destinations", func(t *testing.T) {
+		tags := []string{readTag(t, first), readTag(t, second)}
+		singleBody, _ := json.Marshal(AdminHistoryImportRunCreate{MappingETags: tags[:1]})
+		bulkBody, _ := json.Marshal(AdminHistoryImportRunCreate{MappingETags: tags})
+		checkReplacementRename(t, pool, h, user, mapping, tags[0])
+		requireProblem(t, do(t, h, http.MethodPost, mapping+"/run", `{"mapping_etags":null}`, actingRequestAdmin), TypeValidationFailed)
+		single := do(t, h, http.MethodPost, mapping+"/run", string(singleBody), actingRequestAdmin)
+		if single.Code != 409 {
+			t.Errorf("changed destination: %d %s", single.Code, single.Body)
+		}
+		bulk := do(t, h, http.MethodPost, Prefix+"/admin/history-imports/sources/"+strconv.Itoa(source)+"/bulk-run", string(bulkBody), actingRequestAdmin)
+		var result AdminHistoryImportBulkOutput
+		if err := json.Unmarshal(bulk.Body.Bytes(), &result.Body); err != nil || bulk.Code != 200 || result.Body.Accepted != 1 || result.Body.Failed != 1 {
+			t.Fatal(bulk.Code, bulk.Body.String())
+		}
+		var queued int
+		if err := pool.QueryRow(ctx, "SELECT mapping_id FROM history_import_runs WHERE user_id=$1", user).Scan(&queued); err != nil || queued != second {
+			t.Fatalf("queued %d, want only mapping %d: %v", queued, second, err)
+		}
+	})
+}
+
+func checkBusyMappingTargets(t *testing.T, pool *pgxpool.Pool, h http.Handler, user, first int, tag string) {
+	t.Helper()
+	ctx := t.Context()
+	mapping := Prefix + "/admin/history-imports/mappings/" + strconv.Itoa(first)
+	// Account and profile deletes lock the parent first, then cascade to the mapping.
+	for target, lock := range map[string]string{
+		"account":         "SELECT id FROM users WHERE id=$1 FOR UPDATE",
+		"current profile": "SELECT id FROM user_profiles WHERE user_id=$1 AND id='a' FOR UPDATE",
+		"new profile":     "SELECT id FROM user_profiles WHERE user_id=$1 AND id='b' FOR UPDATE",
+	} {
+		t.Run("busy "+target, func(t *testing.T) {
+			tx, err := pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(ctx) }()
+			if _, err = tx.Exec(ctx, lock, user); err != nil {
+				t.Fatal(err)
+			}
+			wait, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+			bounded := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				h.ServeHTTP(w, r.WithContext(wait))
+			})
+			requireProblem(t, do(t, bounded, http.MethodPut, mapping, `{"silo_profile_id":"b"}`, with(actingRequestAdmin, "If-Match", tag)), TypeConflict)
+			if _, err = tx.Exec(ctx, "SELECT id FROM history_import_user_mappings WHERE id=$1 FOR UPDATE NOWAIT", first); err != nil {
+				t.Fatalf("mapping lock retained after conflict: %v", err)
+			}
+		})
+	}
+}
+
+func checkReplacementRename(t *testing.T, pool *pgxpool.Pool, h http.Handler, user int, mapping, tag string) {
+	t.Helper()
+	// The mapping still points at a. Renaming b leaves its tag unchanged.
+	mustExec(t, pool, "UPDATE user_profiles SET name='Pat' WHERE user_id=$1 AND id='b'", user)
+	save := func(body string) *httptest.ResponseRecorder {
+		return do(t, h, http.MethodPut, mapping, body, with(actingRequestAdmin, "If-Match", tag))
+	}
+	stale := save(`{"silo_profile_id":"b","expected_profile_name":"Lee"}`)
+	requireProblem(t, stale, TypePreconditionFailed)
+	if stale.Header().Get("ETag") != tag {
+		t.Fatal("a rejected edit changed the mapping")
+	}
+	current := save(`{"silo_profile_id":"b","expected_profile_name":"Pat"}`)
+	if current.Code != http.StatusOK || current.Header().Get("ETag") == tag {
+		t.Fatalf("reviewed replacement: %d %s", current.Code, current.Body.String())
 	}
 }

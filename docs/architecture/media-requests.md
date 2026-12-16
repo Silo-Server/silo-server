@@ -683,6 +683,24 @@ cancels or removes while requests are turned off. Any other profile on an admin'
 such as a child profile, is a requester like any other: it reads, cancels and
 removes its own account's requests, including ones its household's other profiles made.
 
+## Home rows
+
+Two Home row kinds list requested titles that are in the library:
+`requested_by_you` (the viewing profile's own requests, account and profile
+both matching) and `recently_requested` (every account's). Both read the newest
+200 active requests that can be available (completed ones, and season requests
+past pending, so a backlog of pending requests can't push titles out), newest
+first, keep those whose state is `available` (the
+same `Request.State` the request pages show, so a season request counts once
+its seasons are in), and list each title once
+(`Service.AvailableRequestedContentIDs`). The section fetcher then applies the
+viewer's library access, rating ceiling and the row's limit, so a title the
+viewer cannot open never shows, and the row never names who asked. Neither row
+uses the shared section cache. The read never writes: a match by TVDB or IMDb
+ID leaves the TMDB ID backfill to the request pages and the reconcile pass.
+While requests are off, both rows are empty and the Add row gallery leaves
+them out.
+
 ## Admin queue
 
 The admin queue groups requests by what an admin does next, from status and
@@ -709,13 +727,14 @@ the stored row only, so it answers while requests are turned off. See
 Whether an account may request, whether its requests need approval, and how
 many it may make resolve in layers: the account's own settings, then its
 access group's (`request_group_limits`), then the server-wide request
-settings. A layer set to inherit defers to the next; admins are never capped
-by a group. An account is blocked in one of two places only: requests turned
-off server-wide, or the requests switch on the account or its access group
-(`requests_allowed`). The older `blocked` limit and approval modes on an
-account are still honored when an API client writes them, but the migration
-that added group limits moved existing ones onto the account's switch and no
-editor offers them.
+settings. A layer set to inherit defers to the next. Admin accounts skip
+their group and are never capped by a quota from any layer, so their usage is
+not counted; approval and blocking still apply to them. An account is blocked
+in one of two places only: requests turned off server-wide, or the requests
+switch on the account or its access group (`requests_allowed`). The older
+`blocked` limit and approval modes on an account are still honored when an API
+client writes them, but the migration that added group limits moved existing
+ones onto the account's switch and no editor offers them.
 
 A household manager can also block one profile from requests while the account
 and its other profiles keep them (`requests_allowed` on the v2 profile, stored

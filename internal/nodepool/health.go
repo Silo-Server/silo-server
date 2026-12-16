@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Silo-Server/silo-server/internal/netaccess"
+	"github.com/Silo-Server/silo-server/internal/nodesource"
 )
 
 // healthResponse is the JSON response from a node's /health endpoint.
@@ -48,6 +49,10 @@ type healthResponse struct {
 	// Artifacts is the node's measurement of its prepared-download directory,
 	// carried opaquely like the sample; the downloads package reads it.
 	Artifacts json.RawMessage `json:"artifacts"`
+	// PathMappings is the node's last look at the folders its path mappings
+	// name (transcodenode.PathMappingsStatus), carried opaquely for Admin
+	// except for the fingerprint of the list it checked.
+	PathMappings json.RawMessage `json:"path_mappings"`
 	// NetworkAccess is the node's report about the network access provider
 	// plugins running beside it, keyed by provider slug. Unlike the sample it
 	// is decoded here, because stream URL selection routes on it: an overlay
@@ -130,7 +135,11 @@ type HealthReport struct {
 	EgressKbps       int
 	CapabilitiesHash string
 	LastStats        []byte
-	NetworkAccess    netaccess.NodeNetworkAccess
+	// PathMappingsFor is the node row's path mappings as the check read
+	// them, which LastStats's report of the mapped folders describes. The
+	// write keeps that report only while the row still holds them.
+	PathMappingsFor []nodesource.PathMapping
+	NetworkAccess   netaccess.NodeNetworkAccess
 	// DrainState comes from the status the node answered with. A node that did
 	// not answer, or predates draining, reports DrainStateNone.
 	DrainState DrainState
@@ -222,6 +231,7 @@ func checkNodeReport(ctx context.Context, n *Node) HealthReport {
 		EgressKbps:       hr.EgressKbps,
 		CapabilitiesHash: hr.CapabilitiesHash,
 		LastStats:        marshalLastStats(ctx, n, hr),
+		PathMappingsFor:  n.PathMappings,
 		NetworkAccess:    hr.NetworkAccess.Normalized(),
 		DrainState:       drainStateOfHealthStatus(hr.Status),
 	}
@@ -266,7 +276,8 @@ func marshalLastStats(ctx context.Context, n *Node, hr healthResponse) []byte {
 	build := trimJSONNull(hr.Build)
 	artifacts := trimJSONNull(hr.Artifacts)
 	jobsByKind := trimJSONNull(hr.ActiveJobsByKind)
-	if system == nil && gpu == nil && attribution == nil && build == nil && artifacts == nil && jobsByKind == nil {
+	pathMappings := reportedPathMappings(trimJSONNull(hr.PathMappings), n.PathMappings)
+	if system == nil && gpu == nil && attribution == nil && build == nil && artifacts == nil && jobsByKind == nil && pathMappings == nil {
 		return nil
 	}
 	payload := struct {
@@ -279,7 +290,8 @@ func marshalLastStats(ctx context.Context, n *Node, hr healthResponse) []byte {
 		// ActiveJobsByKind is read back by reportedJobsByKind: unlike the
 		// rest of the sample, transcode selection routes on it.
 		ActiveJobsByKind json.RawMessage `json:"active_jobs_by_kind,omitempty"`
-	}{System: system, GPU: gpu, Attribution: attribution, SampledAt: sampledAt, Build: build, Artifacts: artifacts, ActiveJobsByKind: jobsByKind}
+		PathMappings     json.RawMessage `json:"path_mappings,omitempty"`
+	}{System: system, GPU: gpu, Attribution: attribution, SampledAt: sampledAt, Build: build, Artifacts: artifacts, ActiveJobsByKind: jobsByKind, PathMappings: pathMappings}
 	encoded, err := json.Marshal(payload)
 	if err != nil {
 		return nil

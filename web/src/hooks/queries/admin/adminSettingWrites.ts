@@ -1,4 +1,4 @@
-import { onlineManager } from "@tanstack/react-query";
+import { onlineManager, useMutationState } from "@tanstack/react-query";
 
 import * as api from "@/api/v2/adminAccountSettings";
 
@@ -16,6 +16,36 @@ export const adminSettingWriteOptions = {
   scope: { id: "admin-setting-write" },
   retry: false,
 } as const;
+
+export const adminDeviceSettingDeleteKey = ["admin", "device-setting-delete"] as const;
+
+export interface AdminDeviceSettingTarget {
+  userId: number;
+  deviceId: string;
+  profileId: string;
+}
+
+type DeviceSettingDelete = AdminDeviceSettingTarget &
+  ({ key: string } | { keys: readonly string[] });
+
+/** The delete mutations stay pending through their updates to the settings cache. */
+export function useProfilesWithPendingDeviceSettingDelete(
+  userId: number,
+  deviceId: string,
+  key: string,
+) {
+  return useMutationState({
+    filters: { mutationKey: adminDeviceSettingDeleteKey, exact: true, status: "pending" },
+    select: (mutation) => mutation.state.variables as DeviceSettingDelete,
+  })
+    .filter(
+      (target) =>
+        target.userId === userId &&
+        target.deviceId === deviceId &&
+        ("key" in target ? target.key === key : target.keys.includes(key)),
+    )
+    .map((target) => target.profileId);
+}
 
 // `settingWriteOptions` checks for a connection when a write is queued. A
 // write that waited behind another checks again when it is sent, so one made

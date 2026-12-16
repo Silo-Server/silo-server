@@ -1,5 +1,8 @@
 import { useDiscover, useTasteProfile } from "@/hooks/queries/recommendations";
 import type { DiscoverRow } from "@/api/v2/recommendations";
+import { captureProfileRequestContext } from "@/api/client";
+import { isTransientV2Error } from "@/api/v2/request";
+import RefreshFailedNotice from "@/components/RefreshFailedNotice";
 import MediaCarousel from "@/components/MediaCarousel";
 import SectionItemCard from "@/components/SectionItemCard";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
@@ -161,12 +164,16 @@ export default function Recommendations() {
   useDocumentTitle(t("web.recommendations.title"));
 
   const tasteProfileQuery = useTasteProfile();
-  const { data, isLoading, isError, refetch } = useDiscover();
+  const { data, dataUpdatedAt, isLoading, isError, isPaused, isFetching, error, refetch } =
+    useDiscover();
+  // useDiscover keeps rows on a transient error only when the response
+  // confirms the same viewer scope. A paused request has no such response.
+  const canKeepRows = captureProfileRequestContext() !== null && isTransientV2Error(error);
+  const rows = isPaused || (isError && !canKeepRows) ? [] : (data?.rows ?? []);
+  const loadFailed = (isError || isPaused) && rows.length === 0;
   const { prefs: overlayPrefs, quickActionMode } = useOverlayPrefs();
   const { cardPresentation } = useUICustomization();
   const posterWidthClasses = carouselCardWidthClasses(cardPresentation.poster_size);
-
-  const rows = data?.rows ?? [];
 
   return (
     <div className="space-y-2 pb-10">
@@ -188,10 +195,20 @@ export default function Recommendations() {
         </div>
       </div>
 
+      {isError && rows.length > 0 && (
+        <RefreshFailedNotice
+          className="mx-4 sm:mx-6 lg:mx-10 xl:mx-12"
+          message={t("web.library.recommended.refreshFailed")}
+          error={error}
+          onRetry={() => void refetch()}
+          retrying={isFetching}
+        />
+      )}
+
       {/* Content */}
-      {isLoading ? (
+      {isLoading || (isFetching && dataUpdatedAt === 0) ? (
         <DiscoverSkeletons posterWidthClasses={posterWidthClasses} />
-      ) : isError ? (
+      ) : loadFailed ? (
         <DiscoverErrorState onRetry={() => refetch()} />
       ) : rows.length === 0 ? (
         <DiscoverEmptyState />

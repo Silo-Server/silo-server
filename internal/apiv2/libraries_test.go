@@ -332,15 +332,6 @@ func decodeJSON(t *testing.T, rec interface{ String() string }, into any) {
 	}
 }
 
-type rootPage struct {
-	Items []map[string]json.RawMessage `json:"items"`
-	Page  struct {
-		NextCursor string `json:"next_cursor"`
-		HasMore    bool   `json:"has_more"`
-	} `json:"page"`
-	Total int `json:"total"`
-}
-
 // unmatchedItemIgnoreFixtureCases pin the ignored view of the unmatched
 // list and the mark that puts an item there. The ignore and unignore cases
 // leave the shared fake as they found it.
@@ -363,5 +354,25 @@ func unmatchedItemIgnoreFixtureCases() []fixtureCase {
 			scenario: "Clearing the mark of an item that is not ignored leaves it as is. Success answers 204 with no body.",
 			method:   http.MethodDelete, path: "/api/v2/libraries/unmatched-items/movie:b/ignore", headers: bearer(adminToken),
 			status: http.StatusNoContent, assertHeaders: []string{"Cache-Control"}},
+	}
+}
+
+func TestCreateLibraryWithProviders(t *testing.T) {
+	deps, svc := libraryDeps(t)
+	h := newTestHandler(t, deps)
+	body := `{"paths":["/media/sports"],"type":"series","name":"Sports","providers":{"levels":[{"content_level":"series","entries":[{"plugin_installation_id":"5","capability_id":"league","priority":0,"enabled":true}]}]}}`
+	rec := do(t, h, http.MethodPost, Prefix+"/libraries", body, bearer(adminToken))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create with initial providers: %d %s", rec.Code, rec.Body)
+	}
+	chain := svc.lastCreate.Providers["series"]
+	if len(chain) != 1 || chain[0].PluginInstallationID != 5 || !chain[0].Enabled {
+		t.Fatalf("initial chain %+v", chain)
+	}
+	bad := strings.Replace(body, `"5"`, `"bad"`, 1)
+	rec = do(t, h, http.MethodPost, Prefix+"/libraries", bad, bearer(adminToken))
+	p := requireProblem(t, rec, TypeValidationFailed)
+	if len(p.Errors) != 1 || p.Errors[0].Location != "body.providers.levels[0].entries[0].plugin_installation_id" {
+		t.Fatalf("provider validation %+v", p.Errors)
 	}
 }

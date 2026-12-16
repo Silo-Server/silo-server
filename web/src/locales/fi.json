@@ -197,6 +197,12 @@
       "value": "Yritä uudelleen"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Jaksojen lataaminen epäonnistui."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,
@@ -539,6 +545,12 @@
       "value": "Tämä solmu on asetettu palvelimen käyttöönottomäärityksissä. Poista solmu sieltä ja käynnistä API-palvelimet uudelleen, jotta voit hallita sitä täällä."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Tämä laiteparin muodostus on vanhentunut, peruttu tai jo käytetty. Muodosta laitepari Macin kanssa uudelleen hallintapaneelista."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -663,6 +675,12 @@
     {
       "type": 0,
       "value": "Liian monta pyyntöä. Odota hetki ja yritä uudelleen."
+    }
+  ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Kirjaudu sisään uudelleen ja yritä sitten heti uudestaan."
     }
   ],
   "error.request_timeout": [
@@ -1185,6 +1203,30 @@
     {
       "type": 0,
       "value": "Uudet julkaisut"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Nimikkeet, joita joku on pyytänyt ja jotka ovat nyt kirjastossa."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Äskettäin pyydetyt"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Pyytämäsi nimikkeet, jotka ovat nyt kirjastossa."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Omat pyyntösi"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -2111,6 +2153,468 @@
       "pluralType": "cardinal"
     }
   ],
+  "profiles.farm.alpaca": [
+    {
+      "type": 0,
+      "value": "Alpakka"
+    }
+  ],
+  "profiles.farm.amina": [
+    {
+      "type": 0,
+      "value": "Amina, jolla on oranssi hijab"
+    }
+  ],
+  "profiles.farm.animals": [
+    {
+      "type": 0,
+      "value": "Eläimet"
+    }
+  ],
+  "profiles.farm.apple": [
+    {
+      "type": 0,
+      "value": "Omena"
+    }
+  ],
+  "profiles.farm.arun": [
+    {
+      "type": 0,
+      "value": "Arun, jolla on sininen lippalakki"
+    }
+  ],
+  "profiles.farm.barn": [
+    {
+      "type": 0,
+      "value": "Lato"
+    }
+  ],
+  "profiles.farm.bea": [
+    {
+      "type": 0,
+      "value": "Bea, jolla on punainen hiuspanta"
+    }
+  ],
+  "profiles.farm.buildings": [
+    {
+      "type": 0,
+      "value": "Rakennukset"
+    }
+  ],
+  "profiles.farm.carrot": [
+    {
+      "type": 0,
+      "value": "Porkkana"
+    }
+  ],
+  "profiles.farm.cat": [
+    {
+      "type": 0,
+      "value": "Navettakissa"
+    }
+  ],
+  "profiles.farm.corn": [
+    {
+      "type": 0,
+      "value": "Maissi"
+    }
+  ],
+  "profiles.farm.cow": [
+    {
+      "type": 0,
+      "value": "Lehmä"
+    }
+  ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "Ruiskutuslentokone"
+    }
+  ],
+  "profiles.farm.dev": [
+    {
+      "type": 0,
+      "value": "Dev, jolla on violetti turbaani"
+    }
+  ],
+  "profiles.farm.donkey": [
+    {
+      "type": 0,
+      "value": "Aasi"
+    }
+  ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "Epäröivä viljelijä"
+    }
+  ],
+  "profiles.farm.duck": [
+    {
+      "type": 0,
+      "value": "Ankka"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "Innostunut koiranpentu"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "Maatilamönkijä"
+    }
+  ],
+  "profiles.farm.farmers": [
+    {
+      "type": 0,
+      "value": "Viljelijät"
+    }
+  ],
+  "profiles.farm.farmhouse": [
+    {
+      "type": 0,
+      "value": "Maalaistalo"
+    }
+  ],
+  "profiles.farm.goat": [
+    {
+      "type": 0,
+      "value": "Vuohi"
+    }
+  ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "Kasvihuone"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "Virnistävä viljelijä"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "Äreä laama"
+    }
+  ],
+  "profiles.farm.hana": [
+    {
+      "type": 0,
+      "value": "Hana, jolla on keltainen lippa"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "Iloinen sammakko"
+    }
+  ],
+  "profiles.farm.harvest": [
+    {
+      "type": 0,
+      "value": "Sato"
+    }
+  ],
+  "profiles.farm.harvester": [
+    {
+      "type": 0,
+      "value": "Leikkuupuimuri"
+    }
+  ],
+  "profiles.farm.hen": [
+    {
+      "type": 0,
+      "value": "Kana"
+    }
+  ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "Ylämaankarjan vasikka"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "Kaakattava hanhi"
+    }
+  ],
+  "profiles.farm.horse": [
+    {
+      "type": 0,
+      "value": "Hevonen"
+    }
+  ],
+  "profiles.farm.june": [
+    {
+      "type": 0,
+      "value": "June, jolla on olkihattu"
+    }
+  ],
+  "profiles.farm.kit": [
+    {
+      "type": 0,
+      "value": "Kit, jolla on sinivihreä pipo"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "Naurava lehmä"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "Naurava viljelijä"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "Naurava hevonen"
+    }
+  ],
+  "profiles.farm.loader": [
+    {
+      "type": 0,
+      "value": "Pienkuormaaja"
+    }
+  ],
+  "profiles.farm.lou": [
+    {
+      "type": 0,
+      "value": "Lou, jolla on vihreät silmälasit"
+    }
+  ],
+  "profiles.farm.luis": [
+    {
+      "type": 0,
+      "value": "Luis, jolla on cowboyhattu"
+    }
+  ],
+  "profiles.farm.machines": [
+    {
+      "type": 0,
+      "value": "Koneet"
+    }
+  ],
+  "profiles.farm.malik": [
+    {
+      "type": 0,
+      "value": "Malik, jolla on rastat"
+    }
+  ],
+  "profiles.farm.max": [
+    {
+      "type": 0,
+      "value": "Max, jolla on punaiset kiharat"
+    }
+  ],
+  "profiles.farm.mei": [
+    {
+      "type": 0,
+      "value": "Mei, jolla on hopeiset hiukset"
+    }
+  ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "Maitoauto"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "Hermostunut pesukarhu"
+    }
+  ],
+  "profiles.farm.otis": [
+    {
+      "type": 0,
+      "value": "Otis, jolla on valkoiset viikset"
+    }
+  ],
+  "profiles.farm.pickup": [
+    {
+      "type": 0,
+      "value": "Avolava-auto"
+    }
+  ],
+  "profiles.farm.pig": [
+    {
+      "type": 0,
+      "value": "Sika"
+    }
+  ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "Vihanneskoju"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "Ylpeä kalkkuna"
+    }
+  ],
+  "profiles.farm.pumpkin": [
+    {
+      "type": 0,
+      "value": "Kurpitsa"
+    }
+  ],
+  "profiles.farm.rabbit": [
+    {
+      "type": 0,
+      "value": "Kani"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "Punainen traktori"
+    }
+  ],
+  "profiles.farm.rosa": [
+    {
+      "type": 0,
+      "value": "Rosa, jolla on punaiset silmälasit"
+    }
+  ],
+  "profiles.farm.samir": [
+    {
+      "type": 0,
+      "value": "Samir, jolla on harmaa parta"
+    }
+  ],
+  "profiles.farm.sheep": [
+    {
+      "type": 0,
+      "value": "Lammas"
+    }
+  ],
+  "profiles.farm.sheepdog": [
+    {
+      "type": 0,
+      "value": "Paimenkoira"
+    }
+  ],
+  "profiles.farm.silo": [
+    {
+      "type": 0,
+      "value": "Viljasiilo"
+    }
+  ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "Epäilevä viljelijä"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "Epäilevä pöllö"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "Nukkuva lammas"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "Uninen ankanpoikanen"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "Hymyilevä viljelijä"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "Viekkäästi virnistävä kettu"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "Säikähtänyt kana"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "Säikähtänyt kani"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "Yllättynyt viljelijä"
+    }
+  ],
+  "profiles.farm.tala": [
+    {
+      "type": 0,
+      "value": "Tala, jolla on palmikko"
+    }
+  ],
+  "profiles.farm.tractor": [
+    {
+      "type": 0,
+      "value": "Traktori"
+    }
+  ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "Vesitorni"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "Vesimylly"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "Viheltävä viljelijä"
+    }
+  ],
+  "profiles.farm.windmill": [
+    {
+      "type": 0,
+      "value": "Tuulimylly"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "Silmää iskevä viljelijä"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "Silmää iskevä sika"
+    }
+  ],
   "requests.error.create": [
     {
       "type": 0,
@@ -2215,6 +2719,12 @@
     {
       "type": 0,
       "value": "Pois"
+    }
+  ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Kirkkaus tallennetaan vain tälle laitteelle. Muut laitteet käyttävät profiilin asetuksia."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
@@ -2406,7 +2916,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Valitse puhuttu kieli, jota Silo suosii ensisijaisesti."
+      "value": "Valitse puhuttu kieli, jota Silo toistaa ensisijaisesti. Alkuperäinen kieli valitsee kielen, jolla kukin nimike on tehty."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2418,7 +2928,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Ei valintaa"
+      "value": "Alkuperäinen kieli"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -2631,6 +3141,18 @@
       "value": "Enimmäisbittinopeus"
     }
   ],
+  "settingsManifest.playback.next_up_enabled.description": [
+    {
+      "type": 0,
+      "value": "Näytä Seuraavat jaksot -kortti, kun jakso on loppumassa."
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.label": [
+    {
+      "type": 0,
+      "value": "Näytä Seuraavat jaksot"
+    }
+  ],
   "settingsManifest.playback.next_up_prompt_seconds.description": [
     {
       "type": 0,
@@ -2737,6 +3259,18 @@
     {
       "type": 0,
       "value": "Tekstityksen ulkoasu"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Aseta tekstitykselle erillinen kirkkaus SDR-, HDR- ja Dolby Vision -toistoa varten."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Tekstityksen kirkkaus"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -3351,6 +3885,18 @@
       "value": "Korttien pikatoiminnot käytössä"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Näytä sarjan tai kauden julisteessa, kuinka monta jaksoa siinä on, ennen kuin aloitat sen katselun."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Jaksomäärät aloittamattomissa sarjoissa"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -3777,6 +4323,80 @@
       "value": "Lopeta satunnaistoisto"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " liittyi Watch Partyyn"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " poistui Watch Partysta"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " keskeytti toiston"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " jatkoi toistoa"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " siirtyi kohtaan "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ohitti alkutekstit"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ohitti kertauksen"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -3799,6 +4419,168 @@
     {
       "type": 0,
       "value": "Lopeta Watch Party"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "Jakson jälkeen"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Seuraavan jakson automaattinen toisto"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Peruuta"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Toiston hallinta"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "Toisto alkaa "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " s kuluttua"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Kaikki"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Piilotettu Watch Party -valinnoistasi"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Piilota minulta"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Vain järjestäjä"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Vieraat voivat toistaa ja keskeyttää"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Vain järjestäjä voi kelata"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Jatka katsomista"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Toista nyt"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "Valmistellaan seuraavaa jaksoa…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " valmiina"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Aloita alusta"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Jatka kohdasta "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Kaikki voivat toistaa, keskeyttää, kelata ja ohittaa alkutekstit"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "Aloitetaan…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "Seuraavaksi kaikille"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Jatka yhdessä"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Kumoa"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Odota järjestäjää"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -9560,7 +10342,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Kirjaston ohitustiedostot sulkevat tämän tiedoston pois, joten sitä ei skannattu."
+      "value": "Skannaukset ohittavat tämän polun, koska tiedosto tai jokin kansio on piilotettu tai kirjaston ohitussääntö sulkee sen pois."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -23090,7 +23872,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Tällä tilillä ei voi kirjautua salasanalla, joten se ei voi toimia hätätilinä. Aseta tilille salasana."
+      "value": "Tällä tilillä ei voi kirjautua sisään salasanalla, joten se ei voi toimia hätätilinä."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -23573,6 +24355,12 @@
     {
       "type": 0,
       "value": " voi kirjautua Silo-salasanalla."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Pyydä palvelimen omistajaa asettamaan tilillesi Silo-salasana."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -26414,6 +27202,12 @@
     {
       "type": 0,
       "value": "Yritä nyt uudelleen"
+    }
+  ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "Elokuvan kesto poikkeaa liikaa videotiedoston pituudesta."
     }
   ],
   "web.admin.common.libraryEditor.matcher.score": [
@@ -36532,6 +37326,12 @@
       "value": "."
     }
   ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Tekstityksen kirkkaus"
+    }
+  ],
   "web.admin.devices.title": [
     {
       "type": 0,
@@ -45801,6 +46601,12 @@
       "value": "Jotta nämäkin siirtyvät, kukin henkilö tuo ne omalta Plex-tililtään kohdassa Asetukset → Historian tuonti."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Arviot"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -46119,6 +46925,12 @@
     {
       "type": 0,
       "value": "Täsmätty"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Arviot"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -50151,6 +50963,940 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.insights.problems.card.failedStarts": [
+    {
+      "type": 0,
+      "value": "Epäonnistuneet käynnistykset"
+    }
+  ],
+  "web.admin.insights.problems.card.inSessions": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "/"
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " istunnosta"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "/"
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " istunnosta"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "/"
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " istunnosta"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.card.inSessionsOnly": [
+    {
+      "type": 0,
+      "value": "istunnoissa "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.insights.problems.card.notCounted": [
+    {
+      "type": 0,
+      "value": "Ei lasketa ongelmiksi"
+    }
+  ],
+  "web.admin.insights.problems.card.problems": [
+    {
+      "type": 0,
+      "value": "Ongelmat"
+    }
+  ],
+  "web.admin.insights.problems.card.refusedByServer": [
+    {
+      "type": 0,
+      "value": "palvelimen hylkäämät: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.insights.problems.card.refusedStarts": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " hylätty käynnistys"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " hylättyä käynnistystä"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " hylättyä käynnistystä"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.card.webUnverified": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " selainistunto vahvistamatta"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " selainistuntoa vahvistamatta"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " selainistuntoa vahvistamatta"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.chip.device": [
+    {
+      "type": 0,
+      "value": "Laite: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.insights.problems.column.clientDevice": [
+    {
+      "type": 0,
+      "value": "Asiakasohjelma / laite"
+    }
+  ],
+  "web.admin.insights.problems.column.evidence": [
+    {
+      "type": 0,
+      "value": "Havainto"
+    }
+  ],
+  "web.admin.insights.problems.column.kind": [
+    {
+      "type": 0,
+      "value": "Tyyppi"
+    }
+  ],
+  "web.admin.insights.problems.column.last": [
+    {
+      "type": 0,
+      "value": "Viimeisin"
+    }
+  ],
+  "web.admin.insights.problems.column.problem": [
+    {
+      "type": 0,
+      "value": "Ongelma"
+    }
+  ],
+  "web.admin.insights.problems.column.reason": [
+    {
+      "type": 0,
+      "value": "Syy"
+    }
+  ],
+  "web.admin.insights.problems.column.times": [
+    {
+      "type": 0,
+      "value": "Kertaa"
+    }
+  ],
+  "web.admin.insights.problems.column.title": [
+    {
+      "type": 0,
+      "value": "Nimike"
+    }
+  ],
+  "web.admin.insights.problems.column.when": [
+    {
+      "type": 0,
+      "value": "Ajankohta"
+    }
+  ],
+  "web.admin.insights.problems.column.who": [
+    {
+      "type": 0,
+      "value": "Kuka"
+    }
+  ],
+  "web.admin.insights.problems.column.withPicture": [
+    {
+      "type": 0,
+      "value": "Kuva näkyi"
+    }
+  ],
+  "web.admin.insights.problems.coverage": [
+    {
+      "type": 5,
+      "value": "sessions_amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kuva raportoitu "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": "/"
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " istunnossa."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kuva raportoitu "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": "/"
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " istunnossa."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kuva raportoitu "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": "/"
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " istunnossa."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 5,
+      "value": "unreported_amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": " istunto ei lähettänyt raportteja."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": " istuntoa ei lähettänyt raportteja."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": " istuntoa ei lähettänyt raportteja."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " Raportit alkaen "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.insights.problems.empty.noProblems": [
+    {
+      "type": 0,
+      "value": "Ei ongelmia tällä aikavälillä."
+    }
+  ],
+  "web.admin.insights.problems.empty.noReports": [
+    {
+      "type": 0,
+      "value": "Näille istunnoille ei ole saatavilla toistoraportteja. Raportit alkavat tästä päivityksestä, ja jotkin sovellukset, kuten Jellyfin-soittimet, eivät lähetä niitä koskaan."
+    }
+  ],
+  "web.admin.insights.problems.empty.noSessions": [
+    {
+      "type": 0,
+      "value": "Ei istuntoja tällä aikavälillä."
+    }
+  ],
+  "web.admin.insights.problems.evidence.noPicture": [
+    {
+      "type": 0,
+      "value": "Pysähtyi "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " käynnistyksen jälkeen ilman kuvaa"
+    }
+  ],
+  "web.admin.insights.problems.evidence.playerError": [
+    {
+      "type": 0,
+      "value": "Soittimen virhe: "
+    },
+    {
+      "type": 1,
+      "value": "classification"
+    }
+  ],
+  "web.admin.insights.problems.evidence.serverEnded": [
+    {
+      "type": 0,
+      "value": "Palvelin päätti istunnon"
+    }
+  ],
+  "web.admin.insights.problems.evidence.stalled": [
+    {
+      "type": 0,
+      "value": "Pysähdyksissä "
+    },
+    {
+      "type": 1,
+      "value": "stall"
+    },
+    {
+      "type": 0,
+      "value": " toistoajasta "
+    },
+    {
+      "type": 1,
+      "value": "played"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": " %)"
+    }
+  ],
+  "web.admin.insights.problems.filter.allReasons": [
+    {
+      "type": 0,
+      "value": "Kaikki syyt"
+    }
+  ],
+  "web.admin.insights.problems.group.noConversion": [
+    {
+      "type": 0,
+      "value": "Ei muunnosta"
+    }
+  ],
+  "web.admin.insights.problems.group.unknown": [
+    {
+      "type": 0,
+      "value": "Tuntematon"
+    }
+  ],
+  "web.admin.insights.problems.group.unverified": [
+    {
+      "type": 0,
+      "value": "(vahvistamattomia: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.adaptationReason": [
+    {
+      "type": 0,
+      "value": "Muunnoksen syy"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.client": [
+    {
+      "type": 0,
+      "value": "Asiakasohjelma"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.device": [
+    {
+      "type": 0,
+      "value": "Laite"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.hint": [
+    {
+      "type": 0,
+      "value": "Suodata napsauttamalla riviä"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.label": [
+    {
+      "type": 0,
+      "value": "Ryhmittely"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.playMethod": [
+    {
+      "type": 0,
+      "value": "Toistotapa"
+    }
+  ],
+  "web.admin.insights.problems.kind.endedBeforePicture": [
+    {
+      "type": 0,
+      "value": "Päättyi ennen kuvaa"
+    }
+  ],
+  "web.admin.insights.problems.kind.failedStart": [
+    {
+      "type": 0,
+      "value": "Epäonnistunut käynnistys"
+    }
+  ],
+  "web.admin.insights.problems.kind.fault": [
+    {
+      "type": 0,
+      "value": "Vika"
+    }
+  ],
+  "web.admin.insights.problems.kind.heavyBuffering": [
+    {
+      "type": 0,
+      "value": "Runsas puskurointi"
+    }
+  ],
+  "web.admin.insights.problems.kind.notSupported": [
+    {
+      "type": 0,
+      "value": "Ei tuettu"
+    }
+  ],
+  "web.admin.insights.problems.kind.policy": [
+    {
+      "type": 0,
+      "value": "Käytäntö"
+    }
+  ],
+  "web.admin.insights.problems.policyRefusals": [
+    {
+      "type": 0,
+      "value": "Käytännön perusteella hylätyt: "
+    },
+    {
+      "type": 1,
+      "value": "policy"
+    },
+    {
+      "type": 0,
+      "value": ". Ei lasketa ongelmiksi."
+    }
+  ],
+  "web.admin.insights.problems.reason.adaptation_exhausted": [
+    {
+      "type": 0,
+      "value": "Kaikki reitit jo kokeiltu"
+    }
+  ],
+  "web.admin.insights.problems.reason.adaptation_unavailable": [
+    {
+      "type": 0,
+      "value": "Ei reittiä, jota asiakasohjelma voi toistaa"
+    }
+  ],
+  "web.admin.insights.problems.reason.audio_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "Ääntä ei voi muuntaa"
+    }
+  ],
+  "web.admin.insights.problems.reason.audio_transcoding_disabled": [
+    {
+      "type": 0,
+      "value": "Äänen transkoodaus pois käytöstä"
+    }
+  ],
+  "web.admin.insights.problems.reason.bitrate_policy_unavailable": [
+    {
+      "type": 0,
+      "value": "Ei reittiä bittinopeusrajan sisällä"
+    }
+  ],
+  "web.admin.insights.problems.reason.capacity_unavailable": [
+    {
+      "type": 0,
+      "value": "Kapasiteettia ei ole saatavilla"
+    }
+  ],
+  "web.admin.insights.problems.reason.client_hls_unsupported": [
+    {
+      "type": 0,
+      "value": "Asiakasohjelma ei tue HLS:ää"
+    }
+  ],
+  "web.admin.insights.problems.reason.conversion_tool_unavailable": [
+    {
+      "type": 0,
+      "value": "Muunnostyökalu puuttuu"
+    }
+  ],
+  "web.admin.insights.problems.reason.dv_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "Dolby Visionia ei voi muuntaa"
+    }
+  ],
+  "web.admin.insights.problems.reason.hdr_transcode_unsupported": [
+    {
+      "type": 0,
+      "value": "HDR:ää ei voi transkoodata"
+    }
+  ],
+  "web.admin.insights.problems.reason.internal_error": [
+    {
+      "type": 0,
+      "value": "Palvelinvirhe"
+    }
+  ],
+  "web.admin.insights.problems.reason.local_transcode_disabled": [
+    {
+      "type": 0,
+      "value": "Transkoodaus pois käytöstä tällä palvelimella"
+    }
+  ],
+  "web.admin.insights.problems.reason.no_alternate_version": [
+    {
+      "type": 0,
+      "value": "Ei muuta toistettavaa versiota"
+    }
+  ],
+  "web.admin.insights.problems.reason.policy_denied": [
+    {
+      "type": 0,
+      "value": "Palvelimen käytäntö esti"
+    }
+  ],
+  "web.admin.insights.problems.reason.route_capacity_unavailable": [
+    {
+      "type": 0,
+      "value": "Reitillä ei ole kapasiteettia"
+    }
+  ],
+  "web.admin.insights.problems.reason.routing_policy_unsatisfied": [
+    {
+      "type": 0,
+      "value": "Ei reittiä, jonka reitityskäytäntö sallii"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_metadata_incomplete": [
+    {
+      "type": 0,
+      "value": "Tiedostoa ei ole vielä analysoitu"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_unavailable": [
+    {
+      "type": 0,
+      "value": "Tiedosto ei saatavilla"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_unreadable": [
+    {
+      "type": 0,
+      "value": "Tiedostoa ei voi lukea"
+    }
+  ],
+  "web.admin.insights.problems.reason.stream_limit_reached": [
+    {
+      "type": 0,
+      "value": "Suoratoistojen raja täynnä"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_burn_in_source_unsupported": [
+    {
+      "type": 0,
+      "value": "Tekstitystä ei voi polttaa kuvaan sen lähteestä"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_codec_unsupported": [
+    {
+      "type": 0,
+      "value": "Tekstitysmuotoa ei tueta"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "Tekstitystä ei voi polttaa kuvaan"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_track_invalid": [
+    {
+      "type": 0,
+      "value": "Tekstitysraita ei kelpaa"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_track_unavailable": [
+    {
+      "type": 0,
+      "value": "Tekstitysraita ei saatavilla"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_unavailable_in_version": [
+    {
+      "type": 0,
+      "value": "Tekstitys puuttuu tästä versiosta"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_limit_reached": [
+    {
+      "type": 0,
+      "value": "Transkoodausten raja täynnä"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_node_unavailable": [
+    {
+      "type": 0,
+      "value": "Transkoodaussolmua ei saatavilla"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_start_failed": [
+    {
+      "type": 0,
+      "value": "Transkoodauksen käynnistys epäonnistui"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcoding_disabled": [
+    {
+      "type": 0,
+      "value": "Transkoodaus pois käytöstä"
+    }
+  ],
+  "web.admin.insights.problems.reason.video_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "Videota ei voi muuntaa"
+    }
+  ],
+  "web.admin.insights.problems.recentProblems": [
+    {
+      "type": 0,
+      "value": "Viimeaikaiset ongelmat"
+    }
+  ],
+  "web.admin.insights.problems.refusalRetention": [
+    {
+      "type": 0,
+      "value": "Hylättyjä käynnistyksiä säilytetään 90 päivää."
+    }
+  ],
+  "web.admin.insights.problems.refusedStarts": [
+    {
+      "type": 0,
+      "value": "Hylätyt käynnistykset"
+    }
+  ],
+  "web.admin.insights.problems.truncated.groups": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Näytetään "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " ryhmä, jossa on eniten istuntoja."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Näytetään "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " ryhmää, joissa on eniten istuntoja."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Näytetään "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " ryhmää, joissa on eniten istuntoja."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " Rajaa aikaväliä tai suodattimia nähdäksesi lisää."
+    }
+  ],
+  "web.admin.insights.problems.truncated.newest": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Näytetään uusin "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " rivi."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Näytetään "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " uusinta riviä."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Näytetään "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " uusinta riviä."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " Rajaa aikaväliä tai suodattimia nähdäksesi lisää."
+    }
+  ],
+  "web.admin.insights.problems.unverifiedTooltip": [
+    {
+      "type": 0,
+      "value": "Ennen tätä päivitystä ladatut Silo Web -soittimet voivat laskea estetyn automaattisen toiston puskuroinniksi. Niiden puskurointilukuja ei oteta mukaan, ennen kuin sivu ladataan uudelleen."
+    }
+  ],
   "web.admin.insights.range.1y": [
     {
       "type": 0,
@@ -50267,6 +52013,12 @@
     {
       "type": 0,
       "value": "Henkilöt"
+    }
+  ],
+  "web.admin.insights.tabs.problems": [
+    {
+      "type": 0,
+      "value": "Ongelmat"
     }
   ],
   "web.admin.insights.tabs.titles": [
@@ -55587,6 +57339,250 @@
       "value": "Tunnistamaton"
     }
   ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Avaa Silo Node -sovellus Macissa ja liitä tämä teksti siihen. Teksti toimii kerran tunnin kuluessa."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Silo Node -sovellus"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Peruuta laitepariliitos"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Mukautetut osoitteet"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Kirjoita molemmat osoitteet itse, esimerkiksi käänteisen välityspalvelimen takana."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Lähiverkko"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Palvelin ja Mac ovat samassa verkossa."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Molemmat ovat samassa tailnetissä. Tailscalen on oltava käynnissä itse palvelinkoneessa, ei pelkästään Silon Tailscale-laajennuksessa."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Miten palvelin ja Mac tavoittavat toisensa"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Tämän palvelimen osoitteiden lataaminen epäonnistui, joten laitepariliitosta ei voi vielä luoda."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Kopioitu"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Kopioi"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Luo laitepariliitos"
+    }
+  ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Lataa Silo Node -sovellus"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac ilmoitti osoitteen, joka ei kuulu verkkoosi tai Tailscaleen. Käytä mukautettuja osoitteita."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Toinen solmu käyttää jo Macin osoitetta."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Palvelin tavoitti Macin, mutta ei voinut lukea sen ominaisuuksia."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "Macin FFmpeg ei läpäissyt VideoToolbox-tarkistusta. Katso solmun loki Macissa."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Macin osoitteessa vastaa jokin muu. Tarkista portti tai käytä mukautettuja osoitteita."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Palvelin ei saa yhteyttä Maciin. Jos Macin palomuuri on päällä, salli saapuvat yhteydet Silo-solmulle tai käytä mukautettuja osoitteita."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Osoite, jota palvelin käyttää Macille"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Nimi"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Tämä näyttää julkiselta osoitteelta, joten solmun video kulkisi verkkosi ulkopuolelle. Käytä lähiverkon tai Tailscalen osoitetta, jos voit."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Mac tarvitsee Apple silicon -sirun ja käyttäjän, joka pysyy kirjautuneena. Jos Mac minissä ei ole näyttöä, ota automaattinen kirjautuminen käyttöön ja estä sitä menemästä lepotilaan."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Osoite, jota Mac käyttää tälle palvelimelle"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Mac asentaa. Palvelin tarkistaa, saako se yhteyden Maciin…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " on valmis ja muuntaa videota VideoToolboxin avulla."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Tämä laitepariliitos on vanhentunut. Aloita alusta."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Mac yrittää uudelleen, kunnes tämä laitepariliitos vanhenee."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Tämä laitepariliitos peruttiin."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Odotetaan Macia…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Avaa Pääte Macissa, liitä tämä komento ja paina Return. Komento toimii kerran tunnin kuluessa."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Pääte"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Tätä yhteyttä ei ole salattu. Käytä sitä vain luotetussa verkossa."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo-kontti"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Toinen kone suorittaa Silon Docker-levykuvaa transkoodaussolmuna. Annat sen osoitteen."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Miten solmu toimii"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac, jossa on Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Silo Node -sovellus muodostaa laiteparin Macista ja tästä palvelimesta, ja Mac muuntaa videota omalla laitteistollaan."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -55961,6 +57957,41 @@
     {
       "type": 0,
       "value": "Poista solmu"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kirjastokansio, jota tämä solmu ei saa lukea:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kirjastokansiota, joita tämä solmu ei saa lukea:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Solmu näkee nämä kansiot, mutta ei saa lukea niitä. Korjaa kansioiden käyttöoikeudet tai salli Macissa solmu kohdassa Järjestelmäasetukset › Tietosuoja ja suojaus › Tiedostot ja kansiot. Siihen asti niissä olevien tiedostojen työt suoritetaan toisessa solmussa tai palvelimella."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -56483,6 +58514,64 @@
     {
       "type": 0,
       "value": "Transkoodaussolmu 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Lisää kansio"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Solmu ei saa lukea tätä kansiota. Korjaa sen käyttöoikeudet tai salli Macissa solmu kohdassa Järjestelmäasetukset › Tietosuoja ja suojaus › Tiedostot ja kansiot."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Kirjastokansiot tässä solmussa"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Tarvitaan vain, jos tämä solmu liittää kirjaston eri polkuihin kuin palvelin, kuten Mac, joka liittää SMB-jaon kansioon /Volumes. Luettelemattomat kansiot luetaan palvelimen polusta."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Täytä molemmat kansiot täydellisinä polkuina, jotka alkavat merkillä /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Solmu ei näe tätä kansiota. Tarkista, että jako on liitetty solmuun."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Sama kansio tässä solmussa"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Poista kansio "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Kansio palvelimella"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -57425,6 +59514,41 @@
     {
       "type": 0,
       "value": "Verkko"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kirjastokansio puuttuu tästä solmusta:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kirjastokansiota puuttuu tästä solmusta:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Puuttuvassa kansiossa olevien tiedostojen työt suoritetaan toisessa solmussa tai palvelimella, kunnes kansio on taas saatavilla tässä solmussa."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -69916,6 +72040,18 @@
       "value": "Yleiset"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
+    {
+      "type": 0,
+      "value": "Kohdesivuilla näytetään jaksot ja kaudet, jotka on esitetty mutta joita ei ole kirjastossa, sekä ne, joita ei ole vielä esitetty."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.label": [
+    {
+      "type": 0,
+      "value": "Puuttuvien ja tulevien jaksojen näyttäminen"
+    }
+  ],
   "web.admin.settings.libraryMetadata.maturity.description": [
     {
       "type": 0,
@@ -70434,6 +72570,12 @@
       "value": "Määritä"
     }
   ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Vain jakaminen"
+    }
+  ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
     {
       "type": 0,
@@ -70736,6 +72878,90 @@
       "value": "Synkronoi verkkomerkinnät"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", merkintä "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Poista"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Jokainen osoite näkyy sen lähteen alla, joka löysi sen ensimmäisenä, joten jokin omista merkinnöistäsi voi näkyä toisessa ryhmässä ja muuttunut osoite voi näkyä kahdesti noin viiden minuutin ajan."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Ilmoittamasi päätepisteet"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "Johdettu UDP-portista "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Havaittu tällä palvelimella"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Oma merkintä"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Isäntäkoneen osoite"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Reitittimen porttiohjaus"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Julkinen osoite STUN-palvelimelta"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "Arvattu STUN-osoitteesta ja portista"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Osoitteet, joita tämä palvelin tarjoaa laitteille"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -70774,10 +73000,16 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Lisää osoite"
+    }
+  ],
   "web.admin.settings.network.direct.announcedEndpoints.description": [
     {
       "type": 0,
-      "value": "Lisäosoitteet, joiden kautta laitteet voivat yrittää muodostaa suoran yhteyden tähän palvelimeen: enintään kahdeksan merkintää muodossa host:port pilkuilla erotettuina, IP-osoitteina tai DNS-niminä. Käytä ulkoista porttia, jonka reititin tai palomuuri välittää eteenpäin; se voi poiketa palvelimen omasta UDP-portista."
+      "value": "Enintään 8 lisäosoitetta, joita laitteet voivat kokeilla. Kukin on IP-osoite tai DNS-nimi ja ulkoinen portti, jonka reititin tai palomuuri välittää eteenpäin; se voi poiketa palvelimen UDP-portista."
     }
   ],
   "web.admin.settings.network.direct.announcedEndpoints.label": [
@@ -70820,10 +73052,88 @@
       "value": "Tähän palvelimeen ei ole yhdistetty suoraan yhtään laitetta."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Mikään laite ei vastaa hakua ”"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Etäosoite"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Hae laitteen tai tilin mukaan"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Näytetään "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": "/"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " laitteesta"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Näytetään "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": "/"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " laitteesta"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -70922,10 +73232,28 @@
       "value": "Soketin lähetyspuskuri"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Verkko"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Tämä palvelin"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Isäntäkoneen viritys"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Isäntäkoneen säädöt ja kuuntelijat"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -71030,6 +73358,16 @@
       "value": "Porttikartoitus"
     }
   ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "Julkinen IP: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.admin.settings.network.direct.range": [
     {
       "type": 0,
@@ -71051,7 +73389,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Tämän ottaminen käyttöön avaa UDP-portin suoria yhteyksiä varten ja pyytää reititintä ohjaamaan sen, kun Porttiohjaus on päällä. Suorita tarkistus tutkii vain nykyisen tilan."
+      "value": "Suorita tarkistus -toiminto kysyy STUN-palvelimilta tämän palvelimen julkista osoitetta ja etsii Porttiohjauksen ollessa päällä reititintä, joka voi ohjata portteja, muuttamatta mitään."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -71374,16 +73712,56 @@
       "value": "Tuntematon"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Lisää palvelin"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "Enintään 8 pilkulla erotettua host:port-merkintää. Jätä tyhjäksi, niin käytetään oletuksia."
+      "value": "Enintään 8 palvelinta, jotka kertovat Silolle sen julkisen osoitteen; jos niitä ei ole, Silo käyttää oletuksiaan."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "STUN-palvelimet"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " laite yhdistetty suoraan"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " laitetta yhdistetty suoraan"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -74138,6 +76516,18 @@
       "value": "Tallennus kirjastoon"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Valitse tekstityksen ulkoasu ja se, milloin tekstitys näytetään. Nykyiset profiilit säilyttävät asetuksensa."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Uusien profiilien tekstitys"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -74608,6 +76998,36 @@
     {
       "type": 0,
       "value": "Transkoodaa 1080p-versiosta 4K-tiedoston sijaan, kun molemmat ovat olemassa."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Transkoodauksen esiasetus"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Tasapainoinen"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Säätää transkoodatun toiston koodausnopeuden ja suoratoistokapasiteetin suhdetta kuvanlaatuun."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Laatu"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Nopeus"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -78600,6 +81020,18 @@
       "value": "Poistaminen epäonnistui."
     }
   ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Tällä palvelimella on vielä käsittelyssä olevia pyyntöjä. Anna niiden valmistua tai poista palvelin ensin käytöstä: käytöstä poistetun palvelimen poistaminen merkitsee pyynnöt epäonnistuneiksi, jotta niitä voidaan yrittää uudelleen."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Reitityssäännöt lähettävät yhä pyyntöjä tälle palvelimelle. Ohjaa ne muualle ennen palvelimen poistamista. Kun käytössä on Vakioreititys, nämä säännöt on keskeytetty: muuta niitä vaihtamalla Edistynyt reititys -tilaan."
+    }
+  ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [
     {
       "type": 0,
@@ -81932,6 +84364,18 @@
       "value": "Julistepyynnöt"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Silo-sovelluksen kirjautuminen: haaste"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Silo-sovelluksen kirjautuminen: kirjautuminen ja laitteiden lisääminen"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -81948,6 +84392,12 @@
     {
       "type": 0,
       "value": "Salasanan vaihto"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Silo-sovellus: profiilimuutokset"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -82140,6 +84590,382 @@
     {
       "type": 0,
       "value": "Tietoturva"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "Luo kirjautumislinkki käyttäjälle "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "Käyttäjät kirjautuvat Silo-sovelluksella lisäämillään laitteilla ilman salasanaa, ja tässä tehty muutos tulee voimaan heti, kun vahvistat sen."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Silo-sovellus"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Kirjautuminen Silo-sovelluksella"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Määritä palvelimen julkinen URL-osoite ennen kirjautumislinkin luomista."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Kirjautumislinkki voimassa "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " asti"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "Et voi luoda kirjautumislinkkiä tälle tilille. Tarkista sen kirjautumisasetukset."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "Salasanalla kirjautuminen on pois päältä, joten tämä tili ei voi käyttää kirjautumislinkkiä. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Yhdistä tiliin kirjautumispalvelun tili"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " tai ota salasanalla kirjautuminen takaisin käyttöön ja anna tilille salasana."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "Ei voitu tarkistaa, keneltä vielä puuttuu tapa kirjautua sisään."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "Tarkistetaan, keneltä vielä puuttuu tapa kirjautua sisään…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Luo uusi linkki"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "Luo uusi kirjautumislinkki käyttäjälle "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Ei voimassa olevaa kirjautumislinkkiä"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Ei salasanaa eikä kirjautumispalvelun tiliä"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "Linkki toimii kerran ja 24 tunnin ajan. Jos joku ei aseta salasanaa ennen linkin vanhenemista, hän tarvitsee sinulta uuden linkin."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "Jonkun kirjautuminen muuttui sillä välin: linkkiä käytettiin tai se vanheni, tai joku uusi kirjautuu nyt vain Silo-sovelluksella. Luettelo on taas ajan tasalla: luo linkki sinne, mistä se puuttuu."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Poista käytöstä"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Kun tämä poistetaan käytöstä, kaikki Silo-sovelluksella kirjautuneet laitteet kirjataan ulos."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "Poista käytöstä -painike tulee käyttöön, kun jokaisella yllä olevalla tilillä on kirjautumislinkki."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Poista käytöstä -painike tulee käyttöön, kun jokaisella yllä olevalla tilillä on kirjautumislinkki tai kirjautumispalvelun tili."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Ei voitu tarkistaa, mitkä tilit kirjautuvat vain Silo-sovelluksella, joten toimintoa ei voi vielä poistaa käytöstä."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Tarkistetaan, mitkä tilit kirjautuvat vain Silo-sovelluksella…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "Jokaisella tilillä on toinen tapa kirjautua sisään."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Laitteet, jotka nämä henkilöt ovat hyväksyneet Silo-sovellusta käyttävältä laitteelta, säilyttävät omat istuntonsa: tv, Quick Connect -toiminnolla laitepariksi liitetty Jellyfin-sovellus tai etätoiston siirto. Kirjaa ne ulos "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "lopettamalla kyseisen tilin istunnot"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " Käyttäjät-sivulla."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "Olet kirjautunut tänne Silo-sovelluksella, joten sen poistaminen käytöstä kirjaa sinut ulos myös tältä sivulta. Tarvitset salasanan tai kirjautumispalvelun, jotta voit kirjautua uudelleen sisään."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "Palvelimen omistaja on juuri nyt kirjautunut Silo-sovelluksella. Toiminnon poistaminen käytöstä kirjaisi omistajan ulos, joten vain omistaja voi poistaa sen käytöstä niin kauan kuin hän on kirjautuneena."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tili kirjautuu vain Silo-sovelluksella."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tiliä kirjautuu vain Silo-sovelluksella."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Luo kullekin kirjautumislinkki, jotta käyttäjät voivat asettaa salasanan."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tili kirjautuu vain Silo-sovelluksella."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tiliä kirjautuu vain Silo-sovelluksella."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Salasanalla kirjautuminen on pois päältä, joten vain hätäkäytön järjestelmänvalvoja voi käyttää kirjautumislinkkiä. Kaikki muut tarvitsevat kirjautumispalvelun tilin."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Poistetaanko kirjautuminen Silo-sovelluksella käytöstä?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "Poistetaan käytöstä…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Ota käyttöön"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Laitteet, joilla on Silo-sovellusavain, kirjautuvat takaisin sisään itsestään. Kenenkään ei tarvitse tehdä mitään."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Otetaanko kirjautuminen Silo-sovelluksella käyttöön?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "Otetaan käyttöön…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "Asetuksen muuttaminen epäonnistui. Yritä uudelleen."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "Asetuksia on muutettu muualla tämän sivun latautumisen jälkeen. Sivulla ovat nyt uusimmat asetukset. Jos sinulla on tällä sivulla tallentamattomia muutoksia, hylkää ne ensin ja yritä sitten uudelleen."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "Nämä tilit kirjautuivat vain Silo-sovelluksella. Kukin tarvitsee salasanan, jonka henkilö voi asettaa kirjautumislinkin avulla, tai kirjautumispalvelun tilin."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Nämä tilit kirjautuivat vain Silo-sovelluksella. Salasanalla kirjautuminen on pois päältä, joten kukin tarvitsee kirjautumispalvelun tilin; vain hätäkäytön järjestelmänvalvoja voi asettaa salasanan kirjautumislinkin avulla."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " henkilö ei ole vielä päässyt takaisin sisään"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " henkilöä ei ole vielä päässyt takaisin sisään"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Kirjautuminen Silo-sovelluksella on pois päältä. Sitä käyttäneet laitteet on kirjattu ulos."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Kirjautuminen Silo-sovelluksella on päällä."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -83292,6 +86118,52 @@
       "value": "Salli käyttäjien luoda API-avaimia"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "Salasanalla kirjautumista ei voi poistaa käytöstä, kun nämä tilit ovat luettelossa. Yhdistä kukin tili palvelun "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " tiliin tilin omalla sivulla Käyttäjät-sivulla tai anna hätäkäytön järjestelmänvalvojalle salasana."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tilille jäisi vain Silo-sovellusavaimet tai ei mitään tapaa kirjautua"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tilille jäisi vain Silo-sovellusavaimet tai ei mitään tapaa kirjautua"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -83310,6 +86182,20 @@
     {
       "type": 0,
       "value": " kautta."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Kun salasanalla kirjautuminen on pois päältä, vain hätäkäytön järjestelmänvalvojat voivat kirjautua sisään salasanalla. Voit edelleen asettaa salasanan muille tileille, mutta ne voivat käyttää sitä vasta, kun otat salasanalla kirjautumisen taas käyttöön. Yhdistä jokainen tili palvelun "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " tiliin ennen kuin jatkat. Jos tilin sovellusavaimet kumottaisiin, sillä ei olisi mitään tapaa kirjautua sisään."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -83370,6 +86256,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Yhdistä kirjautumispalvelun tili"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "Yhdistä kirjautumispalvelun tili käyttäjälle "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -83482,6 +86384,32 @@
       "value": "Kaikki tilit voivat edelleen kirjautua sisään tämän jälkeen."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ellei tämä henkilö ole hätäkäytön järjestelmänvalvoja, hän ei voi kirjautua sisään salasanalla, kun salasanalla kirjautuminen on pois päältä."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vain hätäkäytön järjestelmänvalvojat voivat kirjautua sisään salasanalla, kun salasanalla kirjautuminen on pois päältä."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -83494,10 +86422,22 @@
       "value": "Sähköpostin täsmäytys on pois käytöstä"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Vain sovellusavaimet kirjaisivat sen sisään"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "Ei sähköpostia"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "Ei voisi kirjautua lainkaan"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -86260,6 +89200,154 @@
     {
       "type": 0,
       "value": "Käyttäjän tunnus"
+    }
+  ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "Automaattinen"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "Litterointi ja käännös"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "Peruuta kohteen "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " tekstitystyö"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "Tekstitystyön peruuttaminen epäonnistui."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "Valmistunut"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "Viimeiset 24 h"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "Tällä aikavälillä ei ole valmistuneita tai epäonnistuneita töitä."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "Epäonnistunut"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "Tiedosto "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "Tekstitystöiden historian lataaminen epäonnistui."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "Yleisimmät kielet valmistuneiden töiden mukaan"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "Tekstitystöiden lataaminen epäonnistui."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "Viimeiset 30 päivää"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "Näytä lisää töitä"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "Aikaväli"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "Viimeisimmät työt"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "Pyytäjä: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "Tekoälyn tekstitystyöt"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "Litterointi"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "Käännös"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "Tuntematon pyytäjä"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "Viimeiset 7 päivää"
     }
   ],
   "web.admin.subtitles.page.loadFailed": [
@@ -94996,7 +98084,7 @@
     },
     {
       "type": 0,
-      "value": " puhelinta on pyydetty synkronoimaan."
+      "value": " laitetta on pyydetty synkronoimaan."
     }
   ],
   "web.admin.users.detail.profiles.setEdits.noticeNextSync": [
@@ -95024,7 +98112,7 @@
     },
     {
       "type": 0,
-      "value": " puhelinta on pyydetty synkronoimaan."
+      "value": " laitetta on pyydetty synkronoimaan."
     }
   ],
   "web.admin.users.detail.profiles.setEdits.removedBy": [
@@ -98332,6 +101420,20 @@
       "value": "Hyväksy kirjautuminen"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " palvelimella "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -98374,6 +101476,12 @@
       "value": "Jatka tämän laitteen Silo-sovelluksessa valitsemalla Avaa Silo. Jos sovellusta ei ole asennettu, asenna se, palaa tähän välilehteen ja valitse Avaa Silo uudelleen."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Anna koodi käsin"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -98384,6 +101492,12 @@
     {
       "type": 0,
       "value": "Avaa Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Skannaa tai anna koodi sen sijaan"
     }
   ],
   "web.auth.appCode.renew": [
@@ -98408,6 +101522,18 @@
     {
       "type": 0,
       "value": "Skannaa tämä Silo-sovelluksen skannerilla tai kirjoita tai kopioi alla oleva palvelimen osoite ja koodi."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Luo tilisi skannaamalla koodi Silo-sovelluksella. Kuka tahansa, jolla on tämä koodi, voi liittyä sinun sijastasi. Pidä se yksityisenä."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Kirjaudu sisään skannaamalla koodi Silo-sovelluksella. Kuka tahansa, jolla on tämä koodi, voi kirjautua sisään tälle tilille. Pidä se yksityisenä."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -102349,6 +105475,12 @@
     {
       "type": 0,
       "value": "Katselulistalla"
+    }
+  ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Avainsana"
     }
   ],
   "web.collections.builder.fieldLastAirDate": [
@@ -111595,6 +114727,30 @@
       "value": "Seuraa"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBList-järjestys"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Mukautettu järjestys"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Mukautettu järjestys noudattaa järjestystä, joka on asetettu käsin Custom Order -toiminnolla listan MDBList-sivulla. Valitse MDBList-sijoitus listoille, joita kukaan ei ole järjestänyt uudelleen. Yksityiset listat tulevat aina MDBList-sijoituksen mukaisessa järjestyksessä. Jos haluat näyttää kohteet tässä järjestyksessä, pidä kentän Järjestys arvona Listan järjestys."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBList-sijoitus"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -117795,6 +120951,268 @@
       "value": "Kyllä"
     }
   ],
+  "web.detail.missing.aired": [
+    {
+      "type": 0,
+      "value": "Esitetty "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", puuttuu, esitetty "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.fold": [
+    {
+      "type": 0,
+      "value": "Kokoa"
+    }
+  ],
+  "web.detail.missing.notifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " on jo pyydetty. Saat ilmoituksen, kun pyyntö on valmis"
+    }
+  ],
+  "web.detail.missing.notifyMe": [
+    {
+      "type": 0,
+      "value": "Ilmoita minulle"
+    }
+  ],
+  "web.detail.missing.notifying": [
+    {
+      "type": 0,
+      "value": "Ilmoitetaan"
+    }
+  ],
+  "web.detail.missing.request": [
+    {
+      "type": 0,
+      "value": "Pyydä"
+    }
+  ],
+  "web.detail.missing.requestHint": [
+    {
+      "type": 0,
+      "value": "Pyytää puuttuvien jaksojen vuoksi koko kauden: "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    }
+  ],
+  "web.detail.missing.requested": [
+    {
+      "type": 0,
+      "value": "Pyydetty"
+    }
+  ],
+  "web.detail.missing.requesting": [
+    {
+      "type": 0,
+      "value": "Pyydetään…"
+    }
+  ],
+  "web.detail.missing.showAll": [
+    {
+      "type": 0,
+      "value": "Näytä kaikki"
+    }
+  ],
+  "web.detail.missing.stackAired": [
+    {
+      "type": 0,
+      "value": "Esitetty "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " puuttuva jakso"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " puuttuvaa jaksoa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " puuttuva jakso"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " puuttuvaa jaksoa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ". Näytä kaikki."
+    }
+  ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " puuttuva jakso"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " puuttuvaa jaksoa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ". Näytä kaikki."
+    }
+  ],
+  "web.detail.missing.stopNotifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " on jo pyydetty. Poista koko pyynnön ilmoitukset käytöstä"
+    }
+  ],
+  "web.detail.missing.tag": [
+    {
+      "type": 0,
+      "value": "Puuttuu"
+    }
+  ],
   "web.detail.overview.byAuthors": [
     {
       "type": 0,
@@ -118297,6 +121715,222 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.seasons.missingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", puuttuu. "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jakso esitetty"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jaksoa esitetty"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.missingMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jakso esitetty"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jaksoa esitetty"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRun": [
+    {
+      "type": 0,
+      "value": "Kaudet "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " puuttuvat"
+    }
+  ],
+  "web.detail.seasons.missingRunCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kausi"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kautta"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRunFold": [
+    {
+      "type": 0,
+      "value": "Kokoa"
+    }
+  ],
+  "web.detail.seasons.missingRunLabel": [
+    {
+      "type": 0,
+      "value": "Kaudet "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " puuttuvat, "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kausi"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kautta"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". Näytä kaikki."
+    }
+  ],
+  "web.detail.seasons.missingRunTitle": [
+    {
+      "type": 0,
+      "value": "Kaudet "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.seasons.missingTag": [
+    {
+      "type": 0,
+      "value": "Puuttuu"
+    }
+  ],
   "web.detail.seasons.navigationRegion": [
     {
       "type": 0,
@@ -118351,6 +121985,30 @@
     {
       "type": 0,
       "value": " yhteensä"
+    }
+  ],
+  "web.detail.seasons.upcomingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", tulossa. Ensiesitys "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.upcomingTag": [
+    {
+      "type": 0,
+      "value": "Tulossa"
     }
   ],
   "web.detail.seasons.watchedCount": [
@@ -118771,6 +122429,80 @@
     {
       "type": 0,
       "value": "Käännetään…"
+    }
+  ],
+  "web.detail.upcoming.airs": [
+    {
+      "type": 0,
+      "value": "Esitetään – "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.airsToday": [
+    {
+      "type": 0,
+      "value": "Esitetään tänään"
+    }
+  ],
+  "web.detail.upcoming.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", esitetään "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.inDays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " päivän päästä"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " päivän päästä"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.upcoming.tag": [
+    {
+      "type": 0,
+      "value": "Tulossa"
+    }
+  ],
+  "web.detail.upcoming.tomorrow": [
+    {
+      "type": 0,
+      "value": "huomenna"
     }
   ],
   "web.detail.versions.editionButton": [
@@ -123330,6 +127062,12 @@
       "value": "Valittu katseluhistoriasi perusteella"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Pyytämäsi kohteet, jotka ovat nyt kirjastossa"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -123484,6 +127222,12 @@
       "value": "Uusimmat julkaisupäivän mukaan"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Kaikkien pyynnöt, nyt kirjastossa"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -123498,6 +127242,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Kunkin katsojan omat pyynnöt, nyt kirjastossa"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -124820,10 +128570,22 @@
       "value": "Nimikkeet julkaisupäivän mukaan, uusimmat ensin."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Kaikkien pyynnöt, nyt kirjastossa."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Valittu kunkin katsojan omasta katseluhistoriasta."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Kunkin katsojan omat pyynnöt, nyt kirjastossa."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -125030,10 +128792,22 @@
       "value": "Uutuudet"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Äskettäin pyydetyt"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Suositeltua sinulle"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Omat pyyntösi"
     }
   ],
   "web.home.rows.kinds.retiredAward": [
@@ -134463,6 +138237,36 @@
       "value": "Henkilön lataaminen epäonnistui"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "Kirjaston ulkopuolisia nimikkeitä ei ole näytettävänä."
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "Kirjaston ulkopuolisten nimikkeiden lataaminen epäonnistui."
+    }
+  ],
+  "web.person.missingRequestStatusFailed": [
+    {
+      "type": 0,
+      "value": "Pyyntöjen tilaa ei voitu tarkistaa, joten näitä nimikkeitä ei voi pyytää juuri nyt."
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "Pyynnöt on poistettu käytöstä tällä palvelimella, joten näitä nimikkeitä ei voi pyytää."
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "Tätä henkilöä ei ole liitetty TMDB:hen, joten kirjaston ulkopuolisia nimikkeitä ei voi luetella."
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -134521,6 +138325,18 @@
     {
       "type": 0,
       "value": "Henkilö ei ole saatavilla"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "Kirjastossa"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "Ei kirjastossa"
     }
   ],
   "web.player.audioMenu.defaultBadge": [
@@ -136757,6 +140573,12 @@
       "value": "Järjestelmänvalvoja lopetti tämän toistoistunnon."
     }
   ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "Toisto pysäytettiin, koska se oli jumissa liian kauan."
+    }
+  ],
   "web.player.session.endedPausedTimeout": [
     {
       "type": 0,
@@ -137505,6 +141327,12 @@
       "value": "Muilla profiileilla ei ole ikäraja- tai ikäsuositusrajoitusta."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Valitut profiilit voivat katsoa kaikkia tämän kokoelman nimikkeitä, vaikka ne ylittäisivät profiilin rajan. Myös kokoelman päivittyessä lisätyt nimikkeet sallitaan."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -137695,6 +141523,90 @@
     {
       "type": 0,
       "value": "Haetaan…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Palvelimen kokoelma · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nimike"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Palvelimen kokoelma · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nimikettä"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Palvelimen kokoelma · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nimike · Keskeytetty: tämä palvelimen kokoelma on piilotettu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Palvelimen kokoelma · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nimikettä · Keskeytetty: tämä palvelimen kokoelma on piilotettu"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -138074,7 +141986,7 @@
   "web.profiles.editor.presetsHint": [
     {
       "type": 0,
-      "value": "Valitse DiceBear-tyyli, sekoita hauskoja vaihtoehtoja tai jätä tyhjäksi, jolloin käytetään nimikirjaimia. Oma kuva ohittaa valmiit avatarit."
+      "value": "Valitse avatar tai jätä tyhjäksi, jolloin näytetään nimikirjaimet."
     }
   ],
   "web.profiles.editor.presetsShowing": [
@@ -138185,6 +142097,12 @@
     {
       "type": 0,
       "value": "Tallennetaan…"
+    }
+  ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Määritä avatar, nimi ja käyttösäännöt. Vain tilin haltija voi vaihtaa synkronoidun PIN-koodin."
     }
   ],
   "web.profiles.editor.titleEdit": [
@@ -141845,6 +145763,30 @@
       "value": "Saavutettavuus"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Aseta salasana"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "Tällä tilillä ei ole vielä salasanaa. Aseta salasana, niin voit kirjautua sisään tämän palvelimen sivustolla ja sovelluksissa, jotka pyytävät salasanaa."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Salasana asetettu. Voit nyt kirjautua sillä sisään."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "Asetetaan…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -141885,6 +145827,18 @@
     {
       "type": 0,
       "value": "Vain ensisijainen profiili voi vaihtaa tilin yhteisen salasanan. Nykyinen salasanasi vaaditaan."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Salasanan asettaminen epäonnistui."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "Tällä tilillä on jo salasana. Voit vaihtaa sen tällä sivulla."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -143009,6 +146963,20 @@
       "value": "Poista laite"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "Sovelluksen "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " poistaminen kirjaa sen ulos ja estää tulevat lataukset. Jo tallennetut tiedostot voivat jäädä laitteeseen. Jos haluat käyttää tätä sovellusta uudelleen, salli se kohdassa Silo Sync."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -143268,7 +147236,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "Muu sovellus"
+      "value": "Kolmannen osapuolen"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -143527,6 +147495,12 @@
       "value": "Pikapainikkeiden palauttaminen epäonnistui"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Asetuksen tallentaminen epäonnistui"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -143617,6 +147591,12 @@
     {
       "type": 0,
       "value": " on päällä."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Asetuksen lataaminen epäonnistui. Yritä uudelleen päivittämällä sivu."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
@@ -144223,6 +148203,12 @@
     {
       "type": 0,
       "value": "Asetusten yhteensopivuuden tarkistus epäonnistui"
+    }
+  ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Muuta kirkkautta"
     }
   ],
   "web.settings.device.changedCount": [
@@ -145491,6 +149477,12 @@
     {
       "type": 0,
       "value": "Edistyminen"
+    }
+  ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Arviot"
     }
   ],
   "web.settings.historyImport.metric.skipped": [
@@ -146936,7 +150928,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Kopioi katseluhistoria, katselulista ja suosikit kerran Embystä, Plexistä tai Jellyfinistä."
+      "value": "Kopioi katseluhistoria kerran Embystä, Plexistä tai Jellyfinistä sekä lähteen tallentamat katselulista, suosikit ja arviot."
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -148521,6 +152513,12 @@
     {
       "type": 0,
       "value": "Hae koodi Silo-sovellukselle antamalla pääprofiilin PIN-koodi."
+    }
+  ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Kirjaudu sisään tällä sivustolla palveluntarjoajasi kautta ja kokeile sitten uudelleen toimintoa ”Avaa Silossa”."
     }
   ],
   "web.settings.openInSilo.title": [
@@ -151580,7 +155578,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Kirjaudu uudelleen sisään hallitaksesi laitteitasi"
+      "value": "Jos haluat jatkaa katselua täällä, hallitse laitteitasi Silo-sovelluksessa tai kirjaudu sisään tälle palvelimelle yksityisessä selainikkunassa."
     }
   ],
   "web.settings.signInAgain.useApp": [
@@ -151647,6 +155645,60 @@
     {
       "type": 0,
       "value": "Tausta ja sijainti"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Aseta tekstitykselle erillinen kirkkaus SDR-, HDR- ja Dolby Vision -toistoa varten. Himmentää teksti-, ASS- ja PGS-tekstityksiä ilman läpinäkyvyyttä."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Kirkkaus Dolby Vision -toistossa."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Dolby Vision -kirkkaus"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Kirkkaus HDR10-, HDR10+- ja HLG-toistossa."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "HDR-kirkkaus"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Esikatselun dynamiikka-alue"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Kirkkaus tavallisen dynamiikka-alueen toistossa."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "SDR-kirkkaus"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Kirkkaus"
     }
   ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
@@ -152129,6 +156181,46 @@
     {
       "type": 0,
       "value": "Taustan peittävyys"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Kirkkaus"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Toistetaan muodossa "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Himmentää teksti-, ASS- ja PGS-tekstityksiä tekemättä niistä läpinäkyviä."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [

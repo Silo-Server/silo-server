@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { decodeThumbhash } from "@/lib/thumbhash";
 import { imageIdentity, useImageLoaded } from "@/hooks/useImageLoaded";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
@@ -101,7 +101,10 @@ export default function DetailHero({
     onLoad: onPosterLoad,
     onError: onPosterError,
   } = useImageLoaded(posterUrl);
-  const { titleLogoUrl, holdTitle } = useTitleLogo(logoUrl);
+  // A logo that failed to load; the title then falls back to text, as on the
+  // home hero.
+  const [failedLogoUrl, setFailedLogoUrl] = useState<string>();
+  const { titleLogoUrl, holdTitle } = useTitleLogo(logoUrl !== failedLogoUrl ? logoUrl : undefined);
   // A plain-text context is the title's type; it shares one eyebrow line with
   // the studio or network. Richer context (an episode breadcrumb) keeps its own row.
   const eyebrowType = typeof context === "string" ? context : undefined;
@@ -270,6 +273,7 @@ export default function DetailHero({
                       alt=""
                       decoding="async"
                       className="mb-4 h-20 w-full max-w-[420px] object-contain object-left lg:h-28 lg:max-w-[480px]"
+                      onError={() => setFailedLogoUrl(titleLogoUrl)}
                     />
                   </>
                 ) : holdTitle ? (

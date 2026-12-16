@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -44,8 +45,6 @@ func TestChatRetriesOn429HonoringRetryAfter(t *testing.T) {
 		}
 	})
 }
-
-const verboseJSON = `{"language":"english","text":"hi there","segments":[{"start":0.0,"end":1.5,"text":" hi"},{"start":1.5,"end":3.0,"text":" there"}]}`
 
 type recordedUsage struct {
 	mu   sync.Mutex
@@ -156,6 +155,34 @@ func TestChatRecordsUsagePerAnsweredRequest(t *testing.T) {
 					}
 				}
 			})
+		})
+	}
+}
+
+func TestTranscribeLanguageHint(t *testing.T) {
+	for hint, want := range map[string][]string{
+		"en":      {"en"},
+		"pt-BR":   {"pt"},
+		"zh-Hant": {"zh"},
+		"fil":     nil,
+		"und":     nil,
+		"zz":      nil,
+	} {
+		t.Run(hint, func(t *testing.T) {
+			client := NewClient(Config{ASRBaseURL: "https://asr.example.test", ASRModel: "whisper-1"})
+			client.asrHTTP.Transport = retryRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if err := req.ParseMultipartForm(1024); err != nil {
+					t.Fatal(err)
+				}
+				if got := req.MultipartForm.Value["language"]; !slices.Equal(got, want) {
+					t.Errorf("multipart language = %q, want %q", got, want)
+				}
+				return okResponse(`{"segments":[]}`), nil
+			})
+			_, err := client.Transcribe(t.Context(), TranscribeRequest{Filename: "a.wav", Audio: []byte("x"), Language: hint})
+			if err != nil {
+				t.Fatal(err)
+			}
 		})
 	}
 }

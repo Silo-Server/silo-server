@@ -26,6 +26,7 @@ import (
 // partial downloads left out) and stores them uncompressed, as ABS does
 // (zlib level 0): audio does not compress.
 func (h *Handler) handleItemDownload(w http.ResponseWriter, r *http.Request) {
+	setABSMediaNoStore(w.Header(), absMediaCacheControl, "Authorization")
 	a, ok := absAuthFrom(r)
 	if !ok || a.UserID == "" {
 		writeABSStatus(w, http.StatusUnauthorized)

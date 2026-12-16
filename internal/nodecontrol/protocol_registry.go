@@ -78,9 +78,21 @@ func Protocol(schemas huma.Registry) []workerprotocol.Operation {
 			"200": {Description: "Applied.", Content: map[string]*huma.MediaType{jsonMedia: {Schema: schemas.Schema(reflect.TypeFor[RegistrationResult](), true, "")}}},
 			"409": registrationRefusal(http.StatusConflict), "422": registrationRefusal(http.StatusUnprocessableEntity),
 		}, http.StatusBadRequest, http.StatusNotFound, http.StatusTooManyRequests, http.StatusServiceUnavailable)
+	addressState := func(description string) map[string]*huma.Response {
+		return map[string]*huma.Response{"200": {Description: description, Content: map[string]*huma.MediaType{jsonMedia: {Schema: schemas.Schema(reflect.TypeFor[AddressState](), true, "")}}}}
+	}
+	address := op(http.MethodPost, PathAddress, "HandleAddress", "natural_idempotent",
+		"The calling node's own address: http://<address>:<port>, the local address of its route to the core (host.docker.internal for a core on loopback). Sent at startup, when that address changes, again after 1, 2, 4 and 8 minutes while the answer says a check of a changed address started, every 10 minutes, and every 10 seconds while its pairing is unconfirmed. A node that cannot work out its address sends no url, and only while its pairing is unconfirmed. For an unconfirmed pairing the core checks the pairing's pinned URL, or the reported address when there is one, in the background: it sends GET /identify to the node signed with the node's key and accepts only the answer that key's holder can make. An automatic address must be a private (RFC 1918 or IPv6 unique local) or 100.64.0.0/10 address or host.docker.internal, checked again on the address dialed. On success the core gives the node that URL (refused while another row has it, unless that row is an automatic node that no longer answers there), reads its capabilities, and enables it once they show VideoToolbox. A confirmed automatic node that reports a new address moves only when its current URL no longer answers as that node. The answer is 202 with the state before the check; one check per node runs at a time on a server. 404: the node row is gone. 429: the node exceeded its registration-sized budget on this server. 503 is transient.",
+		jsonBody(reflect.TypeFor[AddressReport]()), nil, http.StatusBadRequest, http.StatusNotFound, http.StatusTooManyRequests, http.StatusServiceUnavailable)
+	address.Responses["202"] = addressState("Accepted; the state before the check.")["200"]
+	pairing := op(http.MethodGet, PathPairing, "HandlePairing", "natural_idempotent",
+		"The state of the pairing that created the calling node, which its installer waits on: redeemed, then confirmed or failed with a reason; expired or revoked when it closed unconfirmed. 401: the node's key is no longer accepted, because revoking the pairing deleted the node or the same install redeemed it again for a new key. 404: the node has no pairing, which a server that still holds a deleted node's key answers until it reloads its keys. 429: the node exceeded its request budget on this server. 503 is transient.",
+		nil, addressState("Pairing state."), http.StatusNotFound, http.StatusTooManyRequests, http.StatusServiceUnavailable)
 	return []workerprotocol.Operation{
 		config,
 		registration,
+		address,
+		pairing,
 		sourceBytes,
 		sourceHead,
 		op(http.MethodPost, PathReport, "HandleReport", "non_retryable",

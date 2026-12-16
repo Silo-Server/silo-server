@@ -3,6 +3,7 @@ package sections
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -236,6 +237,36 @@ func TestCustomRowHiddenRatingSortKeepsLibraryDateAddedPostgres(t *testing.T) {
 		t.Errorf("See All total = %d, want 2", page.Total)
 	}
 }
+
+// A watched-state row with a query limit and a hidden rating sort selects its
+// titles through a membership subquery on PostgreSQL viewer state. Its See All
+// page refuses a user store whose viewer state is elsewhere, as a direct
+// personalized query does, rather than reading unrelated PostgreSQL rows.
+func TestCustomRowHiddenRatingSortRefusesStoreWithoutCatalogSQLPostgres(t *testing.T) {
+	pool, prefix := mediaScopeTestPool(t)
+	library := seedScopeLibrary(t, pool, prefix, "movies")
+	seedHiddenRatingTitles(t, pool, prefix, library)
+
+	config := json.RawMessage(`{"media_scope":"movie","groups":[{"match":"all","rules":[{"field":"watched","op":"is","value":false}]}],"sort":{"field":"rating_rt_critic","order":"desc"},"limit":2}`)
+	resolver := catalog.NewCatalogResolver(catalog.NewBrowseRepository(pool), catalog.NewItemRepository(pool)).
+		WithUserStoreProvider(storeWithoutCatalogSQL{}).
+		WithSectionResolver(seeAllSection{sectionType: SectionCustomFilter, config: config})
+	_, err := resolver.Resolve(context.Background(), catalog.CatalogRequest{
+		Source: catalog.CatalogSourceSection, Scope: "library", LibraryID: library, SectionID: "hidden-rating", Limit: 100, CursorPaging: true,
+	}, catalog.AccessFilter{UserID: 1, ProfileID: "scope"})
+	if !errors.Is(err, catalog.ErrCatalogStorageUnsupported) {
+		t.Fatalf("resolve See All = %v, want %v", err, catalog.ErrCatalogStorageUnsupported)
+	}
+}
+
+// storeWithoutCatalogSQL is a user store provider whose viewer state is not in
+// PostgreSQL, as the SQLite store's is not.
+type storeWithoutCatalogSQL struct{}
+
+func (storeWithoutCatalogSQL) ForUser(context.Context, int) (userstore.UserStore, error) {
+	return struct{ userstore.UserStore }{}, nil
+}
+func (storeWithoutCatalogSQL) Close() error { return nil }
 
 const scopeMembershipSQL = `INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at) VALUES ($1, $2, NOW())`
 

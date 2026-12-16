@@ -25,6 +25,7 @@ const (
 	ProtocolV3                               = 3
 	FeatureBufferingQualityV1                = "buffering_quality_v1"
 	FeatureConnectionSpeedV1                 = "connection_speed_v1"
+	FeatureConnectionRecoveryV1              = "connection_recovery_v1"
 	FeaturePlaybackPlanSummaryV1             = "playback_plan_summary_v1"
 	FeaturePlaybackPlanV3                    = "playback_plan_v3"
 	FeatureServerRemoteStreamBitratePolicyV3 = "server_remote_stream_bitrate_policy_v1"
@@ -390,13 +391,22 @@ func ServerFeaturesV3() []string {
 // advertises and honors only on /api/v2. They postdate the /api/v1 freeze, so
 // the frozen surface neither advertises nor negotiates them.
 func NativeServerFeaturesV3() []string {
-	return append(ServerFeaturesV3(), FeatureBufferingQualityV1, FeaturePlaybackPlanSummaryV1, FeatureSubripSidecarV3, FeatureMarkerThumbnailsV3, FeatureHLSSubtitleRenditionsV3, FeaturePlanActiveQualityV3, FeatureHLSRemuxSubtitleRenditionsV3, FeatureHLSCopyMPEGTSV3, FeatureHLSVariableSubstitutionV3, FeatureCodecChannelCeilingsV3, FeatureNativeEmbeddedLimitationsV3, FeatureHLSSubtitleRenditionsAllV3, FeatureProgressiveRangeRefusalV3, FeatureSurroundBitstreamConversionV3, FeatureParallelRangeOriginV1, FeaturePausedTimeoutV3, FeatureHLSTransportMarkerV3, FeatureDV8BaseLayerCompatibilityIDsV3)
+	return append(ServerFeaturesV3(), FeatureBufferingQualityV1, FeaturePlaybackPlanSummaryV1, FeatureSubripSidecarV3, FeatureMarkerThumbnailsV3, FeatureHLSSubtitleRenditionsV3, FeaturePlanActiveQualityV3, FeatureHLSRemuxSubtitleRenditionsV3, FeatureHLSCopyMPEGTSV3, FeatureHLSVariableSubstitutionV3, FeatureCodecChannelCeilingsV3, FeatureNativeEmbeddedLimitationsV3, FeatureHLSSubtitleRenditionsAllV3, FeatureProgressiveRangeRefusalV3, FeatureSurroundBitstreamConversionV3, FeatureParallelRangeOriginV1, FeaturePausedTimeoutV3, FeatureHLSTransportMarkerV3, FeatureDV8BaseLayerCompatibilityIDsV3, FeatureConnectionRecoveryV1)
 }
 
 // HLSVariableSubstitutionV3 reports whether the request's hls delivery
 // listed hls_variable_substitution_v1.
 func HLSVariableSubstitutionV3(request StartRequestV3) bool {
 	return deliverySupportsFeatureV3(request, DeliveryClassHLSV3, FeatureHLSVariableSubstitutionV3)
+}
+
+// SinkTypeCastV3 is the client_playback_context.output.sink_type a sender
+// reports while its output is a Google Cast receiver.
+const SinkTypeCastV3 = "cast"
+
+// CastSinkV3 reports whether the request's output is a Google Cast receiver.
+func CastSinkV3(request StartRequestV3) bool {
+	return strings.EqualFold(strings.TrimSpace(request.ClientPlaybackContext.Output.SinkType), SinkTypeCastV3)
 }
 
 // WithoutFeatureV3 returns features with every spelling of feature removed.
@@ -580,6 +590,16 @@ const TerminalNoAlternateVersionV3 = "no_alternate_version"
 // transcode and transcoding is off, on the server or for the viewer's account.
 // Another version may play without one.
 const TerminalTranscodingDisabledV3 = "transcoding_disabled"
+
+// TerminalAudioTranscodingDisabledV3 reports that every route of the version
+// converts its audio and the viewer's account may not convert audio. It is the
+// reason session admission gives for the same refusal. Another version may
+// play its audio as it is.
+const TerminalAudioTranscodingDisabledV3 = AdmissionReasonAudioTranscodingDisabled
+
+// TerminalAudioTranscodingDisabledMessageV3 is the planner message for
+// TerminalAudioTranscodingDisabledV3, the one admission sends too.
+const TerminalAudioTranscodingDisabledMessageV3 = "The selected audio adaptation is disabled."
 
 // TerminalSubtitleConversionUnsupportedV3 reports that the selected subtitle
 // cannot be delivered: its format cannot meet the fidelity policy, or it needs
@@ -886,7 +906,16 @@ type ClientPlaybackContextV3 struct {
 	Deliveries map[string]DeliveryCapabilityV3 `json:"deliveries"`
 }
 
+// WatchPartyPreparationV3 identifies an upcoming selection. The server
+// supplies its revision and validates membership and the pinned file.
+type WatchPartyPreparationV3 struct {
+	RoomID       string `json:"room_id" minLength:"1" maxLength:"128"`
+	TransitionID string `json:"transition_id" minLength:"1" maxLength:"128"`
+}
+
 type StartRequestV3 struct {
+	WatchPartyPreparation *WatchPartyPreparationV3 `json:"watch_party_preparation,omitempty"`
+
 	ProtocolVersion   int      `json:"protocol_version"`
 	ClientFeatures    []string `json:"client_features"`
 	FileID            int      `json:"file_id"`

@@ -502,7 +502,7 @@ func (s *ContributionStore) CandidateLocalMarkerFiles(ctx context.Context, kind 
 		models.MarkerSourceScanner, minConfidence, afterConfidence, afterID, ids, limit,
 		contributionStatusClaim, int64(contributionClaimLease/time.Second),
 		OutcomeStatusInvalid, int64(contributionInvalidRecheck/time.Second),
-		markerKindName(kind), minimums, required, amend,
+		markerKindName(kind), minimums, required, amend, copiedIntroAlgorithm, introChapterAlgorithms, maxLeadingRecapEnd, recapTitlePattern,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("query contribution candidates: %w", err)
@@ -547,6 +547,25 @@ func localMarkerCandidateSQL(kind, item, joins, itemFilter, coordinates string) 
 		      AND seg.confidence >= $2
 		      AND ` + itemFilter + `
 		      AND item_ids.ids <> '{}'::jsonb
+		      -- Match unverifiedIntro. Only unpack chapters for a file's own
+		      -- intro chapter. The one-based ordinal indexes the next chapter.
+		      AND CASE
+		          WHEN seg.kind <> 'intro' THEN true
+		          WHEN seg.algorithm = $15 THEN false
+		          WHEN seg.algorithm = ANY($16::text[]) AND jsonb_typeof(mf.chapters) = 'array' THEN NOT EXISTS (
+		              SELECT 1
+		              FROM jsonb_array_elements(mf.chapters) WITH ORDINALITY AS c(chapter, ord)
+		              CROSS JOIN LATERAL (SELECT
+		                  COALESCE((chapter->>'start_seconds')::float8, 0) AS start_s,
+		                  (mf.chapters->ord::int->>'start_seconds')::float8 AS next_s
+		              ) AS b
+		              CROSS JOIN LATERAL (SELECT CASE WHEN b.next_s > b.start_s THEN b.next_s
+		                  ELSE (chapter->>'end_seconds')::float8 END AS end_s) AS e
+		              WHERE chapter->>'title' ~* $18
+		                AND b.start_s >= 0 AND e.end_s > b.start_s
+		                AND e.end_s <= LEAST(seg.start_s, $17::float8)
+		          )
+		          ELSE true END
 		      AND EXISTS (
 		          SELECT 1
 		          FROM unnest($5::text[], $12::double precision[], $13::text[], $14::boolean[]) AS p(provider, min_confidence, required, amend)

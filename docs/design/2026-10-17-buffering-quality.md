@@ -22,9 +22,11 @@ This design defines:
    **Restore quality** undo. A new setting switches it to asking first or turns
    it off. A quality the viewer picked is never lowered without asking.
 3. A server-side learned limit. When Auto is lowered because of buffering, the
-   server keeps that limit for the device on that network for 24 hours and
-   plans Auto under it. Viewers can see and reset it in Settings, and a
-   **Test speed** faster than the limit lifts it.
+   server keeps that limit for the device on that network, for 20 minutes the
+   first time and longer when stalls recur, and plans Auto under it. Viewers
+   can see and reset it in Settings, and a **Test speed** faster than the limit
+   lifts it. A first-time limit also lifts once an automatic quick test or
+   clean playback shows the link has recovered.
 4. One connection speed test on every client, with the server's existing 80%
    margin and results reported to the server. A quick automatic test stops once
    it proves the fastest rate the server would send, and runs only when the
@@ -75,6 +77,18 @@ answers where they differ:
 | Can a start that has not played lower on stalls? | Only with the same evidence. Before any plan of the attempt has played, a long stall, two stalls or a missed start deadline lowers only when the plan's media measurably arrived more slowly than its delivered bitrate. Without it, the start runs on to its deadline and the failure path, so a version that cannot start for another reason does not drive Auto and the learned limit down. |
 | When is a replacement a source reload? | Only when it replaces a source that has played. A replacement adopted before any plan of the attempt has played continues the attempt's start wait, under the attempt's original grace. |
 | Can an outage end playback? | No. The client waits for media data or the network, sends no failure recovery during it, and resends a replan that got no response. After it reopens the source, it sends failure recovery only while the network is connected and the server answers. |
+
+Settled on 2026-12-10, for recovering from a learned limit
+(`connection_recovery_v1`). These replace the earlier answers where they
+differ:
+
+| Question | Decision |
+| --- | --- |
+| How long a learned limit lasts | It escalates with each stall episode on the connection within 6 hours: 20 minutes, then 4 hours, then 24 hours. Step-downs within 10 minutes of the last are one episode. See *Learned limit*. |
+| What lifts a limit before it expires? | Settings → Reset, **Restore quality**, the admin, or a **Test speed** result above it. A first-strike limit also lifts on an automatic quick test or on clean playback headroom that shows the link recovered. A limit seen again within the 6 hours holds against both until it expires. |
+| When does an automatic test retry a limit? | Once per first-strike limit, at the connection's `retest_after`: 10 minutes after the later of the step-down and the latest probe, when that falls before the limit expires. A later strike, or a slow link with no limit, gets no scheduled retest. |
+| How does playback show the link recovered? | Its `plan_summary` carries `clean_played_ms`, the playing time since the plan's last stall, pause, resume or outage, and `headroom_kbps`, the link rate measured over the same window (see *Telemetry*). |
+| Does the next start see that evidence? | Yes. A client sends the ending plan's summary before the next start, and waits up to one second for its summaries in flight before any start or connection read. |
 
 ## Motivation
 
@@ -151,7 +165,9 @@ measured and where it came from, and never do Auto's arithmetic.
     including the player applying the start position, does not end the start's
     wait: buffering after it still belongs to the start. A plan first runs when
     it first plays; a pause before then ends the current wait uncounted but does
-    not end this exemption. A wait after resuming from a pause is a stall unless
+    not end this exemption. A start the player leaves paused on its first frame,
+    such as one whose autoplay the browser refuses, ends its wait as a pause
+    does. A wait after resuming from a pause is a stall unless
     a seek or reload happened since playback last ran. A source reload begins
     when the client replaces or reopens the playing source, not when it sends
     the replan that leads to one; until then the current plan is still playing.
@@ -178,8 +194,8 @@ measured and where it came from, and never do Auto's arithmetic.
     so a shorter limit would treat a transcode running slower than real time
     as an outage, and lowering is what fixes that. The cost is accepted: a
     dropout shorter than 15 seconds during an HLS plan can still count as
-    stalls and be learned as a limit, which the 24-hour lifetime and a manual
-    **Test speed** undo. A wait that begins on an already silent link is an
+    stalls and be learned as a limit, which its 20-minute first lifetime,
+    recovery and a manual **Test speed** undo. A wait that begins on an already silent link is an
     outage at once. Media requests are the plan's playlist, segment and range
     requests; a failed API request is not a media failure. Subtitle requests
     are not media requests: a subtitle failure doesn't start an outage, and a
@@ -513,9 +529,9 @@ silent and then sends it quickly; that is server work, not a slow link.
   either, as for a `throughput_kbps` sample (see *Playback samples*). Apple
   measures server HLS on AetherEngine's relay, per media segment;
   AVPlayer's access log on the relay hop counts the wait before the first
-  byte and is not evidence. That relay reading is the evidence and the
-  lowering's `observed_throughput_kbps`, but not a `throughput_kbps` sample:
-  Apple still sends none on server HLS (see *Playback samples*).
+  byte and is not evidence. That relay reading is the evidence, the
+  lowering's `observed_throughput_kbps` and the plan's `throughput_kbps`
+  sample (see *Playback samples*).
 - A client has slow-link evidence when that throughput for the playing plan is
   below its delivered bitrate. This applies before and after the plan's first
   frame. A reading taken before the network changed while the plan played is
@@ -546,12 +562,19 @@ A limit is recorded when a start or replan carries
   `observed_throughput_kbps`, which is also what the request plans with. A
   later lowering on the same key replaces it, and it is lower by
   construction, because Auto was already planning under the old limit.
-- **Lifetime**: `LEARNED_LIMIT_TTL = 24 hours` from the most recent
-  observation, so one bad evening does not cap a week. A changed home IP
-  address simply starts a new key. That fails toward the source, and a new
-  lowering follows. Only a request that carries `observed_rebuffer` is an
-  observation. A replan that repeats the kept estimate without a source, and
-  any seek replan, records nothing and does not extend the 24 hours.
+- **Lifetime**: escalating strikes from the most recent observation, so a
+  one-off dip heals within an episode while a link that keeps stalling settles
+  at a day. The first observation, or one more than 6 hours after the previous
+  one, is strike 1 and lasts 20 minutes. One within 6 hours but more than 10
+  minutes after the previous one is the next strike: 4 hours for strike 2 and
+  24 hours for strike 3 and later. One within 10 minutes keeps the current
+  strike and restarts its lifetime. Expiry and recovery keep the strike
+  history; a reset, **Restore quality**, the admin, and a **Test speed** that
+  clears the limit drop it. A changed home IP address simply starts a new key. That fails
+  toward the source, and a new lowering follows. Only a request that carries
+  `observed_rebuffer` is an observation. A replan that repeats the kept
+  estimate without a source, and any seek replan, records nothing and does not
+  extend the lifetime.
 - **Use**: Auto on a matching key plans with `min(request estimate, limit)`, or
   with the limit alone when the request has no estimate. A request without an
   estimate first takes the connection's current reading in its place (see
@@ -573,9 +596,19 @@ A limit is recorded when a start or replan carries
   The quality menu labels Auto as **"Auto · limited after buffering"**. The
   limit also appears in Settings, with a reset action (see below).
 - **Cleared by**: Settings → Reset, **Restore quality**, the admin, expiry, or
-  a **Test speed** result above the limit (see *Probe results*). The automatic
-  quick test never clears it. Any **Test speed** result also clears the
-  playback sample, so the reading Auto plans with afterwards is that result.
+  a **Test speed** result above the limit (see *Probe results*). Any **Test speed** result also
+  clears the playback sample, so the reading Auto plans with afterwards is that
+  result. A strike-1 limit also clears, keeping its strike history, on an
+  automatic quick test that reaches 1.25 times the limit, or reaches the probe
+  target while above the limit, and on a plan summary whose clean playback
+  began after the limit was recorded and whose headroom is at least 1.25 times
+  the limit (see *Telemetry*). A limit on strike 2 or later holds against both
+  until it expires.
+- **Retest**: with `connection_recovery_v1`, the connection read carries
+  `retest_after` while a strike-1 limit exists, automatic tests are on and the
+  server knows a target: 10 minutes after the later of the limit's observation
+  and the latest probe, when that falls before the limit expires. A client runs
+  one automatic quick test once it passes (see *When to test*).
 
 The web's 30-minute browser-local observed limit is retired once the web sends
 `observed_rebuffer`, so all clients share one store.
@@ -752,6 +785,13 @@ return to connectivity after none. A client that cannot observe network changes
 - There is no periodic test. A test that fails or is refused waits for the next
   check. A connection read that fails changes nothing the client holds and runs
   no test; the next check reads again.
+- A connection read with `retest_after` defers automatic tests until then, and
+  the client checks again when it arrives: a current reading no longer proves
+  the link once `retest_after` has passed, so the quick test runs. On the web,
+  playback ending on a connection with a learned limit also checks again.
+- Before any connection read, and before any playback start, a client waits for
+  the `plan_summary` reports it has in flight, at most one second in total, so
+  the read reflects the recovery evidence of a plan that just ended.
 - A `429` from any test, **Test speed** included, holds automatic tests against
   the server that sent it until its `Retry-After`, across profile and account
   changes, for as long as the app runs. A missing or unreadable `Retry-After`
@@ -866,9 +906,10 @@ stripe, so their rule does not change.
   127.0.0.1, so its access log only sees that local hop. AetherEngine does not
   yet report a total across every reader of a source, so Apple omits the sample
   while a second reader may share the link (an embedded or secondary subtitle
-  whose forward prefetch is running) and on server HLS. There the relay times
-  each media segment, and Apple uses that reading only as a lowering's
-  evidence (see *Slow-link evidence*).
+  whose forward prefetch is running). On server HLS the relay times each media
+  body on its own connection to the origin, first byte to last, by the same
+  rules, and Apple sends that reading as the sample (see *Slow-link
+  evidence*).
 
 The server keeps one sample per device and connection as `playback_sample`. A
 new sample replaces it when it is higher, or when the kept one is older than the
@@ -896,7 +937,8 @@ viewer just ran is not outvoted by an older, higher sample. On an Apple TV, a
 result whose `kbps` is above the stored learned limit for that device and
 connection also clears the limit, as Settings → Reset does, and the client's
 read of the connection after the test shows it gone. An automatic result
-keeps the sample, and the reading stays the higher of the two.
+keeps the sample, and the reading stays the higher of the two; it clears only a
+strike-1 limit, as *Learned limit* says.
 
 ### `GET /api/v2/playback/connection`
 
@@ -1003,6 +1045,12 @@ app exit or a live send that failed and is retried, omits `throughput_kbps`.
 Each plan's summary has one `event_id`, so a resend is a no-op: the server
 dedupes on `(playback_attempt_id, event_id)`.
 
+The next start is planned from what the server holds, so the ending plan's
+summary goes out before the next `POST /api/v2/playback/start`: when its media
+ends, when the viewer moves to another title, part or version, and before any
+other start that replaces it. A start then waits for the summaries in flight,
+at most one second in total, and goes ahead on timeout or error.
+
 The event adds these keys to the diagnostics allowlist:
 
 | Key | Value |
@@ -1016,6 +1064,8 @@ The event adds these keys to the diagnostics allowlist:
 | `buffering_action` | The last action on this plan: `none`, `ignored` (a trigger in `never`), `lowered` (automatically), `restored`, `accepted`, `kept`, `timed_out` or `cant_lower` |
 | `bandwidth_estimate_kbps` | Already on the allowlist: the value the start or replan request for this adoption carried, including a seek reanchor's; omitted when it carried none |
 | `throughput_kbps` | Optional: the rate the plan's media requests received data (see *Playback samples*) |
+| `clean_played_ms` | With `connection_recovery_v1`: the playing time since the clean window last started over, at the plan's adoption, a counted stall, a viewer's pause (not the end of the media), the resume after it, or the start of an outage |
+| `headroom_kbps` | With `connection_recovery_v1`: the link rate over the clean window, from at least 8 media segments of 256 KiB or more, each receiving for at least 10 ms and together for at least 100 ms, discounted to 0.4 for burst; sent once `clean_played_ms` reaches 120000. The [Playback API](../playback-api.md#buffering-quality) defines it and what the server does with it. |
 
 A stall still in progress when its plan stops being the playing plan ends then.
 Its time counts in `stall_total_ms` and `stall_longest_ms`, and it counts in
@@ -1059,6 +1109,7 @@ in parallel:
 | Telemetry | Feature `playback_plan_summary_v1`, route event `plan_summary`, and the allowlist keys under *Telemetry*. |
 | Phase 2 | The server advertises `connection_speed_v1` and adds `bandwidth_probe_url` to the capability response: the probe on the path this client's media takes. With it, clients probe that URL, report to `POST /api/v2/playback/bandwidth-probe/results`, and read `probe` and `auto_budget_kbps` from the connection endpoint. |
 | Speed test | With `connection_speed_v1`, the capability response also carries `bandwidth_probe_target_kbps` (optional integer), `bandwidth_probe_automatic` (boolean) and `bandwidth_probe_max_age_seconds` (integer). Probe results accept optional `lower_bound` (boolean), optional `manual` (boolean, **Test speed** only; a manual result above the learned limit clears it), and `bytes` up to 1,000,000,000. The connection endpoint's `probe` gains `lower_bound`, and the endpoint gains optional `playback_sample: {kbps, measured_at}`; the admin device `connections` gain the same. `plan_summary` may carry `throughput_kbps`. Tests run as *Connection speed test* says, and `probe_cases` pins the measurement. |
+| Recovery | The server advertises `connection_recovery_v1`. The connection endpoint gains optional `retest_after` (RFC 3339), and `plan_summary` may carry `clean_played_ms` and `headroom_kbps`. Learned limits escalate and recover as *Learned limit* says. |
 
 ## Conformance
 
@@ -1248,10 +1299,6 @@ Phase 1 alone fixes the incident.
   peak far higher. Storing the highest 30-second average at scan time, and
   fitting Auto against it, would prevent many of these stalls before they
   happen. The cost to the scan is unmeasured.
-- **Self-clearing limits.** A **Test speed** above the limit clears it, and a
-  limit now lasts 24 hours. Should a plan that delivers above the learned limit
-  and plays 20 minutes without a counted stall clear it too? That plan would
-  be a fixed rung the viewer picked. It needs `plan_summary` data first.
 - **Viewers who keep lowering a picked quality.** After several accepted prompts
   on a fixed quality, should Settings suggest Auto?
 - **Announcing a limit at start.** This design marks a limited Auto only in the

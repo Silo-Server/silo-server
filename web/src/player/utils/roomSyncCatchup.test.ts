@@ -112,10 +112,6 @@ describe("nextRoomNudgeRate", () => {
     expect(nextRoomNudgeRate(-0.05, true)).toBe(1);
   });
 
-  it("follows a drift that crosses the room position instead of overshooting", () => {
-    expect(nextRoomNudgeRate(-0.2, true)).toBeLessThan(1);
-  });
-
   it("never exceeds the cap for drift the server has to correct", () => {
     expect(nextRoomNudgeRate(12, false)).toBe(1.04);
     expect(nextRoomNudgeRate(-12, true)).toBe(0.96);

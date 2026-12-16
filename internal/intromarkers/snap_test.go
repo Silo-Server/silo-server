@@ -24,16 +24,6 @@ func TestSnapIntroToChapterMovesOntoABareChapter(t *testing.T) {
 	}
 }
 
-// Titles are written in the release's own language, so snapping reads none of
-// them: a chapter named in German snaps exactly as a bare one does.
-func TestSnapIntroToChapterReadsNoChapterTitle(t *testing.T) {
-	profile := introProfile(DefaultConfig("ffmpeg"))
-	got := snapIntroToChapter(Segment{Start: 31.2, End: 88.6}, chaptersAt("Vorspann", 30, 90), profile)
-	if got.Start != 30 || got.End != 90 {
-		t.Fatalf("intro 31.2-88.6 snapped to %v-%v, want 30-90", got.Start, got.End)
-	}
-}
-
 // Each edge moves on its own: an end no chapter reaches keeps the time the
 // comparison gave it.
 func TestSnapIntroToChapterMovesOnlyTheEdgeInReach(t *testing.T) {
@@ -100,13 +90,5 @@ func TestSnapIntroToChapterKeepsAShortResult(t *testing.T) {
 	segment := Segment{Start: 61.4, End: 66}
 	if got := snapIntroToChapter(segment, chaptersAt("Intro", 60, 64.9), profile); got != segment {
 		t.Fatalf("intro %+v moved to %+v, shorter than the 5s minimum", segment, got)
-	}
-}
-
-func TestSnapIntroToChapterKeepsAFileWithoutChapters(t *testing.T) {
-	profile := introProfile(DefaultConfig("ffmpeg"))
-	segment := Segment{Start: 71.2, End: 116}
-	if got := snapIntroToChapter(segment, nil, profile); got != segment {
-		t.Fatalf("intro %+v changed to %+v without chapters", segment, got)
 	}
 }

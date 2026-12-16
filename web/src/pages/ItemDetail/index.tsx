@@ -1,5 +1,5 @@
 import { useThemeMusic } from "./useThemeMusic";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
 import { useAvailableUserLibraries, useUserLibraries } from "@/hooks/queries/libraries";
@@ -12,16 +12,7 @@ import PageBack from "@/components/PageBack";
 import PageUnavailable from "@/components/PageUnavailable";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import { toast } from "sonner";
-import MovieContent from "@/pages/ItemDetail/MovieContent";
-import SeriesContent from "@/pages/ItemDetail/SeriesContent";
-import SeasonContent from "@/pages/ItemDetail/SeasonContent";
-import EpisodeContent from "@/pages/ItemDetail/EpisodeContent";
-import AudiobookContent from "@/pages/ItemDetail/AudiobookContent";
-import "@/pages/audiobooks/audiobooks.css";
-import EbookContent from "@/pages/ItemDetail/EbookContent";
-import MangaContent from "@/pages/ItemDetail/MangaContent";
 import ItemDetailSkeleton from "./ItemDetailSkeleton";
-import AudiobookDetailSkeleton from "./AudiobookDetailSkeleton";
 import {
   useSidebarItemDetailsReady,
   useSidebarItemEnteredFromHome,
@@ -31,7 +22,20 @@ import { useShowAdvisoryAge } from "@/hooks/useShowAdvisoryAge";
 import { markItemDetailShown } from "@/lib/itemNavigationTiming";
 import { useShowTitleArt } from "@/hooks/useTitleArt";
 import { isAudiobookLibraryType, isEbookLibraryType } from "@/pages/libraryPageSearchParams";
+import { ITEM_CONTENT_IMPORTS } from "@/pages/itemDetailRoute";
 import { useT } from "@/i18n";
+
+// Each item type's view is its own chunk. Item links prefetch the one they
+// open (see prefetchItemDetail), so a first visit need not wait for the
+// item's data before it starts the download.
+const MovieContent = lazy(ITEM_CONTENT_IMPORTS.movie);
+const SeriesContent = lazy(ITEM_CONTENT_IMPORTS.series);
+const SeasonContent = lazy(ITEM_CONTENT_IMPORTS.season);
+const EpisodeContent = lazy(ITEM_CONTENT_IMPORTS.episode);
+const AudiobookContent = lazy(ITEM_CONTENT_IMPORTS.audiobook);
+const EbookContent = lazy(ITEM_CONTENT_IMPORTS.ebook);
+const MangaContent = lazy(ITEM_CONTENT_IMPORTS.manga);
+const AudiobookDetailSkeleton = lazy(() => import("./AudiobookDetailSkeleton"));
 
 interface HomeItemTransitionShape {
   compact: boolean;
@@ -217,29 +221,26 @@ export default function ItemDetail() {
     }
   }, [itemError, t]);
 
-  const detailShown = !loading && itemDetailsReady && item !== undefined;
-  useEffect(() => {
-    if (detailShown && id) markItemDetailShown(id);
-  }, [detailShown, id]);
+  const loadingFallback = loadingBookKind ? (
+    <div
+      data-testid={enteredItemFromHome ? "home-item-transition-shell" : undefined}
+      className={enteredItemFromHome ? "bg-background relative min-h-screen" : "relative"}
+      aria-busy="true"
+    >
+      <span className="sr-only">{t("web.detail.page.loadingDetails")}</span>
+      <PageBack />
+      <Suspense fallback={<ItemDetailSkeleton />}>
+        <AudiobookDetailSkeleton solid={enteredItemFromHome} kind={loadingBookKind} />
+      </Suspense>
+    </div>
+  ) : enteredItemFromHome ? (
+    <HomeItemTransitionShell key={id} item={item} />
+  ) : (
+    <ItemDetailSkeleton />
+  );
 
   if (loading || !itemDetailsReady) {
-    if (loadingBookKind) {
-      return (
-        <div
-          data-testid={enteredItemFromHome ? "home-item-transition-shell" : undefined}
-          className={enteredItemFromHome ? "bg-background relative min-h-screen" : "relative"}
-          aria-busy="true"
-        >
-          <span className="sr-only">{t("web.detail.page.loadingDetails")}</span>
-          <PageBack />
-          <AudiobookDetailSkeleton solid={enteredItemFromHome} kind={loadingBookKind} />
-        </div>
-      );
-    }
-    if (enteredItemFromHome) {
-      return <HomeItemTransitionShell key={id} item={item} />;
-    }
-    return <ItemDetailSkeleton />;
+    return loadingFallback;
   }
 
   if (!item) {
@@ -258,52 +259,62 @@ export default function ItemDetail() {
     return <ItemUnavailable key={`${id}:${libraryId ?? ""}`} libraryId={libraryId} />;
   }
 
+  let content;
   switch (item.type) {
     case "movie":
-      return (
+      content = (
         <MovieContent
           item={item as ItemDetail & { type: "movie" }}
           libraryId={libraryId}
           showAdvisoryAge={showAdvisoryAge}
         />
       );
+      break;
     case "series":
-      return (
+      content = (
         <SeriesContent
           item={item as ItemDetail & { type: "series" }}
           libraryId={libraryId}
           showAdvisoryAge={showAdvisoryAge}
         />
       );
+      break;
     case "season":
-      return <SeasonContent item={item as ItemDetail & { type: "season" }} libraryId={libraryId} />;
+      content = (
+        <SeasonContent item={item as ItemDetail & { type: "season" }} libraryId={libraryId} />
+      );
+      break;
     case "episode":
-      return (
+      content = (
         <EpisodeContent item={item as ItemDetail & { type: "episode" }} libraryId={libraryId} />
       );
+      break;
     case "audiobook":
-      return (
+      content = (
         <AudiobookContent item={item as ItemDetail & { type: "audiobook" }} libraryId={libraryId} />
       );
+      break;
     case "ebook":
-      return (
+      content = (
         <EbookContent
           item={item as ItemDetail & { type: "ebook" }}
           libraryId={libraryId}
           showAdvisoryAge={showAdvisoryAge}
         />
       );
+      break;
     case "manga":
-      return (
+      content = (
         <MangaContent
           item={item as ItemDetail & { type: "manga" }}
           libraryId={libraryId}
           showAdvisoryAge={showAdvisoryAge}
         />
       );
+      break;
     case "podcast":
       // Podcasts are listed in libraries, but no web page shows one yet.
-      return (
+      content = (
         <PageUnavailable
           title={t("web.detail.page.podcastUnsupportedTitle")}
           description={t("web.detail.page.podcastUnsupportedBody", { title: item.title })}
@@ -317,11 +328,30 @@ export default function ItemDetail() {
           )}
         </PageUnavailable>
       );
+      break;
     default:
-      return (
+      content = (
         <div className="page-shell text-muted-foreground py-8">
           {t("web.detail.page.unsupportedType", { type: item.type })}
         </div>
       );
   }
+
+  return (
+    <Suspense fallback={loadingFallback}>
+      {content}
+      {id && <DetailShown id={id} />}
+    </Suspense>
+  );
+}
+
+/**
+ * Ends the item navigation's timing. It commits with the content beside it, so
+ * the measure includes the content chunk's download on a first visit.
+ */
+function DetailShown({ id }: { id: string }) {
+  useEffect(() => {
+    markItemDetailShown(id);
+  }, [id]);
+  return null;
 }

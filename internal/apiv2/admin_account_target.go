@@ -190,5 +190,7 @@ func (reg *Registry) adminProfileCapabilities(out *AdminAccountCapabilitiesOutpu
 	out.ProfileSectionValidation = sections
 	out.ProfileAvatarWrites = account && avatars != nil && avatars.AvatarUploadEnabled()
 	out.TitleAllowances = target && d.TitleAllowances != nil
+	// ServerCollectionsSupported depends only on handler wiring, not the user ID.
+	out.ServerCollectionAllowances = out.TitleAllowances && d.TitleAllowances.ServerCollectionsSupported(context.Background(), 0)
 	out.HomeDismissals = target && dismissals
 }

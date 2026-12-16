@@ -93,9 +93,11 @@ const (
 	AccessUnratedContentAllow = "allow"
 )
 
-// PlaybackKeyframePlaylistSettingKey serves copy-remux HLS as one complete
-// playlist planned from the source's keyframes, instead of FFmpeg's growing
-// one (#1466). It is off by default until it has been tried across players.
+// PlaybackKeyframePlaylistSettingKey serves copy-remux HLS packaged as fMP4 as
+// one complete playlist planned from the source's keyframes, instead of
+// FFmpeg's growing one (#1466). It is off by default until it has been tried
+// across players. A native MPEG-TS copy, which only Roku players ask for, is
+// always planned (PlaybackConfig.KeyframePlaylistFor).
 const PlaybackKeyframePlaylistSettingKey = "playback.copy_keyframe_playlist"
 
 // The connection speed test's schedule, delivered to clients with the probe
@@ -154,8 +156,17 @@ const (
 	Allow4KTranscodeSettingKey                    = "allow_4k_transcode"
 	PlaybackAllowHEVCEncodingSettingKey           = "playback.allow_hevc_encoding"
 	PlaybackPreferLowerVersionTranscodeSettingKey = "playback.prefer_lower_version_transcode"
+	PlaybackTranscodePresetSettingKey             = "playback.transcode_preset"
+	DefaultPlaybackTranscodePreset                = playback.TranscodePresetBalanced
 	DownloadLocalTranscodeFallbackSettingKey      = "download.local_transcode_fallback"
 )
+
+// PlaybackTranscodePreset returns the normalized playback.transcode_preset
+// value, defaulting empty or unrecognized stored strings to
+// DefaultPlaybackTranscodePreset.
+func PlaybackTranscodePreset(raw string) string {
+	return playback.NormalizeTranscodePreset(raw)
+}
 
 // JellyfinCompatAddressStreamGrantSettingKey turns on the Jellyfin API's
 // address-only stream grant: a static video stream that carries no credential
@@ -342,6 +353,10 @@ const (
 	// local password; turning it off requires at least one of them. The
 	// "silo auth local-login enable" command turns it back on.
 	AuthLocalPasswordLoginSettingKey = "auth.local_password_login"
+	// AuthAppKeySignInSettingKey turns app key sign-in on or off server-wide
+	// (docs/architecture/app-keys.md). On by default. Off, the app key
+	// capability reports disabled.
+	AuthAppKeySignInSettingKey = "auth.app_key_sign_in"
 	// AuthEmailAutoMatchSettingKey links a first external sign-in to the
 	// unlinked account holding the same email, but only when the provider
 	// says the email is verified. Off by default: an email match lets whoever
@@ -456,6 +471,7 @@ var adminSettingDefaults = map[string]string{
 	ServerLocalURLSettingKey:                  "",
 	WebMediaURLSettingKey:                     "",
 	AuthLocalPasswordLoginSettingKey:          "true",
+	AuthAppKeySignInSettingKey:                "true",
 	AuthEmailAutoMatchSettingKey:              "false",
 	AuthUserAPIKeysSettingKey:                 "false",
 	AuthPasswordMinLengthSettingKey:           strconv.Itoa(PasswordMinLengthFloor),
@@ -509,6 +525,7 @@ var adminSettingDefaults = map[string]string{
 	playbackSegmentRetentionSettingKey:               "600",
 	"playback.hw_accel":                              "auto",
 	"playback.transcode_enabled":                     "true",
+	PlaybackTranscodePresetSettingKey:                DefaultPlaybackTranscodePreset,
 	PlaybackAllowHEVCEncodingSettingKey:              "false",
 	PlaybackPreferLowerVersionTranscodeSettingKey:    "true",
 	PlaybackRoutingDirectPlayEgressSettingKey:        string(PlaybackEgressPreferProxy),
@@ -524,6 +541,7 @@ var adminSettingDefaults = map[string]string{
 	"playback.trickplay_interval_seconds":            "10",
 	"playback.trickplay_workers":                     "1",
 	"playback.trickplay_node_capacity":               "1",
+	settingscontract.NewProfileSubtitlesKey:          "{}",
 	"playback.trickplay_execution":                   "local",
 	ChapterThumbnailSoftwareToneMapSettingKey:        "true",
 	PlaybackTranscodeHardwareToneMapSettingKey:       "true",
@@ -726,6 +744,9 @@ func EffectiveAdminSettings(stored map[string]string) map[string]string {
 				continue
 			}
 		}
+		if key == PlaybackTranscodePresetSettingKey {
+			value = PlaybackTranscodePreset(value)
+		}
 		effective[key] = value
 	}
 	// Preserve the canonical-then-legacy precedence used by LoadFromDB. Apply
@@ -797,6 +818,13 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 	value := strings.TrimSpace(raw)
 
 	switch key {
+	case settingscontract.NewProfileSubtitlesKey:
+		values, err := settingscontract.NewProfileSubtitles(value)
+		if err != nil {
+			return "", fmt.Errorf("%s: %w", key, err)
+		}
+		encoded, err := json.Marshal(values)
+		return string(encoded), err
 	case DirectConnectionsEnabledSettingKey, DirectConnectionsPortMappingSettingKey, "metadata.cache_images", "playback.transcode_enabled", PlaybackAllowHEVCEncodingSettingKey, PlaybackPreferLowerVersionTranscodeSettingKey,
 		PlaybackKeyframePlaylistSettingKey, PlaybackBandwidthProbeAutomaticSettingKey,
 		ChapterThumbnailSoftwareToneMapSettingKey, PlaybackTranscodeHardwareToneMapSettingKey,
@@ -818,7 +846,7 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 		"notifications.apple_push_delivery_enabled", "notifications.android_push_delivery_enabled",
 		"catalog.search.meilisearch.semantic_enabled", "catalog.search.meilisearch.binary_quantized",
 		"s3.public_path_style", "s3.private_path_style", "s3.user_db_path_style",
-		AuthLocalPasswordLoginSettingKey, AuthEmailAutoMatchSettingKey, AuthUserAPIKeysSettingKey, ServerLANDiscoverySettingKey,
+		AuthLocalPasswordLoginSettingKey, AuthAppKeySignInSettingKey, AuthEmailAutoMatchSettingKey, AuthUserAPIKeysSettingKey, ServerLANDiscoverySettingKey,
 		AuthPasswordRequireUppercaseSettingKey, AuthPasswordRequireSpecialSettingKey,
 		BackupEnabledSettingKey, BackupIncludeIntroFingerprintsSettingKey, BackupIncludeSubtitlesSettingKey,
 		BackupS3PathStyleSettingKey:
@@ -1014,6 +1042,8 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 		return normalizeAdminEnum(key, value, "postgres", "sqlite")
 	case "playback.hw_accel":
 		return normalizeAdminEnum(key, value, "auto", "qsv", "vaapi", "nvenc", "videotoolbox", "none")
+	case PlaybackTranscodePresetSettingKey:
+		return normalizeAdminEnum(key, value, playback.TranscodePresetSpeed, playback.TranscodePresetBalanced, playback.TranscodePresetQuality)
 	case PlaybackRoutingRemuxExecutionSettingKey, PlaybackRoutingVideoTranscodeExecutionSettingKey:
 		return normalizeAdminEnum(key, value,
 			string(PlaybackExecutionPreferWorker), string(PlaybackExecutionPreferTranscode),
@@ -1467,11 +1497,19 @@ func redisURLError(err error) error {
 }
 
 func normalizeAdminBool(key, value string) (string, error) {
-	parsed, err := strconv.ParseBool(strings.ToLower(value))
+	parsed, err := parseSettingBool(key, value)
 	if err != nil {
-		return "", fmt.Errorf("%s must be true or false", key)
+		return "", err
 	}
 	return strconv.FormatBool(parsed), nil
+}
+
+func parseSettingBool(key, value string) (bool, error) {
+	parsed, err := strconv.ParseBool(strings.ToLower(value))
+	if err != nil {
+		return false, fmt.Errorf("%s must be true or false", key)
+	}
+	return parsed, nil
 }
 
 func normalizeAdminInt(key, value string, minValue, maxValue int) (string, error) {

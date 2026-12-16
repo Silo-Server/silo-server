@@ -51,6 +51,8 @@ shared short URL: each server's link is its own.
 - A pending poll answer carries the request's current `expires_at`. The
   device moves its local deadline to that value, so a TV following the start
   answer's `expires_in` doesn't give up on a code someone is approving.
+- A request [approved in advance](#approval-in-advance) lives 30 days and is
+  never extended.
 - Requests more than a day past their expiry are deleted by the
   `cleanup_device_logins` step of the `database_maintenance` task
   (`DeviceLoginRetention`).
@@ -154,6 +156,149 @@ secret. An older node's collection of a bound request fails as a server error
 and rolls back the session it inserted, so the request stays approved for the
 TV to collect through an updated node. Rolling the migration back refuses
 every live bound request before it drops the columns.
+
+## Approval in advance
+
+A phone that joins a new server can get a TV into it while the TV is off. The
+phone asks the server for a sign-in that is already approved, tied to one of
+the TV's [session binding](#session-binding) fingerprints, and passes the
+device code to the TV through its own channel. The TV redeems it later with
+the ordinary `pollDeviceLogin`, sending the device code and the secret behind
+the fingerprint. Nothing on the poll changes for the TV.
+
+- **Creating it.** `POST /api/v2/auth/device/preapprove` takes `device_name`,
+  `device_platform` and `binding`, and answers 201 with `id`, `device_code` and
+  `expires_at`. Only the account's own login session may call it: an API key,
+  a session an administrator opened as the account, or a remote-playback
+  handoff is 403 `permission_denied`, and a temporary-password session is
+  stopped by the middleware as for every other route. A session opened by
+  device sign-in, or by an app key that another app was granted, is refused
+  with 403 `permission_denied` too (`auth.SessionAllows`, see
+  [app-keys.md](app-keys.md#who-decides)): the sign-in it creates outlives the
+  session that made it. The account and the
+  approving session are locked and checked as for an ordinary approval, and the
+  row is inserted `approved`, with `preapproved_at` set, `ip_address` NULL and
+  the session's provider chain. The row keeps `client_purpose = 'device_login'`,
+  so the poll path and older nodes treat it as any approved bound request.
+- **Reachable only by its device code.** The device code is 32 random bytes
+  (256 bits). The browser and user codes stored beside it are random 32-byte
+  values that are never returned, and `getDeviceLogin`, approve and deny refuse
+  a pre-approved row even when one of those codes matches, so no eight-digit
+  or six-digit code finds it. `cancelDeviceLogin` takes no secret, so it leaves
+  a pre-approved row as it is and answers 404. Only `pollDeviceLogin` with the
+  device code reaches it, and only with the secret does it give tokens.
+- **Lifetime.** 30 days from approval, single use. The poll that collects it
+  moves it to `consumed` in the same transaction that opens the session, as for
+  any request. Lookups never extend it (the opened hold applies only to pending
+  requests), and retention deletes it a day after it expires, as any request.
+- **Cap.** An account holds at most 20 waiting (approved, unexpired,
+  uncollected) pre-approved sign-ins. Another is 409 `conflict`. The count runs
+  under the account lock, so concurrent calls cannot overrun it.
+- **What ends it.** Revoking it from the list (below) moves it to `denied`.
+  The account-wide events that withdraw an ordinary uncollected approval
+  withdraw it too: signing out everywhere, an administrator disabling the
+  account or setting its password, a password reset, a password change that
+  signs out other sessions, a sign-in provider refusing the identity, and the
+  sign-in policy changes that revoke sign-ins. A poll for an account disabled
+  or deleted since answers `denied`; this holds for every device sign-in, not
+  only pre-approved ones, since over 30 days it is a normal case.
+- **The approving session.** The row records the login session that approved
+  it (`preapproved_session_id`), and a sign-in approved in advance stands only
+  while that session is live: not revoked, not expired. The poll that would
+  collect it reads the session's state (a plain read, under the account and
+  request locks the poll already holds) and answers a request whose approver
+  has ended as `denied`, as it answers a withdrawn one; the lists and the cap
+  leave such a request out. However the session ended (the session list, an
+  administrator, logout, a revoked app key that opened it, an account-wide
+  revocation, a node from an older release, or simply expiring), a session
+  someone else was using therefore cannot leave a sign-in behind for later,
+  and cannot hide one by logging itself out. Sign-ins the account approved
+  from its other sessions stay, and so does a device that already redeemed:
+  its session is its own and is ended from the session list. Ending a session
+  writes no request row; the request stays approved in its row, nothing can
+  collect it, and retention deletes it a day after it expires. A collect that
+  read the approver as live a moment before it ended still succeeds, as an
+  approval given a moment before a logout does.
+  An approving session that simply expires now stops its sign-ins at once;
+  before, they lasted until they expired.
+- **Provider identity at redemption.** When the approving session came from a
+  provider identity, the poll locks and checks that identity as a provider
+  sign-in does, before the device row: a refused identity, an unlinked one, or
+  an identity whose installation is gone refuses the poll as `denied` and
+  withdraws the row; a disabled installation answers 503
+  `provider_unavailable` and leaves the row for a later poll. The device's
+  session carries the identity and the approving session's `provider_since`,
+  as every device sign-in does. Redeeming is not a provider sign-in, so it
+  never restarts the limit that ends a chain the provider can no longer vouch
+  for ([external-sign-in.md](external-sign-in.md#provider-re-check)): where
+  the provider cannot re-check, a sign-in redeemed late yields a session
+  that ends `auth.refresh_token_expiry` after the phone's provider sign-in,
+  which can be soon. A session whose identity was already gone cannot
+  pre-approve (403 `not_permitted`).
+- **Address.** The device's session records the address of the polling
+  device, not the phone's.
+- **List and revoke.** `GET /api/v2/auth/device/preapprovals` and
+  `DELETE /api/v2/auth/device/preapprovals/{id}` serve the account's own login
+  session, opened by a password, a provider or the person's own device key
+  (`auth.SessionAllows`, `ActionReadKeys` for the list and `ActionManageKeys`
+  to withdraw): a shared TV's session or another app's may neither read nor
+  withdraw the waiting approvals; `GET /api/v2/admin/users/{user_id}/device-preapprovals` and
+  `DELETE .../{id}` serve administrators, under the owner protection that
+  revoking login sessions has. Items carry `id`, `device_name`,
+  `device_platform`, `created_at` and `expires_at`, never the device code or
+  the fingerprint. The list is bounded by the cap and not paged. Revoking a
+  row already withdrawn succeeds; any other id is 404.
+- **Wrong secrets.** Besides the per-address `device_poll` budget, each
+  pre-approved request has its own budget of wrong binding secrets, keyed by
+  its device code hash: 10 attempts, then 15 minutes locked
+  (`ratelimit.DevicePreapprovalPolicy`), counted in Redis when the deployment
+  has it. Only a wrong secret spends an attempt. While locked, a wrong secret
+  is 429 `rate_limited` with `Retry-After`. The right secret is never
+  refused by the budget and clears the count, and wrong secrets never change
+  the row, so someone who learns a device code can neither keep the TV out
+  nor destroy its sign-in.
+- **Rolling deploys and rollback.** A node from the release before this one
+  does not know the marker: it would let a bare device code cancel a
+  pre-approved request and would collect one without the provider check
+  above. Clients create pre-approved sign-ins only after
+  `GET /api/v2/auth/device/capability` reports `preapprove`, which an older
+  node never does, and an upgrade should finish before the feature is relied
+  on. Rolling the migration back deletes the waiting pre-approved requests.
+- **Deploying the change that dropped the withdrawal trigger.** While a node
+  still on the build before
+  `20261126204848_drop_session_preapproval_withdrawal_trigger` runs beside
+  this one, that node honors a sign-in approved in advance whose approving
+  session ended in that window, because it collects any approved request and
+  the trigger that withdrew it is gone. Rolling that migration back withdraws
+  every request still approved in advance whose approving session has ended,
+  so the earlier build finds none to collect. The earlier build also ends
+  sessions with request rows before session rows, through the trigger, so it
+  can deadlock with this build's paths that end sessions (PostgreSQL aborts
+  one, which can be repeated); and its ownership transfer does not take the
+  ownership lock (see app-keys.md, "Lock order").
+- **Promotion and the other account events.** These withdraw every uncollected
+  approval of the account on purpose, in advance or at the moment, through
+  one function (`withdrawDeviceSignInApprovalsInTransaction`), after the
+  account's sessions and with the request rows locked in id order:
+  - signing out everywhere or out of every other session, which a password
+    reset, a password change, an administrator setting the password,
+    disabling or deleting the account, and the sign-in policy changes that
+    revoke sign-ins all do (`revokeSignInsInTransaction`);
+  - an administrator signing the account out everywhere (`RevokeAsAdmin`);
+  - promotion to administrator or the Owner, and a move of ownership
+    (`revokeCredentialsIssuedToNonAdmin`; see "Promotion" in
+    [app-keys.md](app-keys.md#promotion)).
+
+  A sign-in provider refusing an identity withdraws the approvals made
+  through that identity, and the person denies or revokes one at a time.
+  Ending a single session writes no request row. Collecting takes the account
+  row before the request row, as each of these does, so whichever takes the
+  account row first decides the order: a withdrawal that takes it first means
+  the collect is refused; a collect that takes it first is judged as the
+  account was, and still answers `expired` or `denied` for a request that is
+  expired or denied on its own.
+
+`GET /api/v2/auth/device/capability` reports `preapprove: true`.
 
 ## Remote-playback handoff
 

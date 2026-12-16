@@ -193,9 +193,11 @@ const (
 )
 
 type Viewer struct {
-	UserID    int
-	ProfileID string
-	IsAdmin   bool
+	GrantedAppKeyID string `json:"-"`
+	GrantedAppName  string `json:"-"`
+	UserID          int
+	ProfileID       string
+	IsAdmin         bool
 }
 
 type Settings struct {
@@ -256,6 +258,8 @@ type EffectivePolicy struct {
 }
 
 type Request struct {
+	GrantedAppKeyID      string    `json:"-"`
+	GrantedAppName       string    `json:"-"`
 	ID                   string    `json:"id"`
 	Provider             string    `json:"provider"`
 	MediaType            MediaType `json:"media_type"`
@@ -557,8 +561,12 @@ type ListFilter struct {
 	// service sets it for a profile blocked from requests; no client input
 	// reaches it.
 	RequestedByProfileID string
-	Limit                int
-	Offset               int
+	// AvailableCandidates narrows the list to requests whose state can be
+	// available: completed ones, and season requests past pending, which
+	// turn available once their seasons are in (Request.State).
+	AvailableCandidates bool
+	Limit               int
+	Offset              int
 }
 
 // AdminView groups the admin queue by what an admin does next.

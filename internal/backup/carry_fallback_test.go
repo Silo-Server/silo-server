@@ -19,7 +19,7 @@ type olderSchemaLoader struct {
 	advanced *[]string
 }
 
-func (l olderSchemaLoader) CarryCredentials(context.Context, string, string) (CarriedCredentials, error) {
+func (l olderSchemaLoader) CarryCredentials(context.Context, string, string, AppKeyCarry) (CarriedCredentials, error) {
 	*l.carries++
 	if *l.carries == 1 {
 		return CarriedCredentials{}, &pgconn.PgError{Code: "42703", Message: `column "is_owner" does not exist`}
@@ -53,7 +53,7 @@ func TestCredentialFallbackAdvancesAccountIDsOnlyFromThisDeployment(t *testing.T
 			var advanced []string
 			loader := olderSchemaLoader{fakeLoader: fakeLoader{ctl: &fakeControl{t: t}}, carries: &carries, advanced: &advanced}
 			post := postLoad{older: true, version: 1, out: io.Discard}
-			if err := post.carry(t.Context(), loader, "postgres://restored/silo", tc.carryFrom, live, nil); err != nil {
+			if _, err := post.carry(t.Context(), loader, "postgres://restored/silo", tc.carryFrom, live, AppKeysKept, nil); err != nil {
 				t.Fatal(err)
 			}
 			if carries != 2 {
