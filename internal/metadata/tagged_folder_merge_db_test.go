@@ -617,7 +617,7 @@ func writeLeasedMovieFixture(t *testing.T, root, scenario string) (dir, movie st
 	dir = filepath.Join(root, taggedName(batman))
 	movieDir := dir
 	trailer := filepath.Join(dir, "Trailers", "First Look.mkv")
-	if scenario == "pending skeleton" || scenario == "unmatched skeleton" {
+	if scenario == "pending skeleton" {
 		trailer = filepath.Join(dir, taggedName(batman)+"-trailer.mkv")
 	}
 	if scenario == "worker lost after linking" {
@@ -625,6 +625,10 @@ func writeLeasedMovieFixture(t *testing.T, root, scenario string) (dir, movie st
 		movieDir = filepath.Join(dir, "1080p")
 	}
 	name := taggedName(batman)
+	if scenario == "unmatched skeleton" {
+		trailer = filepath.Join(dir, name+".trailer.mkv")
+		name += ".1080p"
+	}
 	if scenario == "root quality suffix" || scenario == "new exact owner" {
 		dir = root
 		movieDir = dir

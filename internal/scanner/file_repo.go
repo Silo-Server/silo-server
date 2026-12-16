@@ -3506,7 +3506,7 @@ const extraParentSelection = `CASE WHEN count(owner) = count(*) AND min(owner) =
 
 // Prefer an exact filename stem to dotted variants such as Movie.1080p.mkv.
 // Within the winning group every primary must agree, including pending files.
-func (r *FileRepository) findExtraParentForStem(ctx context.Context, folderID int, dir, stem, extraPath string) (*extraParent, error) {
+func (r *FileRepository) findExtraParentForStem(ctx context.Context, folderID int, dir, stem, extraPath string, excludePaths []string) (*extraParent, error) {
 	base := filepath.Join(dir, stem)
 	var parent extraParent
 	err := r.pool.QueryRow(ctx, `
@@ -3515,13 +3515,13 @@ func (r *FileRepository) findExtraParentForStem(ctx context.Context, folderID in
 			       substr(mf.file_path, length($3::text) + 2) AS suffix
 			FROM media_files mf LEFT JOIN episodes e ON e.content_id = mf.episode_id
 			WHERE mf.media_folder_id = $1 AND mf.file_path LIKE $2 ESCAPE '\'
-			  AND mf.extra_id IS NULL
+			  AND mf.extra_id IS NULL AND mf.file_path <> ALL($5::text[])
 			  AND (mf.missing_since IS NULL OR mf.content_id IS NOT NULL OR mf.episode_id IS NOT NULL)
 		)
 		SELECT `+extraParentSelection+`
 		FROM candidates WHERE strpos(suffix, '/') = 0
 		GROUP BY strpos(suffix, '.') = 0
-		ORDER BY (strpos(suffix, '.') = 0) DESC LIMIT 1`, folderID, pathscope.EscapeLike(base)+".%", base, extraPath).Scan(&parent.id, &parent.ambiguous)
+		ORDER BY (strpos(suffix, '.') = 0) DESC LIMIT 1`, folderID, pathscope.EscapeLike(base)+".%", base, extraPath, excludePaths).Scan(&parent.id, &parent.ambiguous)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

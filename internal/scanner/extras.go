@@ -480,6 +480,31 @@ func (s *Scanner) RetryDeferredExtras(ctx context.Context, folder *models.MediaF
 	return err
 }
 
+func extraPathsByLookupDir(extras []extraCandidate) map[string][]string {
+	// A late extra may already own a primary row from an earlier scan that
+	// imported it as its own (unmatched) item. Those rows would make the title
+	// folder look ambiguous to the parent lookup and defer the extra forever,
+	// so the lookup for each folder leaves out every extra in this batch that
+	// lies beneath it.
+	batchByLookupDir := make(map[string][]string)
+	for _, candidate := range extras {
+		batchByLookupDir[extraParentLookupDir(candidate)] = nil
+	}
+	for _, candidate := range extras {
+		for dir := filepath.Dir(candidate.Path); ; {
+			if _, ok := batchByLookupDir[dir]; ok {
+				batchByLookupDir[dir] = append(batchByLookupDir[dir], candidate.Path)
+			}
+			parent := filepath.Dir(dir)
+			if parent == dir {
+				break
+			}
+			dir = parent
+		}
+	}
+	return batchByLookupDir
+}
+
 // Prefer the matching filename even when a sibling finishes matching first.
 // Only non-root directories can fall back to ownership by directory.
 func (s *Scanner) extraPathsForMovie(ctx context.Context, folder *models.MediaFolder, extras []extraCandidate) func([]string) map[string][]string {
@@ -496,6 +521,7 @@ func (s *Scanner) extraPathsForMovie(ctx context.Context, folder *models.MediaFo
 				dirs[dir] = append(dirs[dir], movie)
 			}
 		}
+		batchByLookupDir := extraPathsByLookupDir(extras)
 		byMovie := make(map[string][]string)
 		for _, extra := range extras {
 			dir := extraParentLookupDir(extra)
@@ -506,7 +532,7 @@ func (s *Scanner) extraPathsForMovie(ctx context.Context, folder *models.MediaFo
 				if len(named) > 0 {
 					owners = named
 				}
-				if len(owners) > 0 && s.linkedExtraOwner(ctx, folder.ID, dir, stem, extra.Path) {
+				if len(owners) > 0 && s.linkedExtraOwner(ctx, folder.ID, dir, stem, extra.Path, batchByLookupDir[dir]) {
 					continue
 				}
 			}
@@ -519,11 +545,11 @@ func (s *Scanner) extraPathsForMovie(ctx context.Context, folder *models.MediaFo
 }
 
 // A linked movie can take its trailer immediately, even if a sibling is pending.
-func (s *Scanner) linkedExtraOwner(ctx context.Context, folderID int, dir, stem, extraPath string) bool {
+func (s *Scanner) linkedExtraOwner(ctx context.Context, folderID int, dir, stem, extraPath string, excludePaths []string) bool {
 	if stem == "" {
 		return false
 	}
-	parent, err := s.fileRepo.findExtraParentForStem(ctx, folderID, dir, stem, extraPath)
+	parent, err := s.fileRepo.findExtraParentForStem(ctx, folderID, dir, stem, extraPath, excludePaths)
 	return err == nil && parent != nil && parent.id != ""
 }
 
@@ -632,27 +658,7 @@ func (s *Scanner) processExtraFiles(
 	// directly by a subtree scan must still bind its own extras.
 	rootSet := walkRootSet(folder.Paths)
 
-	// A late extra may already own a primary row from an earlier scan that
-	// imported it as its own (unmatched) item. Those rows would make the title
-	// folder look ambiguous to the parent lookup and defer the extra forever,
-	// so the lookup for each folder leaves out every extra in this batch that
-	// lies beneath it.
-	batchByLookupDir := make(map[string][]string)
-	for _, candidate := range extras {
-		batchByLookupDir[extraParentLookupDir(candidate)] = nil
-	}
-	for _, candidate := range extras {
-		for dir := filepath.Dir(candidate.Path); ; {
-			if _, ok := batchByLookupDir[dir]; ok {
-				batchByLookupDir[dir] = append(batchByLookupDir[dir], candidate.Path)
-			}
-			parent := filepath.Dir(dir)
-			if parent == dir {
-				break
-			}
-			dir = parent
-		}
-	}
+	batchByLookupDir := extraPathsByLookupDir(extras)
 
 	stillDirs := newExtraStillDirs(sidecars)
 	for _, candidate := range extras {
@@ -713,33 +719,14 @@ func (s *Scanner) processExtraFiles(
 			continue
 		}
 
-		hints := s.gatherHints(candidate.Path)
-		probe, probeSource, probeRejected := s.probeFile(ctx, candidate.Path, probeRejectionStands(existing, info.Size(), fileModifiedAt))
-
 		mf := models.MediaFile{
 			MediaFolderID:  folder.ID,
 			FilePath:       candidate.Path,
 			FileSize:       info.Size(),
 			FileModifiedAt: &fileModifiedAt,
-			FileHash:       hints.FileHash,
 			ExtraID:        extraID,
 		}
-		if probe != nil {
-			applyProbeData(&mf, probe, probeSource)
-		} else if probeRejected {
-			markProbeRejected(&mf)
-		}
-		if mf.SubtitleTracks == nil {
-			mf.SubtitleTracks = []models.SubtitleTrack{}
-		}
-		if mf.ExternalSubtitles == nil {
-			mf.ExternalSubtitles = []models.ExternalSubtitle{}
-		}
-
-		// The upsert clears content/episode linkage atomically when extra_id
-		// is set, so a pre-existing primary row (e.g. a "-trailer" file
-		// previously scanned as a movie version) converts in one statement.
-		if _, err := s.fileRepo.Upsert(ctx, mf); err != nil {
+		if err := s.upsertExtraFile(ctx, mf, existing); err != nil {
 			slog.WarnContext(ctx, "scanner: extra file upsert failed", "component", "scanner", "path", candidate.Path, "error", err)
 			stats.Errors++
 			continue
@@ -752,9 +739,14 @@ func (s *Scanner) processExtraFiles(
 		}
 	}
 
+	stats.log(ctx, folder.ID)
+	return stats
+}
+
+func (stats extrasScanStats) log(ctx context.Context, folderID int) {
 	if stats.New+stats.Updated+len(stats.Deferred)+stats.Errors > 0 {
 		slog.InfoContext(ctx, "scanner: processed extras", "component", "scanner",
-			"folder_id", folder.ID,
+			"folder_id", folderID,
 			"new", stats.New,
 			"updated", stats.Updated,
 			"unchanged", stats.Unchanged,
@@ -762,7 +754,30 @@ func (s *Scanner) processExtraFiles(
 			"errors", stats.Errors,
 		)
 	}
-	return stats
+}
+
+func (s *Scanner) upsertExtraFile(ctx context.Context, mf models.MediaFile, existing *scanStateFile) error {
+	hints := s.gatherHints(mf.FilePath)
+	probe, probeSource, probeRejected := s.probeFile(ctx, mf.FilePath, probeRejectionStands(existing, mf.FileSize, *mf.FileModifiedAt))
+
+	mf.FileHash = hints.FileHash
+	if probe != nil {
+		applyProbeData(&mf, probe, probeSource)
+	} else if probeRejected {
+		markProbeRejected(&mf)
+	}
+	if mf.SubtitleTracks == nil {
+		mf.SubtitleTracks = []models.SubtitleTrack{}
+	}
+	if mf.ExternalSubtitles == nil {
+		mf.ExternalSubtitles = []models.ExternalSubtitle{}
+	}
+
+	// The upsert clears content/episode linkage atomically when extra_id
+	// is set, so a pre-existing primary row (e.g. a "-trailer" file
+	// previously scanned as a movie version) converts in one statement.
+	_, err := s.fileRepo.Upsert(ctx, mf)
+	return err
 }
 
 // extraContentID is the content id for an extra backed by path: the id its
@@ -803,7 +818,7 @@ func (s *Scanner) resolveExtraParent(
 	if candidate.SupplementalDir == "" {
 		stem := extraParentStem(candidate.Path)
 		if stem != "" {
-			parent, err := s.fileRepo.findExtraParentForStem(ctx, folderID, dir, stem, candidate.Path)
+			parent, err := s.fileRepo.findExtraParentForStem(ctx, folderID, dir, stem, candidate.Path, excludePaths)
 			if err != nil {
 				return extraParent{}, err
 			}
