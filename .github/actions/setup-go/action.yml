@@ -70,11 +70,13 @@ runs:
     # During lint, go list can compile internal/apiv2 with and without tests
     # at the same time. Both compilers together nearly fill the runner's
     # 16 GiB. Build one package at a time and keep the build cache on disk.
+    # Both linters need the API's exported types. They never run its compiled
+    # code, so skip inlining and DWARF generation for this large package.
     - name: Limit memory use during Go lint
       if: inputs.cache-name == 'lint' || inputs.cache-name == 'router'
       shell: bash
       run: |
-        echo "GOFLAGS=-p=1" >> "$GITHUB_ENV"
+        echo 'GOFLAGS=-p=1 "-gcflags=github.com/Silo-Server/silo-server/internal/apiv2=-l -dwarf=false"' >> "$GITHUB_ENV"
         echo "GOMEMLIMIT=10GiB" >> "$GITHUB_ENV"
 
     # The restore below unpacks the build cache while libvips installs in the
