@@ -799,7 +799,13 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/race"
           go test -race -c -ldflags="-s -w" -o "$RUNNER_TEMP/race/" \
-            ./internal/watchtogether/ ./migrations/ ./internal/historyimport/ ./internal/api/handlers/ ./internal/adminjob/ ./internal/auth/ ./internal/recommendations/ ./cmd/silo/
+            ./internal/watchtogether/ ./migrations/ ./internal/historyimport/ ./internal/api/handlers/ ./internal/adminjob/ ./internal/auth/ ./internal/recommendations/
+          # The only cmd/silo race case uses the Jellyfin detail constructor.
+          # Compile those files together so a native router change doesn't
+          # rebuild the entire server with race instrumentation. Go test
+          # still builds and tests the full cmd/silo package.
+          go test -race -c -ldflags="-s -w" -o "$RUNNER_TEMP/race/silo.test" \
+            ./cmd/silo/jellycompat_detail.go ./cmd/silo/jellycompat_detail_test.go
 
       - name: Test Watch Party coordination against Postgres
         env:
@@ -838,7 +844,13 @@ jobs:
         run: cd internal/recommendations && "$RUNNER_TEMP/race/recommendations.test" -test.run='^TestUpsertTasteClusters.*Postgres$' -test.count=1 -test.timeout=10m
 
       - name: Test Jellyfin detail preferences against Postgres
-        run: cd cmd/silo && "$RUNNER_TEMP/race/silo.test" -test.run='^TestCompatDetailServiceResolvesViewerSubtitleDefaultsPostgres$' -test.count=1 -test.timeout=10m
+        shell: bash
+        run: |
+          cd cmd/silo
+          test_name=TestCompatDetailServiceResolvesViewerSubtitleDefaultsPostgres
+          "$RUNNER_TEMP/race/silo.test" -test.run="^${test_name}$" -test.count=1 -test.timeout=10m -test.v \
+            | tee "$RUNNER_TEMP/compat-detail.log"
+          grep -q "^--- PASS: ${test_name} " "$RUNNER_TEMP/compat-detail.log"
 
       - name: Save the Go cache
         if: success() && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'

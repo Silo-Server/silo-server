@@ -499,6 +499,8 @@ class PipelineReuseTests(unittest.TestCase):
 import json, os, pathlib, sys
 with open(os.environ['CALL_LOG'], 'a') as output:
     output.write(json.dumps({{'kind': 'run', 'binary': pathlib.Path(sys.argv[0]).relative_to(os.environ['RUNNER_TEMP']).as_posix(), 'cwd': pathlib.Path.cwd().relative_to(os.environ['FIXTURE_ROOT']).as_posix(), 'args': sys.argv[1:], 'database': os.environ.get('SILO_TEST_DATABASE_URL')}}) + '\\n')
+if '-test.v' in sys.argv and '-test.run=^TestCompatDetailServiceResolvesViewerSubtitleDefaultsPostgres$' in sys.argv:
+    print('--- ' + os.environ.get('DETAIL_RESULT', 'PASS') + ': TestCompatDetailServiceResolvesViewerSubtitleDefaultsPostgres (0.10s)')
 sys.exit(int(os.environ.get('TEST_BINARY_EXIT', '0')))
 '''
             go.write_text(f'''#!{sys.executable}
@@ -578,6 +580,16 @@ for package in (arg for arg in sys.argv[1:] if arg.startswith('./')):
         self.assertTrue(all(c["database"] == "pgvector-fixture" for c in runs[5:]), calls)
         self.assertTrue(all(c["database"] == "postgres://postgres:postgres@localhost:5432/watch_party?sslmode=disable"
                             for c in runs[:5]), calls)
+
+    def test_jellyfin_detail_requires_a_passing_race_test(self):
+        name = "Test Jellyfin detail preferences against Postgres"
+        result, _ = self.execute("go-integration", [name], DETAIL_RESULT="SKIP")
+        self.assertNotEqual(result.returncode, 0, "a skipped detail test passed CI")
+        result, calls = self.execute("go-integration", [name])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        build = next(c for c in calls if c["kind"] == "build" and "./cmd/silo/jellycompat_detail_test.go" in c["args"])
+        self.assertIn("-race", build["args"])
+        self.assertIn("./cmd/silo/jellycompat_detail.go", build["args"])
 
 
 if __name__ == "__main__":
