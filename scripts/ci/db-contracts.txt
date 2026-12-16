@@ -2549,3 +2549,6 @@
 ./internal/userstore/pgstore TestPartyHistoryAndProfileRemovalDB
 ./internal/watchtogether TestPartyHistoryRemovalOrdersPendingCheckpointPG
 ./internal/watchtogether TestPendingSQLiteRemovalCannotResurfacePG
+
+# Open media responses end when the login session behind them is revoked or expires.
+./internal/auth TestLiveSessionsDB

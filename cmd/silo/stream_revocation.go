@@ -13,9 +13,16 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
-// loginStreamRecheckTimeout bounds one account's recheck of the login
-// sessions behind its open media responses.
-const loginStreamRecheckTimeout = 10 * time.Second
+const (
+	// loginStreamRecheckTimeout bounds one recheck of the login sessions
+	// behind open media responses.
+	loginStreamRecheckTimeout = 10 * time.Second
+	// loginStreamRecheckEvery is how often a process rechecks the login
+	// sessions behind all of its open media responses: the longest such a
+	// response outlives a sign-out whose announcement the process missed, or
+	// a login session that expired.
+	loginStreamRecheckEvery = 30 * time.Second
+)
 
 // newStreamRevocation builds what ends a revoked playback in this process:
 // the deny marker store, which answers the next request, and the registry of
@@ -76,6 +83,39 @@ func recheckLoginStreams(ctx context.Context, streams *playback.OpenStreams, act
 			}
 		}()
 	}
+}
+
+// liveLoginSessions reports which login sessions are still signed in, by
+// session id. *auth.SessionRepository's LiveSessions.
+type liveLoginSessions func(ctx context.Context, loginSessionIDs []string, userIDs []int) (map[string]bool, error)
+
+// keepLoginStreamsChecked rechecks the login sessions behind every open media
+// response until ctx ends, every loginStreamRecheckEvery, in one query, and
+// ends the responses of those that are gone. It is the safety net under the
+// announcements: one that never arrived, a check that failed when it did, and
+// a login session that expired, which announces nothing. A round with no
+// such response open asks nothing.
+func keepLoginStreamsChecked(ctx context.Context, streams *playback.OpenStreams, live liveLoginSessions) {
+	go func() {
+		recheck := time.NewTicker(loginStreamRecheckEvery)
+		defer recheck.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-recheck.C:
+			}
+			checkCtx, cancel := context.WithTimeout(ctx, loginStreamRecheckTimeout)
+			ended, err := streams.RecheckLogins(checkCtx, live)
+			cancel()
+			switch {
+			case err != nil && ctx.Err() == nil:
+				slog.WarnContext(ctx, "recheck of the login sessions behind open media responses failed; retrying at the next round", "component", "playback", "error", err)
+			case ended > 0:
+				slog.InfoContext(ctx, "ended open media responses of login sessions that are no longer signed in", "component", "playback", "responses", ended)
+			}
+		}
+	}()
 }
 
 // followLoginSessionEvents runs recheck for the account that each event of

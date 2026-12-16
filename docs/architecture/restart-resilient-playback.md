@@ -301,6 +301,30 @@ timeout or the lack of playback progress ended, and `404` for any other end ([Pl
 **byte-withholding, not client cooperation** — a revoked client that ignores the
 410 keeps hitting a wall.
 
+Why this would be sufficient, and what it deliberately does *not* do:
+
+- **New playback is already blocked at central** — `/playback/start` is
+  `RequireAuth` + access check, so a ban/scope change always takes effect on the
+  next play, everywhere, with no marker needed.
+- **Cooperative clients already stop** — central holds the realtime WebSocket and
+  can drop it + send a stop on a ban.
+- **The only thing needing a hard node-side cut** is the *explicit, session-scoped
+  admin kill* of a *non-cooperative* client holding a valid token on a
+  node-served direct/remux stream (no producer to kill). That is exactly what the
+  session-deny marker covers, for the next request and, as described below,
+  for the response already in flight.
+- **Not covered (accepted limitation):** a *passive* ban or *partial* access
+  change (lost one library, lowered rating) does NOT hard-revoke an
+  already-running, non-cooperative node stream. It is enforced at next play and
+  otherwise bounded by the ≤24h token. Closing this would require either a
+  periodic re-resolver (a poll over every active stream — rejected as constant
+  DB load for a rare case) or per-content deny enumeration; both were judged not
+  worth the machinery for a self-hosted server. A user-scoped deny was rejected
+  too: it over-blocks content the viewer still legitimately has access to.
+  The periodic check of login sessions below is not that re-resolver: it is
+  one query per process every 30 seconds, asks only whether a login session
+  is still signed in, and resolves no access.
+
 **Responses already in flight.** The marker is read when a request arrives. A
 direct-play response can be one request for the rest of the file, and a
 progressive remux always is, so neither meets the marker again. Each process
@@ -331,9 +355,13 @@ which a player reads as a network error. Its retry meets the marker.
   its native and Jellyfin-compatible direct-play and progressive remux
   responses. HLS segments served by the API are short and are refused at
   their next request.
-- A response that a login session's own credential authorized (the native API
-  stream route with an access token, the proxy's `/stream/v3` routes) is also
-  registered under that login session. When login sessions of an account
+- A response that a login session's own credential authorized is also
+  registered under that login session. That is the native API stream route
+  when the request carries an access token, and the proxy's `/stream/v3`
+  routes. No other response is: one a stream token or a signed stream
+  reference authorized (the proxy's token routes, a Cast receiver), one an
+  API key authorized, and every Jellyfin-compatible response, whose
+  credential is a Jellyfin session and not a login session. When login sessions of an account
   end, an event on `silo:admin` makes each process check the login sessions
   behind that account's open responses again and end the responses of those
   that are gone. A session that stays signed in keeps its streams. The event
@@ -344,8 +372,14 @@ which a player reads as a network error. Its retry meets the marker.
   transfer. The second event exists because the first also empties the
   account's cached Jellyfin-compatible sessions and the cached Insights tabs.
   A login session that only expires, or that an app key change ends,
-  publishes neither: its open response runs until its next request, which
-  fails authentication.
+  publishes neither.
+- As the safety net under those events, each process also asks every 30
+  seconds, in one query, whether the login sessions behind its open responses
+  are still signed in (not revoked, not expired, and the account's own), and
+  ends the responses of those that are not. That covers an event that never
+  arrived, a check that failed when it did, and the sessions that publish
+  none. A process with no such response open asks nothing, and a query that
+  fails ends nothing.
 - Without Redis there is no marker and no notice: only a revoked login session
   ends a response in flight.
 
@@ -939,11 +973,20 @@ Which plays this ends is decided by the row's `UpstreamPlayMethod`
   the marker before it reuses the play's upstream session and answers `410`.
   Without that check the API would serve the request, register the response
   and cut it again, for as long as the marker lives.
-- That check refuses every denied upstream session, not only one an
-  administrator ended. A direct or remux play whose upstream session expired
-  while its row lived is refused on the API as it already was on a proxy
-  node and over HLS, where it used to be rebuilt. A request that switches
-  play method or version starts a new upstream session, as before.
+- Only an administrator's end leaves a routable play on a denied upstream
+  session. An upstream session that *expires* is denied too, but its play
+  was ended by nobody: the client was silent for a while. The expiry retires
+  the play, so the refusal above never meets it. With a database the shared
+  store's expiry claim retires the row in the transaction that lets the
+  session expire (`ClaimNativeSessionExpiry`); the handler's expiry hook does
+  the same for a store without one (`retireExpiredPlay`). The next request
+  then finds no play: a `Static=true` request starts a new one, and a request
+  that names the retired play answers `404`, on which the client negotiates
+  again. Left routable, an expired play would be refused at every attempt,
+  because a `Static=true` request that names no play is matched to the same
+  row again.
+- A request that switches play method or version starts a new upstream
+  session, as before.
 - The method is the row's current one. A play that switched method is judged
   by the stream it serves now; a switch already stopped the old upstream
   session and attached a new one, so an end for the old ID finds no row.

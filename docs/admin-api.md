@@ -3259,7 +3259,11 @@ terminate, or the stop fallback above, does to it depends on the play's stream
   broken off, on the API server or a proxy node, and the play's next stream
   request is refused with `410`, by a proxy node and by the API server alike:
   the API checks the marker before it would rebuild the session under the same
-  ID. The client plays the item again by starting a new play.
+  ID. The client plays the item again by starting a new play. A client whose
+  stream requests name no play is matched to the ended one, and stays refused
+  until it reports the play stopped or the play's row expires. This is for a
+  play an administrator ended: a play whose session only expired is retired,
+  and its next request starts a new play.
 
 With several API replicas, a terminate that reaches a replica without the
 session succeeds when it retired a transcode or remux play. The replica holding

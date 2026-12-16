@@ -1479,6 +1479,7 @@ func main() {
 			_, active, err := proxyLoginSessions.ActiveSession(ctx, loginSessionID, userID)
 			return active, err
 		})
+		keepLoginStreamsChecked(appCtx, proxyOpenStreams, proxyLoginSessions.LiveSessions)
 		if err := followLoginSessionEvents(appCtx, eventBus, recheckProxyStreams, cache.EventUserSessionsRevoked, cache.EventLoginSessionsEnded); err != nil {
 			slog.Warn("subscribe session revocation failed; a revoked login keeps the responses it is being sent", "error", err)
 		}
@@ -4338,6 +4339,7 @@ func main() {
 			_, active, err := loginSessions.ActiveSession(ctx, loginSessionID, userID)
 			return active, err
 		})
+		keepLoginStreamsChecked(appCtx, deps.OpenStreams, loginSessions.LiveSessions)
 	}
 	dropCompatSessions := func(userID int) {
 		if compat := compatServer.Load(); compat != nil {

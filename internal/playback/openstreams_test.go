@@ -101,6 +101,58 @@ func TestOpenStreamsCutEndedLoginsKeepsSessionsStillSignedIn(t *testing.T) {
 	}
 }
 
+// The periodic recheck is the safety net under the per-account check: it
+// asks once for every login session with an open response, ends the responses
+// of those that are no longer signed in, ends nothing when the answer could
+// not be had, and asks nothing when no such response is open.
+func TestOpenStreamsRecheckLoginsEndsSessionsNoLongerSignedIn(t *testing.T) {
+	streams := NewOpenStreams()
+	asked := 0
+	var answerErr error
+	live := func(_ context.Context, loginSessionIDs []string, userIDs []int) (map[string]bool, error) {
+		asked++
+		if answerErr != nil {
+			return nil, answerErr
+		}
+		signedIn := make(map[string]bool)
+		for i, id := range loginSessionIDs {
+			if id == "kept" && userIDs[i] == 7 {
+				signedIn[id] = true
+			}
+		}
+		return signedIn, nil
+	}
+
+	tokenOnly, release := streams.Watch(OpenStream{SessionID: "play-token"})
+	defer release()
+	if ended, err := streams.RecheckLogins(t.Context(), live); ended != 0 || err != nil || asked != 0 {
+		t.Fatalf("with no login behind an open response: ended %d, error %v, asked %d times; want nothing asked", ended, err, asked)
+	}
+
+	watch := func(userID int, login string) <-chan struct{} {
+		cut, release := streams.Watch(OpenStream{SessionID: "play-" + login, UserID: userID, LoginSessionID: login})
+		t.Cleanup(release)
+		return cut
+	}
+	gone, kept, otherAccount := watch(7, "gone"), watch(7, "kept"), watch(8, "gone-too")
+
+	answerErr = errors.New("database unavailable")
+	if ended, err := streams.RecheckLogins(t.Context(), live); ended != 0 || err == nil || streamWasCut(gone) {
+		t.Fatalf("a recheck that could not be answered ended %d responses (error %v)", ended, err)
+	}
+	answerErr = nil
+	ended, err := streams.RecheckLogins(t.Context(), live)
+	if err != nil || ended != 2 || asked != 2 {
+		t.Fatalf("ended %d responses, error %v, asked %d times; want two ended by one more question", ended, err, asked)
+	}
+	if !streamWasCut(gone) || !streamWasCut(otherAccount) {
+		t.Fatal("a response of a login session that is not signed in stayed open")
+	}
+	if streamWasCut(kept) || streamWasCut(tokenOnly) {
+		t.Fatal("a response of a signed-in session, or one no login authorized, was ended")
+	}
+}
+
 // A direct-play response can be one request for the rest of the file, so a
 // revocation has to break the write itself. The client here stops reading,
 // which leaves the server blocked in the write, as a paused player does.

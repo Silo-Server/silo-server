@@ -226,3 +226,50 @@ func TestHandleVideoStreamDenyEndsAnOpenDirectPlayAndRefusesTheNext(t *testing.T
 		t.Fatalf("the ended play's next request = %d, want 410: it would be served and cut again", resp.StatusCode)
 	}
 }
+
+// An upstream session that expires is denied too, but its play was not ended
+// by anyone: the client was only silent for a while. The expiry retires the
+// play, so the next request starts a new one. Left routable, the play would
+// be refused like an administrator's end, at every attempt, because a
+// Static=true request that names no play is matched to the same row again.
+func TestHandleVideoStreamStartsANewPlayAfterItsUpstreamSessionExpired(t *testing.T) {
+	handler, encodedID, body := newStaticDirectPlayHandler(t)
+	rdb := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
+	t.Cleanup(func() { _ = rdb.Close() })
+	handler.StreamDeny = playback.NewStreamDeny(rdb)
+	sourceID := NewResourceIDCodec().EncodeIntID(EncodedIDMediaSource, 42)
+	sessions := &testCompatSessionManager{sessions: map[string]*playback.Session{
+		"upstream-1": {ID: "upstream-1", MediaFileID: 42, PlayMethod: playback.PlayDirect, BasePlayMethod: playback.PlayDirect},
+	}}
+	handler.sessionMgr = sessions
+	handler.playbackStore.Put(PlaybackSession{
+		ID: "play-1", CompatToken: "token-1", ItemID: "movie-1", RouteItemID: encodedID, UserID: "user-1",
+		UpstreamSessionID: "upstream-1", UpstreamPlayMethod: "direct", UpstreamMediaFileID: 42, TranscodeStarted: true,
+		MediaSources: []PlaybackMediaSource{{
+			ID: sourceID, FileID: 42, Version: catalog.FileVersion{FileID: 42, Container: "mkv", Duration: 3600},
+			SupportsDirectPlay: true, SupportsDirectStream: true,
+		}},
+	})
+	// A Static=true request that names no play, as Infuse sends.
+	query := "Static=true&MediaSourceId=" + url.QueryEscape(sourceID)
+	if rec := serveStaticStream(handler, encodedID, query); rec.Code != http.StatusOK || sessions.startCalls != 0 {
+		t.Fatalf("live play = %d with %d new upstream sessions, want it served by the play's own (body %s)", rec.Code, sessions.startCalls, rec.Body.String())
+	}
+
+	// The session manager reaps the idle session and runs the expiry hooks:
+	// this handler's, and the native one that writes the deny marker.
+	expired := *sessions.sessions["upstream-1"]
+	delete(sessions.sessions, "upstream-1")
+	handler.handleExpiredSession(&expired)
+	handler.StreamDeny.Deny(t.Context(), "upstream-1")
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		rec := serveStaticStream(handler, encodedID, query)
+		if rec.Code != http.StatusOK || rec.Body.String() != body {
+			t.Fatalf("attempt %d after the expiry = %d %q, want the file under a new play", attempt, rec.Code, rec.Body.String())
+		}
+	}
+	if _, stillRoutable := handler.playbackStore.Get("play-1"); stillRoutable || sessions.startCalls != 1 {
+		t.Fatalf("expired play still routable: %v; new upstream sessions: %d, want the two attempts to share one new play", stillRoutable, sessions.startCalls)
+	}
+}

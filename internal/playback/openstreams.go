@@ -288,6 +288,45 @@ func (o *OpenStreams) CutEndedLogins(ctx context.Context, userID int, active fun
 	return ended
 }
 
+// RecheckLogins checks every login session that has an open response with
+// one call of live, and ends the responses of those it does not report as
+// signed in. live gets the sessions as parallel slices, loginSessionIDs[i]
+// being a session of account userIDs[i], and answers by session id. It
+// reports how many responses it ended.
+//
+// It is the safety net under CutEndedLogins, which only runs when a process
+// hears that an account's login sessions ended: an announcement that never
+// arrived, a check that failed then, or a session that expired with no
+// announcement at all is caught here. With no such response open, live is
+// not called. When live fails, nothing is ended.
+func (o *OpenStreams) RecheckLogins(ctx context.Context, live func(ctx context.Context, loginSessionIDs []string, userIDs []int) (map[string]bool, error)) (int, error) {
+	if o == nil || live == nil {
+		return 0, nil
+	}
+	o.mu.Lock()
+	sessions := make([]string, 0, len(o.logins))
+	accounts := make([]int, 0, len(o.logins))
+	for login := range o.logins {
+		sessions = append(sessions, login.sessionID)
+		accounts = append(accounts, login.userID)
+	}
+	o.mu.Unlock()
+	if len(sessions) == 0 {
+		return 0, nil
+	}
+	signedIn, err := live(ctx, sessions, accounts)
+	if err != nil {
+		return 0, err
+	}
+	ended := 0
+	for i, sessionID := range sessions {
+		if !signedIn[sessionID] {
+			ended += o.CutLogin(accounts[i], sessionID)
+		}
+	}
+	return ended, nil
+}
+
 // OnAbort runs cut, once, if abort closes before the returned stop is called.
 // stop ends the wait and reports whether cut ran; it returns only after a cut
 // that had started has finished, so cut never runs once stop has returned. A

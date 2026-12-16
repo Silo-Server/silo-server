@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
@@ -95,4 +97,54 @@ func TestStreamRevocationReachesAnotherNodeOverTheEventBus(t *testing.T) {
 		t.Fatal("a response of a login session that stays signed in was ended")
 	default:
 	}
+}
+
+// An announcement that never arrives, or a login session that only expires,
+// leaves nothing to end the response it is being sent. The loop asks about
+// every login behind an open response each round, in one question, and asks
+// nothing while there is none.
+func TestKeepLoginStreamsCheckedEndsAResponseWithoutAnAnnouncement(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, stop := context.WithCancel(t.Context())
+		defer stop()
+		streams := playback.NewOpenStreams()
+		var asked atomic.Int32
+		var expired atomic.Bool
+		keepLoginStreamsChecked(ctx, streams, func(_ context.Context, loginSessionIDs []string, _ []int) (map[string]bool, error) {
+			asked.Add(1)
+			signedIn := make(map[string]bool, len(loginSessionIDs))
+			for _, id := range loginSessionIDs {
+				signedIn[id] = !expired.Load()
+			}
+			return signedIn, nil
+		})
+
+		time.Sleep(loginStreamRecheckEvery) //nolint:forbidigo // synctest's fake clock: one round of the loop
+		synctest.Wait()
+		if asked.Load() != 0 {
+			t.Fatalf("asked %d times with no login behind an open response", asked.Load())
+		}
+
+		open, release := streams.Watch(playback.OpenStream{SessionID: "play-1", UserID: 7, LoginSessionID: "login-1"})
+		defer release()
+		time.Sleep(loginStreamRecheckEvery) //nolint:forbidigo // synctest's fake clock: one round of the loop
+		synctest.Wait()
+		select {
+		case <-open:
+			t.Fatal("a response of a login session that is signed in was ended")
+		default:
+		}
+
+		expired.Store(true)
+		time.Sleep(loginStreamRecheckEvery) //nolint:forbidigo // synctest's fake clock: one round of the loop
+		synctest.Wait()
+		select {
+		case <-open:
+		default:
+			t.Fatal("a response of an expired login session was still open a round later")
+		}
+		if asked.Load() != 2 {
+			t.Fatalf("asked %d times over two rounds with a login to check, want one question a round", asked.Load())
+		}
+	})
 }
