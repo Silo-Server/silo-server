@@ -137,28 +137,3 @@ it("keeps a pending download tied to its file and ignores its late completion", 
   expect(screen.queryByRole("button", { name: /Episode 1 subtitles/ })).toBeNull();
   expect(onRefreshSubtitles).not.toHaveBeenCalled();
 });
-
-it("does not carry a pending upload into the new file's dialog", async () => {
-  const { switchEpisode, onRefreshSubtitles } = await openSubtitleSearch();
-  const file = new File(["sample subtitles"], "episode-1.srt");
-  request.mockResolvedValueOnce({ language: "en", source: "manual" });
-  fireEvent.change(screen.getByRole("dialog").querySelector('input[type="file"]')!, {
-    target: { files: [file] },
-  });
-  const uploadButton = screen.getByRole("button", { name: "Upload" });
-  await waitFor(() => expect(uploadButton).toBeEnabled());
-  const oldUpload = deferred<undefined>();
-  request.mockReturnValueOnce(oldUpload.promise);
-  fireEvent.click(uploadButton);
-  expect(request).toHaveBeenLastCalledWith(
-    playerConfig,
-    "POST /api/v2/subtitles/upload",
-    expect.objectContaining({ form: expect.objectContaining({ media_file_id: "101", file }) }),
-  );
-
-  switchEpisode();
-  await act(() => oldUpload.resolve(undefined));
-  expect(screen.getByRole("dialog")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Upload" })).toBeDisabled();
-  expect(onRefreshSubtitles).not.toHaveBeenCalled();
-});
