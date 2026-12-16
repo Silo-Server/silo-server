@@ -37,9 +37,10 @@ var (
 	ErrNodeKeyNotIssuable = errors.New("this node type takes no node key")
 	// ErrProxyKeyUnsupported refuses a key for a proxy that answers its health
 	// check without saying it verifies requests signed with its own key: it
-	// runs an older build, which would refuse every request the core signs
-	// for it once its row holds a key.
-	ErrProxyKeyUnsupported = errors.New("this proxy runs a build that cannot verify requests signed with its own key")
+	// runs an older build, or it has not found its own row and so cannot look
+	// its key up. Either would refuse every request the core signs for it
+	// once its row holds a key.
+	ErrProxyKeyUnsupported = errors.New("this proxy cannot verify requests signed with its own key")
 	// ErrNodeDeploymentManaged refuses an admin key issue or delete on a node
 	// the API servers' deployment configuration (SILO_TRANSCODE_NODES) owns.
 	ErrNodeDeploymentManaged = errors.New("this node is managed by the server's deployment configuration")

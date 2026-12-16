@@ -560,7 +560,7 @@ serve them. The `x-silo-worker-protocols` extension lists them under listener
 
 | Route | Callers | Purpose |
 | --- | --- | --- |
-| `GET config` | both | The calling node's configuration document, with a strong `ETag`. A proxy row has none yet and gets `404`. |
+| `GET config` | both | The calling node's configuration document, with a strong `ETag`. A proxy's document carries a `proxy` section beside the shared ones ([proxy nodes](proxy-nodes.md#configuration)). |
 | `PUT registration` | both | The configuration the node declares from its environment, sent at startup; the API writes it to the node's row and locks those fields. |
 | `POST report` | both | Session records and stream telemetry, every second, fenced on `(boot_id, seq)`. |
 | `POST logs` | both | A batch of up to 100 operational log entries. |

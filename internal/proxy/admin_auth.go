@@ -26,9 +26,10 @@ type OwnNodeKeys interface {
 
 // SetOwnNodeKeys wires the source of this proxy's own node key, so its admin
 // routes accept a request an API server signed with that key, and its health
-// answer says so (node_key_auth). Without it the proxy verifies with the
-// shared secret only, as it did before proxies took keys. Call it during
-// construction, before the server handles requests.
+// answer says so (node_key_auth) once the proxy knows which row is its own.
+// Without it the proxy verifies with the shared secret only, as it did before
+// proxies took keys. Call it during construction, before the server handles
+// requests.
 func (s *Server) SetOwnNodeKeys(keys OwnNodeKeys) {
 	s.ownNodeKeys = keys
 }
@@ -60,6 +61,21 @@ type adminAuth struct {
 	ownKeys OwnNodeKeys
 }
 
+// verifiesOwnKey reports whether this proxy can check a request against its
+// own key now: it was given its key source and it knows which row is its own.
+// It is what health reports as node_key_auth, and it is exactly the condition
+// ownKeyFor looks a key up under. The two must agree: the core issues a key
+// only to a proxy that says it verifies with one, and from then on signs with
+// nothing else, so a proxy that said so without knowing its row would refuse
+// every signed call while its unsigned health check stayed green.
+func (a adminAuth) verifiesOwnKey() bool {
+	if a.ownKeys == nil || a.nodeRowID == nil {
+		return false
+	}
+	_, known := a.nodeRowID()
+	return known
+}
+
 // VerifyAdmin checks r against the key that signed it. A request signed with
 // the proxy's own key must be a signed one; the legacy bearer is accepted
 // only for the shared secret, as nodeauth.Verify accepts it.
@@ -84,13 +100,10 @@ func (a adminAuth) VerifyAdmin(r *http.Request) error {
 // the request is refused: otherwise that server's requests would fail until
 // this proxy's next periodic reload.
 func (a adminAuth) ownKeyFor(r *http.Request, shared string) string {
-	if a.ownKeys == nil || a.nodeRowID == nil {
+	if !a.verifiesOwnKey() {
 		return ""
 	}
-	id, ok := a.nodeRowID()
-	if !ok {
-		return ""
-	}
+	id, _ := a.nodeRowID()
 	own := a.ownKeys.LoadedProxyKey(id)
 	switch index, signed := nodeauth.MatchSignature(r, own, shared); {
 	case index == 0:

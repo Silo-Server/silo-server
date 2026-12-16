@@ -45,7 +45,7 @@ func registerAdminNodeKey(reg *Registry) {
 			return nil, nodeDeploymentManagedProblem()
 		}
 		if errors.Is(err, nodepool.ErrProxyKeyUnsupported) {
-			return nil, NewProblem(TypeConflict, "This proxy runs a build that cannot verify requests signed with its own key. Upgrade the proxy, then issue the key.")
+			return nil, NewProblem(TypeConflict, "This proxy cannot verify requests signed with its own key: it runs an older build, or it has not found its own node row. Upgrade it, or make its URL or name match the row, then issue the key.")
 		}
 		if errors.Is(err, nodepool.ErrNodeKeyNotIssuable) {
 			return nil, NewProblem(TypeConflict, "This node takes no node key.")

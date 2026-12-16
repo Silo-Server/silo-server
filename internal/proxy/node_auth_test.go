@@ -98,7 +98,9 @@ func TestProxyAdminRoutesAcceptTheProxysOwnKey(t *testing.T) {
 // A proxy with no key of its own verifies exactly as before proxies took
 // keys: the shared secret passes without a key reload, a request with no
 // signature is refused without one, and its health answer still says it can
-// verify with a key, which is what lets the API issue it one.
+// verify with a key, which is what lets the API issue it one. It says so only
+// while it knows which row is its own: a proxy that has not found its row
+// cannot look a key up, and the API must not issue it one.
 func TestProxyWithoutAKeyVerifiesWithTheSharedSecret(t *testing.T) {
 	const secret = "proxy-admin-secret"
 	server := newCapabilityProxyServer(t, secret)
@@ -128,6 +130,12 @@ func TestProxyWithoutAKeyVerifiesWithTheSharedSecret(t *testing.T) {
 	}
 	if err := json.Unmarshal(serve(httptest.NewRequest(http.MethodGet, "/api/v1/health", nil)).Body.Bytes(), &health); err != nil || !health.NodeKeyAuth {
 		t.Fatalf("health node_key_auth = %v, %v; want true once the proxy can read its own key", health.NodeKeyAuth, err)
+	}
+
+	server.nodeRowID = func() (int, bool) { return 0, false }
+	health.NodeKeyAuth = false
+	if err := json.Unmarshal(serve(httptest.NewRequest(http.MethodGet, "/api/v1/health", nil)).Body.Bytes(), &health); err != nil || health.NodeKeyAuth {
+		t.Fatalf("health node_key_auth = %v, %v; want it absent while the proxy does not know its own row", health.NodeKeyAuth, err)
 	}
 }
 

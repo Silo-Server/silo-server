@@ -672,8 +672,10 @@ type healthResponse struct {
 	// takes no credential.
 	NetworkAccess netaccess.NodeNetworkAccess `json:"network_access,omitempty"`
 	// NodeKeyAuth says this proxy verifies admin requests signed with its own
-	// node key. The API issues a running proxy a key only when it says so,
-	// and treats a proxy that holds a key and does not as unhealthy.
+	// node key: it can read its key and knows which row is its own
+	// (adminAuth.verifiesOwnKey). The API issues a running proxy a key only
+	// when it says so, and treats a proxy that holds a key and does not as
+	// unhealthy.
 	NodeKeyAuth bool `json:"node_key_auth,omitempty"`
 	// KeyRejected says the core refused this proxy's key on the proxy's own
 	// signed calls; see transcodenode.HealthResponse.
@@ -705,7 +707,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 		SampledAt:        snapshot.SampledAt,
 		Build:            buildinfo.Current(),
 		NetworkAccess:    networkAccess,
-		NodeKeyAuth:      s.ownNodeKeys != nil,
+		NodeKeyAuth:      s.adminAuth().verifiesOwnKey(),
 		KeyRejected:      s.keyRejected != nil && s.keyRejected(),
 		Control:          s.currentControlStatus().Control,
 	})

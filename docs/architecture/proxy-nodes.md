@@ -106,7 +106,7 @@ caller's row, never from the request:
 |---|---|
 | `self/config`, `self/registration`, `self/report`, `self/logs` | transcode nodes and proxies |
 | `self/resolve`, `self/sources/open`, `sources`, `self/revoke-recipes`, `self/address`, `self/pairing`, `self/health-changed` | transcode nodes |
-| `self/proxy/…` | proxies; none exist yet |
+| `self/proxy/…` | proxies; no route is mounted there |
 
 A key of the other kind gets a plain-text `403`, logged at most once a minute
 per node. A proxy without a key gets `401` everywhere, as before. In
@@ -114,25 +114,31 @@ per node. A proxy without a key gets `401` everywhere, as before. In
 groups, so a new route is for both kinds only when it is put in that group on
 purpose.
 
-Only a proxy in [shadow mode](#shadow-mode) calls these routes so far, and
-it acts on none of their answers.
+Only a proxy in [shadow mode](#shadow-mode) calls these routes, and it acts on
+none of their answers.
 
 ### Health
 
 A proxy's `/api/v1/health` carries two fields the core reads only when the
 proxy's row holds a key:
 
-- `node_key_auth`: the proxy verifies requests signed with its own key. A
-  proxy binary from before proxy keys omits it.
+- `node_key_auth`: the proxy verifies requests signed with its own key, which
+  takes two things: it can read its key, and it knows which row is its own
+  (`adminAuth.verifiesOwnKey`, the same condition the verifier looks a key up
+  under). A proxy binary from before proxy keys omits it, and so does a
+  current proxy that has not found its row, because it could not look a key
+  up. The core issues a key on this field alone and signs with nothing else
+  afterwards, so the field must never say more than the verifier can do.
 - `key_rejected`: the core refuses the proxy's own signed calls. Only a proxy
-  that depends on those calls reports it (`proxy.Server.SetKeyRejected`);
-  nothing wires it yet. A proxy that still serves from the database must not,
+  that depends on those calls reports it (`proxy.Server.SetKeyRejected`), and
+  nothing wires it. A proxy that still serves from the database must not,
   shadow mode included, or an API server too old to know proxy keys would
   take it out of service during an upgrade.
 
 A proxy with a key that omits `node_key_auth` is unhealthy with the reason
-`node_key_unsupported`, and one that reports `key_rejected` with
-`key_rejected`. Neither field changes anything for a proxy without a key.
+`node_key_unsupported` (an older build, or a proxy that has not found its
+row), and one that reports `key_rejected` with `key_rejected`. Neither field
+changes anything for a proxy without a key.
 
 A proxy whose stored key the API server cannot decrypt is unhealthy with
 `node_key_unreadable` (`HealthReport.RefuseUnreadableKey`, asked of
@@ -152,9 +158,10 @@ reloads failed. Two things keep that from happening unnoticed:
 
 - The issue route asks first. `NodeHandler.IssueAdminNodeKey` runs the proxy's
   health check and refuses with `409` (`nodepool.ErrProxyKeyUnsupported`) when
-  the proxy answers without `node_key_auth`. A proxy that does not answer is
-  not refused: a proxy that is to run on its key alone needs the key before it
-  can start, so there is nothing to ask.
+  the proxy answers without `node_key_auth`. That also refuses a current
+  proxy that has not found its own row, which would fail the same way. A
+  proxy that does not answer is not refused: a proxy that is to run on its key
+  alone needs the key before it can start, so there is nothing to ask.
 - The health check reports the rest. An older binary started later on a row
   that already holds a key is unhealthy with `node_key_unsupported`.
 
@@ -170,8 +177,8 @@ key. A fallback would have to be decided per request from an unsigned health
 answer, and a proxy that has given the shared secret up could not be told from
 one that never learned its key.
 
-No route takes a key off a row. Deleting the proxy's row and creating it again
-does, and so does upgrading the proxy.
+No route takes a key off a row. Deleting the proxy's row and creating it
+again removes the key; upgrading the proxy makes the key usable.
 
 ### What a proxy key allows
 
@@ -181,6 +188,24 @@ connect or disconnect its network access providers) and as that proxy towards
 the core's routes for both kinds: declare the fields of its own row, and post
 reports and logs under its own id. It cannot call a transcode node's routes,
 sign for another node, or mint or verify any token.
+
+Declaring the row's fields includes `public_url`, the address clients are
+sent to for that proxy's media ([registration](#registration)). So the key
+alone, with no access to the proxy's host, the database or an administrator
+account, lets its holder point that proxy's clients at another host. Those
+clients then send that host what they would have sent the proxy: the stream
+tokens in their media URLs and, on the `/stream/v3` routes, the viewer's own
+access token in the `Authorization` header. Without a key only an
+administrator, or a holder of the database credentials, can change a proxy's
+`public_url`. A proxy's key is therefore worth protecting like a credential
+that can redirect viewers, not like one that only reads status.
+
+A value changed this way is a declaration, so it is locked against an
+administrator's edit like any declared field, and it stays until the proxy
+declares its row again: at its next start, or within a minute in
+[shadow mode](#shadow-mode). That puts back a `public_url` the proxy itself
+declares; one it does not declare is only unlocked, for an administrator to
+correct. After a key leaks, rotate the key first, then restart the proxy.
 
 While a proxy also holds the database credentials and `SECRET_KEY`, its key
 isolates nothing: such a proxy can read every node's key and the shared
@@ -192,7 +217,7 @@ proxy holds no other credential, which no proxy does today.
 A proxy that holds the shared `auth.jwt_secret` can mint any stream token, so
 the secret cannot leave the core's trust boundary. `internal/streamtoken`
 therefore has a second token format that a proxy can check but not mint. It is
-a library only: no server mints or accepts it yet, and the HS256 token stays
+a library only: no server mints or accepts it, and the HS256 token stays
 exactly as described in
 [media paths in stream tokens](worker-http-protocol.md#media-paths-in-stream-tokens).
 
@@ -208,7 +233,12 @@ private key that only the core holds. A kid is 1 to 128 bytes of
 rule. The claims are the usual `Claims` with these rules:
 
 - `renid` (`RoutingEgressNodeID`, the claim proxies already check against
-  their own row id) must name a proxy.
+  their own row id) must name a proxy. It is the only binding this format
+  reads. The HS256 download and bandwidth-probe tokens carry their proxy in
+  another claim, `pxnid` (`ProxyNodeID`, checked by
+  `proxy.Server.verifyProxyBoundToken`), because they have no routing tuple;
+  an Ed25519 token of any kind must carry `renid`, and its verifiers ignore
+  `pxnid`.
 - `sid` and `method` must be set: a token is bound to one session and one
   operation.
 - `exp` is required and is exclusive: the token is refused from that second
@@ -263,8 +293,7 @@ key retires early, never late.
 
 A zero or nil verifier refuses every token.
 
-Key storage, rotation and which servers mint this format are not decided
-yet; the library holds keys in memory only.
+The library holds keys in memory only; nothing stores or rotates them.
 
 ## Control plane
 
@@ -273,8 +302,8 @@ The core's signed node routes `GET self/config`, `PUT self/registration`,
 transcode node: the handlers take the node's id from `RequireNode`, read its
 row, and act on the row's type. Nothing here lets a proxy call a route before
 `RequireNode` accepts its key. The transcode-only routes (`resolve`,
-`sources/open`, source bytes, `revoke-recipes`, `address`, `pairing`) are not
-for proxies.
+`sources/open`, source bytes, `revoke-recipes`, `address`, `pairing`,
+`health-changed`) are not for proxies.
 
 ### Configuration
 
@@ -315,9 +344,9 @@ fields the proxy's code reads (`ClientIP.TrustedProxies`,
 `Download.ServerBandwidthBPS`, `Download.UserBandwidthBPS`), so a
 `nodeconfig.Remote` built from a proxy's document gives the same values as
 the watcher (`TestConfigServesAProxysDocument`). The document never carries
-`auth.jwt_secret`. Stream token keys and the grant cache and revocation sync
-settings are not in it yet; they belong to later phases, and must be added
-`omitempty` so a proxy's revision moves only when they are set.
+`auth.jwt_secret`, and it carries no stream token keys. A field added to the
+`proxy` section must be `omitempty`, so that a proxy's revision moves only
+when the field is set.
 
 The section is omitted from a transcode node's document, so its bytes and
 revision are what they were before proxies had documents
@@ -325,17 +354,19 @@ revision are what they were before proxies had documents
 
 ### Registration
 
-`nodecontrol.Registration` gains `public_url` and `max_bandwidth_kbps`, the
-two proxy fields a transcode node never had. The core applies a registration
+`nodecontrol.Registration` carries `public_url` and `max_bandwidth_kbps`, the
+two proxy fields a transcode node does not have. The core applies a registration
 with `nodepool.AdminConfigurationStore.Declare`, which checks it against the
 row's type with the same `validateDeclaration` a proxy's own declaration to
 the database (`cmd/silo/proxy_declaration.go`, `DeclareProxy`) goes through. A
 proxy may declare `public_url`, `group`, `max_jobs` and `max_bandwidth_kbps`;
 its name and URL are its identity and are refused, as is any transcode field,
 with `422` naming the field. A relative `public_url` or a negative cap is
-refused the same way. `nodecontrol.RegistrationFrom` carries every field
-`nodedeclare.FromEnv` reads for either type
-(`TestRegistrationCarriesEveryDeclarableField`).
+refused the same way. Nothing else limits the `public_url` a proxy declares;
+what that means for a leaked key is under
+[what a proxy key allows](#what-a-proxy-key-allows).
+`nodecontrol.RegistrationFrom` carries every field `nodedeclare.FromEnv` reads
+for either type (`TestRegistrationCarriesEveryDeclarableField`).
 
 ### Reports
 
@@ -351,9 +382,7 @@ a transcode node's is.
   the key, so both forms are read alike; the admin view filters by the row's
   URL, which the ingested records always carry. The two forms never coexist
   for one proxy: a proxy writes its own records or reports them, and the
-  records of a mode it leaves expire within their 60-second TTL. Open for
-  maintainers: this keeps the `n<id>` keys rather than moving every proxy's
-  records to one key form.
+  records of a mode it leaves expire within their 60-second TTL.
 - **Stream ends** are ignored for a proxy, which runs no transcode.
 - **Telemetry** is ingested as publisher `node:<row id>`.
 - **Deliveries** (`deliveries`, `nodesessions.DeliveryRecord`): each record
@@ -399,11 +428,10 @@ a transcode node's is.
   Dropped records are counted in
   `silo_node_report_deliveries_dropped_total{node, reason}` (`unlisted_session`,
   `over_budget`) and logged at most once a minute per node and reason. The
-  core does not yet check that a listed session's grant or token names the
+  core does not check that a listed session's grant or token names the
   reporting proxy, so a keyed proxy that lists another proxy's session can
-  still keep it from the idle sweep; that check needs the egress proxy recorded
-  per playback session, which later phases add with the authorize and sync
-  routes.
+  keep it from the idle sweep. That check needs the egress proxy of each
+  playback session, which the core does not record.
 - **Shadow reports** (`"shadow": true`): a proxy that still writes its own
   records to Redis can send what it would report. The core checks the report
   as it would a real one (bounds, session ids, telemetry, deliveries), fences
@@ -427,14 +455,12 @@ a transcode node's is.
   (`unlisted_session`, `over_budget`), and the core answers every shadow
   report `200` with a `nodecontrol.ShadowReportResult`
   (`{"truncated", "unlisted_deliveries", "over_budget_deliveries"}`, zero
-  members omitted). A core from before this answers `204`, which the proxy
-  reads as nothing lost. Open for maintainers: shadow reports are discarded
-  and only counted; whether mismatches should surface anywhere but the
-  proxy's own metrics, log and status is undecided.
+  members omitted). The proxy reads an answer without a body as nothing
+  lost (`nodecontrol.Client.PostShadowReport`).
 
-A core without the shadow field would ingest a shadow report as a real one.
-That cannot happen in practice: a proxy's signed requests are accepted only by
-a core whose `RequireNode` takes proxy keys, which ships with this handling.
+Every core that accepts a proxy's key knows the `shadow` field, so a shadow
+report is never ingested as a real one: `RequireNode` refuses a proxy's
+signed request on any core that would not.
 
 On the node, `nodecontrol.Reporter.SetSessionReports` supplies the sessions
 and their delivery records together and is told which reports the core
@@ -472,7 +498,8 @@ without its session. It reads the tracker's memory, never the store, so it
 also works on a tracker that writes to Redis: that is what a shadow report is
 built from. `nodecontrol.Reporter.SetSessionReports` wires it into the
 reporter, which calls `SessionReport.Acknowledge` when the core accepts the
-report (`204`), and not when the report fails or is refused as not newer.
+report (`204`, or `200` for a shadow report), and not when the report fails or
+is refused as not newer.
 
 - **Sessions.** The report lists the record of every session the tracker
   counts. A lingering session is listed until its linger ends, and a session
@@ -556,9 +583,9 @@ the other's reports through `ScopeDeliveries`, `IngestNodeSessions` and
 `IngestDeliveries` as the core does, and compare what `ListAll` and
 `RecentDeliveries` read.
 
-No proxy is built with a reporting tracker yet. Shadow mode builds its
-reports from `ReportSnapshot` through `SetSessionReports`, on the proxy's
-Redis-backed tracker; see [shadow mode](#shadow-mode).
+No proxy is built with a reporting tracker. Shadow mode builds its reports
+from `ReportSnapshot` through `SetSessionReports`, on the proxy's Redis-backed
+tracker; see [shadow mode](#shadow-mode).
 
 ### Logs
 
@@ -582,9 +609,8 @@ transcode node starts from, read the same way: `SILO_NODE_KEY_FILE` may name a
 file holding the key, and `SILO_CORE_SPKI_SHA256` pins the core's TLS key.
 Without both, nothing new runs and the proxy's health and status are as they
 were. One without the other, or a malformed value, logs a warning and leaves
-shadow mode off; the proxy starts either way. Open for maintainers: there is
-no variable that names the mode (database, shadow or key-only); a later
-key-only proxy will need one, or a rule such as "no `DATABASE_URL`".
+shadow mode off; the proxy starts either way. No variable names the mode: the
+two variables being set is what turns it on.
 
 A plain-HTTP `SILO_CORE_URL` off this host without `SILO_CORE_SPKI_SHA256`
 logs a warning at startup, as on a transcode node: shadow reports carry
@@ -653,8 +679,7 @@ checks and fences each one and keeps nothing else
 ([shadow reports](#reports)) and answers what a real report would have
 lost; the proxy counts such a report `partial`.
 
-It does not ship logs to the core and does not ask for any of the later
-phases' routes.
+It does not ship logs to the core, and it calls no other route.
 
 ### What it never does
 
@@ -707,5 +732,5 @@ mismatches, partial reports) are logged at most every five minutes per kind
 (`proxyShadowWarnInterval`); failed reports are logged by the reporter, at
 most once a minute.
 
-Open for maintainers: mismatches surface only in the proxy's metrics, log and
-`/status`, and the core keeps nothing of a shadow report but its counters.
+Mismatches surface only in the proxy's metrics, log and `/status`. The core
+keeps nothing of a shadow report but its counters.

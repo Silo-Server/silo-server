@@ -73,8 +73,9 @@ type healthResponse struct {
 	KeyRejected bool `json:"key_rejected"`
 	// NodeKeyAuth is a proxy saying it verifies requests signed with its own
 	// node key. A proxy that omits it runs a build from before proxies took
-	// keys: it verifies with the shared secret only, so once its row holds a
-	// key it refuses every request the core signs for it.
+	// keys, or has not found its own row and cannot look its key up: it
+	// verifies with the shared secret only, so once its row holds a key it
+	// refuses every request the core signs for it.
 	NodeKeyAuth bool `json:"node_key_auth"`
 }
 
@@ -94,9 +95,10 @@ const (
 	// signed calls the core refuses: a replaced key, a deleted node, or a
 	// clock more than 30 seconds off.
 	UnhealthyKeyRejected = "key_rejected"
-	// UnhealthyNodeKeyUnsupported is a proxy whose row holds a key but whose
-	// binary predates proxy keys: the core signs for it with that key, and it
-	// can verify only the shared secret.
+	// UnhealthyNodeKeyUnsupported is a proxy whose row holds a key but which
+	// does not verify with it: its binary predates proxy keys, or it has not
+	// found its own row. The core signs for it with that key, and it can
+	// verify only the shared secret.
 	UnhealthyNodeKeyUnsupported = "node_key_unsupported"
 	// UnhealthyNodeKeyUnreadable is a proxy whose row holds a key this server
 	// cannot decrypt (a changed SECRET_KEY, or a ciphertext moved between
@@ -305,8 +307,9 @@ func unhealthyDetail(reason string) string {
 	case UnhealthyNodeControlMissing:
 		return "the node runs a build older than this server; upgrade it to take work again"
 	case UnhealthyNodeKeyUnsupported:
-		return "the proxy has been issued a node key but runs a build that cannot verify requests signed with it, " +
-			"so it refuses every request this server signs for it; upgrade the proxy"
+		return "the proxy has been issued a node key but does not verify requests signed with it, so it refuses every request " +
+			"this server signs for it: it runs an older build (upgrade it), or it has not found its own node row " +
+			"(check that its URL or name matches the row)"
 	case UnhealthyNodeKeyUnreadable:
 		return "the proxy's stored node key cannot be decrypted with this server's SECRET_KEY, so nothing can sign a request to it; " +
 			"issue the proxy a new key"

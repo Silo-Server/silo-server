@@ -55,9 +55,10 @@ func (h *NodeHandler) refreshNodeKeys(ctx context.Context, nodeID int) {
 // Once a proxy's row holds a key, every API server signs for the proxy with
 // that key and never with the shared secret again. A proxy binary from before
 // proxy keys verifies with the shared secret only, so it would refuse every
-// request from then on, and nothing takes a key off a row. A proxy that
-// answers its health check without node_key_auth is such a binary, and is
-// refused with nodepool.ErrProxyKeyUnsupported. One that does not answer is
+// request from then on, and nothing takes a key off a row. So would a current
+// proxy that has not found its own row, which cannot look its key up. A proxy
+// that answers its health check without node_key_auth is one of the two, and
+// is refused with nodepool.ErrProxyKeyUnsupported. One that does not answer is
 // not refused: a proxy that will run on its key alone needs the key before it
 // can start, so there is nothing to ask yet. If an older proxy is started on
 // that row later, the health check reports it (node_key_unsupported).
