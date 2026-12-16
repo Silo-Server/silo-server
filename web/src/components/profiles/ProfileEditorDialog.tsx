@@ -243,6 +243,7 @@ function ProfileEditorForm({
   const existingUploadedAvatarURL = keepUpload ? (profile.avatar_url ?? "") : "";
   const previewImage =
     filePreviewURL || selectedPreset?.url || (!avatarChanged && profile?.avatar_url) || "";
+  const usesInitials = !avatarFile && !draft.avatarPreset && !keepUpload && !previewImage;
 
   useEffect(() => {
     return () => {
@@ -429,6 +430,19 @@ function ProfileEditorForm({
                         : t("web.profiles.editor.initialsFallback")}
               </div>
             </div>
+            <Button
+              type="button"
+              variant={usesInitials ? "default" : "outline"}
+              size="sm"
+              className="h-auto min-h-8 max-w-full py-1 text-center whitespace-normal"
+              aria-pressed={usesInitials}
+              disabled={isPending}
+              onClick={() => {
+                if (!usesInitials) selectPreset("");
+              }}
+            >
+              {t("web.profiles.helpers.avatar.style.initials.label")}
+            </Button>
           </div>
 
           <div className="flex-1 space-y-4">
