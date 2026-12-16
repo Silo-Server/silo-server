@@ -299,6 +299,26 @@ use the signed origin/artifact via a node-bearer request and forward only the
 existing representation/range headers. Attested-download tokens require a matching
 origin execution fingerprint and file size before bytes are admitted.
 
+Download tokens, and the tokens for the proxy's `/stream/bandwidth-probe/{token}`,
+carry `pxnid`: the `stream_nodes.id` of the proxy the API redirected the client
+to, the same identity routed playback binds its egress to. A proxy refuses a
+token bound to another proxy with 403, so a token seen on one proxy draws no
+bytes or probe capacity from a sibling, and refuses a bound token with 503 while
+it cannot confirm its own row id. The binding is to the `stream_nodes` row, not
+to a process: a restarted or replaced proxy process that registers as the same
+row serves the tokens issued for it, and two rows that share a backend URL do
+not serve each other's. The API never picks a proxy without a row id, a proxy
+advertises `bandwidth_probe_v1` only once it knows its row id, and the API keys
+its preflight cache by row as well as URL. The API's download preflight is a
+`HEAD` with the same token to the same proxy, so a refusal there makes the API
+serve the bytes itself and log a warning; the proxy logs its refusals too.
+
+A token without `pxnid` comes from an API that predates the binding; proxies
+accept it until it expires (15 minutes for a download, two for a probe), so
+neither side of a rolling upgrade breaks downloads or probes in flight. A proxy
+that predates the binding ignores the claim and serves the token as before. The
+claim is additive and the token methods are unchanged.
+
 The relay preserves any 2xx, 304, 412 and 416 from the origin; other origin failures
 become 502, except 404 remains 404 and may report the exact missing artifact.
 The retained description therefore uses a 2XX response range and wildcard media;

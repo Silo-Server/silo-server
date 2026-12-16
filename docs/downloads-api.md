@@ -929,7 +929,10 @@ never redirected, and neither are files no proxy node can reach or
 follow the redirect or accept the direct response; they cannot assume either.
 
 Callers cannot supply a path or proxy URL: the server authorizes the request,
-then picks a target and mints a short-lived signed proxy URL for it. A failed proxy
+then picks a target and mints a short-lived signed proxy URL for it. The URL works
+only on the proxy it names; another proxy answers `403`, and the named proxy
+answers `503` while it cannot confirm its own identity. Request the download
+from the API again in either case. A failed proxy
 preflight falls back to a freshly authorized direct serve. A `307` is not proof of
 delivery, and an issued proxy token keeps its own expiry and revocation limits.
 

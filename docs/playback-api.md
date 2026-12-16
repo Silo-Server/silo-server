@@ -87,7 +87,10 @@ served from a remote node can take a different one. `media_path=true`, the form
 picks the egress that the direct-play routing policy would use for the
 caller's network or provider path. When that is a proxy, the answer is `307` to
 the proxy's `/stream/bandwidth-probe/{token}?size=N` with a two-minute token
-valid only for probes; the proxy applies the same limits. When the API serves
+valid only for probes on that proxy; another proxy answers `403`, and that
+proxy answers `503` while it cannot confirm its own identity. The API does not
+send probes to such a proxy, so a `503` is brief; ask the API for a new probe.
+The proxy applies the same limits. When the API serves
 direct play, it sends the bytes itself. When a proxy-only policy has no proxy
 that serves probes, the answer is `503 dependency_unavailable`, never a
 measurement of the API path.

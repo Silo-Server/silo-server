@@ -25,7 +25,7 @@ var probeWriteTimeout = 2 * time.Minute
 var probeEndHook func()
 
 func (s *Server) handleBandwidthProbe(w http.ResponseWriter, r *http.Request) {
-	claims := s.verifyToken(w, r)
+	claims := s.verifyProxyBoundToken(w, r)
 	if claims == nil {
 		return
 	}

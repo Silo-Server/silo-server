@@ -297387,7 +297387,7 @@
             }
           }
         ],
-        "description": "Signed, expiring download or attested-download token required despite public outer middleware. Playback tokens are refused. Local files use extension-derived media and ServeContent conditions/ranges; remote artifacts use a node-bearer hop with filtered headers. Attested remote delivery must match the token fingerprint and size. Missing remote artifacts may report exact node/artifact unavailability; read interruption can truncate committed bytes. No preparation, durable transfer or automatic replay is implied.",
+        "description": "Signed, expiring download or attested-download token required despite public outer middleware. Playback tokens are refused. A token bound to another proxy is refused with 403; a bound token on a proxy that cannot confirm its own node identity gets 503. Tokens without a binding predate it and are accepted until they expire. Local files use extension-derived media and ServeContent conditions/ranges; remote artifacts use a node-bearer hop with filtered headers. Attested remote delivery must match the token fingerprint and size. Missing remote artifacts may report exact node/artifact unavailability; read interruption can truncate committed bytes. No preparation, durable transfer or automatic replay is implied.",
         "listener": "proxy",
         "method": "GET",
         "path": "/downloads/file/{token}",
@@ -297506,6 +297506,16 @@
               }
             },
             "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -297671,7 +297681,7 @@
             }
           }
         ],
-        "description": "Signed, expiring download or attested-download token required despite public outer middleware. Playback tokens are refused. Local files use extension-derived media and ServeContent conditions/ranges; remote artifacts use a node-bearer hop with filtered headers. Attested remote delivery must match the token fingerprint and size. Missing remote artifacts may report exact node/artifact unavailability; read interruption can truncate committed bytes. No preparation, durable transfer or automatic replay is implied. HEAD is a preflight and does not create active transfer tracking. The HTTP server suppresses response bytes.",
+        "description": "Signed, expiring download or attested-download token required despite public outer middleware. Playback tokens are refused. A token bound to another proxy is refused with 403; a bound token on a proxy that cannot confirm its own node identity gets 503. Tokens without a binding predate it and are accepted until they expire. Local files use extension-derived media and ServeContent conditions/ranges; remote artifacts use a node-bearer hop with filtered headers. Attested remote delivery must match the token fingerprint and size. Missing remote artifacts may report exact node/artifact unavailability; read interruption can truncate committed bytes. No preparation, durable transfer or automatic replay is implied. HEAD is a preflight and does not create active transfer tracking. The HTTP server suppresses response bytes.",
         "listener": "proxy",
         "method": "HEAD",
         "path": "/downloads/file/{token}",
@@ -297774,6 +297784,9 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
           },
           "404": {
             "description": "Not Found"
@@ -299576,7 +299589,7 @@
             }
           }
         ],
-        "description": "Requires an expiring token with bandwidth-probe purpose and an account. Returns random, uncompressed bytes with Cache-Control: no-store. Playback tokens are refused. Limits concurrent probes and bytes per account; rate limits return Retry-After.",
+        "description": "Requires an expiring token with bandwidth-probe purpose and an account. Returns random, uncompressed bytes with Cache-Control: no-store. Playback tokens are refused, and so is a token bound to another proxy. Limits concurrent probes and bytes per account; rate limits return Retry-After.",
         "listener": "proxy",
         "method": "GET",
         "path": "/stream/bandwidth-probe/{token}",
@@ -299610,7 +299623,7 @@
             "description": "Invalid or expired token"
           },
           "403": {
-            "description": "Wrong token purpose or account"
+            "description": "Wrong token purpose or account, or a token bound to another proxy"
           },
           "429": {
             "description": "Rate limited",
@@ -299621,6 +299634,9 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Token bound to a proxy, and this proxy cannot confirm its own node identity"
           }
         }
       },

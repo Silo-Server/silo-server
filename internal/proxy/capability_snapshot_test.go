@@ -163,10 +163,10 @@ func TestProxyCapabilityHashTracksTransformations(t *testing.T) {
 	}
 }
 
-// A proxy sends a connection receipt only when it can name itself, so it
-// advertises connection_receipt_v1 only then: the API never picks an unnamed
-// proxy for an enrolled device's probe.
-func TestProxyAdvertisesReceiptsOnlyWhenItKnowsItsNodeID(t *testing.T) {
+// A proxy sends a connection receipt, and accepts a probe token bound to it,
+// only when it can name itself, so it advertises connection_receipt_v1 and
+// bandwidth_probe_v1 only then: the API never sends a probe to an unnamed proxy.
+func TestProxyAdvertisesProbesAndReceiptsOnlyWhenItKnowsItsNodeID(t *testing.T) {
 	const secret = "capability-secret"
 	server := newCapabilityProxyServer(t, secret)
 	for _, tc := range []struct {
@@ -183,8 +183,8 @@ func TestProxyAdvertisesReceiptsOnlyWhenItKnowsItsNodeID(t *testing.T) {
 			if got := slices.Contains(info.TransportFeatures, playback.TransportFeatureConnectionReceiptV1); got != tc.want {
 				t.Fatalf("connection_receipt_v1 advertised = %v, want %v (features %v)", got, tc.want, info.TransportFeatures)
 			}
-			if !slices.Contains(info.TransportFeatures, playback.TransportFeatureBandwidthProbeV1) {
-				t.Fatalf("features %v lost bandwidth_probe_v1", info.TransportFeatures)
+			if got := slices.Contains(info.TransportFeatures, playback.TransportFeatureBandwidthProbeV1); got != tc.want {
+				t.Fatalf("bandwidth_probe_v1 advertised = %v, want %v (features %v)", got, tc.want, info.TransportFeatures)
 			}
 		})
 	}

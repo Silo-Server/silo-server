@@ -297,8 +297,11 @@ func (h *DownloadHandler) redirectToProxy(w http.ResponseWriter, r *http.Request
 	}
 	sessionID := fmt.Sprintf("download-%s-%d", reservationKey, time.Now().UnixNano())
 	accessPath := netaccess.PathFromContext(r.Context())
+	// The token is bound to the proxy's stream_nodes row, so a proxy with no
+	// row id is never picked: a token it could not be bound to would let any
+	// proxy serve it.
 	plan := h.nodePlanner.PlanDownloadWith(sessionID, func(node *nodepool.Node) bool {
-		return node.ClientURLFor(accessPath) != ""
+		return node.ID > 0 && node.ClientURLFor(accessPath) != ""
 	}, target.OriginNodeGroup)
 	if plan.ProxyNode == nil {
 		return false, nil
@@ -340,6 +343,7 @@ func (h *DownloadHandler) redirectToProxy(w http.ResponseWriter, r *http.Request
 		UserID:                       userID,
 		ProfileID:                    profileID,
 		MediaFileID:                  target.MediaFileID,
+		ProxyNodeID:                  plan.ProxyNode.ID,
 	}, secret, proxyDownloadTokenTTL)
 	if err != nil {
 		releaseReservation()
@@ -352,7 +356,9 @@ func (h *DownloadHandler) redirectToProxy(w http.ResponseWriter, r *http.Request
 	// be unreachable from here — a tailnet origin resolves only on tailnet
 	// members, and this process need not be one. The verdict is about the
 	// proxy's ability to read the file, not about any one access path, so the
-	// cache key is the backend URL plus the target and is shared by every path.
+	// cache key is the backend URL, the proxy's row id and the target, and is
+	// shared by every path. The row id is in it because the token is bound to
+	// that row: two rows that share a backend URL answer differently.
 	tokenPath := "/downloads/file/" + url.PathEscape(token)
 	location := clientBase + tokenPath
 	targetKey := target.Path
@@ -360,7 +366,7 @@ func (h *DownloadHandler) redirectToProxy(w http.ResponseWriter, r *http.Request
 		targetKey = target.OriginNodeURL + "\x00" + target.OriginArtifactID
 	}
 	backendBase := strings.TrimRight(plan.ProxyNode.URL, "/")
-	cacheKey := backendBase + "\x00" + targetKey
+	cacheKey := backendBase + "\x00" + strconv.Itoa(plan.ProxyNode.ID) + "\x00" + targetKey
 	if !h.proxyCanServe(r.Context(), cacheKey, backendBase+tokenPath) {
 		releaseReservation()
 		return false, nil
@@ -410,7 +416,15 @@ func (h *DownloadHandler) proxyCanServe(ctx context.Context, cacheKey, probeURL 
 		reachable = resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusMultipleChoices
 	}
 	if err == nil && !reachable {
-		slog.DebugContext(ctx, "download proxy preflight unavailable; serving locally", "component", "api", "status", resp.StatusCode)
+		// A proxy that refuses the token it was issued (403, or 503 while it
+		// cannot name itself) is misconfigured, and every download it would
+		// have served leaves through the API. The cache above spaces this to
+		// one line per proxy and target every few seconds.
+		level := slog.LevelDebug
+		if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusServiceUnavailable {
+			level = slog.LevelWarn
+		}
+		slog.Log(ctx, level, "download proxy preflight unavailable; serving locally", "component", "api", "status", resp.StatusCode)
 	}
 	h.preflightMu.Lock()
 	if h.preflightCache == nil {

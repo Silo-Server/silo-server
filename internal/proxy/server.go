@@ -34,6 +34,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/downloads"
 	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/logredact"
+	"github.com/Silo-Server/silo-server/internal/logthrottle"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodeconfig"
@@ -494,11 +495,13 @@ func (s *Server) buildCapabilitySnapshotLocked(ctx context.Context) (playback.HW
 		return playback.HWAccelInfo{}, err
 	}
 	info.Transformations = registry.Advertised()
-	info.TransportFeatures = []string{playback.TransportFeatureProgressiveRemuxRelayV1, playback.TransportFeatureThemeAudioEgressV1, playback.TransportFeatureBandwidthProbeV1, playback.TransportFeatureRemuxRangeRefusalV1}
-	// A probe receipt names this node, so a proxy that has not learned its node
-	// ID sends none and must not advertise them.
+	info.TransportFeatures = []string{playback.TransportFeatureProgressiveRemuxRelayV1, playback.TransportFeatureThemeAudioEgressV1, playback.TransportFeatureRemuxRangeRefusalV1}
+	// A probe token is bound to this node and a probe receipt names it, so a
+	// proxy that has not learned its node ID would refuse the one and send none
+	// of the other: it advertises neither, and the API measures through a
+	// sibling instead.
 	if id, known := s.currentNodeRowID(); known && id > 0 {
-		info.TransportFeatures = append(info.TransportFeatures, playback.TransportFeatureConnectionReceiptV1)
+		info.TransportFeatures = append(info.TransportFeatures, playback.TransportFeatureBandwidthProbeV1, playback.TransportFeatureConnectionReceiptV1)
 	}
 	// Advertised before the hash is taken, because it is part of what the hash
 	// covers: a build that needs longer reaches the sweep rather than sitting
@@ -769,6 +772,50 @@ func proxyEgressStatusV3(
 	return 0
 }
 
+// verifyProxyBoundToken verifies a download or bandwidth-probe token and the
+// proxy it is bound to. A token bound to another proxy is refused with 403,
+// and a bound token reaching a proxy that cannot name itself with 503, as
+// routed playback refuses an egress it cannot confirm. A token with no binding
+// comes from a server that predates it and is accepted until it expires.
+func (s *Server) verifyProxyBoundToken(w http.ResponseWriter, r *http.Request) *streamtoken.Claims {
+	claims := s.verifyToken(w, r)
+	if claims == nil || claims.ProxyNodeID == 0 {
+		return claims
+	}
+	nodeID, known := s.currentNodeRowID()
+	if !known || nodeID <= 0 {
+		warnBoundTokenRefused(r, http.StatusServiceUnavailable, claims.ProxyNodeID, 0)
+		http.Error(w, "proxy identity unavailable", http.StatusServiceUnavailable)
+		return nil
+	}
+	if claims.ProxyNodeID != nodeID {
+		warnBoundTokenRefused(r, http.StatusForbidden, claims.ProxyNodeID, nodeID)
+		http.Error(w, "token issued for another proxy", http.StatusForbidden)
+		return nil
+	}
+	return claims
+}
+
+// boundTokenRefusalLog spaces the warnings about refused bound tokens. The API
+// stops redirecting to a proxy that refuses its preflight, so a refusal that
+// repeats means a misconfigured proxy is pushing its traffic onto the API.
+var boundTokenRefusalLog = logthrottle.New[[3]int](time.Minute)
+
+// warnBoundTokenRefused logs a download or probe token refused for naming
+// another proxy (403) or reaching a proxy that cannot name itself (503).
+func warnBoundTokenRefused(r *http.Request, status, boundNodeID, nodeID int) {
+	if !boundTokenRefusalLog.Allow([3]int{status, boundNodeID, nodeID}) {
+		return
+	}
+	if status == http.StatusServiceUnavailable {
+		slog.WarnContext(r.Context(), "refused a token bound to a proxy: this proxy has not learned its node ID",
+			"component", "proxy", "status", status, "token_node_id", boundNodeID)
+		return
+	}
+	slog.WarnContext(r.Context(), "refused a token issued for another proxy",
+		"component", "proxy", "status", status, "token_node_id", boundNodeID, "node_id", nodeID)
+}
+
 func (s *Server) currentNodeRowID() (int, bool) {
 	if s == nil || s.nodeRowID == nil {
 		return 0, false
@@ -909,7 +956,7 @@ func (s *Server) serveDirectPlayClaims(w http.ResponseWriter, r *http.Request, c
 }
 
 func (s *Server) handleDownloadFile(w http.ResponseWriter, r *http.Request) {
-	claims := s.verifyToken(w, r)
+	claims := s.verifyProxyBoundToken(w, r)
 	if claims == nil {
 		return
 	}
