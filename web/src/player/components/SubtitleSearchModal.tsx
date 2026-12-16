@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react";
 import type { PlayerConfig } from "../context/PlayerConfigContext";
 import { playerV2 } from "../player-v2";
 import type { SubtitleLanguageDetection, SubtitleResult } from "@/api/types";
@@ -77,10 +77,11 @@ export function SubtitleSearchModal({
   const modalRef = useRef<HTMLDivElement>(null);
   const downloadGeneration = useRef(0);
   const uploadedSubtitle = useRef<StoredSubtitle | undefined>(undefined);
-  useEffect(() => {
+  useLayoutEffect(() => {
     downloadGeneration.current++;
     setDownloading(null);
     return () => {
+      // Invalidate completions during the commit that replaces this modal.
       downloadGeneration.current++;
     };
   }, [playerConfig, mediaFileId, isOpen]);
@@ -173,6 +174,7 @@ export function SubtitleSearchModal({
   );
 
   const handleUploadSuccess = useCallback(() => {
+    if (!modalRef.current) return;
     onSubtitleDownloaded(uploadedSubtitle.current, "upload");
     onClose();
   }, [onSubtitleDownloaded, onClose]);

@@ -434,7 +434,7 @@ export function SubtitleMenu({
 
       {searchOpen && mediaFileId && playerConfig && (
         <SubtitleSearchModal
-          key={sessionId}
+          key={`${sessionId}:${mediaFileId}`}
           mediaFileId={mediaFileId}
           playerConfig={playerConfig}
           isOpen={searchOpen}
