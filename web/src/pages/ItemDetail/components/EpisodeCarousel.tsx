@@ -58,6 +58,15 @@ export default function EpisodeCarousel({
   const t = useT();
   const navigate = useNavigate();
   const [showSeason, setShowSeason] = useState(false);
+  const [browse, setBrowse] = useState<{ page: number; index: number }>();
+  // Only reset season-specific controls. Keep the pill strip and its focus
+  // mounted while the new episode list loads.
+  const [previousSeason, setPreviousSeason] = useState(season.content_id);
+  if (previousSeason !== season.content_id) {
+    setPreviousSeason(season.content_id);
+    setShowSeason(false);
+    setBrowse(undefined);
+  }
   // One translation job covers the season overview and all its episodes.
   const detail = useCatalogItemDetail(showSeason ? season.content_id : undefined, libraryId);
   const pendingLanguage = episodes.find(
@@ -71,7 +80,6 @@ export default function EpisodeCarousel({
   });
   const target = rowForEpisode(episodes, playId);
   const currentId = selectedId ?? target?.content_id;
-  const [browse, setBrowse] = useState<{ page: number; index: number }>();
   const wide = useMediaQuery("(min-width: 48rem)");
   const lastPage = Math.max(0, Math.ceil(episodes.length / EPISODES_PER_PAGE) - 1);
   const page = Math.min(lastPage, browse?.page ?? episodePage(episodes, currentId));
@@ -158,6 +166,7 @@ export default function EpisodeCarousel({
         {controls}
         {long && (
           <EpisodePicker
+            key={season.content_id}
             episodes={episodes}
             page={page}
             onSelect={openEpisode}
@@ -211,11 +220,15 @@ export default function EpisodeCarousel({
           </Button>
         </div>
       ) : loading ? (
-        <EpisodeCarouselSkeleton />
+        <EpisodeCarouselSkeleton showHeading={false} />
       ) : !visible.length ? (
         <p className="text-muted-foreground py-4 text-sm">{t("web.detail.seasons.noEpisodes")}</p>
       ) : (
-        <div ref={emblaRef} key={page} className="embla__viewport -mx-1 overflow-hidden px-1 py-1">
+        <div
+          ref={emblaRef}
+          key={`${season.content_id}:${page}`}
+          className="embla__viewport -mx-1 overflow-hidden px-1 py-1"
+        >
           <ul className="embla__container flex cursor-grab list-none gap-4" role="list">
             {visible.map((episode, i) => (
               <li

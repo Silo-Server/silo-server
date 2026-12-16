@@ -1,6 +1,8 @@
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import type { ItemDetail } from "@/api/types";
+import type { EpisodesResponse, ItemDetail } from "@/api/types";
+import { useQueryClient } from "@tanstack/react-query";
+import { catalogKeys } from "@/hooks/queries/keys";
 import { buildFieldFilterHref } from "@/pages/catalogSearchParams";
 import { useStartShuffle } from "@/hooks/queries/shuffles";
 import { useRefreshItemMetadata } from "@/hooks/queries/items";
@@ -24,7 +26,7 @@ import { useSeriesDetailWatchTogether } from "@/pages/watchtogether/DetailWatchT
 import { useOnViewTranslation } from "@/hooks/useOnViewTranslation";
 import EpisodeContent from "./EpisodeContent";
 import EpisodeCarousel from "./components/EpisodeCarousel";
-import SeasonPicker from "./components/SeasonPicker";
+import SeasonPicker, { type SeasonAnchor } from "./components/SeasonPicker";
 import { selectSeason, rowForEpisode } from "./seriesNavigation";
 import { Button } from "@/components/ui/button";
 import { formatEpisodeLabel } from "@/lib/episodeCardLabels";
@@ -63,7 +65,7 @@ export default function SeriesContent({
   showAdvisoryAge,
 }: {
   item: ItemDetail;
-  selection?: ItemDetail;
+  selection?: ItemDetail | { type: "season"; season_number: number };
   /**
    * The page's ?libraryId= scope. Season and episode links keep it, and the
    * match and split dialogs search in it.
@@ -97,6 +99,7 @@ export default function SeriesContent({
     [item, libraryId],
   );
 
+  const seasonAnchor = useRef<SeasonAnchor | null>(null);
   const [editOpen, setEditOpen] = useState(false);
   const [matchOpen, setMatchOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
@@ -133,12 +136,23 @@ export default function SeriesContent({
   const firstNetwork = (item.networks ?? [])[0];
   const episodeCount = seasons.reduce((sum, s) => sum + s.episode_count, 0);
   const episode = selection?.type === "episode" ? selection : undefined;
-  // While browsing a different season, keep Resume labeled with the series'
-  // actual play target. A single detail read avoids loading a second season list.
+  // Keep the series Resume label when leaving its season. A direct link may
+  // need a detail read, but a pill switch can reuse the row we just showed.
+  const queryClient = useQueryClient();
   const otherSeason =
     selection?.type === "season" && selection.season_number !== item.play_season_number;
+  const cachedPlayRow =
+    otherSeason && item.play_season_number != null
+      ? rowForEpisode(
+          queryClient.getQueryData<EpisodesResponse>(
+            catalogKeys.seasonEpisodes(item.content_id, item.play_season_number, libraryId),
+          )?.episodes ?? [],
+          item.play_content_id,
+        )
+      : undefined;
   const { data: playDetail } = useCatalogItemDetail(
-    otherSeason || (!selection && item.play_season_number == null && seasons.length > 1)
+    (otherSeason && !cachedPlayRow) ||
+      (!selection && item.play_season_number == null && seasons.length > 1)
       ? item.play_content_id
       : undefined,
     libraryId,
@@ -155,14 +169,15 @@ export default function SeriesContent({
   const playback = useEpisodePlaybackList(item.content_id, seasonNumber, libraryId, episodes);
   const row = rowForEpisode(episodes, episode?.content_id);
   const playRow = rowForEpisode(episodes, item.play_content_id);
-  const playTarget = playRow ?? playDetail;
+  const playTarget = playRow ?? cachedPlayRow ?? playDetail;
   const playCode =
     playTarget?.season_number != null && playTarget.episode_number != null
       ? formatEpisodeLabel({
           season_number: playTarget.season_number,
           episode_number:
-            playRow?.spanned_episodes?.find((part) => part.content_id === item.play_content_id)
-              ?.episode_number ?? playTarget.episode_number,
+            (playRow ?? cachedPlayRow)?.spanned_episodes?.find(
+              (part) => part.content_id === item.play_content_id,
+            )?.episode_number ?? playTarget.episode_number,
           air_date: playTarget.air_date,
           episode_labels: item.episode_labels,
         })
@@ -182,7 +197,6 @@ export default function SeriesContent({
   ) : (
     season && (
       <EpisodeCarousel
-        key={season.content_id}
         season={season}
         seriesId={item.content_id}
         episodes={episodes}
@@ -194,6 +208,7 @@ export default function SeriesContent({
         episodeLabels={item.episode_labels}
         controls={
           <SeasonPicker
+            anchorRef={seasonAnchor}
             seriesId={item.content_id}
             seasons={seasons}
             current={season}

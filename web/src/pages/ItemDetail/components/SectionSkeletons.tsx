@@ -59,7 +59,7 @@ export function RecommendationGridSkeleton({ count = 6 }: { count?: number }) {
 /** The episode card caption: title line, date and runtime, three description lines. */
 function EpisodeCaptionSkeleton() {
   return (
-    <div className="mt-2 space-y-1.5">
+    <div className="mt-2 min-h-[6.5rem] space-y-1.5">
       <Skeleton className="h-4 w-32" />
       <Skeleton className="h-3 w-24" />
       <Skeleton className="h-3 w-full" />
@@ -70,13 +70,19 @@ function EpisodeCaptionSkeleton() {
 }
 
 /** Skeleton for a horizontal episode carousel (landscape cards + text) */
-export function EpisodeCarouselSkeleton({ count = 5 }: { count?: number }) {
+export function EpisodeCarouselSkeleton({
+  count = 5,
+  showHeading = true,
+}: {
+  count?: number;
+  showHeading?: boolean;
+}) {
   return (
     <div>
-      <Skeleton className="mb-5 h-6 w-36" />
-      <div className="flex gap-3 overflow-hidden">
+      {showHeading && <Skeleton className="mb-5 h-6 w-36" />}
+      <div className="flex gap-4 overflow-hidden py-1">
         {Array.from({ length: count }, (_, i) => (
-          <div key={i} className="w-[240px] shrink-0">
+          <div key={i} className="w-[min(64vw,17rem)] shrink-0 lg:w-[clamp(14rem,20vw,22rem)]">
             <Skeleton className="aspect-video w-full rounded-[1.1rem]" />
             <EpisodeCaptionSkeleton />
           </div>

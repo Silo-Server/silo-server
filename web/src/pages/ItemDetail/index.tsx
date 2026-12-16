@@ -1,7 +1,7 @@
 import { useThemeMusic } from "./useThemeMusic";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { useParams, useSearchParams } from "react-router";
-import { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
+import { useLocation, useParams, useSearchParams } from "react-router";
+import { useCatalogItemDetail, useCatalogSeriesSeasons } from "@/hooks/queries/catalogRead";
 import { useAvailableUserLibraries, useUserLibraries } from "@/hooks/queries/libraries";
 import type { ItemDetail } from "@/api/types";
 import { isNotFoundProblem } from "@/api/v2/request";
@@ -148,13 +148,20 @@ export default function ItemDetail() {
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
   const libraryId = parseOptionalLibraryId(searchParams.get("libraryId"));
+  const { state } = useLocation();
+  // A pill keeps its real season URL. While the series is open, resolve that
+  // URL from its scoped list so the existing series query stays mounted.
+  // Direct links and reloads without the list still resolve through the catalog.
+  const seriesId = typeof state?.seasonSeriesId === "string" ? state.seasonSeriesId : undefined;
+  const { data: knownSeasons } = useCatalogSeriesSeasons(seriesId, libraryId, { enabled: false });
+  const pickedSeason = knownSeasons?.seasons.find((season) => season.content_id === id);
   const {
     data: cachedItem,
     isLoading: loading,
     isFetching,
     error: itemError,
     refetch,
-  } = useCatalogItemDetail(id, libraryId);
+  } = useCatalogItemDetail(pickedSeason ? seriesId : id, libraryId);
   const itemNotFound = isNotFoundProblem(itemError);
   // A 404 outranks cached detail. A refetch that finds the item gone, or out
   // of the viewer's reach, leaves the old item in the cache, and that page
@@ -280,7 +287,9 @@ export default function ItemDetail() {
         <SeriesContent
           key={`${series.content_id}:${libraryId ?? ""}`}
           item={series}
-          selection={child}
+          selection={
+            pickedSeason ? { type: "season", season_number: pickedSeason.season_number } : child
+          }
           libraryId={libraryId}
           showAdvisoryAge={showAdvisoryAge}
         />

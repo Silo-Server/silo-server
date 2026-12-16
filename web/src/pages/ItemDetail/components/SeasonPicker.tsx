@@ -1,4 +1,4 @@
-import { useLayoutEffect } from "react";
+import { type RefObject, useLayoutEffect, useRef } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { Season } from "@/api/types";
 import { Button } from "@/components/ui/button";
@@ -10,12 +10,20 @@ import { buildItemHref } from "@/lib/mediaNavigation";
 import { cn } from "@/lib/utils";
 import { getSeasonDisplayTitle } from "../itemDetailLayout";
 
+export interface SeasonAnchor {
+  id: string;
+  top: number;
+  keyboard: boolean;
+}
+
 export default function SeasonPicker({
+  anchorRef,
   seriesId,
   seasons,
   current,
   libraryId,
 }: {
+  anchorRef: RefObject<SeasonAnchor | null>;
   seriesId: string;
   seasons: Season[];
   current: Season;
@@ -26,6 +34,25 @@ export default function SeasonPicker({
   const { emblaRef, emblaApi, canScrollPrev, canScrollNext, scrollPrev, scrollNext } =
     useCarouselEmbla();
   const index = seasons.indexOf(current);
+  const active = useRef<HTMLAnchorElement>(null);
+
+  // Leaving episode details replaces the hero above this strip. Keep the
+  // chosen pill under the viewer's finger even when the two heights differ.
+  useLayoutEffect(() => {
+    const saved = anchorRef.current;
+    const pill = active.current;
+    if (!saved || !pill || current.content_id !== saved.id) return;
+    if (saved.keyboard) pill.focus({ preventScroll: true });
+    // The overview decides whether to show More during layout.
+    const frame = requestAnimationFrame(() => {
+      if (anchorRef.current !== saved) return;
+      anchorRef.current = null;
+      const delta = pill.getBoundingClientRect().top - saved.top;
+      if (Math.abs(delta) > 1) window.scrollBy({ top: delta, behavior: "instant" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [anchorRef, current.content_id]);
+
   useLayoutEffect(() => {
     if (!emblaApi) return;
     // A resize or a language change can regroup the pills into different pages.
@@ -74,9 +101,28 @@ export default function SeasonPicker({
             return (
               <ViewTransitionLink
                 key={season.content_id}
+                ref={current === season ? active : undefined}
+                onClick={(event) => {
+                  if (
+                    event.defaultPrevented ||
+                    event.button !== 0 ||
+                    event.metaKey ||
+                    event.ctrlKey ||
+                    event.shiftKey ||
+                    event.altKey
+                  )
+                    return;
+                  anchorRef.current = {
+                    id: season.content_id,
+                    top: event.currentTarget.getBoundingClientRect().top,
+                    keyboard: event.detail === 0,
+                  };
+                }}
                 to={buildItemHref({ contentId: season.content_id, libraryId })}
                 itemType="season"
                 replace
+                state={{ preserveScroll: true, seasonSeriesId: seriesId }}
+                viewTransition={false}
                 prefetchOn="intent"
                 onPrefetch={() => prefetch(season)}
                 aria-current={current === season ? "true" : undefined}
