@@ -20,10 +20,10 @@ import (
 
 // AppKeyEnvelope is a signed message (docs/auth-api.md, "App key sign-in").
 type AppKeyEnvelope struct {
-	KeyID     string  `json:"kid" minLength:"1" maxLength:"64" doc:"Key ID of the key that made sig: base64url of the first 16 bytes of SHA-256 over its 65-byte public key" example:"PgujdSfBbNNyXngLWCsOgw"`
-	Payload   string  `json:"payload" minLength:"1" maxLength:"8192" doc:"base64url (no padding) of the UTF-8 JSON payload; the signatures cover silo-sync-v1.<purpose>.<payload> exactly as sent" example:"eyJwdXJwb3NlIjoic2lnbi1pbiJ9"`
-	Sig       string  `json:"sig" minLength:"1" maxLength:"128" doc:"base64url of the 64-byte r || s ECDSA P-256 signature over SHA-256 of the signing input" example:"nnyAt7pV-XsUSmpX0IAk1d0QmUrO4z9CZ5Oeoy9QlVSyCq2EED4Ns_Aakhd5DgOmSqWWrT5xs8an1Ye0a4smgg"`
-	DeviceSig *string `json:"device_sig,omitempty" minLength:"1" maxLength:"128" doc:"The device key's own signature over the same bytes. Required on introduce and enroll, refused on sign-in" example:"fMNUAuxbYE4rOU1dn5PqgBmxSoSu8GmnvtS_M3syK8N-uOt2jcfwhFX5z3BbCfmGy8V3ToHIzxZ8ySiNfdXqOw"`
+	KeyID     string  `json:"kid" minLength:"1" maxLength:"64" doc:"Key ID of the key that made sig: base64url of the first 16 bytes of SHA-256 over its 32-byte commitment" example:"PgujdSfBbNNyXngLWCsOgw"`
+	Payload   string  `json:"payload" minLength:"1" maxLength:"24576" doc:"base64url (no padding) of the UTF-8 JSON payload; the signatures cover silo-sync-v2.<purpose>.<payload> exactly as sent" example:"eyJwdXJwb3NlIjoic2lnbi1pbiJ9"`
+	Sig       string  `json:"sig" minLength:"1" maxLength:"4976" doc:"base64url of the ML-DSA-44 verification key followed by its signature over the signing input (3732 bytes total)"`
+	DeviceSig *string `json:"device_sig,omitempty" minLength:"1" maxLength:"4976" doc:"The device key's own signature over the same bytes. Required on introduce, enroll and redeem, refused on sign-in"`
 }
 
 // AppKeyEnvelopeInput is the body of introduce and sign-in: the envelope.
@@ -39,7 +39,7 @@ type EnrollAppKeysInput struct {
 	SignInDeviceHeaders
 	RawBody []byte
 	Body    struct {
-		PersonKey string         `json:"person_key" minLength:"87" maxLength:"87" doc:"The person key being enrolled: base64url of its 65-byte uncompressed P-256 point" example:"BIXPevG2yxPrIkwoRlSuZ0c0DldsVX_3OET3S0YeP0uDN7Lj-SQMccAMdvNimX-OvE62RqjlO_Fll-F9MU_kw5Q"`
+		PersonKey string         `json:"person_key" minLength:"43" maxLength:"43" doc:"The person key being enrolled: base64url of its 32-byte signing key commitment" example:"FIwawKrmkR0OjLTSmkUnD12un0Ty7HcSwnMuQ-CUsj0"`
 		Message   AppKeyEnvelope `json:"message" doc:"An enroll envelope signed with the private half of person_key"`
 	}
 }
@@ -66,7 +66,7 @@ type AppKeyChallengeOutput struct {
 // SealedReply is an answer only the holder of the request's reply key can
 // read.
 type SealedReply struct {
-	EphemeralKey string `json:"epk" doc:"The server's one-time P-256 public key, base64url of the 65-byte point" example:"BFAoQ6TpfXoAHwrvxBK7VXdPfM6Gwt7mqjIgxbn3PwlULI5vaNn1PcXf-cAKZEbeofM3XQ-a3E2RHfUs7rR74Kk"`
+	EphemeralKey string `json:"epk" doc:"The 1088-byte ML-KEM-768 ciphertext, base64url without padding"`
 	Nonce        string `json:"nonce" doc:"base64url of the 12-byte AES-256-GCM nonce" example:"uTfZ9MxcZfYkDOcc"`
 	Ciphertext   string `json:"ciphertext" doc:"base64url of the sealed answer with its 16-byte tag appended" example:"HmXEoRjnf6js2Ld9mI4A7szSS2-nsCuQzNNZO1CwSospE23QUKm4"`
 }
@@ -160,7 +160,7 @@ const enrollPayloadLocation = locationBody + ".message.payload"
 // shared structured-body cap.
 const (
 	appKeyChallengeBodyNote = " A body over 1 KiB is 413 payload_too_large."
-	appKeySignedBodyNote    = " A body over 16 KiB is 413 payload_too_large."
+	appKeySignedBodyNote    = " A body over 32 KiB is 413 payload_too_large."
 )
 
 // pendingRetryNote is how a device waiting for approval asks again.
@@ -180,7 +180,7 @@ func registerAppKeySignIn(reg *Registry) {
 	introduce.Description = "The body is an introduce envelope signed with the account's person key, with device_sig from the device key in the payload. The device key is enrolled and opens the session. For an administrator's account it is stored waiting for approval, and the device repeats signInWithAppKey until it is approved. An account holds at most 10 waiting keys inside their 24 hours; an introduce that would add an eleventh is 409 conflict, after its challenge is spent. A waiting key past its 24 hours does not count, and a retention task later revokes it. A public key already enrolled on this server is 409 conflict. Spends the per-address key_sign_in rate-limit budget." + appKeySignedBodyNote + introduceSealedReply + providerAnswersDescription
 	introduce.Errors = []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusConflict, http.StatusUnprocessableEntity, http.StatusTooManyRequests}
 	introduceOp := Operation{Operation: introduce, RetrySafety: RetrySafetyNonRetryable,
-		Class: ClassPublic, ServiceBacked: true, Audited: true, RateLimitBucket: bucketKeySignIn, MaxBodyBytes: 16 << 10}
+		Class: ClassPublic, ServiceBacked: true, Audited: true, RateLimitBucket: bucketKeySignIn, MaxBodyBytes: 32 << 10}
 	Register(reg, introduceOp, reg.introduceAppKey)
 
 	signIn := humaOp(http.MethodPost, Prefix+"/auth/keys/sign-in", "signInWithAppKey", "app-keys",
@@ -188,7 +188,7 @@ func registerAppKeySignIn(reg *Registry) {
 	signIn.Description = "The body is a sign-in envelope signed with the device key, with no device_sig. A key waiting for an administrator's approval answers approval_required, sealed, at most once every five seconds (sooner is 429 rate_limited with Retry-After) and for 24 hours; after that, or once denied, it is 403 key_denied." + pendingRetryNote + " A key whose provider binding changed during the request also answers 429 with a one-second Retry-After: wait, get a fresh challenge and sign a new envelope. That attempt goes through every sign-in check again, so it can still be refused (for example 409 provider_sign_in_required or 503). Spends the per-address key_sign_in rate-limit budget." + appKeySignedBodyNote + signInSealedReply + providerAnswersDescription
 	signIn.Errors = []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusConflict, http.StatusUnprocessableEntity, http.StatusTooManyRequests}
 	signInOp := Operation{Operation: signIn, RetrySafety: RetrySafetyNonRetryable,
-		Class: ClassPublic, ServiceBacked: true, RateLimitBucket: bucketKeySignIn, MaxBodyBytes: 16 << 10}
+		Class: ClassPublic, ServiceBacked: true, RateLimitBucket: bucketKeySignIn, MaxBodyBytes: 32 << 10}
 	Register(reg, signInOp, reg.signInWithAppKey)
 
 	enroll := humaOp(http.MethodPost, Prefix+"/auth/keys/enroll", "enrollAppKeys", "app-keys",
@@ -196,7 +196,7 @@ func registerAppKeySignIn(reg *Registry) {
 	enroll.Description = "Returns 409 capability_disabled if new enrollment is off. Only the account's own login session enrolls: an API key, an administrator acting as the account, and a session opened by device sign-in or by another app's key are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that. message is an enroll envelope signed with the private half of person_key (its kid must be person_key's ID), with device_sig. When the account has no person key, person_key is registered and takes the provider identity of the session that enrolls it. When person_key is the account's person key already, it is reused as it is, binding unchanged. A different person key on the account is 409 conflict, and so is a device key already enrolled on this server. The new device key takes the session's provider identity. The client drops the session it called with. Keys enrolled here start active, also on an administrator's account, so enroll never answers approval_required. A malformed payload field is 422 at body.message.payload." + mainProfileRule + appKeySignedBodyNote + enrollSealedReply + providerAnswersDescription
 	enroll.Errors = []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusConflict, http.StatusUnprocessableEntity, http.StatusTooManyRequests}
 	enrollOp := mainProfileOnly(Operation{Operation: enroll, RetrySafety: RetrySafetyNonRetryable,
-		ServiceBacked: true, Audited: true, RateLimitBucket: bucketKeySignIn, MaxBodyBytes: 16 << 10})
+		ServiceBacked: true, Audited: true, RateLimitBucket: bucketKeySignIn, MaxBodyBytes: 32 << 10})
 	Register(reg, withOrigins(enrollOp, grantedRefusedSignIn), reg.enrollAppKeys)
 
 	redeem := humaOp(http.MethodPost, Prefix+"/auth/grants/redeem", "redeemAppKeyGrant", "app-keys",
@@ -204,7 +204,7 @@ func registerAppKeySignIn(reg *Registry) {
 	redeem.Description = "Returns 409 capability_disabled if new enrollment is off. The body is a grant-redeem envelope signed with the app's own key, the app_key the grant inside it names, with no device_sig. The grant is a grant envelope signed by the account's person key away from this server: good for at most five minutes, for this server_id, and once. origin must be one of the grant's origins. The app's key is enrolled as kind app, enrolled_by grant, named only by the grant's signed app_name, and takes the provider identity of the person key that signed the grant. A session it opens cannot enroll keys, replace the person key, approve a device sign-in or revoke any key but its own. 403 app_grant_invalid is about the grant itself: it was already used, is for another server or address, does not verify by the account's live person key, or names an administrator's or disabled account. 403 app_grant_expired: the grant's own exp has passed. 401 signature_invalid: the redeemer does not hold the grant's app_key (the outer signature does not verify under it, or the envelope's kid is not that key's ID), or the grant-redeem envelope is outside its own iat and exp. A public key already enrolled on this server is 409 conflict. Spends the per-address key_sign_in rate-limit budget." + appKeySignedBodyNote + grantSealedReply + providerAnswersDescription
 	redeem.Errors = []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusConflict, http.StatusUnprocessableEntity, http.StatusTooManyRequests}
 	redeemOp := Operation{Operation: redeem, RetrySafety: RetrySafetyNonRetryable,
-		Class: ClassPublic, ServiceBacked: true, Audited: true, RateLimitBucket: bucketKeySignIn, MaxBodyBytes: 16 << 10}
+		Class: ClassPublic, ServiceBacked: true, Audited: true, RateLimitBucket: bucketKeySignIn, MaxBodyBytes: 32 << 10}
 	Register(reg, redeemOp, reg.redeemAppKeyGrant)
 
 	declareRetryAfter(reg, "Seconds to wait before repeating the empty POST.", challengeOp)
