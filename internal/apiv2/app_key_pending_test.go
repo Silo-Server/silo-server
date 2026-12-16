@@ -2,12 +2,16 @@ package apiv2
 
 import (
 	"context"
+	"crypto/mlkem"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	"github.com/Silo-Server/silo-server/internal/appkeys"
 	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -127,16 +131,31 @@ func TestKeyCreatingRoutesRefuseTheSessionBeforeTheProfile(t *testing.T) {
 // operation that finds the profile changed answers
 // profile_verification_required, and the app verifies the profile again.
 func TestKeyCreatingRoutesPassTheCheckedProfile(t *testing.T) {
+	reply, err := mlkem.GenerateKey768()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Enrollment seals a reply after the profile check succeeds.
+	enrolled := &handlers.AppKeyAnswer{Result: &auth.KeySignInResult{
+		Status: appkeys.ReplySignedIn, User: &models.User{ID: 2},
+		DeviceID: "0c5f1a52-7e0c-4f0e-9f43-2f1f6f0c7d11",
+		ReplyKey: reply.EncapsulationKey(), Challenge: make([]byte, appkeys.ChallengeSize),
+	}}
+	keys := &fakeAppKeys{}
+	h := NewHandler(appKeyDeps(keys))
 	verified := with(with(bearer(householdToken), "X-Profile-Id", "p-primary-locked"), "X-Profile-Token", "ptok")
 	for _, route := range keyCreatingRoutes() {
 		t.Run(route.path, func(t *testing.T) {
-			keys := &fakeAppKeys{enabled: true, err: auth.ErrActingProfileChanged, pendingErr: auth.ErrActingProfileChanged, appCodeErr: auth.ErrActingProfileChanged}
-			requireProblem(t, do(t, NewHandler(appKeyDeps(keys)), route.method, Prefix+route.path, route.body, verified), TypeProfileVerificationRequired)
+			*keys = fakeAppKeys{enabled: true, err: auth.ErrActingProfileChanged, pendingErr: auth.ErrActingProfileChanged, appCodeErr: auth.ErrActingProfileChanged}
+			requireProblem(t, do(t, h, route.method, Prefix+route.path, route.body, verified), TypeProfileVerificationRequired)
 			if keys.acting.ID != "p-primary-locked" {
 				t.Fatalf("the operation got profile %q, want the one the route checked", keys.acting.ID)
 			}
-			keys = &fakeAppKeys{enabled: true, acting: auth.ActingProfile{ID: "unset"}}
-			do(t, NewHandler(appKeyDeps(keys)), route.method, Prefix+route.path, route.body, bearer(adminToken))
+			*keys = fakeAppKeys{enabled: true, acting: auth.ActingProfile{ID: "unset"}, answer: enrolled}
+			rec := do(t, h, route.method, Prefix+route.path, route.body, bearer(adminToken))
+			if rec.Code != http.StatusOK && rec.Code != http.StatusNoContent {
+				t.Fatalf("with no profile named: %d %s", rec.Code, rec.Body)
+			}
 			if keys.calls != 1 || keys.acting != (auth.ActingProfile{}) {
 				t.Fatalf("with no profile named: calls %d, profile %+v", keys.calls, keys.acting)
 			}

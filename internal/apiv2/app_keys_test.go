@@ -180,6 +180,12 @@ func appKeyDeps(keys AppKeyService) Dependencies {
 // follow the server setting, and name the protocol and the server_id they
 // sign for.
 func TestAppKeyCapabilityFollowsSetting(t *testing.T) {
+	keys := &fakeAppKeys{}
+	sets := &fakeProfileSets{}
+	settings := &fakeSettings{}
+	deps := appKeyDeps(keys)
+	deps.ProfileSet, deps.DemoSettings = sets, settings
+	h := NewHandler(deps)
 	for _, tc := range []struct {
 		name     string
 		enabled  bool
@@ -193,10 +199,8 @@ func TestAppKeyCapabilityFollowsSetting(t *testing.T) {
 		{name: "unsupported store", enabled: true, state: StateAvailable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			deps := appKeyDeps(&fakeAppKeys{enabled: tc.enabled})
-			deps.ProfileSet = &fakeProfileSets{unsupported: !tc.profiles}
-			deps.DemoSettings = fakeSettings{demo: tc.demo}
-			rec := do(t, NewHandler(deps), http.MethodGet, Prefix+"/auth/keys/capability", "", nil)
+			keys.enabled, sets.unsupported, settings.demo = tc.enabled, !tc.profiles, tc.demo
+			rec := do(t, h, http.MethodGet, Prefix+"/auth/keys/capability", "", nil)
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
 			}
@@ -285,6 +289,13 @@ func TestAppKeyRoutesFollowTheSwitch(t *testing.T) {
 // account has no person key) and absent (approval_required, and every answer
 // to another app's key, which also gets no email and no creation time).
 func TestAppKeySealedReply(t *testing.T) {
+	keys := &fakeAppKeys{}
+	deps := appKeyDeps(keys)
+	deps.ServerConnections = ServerConnections{
+		LocalTLSPin: "n4bQgYhMfWWaL+qgxVrQFaO/TxsrC4Is0V1sFbDwCgg=",
+		LocalURL:    func() string { return "HTTP://192.168.1.20:8080/" },
+	}
+	h := NewHandler(deps)
 	reply, err := mlkem.GenerateKey768()
 	if err != nil {
 		t.Fatal(err)
@@ -325,13 +336,8 @@ func TestAppKeySealedReply(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			result := tc.result
 			result.ReplyKey, result.Challenge = replyKey, challenge
-			keys := &fakeAppKeys{enabled: true, answer: &handlers.AppKeyAnswer{Result: &result, Tokens: tc.tokens}}
-			deps := appKeyDeps(keys)
-			deps.ServerConnections = ServerConnections{
-				LocalTLSPin: "n4bQgYhMfWWaL+qgxVrQFaO/TxsrC4Is0V1sFbDwCgg=",
-				LocalURL:    func() string { return "HTTP://192.168.1.20:8080/" },
-			}
-			rec := do(t, NewHandler(deps), http.MethodPost, Prefix+"/auth/keys/sign-in", testEnvelope, nil)
+			*keys = fakeAppKeys{enabled: true, answer: &handlers.AppKeyAnswer{Result: &result, Tokens: tc.tokens}}
+			rec := do(t, h, http.MethodPost, Prefix+"/auth/keys/sign-in", testEnvelope, nil)
 			if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "no-store" {
 				t.Fatalf("status = %d, cache %q: %s", rec.Code, rec.Header().Get("Cache-Control"), rec.Body.String())
 			}
