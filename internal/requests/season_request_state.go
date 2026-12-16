@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 // SeasonRequestStateKind is what a season page offers for one season.
@@ -23,6 +26,8 @@ const (
 // SeasonRequestTitle is a library series and one of its seasons, with the
 // identifiers the catalog holds for it.
 type SeasonRequestTitle struct {
+	// SeasonContentID is empty for a synthetic season derived from episodes.
+	SeasonContentID string
 	// SeriesContentID is the library series' content ID; the season's counts
 	// use it when the external IDs have no match.
 	SeriesContentID string
@@ -32,6 +37,16 @@ type SeasonRequestTitle struct {
 	Title           string
 	Year            *int
 	Season          int
+}
+
+// SetProviderIDs normalizes the catalog IDs identically at offer and insert.
+func (t *SeasonRequestTitle) SetProviderIDs(tmdb, tvdb, imdb string) {
+	t.TMDBID, _ = strconv.Atoi(catalog.NormalizeTMDBID(tmdb))
+	t.TVDBID = nil
+	if id, err := strconv.Atoi(strings.TrimSpace(tvdb)); err == nil && id > 0 {
+		t.TVDBID = &id
+	}
+	t.IMDbID = strings.TrimSpace(imdb)
 }
 
 // SeasonRequestState is the request state of one season, and when it is

@@ -257,8 +257,10 @@ type MediaRequestCollection struct {
 }
 
 // MediaRequestCreate is the createRequest body: the media as the client saw
-// it on a discovery or search card.
+// it on a discovery, search or season card.
 type MediaRequestCreate struct {
+	CatalogSeasonID string `json:"catalog_season_id,omitempty" doc:"Season item ID supplied by getCatalogItemRequestState. Send it unchanged with the offered title and season. A changed mapping returns 409. Omit for discovery requests."`
+
 	MediaType    string `json:"media_type" enum:"movie,series" example:"movie"`
 	TMDBID       int    `json:"tmdb_id" minimum:"1" doc:"TMDB identifier (external, not a Silo ID)" example:"949"`
 	TVDBID       *int   `json:"tvdb_id,omitempty" minimum:"1" doc:"TVDB identifier (external, not a Silo ID)"`
@@ -516,7 +518,24 @@ func (reg *Registry) createRequest(ctx context.Context, in *MediaRequestCreateIn
 	if p != nil {
 		return nil, p
 	}
+	var season *mediarequests.SeasonRequestTitle
+	if id := in.Body.CatalogSeasonID; id != "" {
+		season, p = reg.catalogSeasonTitle(ctx, id, "")
+		if p != nil && p.Status != http.StatusNotFound {
+			return nil, p
+		}
+		if season == nil || !reg.unavailableEpisodesShown(ctx) || in.Body.MediaType != "series" ||
+			season.TMDBID != in.Body.TMDBID || len(in.Body.Seasons) != 1 || in.Body.Seasons[0] != season.Season {
+			return nil, NewProblem(TypeConflict, "The season request has changed. Refresh the season and try again.")
+		}
+		// Routers may use the TVDB ID alone. Take secondary identifiers from
+		// the current match even if the card predates a correction.
+		in.Body.TVDBID, in.Body.IMDbID = season.TVDBID, season.IMDbID
+		in.Body.Title, in.Body.Year = season.Title, season.Year
+	}
 	req, err := svc.CreateRequest(ctx, viewer, mediarequests.CreateRequestInput{
+		CatalogSeason: season,
+
 		MediaType:    mediarequests.MediaType(in.Body.MediaType),
 		TMDBID:       in.Body.TMDBID,
 		TVDBID:       in.Body.TVDBID,

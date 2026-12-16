@@ -329,3 +329,43 @@ func TestGrantedAppRequestAttribution(t *testing.T) {
 		t.Fatalf("cancel: %d, viewer %+v", rec.Code, lifecycle.viewer)
 	}
 }
+
+func TestCatalogRequestRejectsStaleOffer(t *testing.T) {
+	deps, _ := catalogDeps(t)
+	service := fixtureRequests()
+	deps.Requests = service
+	h := NewHandler(deps)
+	viewer := with(bearer(memberToken), "X-Profile-Id", "p-owner")
+	rec := do(t, h, http.MethodGet, Prefix+"/catalog/items/series:signal-harbor-S01/request-state", "", viewer)
+	var offer struct {
+		Request map[string]any `json:"request"`
+	}
+	decodeBody(t, rec.Body, &offer)
+	if rec.Code != http.StatusOK || offer.Request == nil {
+		t.Fatalf("reading offer: %d", rec.Code)
+	}
+	// The old card names a different provider title from the current catalog.
+	offer.Request["tmdb_id"] = 900000044
+	body, err := json.Marshal(offer.Request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec = do(t, h, http.MethodPost, Prefix+"/requests", string(body), viewer)
+	if rec.Code != http.StatusConflict || service.lastCreate.TMDBID != 0 {
+		t.Fatalf("stale offer: HTTP %d, submitted TMDB ID %d", rec.Code, service.lastCreate.TMDBID)
+	}
+
+	// The main match is current, but provider IDs on the card are stale.
+	offer.Request["tmdb_id"] = 900000041
+	offer.Request["tvdb_id"] = 900000045
+	offer.Request["imdb_id"] = "tt900000046"
+	body, err = json.Marshal(offer.Request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec = do(t, h, http.MethodPost, Prefix+"/requests", string(body), viewer)
+	got := service.lastCreate
+	if rec.Code != http.StatusCreated || got.CatalogSeason == nil || got.TVDBID == nil || *got.TVDBID != 900000042 || got.IMDbID != "tt900000043" {
+		t.Fatalf("current offer: HTTP %d, submitted %+v", rec.Code, got)
+	}
+}

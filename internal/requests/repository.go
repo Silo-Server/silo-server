@@ -326,6 +326,12 @@ func (r *Repository) CreateRequest(ctx context.Context, input CreateRequestRecor
 		approvedAt = now
 	}
 
+	if input.Input.CatalogSeason != nil {
+		if err := lockCatalogSeason(ctx, tx, input.Input); err != nil {
+			return nil, err
+		}
+	}
+
 	req, err := r.insertRequest(ctx, tx, input, status, outcome, now, approvedAt)
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -372,6 +378,46 @@ type requestExecutor interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+// Provider lookups can outlast a catalog correction. Lock the mapping until
+// commit, after all network calls, so a rematch or renumber cannot race the insert.
+func lockCatalogSeason(ctx context.Context, tx pgx.Tx, input CreateRequestInput) error {
+	target := input.CatalogSeason
+	changed := &InvalidStateError{Detail: "The season request has changed. Refresh the season and try again."}
+	var tmdb, tvdb, imdb string
+	err := tx.QueryRow(ctx, `SELECT COALESCE(tmdb_id, ''), COALESCE(tvdb_id, ''), COALESCE(imdb_id, '') FROM media_items
+		WHERE content_id = $1 AND type = 'series' FOR SHARE`, target.SeriesContentID).Scan(&tmdb, &tvdb, &imdb)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return changed
+	}
+	if err != nil {
+		return err
+	}
+	var current SeasonRequestTitle
+	current.SetProviderIDs(tmdb, tvdb, imdb)
+	// Compare secondary IDs with the original catalog values, before enrichment.
+	if current.TMDBID != input.TMDBID || current.IMDbID != target.IMDbID ||
+		(current.TVDBID == nil) != (target.TVDBID == nil) ||
+		(current.TVDBID != nil && *current.TVDBID != *target.TVDBID) ||
+		len(input.Seasons) != 1 || input.Seasons[0] != target.Season {
+		return changed
+	}
+	var exists bool
+	if target.SeasonContentID != "" {
+		err = tx.QueryRow(ctx, `SELECT true FROM seasons
+			WHERE content_id = $1 AND series_id = $2 AND season_number = $3 FOR SHARE`,
+			target.SeasonContentID, target.SeriesContentID, target.Season).Scan(&exists)
+	} else {
+		// A synthetic season exists only while a library holds an episode.
+		err = tx.QueryRow(ctx, `SELECT true FROM episodes e JOIN episode_libraries el ON el.episode_id = e.content_id
+			WHERE e.series_id = $1 AND e.season_number = $2 LIMIT 1 FOR SHARE`,
+			target.SeriesContentID, target.Season).Scan(&exists)
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return changed
+	}
+	return err
 }
 
 func (r *Repository) insertRequest(

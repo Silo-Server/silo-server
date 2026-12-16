@@ -854,3 +854,49 @@ func TestGrantedAppRequestOwnershipDatabase(t *testing.T) {
 		t.Fatalf("request history lost: %+v %v", original, err)
 	}
 }
+
+func TestCatalogSeasonChangedDuringCreateDatabase(t *testing.T) {
+	repo, pool := lifecycleTestRepository(t)
+	ctx := t.Context()
+	// The catalog can change after the card is rechecked, while the request
+	// service waits for provider details. Exercise the last check at insertion.
+	for _, sql := range []string{
+		"CREATE TABLE media_items (LIKE public.media_items INCLUDING ALL)",
+		"CREATE TABLE seasons (LIKE public.seasons INCLUDING ALL)",
+		"INSERT INTO media_items (content_id, type, title, tmdb_id) VALUES ('series', 'series', 'Harbor', '42-harbor')",
+		"INSERT INTO seasons (content_id, series_id, season_number, title) VALUES ('season', 'series', 2, 'Winter')",
+	} {
+		if _, err := pool.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record := CreateRequestRecord{
+		ID: "card", Requester: Viewer{UserID: 1, ProfileID: "viewer"},
+		Input: CreateRequestInput{MediaType: MediaTypeSeries, TMDBID: 42, Seasons: []int{1}, Title: "Harbor",
+			CatalogSeason: &SeasonRequestTitle{SeriesContentID: "series", SeasonContentID: "season", Season: 1, TMDBID: 42}},
+	}
+	if _, err := repo.CreateRequest(ctx, record); !errors.Is(err, ErrInvalidState) {
+		t.Fatalf("renumbered season: got %v, want conflict", err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE seasons SET season_number=1; UPDATE media_items SET tmdb_id='43'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.CreateRequest(ctx, record); !errors.Is(err, ErrInvalidState) {
+		t.Fatalf("rematched series: got %v, want conflict", err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE media_items SET tmdb_id='42-harbor'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE media_items SET tvdb_id='123'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.CreateRequest(ctx, record); !errors.Is(err, ErrInvalidState) {
+		t.Fatalf("replaced TVDB match: got %v, want conflict", err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE media_items SET tvdb_id=''"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.CreateRequest(ctx, record); err != nil {
+		t.Fatalf("current offer: %v", err)
+	}
+}

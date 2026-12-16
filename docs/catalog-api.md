@@ -810,7 +810,15 @@ is TVDB (the first enabled library holding it that sets one, as metadata reads i
 a season number different from the original, the answer stays `none` even when the configured
 order is TMDB. When neither the series nor its libraries select a provider, the server checks
 the first remote episode provider in the series' default chain. A TVDB chain suppresses
-the offer even when the episode rows have no recorded provider. A TMDB chain keeps it.
+the offer even when the episode rows have no recorded provider. A chain led by TMDB keeps it.
+If that chain also includes TVDB and a row has no recorded numbering, the two providers can
+still disagree about which episodes belong to the requested TMDB season.
+
+Send the complete offered body to `createRequest`, including `catalog_season_id`. The server
+checks the visible season again and locks the series and season mapping while inserting the
+request. If the series match or season number changed, refresh the offer after HTTP 409.
+Requests made from discovery omit the catalog ID.
+
 The read takes the same
 `library_id` parameter and visibility rules as the season itself, so a season the viewer cannot
 open answers 404. Clients read it only for a season with a missing card, treat a failure or 404 as

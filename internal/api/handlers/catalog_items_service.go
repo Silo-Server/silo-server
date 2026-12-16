@@ -444,6 +444,9 @@ func (h *CatalogResourceHandler) SeasonRequestTitle(ctx context.Context, v ItemV
 		return mediarequests.SeasonRequestTitle{}, apiError(http.StatusInternalServerError, "internal_error", failed)
 	}
 	out := mediarequests.SeasonRequestTitle{SeriesContentID: seriesID, Season: number, Title: series.Title}
+	if season != nil {
+		out.SeasonContentID = season.ContentID
+	}
 	renumbered, err := h.items.itemRepo.RenumbersSeasons(ctx, seriesID, h.DefaultEpisodeProvider)
 	if err != nil {
 		return mediarequests.SeasonRequestTitle{}, apiError(http.StatusInternalServerError, "internal_error", failed)
@@ -451,12 +454,7 @@ func (h *CatalogResourceHandler) SeasonRequestTitle(ctx context.Context, v ItemV
 	if renumbered {
 		return out, nil
 	}
-	out.IMDbID = strings.TrimSpace(series.ImdbID)
-	// A stored TMDB ID can carry a slug ("1931-show-name").
-	out.TMDBID, _ = strconv.Atoi(catalog.NormalizeTMDBID(series.TmdbID))
-	if tvdb, err := strconv.Atoi(strings.TrimSpace(series.TvdbID)); err == nil && tvdb > 0 {
-		out.TVDBID = &tvdb
-	}
+	out.SetProviderIDs(series.TmdbID, series.TvdbID, series.ImdbID)
 	if series.Year > 0 {
 		year := series.Year
 		out.Year = &year

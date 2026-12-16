@@ -2,6 +2,7 @@
   "state": "requestable",
   "season_number": 1,
   "request": {
+    "catalog_season_id": "series:signal-harbor-S01",
     "media_type": "series",
     "tmdb_id": 900000041,
     "tvdb_id": 900000042,
