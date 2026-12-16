@@ -295,8 +295,10 @@ main branch.
 recovery checks the whole tree. The contract job checks generated artifacts
 and API compatibility with `CONTRACT_GO_TESTS=0` to avoid repeating the suite's
 assertions. Local verify targets remain complete by default. Scheduled runs
-and pushes to `main` also run `Go govulncheck`. Web lint and formatting run
-alongside the build, type checks and tests.
+and pushes to `main` also run `Go govulncheck`. On pull requests, scheduled runs
+and manual runs, web lint and formatting run alongside the build. On pushes,
+the same job checks and uploads the frontend so retrying a failed check
+also produces a fresh bundle for the image build.
 
 `Go integration` runs its race tests against a PostgreSQL 17 database
 for the Watch Party, history import, and marker claim migration tests, and a

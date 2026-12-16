@@ -939,8 +939,14 @@ jobs:
           job-status: ${{ job.status }}
           cache-key: ${{ steps.setup-go.outputs.cache-key }}
 
-  web-checks:
-    name: Web lint and format
+  web:
+    name: Web ${{ matrix.part }}
+    # On pushes a failed lint or audit must rerun the build and upload too.
+    # Docker needs the checked bundle from this CI run, which expires in a day.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(github.event_name == 'push' && '["all"]' || '["checks","build"]') }}
     needs: select
     if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.web != 'false') }}
     runs-on: ubuntu-24.04
@@ -948,8 +954,7 @@ jobs:
       run:
         working-directory: web
     steps:
-      - &web-checkout
-        name: Checkout
+      - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           filter: blob:limit=1m
@@ -971,14 +976,12 @@ jobs:
       # The pnpm version comes from web/package.json's packageManager field —
       # there is no package.json at the repo root, and `defaults.run` does not
       # apply to an action's own inputs.
-      - &web-pnpm
-        name: Set up pnpm
+      - name: Set up pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: web/package.json
 
-      - &web-node
-        name: Set up Node
+      - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -986,17 +989,17 @@ jobs:
           package-manager-cache: true
           cache-dependency-path: web/pnpm-lock.yaml
 
-      - &web-install
-        name: Install
+      - name: Install
         id: install
         run: pnpm install --frozen-lockfile
 
       - name: Read the web check cache directory
+        if: matrix.part != 'build'
         id: web-cache
         run: echo "path=${XDG_CACHE_HOME:-$RUNNER_TEMP}/silo-web" >> "$GITHUB_OUTPUT"
 
       - name: Restore the web check cache
-        if: github.event_name == 'pull_request'
+        if: matrix.part != 'build' && github.event_name == 'pull_request'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.web-cache.outputs.path }}
@@ -1004,7 +1007,7 @@ jobs:
           restore-keys: web-checks-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml', 'web/eslint.config.*', 'web/eslint-rules/**', 'web/eslint-suppressions.json', 'web/.prettierrc*', 'web/.prettierignore', 'web/prettier.config.*', 'web/tailwind.config.*') }}-
 
       - name: Restore and save the web check cache
-        if: github.event_name != 'pull_request'
+        if: matrix.part != 'build' && github.event_name != 'pull_request'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.web-cache.outputs.path }}
@@ -1012,6 +1015,7 @@ jobs:
           restore-keys: web-checks-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml', 'web/eslint.config.*', 'web/eslint-rules/**', 'web/eslint-suppressions.json', 'web/.prettierrc*', 'web/.prettierignore', 'web/prettier.config.*', 'web/tailwind.config.*') }}-
 
       - name: Lint and format check
+        if: matrix.part != 'build'
         env:
           ESLINT_CACHE_ID: ${{ hashFiles('web/pnpm-lock.yaml', 'web/eslint.config.*', 'web/eslint-rules/**', 'web/eslint-suppressions.json') }}
           PRETTIER_CACHE_ID: ${{ hashFiles('web/pnpm-lock.yaml', 'web/.prettierrc*', 'web/.prettierignore', 'web/prettier.config.*', 'web/tailwind.config.*') }}
@@ -1025,7 +1029,7 @@ jobs:
           exit "$failed"
 
       - name: Audit the pinned dependency lockfile
-        if: github.event_name == 'schedule' || (github.event_name == 'push' && github.ref_name == 'main')
+        if: matrix.part != 'build' && (github.event_name == 'schedule' || (github.event_name == 'push' && github.ref_name == 'main'))
         run: |
           pnpm audit --prod --audit-level=high
           pnpm audit --audit-level=high
@@ -1039,24 +1043,11 @@ jobs:
       #   run: pnpm exec knip
       # Not measured; needs a prototype defining entrypoints and public consumers.
 
-  web:
-    name: Web build and types
-    needs: select
-    if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.web != 'false') }}
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: web
-    steps:
-      - *web-checkout
-      - *web-pnpm
-      - *web-node
-      - *web-install
-
+      # A lint or format failure must not hide type, build or binding errors.
       # Pull-request builds never upload web/dist, so skip writing .br/.gz
       # sidecars there while keeping full precompression on main/apiv2 pushes.
       - name: Typecheck and build
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.part != 'checks' && steps.install.outcome == 'success' }}
         env:
           SILO_SKIP_PRECOMPRESS: ${{ !(github.event_name == 'push' && contains(fromJSON('["refs/heads/main","refs/heads/apiv2"]'), github.ref)) && '1' || '' }}
         run: |
@@ -1071,6 +1062,7 @@ jobs:
       # imports another chunk or index.html gains a cross-origin
       # render-blocking resource.
       - name: Check the launch bundle
+        if: matrix.part != 'checks'
         run: pnpm run budget:check
 
       - name: Upload frontend bundle for image builds
@@ -1087,14 +1079,14 @@ jobs:
       # pnpm. It needs Go to run the generator, at the version the checkout's
       # go.mod asks for. Skipped on PRs whose diff cannot change the binding.
       - name: Set up Go
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && (needs.select.result != 'success' || needs.select.outputs.web_settings_binding != 'false') }}
+        if: ${{ !cancelled() && matrix.part != 'checks' && steps.install.outcome == 'success' && (needs.select.result != 'success' || needs.select.outputs.web_settings_binding != 'false') }}
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
 
       - name: Verify the generated web settings binding is current
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && (needs.select.result != 'success' || needs.select.outputs.web_settings_binding != 'false') }}
+        if: ${{ !cancelled() && matrix.part != 'checks' && steps.install.outcome == 'success' && (needs.select.result != 'success' || needs.select.outputs.web_settings_binding != 'false') }}
         working-directory: .
         run: make verify-settings-bindings-web
 
@@ -1103,7 +1095,7 @@ jobs:
       # fresh generation so the typed request boundary never drifts from the
       # spec the server serves. Skipped on PRs whose diff cannot change them.
       - name: Verify the generated web v2 contract types are current
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && (needs.select.result != 'success' || needs.select.outputs.web_apiv2_types != 'false') }}
+        if: ${{ !cancelled() && matrix.part != 'checks' && steps.install.outcome == 'success' && (needs.select.result != 'success' || needs.select.outputs.web_apiv2_types != 'false') }}
         working-directory: .
         run: make verify-apiv2-web-types
 
@@ -1166,7 +1158,7 @@ jobs:
   result:
     name: CI result
     if: always()
-    needs: [select, repo-checks, go-lint, go-vet, go-test, go-integration, go-db-pins, go-db-auth, web-checks, web, web-test]
+    needs: [select, repo-checks, go-lint, go-vet, go-test, go-integration, go-db-pins, go-db-auth, web, web-test]
     runs-on: ubuntu-24.04
     steps:
       - name: Check out the CI tools from main

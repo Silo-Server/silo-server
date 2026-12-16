@@ -59,13 +59,9 @@ jobs:
         env:
           PLATFORM: ${{ inputs.platform }}
 
-      # Retrying failed CI jobs can leave a successful web job's one-day
-      # artifact expired. On retries Docker builds from the checked-out push
-      # SHA, just as it builds from source on a manual dispatch.
       - name: Download validated frontend bundle
-        id: frontend
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: github.event_name == 'workflow_run' && github.event.workflow_run.run_attempt == 1
+        if: github.event_name == 'workflow_run'
         with:
           name: frontend-dist-${{ github.event.workflow_run.head_sha || github.sha }}
           path: web/dist
@@ -82,7 +78,7 @@ jobs:
         id: contexts
         shell: bash
         env:
-          FRONTEND_DOWNLOAD: ${{ steps.frontend.outcome }}
+          EVENT_NAME: ${{ github.event_name }}
           DARWIN_NODE_SHA256: ${{ inputs.darwin_node_sha256 }}
         run: |
           if [[ ! "$DARWIN_NODE_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
@@ -90,7 +86,7 @@ jobs:
             exit 1
           fi
           contexts=()
-          if [[ "$FRONTEND_DOWNLOAD" == "success" ]]; then
+          if [[ "$EVENT_NAME" == "workflow_run" ]]; then
             contexts+=("frontend_dist=./web/dist")
           fi
           chmod 0755 darwin-node/silo-darwin-arm64
