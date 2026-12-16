@@ -463,6 +463,19 @@ async function rereadTitle(
   // Restart the title's reads on screen as well, for a caller that did not.
   restart = false,
 ) {
+  // A first read has no TMDB ID yet. It may belong to another copy of this
+  // title, so restart it too if it predates the mutation.
+  const unanswered = {
+    queryKey: requestKeys.seasonStateAll(),
+    predicate: (query: Query) =>
+      query.queryKey[2] !== seriesId &&
+      query.state.data === undefined &&
+      query.state.fetchStatus === "fetching",
+  };
+  for (const query of queryClient.getQueryCache().findAll(unanswered)) {
+    void queryClient.cancelQueries({ queryKey: query.queryKey, exact: true });
+    void queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true });
+  }
   const queryKey = requestKeys.seasonStateTitle(seriesId);
   await queryClient.cancelQueries({
     queryKey,

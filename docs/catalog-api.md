@@ -803,13 +803,15 @@ always gets `none`, because checking the title's certification needs TMDB; it re
 request page. A series without a TMDB ID answers `none`, and so does a series an admin gave an
 episode order that can renumber its seasons (another order than the provider's default, another
 layout than the provider's seasons, or TVDB as the provider): its season numbers need not be
-TMDB's, so a request could name the wrong season. A stored order that only names which provider's
-numbers the file names follow, or that picks TMDB's default order by hand, keeps the request.
+TMDB's, so a request could name the wrong season. Choosing a file naming scheme or selecting
+TMDB's default order does not by itself suppress a request.
 A series with no provider of its own answers `none` too when its library's episode order provider
 is TVDB (the first enabled library holding it that sets one, as metadata reads it). The read also checks the episode rows. If metadata recorded a provider other than TMDB or
 a season number different from the original, the answer stays `none` even when the configured
 order is TMDB. Where episodes have no recorded provider or original season, only the configured
-order can be checked. The read takes the same
+order can be checked. A default provider chain can merge TVDB and TMDB episodes by number.
+When the providers split seasons differently, those rows can still name the wrong TMDB season.
+The read takes the same
 `library_id` parameter and visibility rules as the season itself, so a season the viewer cannot
 open answers 404. Clients read it only for a season with a missing card, treat a failure or 404 as
 `none`. After posting a request, whatever its outcome, they treat every loaded season of the title as stale

@@ -420,7 +420,7 @@ describe("useSeasonRequest", () => {
     // Season 3 is opened for the first time while the post is in flight; its
     // first read answers late, with what the server said before the request.
     server.hangNext.add("season-3");
-    const opened = renderSeason(queryClient, 3);
+    const opened = renderSeason(queryClient, 3, "copy");
     await waitFor(() => expect(server.count("GET season-3")).toBe(1));
     states["season-1"] = "requested";
     states["season-3"] = "none";

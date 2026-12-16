@@ -91,7 +91,7 @@ describe("useSeasonRequest following", () => {
     // started before it and answers late with "others".
     server.hangNext.add("season-3");
     click(result.current);
-    const opened = renderSeason(queryClient, 3);
+    const opened = renderSeason(queryClient, 3, "copy");
     await waitFor(() => expect(server.count("GET season-3")).toBe(1));
     await waitFor(() => expect(server.count("PUT follow")).toBe(1));
     await waitFor(() => expect(server.count("GET season-3")).toBe(2));
