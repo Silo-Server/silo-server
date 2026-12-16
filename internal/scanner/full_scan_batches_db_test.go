@@ -538,10 +538,8 @@ func (l *batchedScanLibrary) checkDeletedOwner(t *testing.T, path, movie string)
 		t.Fatal(err)
 	}
 	stats := l.scanner.processExtraFiles(ctx, l.folder, extras, state, nil, &deferredAttachment{})
-	if stats.Errors > 0 {
-		if err := l.scanner.RetryDeferredExtras(ctx, l.folder, &ScanResult{deferredExtras: extras}); err != nil {
-			t.Fatal(err)
-		}
+	if stats.Errors != 0 {
+		t.Fatalf("immediate attachment failed after former owner deletion: %+v", stats)
 	}
 	if file, err := l.scanner.fileRepo.GetByPath(ctx, path); err != nil || file.ExtraID == "" {
 		t.Fatalf("missing trailer link after owner deletion: %v", err)

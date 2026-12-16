@@ -740,22 +740,26 @@ func (s *Scanner) processExtraFiles(
 			Kind:      candidate.Kind,
 			Title:     naming.ExtraTitleFromFile(candidate.Path),
 		}
-		fileModifiedAt := normalizeFileModifiedAt(info.ModTime())
 		var file *models.MediaFile
-		if !extraFileUnchanged(existing, extraID, info.Size(), fileModifiedAt) {
-			file = &models.MediaFile{
-				MediaFolderID: folder.ID, FilePath: candidate.Path, FileSize: info.Size(),
-				FileModifiedAt: &fileModifiedAt, ExtraID: extraID,
-			}
-			s.probeExtraFile(ctx, file, existing)
+		if !extraFileUnchanged(existing, extraID, info.Size(), normalizeFileModifiedAt(info.ModTime())) {
+			file = s.prepareExtraFile(ctx, lookup, info, extraID, existing)
 		}
 		stillSource, err := s.saveExtra(ctx, extra, file, deferred, lookup)
+		if errors.Is(err, errExtraLinkChanged) {
+			// Immediate attachments have no queue retry. Rebuild the file
+			// once from fresh state, keeping the full batch's exclusions.
+			file, err = s.reloadExtraFile(ctx, lookup, parentID)
+			if err == nil {
+				extra.ContentID = file.ExtraID
+				stillSource, err = s.saveExtra(ctx, extra, file, deferred, lookup)
+			}
+		}
 		if err != nil {
 			slog.WarnContext(ctx, "scanner: extra upsert failed", "component", "scanner", "path", candidate.Path, "error", err)
 			stats.Errors++
 			continue
 		}
-		s.syncExtraStill(ctx, extraID, candidate.Path, stillSource, stillDirs)
+		s.syncExtraStill(ctx, extra.ContentID, candidate.Path, stillSource, stillDirs)
 
 		if file == nil {
 			stats.Unchanged++
@@ -768,19 +772,6 @@ func (s *Scanner) processExtraFiles(
 
 	stats.log(ctx, folder.ID)
 	return stats
-}
-
-func (stats extrasScanStats) log(ctx context.Context, folderID int) {
-	if stats.New+stats.Updated+len(stats.Deferred)+stats.Errors > 0 {
-		slog.InfoContext(ctx, "scanner: processed extras", "component", "scanner",
-			"folder_id", folderID,
-			"new", stats.New,
-			"updated", stats.Updated,
-			"unchanged", stats.Unchanged,
-			"deferred", len(stats.Deferred),
-			"errors", stats.Errors,
-		)
-	}
 }
 
 func (s *Scanner) probeExtraFile(ctx context.Context, mf *models.MediaFile, existing *scanStateFile) {
@@ -801,6 +792,8 @@ func (s *Scanner) probeExtraFile(ctx context.Context, mf *models.MediaFile, exis
 	}
 }
 
+var errExtraLinkChanged = errors.New("movie extra file link changed")
+
 // A merge can cascade through the former owner and clear the file link
 // after the scan snapshot. Retry with fresh file state in that case.
 func checkExtraLink(ctx context.Context, tx pgx.Tx, folderID int, path, extraID string) error {
@@ -810,7 +803,7 @@ func checkExtraLink(ctx context.Context, tx pgx.Tx, folderID int, path, extraID 
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return errors.New("movie extra file link changed")
+		return errExtraLinkChanged
 	}
 	return nil
 }

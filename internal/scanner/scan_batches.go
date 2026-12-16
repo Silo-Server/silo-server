@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -427,4 +429,40 @@ func (s *Scanner) loadExtraScanState(ctx context.Context, folderID int, extras [
 		}
 	}
 	return existingByPath, nil
+}
+
+func (stats extrasScanStats) log(ctx context.Context, folderID int) {
+	if stats.New+stats.Updated+len(stats.Deferred)+stats.Errors > 0 {
+		slog.InfoContext(ctx, "scanner: processed extras", "component", "scanner",
+			"folder_id", folderID,
+			"new", stats.New,
+			"updated", stats.Updated,
+			"unchanged", stats.Unchanged,
+			"deferred", len(stats.Deferred),
+			"errors", stats.Errors,
+		)
+	}
+}
+
+func (s *Scanner) prepareExtraFile(ctx context.Context, lookup extraParentLookup, info os.FileInfo, extraID string, existing *scanStateFile) *models.MediaFile {
+	modified := normalizeFileModifiedAt(info.ModTime())
+	file := &models.MediaFile{
+		MediaFolderID: lookup.folderID, FilePath: lookup.candidate.Path, FileSize: info.Size(),
+		FileModifiedAt: &modified, ExtraID: extraID,
+	}
+	s.probeExtraFile(ctx, file, existing)
+	return file
+}
+
+func (s *Scanner) reloadExtraFile(ctx context.Context, lookup extraParentLookup, parentID string) (*models.MediaFile, error) {
+	state, err := s.loadExtraScanState(ctx, lookup.folderID, []extraCandidate{lookup.candidate})
+	if err != nil {
+		return nil, err
+	}
+	path := lookup.candidate.Path
+	info, err := fspath.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	return s.prepareExtraFile(ctx, lookup, info, extraContentID(path, parentID, state[path]), state[path]), nil
 }
