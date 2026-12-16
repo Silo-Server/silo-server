@@ -818,7 +818,7 @@ func (s *MetadataService) checkLocalItemSidecarsWithSources(
 	if err != nil {
 		return record, localReapplyNone, err
 	}
-	if record.Fingerprint, err = s.localItemFingerprint(ctx, record.FolderID, item.ContentID, sources, req); err != nil {
+	if record.Fingerprint, err = s.localItemFingerprint(ctx, record.FolderID, item.ContentID, sources, req, &record.FolderDigest); err != nil {
 		return record, localReapplyNone, err
 	}
 	switch {
@@ -863,7 +863,7 @@ func (s *MetadataService) reapplyChangedLocalItem(
 	if err != nil {
 		return record, localReapplyNone, err
 	}
-	if record.Fingerprint, err = s.localItemFingerprint(ctx, record.FolderID, item.ContentID, sources, req); err != nil {
+	if record.Fingerprint, err = s.localItemFingerprint(ctx, record.FolderID, item.ContentID, sources, req, &record.FolderDigest); err != nil {
 		return record, localReapplyNone, err
 	}
 	previous, ok := stored[item.ContentID]

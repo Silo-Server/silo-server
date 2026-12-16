@@ -202,27 +202,33 @@ func (s *MetadataService) splitPinForFile(ctx context.Context, folderID int, obs
 	return rootWide || fileScope, rootWide, nil
 }
 
+type splitSelection struct {
+	rejected map[string]string
+	denied   bool
+}
+
 // Metadata and artwork have independent search orders. Check each version's
 // identity before either search so a higher-priority NFO cannot hide another
 // movie's standalone poster.
-func (s *MetadataService) filterSplitSources(ctx context.Context, id string, folderID int, req *MetadataRequest, images *ImageRequest, skipDenied bool) (map[string]string, error) {
+func (s *MetadataService) filterSplitSources(ctx context.Context, id string, folderID int, req *MetadataRequest, images *ImageRequest, skipDenied bool) (splitSelection, error) {
 	// With one file in a verified folder, both searches already use the
 	// same source. The regular declared-ID check covers that case.
 	if len(req.AllGroupFilePaths) == 1 && len(req.PrimarySidecarSearchPaths) == 1 {
-		return nil, nil
+		return splitSelection{}, nil
 	}
 	lister, ok := s.fileRepo.(metadataContentFileLister)
 	if !ok {
-		return nil, errSplitChanged
+		return splitSelection{}, errSplitChanged
 	}
 	versions, err := lister.GetByContentID(ctx, id)
 	if err != nil {
-		return nil, err
+		return splitSelection{}, err
 	}
 	scope := itemChainScopeFolders(ctx)
 	if folderID > 0 {
 		scope = []int{folderID}
 	}
+	var selection splitSelection
 	rejected := map[string]string{}
 	var files, roots []string
 	for _, file := range versions {
@@ -234,7 +240,7 @@ func (s *MetadataService) filterSplitSources(ctx context.Context, id string, fol
 		}
 		sources, err := s.localSidecarProviders(ctx, file.MediaFolderID, req.ContentType)
 		if err != nil {
-			return nil, err
+			return splitSelection{}, err
 		}
 		if len(sources) == 0 {
 			continue
@@ -249,10 +255,11 @@ func (s *MetadataService) filterSplitSources(ctx context.Context, id string, fol
 		}
 		ids, hasDocument, err := localDocumentIdentity(ctx, sources, one)
 		if skipDenied && localSidecarDenied(err) {
+			selection.denied = true
 			continue
 		}
 		if err != nil {
-			return nil, err
+			return splitSelection{}, err
 		}
 		// In a folder unsafe for directory lookup, only a file-specific
 		// document can vouch for a standalone poster.
@@ -268,44 +275,50 @@ func (s *MetadataService) filterSplitSources(ctx context.Context, id string, fol
 	}
 	req.AllGroupFilePaths = files
 	if len(files) == 0 {
-		return rejected, nil
+		selection.rejected = rejected
+		return selection, nil
 	}
 	req.FilePath, req.RepresentativeFilePath = files[0], files[0]
 	req.PrimarySidecarSearchPaths = compactUniqueFilePaths(roots)
 	images.RepresentativeFilePath, images.AllGroupFilePaths = files[0], files
 	images.PrimarySidecarSearchPaths = req.PrimarySidecarSearchPaths
-	return nil, nil
+	return selection, nil
 }
 
 // A split can reject the first document and read a later version.
 // Select the same files for change detection, identity and artwork.
 // If every candidate conflicts, keep the rejected IDs for the baseline.
-func (s *MetadataService) selectSidecarFiles(ctx context.Context, folderID int, id string, req *MetadataRequest) (map[string]string, error) {
+func (s *MetadataService) selectSidecarFiles(ctx context.Context, folderID int, id string, req *MetadataRequest) (splitSelection, error) {
 	if req.ContentType != matchContentTypeMovie || len(req.AllGroupFilePaths) <= 1 || !contentid.IsLocal(id) {
-		return nil, nil
+		return splitSelection{}, nil
 	}
 	pinned, whole, err := s.pinnedUnmatchedBySplit(ctx, id)
 	if err != nil || !pinned || !whole {
-		return nil, err
+		return splitSelection{}, err
 	}
 	return s.filterSplitSources(ctx, id, folderID, req, &ImageRequest{}, true)
 }
 
-func (s *MetadataService) localItemFingerprint(ctx context.Context, folderID int, id string, sources localSources, req MetadataRequest) (string, error) {
-	rejected, err := s.selectSidecarFiles(ctx, folderID, id, &req)
+func (s *MetadataService) localItemFingerprint(ctx context.Context, folderID int, id string, sources localSources, req MetadataRequest, folderDigest *string) (string, error) {
+	selection, err := s.selectSidecarFiles(ctx, folderID, id, &req)
 	if err != nil {
 		return "", err
 	}
-	if rejected != nil {
+	// Permission changes leave the directory listing unchanged. Apply
+	// readable versions now, but check the denied ones again next scan.
+	if selection.denied && folderDigest != nil {
+		*folderDigest = ""
+	}
+	if selection.rejected != nil {
 		return emptySidecarFingerprint, nil
 	}
 	return itemSidecarFingerprint(ctx, sources, req)
 }
 
 func (s *MetadataService) localDeclaredProviderIDs(ctx context.Context, folderID int, id string, providers localSources, req MetadataRequest) (map[string]string, error) {
-	rejected, err := s.selectSidecarFiles(ctx, folderID, id, &req)
-	if err != nil || rejected != nil {
-		return rejected, err
+	selection, err := s.selectSidecarFiles(ctx, folderID, id, &req)
+	if err != nil || selection.rejected != nil {
+		return selection.rejected, err
 	}
 	ids, _, err := localDocumentIdentity(ctx, providers, req)
 	return ids, err

@@ -108,4 +108,22 @@ func TestSplitMovieDeniedNFODB(t *testing.T) {
 	if _, err := h.service.Process(t.Context(), req); !errors.Is(err, fs.ErrPermission) {
 		t.Fatalf("manual refresh: %v", err)
 	}
+
+	// A permission repair alone doesn't change the folder listing.
+	writeNewerFile(t, filepath.Join(other, "Other.nfo"), "<movie><tmdbid>123</tmdbid></movie>")
+	writeFixtureFile(t, strings.TrimSuffix(file, filepath.Ext(file))+".nfo", "<movie><title>Quiet Orbit Final</title></movie>")
+	listing := scanner.ReadSidecarListing([]string{folder.Paths[0], filepath.Dir(file), other})
+	check := func(want string) {
+		t.Helper()
+		if _, err := h.service.CheckLocalSidecars(t.Context(), folder.ID, folder.Paths[0], listing); err != nil {
+			t.Fatal(err)
+		}
+		item, err := catalog.NewItemRepository(h.pool).GetByID(t.Context(), initial.contentID)
+		if err != nil || item.Title != want {
+			t.Fatalf("after permission change: got %+v, want %q, err %v", item, want, err)
+		}
+	}
+	check("Quiet Orbit Revised")
+	metadata.SetChainForTest(h.service, folder.ID, nfo.NewProvider(), remote)
+	check("Quiet Orbit Final")
 }

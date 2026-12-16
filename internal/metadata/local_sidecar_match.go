@@ -181,7 +181,7 @@ func (m *matchSidecars) stamp(ctx context.Context) (sidecarStamp, error) {
 	var stamp sidecarStamp
 	var err error
 	if len(m.itemSources) > 0 {
-		if stamp.item, err = m.s.localItemFingerprint(ctx, m.folderID, m.contentID, m.itemSources, m.itemReq); err != nil {
+		if stamp.item, err = m.s.localItemFingerprint(ctx, m.folderID, m.contentID, m.itemSources, m.itemReq, nil); err != nil {
 			return sidecarStamp{}, err
 		}
 	}

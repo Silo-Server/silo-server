@@ -70,9 +70,9 @@ func (s *MetadataService) applyLocalItem(
 	if split != nil {
 		skipDenied := splitMatch == nil || splitMatch.Mode == ModeInitialMatch
 		imageReq.RequireProviderlessNFO = true
-		rejected, err := s.filterSplitSources(ctx, item.ContentID, folderID, &req, &imageReq, skipDenied)
+		selection, err := s.filterSplitSources(ctx, item.ContentID, folderID, &req, &imageReq, skipDenied)
 		if err != nil || len(req.AllGroupFilePaths) == 0 {
-			return localReapplyNone, rejected, err
+			return localReapplyNone, selection.rejected, err
 		}
 	}
 	accumulator := &MetadataResult{}
