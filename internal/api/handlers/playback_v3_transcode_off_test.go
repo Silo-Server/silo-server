@@ -100,13 +100,16 @@ func TestStartV3TranscodingOffPlaysAnotherVersion(t *testing.T) {
 	}
 }
 
-// Both versions need conversion to serve 720p. If the toolchain is missing,
-// the viewer can retry when it returns.
+// After the lower copy fails, report why the requested file cannot serve 720p.
 func TestStartV3LowerVersionCannotServeQuality(t *testing.T) {
 	source := uhdSourceFileV3(t)
 	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: source})
+	// Missing metadata on the lower copy must not hide a missing converter.
+	alternate := lowerAlternateFileV3(source)
+	alternate.CodecVideo = ""
+	alternate.VideoTracks = nil
 	handler.FileVersionFetcher = testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{
-		source.ContentID: {source, lowerAlternateFileV3(source)},
+		source.ContentID: {source, alternate},
 	}}
 	handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{
 		"allow_4k_transcode": "true", config.PlaybackPreferLowerVersionTranscodeSettingKey: "true",
