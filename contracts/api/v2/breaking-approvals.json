@@ -1,3 +1,32 @@
 {
-  "approvals": []
+  "approvals": [
+    {
+      "operation_id": "getAppKeyCapability",
+      "change_id": "response-property-enum-value-added",
+      "fingerprint": "b57b986c2a0708bf4c57aadc3a368a4e20e24a4fe36d7a030d2363a3ed85f577",
+      "reason": "Only Silo Sync v2 supports the required ML-DSA signatures and ML-KEM replies. Advertise v2 so a v1 client stops before enrollment.",
+      "approved_in": "#6371"
+    },
+    {
+      "operation_id": "redeemAppCode",
+      "change_id": "request-property-max-length-decreased",
+      "fingerprint": "bc035fe823d738f5dc1becd5ee336e60c2bb4f60a5d10627404b18e1f942cc90",
+      "reason": "App code redemption must bind a new device to the same 32-byte signing commitment used by Sync v2 enrollment. The old P-256 representation cannot verify v2 signatures.",
+      "approved_in": "#6371"
+    },
+    {
+      "operation_id": "enrollAppKeys",
+      "change_id": "request-property-max-length-decreased",
+      "fingerprint": "01febf59659d718b1b09fb073d805a07f90c55faeeb6e4a30d21a71da8e1e0b9",
+      "reason": "Enrollment now takes the 43-character base64url encoding of a 32-byte ML-DSA signing commitment. Devices must enroll again for Sync v2.",
+      "approved_in": "#6371"
+    },
+    {
+      "operation_id": "replacePersonKey",
+      "change_id": "request-property-max-length-decreased",
+      "fingerprint": "b4747c52fda6644e5f29819373d933b92f21825bb4caa848934de2c2f8c5fb9c",
+      "reason": "Person key replacement must accept only the 32-byte commitment used by Sync v2 signers. Existing v1 keys retire during migration.",
+      "approved_in": "#6371"
+    }
+  ]
 }
