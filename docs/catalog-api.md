@@ -808,9 +808,9 @@ TMDB's default order does not by itself suppress a request.
 A series with no provider of its own answers `none` too when its library's episode order provider
 is TVDB (the first enabled library holding it that sets one, as metadata reads it). The read also checks the episode rows. If metadata recorded a provider other than TMDB or
 a season number different from the original, the answer stays `none` even when the configured
-order is TMDB. Where episodes have no recorded provider or original season, only the configured
-order can be checked. A default provider chain can merge TVDB and TMDB episodes by number.
-When the providers split seasons differently, those rows can still name the wrong TMDB season.
+order is TMDB. When neither the series nor its libraries select a provider, the server checks
+the first remote episode provider in the series' default chain. A TVDB chain suppresses
+the offer even when the episode rows have no recorded provider. A TMDB chain keeps it.
 The read takes the same
 `library_id` parameter and visibility rules as the season itself, so a season the viewer cannot
 open answers 404. Clients read it only for a season with a missing card, treat a failure or 404 as

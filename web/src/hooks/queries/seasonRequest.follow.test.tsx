@@ -89,11 +89,13 @@ describe("useSeasonRequest following", () => {
     await waitFor(() => expect(label(result.current)).toBe("follow:false:false"));
     // The PUT flips both seasons to "following"; season 3's first read
     // started before it and answers late with "others".
-    server.hangNext.add("season-3");
+    server.follows.hang = true;
     click(result.current);
+    await waitFor(() => expect(server.count("PUT follow")).toBe(1));
+    server.hangNext.add("season-3");
     const opened = renderSeason(queryClient, 3, "copy");
     await waitFor(() => expect(server.count("GET season-3")).toBe(1));
-    await waitFor(() => expect(server.count("PUT follow")).toBe(1));
+    act(() => server.releaseFirstHung());
     await waitFor(() => expect(server.count("GET season-3")).toBe(2));
     act(() => server.releaseHung());
     await mutationsSettled(queryClient);
@@ -203,6 +205,7 @@ describe("useSeasonRequest following", () => {
 
   it("lets the viewer follow another series while a follow of the first is in flight", async () => {
     const server = stubServer({ "season-2": "others", "season-5": "others" });
+    server.tmdbIds["season-5"] = 1417;
     const queryClient = newClient();
     const page = renderSeason(queryClient, 2);
     await waitFor(() => expect(label(page.result.current)).toBe("follow:false:false"));
@@ -221,6 +224,7 @@ describe("useSeasonRequest following", () => {
 
   it("keeps a follow pending until its own re-read answers when another series' follow succeeds", async () => {
     const server = stubServer({ "season-2": "others", "season-5": "others" });
+    server.tmdbIds["season-5"] = 1417;
     const queryClient = newClient();
     const first = renderSeason(queryClient, 2);
     const second = renderSeason(queryClient, 5, "series-5");
@@ -302,6 +306,7 @@ describe("useSeasonRequest following", () => {
 
   it("keeps a series' follow pending after following another series and coming back", async () => {
     const server = stubServer({ "season-2": "others", "season-5": "others" });
+    server.tmdbIds["season-5"] = 1417;
     const queryClient = newClient();
     const page = renderSeason(queryClient, 2);
     await waitFor(() => expect(label(page.result.current)).toBe("follow:false:false"));

@@ -9,7 +9,7 @@ import {
   Loader2,
   Plus,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState, type Ref } from "react";
 import type { EpisodeListItem } from "@/api/types";
 import { useT } from "@/i18n";
 import { formatDate, parseCalendarDate } from "@/lib/datetime";
@@ -333,7 +333,7 @@ export function MissingStackCard({
   episodes,
   art,
   request,
-  focusOnMount = false,
+  buttonRef,
   onExpand,
   episodeLabels,
 }: {
@@ -343,14 +343,10 @@ export function MissingStackCard({
   /** The series' episode labels: "air_date" names the run by its first and last dates. */
   episodeLabels?: string;
   /** Take focus when it appears, after a Fold card folded the run back into it. */
-  focusOnMount?: boolean;
+  buttonRef: Ref<HTMLButtonElement>;
   onExpand: () => void;
 }) {
   const t = useT();
-  const expandRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (focusOnMount) expandRef.current?.focus();
-  }, [focusOnMount]);
   const first = episodes[0];
   const last = episodes[episodes.length - 1] ?? first;
   const byAirDate = labelsEpisodesByAirDate(episodeLabels);
@@ -402,7 +398,7 @@ export function MissingStackCard({
         >
           <UnavailableArt art={art} className="opacity-40 grayscale" />
           <button
-            ref={expandRef}
+            ref={buttonRef}
             type="button"
             onClick={onExpand}
             aria-label={
@@ -454,24 +450,20 @@ export function MissingStackCard({
 /** Sits at each end of an unfolded run of missing episodes and folds it back into a stack. */
 export function MissingFoldCard({
   count,
-  focusOnMount = false,
+  buttonRef,
   onFold,
 }: {
   count: number;
   /** Take focus when shown: the stack that had it just unfolded into this run. */
-  focusOnMount?: boolean;
+  buttonRef: Ref<HTMLButtonElement>;
   onFold: () => void;
 }) {
   const t = useT();
-  const foldRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const countId = useId();
-  useEffect(() => {
-    if (focusOnMount) foldRef.current?.focus();
-  }, [focusOnMount]);
   return (
     <button
-      ref={foldRef}
+      ref={buttonRef}
       type="button"
       aria-labelledby={`${titleId} ${countId}`}
       onClick={onFold}

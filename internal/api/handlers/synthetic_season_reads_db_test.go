@@ -46,6 +46,17 @@ func TestSyntheticSeasonReadsNeedTheSeasonsEpisodesDB(t *testing.T) {
 	if title, err := h.SeasonRequestTitle(ctx, viewer, seriesID+"-S1"); err != nil || title.Season != 1 || title.TMDBID != 4242 || title.SeriesContentID != seriesID {
 		t.Fatalf("request title of season 1 = %+v, %v", title, err)
 	}
+	for _, chain := range []struct {
+		provider string
+		want     int
+	}{{"tmdb", 4242}, {"tvdb", 0}} {
+		h.DefaultEpisodeProvider = func(context.Context, string) (string, error) { return chain.provider, nil }
+		title, err := h.SeasonRequestTitle(ctx, viewer, seriesID+"-S1")
+		if err != nil || title.TMDBID != chain.want {
+			t.Fatalf("default %s chain: TMDB ID = %d, err = %v", chain.provider, title.TMDBID, err)
+		}
+	}
+	h.DefaultEpisodeProvider = nil
 	// A stored episode order that renumbers seasons leaves the catalog season
 	// unrelated to TMDB's, so the request title names no TMDB season; a stored
 	// row that keeps TMDB's default seasons keeps it.

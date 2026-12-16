@@ -55,6 +55,20 @@ func defaultOrderListingFor(structures *providerStructures, preferred string) (d
 	return listing, true
 }
 
+// DefaultEpisodeProvider follows the same library scope and cached episode
+// chain as a refresh. Resolving the chain does not fetch episode metadata.
+func (s *MetadataService) DefaultEpisodeProvider(ctx context.Context, seriesID string) (string, error) {
+	ctx, err := s.withItemChainScope(ctx, seriesID, 0)
+	if err != nil {
+		return "", err
+	}
+	chain, err := s.resolveChainCached(ctx, 0, "episode")
+	if err != nil {
+		return "", err
+	}
+	return firstRemoteEpisodeProvider(chain), nil
+}
+
 // firstRemoteEpisodeProvider is the first remote episode provider of chain,
 // or empty. Unlike firstEpisodeOrderProvider it counts any provider, a plugin
 // included: the merge by number puts the first one's episodes first.

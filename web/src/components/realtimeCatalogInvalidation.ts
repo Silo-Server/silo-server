@@ -32,9 +32,9 @@ export interface CatalogInvalidationOptions {
  * only a read that already has an answer), is cancelled so its answer cannot
  * settle the state.
  */
-async function rereadSeasonStates(queryClient: QueryClient, itemIds: ReadonlySet<string>) {
+export async function rereadSeasonStates(queryClient: QueryClient, itemIds?: ReadonlySet<string>) {
   const named = (query: Query) =>
-    itemIds.has(String(query.queryKey[2])) || itemIds.has(String(query.queryKey[3]));
+    !itemIds || itemIds.has(String(query.queryKey[2])) || itemIds.has(String(query.queryKey[3]));
   const queryKey = requestKeys.seasonStateAll();
   await queryClient.cancelQueries({
     queryKey,

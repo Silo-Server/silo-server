@@ -7793,7 +7793,7 @@
       "scenario": "The request state without a credential.",
       "request": {
         "method": "GET",
-        "path": "/api/v2/catalog/items/series:severance-S01/request-state"
+        "path": "/api/v2/catalog/items/series:signal-harbor-S01/request-state"
       },
       "expected_status": 401,
       "response_headers": {
@@ -7810,7 +7810,7 @@
       "scenario": "A library_id that is not a positive integer identifier.",
       "request": {
         "method": "GET",
-        "path": "/api/v2/catalog/items/series:severance-S01/request-state?library_id=abc",
+        "path": "/api/v2/catalog/items/series:signal-harbor-S01/request-state?library_id=abc",
         "headers": {
           "Authorization": "Bearer tok-member",
           "X-Profile-Id": "p-owner"
@@ -7852,7 +7852,7 @@
       "scenario": "A season the viewer can request: the answer carries the createRequest body for exactly that season.",
       "request": {
         "method": "GET",
-        "path": "/api/v2/catalog/items/series:severance-S01/request-state",
+        "path": "/api/v2/catalog/items/series:signal-harbor-S01/request-state",
         "headers": {
           "Authorization": "Bearer tok-member",
           "X-Profile-Id": "p-owner"
@@ -7873,7 +7873,7 @@
       "scenario": "A season someone else's active request already covers: the viewer did not make it and does not follow it yet, so the card can offer following it by tmdb_id.",
       "request": {
         "method": "GET",
-        "path": "/api/v2/catalog/items/series:severance-S02/request-state",
+        "path": "/api/v2/catalog/items/series:signal-harbor-S02/request-state",
         "headers": {
           "Authorization": "Bearer tok-member",
           "X-Profile-Id": "p-owner"
@@ -11397,7 +11397,7 @@
       "scenario": "The list without a credential.",
       "request": {
         "method": "GET",
-        "path": "/api/v2/catalog/items/series:severance-S01/unavailable-episodes"
+        "path": "/api/v2/catalog/items/series:signal-harbor-S01/unavailable-episodes"
       },
       "expected_status": 401,
       "response_headers": {
@@ -11435,7 +11435,7 @@
       "scenario": "A season's dated episodes with no file: one aired and missing, one still to air. They carry no files.",
       "request": {
         "method": "GET",
-        "path": "/api/v2/catalog/items/series:severance-S01/unavailable-episodes",
+        "path": "/api/v2/catalog/items/series:signal-harbor-S01/unavailable-episodes",
         "headers": {
           "Authorization": "Bearer tok-member",
           "X-Profile-Id": "p-owner"

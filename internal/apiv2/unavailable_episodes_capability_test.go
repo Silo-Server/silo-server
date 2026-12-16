@@ -46,14 +46,14 @@ func TestUnavailableEpisodesFollowTheAdministratorSwitch(t *testing.T) {
 				t.Fatalf("capability = %d %+v, want state %q", rec.Code, capability, tc.state)
 			}
 
-			rec = do(t, h, http.MethodGet, Prefix+"/catalog/items/series:severance-S01/unavailable-episodes", "", viewer)
+			rec = do(t, h, http.MethodGet, Prefix+"/catalog/items/series:signal-harbor-S01/unavailable-episodes", "", viewer)
 			var episodes EpisodeCollection
 			decodeBody(t, rec.Body, &episodes)
 			if rec.Code != http.StatusOK || len(episodes.Items) != tc.episodes {
 				t.Fatalf("unavailable episodes = %d %d items, want %d", rec.Code, len(episodes.Items), tc.episodes)
 			}
 
-			rec = do(t, h, http.MethodGet, Prefix+"/catalog/items/series:severance-S01/request-state", "", viewer)
+			rec = do(t, h, http.MethodGet, Prefix+"/catalog/items/series:signal-harbor-S01/request-state", "", viewer)
 			var state CatalogItemRequestState
 			decodeBody(t, rec.Body, &state)
 			if rec.Code != http.StatusOK || state.State != tc.seasonOne || (state.Request != nil) != tc.hasRequest || state.SeasonNumber != 1 {

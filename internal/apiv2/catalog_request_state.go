@@ -10,14 +10,14 @@ import (
 
 // CatalogItemRequestStateInput names the season whose request state is read.
 type CatalogItemRequestStateInput struct {
-	ID        string `path:"id" minLength:"1" doc:"Content id of a season item" example:"season-tvdb-95396-2"`
+	ID        string `path:"id" minLength:"1" doc:"Content id of a season item" example:"series:signal-harbor-S02"`
 	LibraryID ID     `query:"library_id" doc:"The library the season is being viewed in; picks its presentation when the series is in several"`
 }
 
 // CatalogItemRequestState is what a season page offers for requesting that
 // season (getCatalogItemRequestState).
 type CatalogItemRequestState struct {
-	State        string              `json:"state" enum:"requestable,requested,none" doc:"requestable: the series is in the library, the season is not complete and no active request covers it, and the profile may request it now, by POSTing request to createRequest. The read does not know TMDB's season list, so createRequest can still refuse a season TMDB does not list when it can read the series from TMDB; when that read fails, it skips its season checks (whether TMDB lists the season and whether the library already has it complete) and accepts the named season; its other checks still apply. requested: the title's active request covers the season. none: nothing to offer (requests off or not allowed for this profile, the profile has an age-rating limit, missing seasons not requestable, the season complete, another season of the title already requested, the series has no TMDB ID, or the series or library order can renumber seasons, including when episodes record a non-TMDB provider or a different original season number)." example:"requestable"`
+	State        string              `json:"state" enum:"requestable,requested,none" doc:"requestable: the series is in the library, the season is not complete and no active request covers it, and the profile may request it now, by POSTing request to createRequest. The read does not know TMDB's season list, so createRequest can still refuse a season TMDB does not list when it can read the series from TMDB; when that read fails, it skips its season checks (whether TMDB lists the season and whether the library already has it complete) and accepts the named season; its other checks still apply. requested: the title's active request covers the season. none: nothing to offer (requests off or not allowed for this profile, the profile has an age-rating limit, missing seasons not requestable, the season complete, another season of the title already requested, the series has no TMDB ID, or the series order, library order or default episode chain can renumber seasons, including when episodes record a non-TMDB provider or a different original season number)." example:"requestable"`
 	SeasonNumber int                 `json:"season_number" doc:"The season's number" example:"2"`
 	Request      *MediaRequestCreate `json:"request,omitempty" doc:"Present only when state is requestable: the createRequest body that requests exactly this season (seasons holds its number)"`
 	// The follow fields let a missing card offer following someone else's

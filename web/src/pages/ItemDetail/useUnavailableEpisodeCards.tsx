@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { EpisodeListItem } from "@/api/types";
 import {
   useCatalogItemDetail,
@@ -30,6 +30,32 @@ export interface UnavailableEpisodesSeason {
   series_id?: string | null;
 }
 
+// Local days can be shorter or longer than 24 hours. A suspended page
+// may miss its timeout, so check the date again when it becomes visible.
+function useLocalDay(enabled: boolean) {
+  const [, setDay] = useState(() => new Date().toDateString());
+  useEffect(() => {
+    if (!enabled) return;
+    let timer: number;
+    const schedule = () => {
+      const now = new Date();
+      const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(refresh, next.getTime() - now.getTime());
+    };
+    const refresh = () => {
+      setDay(new Date().toDateString());
+      schedule();
+    };
+    schedule();
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [enabled]);
+}
+
 /**
  * The cards a season's episode grid shows for episodes the library has no file
  * for: upcoming episodes, missing ones (runs of more than three folded into a
@@ -49,6 +75,7 @@ export function useUnavailableEpisodeCards(
   const t = useT();
   const { profile } = useCurrentProfile();
   const unavailable = useCatalogItemUnavailableEpisodes(item.content_id, libraryId);
+  useLocalDay(unavailable.length > 0);
   const split = episodesLoading
     ? { upcoming: [], missing: [] }
     : splitUnavailableEpisodes(unavailable, episodes);
@@ -69,13 +96,18 @@ export function useUnavailableEpisodeCards(
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   // The card that takes focus next, because the one that had it is gone: a
   // stack's leading Fold card when it unfolds, the stack when it folds back.
-  const [refocus, setRefocus] = useState<string | null>(null);
+  const refocus = useRef<string | null>(null);
+  const focusTarget = (key: string) => (button: HTMLButtonElement | null) => {
+    if (button && refocus.current === key) {
+      refocus.current = null;
+      button.focus();
+    }
+  };
   // The page can move to another season without remounting: start it folded.
   const [stateSeason, setStateSeason] = useState(item.content_id);
   if (stateSeason !== item.content_id) {
     setStateSeason(item.content_id);
     setUnfolded(new Set());
-    setRefocus(null);
   }
 
   const artFor = (episode: EpisodeListItem) =>
@@ -111,7 +143,7 @@ export function useUnavailableEpisodeCards(
         : seasonRequest;
 
   const setFolded = (key: string, open: boolean) => {
-    setRefocus(open ? `${key}:start` : key);
+    refocus.current = open ? `${key}:start` : key;
     setUnfolded((prev) => {
       const next = new Set(prev);
       if (open) next.add(key);
@@ -151,7 +183,7 @@ export function useUnavailableEpisodeCards(
               episodes={group.episodes}
               art={artFor(first)}
               request={request}
-              focusOnMount={refocus === key}
+              buttonRef={focusTarget(key)}
               onExpand={() => setFolded(key, true)}
               episodeLabels={episodeLabels}
             />
@@ -166,7 +198,7 @@ export function useUnavailableEpisodeCards(
       node: (
         <MissingFoldCard
           count={group.episodes.length}
-          focusOnMount={refocus === `${key}:${end}`}
+          buttonRef={focusTarget(`${key}:${end}`)}
           onFold={() => setFolded(key, false)}
         />
       ),

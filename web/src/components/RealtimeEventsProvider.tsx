@@ -51,6 +51,7 @@ import {
   createCatalogInvalidationScheduler,
   invalidateAccessDependentState,
   invalidateCatalogState,
+  rereadSeasonStates,
   userStateChangeAffectsSectionMembership,
 } from "@/components/realtimeCatalogInvalidation";
 import { jobCancelledError, jobFailedError } from "@/lib/adminJobErrors";
@@ -416,6 +417,8 @@ function handleJobSideEffects(
   }
 
   if (eventName === "job.completed" && job.job_type === "catalog_import") {
+    // An overwrite can replace external IDs without naming the changed series.
+    void rereadSeasonStates(queryClient);
     invalidateCatalogState(queryClient, { allowDashboardRefetch });
   }
 

@@ -431,15 +431,15 @@ interface SeasonRequestVariables {
 
 /**
  * A refusal that will not change on retry: a 4xx other than a conflict (409)
- * and the ones that pass (401 sign-in, 408 timeout, 429 rate limit). A 403 is
- * the request policy saying no, so it counts.
+ * and temporary failures. Policy can change after a 403, so let a fresh
+ * request-state answer decide whether to offer the season again.
  */
 function isRequestRefusal(err: unknown): boolean {
   return (
     err instanceof V2ProblemError &&
     err.status >= 400 &&
     err.status < 500 &&
-    ![401, 408, 409, 429].includes(err.status)
+    ![401, 403, 408, 409, 429].includes(err.status)
   );
 }
 

@@ -1752,6 +1752,27 @@ describe("RealtimeEventsProvider", () => {
     expect(invalidations(season)).toBe(1);
   });
 
+  it("invalidates a cached season request body when a catalog import completes", async () => {
+    const queryClient = new QueryClient();
+    await renderProvider(queryClient);
+    const key = requestKeys.seasonState("series-1", "season-2");
+    queryClient.setQueryData(key, { state: "requestable", request: { tmdb_id: 42 } });
+    await act(async () => {
+      FakeWebSocket.instances[0]!.emitMessage({
+        type: "event",
+        channel: "jobs",
+        event: "job.completed",
+        data: {
+          id: "import",
+          job_type: "catalog_import",
+          status: "completed",
+          requested_at: "2026-11-15T00:00:00Z",
+        },
+      });
+    });
+    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+  });
+
   describe("hidden page", () => {
     const catchUp = { type: "active", predicate: expect.any(Function) };
 

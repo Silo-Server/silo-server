@@ -22,7 +22,7 @@ import { useSeasonRequest } from "./useRequests";
 
 // The renumbering job a saved episode order queues ends only when a test
 // settles it.
-const job = vi.hoisted(() => ({ settle: (_ok: boolean) => {} }));
+const job = vi.hoisted(() => ({ settle: undefined as ((ok: boolean) => void) | undefined }));
 vi.mock("@/components/realtimeEventsContext", () => ({
   useRealtimeEventsActions: () => ({
     awaitAdminJob: () =>
@@ -34,6 +34,7 @@ vi.mock("@/components/realtimeEventsContext", () => ({
 
 describe("useSeasonRequest", () => {
   beforeEach(() => {
+    job.settle = undefined;
     installPolicyStorageMocks();
     setProfileId("p-owner");
   });
@@ -47,6 +48,8 @@ describe("useSeasonRequest", () => {
     click(result.current);
     await waitFor(() => expect(server.count("POST")).toBe(1));
     expect(JSON.parse(server.calls.find((c) => c.startsWith("POST"))!.slice(5))).toEqual(body(2));
+    act(() => server.settlePost("ok"));
+    await mutationsSettled(queryClient);
     queryClient.clear();
   });
 
@@ -135,7 +138,7 @@ describe("useSeasonRequest", () => {
     queryClient.clear();
   });
 
-  it.each([500, 409, 401, 408, 429, "network"] as const)(
+  it.each([500, 409, 401, 403, 408, 429, "network"] as const)(
     "offers the season again when the post fails (%s) and the re-read says requestable",
     async (outcome) => {
       const server = stubServer({ "season-2": "requestable" });
@@ -152,24 +155,21 @@ describe("useSeasonRequest", () => {
     },
   );
 
-  it.each([422, 403] as const)(
-    "stops offering a season whose request the server refused (%s)",
-    async (status) => {
-      // The server answers requestable for a season TMDB does not list, then
-      // refuses the request for it; offering it again would fail again.
-      const server = stubServer({ "season-2": "requestable" });
-      const queryClient = newClient();
-      const { result } = renderSeason(queryClient, 2);
-      await waitFor(() => expect(result.current.kind).toBe("requestable"));
-      click(result.current);
-      await waitFor(() => expect(server.count("POST")).toBe(1));
-      act(() => server.settlePost(status));
-      await mutationsSettled(queryClient);
-      expect(server.count("GET season-2")).toBe(2);
-      expect(result.current.kind).toBe("none");
-      queryClient.clear();
-    },
-  );
+  it("stops offering a season whose request the server refused (422)", async () => {
+    // The server answers requestable for a season TMDB does not list, then
+    // refuses the request for it; offering it again would fail again.
+    const server = stubServer({ "season-2": "requestable" });
+    const queryClient = newClient();
+    const { result } = renderSeason(queryClient, 2);
+    await waitFor(() => expect(result.current.kind).toBe("requestable"));
+    click(result.current);
+    await waitFor(() => expect(server.count("POST")).toBe(1));
+    act(() => server.settlePost(422));
+    await mutationsSettled(queryClient);
+    expect(server.count("GET season-2")).toBe(2);
+    expect(result.current.kind).toBe("none");
+    queryClient.clear();
+  });
 
   it("offers a season again on return when its re-read answers as before", async () => {
     const server = stubServer({ "season-2": "requestable", "season-3": "requestable" });
@@ -202,7 +202,7 @@ describe("useSeasonRequest", () => {
     await waitFor(() => expect(page.result.current.kind).toBe("requestable"));
     click(page.result.current);
     await waitFor(() => expect(server.count("POST")).toBe(2));
-    act(() => server.settlePost(403));
+    act(() => server.settlePost(422));
     await mutationsSettled(queryClient);
     page.rerender({ n: 2, series: "series-1" });
     await waitFor(() => expect(server.count("GET season-2")).toBeGreaterThan(2));
@@ -468,6 +468,7 @@ describe("useSeasonRequest", () => {
 
   it("lets the viewer request another series' season while a request for the first is in flight", async () => {
     const server = stubServer({ "season-2": "requestable", "season-5": "requestable" });
+    server.tmdbIds["season-5"] = 1417;
     const queryClient = newClient();
     const page = renderSeason(queryClient, 2);
     await waitFor(() => expect(page.result.current.kind).toBe("requestable"));
@@ -478,6 +479,8 @@ describe("useSeasonRequest", () => {
     click(page.result.current);
     await waitFor(() => expect(server.count("POST")).toBe(2));
     act(() => server.settlePost("ok"));
+    act(() => server.settlePost("ok"));
+    await mutationsSettled(queryClient);
     queryClient.clear();
   });
 
@@ -560,7 +563,8 @@ describe("useSeasonRequest", () => {
 
     // The job renumbered the catalog (or failed): the answer is read again.
     states["season-2"] = "none";
-    act(() => job.settle(ok));
+    await waitFor(() => expect(job.settle).toBeDefined());
+    act(() => job.settle!(ok));
     await mutationsSettled(queryClient);
     await waitFor(() => expect(result.current.kind).toBe("none"));
     queryClient.clear();
@@ -580,8 +584,8 @@ describe("useSeasonRequest", () => {
         body: { provider: "tvdb", order_id: "absolute", file_order: "", layout: "seasons" },
       });
     });
-    await waitFor(() => expect(queryClient.isMutating()).toBe(1));
-    act(() => job.settle(true));
+    await waitFor(() => expect(job.settle).toBeDefined());
+    act(() => job.settle!(true));
     await mutationsSettled(queryClient);
     expect(queryClient.getQueryState(missing)?.isInvalidated).toBe(true);
     queryClient.clear();
@@ -608,7 +612,7 @@ describe("useSeasonRequest", () => {
           body: { provider: "tvdb", order_id: "absolute", file_order: "", layout: "seasons" },
         });
       });
-      await waitFor(() => expect(queryClient.isMutating()).toBe(1));
+      await waitFor(() => expect(job.settle).toBeDefined());
       const list = renderHook(
         () =>
           useQuery({
@@ -623,7 +627,7 @@ describe("useSeasonRequest", () => {
         { wrapper: wrapperFor(queryClient) },
       );
       await waitFor(() => expect(reads).toBe(1));
-      act(() => job.settle(true));
+      act(() => job.settle!(true));
       await mutationsSettled(queryClient);
       act(() => releaseFirst(["before renumbering"]));
       await waitFor(() => expect(list.result.current.data).toEqual(["renumbered"]));
