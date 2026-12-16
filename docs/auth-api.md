@@ -1514,13 +1514,14 @@ own edit was cleared: send a newer set so the server holds the app's value.
 Profile creation stores a requested PIN hash in the same
 transaction as the profile and its preferences. The first committed profile
 state already requires PIN proof. A new PIN, on creation or update, must be
-exactly four digits, the form every first-party client sets and enters; anything
-else is refused before writing anything (422 `validation_failed` at `body.pin`).
+exactly four ASCII digits (`0`–`9`), the form every first-party client sets; anything
+else, digits from other scripts included, is refused before writing anything
+(422 `validation_failed` at `body.pin`).
 Omitting the PIN still creates an unlocked profile.
 
 `POST /api/v2/profiles/{id}/verify-pin` (`verifyProfilePIN`) checks a household
-profile's PIN. It accepts 1 to 72 bytes, so a longer PIN stored before the
-four-digit rule still unlocks its profile and can then be changed. A match
+profile's PIN. It accepts 1 to 72 bytes, so a PIN of another form stored
+before the four-digit rule still unlocks its profile and can then be changed. A match
 issues the `X-Profile-Token` that unlocks the profile for the caller's login session; a
 wrong PIN answers 200 with `valid: false`.
 

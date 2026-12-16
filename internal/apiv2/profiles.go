@@ -62,7 +62,7 @@ type Profile struct {
 type ProfileUpdate struct {
 	Name                       *string       `json:"name,omitempty" nullable:"false" minLength:"1" maxLength:"64" doc:"Display name; leading and trailing spaces are trimmed" example:"Alice"`
 	Avatar                     Patch[string] `json:"avatar,omitzero" doc:"Preset avatar reference; null removes the avatar" example:"preset:farm-cow"`
-	PIN                        Patch[string] `json:"pin,omitzero" minLength:"4" maxLength:"4" pattern:"^[0-9]{4}$" doc:"New PIN, exactly four digits; null removes the PIN. An empty string is rejected, not a clear" example:"1234"`
+	PIN                        Patch[string] `json:"pin,omitzero" minLength:"4" maxLength:"4" pattern:"^[0-9]{4}$" doc:"New PIN, exactly four ASCII digits (0-9); null removes the PIN. An empty string is rejected, not a clear" example:"1234"`
 	IsChild                    *bool         `json:"is_child,omitempty" nullable:"false" example:"false"`
 	MaxContentRating           Patch[string] `json:"max_content_rating,omitzero" doc:"Content-rating ceiling; null removes it" example:"PG-13"`
 	MaxAdvisoryAge             Patch[int]    `json:"max_advisory_age,omitzero" minimum:"1" maximum:"21" doc:"Advisory-age limit: titles whose advisory age (for example Common Sense Media's 13+) is above it are hidden from the profile. Titles with no advisory age are limited by max_content_rating alone unless require_advisory_age is set; null removes it" example:"12"`
@@ -160,7 +160,7 @@ type ProfileCollectionOutput struct {
 type ProfileCreate struct {
 	Name                       string  `json:"name" minLength:"1" maxLength:"64" doc:"Display name; leading and trailing spaces are trimmed" example:"Alice"`
 	Avatar                     *string `json:"avatar,omitempty" nullable:"false" doc:"Preset avatar reference" example:"preset:farm-cow"`
-	PIN                        *string `json:"pin,omitempty" nullable:"false" minLength:"4" maxLength:"4" pattern:"^[0-9]{4}$" doc:"PIN, exactly four digits" example:"1234"`
+	PIN                        *string `json:"pin,omitempty" nullable:"false" minLength:"4" maxLength:"4" pattern:"^[0-9]{4}$" doc:"PIN, exactly four ASCII digits (0-9)" example:"1234"`
 	IsChild                    *bool   `json:"is_child,omitempty" nullable:"false" example:"false"`
 	MaxContentRating           *string `json:"max_content_rating,omitempty" nullable:"false" doc:"Content-rating ceiling" example:"PG-13"`
 	MaxAdvisoryAge             *int    `json:"max_advisory_age,omitempty" nullable:"false" minimum:"1" maximum:"21" doc:"Advisory-age limit: titles whose advisory age (for example Common Sense Media's 13+) is above it are hidden from the profile. Titles with no advisory age are limited by max_content_rating alone unless require_advisory_age is set" example:"12"`
@@ -577,7 +577,7 @@ func idOfIntPtr(v *int) *ID {
 
 // ProfilePINCheck is the verifyProfilePIN body.
 type ProfilePINCheck struct {
-	PIN string `json:"pin" minLength:"1" maxLength:"72" doc:"The PIN to check. New PINs are four digits; a longer PIN set before that rule is still checked" example:"1234"`
+	PIN string `json:"pin" minLength:"1" maxLength:"72" doc:"The PIN to check. New PINs are four ASCII digits; a PIN of another form set before that rule is still checked" example:"1234"`
 }
 
 // ProfilePINCheckInput is the verifyProfilePIN request.
