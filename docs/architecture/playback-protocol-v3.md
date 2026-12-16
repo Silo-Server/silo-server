@@ -2120,8 +2120,10 @@ subtitle selection changed, which the client applies in place. Inventory URLs
 stay published on native-selectable entries as the fallback; a bitmap track
 delivered only by burn-in has none.
 
-A `track_change` that only switches a subtitle the client draws over an
-`original_http` plan keeps the stream the same way: the answer carries the
+For a subtitle drawn by the client over an `original_http` stream, the
+same reuse rules apply to both `track_change` and `failure_recovery`
+classified as `subtitle_track_changed`. When only the subtitle changes
+and the stream remains eligible, the answer carries the
 playing `stream.url` unchanged, including a proxy URL whose stream token is in
 its path, and keeps the plan's `expires_at`. These get a new stream instead:
 a change to the audio track, the file or the delivery; a burn-in on either
