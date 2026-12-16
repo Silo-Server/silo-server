@@ -90,10 +90,18 @@ COPY --from=node_darwin /silo-darwin-arm64 /silo-darwin-arm64
 # CI rebuilds this stage without the layer cache (no-cache-filters: runtime in
 # trusted-linux-build.yml) so every image picks up Debian security updates; the
 # upgrade covers packages already in the base image between Debian's refreshes
-# of the trixie-slim tag.
+# of the trixie-slim tag. The pinned Intel media packages below are the exception.
 FROM debian:trixie-slim AS runtime
 ARG TARGETARCH
-ARG INTEL_GMMLIB_VERSION=22.10.2
+# Debian trixie's Intel media driver cannot encode H.264, HEVC or AV1 on Panther
+# Lake. These newer Debian builds install on trixie; snapshot.debian.org keeps
+# them available after Debian testing moves on. Debian updates do not reach
+# pinned packages, so bump these by hand.
+ARG DEBIAN_SNAPSHOT=20261021T083704Z
+ARG INTEL_LIBVA_VERSION=2.24.1-2
+ARG INTEL_GMMLIB_VERSION=22.10.2+ds1-1
+ARG INTEL_MEDIA_DRIVER_VERSION=26.3.5+ds1-1
+ARG INTEL_VPL_GPU_VERSION=26.3.3-1
 ARG INTEL_IGC_VERSION=2.43.9
 ARG INTEL_IGC_BUILD=23453
 ARG INTEL_NEO_VERSION=26.44.40734.8
@@ -111,10 +119,8 @@ ARG PGDG_KEY_SHA256=0144068502a1eddd2a0280ede10ef607d1ec592ce819940991203941564e
 # Backups run pg_dump and pg_restore on the API server (internal/backup), and
 # pg_dump must be at least the database server's major version, so the
 # PostgreSQL 18 client comes from the PostgreSQL apt repository, as the
-# omnibus image's server does. Debian non-free supplies intel-media-va-driver-non-free
-# on amd64 for full Intel VAAPI/QSV HuC support alongside Silo FFmpeg.
-RUN sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.list.d/debian.sources && \
-    apt-get update && \
+# omnibus image's server does.
+RUN apt-get update && \
     apt-get upgrade -y && \
     apt-get install -y --no-install-recommends ca-certificates curl && \
     install -d /etc/apt/keyrings && \
@@ -133,7 +139,7 @@ RUN sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.li
       libx264-164 libx265-215 libxml2 libzimg2 libzvbi0t64 \
       ocl-icd-libopencl1 mesa-va-drivers && \
     if [ "${TARGETARCH}" = "amd64" ]; then \
-      apt-get install -y --no-install-recommends libvpl2 libmfx-gen1.2 intel-media-va-driver-non-free; \
+      apt-get install -y --no-install-recommends libvpl2; \
     fi && \
     case "${TARGETARCH}" in \
       amd64) SILO_FFMPEG_SHA256="${SILO_FFMPEG_SHA256_AMD64}" ;; \
@@ -155,6 +161,27 @@ RUN sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.li
     ! ldd /opt/silo-ffmpeg/bin/ffmpeg | grep -q "not found" && \
     ! ldd /opt/silo-ffmpeg/bin/ffprobe | grep -q "not found" && \
     rm -rf /var/lib/apt/lists/*
+# The non-free iHD driver provides full VAAPI/QSV HuC support. It needs the
+# matching libva and gmmlib, and QSV AV1 on Panther Lake needs the newer
+# libmfx-gen. Supply the matching manifest when overriding any version above.
+ARG INTEL_MEDIA_CHECKSUMS=scripts/intel-media.sha256
+COPY ${INTEL_MEDIA_CHECKSUMS} /tmp/intel-media.sha256
+RUN if [ "${TARGETARCH}" = "amd64" ]; then \
+      media_dir="$(mktemp -d)" && \
+      cd "${media_dir}" && \
+      curl -fsSLO --retry 8 --retry-all-errors --retry-max-time 600 --connect-timeout 20 "https://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}/pool/main/libv/libva/libva2_${INTEL_LIBVA_VERSION}_amd64.deb" && \
+      curl -fsSLO --retry 8 --retry-all-errors --retry-max-time 600 --connect-timeout 20 "https://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}/pool/main/libv/libva/libva-drm2_${INTEL_LIBVA_VERSION}_amd64.deb" && \
+      curl -fsSLO --retry 8 --retry-all-errors --retry-max-time 600 --connect-timeout 20 "https://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}/pool/main/i/intel-gmmlib/libigdgmm12_${INTEL_GMMLIB_VERSION}_amd64.deb" && \
+      curl -fsSLO --retry 8 --retry-all-errors --retry-max-time 600 --connect-timeout 20 "https://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}/pool/main/o/onevpl-intel-gpu/libmfx-gen1.2_${INTEL_VPL_GPU_VERSION}_amd64.deb" && \
+      curl -fsSLO --retry 8 --retry-all-errors --retry-max-time 600 --connect-timeout 20 "https://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}/pool/non-free/i/intel-media-driver-non-free/intel-media-va-driver-non-free_${INTEL_MEDIA_DRIVER_VERSION}_amd64.deb" && \
+      sha256sum -- *.deb > downloaded.sha256 && \
+      LC_ALL=C sort /tmp/intel-media.sha256 > expected.sha256 && \
+      LC_ALL=C sort downloaded.sha256 | diff -u expected.sha256 - && \
+      apt-get update && \
+      apt-get install -y --no-install-recommends ./*.deb && \
+      cd / && \
+      rm -rf "${media_dir}" /var/lib/apt/lists/*; \
+    fi
 # Explicit modern-runtime image option for isolated Intel Flex/DG2 devices.
 # The default preserves Media SDK for older supported Intel graphics.
 ARG INTEL_QSV_RUNTIME=auto
@@ -166,12 +193,13 @@ RUN sh /tmp/configure-intel-qsv-runtime.sh "${INTEL_QSV_RUNTIME}" "${TARGETARCH}
 # works across Gen8-Gen11 and Gen12+/Arc/Flex/Arrow Lake. Other architectures
 # retain software tone mapping unless their own hardware executor probes clean.
 # Supply the matching manifest when overriding any Intel version above.
+# Intel's compiler packages install to /usr/local/lib without running ldconfig,
+# and the OpenCL runtime aborts when it cannot find them.
 ARG INTEL_OPENCL_CHECKSUMS=scripts/intel-opencl.sha256
 COPY ${INTEL_OPENCL_CHECKSUMS} /tmp/intel-opencl.sha256
 RUN if [ "${TARGETARCH}" = "amd64" ]; then \
       runtime_dir="$(mktemp -d)" && \
       cd "${runtime_dir}" && \
-      curl -fsSLO --retry 5 --retry-all-errors "https://github.com/intel/compute-runtime/releases/download/${INTEL_NEO_VERSION}/libigdgmm12_${INTEL_GMMLIB_VERSION}_amd64.deb" && \
       curl -fsSLO --retry 5 --retry-all-errors "https://github.com/intel/intel-graphics-compiler/releases/download/v${INTEL_IGC_VERSION}/intel-igc-core-2_${INTEL_IGC_VERSION}+${INTEL_IGC_BUILD}_amd64.deb" && \
       curl -fsSLO --retry 5 --retry-all-errors "https://github.com/intel/intel-graphics-compiler/releases/download/v${INTEL_IGC_VERSION}/intel-igc-opencl-2_${INTEL_IGC_VERSION}+${INTEL_IGC_BUILD}_amd64.deb" && \
       curl -fsSLO --retry 5 --retry-all-errors "https://github.com/intel/compute-runtime/releases/download/${INTEL_NEO_VERSION}/intel-opencl-icd_${INTEL_NEO_VERSION}-0_amd64.deb" && \
@@ -183,6 +211,7 @@ RUN if [ "${TARGETARCH}" = "amd64" ]; then \
       LC_ALL=C sort downloaded.sha256 | diff -u expected.sha256 - && \
       apt-get update && \
       apt-get install -y --no-install-recommends ./*.deb && \
+      ldconfig && \
       cd / && \
       rm -rf "${runtime_dir}" /var/lib/apt/lists/*; \
     fi

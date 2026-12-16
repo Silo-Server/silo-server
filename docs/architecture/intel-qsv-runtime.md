@@ -1,12 +1,19 @@
 # Intel QSV runtime packaging
 
 The runtime image installs `silo-ffmpeg` under `/opt/silo-ffmpeg` alongside
-Debian Trixie's Intel graphics packages (`libvpl2`, `libmfx-gen1.2`, and
-`intel-media-va-driver-non-free`). On `amd64`, both Intel QSV runtimes are
-present: the legacy Media SDK runtime (`/opt/silo-ffmpeg/lib/libmfxhw64.so*`,
-registered via `/etc/ld.so.conf.d/silo-ffmpeg.conf`) and Debian's modern VPL
-GPU runtime (`/usr/lib/x86_64-linux-gnu/libmfx-gen.so*`). FFmpeg links only the
-`libvpl` dispatcher, which picks one of the two at run time.
+Debian's Intel graphics packages. `libvpl2` comes from Trixie. `libmfx-gen1.2`,
+`intel-media-va-driver-non-free`, and the `libva` and `libigdgmm12` versions the
+driver needs are newer Debian builds pinned from `snapshot.debian.org`, because
+Trixie's driver cannot encode H.264, HEVC, or AV1 on Panther Lake. On `amd64`,
+both Intel QSV runtimes are present: the legacy Media SDK runtime
+(`/opt/silo-ffmpeg/lib/libmfxhw64.so*`, registered via
+`/etc/ld.so.conf.d/silo-ffmpeg.conf`) and Debian's modern VPL GPU runtime
+(`/usr/lib/x86_64-linux-gnu/libmfx-gen.so*`). FFmpeg links only the `libvpl`
+dispatcher, which picks one of the two at run time.
+
+Debian updates do not reach the pinned packages. Bump their versions, the
+snapshot timestamp, and `scripts/intel-media.sha256` by hand in both Dockerfiles,
+and drop the pins once the base image's Debian release ships a new enough driver.
 
 The Dockerfile's `INTEL_QSV_RUNTIME` build argument chooses what the image keeps:
 
@@ -32,12 +39,14 @@ lists platforms that only Media SDK supports. Every QSV command still initialize
 hardware through `tonemap.QSVInitDeviceArgs`; the build argument changes which
 runtime library is present, not how devices are opened or assigned.
 
-## Override the OpenCL packages
+## Override the Intel packages
 
-Both Dockerfiles check every downloaded Intel package against
-`scripts/intel-opencl.sha256` before installation. If you override an Intel
-package version or compiler build, pass
-`--build-arg INTEL_OPENCL_CHECKSUMS=path/to/checksums.sha256` as well.
+Both Dockerfiles check every downloaded Intel package before installation:
+the media driver packages against `scripts/intel-media.sha256` and the OpenCL
+packages against `scripts/intel-opencl.sha256`. If you override a package
+version or compiler build, pass `--build-arg INTEL_MEDIA_CHECKSUMS=` or
+`--build-arg INTEL_OPENCL_CHECKSUMS=` with a replacement manifest as well.
 Use a file in the build context with a verified SHA-256 digest and the exact
-filename for each of the seven packages, in `sha256sum` format. An omitted
-package or a different filename fails the build.
+filename for each package in that group, in `sha256sum` format. A media driver
+version that is not in the pinned snapshot also needs `DEBIAN_SNAPSHOT`. An
+omitted package or a different filename fails the build.
