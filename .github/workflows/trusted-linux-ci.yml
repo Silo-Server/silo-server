@@ -144,7 +144,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/workflow-tool-archives
-          key: workflow-tool-archives-actionlint-${{ env.ACTIONLINT_VERSION }}-${{ env.ACTIONLINT_SHA256 }}-shellcheck-${{ env.SHELLCHECK_VERSION }}-${{ env.SHELLCHECK_SHA256 }}-prometheus-${{ env.PROMETHEUS_VERSION }}-${{ env.PROMETHEUS_SHA256 }}
+          key: workflow-tool-archives-actionlint-${{ env.ACTIONLINT_VERSION }}-${{ env.ACTIONLINT_SHA256 }}-shellcheck-${{ env.SHELLCHECK_VERSION }}-${{ env.SHELLCHECK_SHA256 }}
       - name: Install pinned workflow and shell tools
         shell: bash
         run: |
@@ -155,11 +155,7 @@ jobs:
           echo "${ACTIONLINT_SHA256}  actionlint.tar.gz" | sha256sum -c -
           [ -f shellcheck.tar.xz ] || curl -fsSL --retry 3 -o shellcheck.tar.xz "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.xz"
           echo "${SHELLCHECK_SHA256}  shellcheck.tar.xz" | sha256sum -c -
-          prometheus="prometheus-${PROMETHEUS_VERSION}.linux-amd64"
-          [ -f prometheus.tar.gz ] || curl -fsSL --retry 3 -o prometheus.tar.gz "https://github.com/prometheus/prometheus/releases/download/v${PROMETHEUS_VERSION}/$prometheus.tar.gz"
-          echo "${PROMETHEUS_SHA256}  prometheus.tar.gz" | sha256sum -c -
           cd "$RUNNER_TEMP/workflow-tools"
-          tar -xzf "$archives/prometheus.tar.gz" --strip-components=1 "$prometheus/promtool"
           tar -xzf "$archives/actionlint.tar.gz" actionlint
           tar -xJf "$archives/shellcheck.tar.xz" --strip-components=1 "shellcheck-v${SHELLCHECK_VERSION}/shellcheck"
           echo "$RUNNER_TEMP/workflow-tools" >> "$GITHUB_PATH"
@@ -266,8 +262,21 @@ jobs:
         env:
           BASE_REF: origin/${{ github.base_ref || github.event.repository.default_branch }}
         run: make -j3 verify-size-ratchet verify-bidi verify-migrations
+      # A Prometheus download failure must not prevent the other checks above.
+      - name: Restore the Prometheus release archive
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/prometheus.tar.gz
+          key: prometheus-linux-amd64-${{ env.PROMETHEUS_VERSION }}-${{ env.PROMETHEUS_SHA256 }}
       - name: Verify Prometheus rule tests
-        run: make verify-prometheus-rules PROMTOOL="cd deploy/observability && promtool"
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/prometheus.tar.gz"
+          prometheus="prometheus-${PROMETHEUS_VERSION}.linux-amd64"
+          [ -f "$archive" ] || curl -fsSL --retry 3 -o "$archive" "https://github.com/prometheus/prometheus/releases/download/v${PROMETHEUS_VERSION}/$prometheus.tar.gz"
+          echo "${PROMETHEUS_SHA256}  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP/workflow-tools" --strip-components=1 "$prometheus/promtool"
+          make verify-prometheus-rules PROMTOOL="cd deploy/observability && promtool"
       # - name: Check migration lock risk with squawk
       #   run: squawk migrations/sql/*.sql
       # Not measured; needs a prototype. Prior sample: 457 findings in 146 files.
@@ -684,14 +693,14 @@ jobs:
         shell: bash
         env:
           WITH_PG17: ${{ github.job == 'go-integration' }}
+          BACKUP_CLIENT: ${{ github.job == 'go-db-pins' }}
         run: |
           (
             set +e
             (
               set -euo pipefail
               # Unpack signed PGDG packages without taking the apt lock from libvips.
-              # Both clusters and their sockets live only on this disposable runner.
-              pg="$RUNNER_TEMP/pgdg"
+              pg=$(mktemp -d /tmp/silo-pgdg.XXXXXXXX)
               mkdir -p "$pg/lists/partial" "$pg/cache"
               cd "$pg"
               curl -fsSL --retry 3 -o pgdg.asc https://apt.postgresql.org/pub/repos/apt/ACCC4CF8.asc
@@ -708,25 +717,42 @@ jobs:
               # The hosted Ubuntu image lacks PostgreSQL 18's liburing dependency.
               curl -fsSL --retry 3 -o liburing.deb https://archive.ubuntu.com/ubuntu/pool/main/libu/liburing/liburing2_2.5-1build1_amd64.deb
               echo 'c2aef62accee92a06263c3ad4ef46132c13e409b54296c44792a20491830a7b0  liburing.deb' | sha256sum -c -
-              for deb in ./*.deb; do dpkg-deb -x "$deb" dist; done
-              export LD_LIBRARY_PATH="$pg/dist/usr/lib/x86_64-linux-gnu"
-              data=$(mktemp -d /dev/shm/silo-pg.XXXXXXXX)
-              start_cluster() {
-                local bin="$pg/dist/usr/lib/postgresql/$1/bin" dir="$data/$1"
-                "$bin/initdb" -D "$dir" --username=postgres --auth-local=trust --auth-host=scram-sha-256 \
-                  --pwfile=<(echo postgres) --locale=en_US.UTF-8 -E UTF8 --no-sync
-                "$bin/pg_ctl" -D "$dir" -o "-h 127.0.0.1 -p $2 -k $data" -l "$dir/server.log" -w start || {
-                  cat "$dir/server.log"
-                  exit 1
-                }
-                "$bin/createdb" -h "$data" -p "$2" -U postgres "$3"
-              }
-              if [[ "$WITH_PG17" == true ]]; then
-                start_cluster 17 5432 watch_party
-                start_cluster 18 5433 silo_test
-              else
-                start_cluster 18 5432 silo_test
+              # Only the backup client and its library run as the job user.
+              # Never add the server or extension directory to the job's paths.
+              if [[ "$BACKUP_CLIENT" == true ]]; then
+                dpkg-deb -x postgresql-client-18_*.deb "$RUNNER_TEMP/pg-client"
+                dpkg-deb -x libpq5_*.deb "$RUNNER_TEMP/pg-client"
               fi
+
+              # Let a separate account read the archives and own the clusters.
+              # It gets no runner environment or write access to the checkout.
+              chmod 755 "$pg"
+              sudo useradd --system --no-create-home --shell /usr/sbin/nologin silo-pg
+              # The hosted tool cache is world writable. Deny this account
+              # access to it and to the runner's workspace and job files.
+              sudo setfacl -m u:silo-pg:--- "$RUNNER_TOOL_CACHE" "$HOME"
+              sudo -u silo-pg env -i PATH=/usr/bin:/bin WITH_PG17="$WITH_PG17" bash -euo pipefail <<'POSTGRES'
+                dist=$(mktemp -d)
+                for deb in ./*.deb; do dpkg-deb -x "$deb" "$dist"; done
+                export LD_LIBRARY_PATH="$dist/usr/lib/x86_64-linux-gnu"
+                data=$(mktemp -d /dev/shm/silo-pg.XXXXXXXX)
+                start_cluster() {
+                  local bin="$dist/usr/lib/postgresql/$1/bin" dir="$data/$1"
+                  "$bin/initdb" -D "$dir" --username=postgres --auth-local=trust --auth-host=scram-sha-256 \
+                    --pwfile=<(echo postgres) --locale=en_US.UTF-8 -E UTF8 --no-sync
+                  "$bin/pg_ctl" -D "$dir" -o "-h 127.0.0.1 -p $2 -k $data" -l "$dir/server.log" -w start || {
+                    cat "$dir/server.log"
+                    exit 1
+                  }
+                  "$bin/createdb" -h "$data" -p "$2" -U postgres "$3"
+                }
+                if [[ "$WITH_PG17" == true ]]; then
+                  start_cluster 17 5432 watch_party
+                  start_cluster 18 5433 silo_test
+                else
+                  start_cluster 18 5432 silo_test
+                fi
+          POSTGRES
             ) > "$RUNNER_TEMP/postgres.log" 2>&1
             echo "$?" > "$RUNNER_TEMP/postgres.status"
           ) > /dev/null 2>&1 &
@@ -764,8 +790,10 @@ jobs:
           }
           cat "$RUNNER_TEMP/postgres.log"
           test "$(cat "$RUNNER_TEMP/postgres.status")" = 0
-          echo "$RUNNER_TEMP/pgdg/dist/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
-          echo "LD_LIBRARY_PATH=$RUNNER_TEMP/pgdg/dist/usr/lib/x86_64-linux-gnu" >> "$GITHUB_ENV"
+          if [[ -d "$RUNNER_TEMP/pg-client" ]]; then
+            echo "$RUNNER_TEMP/pg-client/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
+            echo "LD_LIBRARY_PATH=$RUNNER_TEMP/pg-client/usr/lib/x86_64-linux-gnu" >> "$GITHUB_ENV"
+          fi
 
       - name: Migrate the test database
         run: DATABASE_URL="$SILO_TEST_DATABASE_URL" go run ./scripts/ci/migrate/ --migrate-only
