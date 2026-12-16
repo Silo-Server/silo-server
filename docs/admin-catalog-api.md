@@ -739,11 +739,13 @@ The library listing includes enabled video libraries with previews turned on.
 Each entry contains `library_id`, `name`, `pending`, `running`, `ready`, `unusable`,
 `sheet_bytes`, `trickplay_generate`, and `awaiting_sidecar`, the pending files
 of a library that only imports sidecars that wait for a usable one to appear. Pending counts include failure backoff and eligible files
-not yet reconciled into the queue. A tracked file that becomes missing,
+not yet reconciled into the queue. Missing files in the removal grace period
+are excluded from generation counts. A present tracked file that is
 unprobed, zero-duration, or audio-only counts as `unusable` regardless of its
 persisted queue state. Ineligible files that have never entered the queue do
 not contribute to these counts. Status reads do not alter queue rows. Storage
-sums the retained published sheets; generation counts do not replace each
+sums the retained published sheets, including sheets for missing files.
+Generation counts do not replace each
 file's `servable` value.
 
 The item operations return `404` `not_found` when no associated media file
