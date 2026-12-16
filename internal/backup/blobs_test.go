@@ -5,8 +5,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -292,5 +294,141 @@ func TestCopyBlobsReadsASharedObjectOnce(t *testing.T) {
 		if n != 1 {
 			t.Errorf("%s read %d times", key, n)
 		}
+	}
+}
+
+// phantomStore lists a key it no longer holds, as a store does when an
+// object is deleted between a listing and a read.
+type phantomStore struct {
+	*blobstoretest.Memory
+	phantom string
+}
+
+func (s phantomStore) List(ctx context.Context, prefix, cursor string, limit int) ([]blobstore.ObjectInfo, string, error) {
+	objects, next, err := s.Memory.List(ctx, prefix, cursor, limit)
+	if err == nil && strings.HasPrefix(s.phantom, strings.TrimSuffix(prefix, "/")+"/") {
+		objects = append(objects, blobstore.ObjectInfo{Key: s.phantom, Size: 1})
+	}
+	return objects, next, err
+}
+
+// TestWriteBlobTarReportsANamedKeyListedAsAVariant: a legacy original can
+// also be listed as another original's variant. Its own ref still reads it,
+// so when it is gone the manifest's missing files name it.
+func TestWriteBlobTarReportsANamedKeyListedAsAVariant(t *testing.T) {
+	ctx := context.Background()
+	dir := "local/movies/m1/abcd1234/poster/"
+	store := phantomStore{Memory: blobstoretest.New(), phantom: dir + "original.webp"}
+	refs := []blobRef{{store: storeAssets, key: dir + "original.jpg", ladder: true}}
+	for _, key := range []string{dir + "original.jpg", dir + "w500.jpg"} {
+		if err := store.Put(ctx, key, []byte(key)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Past the read-ahead window, so the first ladder is listed before the
+	// gone original's own ref is read.
+	for i := range blobReadAhead + 8 {
+		key := fmt.Sprintf("subtitles/%d.srt", i)
+		if err := store.Put(ctx, key, []byte(key)); err != nil {
+			t.Fatal(err)
+		}
+		refs = append(refs, blobRef{store: storeAssets, key: key})
+	}
+	refs = append(refs, blobRef{store: storeAssets, key: dir + "original.webp", ladder: true})
+
+	result, err := writeBlobTar(ctx, io.Discard, blobStores{storeAssets: store}, refs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.missing) != 1 || result.missing[0].Key != dir+"original.webp" {
+		t.Fatalf("missing = %+v, want %soriginal.webp", result.missing, dir)
+	}
+}
+
+// vanishingStore orders a race: a later legacy original, too large to read
+// ahead, claims a variant both ladders list, then is gone when its turn
+// comes to copy it.
+type vanishingStore struct {
+	*blobstoretest.Memory
+	early, late, shared string
+	listed, sharedRead  chan struct{}
+	listOnce, readOnce  sync.Once
+	lists, lateReads    atomic.Int32
+}
+
+func (s *vanishingStore) Get(ctx context.Context, key string) (io.ReadCloser, blobstore.ObjectInfo, error) {
+	switch key {
+	case s.early:
+		if err := waitFor(ctx, s.listed); err != nil { // the late ladder is listed first
+			return nil, blobstore.ObjectInfo{}, err
+		}
+	case s.late:
+		if s.lateReads.Add(1) > 1 {
+			return nil, blobstore.ObjectInfo{}, blobstore.ErrNotFound
+		}
+	case s.shared:
+		defer s.readOnce.Do(func() { close(s.sharedRead) })
+	}
+	return s.Memory.Get(ctx, key)
+}
+
+func (s *vanishingStore) List(ctx context.Context, prefix, cursor string, limit int) ([]blobstore.ObjectInfo, string, error) {
+	if s.lists.Add(1) > 1 {
+		// The early ladder is listed after the late one claimed the variant.
+		if err := waitFor(ctx, s.sharedRead); err != nil {
+			return nil, "", err
+		}
+	}
+	defer s.listOnce.Do(func() { close(s.listed) })
+	return s.Memory.List(ctx, prefix, cursor, limit)
+}
+
+func waitFor(ctx context.Context, ch <-chan struct{}) error {
+	select {
+	case <-ch:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// TestCopyBlobsWritesAVariantItsGoneOriginalClaimed: the ladder that claimed
+// a shared variant still writes it when its own original is gone, since the
+// other ladder left it alone.
+func TestCopyBlobsWritesAVariantItsGoneOriginalClaimed(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	const budget = 64
+	dir := "local/movies/m1/abcd1234/poster/"
+	store := &vanishingStore{
+		Memory: blobstoretest.New(), early: dir + "original.jpg", late: dir + "original.webp", shared: dir + "w500.jpg",
+		listed: make(chan struct{}), sharedRead: make(chan struct{}),
+	}
+	for key, size := range map[string]int{store.early: 8, store.late: budget * 3, store.shared: 8} {
+		if err := store.Put(ctx, key, bytes.Repeat([]byte{'x'}, size)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var copies []blobCopy
+	for _, key := range []string{store.early, store.late} {
+		copies = append(copies, blobCopy{ref: blobRef{store: storeAssets, key: key, ladder: true}, store: store, dir: storeAssets + "/"})
+	}
+
+	var out bytes.Buffer
+	tw := tar.NewWriter(&out)
+	var result blobCopyResult
+	var missing []string
+	if err := copyBlobs(ctx, tw, copies, budget, &result, func(ref blobRef) { missing = append(missing, ref.key) }); err != nil {
+		t.Fatalf("copying: %v", err)
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	names, _ := tarEntries(t, out.Bytes())
+	if want := []string{storeAssets + "/" + store.early, storeAssets + "/" + store.shared}; !slices.Equal(names, want) {
+		t.Fatalf("entries = %v, want %v", names, want)
+	}
+	if !slices.Equal(missing, []string{store.late}) {
+		t.Fatalf("missing = %v, want %s", missing, store.late)
 	}
 }

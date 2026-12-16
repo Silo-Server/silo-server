@@ -131,9 +131,12 @@ type readObject struct {
 // in order, while blobReadWorkers goroutines read the refs ahead of it,
 // keeping about budgetBytes (blobReadAheadBytes) read and not yet written.
 // missing is called, in order, for each ref whose object is gone; a variant
-// gone between the listing and the read is left out. An object two refs
-// share (legacy originals in one directory share their variants) is read
-// and written once, by the ref that claims it first.
+// gone between the listing and the read is left out. Each object is read
+// and written once: a ref's own object by the first ref that names it, and
+// a variant two ladders share (legacy originals in one directory list each
+// other and the same variants) by the ladder that claims it first. A key
+// some ref names is never taken as another's variant, so its own ref reads
+// it and reports it if it is gone.
 func copyBlobs(ctx context.Context, tw *tar.Writer, copies []blobCopy, budgetBytes int64, result *blobCopyResult, missing func(blobRef)) error {
 	ctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
@@ -142,6 +145,12 @@ func copyBlobs(ctx context.Context, tw *tar.Writer, copies []blobCopy, budgetByt
 		wg.Wait()
 	}()
 	budget := newReadBudget(ctx, budgetBytes)
+	owners := make(map[string]int, len(copies))
+	for i, c := range copies {
+		if _, ok := owners[c.dir+c.ref.key]; !ok {
+			owners[c.dir+c.ref.key] = i
+		}
+	}
 	var claimed sync.Map
 	reads := make([]chan blobRead, len(copies))
 	for i := range reads {
@@ -167,7 +176,7 @@ func copyBlobs(ctx context.Context, tw *tar.Writer, copies []blobCopy, budgetByt
 	for range blobReadWorkers {
 		wg.Go(func() {
 			for i := range next {
-				reads[i] <- readBlobs(ctx, i, copies[i], budget, &claimed)
+				reads[i] <- readBlobs(ctx, i, copies[i], budget, owners, &claimed)
 			}
 		})
 	}
@@ -265,21 +274,25 @@ func (b *readBudget) setHead(i int) {
 	b.mu.Unlock()
 }
 
-// readBlobs reads ref i's object and, for a ladder ref whose object exists,
-// its variants, skipping any object another ref claimed in claimed. Every
-// object it reads is one only this ref writes, so the first failed read
-// fails the copy and ends the ref's reads.
-func readBlobs(ctx context.Context, i int, c blobCopy, budget *readBudget, claimed *sync.Map) blobRead {
+// readBlobs reads ref i's object, unless an earlier ref names the same key
+// (owners maps each named key to the first ref naming it), and, for a ladder
+// ref, its variants: keys no ref names that no other ladder claimed in
+// claimed. Every object it reads is one only this ref writes, so the first
+// failed read fails the copy and ends the ref's reads.
+func readBlobs(ctx context.Context, i int, c blobCopy, budget *readBudget, owners map[string]int, claimed *sync.Map) blobRead {
 	var read blobRead
 	if c.store == nil {
 		return read
 	}
 	claim := func(key string) bool {
+		if _, named := owners[c.dir+key]; named {
+			return false
+		}
 		_, taken := claimed.LoadOrStore(c.dir+key, struct{}{})
 		return !taken
 	}
 	first := readObject{key: c.ref.key, shared: true}
-	if claim(c.ref.key) {
+	if owners[c.dir+c.ref.key] == i {
 		obj, err := readAhead(ctx, i, c.store, c.dir+c.ref.key, c.ref.key, budget)
 		if err != nil {
 			read.err = err
@@ -404,9 +417,10 @@ func writeRead(ctx context.Context, tw *tar.Writer, c blobCopy, read blobRead, w
 			result.bytes += obj.info.Size
 		}
 		if !obj.found && i == 0 {
-			// The ref's own object is gone: its variants are not copied.
+			// The ref's own object is gone. Variants read before it went are
+			// still written: another ladder may share them and has left them
+			// to this one.
 			missing(c.ref)
-			return nil
 		}
 	}
 	return nil
