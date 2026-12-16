@@ -503,8 +503,9 @@ sends neither, so its reports are unchanged.
 
 Bounds: 2,000 sessions and 2,000 transfers per report (`413` beyond), inside the
 1 MiB body. A node with more sends the newest sessions and the most recently
-active transfers and sets `truncated`, which the core logs; only an encoding
-still over 1 MiB halves both bounds. A core without Redis answers `204` and
+active transfers and sets `truncated`, which the core logs; the node counts
+each such report in `silo_node_reports_truncated_total` and logs it at most
+once a minute. Only an encoding still over 1 MiB halves both bounds. A core without Redis answers `204` and
 drops the report. Two replicas can pass the fence for reports n and n+1 and
 write them in the opposite order; the view is then one report old until the
 next one.

@@ -35,11 +35,12 @@ var nodeDeliveriesDropped = promauto.NewCounterVec(prometheus.CounterOpts{
 // bounds the keys a node can leave behind for DeliveryWindow. Dropped records
 // are counted and logged at most once a minute per node and reason.
 //
-// The proxy reports a session for as long as its tracker holds it, a
-// lingering direct play and a recently touched HLS session included, so its
-// deliveries are listed with it. A delivery recorded in the last second
-// before a plain hold's release can miss its session's last report; the
-// session has ended then, and its earlier records stand.
+// The proxy reports a session for as long as its tracker counts it, a
+// lingering direct play and a recently touched HLS session included, and
+// lists a delivery only with its session (nodesessions.Tracker.ReportSnapshot).
+// A session that ended with a delivery this server has not accepted yet stays
+// in the reports until a report carrying it is accepted, so an honest proxy's
+// reports hold no record this drops.
 func (s *Server) ingestDeliveries(ctx context.Context, id int, report Report) error {
 	records, unlisted := nodesessions.ScopeDeliveries(report.Deliveries, report.Sessions)
 	s.dropDeliveries(ctx, id, deliveryUnlistedSession, unlisted)

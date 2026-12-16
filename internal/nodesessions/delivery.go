@@ -60,7 +60,11 @@ type recentMedia struct {
 // The proxy calls it for every chunk a client receives. Writes are throttled
 // per session and record and run off the request path, so a slow or unavailable
 // Redis never delays media. The tracker keeps the time of each record's last
-// write, which DeliverySnapshot lists for a node that reports its records.
+// write, which ReportSnapshot lists for a node that reports its records.
+//
+// A session kept by Touch is touched again by every chunk: its requests are
+// touched only when they start, and a response that takes longer than
+// sessionTTL would otherwise drop out of the count while its media flows.
 func (tr *Tracker) RecordDelivery(sessionID string, segment int) {
 	if tr == nil || tr.store == nil || sessionID == "" {
 		return
@@ -68,22 +72,27 @@ func (tr *Tracker) RecordDelivery(sessionID string, segment int) {
 	now := time.Now()
 	record := deliveryKey{sessionID: sessionID, kind: DeliveryKindMedia}
 	tr.mu.Lock()
+	if _, kept := tr.touchedRecs[sessionID]; kept {
+		tr.touched[sessionID] = now
+	}
 	if !tr.mediaProgressLocked(sessionID, segment, now) {
 		// A media record is contact too.
-		if last, ok := tr.delivered[record]; ok && now.Sub(last) < deliveryWriteInterval {
+		if last, ok := tr.delivered[record]; ok && now.Sub(last.at) < deliveryWriteInterval {
 			tr.mu.Unlock()
 			return
 		}
 		record.kind = DeliveryKindContact
 	}
-	if last, ok := tr.delivered[record]; ok && now.Sub(last) < deliveryWriteInterval {
+	if last, ok := tr.delivered[record]; ok && now.Sub(last.at) < deliveryWriteInterval {
 		tr.mu.Unlock()
 		return
 	}
-	tr.delivered[record] = now
+	tr.delivered[record] = deliveryStamp{at: now}
 	tr.mu.Unlock()
 
-	tr.deliveryWrites.Go(func() { tr.store.writeDelivery(record) })
+	if tr.writes {
+		tr.deliveryWrites.Go(func() { tr.store.writeDelivery(record) })
+	}
 }
 
 // deliveryKey names one delivery record: a session's media record or its
@@ -91,6 +100,14 @@ func (tr *Tracker) RecordDelivery(sessionID string, segment int) {
 type deliveryKey struct {
 	sessionID string
 	kind      string
+}
+
+// deliveryStamp is the last write of one delivery record.
+type deliveryStamp struct {
+	at time.Time
+	// reported is set once the core accepted a report that carried this
+	// write (SessionReport.Acknowledge); such a write is not reported again.
+	reported bool
 }
 
 // writeDelivery writes one delivery record with a full lifetime.
@@ -128,12 +145,18 @@ func (tr *Tracker) mediaProgressLocked(sessionID string, segment int, now time.T
 	return recent.segments.Progress(segment)
 }
 
-// pruneDeliveredLocked drops throttle entries whose record has expired, and
-// the segments of sessions not served for DeliveryWindow.
+// pruneDeliveredLocked drops throttle entries whose record has expired, the
+// segments of sessions not served for DeliveryWindow, and ended sessions no
+// report carried within departedFor.
 func (tr *Tracker) pruneDeliveredLocked(now time.Time) {
 	for key, last := range tr.delivered {
-		if now.Sub(last) > DeliveryWindow {
+		if now.Sub(last.at) > DeliveryWindow {
 			delete(tr.delivered, key)
+		}
+	}
+	for id, gone := range tr.departed {
+		if now.Sub(gone.at) > departedFor {
+			delete(tr.departed, id)
 		}
 	}
 	for id, recent := range tr.recentMedia {

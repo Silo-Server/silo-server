@@ -42,9 +42,11 @@ func TestReportedSessionsReadLikeTheRecordsATrackerWrites(t *testing.T) {
 
 	report := func() {
 		t.Helper()
-		if err := IngestNodeSessions(ctx, coreRedis, nodeID, nodeURL, nodeName, reporting.Snapshot(), time.Now()); err != nil {
+		sent := reporting.ReportSnapshot()
+		if err := IngestNodeSessions(ctx, coreRedis, nodeID, nodeURL, nodeName, sent.Sessions, time.Now()); err != nil {
 			t.Fatal(err)
 		}
+		sent.Acknowledge()
 	}
 	// pass lets d go by for both trackers and both Redis servers, with the
 	// refresh loop and the node's reports running.
@@ -74,7 +76,9 @@ func TestReportedSessionsReadLikeTheRecordsATrackerWrites(t *testing.T) {
 			if got := tr.ActiveCount(); got != len(want) {
 				t.Fatalf("%s: %s counts %d sessions, want %d", step, name, got, len(want))
 			}
-			if got := tr.Snapshot(); !slices.Equal(got, want) {
+			got := tr.ReportSnapshot().Sessions
+			sortNewestFirst(got)
+			if !slices.Equal(got, want) {
 				t.Fatalf("%s: %s lists\n%+v\nwant\n%+v", step, name, got, want)
 			}
 		}
@@ -154,7 +158,8 @@ func TestSnapshotsLeaveOutRecordsTheCoreRefuses(t *testing.T) {
 	if got := tracker.ActiveCount(); got != 3 {
 		t.Fatalf("counted %d sessions, want 3", got)
 	}
-	sessions, deliveries := tracker.Snapshot(), tracker.DeliverySnapshot()
+	report := tracker.ReportSnapshot()
+	sessions, deliveries := report.Sessions, report.Deliveries
 	if len(sessions) != 1 || sessions[0].SessionID != "play-1" || len(deliveries) != 1 || deliveries[0].SessionID != "play-1" {
 		t.Fatalf("reported %+v and %+v, want only play-1's records", sessions, deliveries)
 	}
@@ -168,27 +173,65 @@ func TestSnapshotsLeaveOutRecordsTheCoreRefuses(t *testing.T) {
 
 // Delivery records a proxy reports, read back with RecentDeliveries, must date
 // each delivery as the records a tracker writes itself do: the same sessions,
-// media told from contact, and the same times, however many reports list a
-// record and after it has left the reports.
+// media told from contact, and the same times. That has to hold through the
+// core's own rule (a record is written only for a session the same report
+// lists), when a report whose answer was lost lists a record again, and for
+// the last record of a session that has ended.
 func TestReportedDeliveriesReadLikeTheRecordsATrackerWrites(t *testing.T) {
+	const (
+		nodeID   = 7
+		nodeURL  = "http://proxy-a:8090"
+		nodeName = "proxy-a"
+	)
 	ctx := t.Context()
 	own, ownRedis := startMiniredis(t)
 	core, coreRedis := startMiniredis(t)
-	writing := NewTracker(ownRedis, "http://proxy-a", "proxy-a", "proxy")
-	reporting := NewReportingTracker("http://proxy-a", "proxy-a", "proxy")
+	writing := NewTracker(ownRedis, nodeURL, nodeName, "proxy")
+	reporting := NewReportingTracker(nodeURL, nodeName, "proxy")
+	trackers := []*Tracker{writing, reporting}
 
 	serve := func(id string, segment int) {
-		writing.RecordDelivery(id, segment)
-		reporting.RecordDelivery(id, segment)
+		for _, tr := range trackers {
+			tr.RecordDelivery(id, segment)
+		}
 	}
 	pass := func(d time.Duration) {
 		// A record is written off the request path; it must be in Redis before
 		// that Redis ages.
 		writing.deliveryWrites.Wait()
-		setBack(writing, d)
-		setBack(reporting, d)
+		for _, tr := range trackers {
+			setBack(tr, d)
+		}
 		own.FastForward(d)
 		core.FastForward(d)
+	}
+	// report sends the reporting tracker's report through the core's ingest.
+	// The tracker that writes builds the same report, as it does in shadow
+	// mode. A report that is not acknowledged was written by the core, but
+	// its answer never reached the node.
+	report := func(step string, acknowledged bool) {
+		t.Helper()
+		sent, shadow := reporting.ReportSnapshot(), writing.ReportSnapshot()
+		same := func(a, b DeliveryRecord) bool {
+			return a.SessionID == b.SessionID && a.Kind == b.Kind && max(a.AgeMillis-b.AgeMillis, b.AgeMillis-a.AgeMillis) < 1000
+		}
+		if !slices.EqualFunc(shadow.Deliveries, sent.Deliveries, same) {
+			t.Fatalf("%s: the tracker with Redis reports %+v, the reporting tracker %+v", step, shadow.Deliveries, sent.Deliveries)
+		}
+		records, dropped := ScopeDeliveries(sent.Deliveries, sent.Sessions)
+		if dropped != 0 {
+			t.Fatalf("%s: the core drops %d of the reported records %+v as not of a listed session", step, dropped, sent.Deliveries)
+		}
+		if err := IngestNodeSessions(ctx, coreRedis, nodeID, nodeURL, nodeName, sent.Sessions, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if err := IngestDeliveries(ctx, coreRedis, records); err != nil {
+			t.Fatal(err)
+		}
+		if acknowledged {
+			sent.Acknowledge()
+			shadow.Acknowledge()
+		}
 	}
 	const noMedia = -1
 	type ages struct{ media, contact time.Duration }
@@ -199,18 +242,6 @@ func TestReportedDeliveriesReadLikeTheRecordsATrackerWrites(t *testing.T) {
 	check := func(step string, want map[string]ages) {
 		t.Helper()
 		writing.deliveryWrites.Wait()
-		reported := reporting.DeliverySnapshot()
-		if err := IngestDeliveries(ctx, coreRedis, reported); err != nil {
-			t.Fatal(err)
-		}
-		// Shadow mode reports from the tracker that writes: it must list the
-		// same records.
-		same := func(a, b DeliveryRecord) bool {
-			return a.SessionID == b.SessionID && a.Kind == b.Kind && max(a.AgeMillis-b.AgeMillis, b.AgeMillis-a.AgeMillis) < 1000
-		}
-		if shadow := writing.DeliverySnapshot(); !slices.EqualFunc(shadow, reported, same) {
-			t.Fatalf("%s: the tracker with Redis lists %+v, the reporting tracker %+v", step, shadow, reported)
-		}
 		ids := []string{"playing", "paused", "whole", "never-served"}
 		for name, rdb := range map[string]*redis.Client{"the tracker wrote": ownRedis, "the core wrote from the report": coreRedis} {
 			recent, err := RecentDeliveries(ctx, rdb, ids)
@@ -236,22 +267,40 @@ func TestReportedDeliveriesReadLikeTheRecordsATrackerWrites(t *testing.T) {
 		}
 	}
 
+	endPlaying := make([]func(context.Context), 0, len(trackers))
+	for _, tr := range trackers {
+		endPlaying = append(endPlaying, tr.Hold(ctx, SessionInfo{SessionID: "playing", Type: "remux"}))
+		tr.Touch(ctx, SessionInfo{SessionID: "paused", Type: "transcode"})
+		tr.HoldLingering(ctx, SessionInfo{SessionID: "whole", Type: "direct_play"})
+	}
 	serve("playing", 7)
 	serve("paused", httpstream.NotMedia)
 	serve("playing", httpstream.NotMedia) // a media record is contact too
+	report("just served", true)
 	check("just served", map[string]ages{"playing": {0, 0}, "paused": {noMedia, 0}})
 
 	pass(15 * time.Second)
 	serve("playing", 8) // inside the throttle: the record keeps its time
 	serve("whole", httpstream.WholeStream)
+	report("15 seconds later", false)
 	check("15 seconds later", map[string]ages{"playing": {15 * time.Second, 15 * time.Second}, "paused": {noMedia, 15 * time.Second}, "whole": {0, 0}})
 
 	pass(10 * time.Second)
-	check("listed in a second report", map[string]ages{"playing": {25 * time.Second, 25 * time.Second}, "paused": {noMedia, 25 * time.Second}, "whole": {10 * time.Second, 10 * time.Second}})
+	report("listed again after a lost answer", true)
+	check("listed again after a lost answer", map[string]ages{"playing": {25 * time.Second, 25 * time.Second}, "paused": {noMedia, 25 * time.Second}, "whole": {10 * time.Second, 10 * time.Second}})
 
-	serve("playing", 9) // the throttle has passed
+	// The remux ends right after its last record, before any report could
+	// carry it.
+	serve("playing", 9)
+	for _, end := range endPlaying {
+		end(ctx)
+	}
+	report("after the remux ended", true)
+	check("after the remux ended", map[string]ages{"playing": {0, 0}, "paused": {noMedia, 25 * time.Second}, "whole": {10 * time.Second, 10 * time.Second}})
+
 	pass(50 * time.Second)
-	check("after the older records left the reports", map[string]ages{"playing": {50 * time.Second, 50 * time.Second}, "paused": {noMedia, 75 * time.Second}, "whole": {60 * time.Second, 60 * time.Second}})
+	report("50 seconds later", true)
+	check("50 seconds later", map[string]ages{"playing": {50 * time.Second, 50 * time.Second}, "paused": {noMedia, 75 * time.Second}, "whole": {60 * time.Second, 60 * time.Second}})
 }
 
 // A direct play's last request leaves the session counted for sessionTTL. A
@@ -274,11 +323,11 @@ func TestSnapshotListsALingeringSessionUntilItsLingerEnds(t *testing.T) {
 			time.Sleep(sessionTTL - time.Second) //nolint:forbidigo // synctest fake clock: the linger
 			// A request that delivers nothing leaves the linger as it was.
 			tr.HoldLingering(ctx, info)(ctx, false)
-			if got := tr.Snapshot(); !slices.Equal(got, []SessionInfo{info}) || tr.ActiveCount() != 1 {
+			if got := tr.ReportSnapshot().Sessions; !slices.Equal(got, []SessionInfo{info}) || tr.ActiveCount() != 1 {
 				t.Fatalf("%s, a second before the linger ends: lists %+v and counts %d, want the session", name, got, tr.ActiveCount())
 			}
 			time.Sleep(2 * time.Second) //nolint:forbidigo // synctest fake clock: the linger
-			if got := tr.Snapshot(); len(got) != 0 || tr.ActiveCount() != 0 {
+			if got := tr.ReportSnapshot().Sessions; len(got) != 0 || tr.ActiveCount() != 0 {
 				t.Fatalf("%s, a second after the linger ended: lists %+v and counts %d, want nothing", name, got, tr.ActiveCount())
 			}
 			// The refresh loop is what forgets an expired session, with any
@@ -302,9 +351,9 @@ func TestSnapshotListsALingeringSessionUntilItsLingerEnds(t *testing.T) {
 // A node's report dates each delivery by the record's age. A record is made
 // under the write throttle, with or without Redis: one per session and
 // deliveryWriteInterval, a media record counting as contact too. Its age must
-// grow until the next one, and it must leave the reports after
-// deliveryReportFor rather than be sent for as long as the core keeps it.
-func TestDeliverySnapshotAgesRecordsUnderTheWriteThrottle(t *testing.T) {
+// grow for as long as no report carrying it is acknowledged, and once one is,
+// the record must not be sent again: the core keeps it for DeliveryWindow.
+func TestReportListsADeliveryRecordUntilItIsAcknowledged(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		redis := newGatedRedis(t)
 		redis.open()
@@ -312,16 +361,23 @@ func TestDeliverySnapshotAgesRecordsUnderTheWriteThrottle(t *testing.T) {
 			"tracker with Redis": NewTracker(redis.client, "http://proxy-a", "proxy-a", "proxy"),
 			"reporting tracker":  NewReportingTracker("http://proxy-a", "proxy-a", "proxy"),
 		}
+		for _, tr := range trackers {
+			tr.Hold(t.Context(), SessionInfo{SessionID: "play-1", Type: "remux"})
+		}
 		serve := func(segment int) {
 			for _, tr := range trackers {
 				tr.RecordDelivery("play-1", segment)
 			}
 		}
-		check := func(step string, want ...DeliveryRecord) {
+		report := func(step string, acknowledged bool, want ...DeliveryRecord) {
 			t.Helper()
 			for name, tr := range trackers {
-				if got := tr.DeliverySnapshot(); !slices.Equal(got, want) {
-					t.Fatalf("%s: %s lists %+v, want %+v", step, name, got, want)
+				sent := tr.ReportSnapshot()
+				if !slices.Equal(sent.Deliveries, want) {
+					t.Fatalf("%s: %s reports %+v, want %+v", step, name, sent.Deliveries, want)
+				}
+				if acknowledged {
+					sent.Acknowledge()
 				}
 			}
 		}
@@ -335,22 +391,188 @@ func TestDeliverySnapshotAgesRecordsUnderTheWriteThrottle(t *testing.T) {
 		serve(1)
 		time.Sleep(5 * time.Second) //nolint:forbidigo // synctest fake clock
 		serve(2)                    // new media, but inside the throttle
-		check("5 seconds after the first segment", media(5*time.Second))
+		report("a failed report 5 seconds after the first segment", false, media(5*time.Second))
+		time.Sleep(time.Second) //nolint:forbidigo // synctest fake clock
+		report("the next report", true, media(6*time.Second))
+		report("after the acknowledged report", true)
 
-		time.Sleep(deliveryWriteInterval - 5*time.Second) //nolint:forbidigo // synctest fake clock
+		time.Sleep(deliveryWriteInterval - 6*time.Second) //nolint:forbidigo // synctest fake clock
 		serve(3)
 		serve(httpstream.NotMedia) // a media record is contact too
-		check("once the throttle has passed", media(0))
+		report("once the throttle has passed", true, media(0))
 
 		time.Sleep(deliveryWriteInterval) //nolint:forbidigo // synctest fake clock
 		serve(httpstream.NotMedia)
-		check("a playlist after the media", contact(0), media(deliveryWriteInterval))
-
-		time.Sleep(deliveryReportFor - deliveryWriteInterval) //nolint:forbidigo // synctest fake clock
-		check("a minute after the last media", contact(deliveryReportFor-deliveryWriteInterval))
+		report("a playlist after the media", true, contact(0))
 
 		for _, tr := range trackers {
 			tr.deliveryWrites.Wait()
+			tr.waitWrites(context.Background())
+		}
+	})
+}
+
+// The core writes a delivery record only for a session the same report lists,
+// and counts any other against the node. A remux ends with its request, so a
+// record written after the node's previous report would be dropped, or never
+// sent, and the core would date the session's last media up to 20 seconds
+// early. The session must stay in the reports, uncounted, until the core has
+// accepted one carrying that record, and no longer than departedFor.
+func TestEndedSessionIsReportedUntilItsLastDeliveryIsAcknowledged(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		tracker := NewReportingTracker("http://proxy-a", "proxy-a", "proxy")
+		// report builds a report a second later, checks it as the core does,
+		// and returns the sessions and records the core would write.
+		report := func(acknowledged bool) ([]string, []DeliveryRecord) {
+			t.Helper()
+			time.Sleep(time.Second) //nolint:forbidigo // synctest fake clock: the report interval
+			sent := tracker.ReportSnapshot()
+			records, dropped := ScopeDeliveries(sent.Deliveries, sent.Sessions)
+			if dropped != 0 {
+				t.Fatalf("the core drops %d records of %+v: their sessions are not in %+v", dropped, sent.Deliveries, sent.Sessions)
+			}
+			if acknowledged {
+				sent.Acknowledge()
+			}
+			ids := make([]string, 0, len(sent.Sessions))
+			for _, session := range sent.Sessions {
+				ids = append(ids, session.SessionID)
+			}
+			return ids, records
+		}
+		remux := SessionInfo{SessionID: "remux-1", Type: "remux"}
+
+		release := tracker.Hold(ctx, remux)
+		tracker.RecordDelivery(remux.SessionID, httpstream.WholeStream)
+		for range 20 {
+			report(true)
+		}
+		time.Sleep(300 * time.Millisecond) //nolint:forbidigo // synctest fake clock
+		tracker.RecordDelivery(remux.SessionID, httpstream.WholeStream)
+		time.Sleep(400 * time.Millisecond) //nolint:forbidigo // synctest fake clock
+		release(ctx)
+		if got := tracker.ActiveCount(); got != 0 {
+			t.Fatalf("an ended session still counts towards the node's load: %d", got)
+		}
+
+		// The next two reports fail; the third arrives. The record was
+		// written 1.4 seconds before the first of them.
+		last := DeliveryRecord{SessionID: remux.SessionID, Kind: DeliveryKindMedia}
+		for i, acknowledged := range []bool{false, false, true} {
+			last.AgeMillis = int64(1400 + 1000*i)
+			if ids, records := report(acknowledged); !slices.Equal(ids, []string{remux.SessionID}) || !slices.Equal(records, []DeliveryRecord{last}) {
+				t.Fatalf("report %d after the session ended lists %v with %+v, want the session with %+v", i+1, ids, records, last)
+			}
+		}
+		if ids, records := report(true); len(ids) != 0 || len(records) != 0 {
+			t.Fatalf("after its last record was accepted the ended session is still reported: %v, %+v", ids, records)
+		}
+
+		// A session whose records are all across leaves the reports with its
+		// last request.
+		release = tracker.Hold(ctx, remux)
+		tracker.RecordDelivery(remux.SessionID, httpstream.WholeStream)
+		report(true)
+		release(ctx)
+		if ids, _ := report(true); len(ids) != 0 {
+			t.Fatalf("an ended session with nothing left to report is still reported: %v", ids)
+		}
+
+		// While the core accepts nothing, an ended session waits departedFor.
+		time.Sleep(deliveryWriteInterval) //nolint:forbidigo // synctest fake clock: the throttle
+		release = tracker.Hold(ctx, remux)
+		tracker.RecordDelivery(remux.SessionID, httpstream.WholeStream)
+		release(ctx)
+		for range int(departedFor / time.Second) {
+			if ids, records := report(false); len(ids) != 1 || len(records) != 1 {
+				t.Fatalf("an ended session left the reports before %s without an accepted report: %v, %+v", departedFor, ids, records)
+			}
+		}
+		if ids, records := report(false); len(ids) != 0 || len(records) != 0 {
+			t.Fatalf("an ended session is still reported after %s: %v, %+v", departedFor, ids, records)
+		}
+	})
+}
+
+// An HLS request touches its session only when it starts. A segment that
+// takes longer than sessionTTL to send must keep the session counted and in
+// the reports while its bytes flow, or the node reports less load than it has
+// and the core drops the session's delivery records.
+func TestDeliveriesKeepATouchedSessionCountedAndReported(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		redis := newGatedRedis(t)
+		redis.open()
+		for name, tr := range map[string]*Tracker{
+			"tracker with Redis": NewTracker(redis.client, "http://proxy-a", "proxy-a", "proxy"),
+			"reporting tracker":  NewReportingTracker("http://proxy-a", "proxy-a", "proxy"),
+		} {
+			tr.Touch(t.Context(), SessionInfo{SessionID: "hls-1", Type: "transcode"})
+			tr.RecordDelivery("hls-1", 7)
+			for second := 1; second <= 2*int(sessionTTL/time.Second); second++ {
+				time.Sleep(time.Second)                         //nolint:forbidigo // synctest fake clock
+				tr.RecordDelivery("hls-1", httpstream.NotMedia) // more of the same segment
+				sent := tr.ReportSnapshot()
+				_, dropped := ScopeDeliveries(sent.Deliveries, sent.Sessions)
+				if tr.ActiveCount() != 1 || len(sent.Sessions) != 1 || dropped != 0 {
+					t.Fatalf("%s, %d s into one segment: counts %d, reports %d sessions, %d records the core drops; want the session",
+						name, second, tr.ActiveCount(), len(sent.Sessions), dropped)
+				}
+				sent.Acknowledge()
+			}
+			time.Sleep(sessionTTL + time.Second) //nolint:forbidigo // synctest fake clock
+			if got := tr.ActiveCount(); got != 0 {
+				t.Fatalf("%s: a session nothing is sent to is still counted %s later", name, sessionTTL+time.Second)
+			}
+			tr.deliveryWrites.Wait()
+			tr.waitWrites(context.Background())
+		}
+	})
+}
+
+// A report that cannot carry every session must keep the ones the node is
+// serving, not the ones that started last, and must carry delivery records
+// for the sessions it keeps only: the core drops any other and counts it
+// against the node. What the cut report left out stays to be reported.
+func TestLimitedReportKeepsTheSessionsBeingServedAndTheirDeliveries(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		tracker := NewReportingTracker("http://proxy-a", "proxy-a", "proxy")
+		started := func(id, kind string, ago time.Duration) SessionInfo {
+			return SessionInfo{SessionID: id, Type: kind, StartedAtUnixNano: time.Now().Add(-ago).UnixNano()}
+		}
+		// Started two hours ago and idle for 50 seconds.
+		tracker.Touch(ctx, started("idle", "transcode", 2*time.Hour))
+		tracker.RecordDelivery("idle", 1)
+		time.Sleep(40 * time.Second) //nolint:forbidigo // synctest fake clock
+		// A direct play between two range requests, served 10 seconds ago.
+		tracker.HoldLingering(ctx, started("between-requests", "direct_play", time.Hour))(ctx, true)
+		tracker.RecordDelivery("between-requests", httpstream.WholeStream)
+		time.Sleep(10 * time.Second) //nolint:forbidigo // synctest fake clock
+		// The oldest session, with a request in flight.
+		tracker.Hold(ctx, started("playing", "remux", 3*time.Hour))
+		tracker.RecordDelivery("playing", httpstream.WholeStream)
+
+		ids := func(report *SessionReport) (sessions, deliveries []string) {
+			for _, session := range report.Sessions {
+				sessions = append(sessions, session.SessionID)
+			}
+			for _, record := range report.Deliveries {
+				deliveries = append(deliveries, record.SessionID)
+			}
+			return sessions, deliveries
+		}
+		whole := tracker.ReportSnapshot()
+		if sessions, deliveries := ids(whole); !slices.Equal(sessions, []string{"playing", "between-requests", "idle"}) || !slices.Equal(deliveries, sessions) {
+			t.Fatalf("a report lists %v with the records of %v, want the session being served first, then the most recently served, each with its record", sessions, deliveries)
+		}
+		cut := whole.Limit(2)
+		if sessions, deliveries := ids(cut); !slices.Equal(sessions, []string{"playing", "between-requests"}) || !slices.Equal(deliveries, sessions) {
+			t.Fatalf("a report cut to two sessions lists %v with the records of %v", sessions, deliveries)
+		}
+		cut.Acknowledge()
+		if _, deliveries := ids(tracker.ReportSnapshot()); !slices.Equal(deliveries, []string{"idle"}) {
+			t.Fatalf("after the cut report was accepted the next one carries the records of %v, want only the one it left out", deliveries)
 		}
 	})
 }
@@ -364,15 +586,20 @@ func startMiniredis(t *testing.T) (*miniredis.Miniredis, *redis.Client) {
 }
 
 // setBack moves every time the tracker keeps d into the past, which is d
-// going by for it: its lingers, touched sessions and delivery records are d
-// older.
+// going by for it: its lingers, touched sessions, delivery records and ended
+// sessions are d older.
 func setBack(tr *Tracker, d time.Duration) {
 	tr.mu.Lock()
 	defer tr.mu.Unlock()
 	for id, at := range tr.touched {
 		tr.touched[id] = at.Add(-d)
 	}
-	for key, at := range tr.delivered {
-		tr.delivered[key] = at.Add(-d)
+	for key, stamp := range tr.delivered {
+		stamp.at = stamp.at.Add(-d)
+		tr.delivered[key] = stamp
+	}
+	for id, gone := range tr.departed {
+		gone.at = gone.at.Add(-d)
+		tr.departed[id] = gone
 	}
 }

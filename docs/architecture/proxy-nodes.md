@@ -369,8 +369,9 @@ a transcode node's is.
   shortened, so a report cannot make a session that another node served since
   look older, and resending a record is harmless. Unlike sessions, deliveries
   are not a complete set: a session a report leaves out keeps its records.
-  Bound: 4,000 records per report (`MaxReportDeliveries`, `413` beyond); the
-  reporter keeps the newest and marks the report truncated. Only a proxy's
+  Bound: 4,000 records per report (`MaxReportDeliveries`, `413` beyond); a
+  report that cannot carry every session carries the records of the sessions
+  it keeps and is marked truncated. Only a proxy's
   records are written: clients reach a transcode node's media through a relay,
   which accounts for the delivery itself, so a transcode node's are ignored.
 
@@ -381,11 +382,12 @@ a transcode node's is.
     (`nodesessions.ScopeDeliveries`), the newest per session and kind, so a
     report writes at most two records for each of its 2,000 sessions. The
     proxy records a delivery only while its tracker holds, lingers or has
-    recently touched that session, and reports the session for as long, so a
-    legitimate record is listed with its session. A record made in the last
-    second before a plain hold's release (a remux ending) can miss its
-    session's last report; the session has ended then and its earlier records
-    stand.
+    recently touched that session, reports the session for as long, and lists
+    a delivery only with its session, so an honest proxy's reports hold no
+    record this drops. A session that ends with a record the core has not
+    accepted yet (a remux, which ends with its request) stays in the reports
+    until a report carrying that record is accepted; see
+    [session reports](#session-reports).
   - **New keys.** Extending a key that exists is free, but creating one draws
     on a per-node budget on each API replica: 50 a second, bursts of 6,000
     (`nodeDeliveryKeyRate`, `nodeDeliveryKeyBurst`), enforced inside the
@@ -434,9 +436,9 @@ A core without the shadow field would ingest a shadow report as a real one.
 That cannot happen in practice: a proxy's signed requests are accepted only by
 a core whose `RequireNode` takes proxy keys, which ships with this handling.
 
-On the node, `nodecontrol.Reporter.SetDeliveries` supplies the records (called
-once per report; a record should be listed again until a report carrying it
-succeeds) and `Reporter.SetShadow` marks every report a shadow report.
+On the node, `nodecontrol.Reporter.SetSessionReports` supplies the sessions
+and their delivery records together and is told which reports the core
+accepted, and `Reporter.SetShadow` marks every report a shadow report.
 
 ### Session reports
 
@@ -463,55 +465,99 @@ implementations:
 Sessions are counted, held, lingered and expired by the same code with either
 store, so the two cannot drift apart.
 
-`Tracker.Snapshot` and `Tracker.DeliverySnapshot` list the records for a
-report (`nodecontrol.NewReporter`, `Reporter.SetDeliveries`). Both read the
-tracker's memory, never the store, so they also work on a tracker that writes
-to Redis: that is what a shadow report is built from.
+`Tracker.ReportSnapshot` returns what one report carries, a
+`nodesessions.SessionReport`: the session records and the delivery records of
+those sessions, read under one lock, so a report never lists a delivery
+without its session. It reads the tracker's memory, never the store, so it
+also works on a tracker that writes to Redis: that is what a shadow report is
+built from. `nodecontrol.Reporter.SetSessionReports` wires it into the
+reporter, which calls `SessionReport.Acknowledge` when the core accepts the
+report (`204`), and not when the report fails or is refused as not newer.
 
-- **`Snapshot`** lists the record of every session the tracker counts, newest
-  first. A lingering session is listed until its linger ends, and a session
-  kept by `Touch` until 60 seconds after its last request; the first report
-  without a session makes the core delete its record. A record the proxy wrote
-  to Redis itself ends the same way, with one difference: the record of a
-  session kept by `Touch` is refreshed with a full lifetime every 30 seconds,
-  so it can outlive the count by up to 60 seconds after the last refresh,
-  where a reported one is gone within a report of the count dropping.
-- A record whose session id the core would refuse (empty, or over 256 bytes)
-  is left out of both lists, because one refused record fails the whole
-  report. The session still counts towards `active_jobs`. `ListAll` does not
-  list a record without a session id either.
-- **`DeliverySnapshot`** lists the delivery records made in the last minute,
-  each with its age. `Tracker.RecordDelivery` makes them under the throttle it
-  always had, with either store: at most one media record and one contact
-  record per session every 20 seconds, a media record counting as contact too.
-  A record's age therefore grows from report to report until the session's
-  next record, and the core dates the delivery by it. A session that is still
-  being served is in every report. A record stays in the reports for a minute
-  because the tracker is not told which reports arrived: it reaches the core
-  unless every report in that minute fails, and the core only ever extends a
-  record, so the repeats change nothing. After that minute it leaves the
-  reports and the core keeps it for the rest of its 36 minutes. Open for
-  maintainers: listing a record for a minute rather than until a report
-  carrying it is acknowledged.
+- **Sessions.** The report lists the record of every session the tracker
+  counts. A lingering session is listed until its linger ends, and a session
+  kept by `Touch` until 60 seconds after its last request or its last
+  delivery; the first report without a session makes the core delete its
+  record. A record the proxy wrote to Redis itself ends the same way, with one
+  difference: the record of a session kept by `Touch` is refreshed with a full
+  lifetime every 30 seconds, so it can outlive the count by up to 60 seconds
+  after the last refresh, where a reported one is gone within a report of the
+  count dropping.
+- **Deliveries.** `Tracker.RecordDelivery` makes the records under the
+  throttle it always had, with either store: at most one media record and one
+  contact record per session every 20 seconds, a media record counting as
+  contact too. A report lists a record with its age, only together with its
+  session, and only until a report carrying it is acknowledged. One accepted
+  report is enough, because the core keeps a record for 36 minutes and only
+  ever extends it. A report that failed is not acknowledged, so the next one
+  lists the same record with its new age, which dates the same delivery. A
+  session that is being served therefore sends one record every 20 seconds,
+  not one in every report.
+- **Sessions that just ended.** A remux ends with its request, and the core
+  writes a delivery record only for a session the same report lists. A record
+  made after the proxy's previous report would then never be written, and the
+  core would date the session's last media up to 20 seconds early. So a
+  session that ends with a record no accepted report has carried stays in the
+  reports, though no longer in `active_jobs`, until one does, normally for one
+  report. It waits at most a minute (`departedFor`), and at most 1,000
+  sessions wait at a time (`maxDeparted`). A session's last record is lost
+  only when the core accepts no report from the proxy for that minute: a
+  direct play and an HLS session have the same minute, since they stay counted
+  for 60 seconds after their last request. The other way to close this gap,
+  having the core also accept records for the sessions of the proxy's previous
+  report, was not taken: a proxy that listed a record for a minute would still
+  have every later copy dropped and counted against it, a record in a report
+  that failed would still be lost, and the core would read the previous index
+  on every report.
+- **A response longer than 60 seconds.** An HLS request touches its session
+  only when it starts. `RecordDelivery` touches a session kept by `Touch`
+  again with every chunk it sends, with either store, so a segment that takes
+  longer than 60 seconds to send keeps its session counted and reported while
+  its bytes flow.
+- **Refused session ids.** A record whose session id the core would refuse
+  (empty, or over 256 bytes) is left out with its deliveries, because one
+  refused record fails the whole report. The session still counts towards
+  `active_jobs`. `ListAll` does not list a record without a session id either.
+- **A report too large to send whole.** A report carries at most 2,000
+  sessions and 1 MiB (`MaxReportSessions`, `MaxBodyBytes`); with stream
+  telemetry the size bound is reached first. The tracker lists the sessions
+  with a request in flight first, then the others by how recently the proxy
+  served them (last request or delivery), and the start time only breaks ties:
+  a session that started hours ago is as likely to be playing as a new one.
+  The reporter keeps the first sessions that fit (`SessionReport.Limit`) with
+  their delivery records only, and acknowledges only what it sent, so the
+  records of a session it left out wait for a report that has room. Each such
+  report is counted on the proxy in `silo_node_reports_truncated_total` and
+  logged there at most once a minute; the core logs it too.
+
+`Tracker.Snapshot` and `Tracker.DeliverySnapshot` return the two halves of a
+`ReportSnapshot` separately. A report built from them cannot be acknowledged,
+so it lists a record for as long as its session is listed and an ended
+session for the whole minute. `Reporter.SetDeliveries` takes such a list and
+leaves out any record whose session the report does not list.
 
 `Tracker.Cleanup`, at shutdown, empties the tracker, so the proxy's last
 report lists no session and the core deletes its records. It also drops the
-delivery records, as it always has: one made in the last second, after the
-last report, is not sent.
+delivery records, as it always has: one made after the last accepted report
+is not sent.
 
 A transcode node keeps its sessions in `nodesessions.LocalTracker`, which
 holds only the sessions it is told to track. A proxy cannot use it: it needs
 the request holds, the linger, the `Touch` expiry and the delivery throttle.
-The two share the order of a snapshot.
+
+A tracker with `memoryStore` queues no writes and starts no goroutine for
+them; its only work on the request path is the change in memory.
 
 Read back, reported records mean what written ones do:
 `TestReportedSessionsReadLikeTheRecordsATrackerWrites` and
 `TestReportedDeliveriesReadLikeTheRecordsATrackerWrites` run one sequence of
 requests through both kinds of tracker, write one's records to Redis and feed
-the other's snapshots through `IngestNodeSessions` and `IngestDeliveries`,
-and compare what `ListAll` and `RecentDeliveries` read.
+the other's reports through `ScopeDeliveries`, `IngestNodeSessions` and
+`IngestDeliveries` as the core does, and compare what `ListAll` and
+`RecentDeliveries` read.
 
-No proxy is built with a reporting tracker yet.
+No proxy is built with a reporting tracker yet, and shadow mode still builds
+its reports from `Snapshot` and `DeliverySnapshot`.
 
 ### Logs
 

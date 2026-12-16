@@ -69,23 +69,31 @@ type SessionInfo struct {
 // Tracker manages the session lifecycle of a single node. It keeps every
 // session it counts, and the record of each, in memory, and sends each change
 // of a record to its store: Redis (NewTracker), or nowhere for a node that
-// reports its records to the core instead (NewReportingTracker). Snapshot and
-// DeliverySnapshot list the records in either case.
+// reports its records to the core instead (NewReportingTracker).
+// ReportSnapshot lists the records in either case.
 type Tracker struct {
 	// store is where the records go; nil turns the tracker off.
-	store    recordStore
+	store recordStore
+	// writes says the store takes writes. A memoryStore takes none, so
+	// nothing is queued and no goroutine is started for it.
+	writes   bool
 	nodeURL  string
 	nodeName string
 	nodeType string
 	nodeHash string // first 8 chars of SHA-256 of nodeURL
 
 	mu          sync.Mutex
-	sessions    map[string]*trackedSession // active sessions by ID
-	touched     map[string]time.Time       // ephemeral sessions by last-activity time
-	delivered   map[deliveryKey]time.Time  // last write of each delivery record
-	recentMedia map[string]*recentMedia    // media segments served last, by playback session
-	lingering   map[string][]byte          // record of a session in touched by a lingering release
-	touchedRecs map[string][]byte          // record the first Touch wrote for a session in touched
+	sessions    map[string]*trackedSession    // active sessions by ID
+	touched     map[string]time.Time          // ephemeral sessions by last-activity time
+	delivered   map[deliveryKey]deliveryStamp // last write of each delivery record
+	recentMedia map[string]*recentMedia       // media segments served last, by playback session
+	lingering   map[string][]byte             // record of a session in touched by a lingering release
+	touchedRecs map[string][]byte             // record the first Touch wrote for a session in touched
+	// departed holds the sessions that ended with a delivery record no
+	// accepted report has carried yet, until one does (see departLocked).
+	// Nothing is added before the first ReportSnapshot.
+	departed map[string]departedSession
+	reports  bool
 
 	// pending is the latest write of each session record that is not sent yet,
 	// by session ID. One flusher sends them, so requests never wait on Redis.
@@ -126,7 +134,7 @@ type trackedSession struct {
 func NewTracker(rdb *redis.Client, nodeURL, nodeName, nodeType string) *Tracker {
 	tr := newTracker(nodeURL, nodeName, nodeType)
 	if rdb != nil {
-		tr.store = redisStore{rdb: rdb, nodeHash: tr.nodeHash}
+		tr.store, tr.writes = redisStore{rdb: rdb, nodeHash: tr.nodeHash}, true
 	}
 	return tr
 }
@@ -142,9 +150,10 @@ func newTracker(nodeURL, nodeName, nodeType string) *Tracker {
 		sessions:    make(map[string]*trackedSession),
 		touched:     make(map[string]time.Time),
 		touchedRecs: make(map[string][]byte),
-		delivered:   make(map[deliveryKey]time.Time),
+		delivered:   make(map[deliveryKey]deliveryStamp),
 		recentMedia: make(map[string]*recentMedia),
 		lingering:   make(map[string][]byte),
+		departed:    make(map[string]departedSession),
 		pending:     make(map[string]recordWrite),
 		progress:    make(chan struct{}),
 	}
@@ -212,6 +221,7 @@ func (tr *Tracker) Track(ctx context.Context, info SessionInfo) {
 		tr.sessions[info.SessionID] = entry
 	}
 	entry.record = data
+	delete(tr.departed, info.SessionID)
 	tr.queueWriteLocked(info.SessionID, setRecord(data, sessionTTL, "track"))
 }
 
@@ -275,6 +285,7 @@ func (tr *Tracker) hold(info SessionInfo, lingering bool) *trackedSession {
 	entry.holds++
 	entry.record = data
 	entry.plain = !lingering
+	delete(tr.departed, info.SessionID)
 	if !lingering {
 		entry.delivered = false
 		if _, lingers := tr.lingering[info.SessionID]; lingers {
@@ -312,6 +323,7 @@ func (tr *Tracker) release(sessionID string, entry *trackedSession, delivered bo
 		return
 	}
 	tr.forgetTouchedLocked(sessionID)
+	tr.departLocked(sessionID, entry.record)
 	tr.queueWriteLocked(sessionID, deleteRecord("release"))
 }
 
@@ -366,6 +378,7 @@ func (tr *Tracker) Touch(ctx context.Context, info SessionInfo) {
 		return
 	}
 	tr.touchedRecs[info.SessionID] = data
+	delete(tr.departed, info.SessionID)
 	tr.queueWriteLocked(info.SessionID, setRecord(data, sessionTTL, "touch"))
 }
 
@@ -377,8 +390,16 @@ func (tr *Tracker) Remove(_ context.Context, sessionID string) {
 	}
 	tr.mu.Lock()
 	defer tr.mu.Unlock()
+	record := tr.lingering[sessionID]
+	if record == nil {
+		record = tr.touchedRecs[sessionID]
+	}
+	if entry, ok := tr.sessions[sessionID]; ok {
+		record = entry.record
+	}
 	delete(tr.sessions, sessionID)
 	tr.forgetTouchedLocked(sessionID)
+	tr.departLocked(sessionID, record)
 	tr.queueWriteLocked(sessionID, deleteRecord("remove"))
 }
 
@@ -404,7 +425,8 @@ func (tr *Tracker) Cleanup(ctx context.Context) {
 	// Delivery records stay where they went, in Redis or in the reports sent
 	// so far: the deliveries happened, and the records expire on their own
 	// within DeliveryWindow.
-	tr.delivered = make(map[deliveryKey]time.Time)
+	tr.delivered = make(map[deliveryKey]deliveryStamp)
+	tr.departed = make(map[string]departedSession)
 	upTo := tr.queued
 	tr.mu.Unlock()
 
@@ -551,7 +573,13 @@ func refreshRecord(record []byte, ttl time.Duration) recordWrite {
 // later. Readers of these records (the admin active-streams view and stream
 // telemetry parity) already accept records that are up to a refresh interval
 // stale, and the node's own count (ActiveCount) changes at once.
+//
+// A tracker whose store takes no writes queues nothing: its records leave in
+// the node's reports.
 func (tr *Tracker) queueWriteLocked(sessionID string, w recordWrite) {
+	if !tr.writes {
+		return
+	}
 	if w.refresh {
 		if _, queued := tr.pending[sessionID]; queued {
 			return

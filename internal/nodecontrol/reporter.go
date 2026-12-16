@@ -11,6 +11,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
+
 	"github.com/Silo-Server/silo-server/internal/logthrottle"
 	"github.com/Silo-Server/silo-server/internal/nodesessions"
 	"github.com/Silo-Server/silo-server/internal/streamtelemetry"
@@ -28,6 +31,13 @@ const reportFailureLogInterval = time.Minute
 // below the last one the core accepted, which it remembers for
 // reportFenceTTL), or a second process runs with this node's key.
 const conflictWarnAfter = 10
+
+// nodeReportsTruncated counts, on the node, the reports it built that could
+// not carry everything.
+var nodeReportsTruncated = promauto.NewCounter(prometheus.CounterOpts{
+	Name: "silo_node_reports_truncated_total",
+	Help: "Reports to the core this node built that left out sessions, transfers or delivery records to fit the bounds of one report.",
+})
 
 // ReportPoster sends one encoded report to the core. *Client implements it.
 type ReportPoster interface {
@@ -48,6 +58,12 @@ type Reporter struct {
 	// deliveries lists the delivery records to send; nil sends none. See
 	// SetDeliveries.
 	deliveries func() []nodesessions.DeliveryRecord
+	// sessionReports gives the sessions and delivery records together, in
+	// place of sessions and deliveries; see SetSessionReports. carried is the
+	// part of it the report built last holds, to acknowledge once the core
+	// accepts that report.
+	sessionReports func() *nodesessions.SessionReport
+	carried        *nodesessions.SessionReport
 	// shadow marks every report a shadow report; see SetShadow.
 	shadow bool
 	// onResult is told how each report Run sent fared; see SetOnResult.
@@ -78,12 +94,23 @@ func NewReporter(client ReportPoster, sessions func() []nodesessions.SessionInfo
 
 // SetDeliveries has every report carry the delivery records fn lists, for a
 // proxy that reports them instead of writing them to Redis. fn is called once
-// per report, from Run's goroutine. The core only ever extends a record, so
-// fn may list a record again in later reports; it should, until a report
-// carrying it succeeds, as a failed report's records are not sent again
-// otherwise. Call before Run.
+// per report, from Run's goroutine. A record whose session the report does not
+// list is left out, as the core would drop it. The reporter cannot tell fn
+// which reports the core accepted; a proxy's tracker is wired with
+// SetSessionReports instead. Call before Run.
 func (r *Reporter) SetDeliveries(fn func() []nodesessions.DeliveryRecord) {
 	r.deliveries = fn
+}
+
+// SetSessionReports has every report take its sessions and delivery records
+// from fn, read together, in place of the sessions func and SetDeliveries: a
+// proxy passes its tracker's ReportSnapshot. fn is called once per report,
+// from Run's goroutine. A report that cannot carry every session carries the
+// first ones fn lists with their delivery records, and what the core accepted
+// is acknowledged, so the tracker lists the rest, and whatever a failed
+// report carried, again. Call before Run.
+func (r *Reporter) SetSessionReports(fn func() *nodesessions.SessionReport) {
+	r.sessionReports = fn
 }
 
 // SetShadow marks every report a shadow report: the core checks and fences it
@@ -125,6 +152,7 @@ func (r *Reporter) reportOnce(ctx context.Context) {
 		callCtx, cancel := context.WithTimeout(ctx, requestTimeout)
 		err = r.client.PostReport(callCtx, body)
 		cancel()
+		r.acknowledge(err)
 	}
 	if ctx.Err() == nil && r.onResult != nil {
 		r.onResult(err)
@@ -160,19 +188,40 @@ func (r *Reporter) reportOnce(ctx context.Context) {
 		"component", "nodecontrol", "consecutive_failures", r.failures, "error", err)
 }
 
-// next builds the next report. It carries the newest MaxReportSessions
-// sessions, the MaxReportTransfers most recently active transfers and the
-// MaxReportDeliveries newest delivery records, marked truncated when there
-// were more, and halves the bounds only while the encoding still exceeds
-// MaxBodyBytes.
+// acknowledge tells the node's tracker that the core accepted the report built
+// last, when it did.
+func (r *Reporter) acknowledge(err error) {
+	if err == nil && r.carried != nil {
+		r.carried.Acknowledge()
+	}
+	r.carried = nil
+}
+
+// next builds the next report. It carries the first MaxReportSessions
+// sessions its source lists (the newest, or for a proxy's tracker the most
+// recently served), the delivery records of those sessions only, and the
+// MaxReportTransfers most recently active transfers. It is marked truncated
+// when there were more, and halves the bounds only while the encoding still
+// exceeds MaxBodyBytes. A truncated report is counted and logged at most once
+// a minute.
 func (r *Reporter) next() ([]byte, error) {
-	sessions := r.sessions()
+	var (
+		sessions   []nodesessions.SessionInfo
+		deliveries []nodesessions.DeliveryRecord
+		tracked    *nodesessions.SessionReport
+	)
+	switch {
+	case r.sessionReports != nil:
+		tracked = r.sessionReports()
+		sessions = tracked.Sessions
+	case r.sessions != nil:
+		sessions = r.sessions()
+	}
 	var snapshot streamtelemetry.Snapshot
 	if r.telemetry != nil {
 		snapshot = r.telemetry()
 	}
-	var deliveries []nodesessions.DeliveryRecord
-	if r.deliveries != nil {
+	if tracked == nil && r.deliveries != nil {
 		// Newest first, so a bound keeps the records that matter most.
 		deliveries = slices.SortedStableFunc(slices.Values(r.deliveries()), func(a, b nodesessions.DeliveryRecord) int {
 			return cmp.Compare(a.AgeMillis, b.AgeMillis)
@@ -181,9 +230,18 @@ func (r *Reporter) next() ([]byte, error) {
 	report := Report{BootID: r.bootID, Seq: r.seq.Add(1), Shadow: r.shadow}
 	maxSessions, maxTransfers, maxDeliveries := MaxReportSessions, MaxReportTransfers, MaxReportDeliveries
 	for {
-		report.Truncated = len(sessions) > maxSessions || len(deliveries) > maxDeliveries
 		report.Sessions = sessions[:min(len(sessions), maxSessions)]
-		report.Deliveries = deliveries[:min(len(deliveries), maxDeliveries)]
+		if tracked != nil {
+			// At most two records a session, so within maxDeliveries.
+			r.carried = tracked.Limit(maxSessions)
+			report.Deliveries = r.carried.Deliveries
+		} else {
+			// The core drops a record whose session the report does not
+			// list, and counts it against the node.
+			report.Deliveries, _ = nodesessions.ScopeDeliveries(deliveries, report.Sessions)
+		}
+		report.Truncated = len(sessions) > maxSessions || len(report.Deliveries) > maxDeliveries
+		report.Deliveries = report.Deliveries[:min(len(report.Deliveries), maxDeliveries)]
 		report.Telemetry = nil
 		if r.telemetry != nil {
 			wire, omitted, err := streamtelemetry.EncodeNodeSnapshot(snapshot, maxSessions, maxTransfers)
@@ -198,9 +256,25 @@ func (r *Reporter) next() ([]byte, error) {
 			return nil, err
 		}
 		if len(body) <= r.maxBody || (maxSessions == 0 && maxTransfers == 0 && maxDeliveries == 0) {
+			if report.Truncated {
+				r.noteTruncated(len(sessions), len(report.Sessions))
+			}
 			return body, nil
 		}
 		maxSessions, maxTransfers, maxDeliveries = maxSessions/2, maxTransfers/2, maxDeliveries/2
+	}
+}
+
+// noteTruncated counts a report that left something out and warns about it at
+// most once a minute: the core warns too, but only whoever reads the node's
+// own log and metrics can tell which node is past what a report carries.
+func (r *Reporter) noteTruncated(sessions, sent int) {
+	nodeReportsTruncated.Inc()
+	if r.warnings.Allow("truncated") {
+		slog.Warn("this node has more sessions, transfers or delivery records than one report to the core carries; "+
+			"the admin views miss what the report leaves out",
+			"component", "nodecontrol", "sessions", sessions, "sessions_reported", sent,
+			"max_sessions", MaxReportSessions, "max_report_bytes", r.maxBody)
 	}
 }
 
@@ -212,5 +286,7 @@ func (r *Reporter) Flush(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return r.client.PostReport(ctx, body)
+	err = r.client.PostReport(ctx, body)
+	r.acknowledge(err)
+	return err
 }
