@@ -480,6 +480,22 @@ func (s *Scanner) RetryDeferredExtras(ctx context.Context, folder *models.MediaF
 	return err
 }
 
+// Only paths matching the query's literal stem followed by a dot can
+// participate in a filename lookup. Sending the whole directory for every
+// trailer would make flat library scans quadratic in the number of extras.
+func stemExclusions(paths []string, base string) []string {
+	if len(paths) == 0 {
+		return []string{} // A SQL NULL would reject every candidate.
+	}
+	prefix := base + "."
+	start, _ := slices.BinarySearch(paths, prefix)
+	end := start
+	for end < len(paths) && strings.HasPrefix(paths[end], prefix) {
+		end++
+	}
+	return paths[start:end]
+}
+
 func extraPathsByLookupDir(extras []extraCandidate) map[string][]string {
 	// A late extra may already own a primary row from an earlier scan that
 	// imported it as its own (unmatched) item. Those rows would make the title
@@ -501,6 +517,9 @@ func extraPathsByLookupDir(extras []extraCandidate) map[string][]string {
 			}
 			dir = parent
 		}
+	}
+	for _, paths := range batchByLookupDir {
+		slices.Sort(paths)
 	}
 	return batchByLookupDir
 }

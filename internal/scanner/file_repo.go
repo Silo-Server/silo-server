@@ -3521,7 +3521,7 @@ func (r *FileRepository) findExtraParentForStem(ctx context.Context, folderID in
 		SELECT `+extraParentSelection+`
 		FROM candidates WHERE strpos(suffix, '/') = 0
 		GROUP BY strpos(suffix, '.') = 0
-		ORDER BY (strpos(suffix, '.') = 0) DESC LIMIT 1`, folderID, pathscope.EscapeLike(base)+".%", base, extraPath, excludePaths).Scan(&parent.id, &parent.ambiguous)
+		ORDER BY (strpos(suffix, '.') = 0) DESC LIMIT 1`, folderID, pathscope.EscapeLike(base)+".%", base, extraPath, stemExclusions(excludePaths, base)).Scan(&parent.id, &parent.ambiguous)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
