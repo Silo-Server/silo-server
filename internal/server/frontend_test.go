@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -293,6 +294,45 @@ func checkNegotiated(t *testing.T, serve serveFunc, tc negotiationCase, accept s
 		}
 		if head.Code != http.StatusOK || head.Body.Len() != 0 {
 			t.Fatalf("%q, Range %t: HEAD status %d with %d body bytes", accept, ranged, head.Code, head.Body.Len())
+		}
+	}
+}
+
+func TestFrontendAssetFailureLog(t *testing.T) {
+	prev := WebDistFS
+	WebDistFS = fstest.MapFS{
+		"assets/index-abcdefgh.js":         {Data: []byte("another index module")},
+		"index.html":                       {Data: []byte(`<script type="module" src="/assets/index-12345678.js"></script>`)},
+		"assets/index-12345678.js":         {Data: []byte("entry")},
+		"assets/SeriesContent-Abcd1234.js": {Data: []byte("module")},
+	}
+	t.Cleanup(func() { WebDistFS = prev })
+	var logs bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	handler := FrontendHandler()
+	for _, report := range []string{
+		"resource item index-12345678.js SeriesContent-Abcd1234.js 0",
+		"resource library index-abcdefgh.js LibraryPage-1234abcd.js 404",
+		"resource item index-12345678.js SeriesContent-Abcd1234.js?code=PRIVATE 200",
+		"resource /item/PRIVATE index-12345678.js SeriesContent-Abcd1234.js 0",
+		"resource item index-12345678.js ../PRIVATE.js 0",
+	} {
+		req := httptest.NewRequest(http.MethodHead, "/", nil)
+		req.Header.Set("X-Silo-Asset-Failure", report)
+		rr := httptest.NewRecorder()
+		handler.ServeHTTP(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("diagnostics changed the shell response to %d", rr.Code)
+		}
+	}
+	if strings.Contains(logs.String(), "PRIVATE") || bytes.Count(logs.Bytes(), []byte("\n")) != 2 {
+		t.Fatalf("expected only two valid reports, got %s", logs.String())
+	}
+	for _, want := range []string{`"asset":"SeriesContent-Abcd1234.js"`, `"asset_state":"present"`, `"asset_state":"missing"`, `"entry_current":true`, `"entry_current":false`} {
+		if !strings.Contains(logs.String(), want) {
+			t.Errorf("missing %s in %s", want, logs.String())
 		}
 	}
 }
