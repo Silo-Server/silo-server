@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Silo-Server/silo-server/internal/contentid"
 )
@@ -99,6 +100,21 @@ func guardSplitMovie(ctx context.Context, tx pgx.Tx, id string, read *splitMovie
 	}
 	if !ownsPaths {
 		return errSplitChanged
+	}
+	// A scanner entering the root holds a key-share lock on the override.
+	// Yield to a scanner already writing the root: it may need our file rows.
+	// Recheck ownership in a fresh statement after taking the locks.
+	if _, err := tx.Exec(ctx, `
+		SELECT o.id FROM media_identity_overrides o
+		JOIN media_files mf ON mf.media_folder_id = o.media_folder_id
+		  AND mf.observed_root_path = o.root_path
+		WHERE mf.content_id = $1 AND mf.missing_since IS NULL AND o.scope = 'root'
+		ORDER BY o.id FOR UPDATE OF o NOWAIT
+	`, id); err != nil {
+		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "55P03" {
+			return errSplitChanged
+		}
+		return err
 	}
 	pinned, roots, err := splitPin(ctx, tx, id)
 	if err != nil {

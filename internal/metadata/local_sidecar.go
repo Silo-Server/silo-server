@@ -887,11 +887,11 @@ func (s *MetadataService) reapplyChangedLocalItem(
 		}
 		return record, localReapplyRecorded, s.storeLockedItemRecord(ctx, item, record, previous, localReapplyRecorded)
 	}
+	record.ProviderIDs = previous.ProviderIDs
 	if previous.Fingerprint == record.Fingerprint {
-		record.ProviderIDs = previous.ProviderIDs
 		return record, localReapplyNone, nil
 	}
-	outcome, declared, err := s.applyLocalItem(ctx, record.FolderID, item, sources, req, imageReq, previous.ProviderIDs, nil)
+	outcome, declared, err := s.applyLocalItem(ctx, record.FolderID, item, sources, req, imageReq, &record, nil)
 	if err != nil || outcome == localReapplyBlocked {
 		return record, outcome, err
 	}

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -728,6 +729,39 @@ func (p *changeAfterSplitMetadata) GetImages(ctx context.Context, req metadata.I
 	return images, err
 }
 
+func (h *ingestHarness) checkSplitMembership(t *testing.T, folderID int, root string) {
+	t.Helper()
+	ctx := t.Context()
+	for _, name := range []string{"missing.mkv", "new.mkv", "unrelated.mkv"} {
+		t.Run(name, func(t *testing.T) {
+			tx, err := h.pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback(ctx) //nolint:errcheck // Discard the scanner probe.
+			if _, err := tx.Exec(ctx, "SET LOCAL lock_timeout = '300ms'"); err != nil {
+				t.Fatal(err)
+			}
+			dir := root
+			if name == "unrelated.mkv" {
+				dir = filepath.Join(filepath.Dir(root), "Unrelated")
+			}
+			_, err = scanner.NewFileRepository(h.pool).UpsertTx(ctx, tx, models.MediaFile{
+				MediaFolderID: folderID, FilePath: filepath.Join(dir, name), ObservedRootPath: dir, FileSize: 1,
+			})
+			if name == "unrelated.mkv" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if pgErr, ok := errors.AsType[*pgconn.PgError](err); !ok || pgErr.Code != "55P03" {
+				t.Fatalf("scanner can change split membership before commit: %v", err)
+			}
+		})
+	}
+}
+
 func TestSplitMovieRescanLosesRootDB(t *testing.T) {
 	h, folder, remote, file, initial := provisionalSplitMovie(t)
 	writeFixtureFile(t, filepath.Join(filepath.Dir(file), "movie.nfo"), "<movie><title>Moved Movie</title></movie>")
@@ -745,6 +779,11 @@ func TestSplitMovieRescanLosesRootDB(t *testing.T) {
 	}
 	t.Run("hold ownership through commit", func(t *testing.T) {
 		ctx := t.Context()
+		root := filepath.Dir(file)
+		if _, err := h.pool.Exec(ctx, `INSERT INTO media_files (media_folder_id, file_path, observed_root_path, file_size, missing_since)
+ VALUES ($1, $2, $3, 1, now())`, folder.ID, filepath.Join(root, "missing.mkv"), root); err != nil {
+			t.Fatal(err)
+		}
 		tx, err := h.pool.Begin(ctx)
 		if err != nil {
 			t.Fatal(err)
@@ -760,6 +799,7 @@ func TestSplitMovieRescanLosesRootDB(t *testing.T) {
 		if available {
 			t.Fatal("scanner can mark the source missing before the split commits")
 		}
+		h.checkSplitMembership(t, folder.ID, root)
 	})
 	local := &changeAfterSplitMetadata{Provider: nfo.NewProvider(), change: func() {
 		// The remaining root still qualifies for local matching.

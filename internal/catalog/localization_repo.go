@@ -35,10 +35,20 @@ func NewMediaItemLocalizationRepository(pool *pgxpool.Pool) *MediaItemLocalizati
 // of the base text, not a translation, so an empty incoming value clears it
 // and the field falls back to the same base text, open to AI translation.
 func (r *MediaItemLocalizationRepository) Upsert(ctx context.Context, loc *models.MediaItemLocalization) error {
+	return upsertItemLocalization(ctx, r.pool, loc)
+}
+
+// UpsertItemLocalizationTx writes a localization with the item whose row
+// the caller has already locked and updated in this transaction.
+func UpsertItemLocalizationTx(ctx context.Context, tx pgx.Tx, loc *models.MediaItemLocalization) error {
+	return upsertItemLocalization(ctx, tx, loc)
+}
+
+func upsertItemLocalization(ctx context.Context, db itemExecer, loc *models.MediaItemLocalization) error {
 	if loc == nil || loc.ContentID == "" || loc.Language == "" {
 		return fmt.Errorf("invalid media item localization")
 	}
-	_, err := r.pool.Exec(ctx, fmt.Sprintf(itemLocalizationUpsertSQL, `VALUES (
+	_, err := db.Exec(ctx, fmt.Sprintf(itemLocalizationUpsertSQL, `VALUES (
 			$1, $2, $3, $4, $5, $6,
 			$7, $8, $9, $10, $11, $12, $13, $14
 		)`), itemLocalizationUpsertArgs(loc)...)

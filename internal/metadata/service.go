@@ -3772,6 +3772,38 @@ func (s *MetadataService) mergeAndPersist(
 	if isCanonicalWrite {
 		sidecarRecord = req.sidecarMatch
 	}
+	loadLocalization := func(language string) (*models.MediaItemLocalization, error) {
+		existingLoc, err := s.itemLocalizationRepo.Get(ctx, contentID, language)
+		if err != nil {
+			return nil, fmt.Errorf("loading item localization: %w", err)
+		}
+		// A pass that could not read the NFO keeps what the NFO set, even
+		// where it matches the canonical text.
+		copiesOf := accumulator
+		if localMetadataUnreadableLevels(ctx)&localArtworkItem != 0 {
+			copiesOf = nil
+		}
+		return buildItemLocalizationRecord(
+			existingLoc, contentID, language, contentType, localizedItemText(fetchedText, accumulator, locked), copiesOf,
+			images, mergeMode, language, fallbackLanguage,
+			isFieldLocked(locked, FieldName),
+			keepStored, req.Mode == ModeIdentify,
+		), nil
+	}
+
+	// A split reset must not discard edits or locks if any language fails.
+	// Prepare every row before the reset and commit them with the item.
+	var splitResetLocalizations []*models.MediaItemLocalization
+	if req.split != nil && req.resetToProvider {
+		for _, language := range localizations {
+			loc, err := loadLocalization(language)
+			if err != nil {
+				return nil, err
+			}
+			splitResetLocalizations = append(splitResetLocalizations, loc)
+		}
+		localizations = nil
+	}
 	persistedContentID, err := s.persistItemAndProviderIDs(
 		ctx,
 		item,
@@ -3781,15 +3813,16 @@ func (s *MetadataService) mergeAndPersist(
 		len(durableIDs) == 0,
 		contentType,
 		itemWriteSteps{
-			sidecar:            sidecarRecord,
-			split:              req.split,
-			identityChosen:     req.Mode == ModeIdentify,
-			clearLocalizations: clearLocalizations,
-			clearChildEdits:    replacesShow,
-			resetLocks:         resetsRow,
-			clearCredits:       (resetsRow || rebuildsRow) && creditsUnlisted(item, mergeLocked),
-			clearWorkClaims:    clearsWorkClaims,
-			workClaims:         accumulator.WorkClaims,
+			sidecar:                 sidecarRecord,
+			split:                   req.split,
+			splitResetLocalizations: splitResetLocalizations,
+			identityChosen:          req.Mode == ModeIdentify,
+			clearLocalizations:      clearLocalizations,
+			clearChildEdits:         replacesShow,
+			resetLocks:              resetsRow,
+			clearCredits:            (resetsRow || rebuildsRow) && creditsUnlisted(item, mergeLocked),
+			clearWorkClaims:         clearsWorkClaims,
+			workClaims:              accumulator.WorkClaims,
 			rebound: func(ctx context.Context, reboundID string) error {
 				if !handleArtwork || !fence.eligible {
 					return nil
@@ -3864,23 +3897,14 @@ func (s *MetadataService) mergeAndPersist(
 		fence.close()
 	}
 
+	for _, loc := range splitResetLocalizations {
+		s.enqueueItemLocalizationImages(ctx, item, loc, accumulator.ProviderIDs, images)
+	}
 	for _, language := range localizations {
-		existingLoc, err := s.itemLocalizationRepo.Get(ctx, contentID, language)
+		loc, err := loadLocalization(language)
 		if err != nil {
-			return nil, fmt.Errorf("loading item localization: %w", err)
+			return nil, err
 		}
-		// A pass that could not read the NFO keeps what the NFO set, even
-		// where it matches the canonical text.
-		copiesOf := accumulator
-		if localMetadataUnreadableLevels(ctx)&localArtworkItem != 0 {
-			copiesOf = nil
-		}
-		loc := buildItemLocalizationRecord(
-			existingLoc, contentID, language, contentType, localizedItemText(fetchedText, accumulator, locked), copiesOf,
-			images, mergeMode, language, fallbackLanguage,
-			isFieldLocked(locked, FieldName),
-			keepStored, req.Mode == ModeIdentify,
-		)
 		// The row describes the identity this write stored. A correction
 		// that committed since has cleared the rows, and this one stays out.
 		written, err := s.itemLocalizationRepo.UpsertForIdentity(ctx, loc, catalog.ItemIdentity{Tmdb: item.TmdbID, Tvdb: item.TvdbID, Imdb: item.ImdbID})
@@ -4072,9 +4096,10 @@ type itemWriteSteps struct {
 	// sidecar, when set, stores the sidecar record of the files an initial match
 	// read, in the transaction that moves the item to matched, when the row was
 	// absent or a skeleton (writeItemWithMatchRecord).
-	sidecar        *matchSidecars
-	split          *splitMovieRead
-	identityChosen bool
+	sidecar                 *matchSidecars
+	split                   *splitMovieRead
+	splitResetLocalizations []*models.MediaItemLocalization
+	identityChosen          bool
 	// clearLocalizations empties the localized text and artwork a correction
 	// replaces (ClearMatchText); nil leaves them.
 	clearLocalizations *localizationClear
@@ -4293,6 +4318,11 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 	if lc := steps.clearLocalizations; lc != nil {
 		if err := catalog.ClearLocalizedMatchTx(ctx, tx, item.ContentID, lc.keepTitle, lc.keepText); err != nil {
 			return err
+		}
+	}
+	for _, loc := range steps.splitResetLocalizations {
+		if err := catalog.UpsertItemLocalizationTx(ctx, tx, loc); err != nil {
+			return fmt.Errorf("upserting split reset localization: %w", err)
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {

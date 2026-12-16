@@ -251,7 +251,17 @@ Before writing a split match or manual refresh, the transaction locks the
 item and the source files and checks their ownership and root overrides.
 A scan that read the NFO before Identify moved the item cannot recreate
 the old row. A concurrent scan cannot mark a source missing between
-the ownership check and commit.
+the ownership check and commit. Inserting a file, restoring a missing
+file or moving a file into the root takes a shared key lock on the root
+override. The split writer locks that override exclusively before its
+final ownership check. If a scanner already holds it, the writer skips
+the stale read.
+
+If a version becomes unreadable during application, the scan records only
+the versions it could read and retries the folder on the next scan. With
+no readable version, it preserves the previous record. A split reset saves
+the movie, its field locks and all required localizations in one transaction.
+A failed localization write leaves the previous edits and locks intact.
 
 Older metadata workers only recognize the pin on unmatched movies.
 Stop those workers before upgrading the first node, and

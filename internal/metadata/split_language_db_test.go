@@ -2,10 +2,14 @@ package metadata_test
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/metadata"
@@ -91,4 +95,63 @@ func TestSplitMovieLanguagesDB(t *testing.T) {
 			t.Fatalf("German localization %+v, %v", loc, err)
 		}
 	})
+
+	for _, scope := range []string{"item", "library"} {
+		t.Run(scope+" reset rolls back when a localization fails", func(t *testing.T) {
+			checkSplitResetRollback(t, scope)
+		})
+	}
+}
+
+func checkSplitResetRollback(t *testing.T, scope string) {
+	t.Helper()
+	h, folder, remote, file, initial := provisionalSplitMovie(t)
+	ctx := t.Context()
+	path := filepath.Join(filepath.Dir(file), "movie.nfo")
+	writeFixtureFile(t, path, "<movie><title>Original</title></movie>")
+	h.ingest(t, folder)
+	other := h.movieLibrary(t, t.TempDir())
+	if err := catalog.NewLibraryItemRepository(h.pool).Upsert(ctx, initial.contentID, other.ID, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	metadata.SetChainForTest(h.service, other.ID, nfo.NewProvider(), remote)
+	if _, err := h.pool.Exec(ctx, "UPDATE media_folders SET metadata_language = CASE WHEN id = $1 THEN 'fr' ELSE 'de' END WHERE id IN ($1,$2)", folder.ID, other.ID); err != nil {
+		t.Fatal(err)
+	}
+	repo := catalog.NewItemRepository(h.pool)
+	title := "Edited"
+	locked := []int{int(metadata.FieldName)}
+	if err := repo.UpdateMetadata(ctx, initial.contentID, &catalog.MetadataUpdate{Title: &title, LockedFields: &locked}); err != nil {
+		t.Fatal(err)
+	}
+	// French follows German in an item reset and is the only language in a scoped reset.
+	writeNewerFile(t, path, "<movie><title>Rejected French Title</title></movie>")
+	if _, err := h.pool.Exec(ctx, `ALTER TABLE media_item_localizations ADD CONSTRAINT reject_split_french CHECK (language <> 'fr' OR title <> 'Rejected French Title') NOT VALID`); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if _, err := h.pool.Exec(ctx, "ALTER TABLE media_item_localizations DROP CONSTRAINT reject_split_french"); err != nil {
+			t.Error(err)
+		}
+	}()
+	folderID := 0
+	if scope == "library" {
+		folderID = folder.ID
+	}
+	err := h.service.ResetTargetForLibrary(ctx, metadata.RefreshTargetItem, initial.contentID, folderID)
+	var fault *pgconn.PgError
+	if !errors.As(err, &fault) || fault.ConstraintName != "reject_split_french" {
+		t.Fatalf("expected rejected French localization, got %v", err)
+	}
+	item, err := repo.GetByID(ctx, initial.contentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item.Title != title || !slices.Equal(item.LockedFields, locked) {
+		t.Errorf("failed reset left title %q and locks %v", item.Title, item.LockedFields)
+	}
+	loc, err := catalog.NewMediaItemLocalizationRepository(h.pool).Get(ctx, initial.contentID, "de")
+	if err != nil || loc != nil {
+		t.Fatalf("unexpected German localization %+v, %v", loc, err)
+	}
 }

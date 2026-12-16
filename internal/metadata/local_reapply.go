@@ -27,7 +27,7 @@ const (
 	// localReapplyRecorded: nothing was applied, and a first-sight record was
 	// stored under the item's lock.
 	localReapplyRecorded
-	// A shared split must keep its last applied fingerprint and folder digest.
+	// A shared or unreadable split must keep its last applied fingerprint and folder digest.
 	localReapplyBlocked
 )
 
@@ -37,14 +37,37 @@ func ignoreDeniedInitialSplit(req *ProcessRequest, err error) bool {
 	return req != nil && req.Mode == ModeInitialMatch && localSidecarDenied(err)
 }
 
+// Access can change after the locked fingerprint. Record only the
+// readable alternative and retry even if the listing is unchanged.
+func (selection splitSelection) recheckReadableVersions(ctx context.Context, record *localSidecarRecord, sources localSources, req MetadataRequest) (localReapplyOutcome, error) {
+	if !selection.denied || record == nil {
+		return localReapplyNone, nil
+	}
+	if len(req.AllGroupFilePaths) == 0 {
+		return localReapplyBlocked, nil
+	}
+	record.FolderDigest = ""
+	var err error
+	record.Fingerprint, err = itemSidecarFingerprint(ctx, sources, req)
+	return localReapplyNone, err
+}
+
+func (r *localSidecarRecord) previousIDs() map[string]string {
+	if r == nil {
+		return nil
+	}
+	return r.ProviderIDs
+}
+
 // applyLocalItem applies an item's changed local metadata. It reads the
 // local files only and makes no remote provider call, unless the files now
-// declare provider IDs they did not declare last time (previousIDs) that
+// declare provider IDs they did not declare last time that
 // conflict with the item's, or give an item matched only locally its first
 // provider ID: such an edit is a deliberate correction, and a manual refresh
 // re-anchors the identity exactly as it does for an admin. The files' IDs are
 // compared with the item's identity as a refresh compares them
 // (localItemIdentityOutcome). It returns the provider IDs the files declare.
+// A scan supplies its pending record with the previously declared IDs.
 func (s *MetadataService) applyLocalItem(
 	ctx context.Context,
 	folderID int,
@@ -52,7 +75,7 @@ func (s *MetadataService) applyLocalItem(
 	sources localSources,
 	req MetadataRequest,
 	imageReq ImageRequest,
-	previousIDs map[string]string,
+	record *localSidecarRecord,
 	splitMatch *ProcessRequest,
 ) (localReapplyOutcome, map[string]string, error) {
 	split, skip, err := s.localSplitRead(ctx, item, folderID, req, splitMatch)
@@ -71,8 +94,12 @@ func (s *MetadataService) applyLocalItem(
 		skipDenied := splitMatch == nil || splitMatch.Mode == ModeInitialMatch
 		imageReq.RequireProviderlessNFO = true
 		selection, err := s.filterSplitSources(ctx, item.ContentID, folderID, &req, &imageReq, skipDenied)
+		if err != nil {
+			return localReapplyNone, nil, err
+		}
+		outcome, err := selection.recheckReadableVersions(ctx, record, sources, req)
 		if err != nil || len(req.AllGroupFilePaths) == 0 {
-			return localReapplyNone, selection.rejected, err
+			return outcome, selection.rejected, err
 		}
 	}
 	accumulator := &MetadataResult{}
@@ -122,7 +149,7 @@ func (s *MetadataService) applyLocalItem(
 		if split != nil {
 			return localReapplyNone, declared, nil
 		}
-		outcome, err := s.localItemIdentityOutcome(ctx, folderID, item, declared, previousIDs)
+		outcome, err := s.localItemIdentityOutcome(ctx, folderID, item, declared, record.previousIDs())
 		if err != nil || outcome != localReapplyMerged {
 			return outcome, declared, err
 		}

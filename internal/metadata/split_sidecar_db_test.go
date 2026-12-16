@@ -65,12 +65,20 @@ func TestSplitMovieRetryEditDB(t *testing.T) {
 
 type unreadableSplitNFO struct {
 	*nfo.Provider
-	file  string
-	cause error
+	file         string
+	cause        error
+	allowLookups int
+}
+
+func (p *unreadableSplitNFO) ItemSidecarPaths(ctx context.Context, req metadata.MetadataRequest) metadata.LocalSidecars {
+	if p.allowLookups > 0 {
+		p.allowLookups--
+	}
+	return p.Provider.ItemSidecarPaths(ctx, req)
 }
 
 func (p *unreadableSplitNFO) GetMetadata(ctx context.Context, req metadata.MetadataRequest) (*metadata.MetadataResult, error) {
-	if req.FilePath == p.file {
+	if p.allowLookups == 0 && req.FilePath == p.file {
 		return nil, errors.Join(metadata.ErrLocalMetadataUnavailable, p.cause)
 	}
 	return p.Provider.GetMetadata(ctx, req)
@@ -126,4 +134,25 @@ func TestSplitMovieDeniedNFODB(t *testing.T) {
 	check("Quiet Orbit Revised")
 	metadata.SetChainForTest(h.service, folder.ID, nfo.NewProvider(), remote)
 	check("Quiet Orbit Final")
+
+	// Lose access after the locked fingerprint, before choosing which
+	// versions to apply. Restore it without changing either file.
+	h.service.SetAutoCacheImages(false)
+	for _, tc := range []struct{ alternative, during, after string }{
+		{"", "Quiet Orbit Final", "First edit"},
+		{"Fallback", "Fallback", "Second edit"},
+	} {
+		if tc.alternative != "" {
+			writeNewerFile(t, filepath.Join(other, "Other.nfo"), "<movie><title>"+tc.alternative+"</title></movie>")
+		}
+		writeNewerFile(t, strings.TrimSuffix(file, ".mkv")+".nfo", "<movie><title>"+tc.after+"</title></movie>")
+		listing = scanner.ReadSidecarListing([]string{folder.Paths[0], filepath.Dir(file), other})
+		metadata.SetChainForTest(h.service, folder.ID, &unreadableSplitNFO{
+			Provider: nfo.NewProvider(), file: file, cause: fs.ErrPermission,
+			allowLookups: 2, // The initial fingerprint and the one under the item lock.
+		}, remote)
+		check(tc.during)
+		metadata.SetChainForTest(h.service, folder.ID, nfo.NewProvider(), remote)
+		check(tc.after)
+	}
 }
