@@ -615,7 +615,8 @@ func checkLateMovieVersion(t *testing.T) {
 }
 
 func TestFirstScanAttachesTrailerWithIndependentMovieLeaseDB(t *testing.T) {
-	t.Run("converted during match", checkConvertedTrailerClaim)
+	t.Run("converted before linking", func(t *testing.T) { checkConvertedTrailerClaim(t, false) })
+	t.Run("converted during enrichment", func(t *testing.T) { checkConvertedTrailerClaim(t, true) })
 	t.Run("no candidates", checkUnmatchedTrailer)
 	t.Run("late version", checkLateMovieVersion)
 	t.Run("exact file", func(t *testing.T) { checkExactTrailer(t, false, false) })
@@ -1164,13 +1165,29 @@ func checkExactTrailer(t *testing.T, parked, siblings bool) {
 	h.expectSingleTrailer(t, job.File.ContentID)
 }
 
-func checkConvertedTrailerClaim(t *testing.T) {
+type convertingProvider struct {
+	*stubTMDB
+	convert func()
+}
+
+func (p *convertingProvider) GetMetadata(ctx context.Context, req metadata.MetadataRequest) (*metadata.MetadataResult, error) {
+	result, err := p.stubTMDB.GetMetadata(ctx, req)
+	if p.convert != nil && result != nil && result.HasMetadata {
+		convert := p.convert
+		p.convert = nil
+		convert()
+	}
+	return result, err
+}
+
+func checkConvertedTrailerClaim(t *testing.T, duringEnrichment bool) {
 	ctx := t.Context()
-	h := newMovieIngestHarness(t, false, &stubTMDB{movies: []catalogMovie{batman}})
+	provider := &convertingProvider{stubTMDB: &stubTMDB{movies: []catalogMovie{batman, bataan}}}
+	h := newMovieIngestHarness(t, false, provider)
 	root := t.TempDir()
 	folder := h.movieLibrary(t, root)
 	dir := filepath.Join(root, taggedName(batman))
-	path := writeMovieFile(t, filepath.Join(dir, "Trailers"), "First Look.mkv")
+	path := writeMovieFile(t, filepath.Join(dir, "Trailers"), taggedName(bataan)+".mkv")
 	files := scanner.NewFileRepository(h.pool)
 	queue := metadata.NewMovieMatchQueueRepository(h.pool, files)
 	// A scan indexed the clip as a primary before the movie arrived.
@@ -1185,24 +1202,47 @@ func checkConvertedTrailerClaim(t *testing.T) {
 	if err != nil || len(jobs) != 1 {
 		t.Fatalf("claim trailer: %v, %v", jobs, err)
 	}
-	movie := writeMovieFile(t, dir, taggedName(batman)+".mkv")
-	h.ingest(t, folder)
-	item := h.expectMatched(t, movie, batman)
-	h.expectSingleTrailer(t, item.contentID)
+	var owner, former string
+	convert := func() {
+		if duringEnrichment {
+			former = h.itemOf(t, path).contentID
+			if former == "" {
+				t.Fatal("provider called before the skeleton was linked")
+			}
+		}
+		movie := writeMovieFile(t, dir, taggedName(batman)+".mkv")
+		h.ingest(t, folder)
+		owner = h.expectMatched(t, movie, batman).contentID
+		h.expectSingleTrailer(t, owner)
+	}
+	if duringEnrichment {
+		provider.convert = convert
+	} else {
+		convert()
+	}
 	worker := metadata.NewMatchWorker(h.service, files, 1, 1, time.Hour)
 	worker.SetMovieFileClaimer(&heldMovieClaim{queue, jobs[0]})
 	if _, err := worker.ProcessBatch(ctx); err != nil {
 		t.Fatal(err)
 	}
+	if owner == "" {
+		t.Fatal("conversion never ran")
+	}
 	current, err := files.GetByPath(ctx, path)
 	if err != nil || current.ExtraID == "" || current.ContentID != "" {
 		t.Fatalf("former claim restored primary link: %+v, %v", current, err)
 	}
+	if former != "" {
+		var exists bool
+		if err := h.pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM media_items WHERE content_id=$1)", former).Scan(&exists); err != nil || exists {
+			t.Fatalf("former claim recreated the standalone item: %v, %v", exists, err)
+		}
+	}
 	var other int
-	if err := h.pool.QueryRow(ctx, "SELECT count(*) FROM media_item_libraries WHERE media_folder_id=$1 AND content_id<>$2", folder.ID, item.contentID).Scan(&other); err != nil || other != 0 {
+	if err := h.pool.QueryRow(ctx, "SELECT count(*) FROM media_item_libraries WHERE media_folder_id=$1 AND content_id<>$2", folder.ID, owner).Scan(&other); err != nil || other != 0 {
 		t.Fatalf("former claim restored %d standalone movies: %v", other, err)
 	}
-	h.expectSingleTrailer(t, item.contentID)
+	h.expectSingleTrailer(t, owner)
 }
 
 func checkUnmatchedTrailer(t *testing.T) {

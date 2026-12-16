@@ -126,3 +126,21 @@ func (r *MovieMatchQueueRepository) finishExtras(ctx context.Context, row pgx.Ro
  WHERE media_file_id=$1 AND lease_token=$2`, fileID, batch.LeaseToken, intervalLiteral(movieQueueRetryDelay))
 	return err
 }
+
+var errMovieConverted = errors.New("movie file converted to an extra")
+
+// A trailer conversion clears the link and may remove the movie. Keep the
+// primary file stable through commit without holding it during provider calls.
+func guardMovieMatch(ctx context.Context, tx pgx.Tx, fileID int) error {
+	if fileID == 0 {
+		return nil
+	}
+	tag, err := tx.Exec(ctx, "SELECT 1 FROM media_files WHERE id=$1 AND extra_id IS NULL FOR SHARE", fileID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return errMovieConverted
+	}
+	return nil
+}

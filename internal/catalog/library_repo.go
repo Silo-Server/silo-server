@@ -103,6 +103,18 @@ func (r *LibraryItemRepository) Upsert(ctx context.Context, contentID string, fo
 	return nil
 }
 
+// UpsertForMovieFile confirms membership only while the matched file
+// still belongs to this movie. Conversion to an extra locks the same row.
+func (r *LibraryItemRepository) UpsertForMovieFile(ctx context.Context, contentID string, folderID, fileID int) error {
+	_, err := r.pool.Exec(ctx, `
+		INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at)
+		SELECT content_id, media_folder_id, now() FROM media_files
+		WHERE id=$1 AND media_folder_id=$2 AND content_id=$3 AND extra_id IS NULL
+		FOR SHARE
+		ON CONFLICT (content_id, media_folder_id) DO NOTHING`, fileID, folderID, contentID)
+	return err
+}
+
 // GetByItem returns all library junction records for a given content ID.
 func (r *LibraryItemRepository) GetByItem(ctx context.Context, contentID string) ([]*models.MediaItemLibrary, error) {
 	query := `SELECT ` + libraryItemColumns + `

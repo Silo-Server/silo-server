@@ -897,7 +897,13 @@ func (w *MatchWorker) processQueuedMovieFile(ctx context.Context, job models.Mov
 	var changedID string
 	if skeleton.IsNew || reusedLinkedItem {
 		req := w.buildProcessRequestForGroup(ctx, file, skeleton, nil, folder.paths...)
+		req.movieFileID = file.ID
 		result, processErr := w.service.Process(ctx, req)
+		if errors.Is(processErr, errMovieConverted) {
+			// The conversion already retired this claim. The former owner
+			// may still have other versions, so leave its status alone.
+			return true
+		}
 		if processErr != nil {
 			w.logStatusUpdateFailure(ctx, skeleton.ContentID, "unmatched", "content_id", skeleton.ContentID, "file_id", file.ID, "path", file.FilePath)
 			queueErr := truncateSeriesQueueError(processErr.Error())
