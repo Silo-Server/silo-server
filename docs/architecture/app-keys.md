@@ -54,19 +54,56 @@ Both kinds use ML-DSA-44. A key's public identity is a commitment, the
 SHA-256 digest of its 1312-byte verification key. Its ID is the first 16
 bytes of SHA-256 of that commitment. Both travel as base64url without padding.
 
-## Storage
+## Keeping access through the Sync v2 upgrade
 
-The Sync v2 migration retires all v1 person and device keys and revokes
-sessions opened by those device keys. It preserves the rows for history.
-Users need to enroll again. A rollback requires removing v2 keys first and
-leaves v1 keys and sessions revoked.
+Migration `20261216130210` revokes every v1 person and device key and
+the sessions opened by those device keys. It runs at startup, even with
+enrollment closed. It preserves the rows for history and skips the
+settings guard for the last sign-in method. **An account that relies
+only on a v1 key will lose access.**
+
+Complete these checks on v1 before starting v2 or running `silo --migrate-only`.
+
+1. Pause new enrollment and verify that the Owner can sign in from a
+   fresh browser without an app key. Keep a working local administrator
+   login for backup recovery.
+2. On the v1 server, have an administrator read
+   `GET /api/v2/admin/sign-in/accounts-at-risk?change=app_keys_off`.
+   Keep the results private. Check every listed account, including those
+   with an unexpired link. The link can expire before the person uses it.
+3. Have each person add a password from an existing session where local
+   sign-in is allowed, or link an identity at an enabled provider. Verify a
+   fresh sign-in with that method. Recheck the list before cutover and
+   resolve any remaining entries. Take and verify a backup that includes
+   the new access methods.
+
+**If migration already ran**, the list above can be empty because the
+keys are revoked. Use the account directory and the pre-upgrade list.
+Where local sign-in is allowed, an administrator can issue a fresh
+[sign-in link](#sign-in-links) for the affected user. Have the person
+set a password and sign in again. This works with enrollment closed.
+If the server lacks a public URL, an authorized administrator can set
+the password instead. Where local sign-in is off, link the account to a
+working provider by its verified subject. Only the Owner can recover
+another administrator this way. For loss of Owner access see the
+[local login recovery command](#keys-are-never-the-only-way-in).
+
+Once the account can sign in, enroll fresh keys with a v2 client.
+Check that app key sign-in is on and `SILO_SYNC_ENABLED=true` on every
+API replica. For a return to v1, use the
+[separate recovery procedure](backups.md#returning-to-a-release-that-uses-sync-v1).
+Reversing the migration fails while v2 keys exist and never reactivates
+revoked keys or sessions.
+
+## Storage
 
 Direct connection enrollments in Redis can survive a restart. Before the
 engine starts, the server withdraws entries still owned by v1 sessions
 revoked within the enrollment lease. A renewal by another session stays
 active. If cleanup fails the ticket expires within ten minutes.
 
-A full restore copies live credentials before startup migrations run.
+A restore onto the same deployment copies live credentials before the
+startup migrations run.
 When it carries v2 keys into a v1 backup, it retires the old keys and
 updates both key constraints in the restore transaction. Startup can
 then run the migration normally.

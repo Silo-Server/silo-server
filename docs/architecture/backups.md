@@ -703,6 +703,53 @@ place: it skips only the carried tables the schema does not have (printing
 them; the live rows of those tables are not carried) and writes only the
 columns it has.
 
+### Returning to a release that uses Sync v1
+
+Use a separate database to recover the previous release. A restore over
+the same deployment carries current credentials into the backup's schema.
+Once the server has enrolled v2 keys, that can leave 32-byte commitments
+in a database whose migration history still says v1. The v1 binary cannot
+use them. `--accept-lost-credentials` does not turn off this carry.
+
+1. Stop all v2 processes and disable automatic restarts. Preserve the v2 database
+   and files. Locate the verified backup from before the migration, the
+   matching files and configuration, the original `SECRET_KEY`, and the
+   previous server and client builds. Confirm that the backup includes a
+   working local administrator login.
+2. Prepare two empty databases, each with its own restricted owner and
+   the `vector` extension installed as in [Restore drills](#restore-drills).
+   Use the v2 backup command with the original `SECRET_KEY`. Supply
+   passwords separately from the URLs. These commands restore a
+   `before-upgrade` backup.
+
+   ```sh
+   silo backup verify --from "$BACKUP" --scratch "$SCRATCH_URL"
+   silo backup restore --from "$BACKUP" --into "$RECOVERY_URL" --database-only
+   ```
+
+   This backup holds only the database. Restore the matching files from
+   the separate copy. For a backup with blobs, use
+   `--blobs-into <empty-directory>` in place of `--database-only`.
+3. Check the restored migration history against the previous release.
+   Check that `auth_person_keys`, `auth_device_keys` and `auth_sessions`
+   are empty. Point the previous release at the recovered database,
+   matching storage and an empty Redis database. Keep the server
+   isolated while verifying access.
+4. Sign in as the administrator. Review accounts, roles and passwords
+   before admitting traffic. Restore provider access and reissue required
+   credentials. Verify a fresh user login and enrollment with a compatible
+   client before resuming service.
+
+**What is lost.** The copy discards all changes since the backup. Review
+and reapply password resets, account removals and administrator demotions
+before restoring external access. [Separate mode](#separate-mode)
+omits both generations of app keys, their revocation history, sessions
+and the [carried credentials](#credentials), including API keys, invitations,
+provider links and webhook secrets. Devices must enroll again. If a user
+has no working login, follow the
+[account recovery steps](app-keys.md#keeping-access-through-the-sync-v2-upgrade)
+on the recovered server and enroll with its version of Sync.
+
 ## Restore set
 
 `restore-set.tar` duplicates a small part of the database as versioned JSON
