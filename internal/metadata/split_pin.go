@@ -80,26 +80,31 @@ func guardSplitMovie(ctx context.Context, tx pgx.Tx, id string, read *splitMovie
 	if err != nil {
 		return err
 	}
-	pinned, roots, err := splitPin(ctx, tx, id)
-	if err != nil {
-		return err
-	}
-	if !pinned || !roots {
-		return errSplitChanged
-	}
 	// The split can still own whole roots after losing the one that
-	// supplied the metadata. Check all paths the provider could read.
+	// supplied the metadata. Hold the files through commit so a scanner
+	// cannot mark one missing after we validate its ownership.
 	var ownsPaths bool
 	err = tx.QueryRow(ctx, `
 		SELECT COALESCE(array_agg(file_path::text) @> $3::text[]
 		   AND array_agg(observed_root_path::text) @> COALESCE($4::text[], '{}'), false)
-		FROM media_files
-		WHERE content_id = $1 AND ($2 = 0 OR media_folder_id = $2) AND missing_since IS NULL
+		FROM (
+			SELECT file_path, observed_root_path
+			FROM media_files
+			WHERE content_id = $1 AND ($2 = 0 OR media_folder_id = $2) AND missing_since IS NULL
+			ORDER BY id FOR SHARE
+		) AS owned
 	`, id, read.folderID, read.files, read.roots).Scan(&ownsPaths)
 	if err != nil {
 		return err
 	}
 	if !ownsPaths {
+		return errSplitChanged
+	}
+	pinned, roots, err := splitPin(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if !pinned || !roots {
 		return errSplitChanged
 	}
 	return nil
@@ -153,6 +158,19 @@ func (s *MetadataService) processPinnedMovie(ctx context.Context, req ProcessReq
 	return &ProcessResult{ContentID: req.ContentID, Updated: true}, nil
 }
 
+// A provider ID might name the very movie the admin split away.
+// Only an ID-free document can establish a local match.
+func (s *MetadataService) persistSplitMovie(ctx context.Context, req ProcessRequest, result *MetadataResult, images []RemoteImage, declared map[string]string) (localReapplyOutcome, map[string]string, error) {
+	if len(declared) > 0 || !hasSplitMovieMetadata(result) {
+		return localReapplyNone, nil, nil
+	}
+	req.sidecarMatch.settle(ctx, 0)
+	if _, err := s.mergeAndPersist(ctx, req, result, images, nil, nil, matchContentTypeMovie); err != nil {
+		return localReapplyNone, nil, err
+	}
+	return localReapplyMerged, nil, nil
+}
+
 // splitPinForFile reports whether an unmatched split's identity override
 // covers filePath, and whether that override covers its whole observed root.
 // Such a root keeps its provider tag in the folder name, and the source item
@@ -187,7 +205,7 @@ func (s *MetadataService) splitPinForFile(ctx context.Context, folderID int, obs
 // Metadata and artwork have independent search orders. Check each version's
 // identity before either search so a higher-priority NFO cannot hide another
 // movie's standalone poster.
-func (s *MetadataService) filterSplitSources(ctx context.Context, id string, folderID int, req *MetadataRequest, images *ImageRequest) (map[string]string, error) {
+func (s *MetadataService) filterSplitSources(ctx context.Context, id string, folderID int, req *MetadataRequest, images *ImageRequest, initial bool) (map[string]string, error) {
 	// With one file in a verified folder, both searches already use the
 	// same source. The regular declared-ID check covers that case.
 	if len(req.AllGroupFilePaths) == 1 && len(req.PrimarySidecarSearchPaths) == 1 {
@@ -230,6 +248,9 @@ func (s *MetadataService) filterSplitSources(ctx context.Context, id string, fol
 			one.PrimarySidecarSearchPaths = []string{file.ObservedRootPath}
 		}
 		ids, hasDocument, err := localDocumentIdentity(ctx, sources, one)
+		if initial && localSidecarDenied(err) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -267,7 +288,7 @@ func (s *MetadataService) selectSidecarFiles(ctx context.Context, folderID int, 
 	if err != nil || !pinned || !whole {
 		return nil, err
 	}
-	return s.filterSplitSources(ctx, id, folderID, req, &ImageRequest{})
+	return s.filterSplitSources(ctx, id, folderID, req, &ImageRequest{}, false)
 }
 
 func (s *MetadataService) localItemFingerprint(ctx context.Context, folderID int, id string, sources localSources, req MetadataRequest) (string, error) {

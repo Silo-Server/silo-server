@@ -1,0 +1,94 @@
+package metadata_test
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/contentid"
+	"github.com/Silo-Server/silo-server/internal/metadata"
+	"github.com/Silo-Server/silo-server/internal/metadata/nfo"
+	"github.com/Silo-Server/silo-server/internal/scanner"
+)
+
+func TestSplitMovieRetryEditDB(t *testing.T) {
+	h, folder, _, file, initial := provisionalSplitMovie(t)
+	dir := filepath.Dir(file)
+	path := strings.TrimSuffix(file, filepath.Ext(file)) + ".nfo"
+	writeFixtureFile(t, path, "<movie><title>Quiet Orbit</title></movie>")
+	h.ingest(t, folder)
+	sibling := writeMovieFile(t, dir, "Other.mkv")
+	owner := contentid.ForLocal(sibling)
+	if _, err := h.pool.Exec(t.Context(), `INSERT INTO media_items (content_id, type, title, status)
+ VALUES ($1, 'movie', 'Other', 'unmatched')`, owner); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.pool.Exec(t.Context(), `INSERT INTO media_files (content_id, media_folder_id, file_path, observed_root_path, file_size)
+ VALUES ($1, $2, $3, $4, 1)`, owner, folder.ID, sibling, dir); err != nil {
+		t.Fatal(err)
+	}
+	writeNewerFile(t, path, "<movie><title>Quiet Orbit Revised</title></movie>")
+	listing := scanner.ReadSidecarListing([]string{folder.Paths[0], dir})
+	check := func(want string) {
+		t.Helper()
+		if _, err := h.service.CheckLocalSidecars(t.Context(), folder.ID, folder.Paths[0], listing); err != nil {
+			t.Fatal(err)
+		}
+		item, err := catalog.NewItemRepository(h.pool).GetByID(t.Context(), initial.contentID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if item.Title != want {
+			t.Fatalf("title = %q, want %q", item.Title, want)
+		}
+	}
+	check("Quiet Orbit")
+	if _, err := h.pool.Exec(t.Context(), "UPDATE media_files SET missing_since = now() WHERE file_path = $1", sibling); err != nil {
+		t.Fatal(err)
+	}
+	check("Quiet Orbit Revised")
+}
+
+type unreadableSplitNFO struct {
+	*nfo.Provider
+	file  string
+	cause error
+}
+
+func (p *unreadableSplitNFO) GetMetadata(ctx context.Context, req metadata.MetadataRequest) (*metadata.MetadataResult, error) {
+	if req.FilePath == p.file {
+		return nil, errors.Join(metadata.ErrLocalMetadataUnavailable, p.cause)
+	}
+	return p.Provider.GetMetadata(ctx, req)
+}
+
+func TestSplitMovieDeniedNFODB(t *testing.T) {
+	h, folder, remote, file, initial := provisionalSplitMovie(t)
+	local := &unreadableSplitNFO{Provider: nfo.NewProvider(), file: file, cause: fs.ErrPermission}
+	metadata.SetChainForTest(h.service, folder.ID, local, remote)
+	req := metadata.ProcessRequest{ContentID: initial.contentID, FolderID: strconv.Itoa(folder.ID), Mode: metadata.ModeScheduledRefresh}
+	result, err := h.service.Process(t.Context(), req)
+	if err != nil || !result.Pinned || result.Updated {
+		t.Fatalf("denied only NFO: %+v, %v", result, err)
+	}
+	local.cause = fs.ErrNotExist
+	if _, err := h.service.Process(t.Context(), req); !errors.Is(err, metadata.ErrLocalMetadataUnavailable) {
+		t.Fatalf("temporary read failure: %v", err)
+	}
+	local.cause = fs.ErrPermission
+	other := h.addSplitVersion(t, folder, initial.contentID, "Other")
+	writeFixtureFile(t, filepath.Join(other, "Other.nfo"), "<movie><title>Quiet Orbit</title></movie>")
+	result, err = h.service.Process(t.Context(), req)
+	if err != nil || !result.Updated {
+		t.Fatalf("readable alternative: %+v, %v", result, err)
+	}
+	req.Mode = metadata.ModeManualRefresh
+	if _, err := h.service.Process(t.Context(), req); !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("manual refresh: %v", err)
+	}
+}

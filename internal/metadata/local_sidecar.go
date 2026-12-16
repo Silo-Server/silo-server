@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/scanner"
@@ -595,7 +596,7 @@ func (c *localSidecarCheck) content(
 		// the refresh re-anchored the item.
 		return nil, record.ContentID, err
 	}
-	if err != nil {
+	if err != nil || outcome == localReapplyBlocked {
 		return nil, "", err
 	}
 	// A merged or newly recorded item's record was stored under its lock and
@@ -805,6 +806,14 @@ func (s *MetadataService) checkLocalItemSidecarsWithSources(
 		record.Fingerprint = ""
 		return record, localReapplyNone, nil
 	}
+	// Shared splits can stay blocked indefinitely. Check ownership before
+	// reading sidecars or taking the item lock, then recheck on apply.
+	if previous != nil && item.Type == matchContentTypeMovie && contentid.IsLocal(item.ContentID) {
+		pinned, whole, err := s.pinnedUnmatchedBySplit(ctx, item.ContentID)
+		if err != nil || (pinned && !whole) {
+			return record, localReapplyBlocked, err
+		}
+	}
 	req, imageReq, err := s.localItemRequests(ctx, item, folderID)
 	if err != nil {
 		return record, localReapplyNone, err
@@ -883,8 +892,8 @@ func (s *MetadataService) reapplyChangedLocalItem(
 		return record, localReapplyNone, nil
 	}
 	outcome, declared, err := s.applyLocalItem(ctx, record.FolderID, item, sources, req, imageReq, previous.ProviderIDs, nil)
-	if err != nil {
-		return record, localReapplyNone, err
+	if err != nil || outcome == localReapplyBlocked {
+		return record, outcome, err
 	}
 	record.ProviderIDs = declared
 	if outcome == localReapplyRefreshed {

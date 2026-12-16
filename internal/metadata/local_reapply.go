@@ -27,6 +27,8 @@ const (
 	// localReapplyRecorded: nothing was applied, and a first-sight record was
 	// stored under the item's lock.
 	localReapplyRecorded
+	// A shared split must keep its last applied fingerprint and folder digest.
+	localReapplyBlocked
 )
 
 // applyLocalItem applies an item's changed local metadata. It reads the
@@ -49,7 +51,7 @@ func (s *MetadataService) applyLocalItem(
 ) (localReapplyOutcome, map[string]string, error) {
 	split, skip, err := s.localSplitRead(ctx, item, folderID, req, splitMatch)
 	if err != nil || skip {
-		return localReapplyNone, nil, err
+		return localReapplyBlocked, nil, err
 	}
 	language := req.Language
 	if language == "" {
@@ -59,8 +61,9 @@ func (s *MetadataService) applyLocalItem(
 		}
 		req.Language, imageReq.Language = language, language
 	}
+	initialSplit := splitMatch != nil && splitMatch.Mode == ModeInitialMatch
 	if split != nil {
-		rejected, err := s.filterSplitSources(ctx, item.ContentID, folderID, &req, &imageReq)
+		rejected, err := s.filterSplitSources(ctx, item.ContentID, folderID, &req, &imageReq, initialSplit)
 		if err != nil || len(req.AllGroupFilePaths) == 0 {
 			return localReapplyNone, rejected, err
 		}
@@ -72,6 +75,9 @@ func (s *MetadataService) applyLocalItem(
 	for _, provider := range sources {
 		if mp, ok := provider.(MetadataProvider); ok && !artworkOnlyOf(ctx) {
 			result, err := mp.GetMetadata(ctx, req)
+			if initialSplit && localSidecarDenied(err) {
+				continue
+			}
 			if err != nil {
 				return localReapplyNone, nil, fmt.Errorf("%s: %w", provider.Slug(), err)
 			}
@@ -101,18 +107,9 @@ func (s *MetadataService) applyLocalItem(
 	}
 
 	if splitMatch != nil {
-		// A provider ID might name the very movie the admin split away.
-		// Only an ID-free document can establish a local match.
-		if len(declared) > 0 || !hasSplitMovieMetadata(accumulator) {
-			return localReapplyNone, nil, nil
-		}
 		splitMatch.split = split
 		splitMatch.Language = language
-		splitMatch.sidecarMatch.settle(ctx, 0)
-		if _, err := s.mergeAndPersist(ctx, *splitMatch, accumulator, images, nil, nil, item.Type); err != nil {
-			return localReapplyNone, nil, err
-		}
-		return localReapplyMerged, nil, nil
+		return s.persistSplitMovie(ctx, *splitMatch, accumulator, images, declared)
 	}
 	if len(declared) > 0 {
 		if split != nil {

@@ -2540,3 +2540,6 @@
 ./internal/metadata TestSplitMovieRescanLosesRootDB
 ./internal/metadata TestSplitMovieSpecialistIdentifyDB
 ./internal/metadata TestSplitMovieArtworkConflictDB
+./internal/metadata TestSplitMovieLanguagesDB
+./internal/metadata TestSplitMovieRetryEditDB
+./internal/metadata TestSplitMovieDeniedNFODB

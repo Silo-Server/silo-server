@@ -883,7 +883,8 @@ func (s *MetadataService) InvalidateChainCache() {
 // result with the error. Its ContentID names the row the item now lives
 // under, which a correction or merge may have changed: an earlier language
 // pass, or the failing pass itself, can have moved it. An item-scoped request
-// runs one pass per metadata language.
+// normally runs one pass per metadata language. A local split reset
+// shares one document across languages.
 func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*ProcessResult, error) {
 	if s != nil && s.hooks.process != nil {
 		return s.hooks.process(ctx, req)
@@ -899,7 +900,11 @@ func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*Pro
 		}
 		if pinned && wholeRoots {
 			if req.Mode != ModeManualRefresh {
-				return s.processPinnedMovie(ctx, req)
+				result, err := s.processPinnedMovie(ctx, req)
+				if err == nil && result.Updated {
+					s.maybeAutoTranslate(ctx, parseProcessFolderID(req.FolderID), result.ContentID)
+				}
+				return result, err
 			}
 			// Manual refreshes still use the library's language and lock policy.
 			refreshSplit = true
@@ -921,6 +926,13 @@ func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*Pro
 	ctx, err = s.withItemChainScope(ctx, req.ContentID, folderID)
 	if err != nil {
 		return nil, err
+	}
+	// Local movie files supply the same document in every language. An
+	// item-wide reset reads it in the item's own language and writes all
+	// localizations from that read. Reopening the NFO after clearing locks
+	// could fail a committed reset.
+	if refreshSplit && req.resetToProvider && folderID == 0 {
+		return s.processPinnedMovie(ctx, req)
 	}
 	languages, err := s.resolveProcessLanguages(ctx, req, folderID)
 	if err != nil {
@@ -3485,11 +3497,27 @@ func (s *MetadataService) mergeAndPersist(
 	// Whether the providers listed any people, before the merge below folds
 	// the stored item into the accumulator.
 	providersListPeople := len(accumulator.People) > 0
-	// The merge below replaces accumulator with the stored item, whose text is
-	// in the canonical language; a non-canonical write keeps the text it
-	// fetched in req.Language for the localization row.
+	// Keep the fetched text for localization before the merge replaces it
+	// with the canonical fields. A split reset shares one local read across
+	// all the item's libraries.
+	var localizations []string
+	switch {
+	case s.itemLocalizationRepo == nil:
+	case !isCanonicalWrite:
+		localizations = []string{req.Language}
+	case req.split != nil && req.resetToProvider && parseProcessFolderID(req.FolderID) == 0 && s.libraryRepo != nil:
+		languages, err := s.libraryRepo.GetDistinctMetadataLanguagesForItem(ctx, contentID)
+		if err != nil {
+			return nil, err
+		}
+		for _, language := range compactMetadataLanguages(languages) {
+			if !strings.EqualFold(language, canonicalLanguage) {
+				localizations = append(localizations, language)
+			}
+		}
+	}
 	var fetchedText *MetadataResult
-	if !isCanonicalWrite {
+	if len(localizations) > 0 {
 		fetchedText = &MetadataResult{
 			Title:           accumulator.Title,
 			SortTitle:       accumulator.SortTitle,
@@ -3836,8 +3864,8 @@ func (s *MetadataService) mergeAndPersist(
 		fence.close()
 	}
 
-	if !isCanonicalWrite && s.itemLocalizationRepo != nil {
-		existingLoc, err := s.itemLocalizationRepo.Get(ctx, contentID, req.Language)
+	for _, language := range localizations {
+		existingLoc, err := s.itemLocalizationRepo.Get(ctx, contentID, language)
 		if err != nil {
 			return nil, fmt.Errorf("loading item localization: %w", err)
 		}
@@ -3848,8 +3876,8 @@ func (s *MetadataService) mergeAndPersist(
 			copiesOf = nil
 		}
 		loc := buildItemLocalizationRecord(
-			existingLoc, contentID, req.Language, contentType, localizedItemText(fetchedText, accumulator, locked), copiesOf,
-			images, mergeMode, req.Language, fallbackLanguage,
+			existingLoc, contentID, language, contentType, localizedItemText(fetchedText, accumulator, locked), copiesOf,
+			images, mergeMode, language, fallbackLanguage,
 			isFieldLocked(locked, FieldName),
 			keepStored, req.Mode == ModeIdentify,
 		)
@@ -3863,7 +3891,7 @@ func (s *MetadataService) mergeAndPersist(
 			s.enqueueItemLocalizationImages(ctx, item, loc, accumulator.ProviderIDs, images)
 		} else {
 			slog.InfoContext(ctx, "metadata: skipped a localization fetched under provider IDs the item no longer holds", "component", "metadata",
-				"content_id", contentID, "language", req.Language)
+				"content_id", contentID, "language", language)
 		}
 	}
 

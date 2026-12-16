@@ -248,9 +248,17 @@ The local match keeps the pin. Later ID-free edits and manual refreshes
 can update the movie, but a document with a provider ID cannot change its
 identity or supply another movie's fields. Identify can change the identity.
 Before writing a split match or manual refresh, the transaction locks the
-item and checks its status, root overrides and ownership of the files and
-roots used for the read. A scan that read the
-NFO before Identify moved the item cannot recreate the old row.
+item and the source files and checks their ownership and root overrides.
+A scan that read the NFO before Identify moved the item cannot recreate
+the old row. A concurrent scan cannot mark a source missing between
+the ownership check and commit.
+
+Older metadata workers only recognize the pin on unmatched movies.
+Stop those workers before enabling local matches for split movies, and
+keep them off a catalog that contains locally matched splits. An older
+worker can accept a conflicting provider ID on refresh and merge the
+movie back into its original title. Upgrading again does not undo that
+merge.
 
 ## Identity: hint-first, never candidate-first
 

@@ -622,6 +622,13 @@ func TestRescanPinnedMovieUsesLocalMetadataDB(t *testing.T) {
 		t.Fatalf("reset: title %q plot %q locks %v", item.Title, item.Overview, item.LockedFields)
 	}
 
+	checkRejectedSplitIdentity(t, h, folder, remote, file, initial)
+}
+
+func checkRejectedSplitIdentity(t *testing.T, h *ingestHarness, folder *models.MediaFolder, remote *stubTMDB, file string, initial fileItem) {
+	t.Helper()
+	dir := filepath.Dir(file)
+	repo := catalog.NewItemRepository(h.pool)
 	// An edited NFO naming the source cannot undo the split, including on
 	// a second edit with the same ID or a manual refresh.
 	for _, title := range []string{"Batman", "Batman Special"} {
@@ -634,12 +641,19 @@ func TestRescanPinnedMovieUsesLocalMetadataDB(t *testing.T) {
 	if err := h.service.RefreshTargetForLibrary(t.Context(), metadata.RefreshTargetItem, initial.contentID, folder.ID); err != nil {
 		t.Fatal(err)
 	}
-	item, err = repo.GetByID(t.Context(), initial.contentID)
+	item, err := repo.GetByID(t.Context(), initial.contentID)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if item.Title != "Quiet Orbit Final" {
+		t.Fatalf("refresh replaced the split title with %q", item.Title)
+	}
 	if err := h.service.ResetTargetForLibrary(t.Context(), metadata.RefreshTargetItem, initial.contentID, folder.ID); err == nil {
 		t.Fatal("reset accepted the original movie's NFO")
+	}
+	item, err = repo.GetByID(t.Context(), initial.contentID)
+	if err != nil {
+		t.Fatal(err)
 	}
 	if got := h.itemOf(t, file); got.contentID != initial.contentID || got.tmdb != "" || item.Title != "Quiet Orbit Final" || remote.searches != 0 {
 		t.Fatalf("split rematched: %+v title %q searches %d", got, item.Title, remote.searches)
@@ -698,6 +712,22 @@ func checkSharedSplitMovie(t *testing.T, movedOut bool) {
 	}
 }
 
+// The artwork read follows selection and the metadata read. Earlier
+// fingerprint checks can read the same NFO before selection finishes.
+type changeAfterSplitMetadata struct {
+	*nfo.Provider
+	change func()
+}
+
+func (p *changeAfterSplitMetadata) GetImages(ctx context.Context, req metadata.ImageRequest) ([]metadata.RemoteImage, error) {
+	images, err := p.Provider.GetImages(ctx, req)
+	if change := p.change; change != nil && err == nil {
+		p.change = nil
+		change()
+	}
+	return images, err
+}
+
 func TestSplitMovieRescanLosesRootDB(t *testing.T) {
 	h, folder, remote, file, initial := provisionalSplitMovie(t)
 	writeFixtureFile(t, filepath.Join(filepath.Dir(file), "movie.nfo"), "<movie><title>Moved Movie</title></movie>")
@@ -713,7 +743,25 @@ func TestSplitMovieRescanLosesRootDB(t *testing.T) {
  VALUES ($1, 'root', $2, 'movie', 'Batman')`, folder.ID, other); err != nil {
 		t.Fatal(err)
 	}
-	local := &changeDuringRead{Provider: nfo.NewProvider(), change: func() {
+	t.Run("hold ownership through commit", func(t *testing.T) {
+		ctx := t.Context()
+		tx, err := h.pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(ctx) //nolint:errcheck // Release the probe locks even after a failed assertion.
+		if err := metadata.GuardSplitMovieForTest(ctx, tx, initial.contentID, initial.status, file, folder.ID); err != nil {
+			t.Fatal(err)
+		}
+		var available bool
+		if err := h.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_files WHERE file_path=$1 FOR NO KEY UPDATE SKIP LOCKED)`, file).Scan(&available); err != nil {
+			t.Fatal(err)
+		}
+		if available {
+			t.Fatal("scanner can mark the source missing before the split commits")
+		}
+	})
+	local := &changeAfterSplitMetadata{Provider: nfo.NewProvider(), change: func() {
 		// The remaining root still qualifies for local matching.
 		if _, err := h.pool.Exec(t.Context(), "UPDATE media_files SET missing_since = now() WHERE file_path = $1", file); err != nil {
 			t.Fatal(err)
@@ -725,6 +773,9 @@ func TestSplitMovieRescanLosesRootDB(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if local.change != nil {
+		t.Fatal("the provider never read the NFO-bearing version")
 	}
 	if got := h.itemOf(t, extra); result.Updated || got.status != initial.status {
 		t.Fatalf("matched a remaining version with the missing root's NFO: %+v", got)
