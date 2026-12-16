@@ -4548,6 +4548,10 @@ func writeCompatUpstreamError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusForbidden, "TranscodingDisabled", "Transcoding is disabled for your user")
 		return
 	}
+	if errors.Is(err, errServerVideoTranscodingDisabled) {
+		writeError(w, http.StatusForbidden, "TranscodingDisabled", "Video transcoding is disabled on this server")
+		return
+	}
 	if errors.Is(err, playback.ErrAudioTranscodingDisabled) {
 		writeError(w, http.StatusForbidden, "AudioTranscodingDisabled", "Audio transcoding is disabled for your user")
 		return

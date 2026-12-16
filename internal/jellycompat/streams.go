@@ -508,6 +508,11 @@ func (h *PlaybackHandler) HandleHEVCV1HLSSegment(w http.ResponseWriter, r *http.
 // upstream session to the play session while this one was being created.
 var errUpstreamReplaced = errors.New("upstream session replaced concurrently")
 
+// errServerVideoTranscodingDisabled refuses a new full video encode after the
+// live server switch is turned off. Existing upstreams and video-copy HLS
+// routes remain usable.
+var errServerVideoTranscodingDisabled = errors.New("video transcoding is disabled on this server")
+
 // errAudioDownmixCapabilityUnavailable keeps the exact audio_to_aac recipe
 // probe failure internal while allowing Jellyfin transports to return a
 // retryable unavailable response instead of starting an incompatible FFmpeg
@@ -3012,6 +3017,9 @@ func (h *PlaybackHandler) ensureUpstream(
 // startCompatUpstream starts a native session streaming source with method.
 func (h *PlaybackHandler) startCompatUpstream(ctx context.Context, compatSession *Session, source PlaybackMediaSource, method string) (*playback.Session, error) {
 	playMethod := compatPlayMethod(method)
+	if playMethod == playback.PlayTranscode && !compatHLSCopiesVideo(source) && !h.videoTranscodingEnabled() {
+		return nil, errServerVideoTranscodingDisabled
+	}
 	// Only a remux transcodes audio on its own; a transcode encodes it anyway.
 	transcodeAudio := playMethod == playback.PlayRemux && source.TranscodeAudio
 	var session *playback.Session

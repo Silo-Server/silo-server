@@ -58,7 +58,7 @@ func servePlaybackInfoAs(handler *PlaybackHandler, routeID, body string) *httpte
 	return rr
 }
 
-func postTranscodePolicyPlaybackInfo(t *testing.T, handler *PlaybackHandler, routeID, body string) mediaSourceDTO {
+func postTranscodePolicyPlaybackResponse(t *testing.T, handler *PlaybackHandler, routeID, body string) playbackInfoResponseDTO {
 	t.Helper()
 	rr := servePlaybackInfoAs(handler, routeID, body)
 	if rr.Code != http.StatusOK {
@@ -71,7 +71,12 @@ func postTranscodePolicyPlaybackInfo(t *testing.T, handler *PlaybackHandler, rou
 	if len(response.MediaSources) != 1 {
 		t.Fatalf("media sources = %+v", response.MediaSources)
 	}
-	return response.MediaSources[0]
+	return response
+}
+
+func postTranscodePolicyPlaybackInfo(t *testing.T, handler *PlaybackHandler, routeID, body string) mediaSourceDTO {
+	t.Helper()
+	return postTranscodePolicyPlaybackResponse(t, handler, routeID, body).MediaSources[0]
 }
 
 // An account whose transcoding is off is refused every HLS route at admission,
@@ -143,6 +148,106 @@ func TestPlaybackInfoKeepsOriginalLanguageWhenTranscodingIsOff(t *testing.T) {
 			source := postTranscodePolicyPlaybackInfo(t, h, route, `{"AudioStreamIndex":1,`+profile)
 			if !source.SupportsDirectPlay || source.DefaultAudioStreamIndex == nil || *source.DefaultAudioStreamIndex != 1 {
 				t.Fatal("expected direct play of the explicitly selected English dub")
+			}
+		})
+	}
+}
+
+// Turning off the server's video transcoder removes full video encodes and
+// subtitle burn-in even when the request also rules out every copy route.
+func TestPlaybackInfoHonorsServerVideoTranscodingSwitch(t *testing.T) {
+	handler, routeID := newTranscodePolicyHandler(t)
+	handler.JWTSecret = "secret"
+	handler.sessionMgr = &limitsCompatSessionManager{testCompatSessionManager: &testCompatSessionManager{}}
+	version := subtitleSelectionVersion()
+	version.CodecVideo, version.CodecAudio = "hevc", "aac"
+	version.VideoTracks[0].Codec = "hevc"
+	handler.content = &stubContentService{detail: &upstreamItemDetail{ContentID: "movie-1", Versions: []catalog.FileVersion{version}}}
+
+	transcodeEnabled := true
+	handler.PlaybackConfig = func() config.PlaybackConfig {
+		return config.PlaybackConfig{TranscodeEnabled: transcodeEnabled}
+	}
+	body := `{"EnableDirectStream":false,"AllowVideoStreamCopy":false,"DeviceProfile":{` +
+		`"DirectPlayProfiles":[{"Type":"Video","Container":"mp4","VideoCodec":"hevc","AudioCodec":"aac"}],` +
+		`"TranscodingProfiles":[{"Type":"Video","Protocol":"hls","Container":"ts","VideoCodec":"h264","AudioCodec":"aac"}]}}`
+	allowed := postTranscodePolicyPlaybackInfo(t, handler, routeID, body)
+	if !allowed.SupportsTranscoding || allowed.TranscodingURL == "" {
+		t.Fatalf("fixture offers no full video encode while server transcoding is enabled: %+v", allowed)
+	}
+
+	transcodeEnabled = false
+	rr := servePlaybackInfoAs(handler, routeID, body)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rr.Code, rr.Body.String())
+	}
+	var response playbackInfoResponseDTO
+	if err := json.Unmarshal(rr.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if len(response.MediaSources) != 0 {
+		t.Fatalf("request with every copy route disabled was offered a media source: %+v", response.MediaSources)
+	}
+}
+
+// HLS remuxes start through the transcode-shaped route but copy video, so the
+// server's video transcoding switch must not remove them.
+func TestPlaybackInfoKeepsHLSVideoCopyWhenServerTranscodingIsOff(t *testing.T) {
+	handler, routeID := newTranscodePolicyHandler(t)
+	handler.JWTSecret = "secret"
+	handler.sessionMgr = &limitsCompatSessionManager{testCompatSessionManager: &testCompatSessionManager{}}
+	handler.PlaybackConfig = func() config.PlaybackConfig {
+		return config.PlaybackConfig{TranscodeEnabled: false}
+	}
+
+	response := postTranscodePolicyPlaybackResponse(t, handler, routeID, transcodePolicyPlaybackInfoBody)
+	source := response.MediaSources[0]
+	if !source.SupportsTranscoding || source.TranscodingURL == "" {
+		t.Fatalf("server with video transcoding off lost the HLS video-copy route: %+v", source)
+	}
+	stored, ok := handler.playbackStore.Get(response.PlaySessionID)
+	if !ok || len(stored.MediaSources) != 1 || !stored.MediaSources[0].HLSRemux {
+		t.Fatalf("stored playback source is not an HLS remux: %+v, found=%v", stored, ok)
+	}
+	if stored.MediaSources[0].CanBurnSubtitle {
+		t.Fatal("server with video transcoding off advertised subtitle burn-in")
+	}
+}
+
+// A stale or hand-crafted HLS URL cannot bypass PlaybackInfo and start a new
+// full video encode after the server switch is turned off. Video-copy HLS is
+// still admitted at the same start boundary.
+func TestStartCompatUpstreamHonorsServerVideoTranscodingSwitch(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		source    PlaybackMediaSource
+		wantStart bool
+	}{
+		{name: "full video encode", source: PlaybackMediaSource{FileID: 42}},
+		{name: "HLS video copy", source: PlaybackMediaSource{FileID: 42, HLSRemux: true}, wantStart: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			manager := &testCompatSessionManager{}
+			handler := &PlaybackHandler{
+				sessionMgr: manager,
+				PlaybackConfig: func() config.PlaybackConfig {
+					return config.PlaybackConfig{TranscodeEnabled: false}
+				},
+			}
+			_, err := handler.startCompatUpstream(t.Context(), &Session{StreamAppUserID: 7, ProfileID: "profile-1"}, tc.source, "transcode")
+			if tc.wantStart {
+				if err != nil || manager.startCalls != 1 {
+					t.Fatalf("startCompatUpstream() error=%v, starts=%d, want one start", err, manager.startCalls)
+				}
+				return
+			}
+			if err == nil || manager.startCalls != 0 {
+				t.Fatalf("startCompatUpstream() error=%v, starts=%d, want refusal before start", err, manager.startCalls)
+			}
+			rr := httptest.NewRecorder()
+			writeCompatUpstreamError(rr, err)
+			if rr.Code != http.StatusForbidden || !strings.Contains(rr.Body.String(), `"Error":"TranscodingDisabled"`) {
+				t.Fatalf("refusal response status=%d, body=%s", rr.Code, rr.Body.String())
 			}
 		})
 	}
