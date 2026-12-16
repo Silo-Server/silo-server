@@ -26,7 +26,7 @@ jobs:
       actions: write
       contents: read
     steps:
-      - name: Keep the newest cache for each Go job and the shared modules
+      - name: Keep two recent caches per Go job and for shared modules
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -38,11 +38,11 @@ jobs:
             --jq '.actions_caches[] | {id, key, ref, createdAt: .created_at}' > "$RUNNER_TEMP/go-caches.json"
           cache_ids="$(jq -sr --arg ref "$GITHUB_REF" '
             map(select(.ref == $ref) | . + {
-              prefix: (.key | capture("^(?<prefix>go-(lint|vet|test|integration|db-pins|db-auth|mod)-)").prefix)
+              prefix: (.key | capture("^(?<prefix>go-(lint|router|vet|contracts|govulncheck|test|integration|db-pins-[12]|db-auth|mod)-)").prefix)
             })
             | group_by(.prefix)[]
             | sort_by(.createdAt, .id) | reverse
-            | .[1:][] | .id
+            | .[2:][] | .id
           ' "$RUNNER_TEMP/go-caches.json")"
           while IFS= read -r cache_id; do
             [ -n "$cache_id" ] || continue
@@ -278,7 +278,11 @@ jobs:
   # exhausted it, so each job runs on its own runner and runs its own steps
   # one after the other.
   go-lint:
-    name: Go lint
+    name: Go ${{ matrix.check }}
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [lint, router]
     # timeout-minutes: 30 # Declined: do not add job timeouts.
     # runs-on: ubuntu-24.04-arm # Declined: retain the existing Go runner architecture.
     needs: select
@@ -386,7 +390,7 @@ jobs:
         uses: ./.github/actions/setup-go
         id: setup-go
         with:
-          cache-name: lint
+          cache-name: ${{ matrix.check }}
 
       - &libvips-save
         name: Save the libvips packages
@@ -399,8 +403,7 @@ jobs:
       # Built from source (see GOLANGCI_LINT_VERSION) but only once per
       # version: the binary is cached, and so is the analysis cache that lets
       # a run over an unchanged package skip the type-check and the linters.
-      # Without the second cache both lint steps below analyzed all of ./...
-      # from scratch on every run, which was most of the old job's time.
+      # Keep analysis results separate because the two checks use different rules.
       - name: Restore the golangci-lint binary
         id: golangci-lint-binary
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -430,31 +433,34 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/golangci-lint
-          key: golangci-lint-cache-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-${{ github.sha }}
+          key: golangci-${{ matrix.check }}-cache-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-${{ github.sha }}
           restore-keys: |
-            golangci-lint-cache-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-
+            golangci-${{ matrix.check }}-cache-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-
 
       - name: Restore and save the golangci-lint analysis cache
         if: github.event_name != 'pull_request'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/golangci-lint
-          key: golangci-lint-cache-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-${{ github.sha }}
+          key: golangci-${{ matrix.check }}-cache-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-${{ github.sha }}
           restore-keys: |
-            golangci-lint-cache-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-
+            golangci-${{ matrix.check }}-cache-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-
 
       - name: Normalize tracked source mtimes
         run: python3 .ci-tools/scripts/ci/content_mtimes.py
 
       - name: Check Go module tidiness without rewriting
+        if: matrix.check == 'lint'
         run: go mod tidy -diff
       - name: Check fork pins against shunpike
+        if: matrix.check == 'lint'
         run: make verify-fork-pins
       # - name: Check dependency edges with depaware
       #   run: depaware ./...
       # Not measured; needs a prototype with reviewed edge allowances.
 
       - name: Run Go lint
+        if: matrix.check == 'lint'
         shell: bash
         env:
           LINT_BASE_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'push' && github.event.before || format('origin/{0}', github.event.repository.default_branch) }}
@@ -463,6 +469,10 @@ jobs:
           LINT_CHANGED_FULL_TREE: ${{ (github.event_name == 'schedule' || github.repository == 'Silo-Server/silo-server' && github.ref_name == 'main') && '1' || '0' }}
         run: make -f .ci-tools/.github/actions/ci-tools/go-checks.mk --keep-going lint
 
+      - name: Check router recovery across the entire tree
+        if: matrix.check == 'router'
+        run: make lint-router-recovery
+
       - name: Save the Go cache
         if: success() && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
         uses: ./.github/actions/save-go-cache
@@ -470,12 +480,15 @@ jobs:
           job-status: ${{ job.status }}
           cache-key: ${{ steps.setup-go.outputs.cache-key }}
 
-  # Whole-tree go vet and the contract checks run beside Go lint rather than
-  # after it: golangci-lint (changed lines, then router recovery) and go vet
-  # each took about half of the old combined job, and over 15 minutes when a
-  # pull request changed go.mod and every cache missed.
+  # Only push and scheduled validation on main include the vulnerability scan.
   go-vet:
-    name: Go vet and contracts
+    name: Go ${{ matrix.check }}
+    strategy:
+      fail-fast: false
+      matrix:
+        check: >-
+          ${{ fromJSON((github.event_name == 'schedule' || (github.event_name == 'push' && github.ref_name == 'main'))
+            && '["vet","contracts","govulncheck"]' || '["vet","contracts"]') }}
     needs: select
     if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.go != 'false') }}
     runs-on: ubuntu-24.04
@@ -508,7 +521,7 @@ jobs:
         uses: ./.github/actions/setup-go
         id: setup-go
         with:
-          cache-name: vet
+          cache-name: ${{ matrix.check }}
 
       - *libvips-save
 
@@ -516,16 +529,21 @@ jobs:
         run: python3 .ci-tools/scripts/ci/content_mtimes.py
 
       - name: Scan reachable Go vulnerabilities
-        if: github.event_name == 'schedule' || (github.event_name == 'push' && github.ref_name == 'main')
+        if: matrix.check == 'govulncheck'
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@v1.8.0
           govulncheck -scan=symbol -show=verbose ./...
 
-      - name: Run go vet and contract checks
+      - name: Run go vet
+        if: matrix.check == 'vet'
+        run: make -f .ci-tools/.github/actions/ci-tools/go-checks.mk --keep-going vet
+
+      - name: Check generated artifacts and API compatibility
+        if: matrix.check == 'contracts'
         shell: bash
         env:
           CONTRACT_BASE_REF: ${{ github.base_ref || github.event.repository.default_branch }}
-        run: make -f .ci-tools/.github/actions/ci-tools/go-checks.mk --keep-going vet contracts
+        run: make -f .ci-tools/.github/actions/ci-tools/go-checks.mk --keep-going contracts
 
       - name: Save the Go cache
         if: success() && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
@@ -736,7 +754,11 @@ jobs:
   # preferences, image cache cleanup, device sign-in) run in go-integration,
   # which builds with -race anyway; external sign-in runs in go-db-auth.
   go-db-pins:
-    name: Go DB pins
+    name: Go DB pins (${{ matrix.shard }}/2)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     needs: select
     if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.go != 'false') }}
     runs-on: ubuntu-24.04
@@ -759,7 +781,7 @@ jobs:
         uses: ./.github/actions/setup-go
         id: setup-go
         with:
-          cache-name: db-pins
+          cache-name: db-pins-${{ matrix.shard }}
 
       - *libvips-save
 
@@ -841,7 +863,7 @@ jobs:
           key: ${{ steps.pg-client-cache.outputs.cache-primary-key }}
 
       - name: Run the query-budget pins
-        run: make test-db-pins
+        run: make test-db-pins DB_PINS_SHARD=${{ matrix.shard }}/2
 
       - name: Save the Go cache
         if: success() && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
@@ -917,11 +939,8 @@ jobs:
           job-status: ${{ job.status }}
           cache-key: ${{ steps.setup-go.outputs.cache-key }}
 
-  # One job, not a build/checks pair: each half took one to two minutes, far
-  # under the Go jobs, and every extra job waits for a slot under the
-  # organization's hosted-runner concurrency cap, which peak hours reach.
-  web:
-    name: Web
+  web-checks:
+    name: Web lint and format
     needs: select
     if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.web != 'false') }}
     runs-on: ubuntu-24.04
@@ -929,7 +948,8 @@ jobs:
       run:
         working-directory: web
     steps:
-      - name: Checkout
+      - &web-checkout
+        name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           filter: blob:limit=1m
@@ -951,12 +971,14 @@ jobs:
       # The pnpm version comes from web/package.json's packageManager field —
       # there is no package.json at the repo root, and `defaults.run` does not
       # apply to an action's own inputs.
-      - name: Set up pnpm
+      - &web-pnpm
+        name: Set up pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: web/package.json
 
-      - name: Set up Node
+      - &web-node
+        name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -964,7 +986,8 @@ jobs:
           package-manager-cache: true
           cache-dependency-path: web/pnpm-lock.yaml
 
-      - name: Install
+      - &web-install
+        name: Install
         id: install
         run: pnpm install --frozen-lockfile
 
@@ -1016,7 +1039,20 @@ jobs:
       #   run: pnpm exec knip
       # Not measured; needs a prototype defining entrypoints and public consumers.
 
-      # A lint or format failure must not hide type, build or binding errors.
+  web:
+    name: Web build and types
+    needs: select
+    if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.web != 'false') }}
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - *web-checkout
+      - *web-pnpm
+      - *web-node
+      - *web-install
+
       # Pull-request builds never upload web/dist, so skip writing .br/.gz
       # sidecars there while keeping full precompression on main/apiv2 pushes.
       - name: Typecheck and build
@@ -1130,7 +1166,7 @@ jobs:
   result:
     name: CI result
     if: always()
-    needs: [select, repo-checks, go-lint, go-vet, go-test, go-integration, go-db-pins, go-db-auth, web, web-test]
+    needs: [select, repo-checks, go-lint, go-vet, go-test, go-integration, go-db-pins, go-db-auth, web-checks, web, web-test]
     runs-on: ubuntu-24.04
     steps:
       - name: Check out the CI tools from main

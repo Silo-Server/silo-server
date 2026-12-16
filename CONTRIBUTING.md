@@ -291,16 +291,17 @@ selection may skip. Selection tools come from the trusted reusable workflow's
 main branch.
 
 `Go test` runs the full Go suite, which owns the spec and fixture assertions.
-`Go vet and contracts` runs whole-tree `go vet` and then the contract checks:
-the generator freshness checks and the semantic API comparison. `Go lint` runs
-golangci-lint beside it. The
-contract checks pass `CONTRACT_GO_TESTS=0` to avoid repeating the suite's
-assertions; local verify targets remain complete by default. `Go integration`
-runs its race tests against two databases of its own: a PostgreSQL 17 database
+`Go vet`, `Go contracts`, `Go lint` and `Go router` run in parallel. Router
+recovery checks the whole tree. The contract job checks generated artifacts
+and API compatibility with `CONTRACT_GO_TESTS=0` to avoid repeating the suite's
+assertions. Local verify targets remain complete by default. Scheduled runs
+and pushes to `main` also run `Go govulncheck`. Web lint and formatting run
+alongside the build, type checks and tests.
+
+`Go integration` runs its race tests against a PostgreSQL 17 database
 for the Watch Party, history import, and marker claim migration tests, and a
-migrated pgvector database for the tests that need the full schema. `Go DB pins`
-and `Go DB external auth` each start a separate pgvector database, and the unit
-suite has no database.
+migrated pgvector database for the tests that need the full schema. Each
+`Go DB pins` shard and `Go DB external auth` start their own pgvector database.
 
 Touching `internal/apiv2` registrations? Run
 `make apiv2-openapi apiv2-fixtures apiv2-web-types` and commit what they write;
@@ -308,12 +309,13 @@ the gates above fail when the artifact, the fixture tree, or the web types are
 stale.
 
 `make test-go` has no database, so every DB-backed test in it skips. The
-`Go DB pins` CI job covers the DB-backed pins listed in
-[scripts/ci/db-pins.txt](scripts/ci/db-pins.txt): it migrates a fresh database
-and runs `make test-db-pins`, which checks those budgets and the database
-contracts in `scripts/ci/db-contracts.txt` in one pass, each package against its
-own copy of the database. Both lists fail when a named test is missing, skipped
-or failing. A test that pins a statement count or query plan
+`Go DB pins` jobs read both [query budgets](scripts/ci/db-pins.txt) and
+[database contracts](scripts/ci/db-contracts.txt). They divide the packages
+between two runners. Both runners share the backup test load, alternating
+tests in manifest order. Each package uses its own copy of the migrated database.
+Run `make test-db-pins` for both lists locally or add `DB_PINS_SHARD=1/2` or
+`DB_PINS_SHARD=2/2` to reproduce one shard. A missing, skipped or failing test in
+either list fails the job. A test that pins a statement count or query plan
 belongs in the budget list, added in the same change. Run this target when you
 change database or query code or add a pin. It needs a disposable, migrated
 database that nothing else is connected to (`go run ./scripts/ci/dbpins -shared`
