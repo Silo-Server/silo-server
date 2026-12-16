@@ -666,7 +666,7 @@ export default function AdminTaskDetail() {
             link: (chunks) => (
               <Link
                 to="/admin/libraries"
-                className="text-foreground hover:text-primary font-medium hover:underline"
+                className="text-foreground hover:text-primary font-medium underline underline-offset-2"
               >
                 {chunks}
               </Link>

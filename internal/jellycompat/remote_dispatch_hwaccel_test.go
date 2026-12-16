@@ -20,9 +20,3 @@ func (s *nodeLookupPlannerStub) TranscodeNodeByURL(nodeURL string) (*nodepool.No
 	}
 	return s.node, true
 }
-
-// planner without a lookup, standing in for a test fake or a future planner
-// that cannot resolve nodes.
-type plainPlannerStub struct{}
-
-func (plainPlannerStub) PlanSession(string, string, bool, int) nodepool.Plan { return nodepool.Plan{} }

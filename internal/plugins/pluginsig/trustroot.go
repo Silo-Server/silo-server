@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -38,9 +39,13 @@ const tufRefreshRetryInterval = 10 * time.Minute
 
 // TUFTrustRootOptions configures a TUFTrustRoot.
 type TUFTrustRootOptions struct {
-	// CacheDir holds the TUF metadata and the fetched trusted root. It is
-	// created with mode 0700, and an existing one another local account could
-	// control is refused, as for the plugin cache root.
+	// CacheDir holds the TUF metadata and the fetched trusted root, and
+	// TUF starts from the root.json cached there, so whoever can write it
+	// can choose which signatures verify. It is created with mode 0700. While
+	// privatedir.Ensure refuses it, because another local account owns it or
+	// could write it, nothing in it is read: the TUFTrustRoot logs why and
+	// caches in a private temporary directory until the process exits
+	// (useCacheDir).
 	CacheDir string
 	// Transport carries the TUF fetches. Requests carry no private-access
 	// mark, so a netguard transport limits them to public addresses.
@@ -73,6 +78,15 @@ type TUFTrustRoot struct {
 	// refreshFailedAt is when the last refresh from the mirror failed; zero
 	// after a refresh succeeds.
 	refreshFailedAt time.Time
+	// cacheDir is the cache the current verification uses: opts.CacheDir,
+	// or tempDir once privatedir has refused opts.CacheDir (useCacheDir).
+	cacheDir string
+	// tempDir is the temporary cache in use once opts.CacheDir is refused;
+	// empty before that and after a failed replacement.
+	tempDir string
+	// refusal is why privatedir last refused a cache directory. Once set,
+	// opts.CacheDir is not used again before the process exits.
+	refusal error
 }
 
 // NewTUFTrustRoot returns a TUFTrustRoot for opts.
@@ -107,11 +121,8 @@ func (t *TUFTrustRoot) TrustedMaterial(ctx context.Context) (root.TrustedMateria
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if t.opts.CacheDir == "" {
-		return nil, errors.New("no TUF cache directory configured")
-	}
-	if err := privatedir.Ensure(t.opts.CacheDir); err != nil {
-		return nil, fmt.Errorf("TUF cache dir %w", err)
+	if err := t.useCacheDir(ctx); err != nil {
+		return nil, err
 	}
 	if !t.refreshFailedAt.IsZero() && t.opts.now().Before(t.refreshFailedAt.Add(tufRefreshRetryInterval)) {
 		cached, err := t.load(ctx, true)
@@ -154,6 +165,57 @@ func (t *TUFTrustRoot) acquire(ctx context.Context) error {
 	}
 }
 
+// useCacheDir checks the cache directory before each use and sets cacheDir.
+// Once privatedir refuses opts.CacheDir, typically because a host widened a
+// bind mount's permissions, this TUFTrustRoot caches in tempDir until the
+// process exits, creating a new one with os.MkdirTemp when it has none or
+// the current one stops being private. It does not go back to opts.CacheDir:
+// that cache may be stale, and it held whatever was written while it was
+// refused. Temporary caches start empty and are not removed.
+func (t *TUFTrustRoot) useCacheDir(ctx context.Context) error {
+	if t.opts.CacheDir == "" {
+		return fmt.Errorf("%w: no TUF cache directory configured", ErrTrustCacheUnusable)
+	}
+	current := t.opts.CacheDir
+	if t.refusal != nil {
+		current = t.tempDir // empty after a failed replacement
+	}
+	if current != "" {
+		err := privatedir.Ensure(current)
+		if err == nil {
+			t.cacheDir = current
+			return nil
+		}
+		t.refusal = err
+	}
+	// Forget the refused directory first, so a failed replacement can't
+	// leave it in use for a later call.
+	t.tempDir, t.cacheDir = "", ""
+	dir, err := newTempCacheDir()
+	if err != nil {
+		return fmt.Errorf("%w: TUF cache dir %w; no temporary one either: %w", ErrTrustCacheUnusable, t.refusal, err)
+	}
+	slog.WarnContext(ctx, "Sigstore TUF cache dir refused; caching in a temporary directory until restart",
+		"component", "plugins", "error", t.refusal, "temporary_dir", dir)
+	t.tempDir, t.cacheDir = dir, dir
+	return nil
+}
+
+// newTempCacheDir creates a temporary TUF cache directory and checks it as
+// any other cache directory, since a temp filesystem can widen modes or map
+// owners.
+func newTempCacheDir() (string, error) {
+	dir, err := os.MkdirTemp("", "silo-sigstore-tuf-")
+	if err != nil {
+		return "", err
+	}
+	if err := privatedir.Ensure(dir); err != nil {
+		_ = os.Remove(dir)
+		return "", err
+	}
+	return dir, nil
+}
+
 // noteFailure records a failed load as a failed refresh, unless ctx ended,
 // which says nothing about the mirror. It returns the error to report.
 func (t *TUFTrustRoot) noteFailure(ctx context.Context, err error) error {
@@ -170,7 +232,7 @@ func (t *TUFTrustRoot) noteFailure(ctx context.Context, err error) error {
 func (t *TUFTrustRoot) load(ctx context.Context, forceCache bool) (*root.TrustedRoot, error) {
 	opts := &tuf.Options{
 		Root:              t.anchorRoot(),
-		CachePath:         t.opts.CacheDir,
+		CachePath:         t.cacheDir,
 		RepositoryBaseURL: t.opts.RepositoryURL,
 		CacheValidity:     tufCacheValidityDays,
 		ForceCache:        forceCache,
@@ -199,11 +261,12 @@ func (t *TUFTrustRoot) load(ctx context.Context, forceCache bool) (*root.Trusted
 // mirror, and the cache never serves offline. Anchoring on the cached root
 // keeps TUF's checks: go-tuf requires it to be self-signed, persisted it only
 // after verifying it against the root before it, refuses it once expired, and
-// walks newer root versions from it on refresh. The cache directory is
-// private to this process's user, as the plugin cache root is.
+// walks newer root versions from it on refresh. useCacheDir has checked that
+// cacheDir's owner and mode let no other local account write it; files
+// already in it are trusted as they are.
 func (t *TUFTrustRoot) anchorRoot() []byte {
 	embedded := t.opts.embeddedRoot
-	cachedPath := filepath.Join(t.opts.CacheDir, tuf.URLToPath(t.opts.RepositoryURL), "root.json")
+	cachedPath := filepath.Join(t.cacheDir, tuf.URLToPath(t.opts.RepositoryURL), "root.json")
 	cached, err := readFileLimited(cachedPath, 512<<10)
 	if err != nil {
 		return embedded

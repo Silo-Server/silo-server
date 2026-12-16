@@ -3,12 +3,12 @@
  * server refuses resetting the season alone, so Reset to Provider is off and
  * says why before anyone confirms it.
  */
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
 import type { ItemDetail } from "@/api/types";
-import EditMetadataDialog from "@/components/EditMetadataDialog";
+import EditMetadataDialog, { EditMetadataPanel } from "@/components/EditMetadataDialog";
 import { installV2Recorder, v2Recorder } from "@/test/v2Recorder";
 
 vi.mock("@/api/v2/request", async () => (await import("@/test/v2Recorder")).mockV2Request());
@@ -70,5 +70,69 @@ describe("EditMetadataDialog", () => {
     );
     expect(reset).toBeEnabled();
     expect(screen.queryByText(/uses its own episode order/)).not.toBeInTheDocument();
+  });
+});
+
+describe("EditMetadataPanel", () => {
+  const movie = {
+    content_id: "movie-1",
+    type: "movie",
+    title: "Arrival",
+    overview: "Linguist meets visitors.",
+    locked_fields: [],
+  } as unknown as ItemDetail;
+
+  function showPanel() {
+    v2Recorder.answer("PATCH /api/v2/admin/items/{id}/metadata", movie);
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <EditMetadataPanel item={movie} />
+      </QueryClientProvider>,
+    );
+  }
+
+  it("offers Save only after a change, and saves just that field with its lock", async () => {
+    showPanel();
+    expect(screen.queryByRole("button", { name: "Save Changes" })).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Overview"), { target: { value: "New overview" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Save Changes" }));
+
+    await vi.waitFor(() =>
+      expect(v2Recorder.callsOf("PATCH /api/v2/admin/items/{id}/metadata")).toHaveLength(1),
+    );
+    expect(v2Recorder.callsOf("PATCH /api/v2/admin/items/{id}/metadata")[0]?.body).toEqual({
+      overview: "New overview",
+      locked_fields: [1],
+    });
+  });
+
+  it("keeps unsaved edits when another section is opened", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { rerender } = render(
+      <QueryClientProvider client={client}>
+        <EditMetadataPanel item={movie} />
+      </QueryClientProvider>,
+    );
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Changed" } });
+    rerender(
+      <QueryClientProvider client={client}>
+        <EditMetadataPanel item={movie} sectionRequest={{ section: "dates" }} />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole("button", { name: "Save Changes" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Title")).not.toBeInTheDocument();
+  });
+
+  it("Discard puts the item's values back and hides Save", async () => {
+    showPanel();
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Changed" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Discard" }));
+
+    expect(screen.getByLabelText("Title")).toHaveValue("Arrival");
+    expect(screen.queryByRole("button", { name: "Save Changes" })).not.toBeInTheDocument();
+    expect(v2Recorder.writes()).toHaveLength(0);
   });
 });

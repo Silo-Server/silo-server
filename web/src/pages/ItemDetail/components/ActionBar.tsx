@@ -15,6 +15,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   type LucideIcon,
   Heart,
@@ -56,11 +57,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { buildPlaybackHistoryHref } from "@/lib/mediaNavigation";
 import type { FileVersion, PlaybackVariant } from "@/api/types";
 import { canReportIssues, type IssueTarget, type IssueTargetKind } from "@/api/v2/issues";
 import { ReportProblemDialog } from "@/components/issues/ReportProblemDialog";
 import { useIssueStatus } from "@/hooks/queries/issues";
-import type { RedetectMarkersKind, RefreshItemMetadataMode } from "@/hooks/queries/items";
+import {
+  fetchWatchDetail,
+  type RedetectMarkersKind,
+  type RefreshItemMetadataMode,
+} from "@/hooks/queries/items";
+import { itemKeys } from "@/hooks/queries/keys";
+import { useIntentPrefetch } from "@/hooks/useIntentPrefetch";
 import type {
   PlayerSubtitleTrackSignature,
   PrePlaySubtitleSelection,
@@ -173,7 +181,7 @@ function PrimaryActionButton({ action }: { action: ActionBarPrimaryAction }) {
 export interface ActionBarWatchTogether {
   onStartParty: () => void;
   /** Present when this browser is in a live room. */
-  liveRoom?: { code: string; onSuggest: () => void; onPlay?: () => void };
+  liveRoom?: { code: string; stage?: boolean; onSuggest: () => void; onPlay?: () => void };
 }
 
 /**
@@ -264,8 +272,8 @@ export interface ActionBarProps {
   onArrangeSeries?: () => void;
   onShowMediaInfo?: () => void;
   /**
-   * What "Report an issue" reports: set only for titles in the library, and
-   * offered only while the server takes reports from this viewer.
+   * Library item type for playback history and issue reports. Set it even
+   * when the viewer cannot report issues.
    */
   reportKind?: IssueTargetKind;
   /** What the report dialog names as being reported. */
@@ -410,6 +418,7 @@ export default function ActionBar({
   const navigate = useNavigate();
   const location = useLocation();
   const playbackController = useWatchPlaybackController();
+  const queryClient = useQueryClient();
   const [playChoiceOpen, setPlayChoiceOpen] = useState(false);
   const [overflowOpen, setOverflowOpen] = useState(false);
   // The admin and curation actions open in a second menu beside this one.
@@ -540,6 +549,26 @@ export default function ActionBar({
       selectedVersion,
     ],
   );
+  // Prefetch the watch detail payload and player chunk when the viewer reaches
+  // for Play, so the click can open the player and dispatch
+  // POST /api/v2/playback/start without waiting on either round trip. Doing it
+  // on intent keeps browsing and cold Home from downloading player code
+  // speculatively; under Save-Data or on 2G only a press prefetches.
+  const prefetchPlayback = useCallback(() => {
+    const parsed = playHref ? parseWatchHref(playHref) : null;
+    if (!parsed) return Promise.resolve();
+    const targetFileId = selectedVersion?.file_id ?? parsed.fileId;
+    return Promise.all([
+      import("@/player/components/WatchPage").catch(() => undefined),
+      queryClient.prefetchQuery({
+        queryKey: itemKeys.watchDetail(parsed.contentId, targetFileId, parsed.libraryId),
+        queryFn: () => fetchWatchDetail(parsed.contentId, targetFileId, parsed.libraryId),
+        staleTime: 15_000,
+      }),
+    ]);
+  }, [playHref, queryClient, selectedVersion?.file_id]);
+  const playIntentHandlers = useIntentPrefetch(playHref ?? null, prefetchPlayback, "intent");
+
   const handleResumePlayback = () => {
     if (!playHref) return;
     setPlayChoiceOpen(false);
@@ -919,7 +948,9 @@ export default function ActionBar({
             onAction={watchTogether.liveRoom.onPlay}
           >
             <Zap className="size-4" />
-            {t("web.detail.actions.playInRoom", { code: watchTogether.liveRoom.code })}
+            {watchTogether.liveRoom.stage
+              ? t("web.watchTogether.candidate.stageForRoom")
+              : t("web.detail.actions.playInRoom", { code: watchTogether.liveRoom.code })}
           </DetailOverflowMenuItem>
         ),
       ]
@@ -1014,7 +1045,7 @@ export default function ActionBar({
         <DetailOverflowMenuItem
           key="play-history"
           closeMenu={closeOverflowMenu}
-          onAction={() => navigate(`/admin/history?media_item_id=${encodeURIComponent(contentId)}`)}
+          onAction={() => navigate(buildPlaybackHistoryHref({ contentId, type: reportKind }))}
         >
           <MediaActionIcon action="viewPlayHistory" />
           {t("web.detail.actions.viewPlayHistory")}
@@ -1050,7 +1081,7 @@ export default function ActionBar({
         onAction={() => setReportOpen(true)}
       >
         <Flag className="size-4" />
-        {t("web.issues.actions.reportProblem")}
+        {t("web.detail.actions.reportIssue")}
       </DetailOverflowMenuItem>
     ),
   ];
@@ -1138,6 +1169,7 @@ export default function ActionBar({
         ) : playHref ? (
           showPlayChoiceDialog ? (
             <Button
+              {...playIntentHandlers}
               onClick={openPlayChoiceDialog}
               className={`${responsivePlayActionClass} relative ${playSizeClass} cursor-pointer gap-2.5 overflow-hidden rounded-full px-8 text-[0.9375rem] font-bold tracking-wide shadow-md`}
             >
@@ -1147,6 +1179,7 @@ export default function ActionBar({
             </Button>
           ) : selectedVersion ? (
             <Button
+              {...playIntentHandlers}
               onClick={() => handleSelectedVersionPlay(false)}
               className={`${responsivePlayActionClass} relative ${playSizeClass} cursor-pointer gap-2.5 overflow-hidden rounded-full px-8 text-[0.9375rem] font-bold tracking-wide shadow-md`}
             >
@@ -1156,6 +1189,7 @@ export default function ActionBar({
             </Button>
           ) : (
             <Button
+              {...playIntentHandlers}
               onClick={() => startPlaybackFromHref(playHref)}
               className={`${responsivePlayActionClass} relative ${playSizeClass} cursor-pointer gap-2.5 overflow-hidden rounded-full px-8 text-[0.9375rem] font-bold tracking-wide shadow-md`}
             >

@@ -85,6 +85,14 @@ func (r *ChainRepository) SetChain(ctx context.Context, folderID int, entries []
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	if err := SetChainTx(ctx, tx, folderID, entries); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// SetChainTx also serves library creation, where the folder is still uncommitted.
+func SetChainTx(ctx context.Context, tx pgx.Tx, folderID int, entries []ChainEntry) error {
 	builtin, err := builtinInstallationIDs(ctx, tx)
 	if err != nil {
 		return err
@@ -112,9 +120,6 @@ func (r *ChainRepository) SetChain(ctx context.Context, folderID int, entries []
 		}
 	}
 
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("committing chain transaction: %w", err)
-	}
 	return nil
 }
 

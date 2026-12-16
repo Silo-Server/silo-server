@@ -2,9 +2,9 @@
 
 A title allowance lets a limited profile watch a specific movie or series above
 its maturity limits (content-rating ceiling and advisory-age limit). The
-household's primary profile grants it, one title at a time or through a
-personal collection. The API is described in
-[catalog-api.md](../catalog-api.md#allowed-titles).
+household's primary profile grants it, one title at a time, through a
+personal collection, or through a visible server collection. The API is
+described in [catalog-api.md](../catalog-api.md#allowed-titles).
 
 ## Rule
 
@@ -73,6 +73,23 @@ The list is the union of:
   primary profile. Only the household manager can then change what it holds.
   A collection that stops meeting either condition allows nothing until it
   does again.
+- The titles of each server collection in
+  `profile_server_collection_allowances`, read while the collection's
+  `visibility` is `visible` and the account can still reach at least one of
+  its libraries (`pgstore.ServerCollectionAccountAccessibleSQL`). Stored and
+  synced server collections (`manual`, `mdblist`, `tmdb`) read
+  `library_collection_items` directly; smart server collections (`smart`) read
+  `library_collection_smart_members` rows whose `rule_generation` matches
+  `library_collections.smart_rule_generation`, a materialized set of up to
+  `userstore.LiveEntryScanLimit` matching movies and series populated
+  atomically inside the allow transaction, invalidated immediately when
+  `LibraryCollectionRepository.Update` advances `smart_rule_generation` on a
+  rule or type change and refreshed synchronously afterward, and refreshed
+  under the collection's advisory lock on library scans (`SmartCountScheduler`)
+  and the hourly `SmartCountRefresher` pass (and pruned once no profile allows
+  the collection). When an administrator hides a server collection or moves it
+  outside the account's libraries, it pauses (`live: false`) and allows
+  nothing until visible and reachable again.
 
 Copying a collection (`AllowCollectionTitles`) writes individual title
 allowances and does not follow later changes. It copies what the household
@@ -84,8 +101,11 @@ that access now. Each copied title must also be in a library the target
 profile can reach; that check runs separately, because a title can sit in
 several libraries.
 
-When titles merge (provider-ID merges and catalog reattribution), title
-allowances move to the surviving title like favorites and ratings do.
+When titles merge (provider-ID duplicate merges) or reattribute (Identify
+rebinds and file splits), editorial title allowances move to the surviving
+title like favorites and ratings do, while query-derived smart-collection
+members are left to rule refresh (and merged duplicate rows cascade away when
+the source item is deleted).
 
 ## Shared personal collections
 
@@ -121,15 +141,25 @@ allowance can apply.
 
 ## Backups
 
-A full restore carries both tables like the rest of the server's data. The
+A full restore carries the allowance tables (`profile_title_allowances`,
+`profile_collection_allowances`, `profile_server_collection_allowances`) and
+`library_collection_smart_members` like the rest of the server's data. The
 restore authority check (`backup.profileLimits.looserThan`) reads each
 profile's allowed titles with the same SQL as the access scope and counts a
 title allowed in the backup but not on the live server as a loosening, like a
 lifted ceiling. That read is bounded, so the check also compares the raw rows
-uncapped: every title allowance, every allowed collection, and every member
-of those collections. A row past the bound could otherwise become effective
-later without having been compared. A single-account restore and a profile export leave
-allowances out; the household manager grants them again.
+uncapped: every title allowance, every allowed personal and server collection,
+whether each allowed server collection is visible and reachable by the account,
+every allowed server collection's type, query definition, and sync source and
+schedule, every stored/materialized member of those collections (keyed by
+collection ID for server collections), and every allowed smart collection's
+live-evaluated matches keyed by collection ID (failing closed whenever a
+restored smart rule cannot be evaluated, even if live also fails, and keeping
+each collection's members distinct so a dormant hidden collection holding the
+same title cannot mask a new match). A row past the bound, a modified smart
+rule, a stale smart-member cache, or a wider sync source could otherwise become
+effective later without having been compared. A single-account restore and a
+profile export leave allowances out; the household manager grants them again.
 
 ## Playback and downloads
 

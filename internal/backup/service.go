@@ -307,41 +307,6 @@ func (s *Service) RunTask(ctx context.Context, progress func(float64, string)) (
 	return s.backupWith(ctx, held, kind, id, run.slot, progress, nil, nil)
 }
 
-// lockScheduled takes the lock for a run the task manager started: a
-// manual one, or the nightly one, which skips when the lock is held or
-// another server already backed up its slot. A nil run is a skip or an
-// error.
-func (s *Service) lockScheduled(ctx context.Context) (*pendingRun, RunResult, error) {
-	kind := KindNightly
-	if taskmanager.StartedManually(ctx) {
-		kind = KindManual
-	}
-	held, err := s.opts.Locker.TryLock(ctx)
-	if errors.Is(err, ErrBusy) {
-		return nil, RunResult{Skipped: SkippedBusy}, nil
-	}
-	if err != nil {
-		return nil, RunResult{}, err
-	}
-	var slot time.Time
-	if kind == KindNightly {
-		// Every API server fires the trigger; under the lock, the first to
-		// finish the slot's backup leaves the others nothing to do. The run
-		// records this slot, so moving backup.time while it runs cannot leave
-		// tonight open for a second copy.
-		slot = nightlySlot(s.opts.Now(), s.backupTime(ctx), s.opts.Location)
-		done, err := s.slotBackedUp(ctx, slot)
-		if err != nil || done {
-			held.Release(context.WithoutCancel(ctx))
-			if err != nil {
-				return nil, RunResult{}, err
-			}
-			return nil, RunResult{Skipped: SkippedAlreadyDone}, nil
-		}
-	}
-	return &pendingRun{held: held, kind: kind, slot: slot}, RunResult{}, nil
-}
-
 // Backup takes one backup under held, the subsystem lock the caller holds; a
 // restore calls this directly for its before-restore copy. id may be empty.
 // On success rotation and the sweep run; a failed backup deletes nothing. The

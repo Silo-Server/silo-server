@@ -37,7 +37,7 @@ func episodeRefreshDebtTestPool(t *testing.T) (*pgxpool.Pool, *seasonEpisodeQuer
 	// catalog and avoids requiring an entire migrated Silo deployment.
 	_, err = pool.Exec(ctx, `CREATE TEMP TABLE episodes (content_id TEXT PRIMARY KEY, series_id TEXT NOT NULL);
 	CREATE TEMP TABLE metadata_refresh_debt (
-		target_type TEXT NOT NULL, content_id TEXT NOT NULL,
+		target_type TEXT NOT NULL, content_id TEXT NOT NULL, match_folder_id INTEGER, match_request_id UUID,
 		priority INTEGER NOT NULL DEFAULT 0, reason_mask BIGINT NOT NULL DEFAULT 0,
 		next_refresh_at TIMESTAMPTZ NOT NULL, claimed_at TIMESTAMPTZ,
 		lease_expires_at TIMESTAMPTZ, last_attempt_at TIMESTAMPTZ, last_success_at TIMESTAMPTZ,
@@ -142,6 +142,21 @@ func (r *failureDuringEpisodeSyncRepo) GetTarget(ctx context.Context, targetType
 		}
 	}
 	return r.RefreshDebtRepository.GetTarget(ctx, targetType, contentID)
+}
+
+func (r *failureDuringEpisodeSyncRepo) GetTargetAttemptCounts(ctx context.Context, targetType string, contentIDs []string) (map[string]int, error) {
+	if targetType == RefreshTargetEpisode {
+		for _, id := range contentIDs {
+			if id == "incomplete" {
+				if err := r.MarkTargetFailure(ctx, RefreshTargetEpisode, "complete", 300,
+					RefreshDebtReasonEpisodeIncomplete, r.retryAt, 2, "newer provider failure"); err != nil {
+					return nil, err
+				}
+				break
+			}
+		}
+	}
+	return r.RefreshDebtRepository.GetTargetAttemptCounts(ctx, targetType, contentIDs)
 }
 
 func TestRefreshSeriesEpisodeMetadataStateRetainsFailureDuringIncompleteSync(t *testing.T) {

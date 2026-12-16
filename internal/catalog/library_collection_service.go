@@ -16,6 +16,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/mdblist"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/ratingsources"
 )
 
 // TMDBCollectionEntry is a lightweight TMDB preset result used by the collection sync.
@@ -132,6 +133,11 @@ type LibraryCollectionService struct {
 
 	// CollageGen is nil when S3/image processing is not configured.
 	CollageGen CollageGenerator
+
+	// RatingSources tells which optional ratings clients are shown, so a smart
+	// collection's collage skips a default or own sort by a hidden one. Nil
+	// shows only IMDb and TMDB.
+	RatingSources *ratingsources.Policy
 
 	collageBuildsOnce sync.Once
 	collageBuilds     *collageBuildQueue

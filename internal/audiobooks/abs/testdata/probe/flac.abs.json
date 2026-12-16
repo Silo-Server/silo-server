@@ -1,0 +1,21 @@
+{
+  "format": "raw FLAC",
+  "bitRate": 982029,
+  "codec": "flac",
+  "timeBase": "1/48000",
+  "channels": 2,
+  "channelLayout": "stereo",
+  "language": null,
+  "embeddedCoverArt": null,
+  "trackNumFromMeta": 1,
+  "discNumFromMeta": null,
+  "trackNumFromFilename": 1,
+  "discNumFromFilename": null,
+  "metaTags": {
+    "tagAlbum": "The FLAC Book",
+    "tagArtist": "Lab Anthology Authors",
+    "tagTitle": "Track 1",
+    "tagTrack": "1",
+    "tagEncoder": "Lavf60.16.100"
+  }
+}

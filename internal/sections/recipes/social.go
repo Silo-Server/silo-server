@@ -24,7 +24,7 @@ func (trendingRecipe) Validate(raw json.RawMessage) error {
 		return nil
 	}
 	var p TrendingParams
-	if err := json.Unmarshal(raw, &p); err != nil {
+	if err := decodeParams("trending_on_server", raw, &p); err != nil {
 		return err
 	}
 	switch p.Window {
@@ -70,7 +70,7 @@ func (profileActivityRecipe) Validate(raw json.RawMessage) error {
 		return nil
 	}
 	var p ProfileActivityFeedParams
-	return json.Unmarshal(raw, &p)
+	return decodeParams("profile_activity_feed", raw, &p)
 }
 func (profileActivityRecipe) Definition() RecipeDefinition {
 	return RecipeDefinition{
@@ -100,7 +100,7 @@ func (newToLibraryRecipe) Validate(raw json.RawMessage) error {
 		return nil
 	}
 	var p NewToLibraryParams
-	return json.Unmarshal(raw, &p)
+	return decodeParams("new_to_library", raw, &p)
 }
 func (newToLibraryRecipe) Definition() RecipeDefinition {
 	return RecipeDefinition{
@@ -130,7 +130,7 @@ func (mostWatchedRecipe) Validate(raw json.RawMessage) error {
 		return nil
 	}
 	var p MostWatchedParams
-	if err := json.Unmarshal(raw, &p); err != nil {
+	if err := decodeParams("most_watched", raw, &p); err != nil {
 		return err
 	}
 	switch p.Window {

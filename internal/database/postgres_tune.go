@@ -27,29 +27,43 @@ const (
 	postgresTuneDBSizeGreaterRAM = "greater_ram"
 	postgresTuneDBSizeAuto       = "auto"
 
-	defaultPostgresTuneMemoryBudgetPercent = 75
+	defaultPostgresTuneMemoryBudgetPercent = 50
 
 	// postgresTuneSharedBuffersMaxBytes is the ceiling on shared_buffers
 	// when the memory budget was detected. A quarter of the memory budget
 	// suits a database that is the only tenant of its host, but a media
 	// catalog's hot set (indexes and recently read rows) is usually far
-	// smaller than a large host's quarter, and the operating system's page
-	// cache still holds whatever falls outside it. The ceiling is fixed, not
-	// sized from the database: shared_buffers changes only at a restart, and
-	// the omnibus image writes it before the database has any content. A
-	// database that outgrows it (intro detection fingerprints alone can pass
-	// 2GB) is given more with POSTGRES_TUNE_MEMORY, which is not bounded.
-	postgresTuneSharedBuffersMaxBytes = 2 * sizeGB
+	// smaller than a large host's quarter, and pages in shared_buffers stay
+	// pinned in non-reclaimable shared memory while the operating system's
+	// page cache still holds whatever falls outside it reclaimably. The
+	// ceiling is fixed, not sized from the database: shared_buffers changes
+	// only at a restart, and the omnibus image writes it before the database
+	// has any content. A database that outgrows it (e.g. a very large catalog
+	// or large intro fingerprint store) is given more with
+	// POSTGRES_TUNE_MEMORY, which is not bounded.
+	postgresTuneSharedBuffersMaxBytes = 512 * sizeMB
 
 	// maxPostgresTuneDetectedCPUs bounds a detected CPU count. A container
-	// without a CPU limit sees every core of its host, and one worker slot per
-	// core is far more than a catalog database can use: a query runs at most
-	// four parallel workers. POSTGRES_TUNE_CPUS is not bounded.
-	maxPostgresTuneDetectedCPUs = 16
+	// without a CPU limit sees every core of its host, and spawning dozens of
+	// worker slots and persistent I/O workers adds idle memory and overhead
+	// that a catalog database cannot use. POSTGRES_TUNE_CPUS is not bounded.
+	maxPostgresTuneDetectedCPUs = 8
+
+	// maxPostgresTuneWorkMemKB bounds work_mem under a detected memory
+	// budget. Each sort or hash node in a query can allocate up to work_mem,
+	// and glibc retains freed arenas in long-lived backend processes.
+	// Explicit POSTGRES_TUNE_MEMORY is not bounded.
+	maxPostgresTuneWorkMemKB = 16 * sizeMB / sizeKB
+
+	// maxPostgresTuneMaintenanceWorkMemKB bounds maintenance_work_mem under
+	// a detected memory budget so index builds and vacuums do not spike
+	// gigabytes on large hosts. Explicit POSTGRES_TUNE_MEMORY keeps the 8GB
+	// ceiling.
+	maxPostgresTuneMaintenanceWorkMemKB = 256 * sizeMB / sizeKB
 
 	// maxPostgresTuneAutovacuumWorkMemKB bounds each autovacuum worker, which
 	// would otherwise take up to maintenance_work_mem.
-	maxPostgresTuneAutovacuumWorkMemKB = 256 * sizeMB / sizeKB
+	maxPostgresTuneAutovacuumWorkMemKB = 64 * sizeMB / sizeKB
 
 	sizeKB = int64(1024)
 	sizeMB = 1024 * sizeKB
@@ -92,8 +106,11 @@ type PostgresTuneOptions struct {
 	MemorySource        string
 	MemoryBudgetPercent int
 	// MemoryExplicit reports that POSTGRES_TUNE_MEMORY named the budget. An
-	// explicit budget is the operator's, so shared_buffers takes its full
-	// quarter.
+	// explicit budget is the operator's, so the detected ceilings on
+	// shared_buffers, work_mem, maintenance_work_mem, and WAL sizing do not
+	// bound it (maintenance_work_mem keeps its 8GB cap, and WAL grows to
+	// 2GB-8GB only when the explicit budget exceeds the detected shared_buffers
+	// ceiling).
 	MemoryExplicit bool
 	CPUs           int
 	// DetectedCPUs is the machine's CPU count before it was bounded, or zero
@@ -220,8 +237,8 @@ func LoadPostgresTuneOptionsFromEnv(appMaxConnections int) (PostgresTuneOptions,
 }
 
 // RecommendPostgresOLTPSettings returns pgtune-style OLTP recommendations,
-// with autovacuum_work_mem, and shared_buffers under a detected memory budget,
-// bounded for a catalog database.
+// with autovacuum_work_mem, and shared_buffers, work_mem, maintenance_work_mem,
+// and WAL sizing under a detected memory budget, bounded for a catalog database.
 func RecommendPostgresOLTPSettings(opts PostgresTuneOptions, postgresMajorVersion int) []PostgresTuneSetting {
 	memoryBudgetKB := opts.MemoryBudgetBytes / sizeKB
 	if memoryBudgetKB <= 0 {
@@ -245,7 +262,9 @@ func RecommendPostgresOLTPSettings(opts PostgresTuneOptions, postgresMajorVersio
 	// shared_buffers does not, so it stays sized from the whole budget.
 	effectiveCacheSize := (memoryBudgetKB * 3) / 4
 	maintenanceWorkMem := memoryBudgetKB / 16
-	if maintenanceWorkMem > 8*sizeGB/sizeKB {
+	if !opts.MemoryExplicit {
+		maintenanceWorkMem = min(maintenanceWorkMem, maxPostgresTuneMaintenanceWorkMemKB)
+	} else if maintenanceWorkMem > 8*sizeGB/sizeKB {
 		maintenanceWorkMem = 8 * sizeGB / sizeKB
 	}
 
@@ -264,8 +283,12 @@ func RecommendPostgresOLTPSettings(opts PostgresTuneOptions, postgresMajorVersio
 		settings = append(settings, PostgresTuneSetting{Name: "effective_io_concurrency", Value: effectiveIO})
 	}
 
+	computedWorkMem := workMem(memoryBudgetKB, budgetQuarter, connections, max(opts.CPUs, opts.DetectedCPUs), opts.DBSize)
+	if !opts.MemoryExplicit {
+		computedWorkMem = min(computedWorkMem, maxPostgresTuneWorkMemKB)
+	}
 	settings = append(settings,
-		PostgresTuneSetting{Name: "work_mem", Value: formatPostgresTuneKB(workMem(memoryBudgetKB, budgetQuarter, connections, max(opts.CPUs, opts.DetectedCPUs), opts.DBSize))},
+		PostgresTuneSetting{Name: "work_mem", Value: formatPostgresTuneKB(computedWorkMem)},
 		PostgresTuneSetting{Name: "huge_pages", Value: hugePages(sharedBuffers, opts.OSType)},
 	)
 
@@ -286,9 +309,13 @@ func RecommendPostgresOLTPSettings(opts PostgresTuneOptions, postgresMajorVersio
 		Value: formatPostgresTuneKB(min(maintenanceWorkMem, maxPostgresTuneAutovacuumWorkMemKB)),
 	})
 
+	minWALSize, maxWALSize := "256MB", "2GB"
+	if opts.MemoryExplicit && sharedBuffers > postgresTuneSharedBuffersMaxBytes/sizeKB {
+		minWALSize, maxWALSize = "2GB", "8GB"
+	}
 	settings = append(settings,
-		PostgresTuneSetting{Name: "min_wal_size", Value: "2GB"},
-		PostgresTuneSetting{Name: "max_wal_size", Value: "8GB"},
+		PostgresTuneSetting{Name: "min_wal_size", Value: minWALSize},
+		PostgresTuneSetting{Name: "max_wal_size", Value: maxWALSize},
 	)
 	settings = append(settings, parallelWorkerSettings(opts.CPUs, postgresMajorVersion)...)
 
@@ -488,7 +515,8 @@ func loadPostgresTuneMemoryBudgetPercent() (int, error) {
 func loadPostgresTuneCPUs() (cpus, detected int, err error) {
 	raw := firstNonEmptyEnv("POSTGRES_TUNE_CPUS", "SILO_POSTGRES_TUNE_CPUS")
 	if raw == "" || strings.EqualFold(raw, "auto") {
-		detected = runtime.NumCPU()
+		// GOMAXPROCS honors Linux cgroup CPU quotas on Go 1.25+, unlike NumCPU.
+		detected = max(1, min(runtime.NumCPU(), runtime.GOMAXPROCS(0)))
 		return detectedPostgresTuneCPUs(detected), detected, nil
 	}
 

@@ -43,6 +43,17 @@ func accessFilterFromScope(scope access.Scope, userID int, profileID, deviceID s
 	}
 }
 
+// AccessFilterForScope is the catalog access filter of a profile whose scope
+// the caller resolved itself (an administrator acting on another account's
+// profile), with the profile's metadata language from that scope rather than
+// from the request context.
+func AccessFilterForScope(scope access.Scope, userID int, profileID, deviceID string) catalog.AccessFilter {
+	filter := accessFilterFromScope(scope, userID, profileID, deviceID)
+	filter.ProfilePreferredLanguage = scope.PreferredMetadataLanguage
+	filter.MetadataLanguageOverrides = scope.MetadataLanguageOverrides
+	return filter
+}
+
 // withProfileMetadataLanguage fills the profile's metadata language
 // preferences into a filter built without them (accessFilterFromScope leaves
 // them out), so localization resolves the viewer's language.

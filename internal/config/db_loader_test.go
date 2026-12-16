@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 )
 
 // TestLoadFromDBRejectsInvalidValues checks that an unreadable stored value
@@ -25,6 +27,30 @@ func TestLoadFromDBRejectsInvalidValues(t *testing.T) {
 			_, err := LoadFromDB(map[string]string{tc.key: tc.value})
 			if err == nil || !strings.Contains(err.Error(), tc.key) {
 				t.Fatalf("LoadFromDB() error = %v, want an error naming %s", err, tc.key)
+			}
+		})
+	}
+}
+
+// An install with no s3.metadata_presign_expiry row, or an empty one, runs with
+// the 4-hour Grace that installs are seeded with, and that is the Grace the
+// artwork retention counts on (artworkkey.DefaultGrace). The expected value is a
+// literal so a drift in either default fails here.
+func TestLoadFromDBDefaultsArtworkGrace(t *testing.T) {
+	for name, settings := range map[string]map[string]string{
+		"no row":    {},
+		"empty row": {"s3.metadata_presign_expiry": ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg, err := LoadFromDB(settings)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := cfg.S3.MetadataPresignExpiry; got != 4*time.Hour {
+				t.Fatalf("MetadataPresignExpiry = %s, want 4h0m0s", got)
+			}
+			if artworkkey.DefaultGrace != 4*time.Hour {
+				t.Fatalf("artworkkey.DefaultGrace = %s, want the 4h0m0s the setting defaults to", artworkkey.DefaultGrace)
 			}
 		})
 	}

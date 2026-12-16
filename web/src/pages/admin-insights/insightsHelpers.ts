@@ -10,11 +10,13 @@ import type { MessageKey } from "@/locales/keys";
 export const INSIGHTS_TABS = [
   "activity",
   "playback",
+  "problems",
   "titles",
   "library",
   "people",
   "devices",
   "bandwidth",
+  "ai",
 ] as const;
 export type InsightsTab = (typeof INSIGHTS_TABS)[number];
 /** The live streams tab, which the page opens on when the URL names no tab. */

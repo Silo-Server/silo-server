@@ -39,6 +39,14 @@ type PersonalCollectionGroupEditorView struct {
 }
 
 func (h *CollectionHandler) PersonalCollectionEditor(ctx context.Context, userID int, profileID, id string) (PersonalCollectionEditorView, error) {
+	return h.PersonalCollectionEditorWithAccess(ctx, userID, profileID, id, AccessFilterFromContext(ctx, ""))
+}
+
+// PersonalCollectionEditorWithAccess is PersonalCollectionEditor for a
+// profile whose access filter the caller resolved (an administrator acting on
+// another account's profile): the item_count it carries is counted under
+// access.
+func (h *CollectionHandler) PersonalCollectionEditorWithAccess(ctx context.Context, userID int, profileID, id string, access catalog.AccessFilter) (PersonalCollectionEditorView, error) {
 	var out PersonalCollectionEditorView
 	store, err := h.storeProvider.ForUser(ctx, userID)
 	if err != nil {
@@ -52,7 +60,7 @@ func (h *CollectionHandler) PersonalCollectionEditor(ctx context.Context, userID
 	if err != nil {
 		return out, collectionPageError(err)
 	}
-	view, err := h.GetPersonalCollection(ctx, userID, profileID, id)
+	view, err := h.getPersonalCollection(ctx, userID, profileID, id, access)
 	if err != nil {
 		return out, err
 	}
@@ -165,6 +173,14 @@ func (h *CollectionHandler) PersonalCollectionGroupEditor(ctx context.Context, u
 	return PersonalCollectionGroupEditorView{}, apiError(http.StatusNotFound, "not_found", "Collection group not found")
 }
 func (h *CollectionHandler) PersonalCollectionItemsOrderEditor(ctx context.Context, userID int, profileID, id string) (PersonalCollectionOrderView, error) {
+	return h.PersonalCollectionItemsOrderEditorWithAccess(ctx, userID, profileID, id, AccessFilterFromContext(ctx, ""))
+}
+
+// PersonalCollectionItemsOrderEditorWithAccess is
+// PersonalCollectionItemsOrderEditor for a profile whose access filter the
+// caller resolved: the order is editable only when access reaches every item
+// in it.
+func (h *CollectionHandler) PersonalCollectionItemsOrderEditorWithAccess(ctx context.Context, userID int, profileID, id string, access catalog.AccessFilter) (PersonalCollectionOrderView, error) {
 	out := PersonalCollectionOrderView{OrderedIDs: []string{}}
 	store, c, err := h.personalCollectionStore(ctx, userID, profileID, id, true)
 	if err != nil {
@@ -204,7 +220,7 @@ func (h *CollectionHandler) PersonalCollectionItemsOrderEditor(ctx context.Conte
 		for _, item := range page.Items {
 			ids = append(ids, item.MediaItemID)
 		}
-		visible, err := reader.GetByIDsWithAccess(ctx, ids, AccessFilterFromContext(ctx, ""))
+		visible, err := reader.GetByIDsWithAccess(ctx, ids, access)
 		if err != nil {
 			return out, apiError(500, "internal_error", "Failed to validate collection items")
 		}

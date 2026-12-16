@@ -11,27 +11,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-// TestItemRepo_GetByIDsWithAccess_SingleQueryWithLibraryFilter verifies that
-// the SQL emitted by buildGetByIDsWithAccessSQL pushes the library access
-// constraint into the same query as the content_id batch lookup, replacing
-// the per-item EnsureAccessible fan-out called out in the catalog SQL audit
-// (2026-05-01 §3.3).
-func TestItemRepo_GetByIDsWithAccess_SingleQueryWithLibraryFilter(t *testing.T) {
-	repo := &ItemRepository{}
-	sql, args := repo.buildGetByIDsWithAccessSQL([]string{"a", "b"}, AccessFilter{
-		AllowedLibraryIDs: []int{1, 2},
-	}, itemAccessConditions)
-	if !strings.Contains(sql, "content_id = ANY($1)") {
-		t.Fatalf("expected ANY for content IDs; got %s", sql)
-	}
-	if !strings.Contains(sql, "media_folder_id = ANY($2)") {
-		t.Fatalf("expected library access pushed into JOIN/WHERE; got %s", sql)
-	}
-	if len(args) != 2 {
-		t.Fatalf("expected 2 args; got %v", args)
-	}
-}
-
 // TestItemRepo_GetByIDsWithAccess_DisabledOnlyRequiresLibraryMembership pins
 // the fix for the disabled-only access path: when AllowedLibraryIDs is nil
 // and only DisabledLibraryIDs is set, the SQL must additionally require

@@ -10,7 +10,8 @@
       "hidden": true,
       "is_custom": false,
       "customized": true,
-      "position": 0
+      "position": 0,
+      "visible_to_profile": true
     },
     {
       "id": "u-gems",
@@ -27,7 +28,8 @@
         "library_ids": [
           3
         ]
-      }
+      },
+      "visible_to_profile": true
     }
   ]
 }

@@ -15,7 +15,19 @@ const (
 	fieldRuntimeLocked      = 7
 	fieldImagesLocked       = 10
 	fieldReleaseDatesLocked = 13
+	// One lock per artwork slot, on the row that shows it. FieldImages still
+	// locks every slot of an item, and of its seasons and episodes.
+	fieldPosterLocked   = 14
+	fieldBackdropLocked = 15
+	fieldLogoLocked     = 16
+	fieldStillLocked    = 17
 )
+
+// artworkSlotLocked reports whether a row's locked_fields keep slotField's
+// image: the slot's own lock, or FieldImages, which locks every slot.
+func artworkSlotLocked(locks []int, slotField int) bool {
+	return slices.Contains(locks, fieldImagesLocked) || slices.Contains(locks, slotField)
+}
 
 // Machine-translated field names, as MachineTranslatedFields reports them.
 const (
@@ -56,18 +68,19 @@ func applyItemLocalization(item *models.MediaItem, loc *models.MediaItemLocaliza
 			localized.MachineTranslatedFields = append(localized.MachineTranslatedFields, MachineTranslatedTagline)
 		}
 	}
-	imagesLocked := slices.Contains(item.LockedFields, fieldImagesLocked)
-	if !imagesLocked && loc.PosterPath != "" && !libraryPoster(item) {
+	// A locked slot shows the image the admin chose in every language.
+	locked := func(slotField int) bool { return artworkSlotLocked(item.LockedFields, slotField) }
+	if !locked(fieldPosterLocked) && loc.PosterPath != "" && !libraryPoster(item) {
 		localized.PosterPath = loc.PosterPath
 		localized.PosterSourcePath = loc.PosterSourcePath
 		localized.PosterThumbhash = loc.PosterThumbhash
 	}
-	if !imagesLocked && loc.BackdropPath != "" && !artworkkey.IsLocal(item.BackdropPath) {
+	if !locked(fieldBackdropLocked) && loc.BackdropPath != "" && !artworkkey.IsLocal(item.BackdropPath) {
 		localized.BackdropPath = loc.BackdropPath
 		localized.BackdropSourcePath = loc.BackdropSourcePath
 		localized.BackdropThumbhash = loc.BackdropThumbhash
 	}
-	if !imagesLocked && loc.LogoPath != "" && !artworkkey.IsLocal(item.LogoPath) {
+	if !locked(fieldLogoLocked) && loc.LogoPath != "" && !artworkkey.IsLocal(item.LogoPath) {
 		localized.LogoPath = loc.LogoPath
 		localized.LogoSourcePath = loc.LogoSourcePath
 	}
@@ -100,7 +113,8 @@ func applySeasonLocalization(season *models.Season, loc *models.SeasonLocalizati
 			localized.MachineTranslatedFields = append(localized.MachineTranslatedFields, MachineTranslatedOverview)
 		}
 	}
-	if !imagesLocked && loc.PosterPath != "" && !artworkkey.IsLocal(season.PosterPath) {
+	posterLocked := imagesLocked || slices.Contains(season.LockedFields, fieldPosterLocked)
+	if !posterLocked && loc.PosterPath != "" && !artworkkey.IsLocal(season.PosterPath) {
 		localized.PosterPath = loc.PosterPath
 		localized.PosterSourcePath = loc.PosterSourcePath
 		localized.PosterThumbhash = loc.PosterThumbhash

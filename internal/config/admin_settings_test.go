@@ -2,7 +2,6 @@
 package config
 
 import (
-	"context"
 	"strings"
 	"testing"
 
@@ -29,16 +28,16 @@ func TestEffectiveAdminSettingsEmptyCanonicalS3ValuesUseLegacyFallbacks(t *testi
 	}
 }
 
-type mapSettings map[string]string
-
-func (m mapSettings) Get(_ context.Context, key string) (string, error) { return m[key], nil }
-
 // TestNormalizeAdminSettingRejectsInvalidValues verifies invalid admin settings are rejected.
 func TestNormalizeAdminSettingRejectsInvalidValues(t *testing.T) {
 	tests := []struct {
 		key   string
 		value string
 	}{
+		{key: "playback.new_profile_subtitles", value: `{"playback.subtitle_mode":"sometimes"}`},
+		{key: "playback.new_profile_subtitles", value: `{"playback.subtitle_appearance":{"textOpacity":0}}`},
+		{key: "playback.new_profile_subtitles", value: `{"playback.audio_language":"en"}`},
+		{key: "playback.new_profile_subtitles", value: `{"playback.show_forced_subtitles":true,"playback.show_forced_subtitles":false}`},
 		{key: "direct_connections.enabled", value: "maybe"},
 		{key: "direct_connections.port_mapping", value: "maybe"},
 		{key: "direct_connections.stun_servers", value: "example.com:0"},
@@ -48,6 +47,20 @@ func TestNormalizeAdminSettingRejectsInvalidValues(t *testing.T) {
 		{key: "direct_connections.stun_servers", value: "bad_host:3478"},
 		{key: "direct_connections.stun_servers", value: "192.168.1.256:3478"},
 		{key: "direct_connections.stun_servers", value: "10.0.0:3478"},
+		{key: "direct_connections.announced_endpoints", value: "home.example.net"},
+		{key: "direct_connections.announced_endpoints", value: "home.example.net:0"},
+		{key: "direct_connections.announced_endpoints", value: "home.example.net:65536"},
+		{key: "direct_connections.announced_endpoints", value: "h1:1,h2:1,h3:1,h4:1,h5:1,h6:1,h7:1,h8:1,h9:1"},
+		{key: "direct_connections.announced_endpoints", value: "0.0.0.0:5"},
+		{key: "direct_connections.announced_endpoints", value: "[::]:5"},
+		{key: "direct_connections.announced_endpoints", value: "224.0.0.1:5"},
+		{key: "direct_connections.announced_endpoints", value: "127.0.0.1:5"},
+		{key: "direct_connections.announced_endpoints", value: "[::1]:5"},
+		{key: "direct_connections.announced_endpoints", value: "169.254.1.1:5"},
+		{key: "direct_connections.announced_endpoints", value: "[fe80::1]:5"},
+		{key: "direct_connections.announced_endpoints", value: "[2001:db8::1%eth0]:5"},
+		{key: "direct_connections.announced_endpoints", value: "255.255.255.255:5"},
+		{key: "direct_connections.announced_endpoints", value: "bad_host:5"},
 		{key: "database.max_connections", value: "0"},
 		{key: "metadata.cache_images", value: "maybe"},
 		{key: ChapterThumbnailSoftwareToneMapSettingKey, value: "maybe"},
@@ -125,6 +138,11 @@ func TestNormalizeAdminSettingAcceptsDirectConnectionValues(t *testing.T) {
 		{key: "direct_connections.stun_servers", value: "[::ffff:192.0.2.53]:3478,192.0.2.53:3478", want: "192.0.2.53:3478"},
 		{key: "direct_connections.stun_servers", value: "192.0.2.53:3478,[::ffff:192.0.2.53]:3478", want: "192.0.2.53:3478"},
 		{key: "direct_connections.stun_servers", value: "[2001:db8::1]:3478,stun.example.com:3478", want: "[2001:db8::1]:3478,stun.example.com:3478"},
+		{key: "direct_connections.announced_endpoints", value: " Home.Example.NET:51820, 203.0.113.7:50000 ,[2001:DB8::7]:50000", want: "home.example.net:51820,203.0.113.7:50000,[2001:db8::7]:50000"},
+		{key: "direct_connections.announced_endpoints", value: "[::ffff:192.0.2.9]:5", want: "192.0.2.9:5"},
+		{key: "direct_connections.announced_endpoints", value: "192.0.2.9:5,[::ffff:192.0.2.9]:5", want: "192.0.2.9:5"},
+		{key: "direct_connections.announced_endpoints", value: "10.0.0.5:51820,100.64.1.2:51820,[fd00::1]:51820", want: "10.0.0.5:51820,100.64.1.2:51820,[fd00::1]:51820"},
+		{key: "direct_connections.announced_endpoints", value: "", want: ""},
 		// Zero turns the paused-session timeout off.
 		{key: playback.PausedSessionTimeoutSettingKey, value: "0", want: "0"},
 		{key: playback.PausedSessionTimeoutSettingKey, value: "1440", want: "1440"},
@@ -215,5 +233,38 @@ func TestValidateAdminSettingsRequiresDurableRedisTransport(t *testing.T) {
 	values["redis.url"] = "not-a-url"
 	if err := ValidateAdminSettings(values); err == nil {
 		t.Fatal("ValidateAdminSettings() accepted a malformed Redis URL")
+	}
+}
+
+func TestNormalizeAdminSettingTranscodePreset(t *testing.T) {
+	if got := adminSettingDefaults[PlaybackTranscodePresetSettingKey]; got != DefaultPlaybackTranscodePreset {
+		t.Fatalf("adminSettingDefaults[%q] = %q, want %q", PlaybackTranscodePresetSettingKey, got, DefaultPlaybackTranscodePreset)
+	}
+	if got := PlaybackTranscodePreset(""); got != DefaultPlaybackTranscodePreset {
+		t.Fatalf("PlaybackTranscodePreset(\"\") = %q, want %q", got, DefaultPlaybackTranscodePreset)
+	}
+	for input, want := range map[string]string{
+		"speed":      "speed",
+		"  QUALITY ": "quality",
+		"Balanced":   "balanced",
+	} {
+		got, err := NormalizeAdminSetting(PlaybackTranscodePresetSettingKey, input)
+		if err != nil {
+			t.Fatalf("NormalizeAdminSetting(%q) error = %v", input, err)
+		}
+		if got != want {
+			t.Fatalf("NormalizeAdminSetting(%q) = %q, want %q", input, got, want)
+		}
+	}
+	for _, invalid := range []string{"", "ultra"} {
+		if _, err := NormalizeAdminSetting(PlaybackTranscodePresetSettingKey, invalid); err == nil {
+			t.Fatalf("NormalizeAdminSetting(%q) accepted invalid transcode preset", invalid)
+		}
+	}
+	effective := EffectiveAdminSettings(map[string]string{
+		PlaybackTranscodePresetSettingKey: " Quality ",
+	})
+	if got := effective[PlaybackTranscodePresetSettingKey]; got != "quality" {
+		t.Fatalf("EffectiveAdminSettings(Quality) = %q, want %q", got, "quality")
 	}
 }

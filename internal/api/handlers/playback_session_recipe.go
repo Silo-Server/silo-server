@@ -41,7 +41,7 @@ type sessionRecipeStoreV3 interface {
 // Best effort, like the node recipe: a failed write only costs this session its
 // restart recovery, and the plan binding keeps the card it failed to replace
 // from rebuilding the superseded transport.
-func (h *PlaybackHandler) recordSessionRecipeV3(ctx context.Context, planID string, transport *preparedTransportV3) {
+func (h *PlaybackHandler) recordSessionRecipeV3(ctx context.Context, planID string, transport *preparedTransportV3, isReplan bool) {
 	if h == nil || transport == nil || transport.sessionRecipe == nil || planID == "" ||
 		h.SessionRecipeStore == nil || !h.SessionRecipeStore.Enabled() {
 		return
@@ -54,7 +54,9 @@ func (h *PlaybackHandler) recordSessionRecipeV3(ctx context.Context, planID stri
 		return
 	}
 	if current.RoutingEgress == string(noderouting.EgressProxy) {
-		h.deleteSessionRecipeV3(ctx, card.SessionID)
+		if isReplan {
+			h.deleteSessionRecipeV3(ctx, card.SessionID)
+		}
 		return
 	}
 	card.PlanID = planID
@@ -182,10 +184,18 @@ func deleteSessionRecipeV3(ctx context.Context, recipes recipeCardStoreV3, sessi
 	if recipes == nil || sessionID == "" {
 		return
 	}
-	if err := recipes.Delete(context.WithoutCancel(ctx), sessionID); err != nil {
+	if err := deleteRecipeCardV3(ctx, recipes, sessionID); err != nil {
 		slog.WarnContext(ctx, "failed to drop the session recipe",
 			"component", "api", "playback_session_id", sessionID, "error", err)
 	}
+}
+
+// Session recipes, proxy grants and node recipes need the same bounded
+// deletion after the initiating client has gone away.
+func deleteRecipeCardV3(ctx context.Context, store recipeCardStoreV3, key string) error {
+	deleteCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), nodeRecipeWriteTimeoutV3)
+	defer cancel()
+	return store.Delete(deleteCtx, key)
 }
 
 // storedSessionRecipeV3 returns the recovery card for a header-authenticated
@@ -230,6 +240,7 @@ func storedSessionRecipeV3(ctx context.Context, recipes sessionRecipeStoreV3, at
 	// The card was frozen before the transport attached its sidecar, and an
 	// executor move rewrites it from the moved transport; the plan it is bound
 	// to says what the session shows.
+	card.PreparingParty = record.PartyPreparationRevision != 0
 	card.Subtitle = playback.SessionSubtitleFromPlanV3(&record.CurrentPlan)
 	return card, nil
 }

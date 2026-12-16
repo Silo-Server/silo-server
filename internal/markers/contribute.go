@@ -62,6 +62,12 @@ type ContributeOptions struct {
 	// and only as a correction of an earlier submission for the file's segment
 	// (see ContributionRow.Correction).
 	Corrections bool
+	// Manual marks the daily task's resend of a manual marker to a provider
+	// that does not support amend, so no correction can carry it: only a
+	// manual marker is contributed, and the file is only offered while the
+	// provider's claim on it is still owed
+	// (ContributionStore.CandidateFailedManualSubmissions).
+	Manual bool
 }
 
 // ContributionOutcome is the per (provider, segment) result of a run.
@@ -215,6 +221,22 @@ func autoContributedKind(kind MarkerKind) bool {
 	return slices.Contains(AutoContributedKinds(), kind)
 }
 
+const copiedIntroAlgorithm = "episode-version-copy:v1"
+
+var introChapterAlgorithms = []string{chapterAlgorithm, legacyChapterSilenceAlgorithm, chapterSilenceAlgorithm}
+
+// A stored chapter may predate the check for a recap missing from the
+// file. A version copy does not retain its source's chapters, so there's
+// no way to check that copy. Keep both out of automatic sharing even if
+// the provider accepts their confidence. See localMarkerCandidateSQL.
+func unverifiedIntro(file *models.MediaFile, seg segmentData) bool {
+	if seg.kind != MarkerKindIntro || seg.algorithm == nil {
+		return false
+	}
+	return *seg.algorithm == copiedIntroAlgorithm ||
+		(slices.Contains(introChapterAlgorithms, *seg.algorithm) && LeadingRecapEnd(file.Chapters, *seg.start) > 0)
+}
+
 func (s *ContributionService) submitters() []Submitter {
 	if s == nil || s.registry == nil {
 		return nil
@@ -276,6 +298,33 @@ func (s *ContributionService) AmendContributors(ctx context.Context) ([]AmendCon
 		}
 		if reqs := submissionRequirements(sub); reqs.SupportsAmend {
 			out = append(out, AmendContributor{Provider: sub.ID(), SupportsAbsent: reqs.SupportsAbsent})
+		}
+	}
+	return out, nil
+}
+
+// FailedSubmissionContributors lists the registered submitters with
+// contribution enabled that take a manual marker but support no amend. A save
+// sends such a provider the marker once, and the corrections pass cannot
+// resend it, so a submission it refused as retryable is the daily task's to
+// repeat (CandidateFailedManualSubmissions). It reads the stored provider
+// config; a failed read lists none.
+func (s *ContributionService) FailedSubmissionContributors(ctx context.Context) ([]FailedSubmissionContributor, error) {
+	if s == nil || s.config == nil {
+		return nil, nil
+	}
+	configs, err := s.config.Load(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []FailedSubmissionContributor
+	for _, sub := range s.submitters() {
+		cfg, ok := configs[sub.ID()]
+		if !ok || !cfg.ContributeEnabled {
+			continue
+		}
+		if reqs := submissionRequirements(sub); !reqs.SupportsAmend {
+			out = append(out, FailedSubmissionContributor{Provider: sub.ID(), SupportsAbsent: reqs.SupportsAbsent})
 		}
 	}
 	return out, nil
@@ -493,6 +542,11 @@ func (s *ContributionService) contributeSegment(
 	if opts.Corrections && (source != models.MarkerSourceManual || !reqs.SupportsAmend) {
 		return ContributionOutcome{}, false
 	}
+	// A manual resend is for a provider no correction can carry; an amend
+	// provider's corrections pass owns its markers.
+	if opts.Manual && (source != models.MarkerSourceManual || reqs.SupportsAmend) {
+		return ContributionOutcome{}, false
+	}
 	if opts.Auto {
 		if !cfg.ContributeAutoLocal || source != models.MarkerSourceScanner || !autoContributedKind(seg.kind) {
 			return ContributionOutcome{}, false
@@ -501,7 +555,7 @@ func (s *ContributionService) contributeSegment(
 		if seg.confidence != nil {
 			confidence = *seg.confidence
 		}
-		if confidence < cfg.ContributeMinConfidence {
+		if confidence < cfg.ContributeMinConfidence || unverifiedIntro(file, seg) {
 			return ContributionOutcome{}, false
 		}
 	}
@@ -648,8 +702,16 @@ func newContributionRow(sub Submitter, file *models.MediaFile, ids ExternalIDs, 
 	if seg.algorithm != nil {
 		algorithm = *seg.algorithm
 	}
+	// The detector is part of the row's identity as it is part of the target:
+	// the same item, segment and bounds found by a new detector is a different
+	// submission, and the unique (file, provider, kind, content_hash) key must
+	// let it in. An amend row already hashes it, from currentAmendHashSQL's own
+	// order.
 	hashParts := contributionTargetParts(ids)
-	targetKey := contributionTargetKey(ids, reqs.RequiredExternalIDs)
+	if !reqs.SupportsAmend {
+		hashParts = append(hashParts, algorithm)
+	}
+	targetKey := contributionTargetKey(ids, reqs.RequiredExternalIDs, algorithm)
 	if reqs.SupportsAmend {
 		hashParts = append(hashParts,
 			ids.Episode.TmdbID, ids.Episode.ImdbID, ids.Episode.TvdbID, ids.EpisodeNumbering,
@@ -699,17 +761,21 @@ func amendTargetKey(fileID int) string {
 	return "file:" + strconv.Itoa(fileID)
 }
 
-// contributionTargetKey names the provider-side item a segment is submitted
-// against, independent of the submitted times. Most providers accept one
-// submission per account for each item and segment and offer no way to amend
-// it, so an active claim on this key blocks every later payload for the same
-// item. A provider that supports amend uses amendTargetKey instead.
+// contributionTargetKey names the provider-side item and detector a segment is
+// submitted against, independent of the submitted times. Most providers accept
+// one submission per account for each item and segment and offer no way to
+// amend it, so an active claim on this key blocks every later payload for the
+// same item. The detector belongs to the key because a changed one carries
+// different timings: a marker chromaprint:v5 found again is a submission the
+// provider has not seen, while a re-analysis that lands on the same detector
+// (same times, a new confidence) is not. A provider that supports amend uses
+// amendTargetKey instead.
 //
 // The item is identified by the first external ID the provider keys
 // submissions by, or else by TMDB, TVDB, then IMDb. The candidate query
 // derives the same key in SQL; the migration that introduced the column
 // derived only the second form.
-func contributionTargetKey(ids ExternalIDs, keyedBy []string) string {
+func contributionTargetKey(ids ExternalIDs, keyedBy []string, algorithm string) string {
 	id := ""
 	values := ids.AsRequestMap()
 	for _, key := range append(append([]string(nil), keyedBy...), ExternalIDKeyTMDB, ExternalIDKeyTVDB, ExternalIDKeyIMDB) {
@@ -718,7 +784,7 @@ func contributionTargetKey(ids ExternalIDs, keyedBy []string) string {
 			break
 		}
 	}
-	return strings.Join([]string{itemTypeName(ids.Kind), id, strconv.Itoa(ids.SeasonNumber), strconv.Itoa(ids.EpisodeNumber)}, "|")
+	return strings.Join([]string{itemTypeName(ids.Kind), id, strconv.Itoa(ids.SeasonNumber), strconv.Itoa(ids.EpisodeNumber), algorithm}, "|")
 }
 
 // submissionRequirements returns what the provider declares, or nothing for a

@@ -2,6 +2,7 @@ package playback
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"sync"
@@ -154,6 +155,19 @@ func (pipeline *AutoTranscodePipeline) Current() TranscodeOpts {
 		opts.SoftwareVideoDecode = true
 	}
 	return opts
+}
+
+// RetryOnCPUComposite keeps the current path and moves bitmap subtitle burn-in
+// to the CPU composite when cause is a failed overlay_cuda composite
+// (ErrGPUCompositeFailed), so a full-hardware stage keeps GPU decode instead
+// of advancing to CPU decode. It reports whether the next attempt changed and
+// applies once per pipeline; call it before AdvanceAfterFailure.
+func (pipeline *AutoTranscodePipeline) RetryOnCPUComposite(cause error) bool {
+	if !pipeline.Enabled() || pipeline.base.gpuCompositeFailed || !errors.Is(cause, ErrGPUCompositeFailed) {
+		return false
+	}
+	pipeline.base.gpuCompositeFailed = true
+	return true
 }
 
 // AdvanceAfterFailure selects the next safer path after FFmpeg exited before

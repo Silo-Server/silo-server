@@ -15,8 +15,9 @@ import (
 	"github.com/Silo-Server/silo-server/internal/ai/jobrunner"
 	"github.com/Silo-Server/silo-server/internal/ai/llm"
 	aitranslate "github.com/Silo-Server/silo-server/internal/ai/translate"
+	"github.com/Silo-Server/silo-server/internal/ai/usage"
+	"github.com/Silo-Server/silo-server/internal/lang"
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/subtitles"
 )
 
 // Config holds the runtime configuration for metadata translation. The shared
@@ -181,8 +182,8 @@ func (s *Service) AutoEnqueue(ctx context.Context, itemContentID, language strin
 	if !cfg.Ready() {
 		return
 	}
-	target, err := subtitles.NormalizeLanguageCode(language)
-	if err != nil {
+	target := lang.TranslationTag(language)
+	if target == "" {
 		return
 	}
 	missing, err := s.content.CountMissingFields(ctx, itemContentID, target)
@@ -244,8 +245,8 @@ func (s *Service) coveringJob(ctx context.Context, req JobRequest, model string)
 	if strings.TrimSpace(req.ContentID) == "" {
 		return req, nil, fmt.Errorf("%w: content id is required", ErrInvalidRequest)
 	}
-	target, err := subtitles.NormalizeLanguageCode(req.TargetLanguage)
-	if err != nil {
+	target := lang.TranslationTag(req.TargetLanguage)
+	if target == "" {
 		return req, nil, fmt.Errorf("%w: invalid target language %q", ErrInvalidRequest, req.TargetLanguage)
 	}
 	req.TargetLanguage = target
@@ -299,8 +300,8 @@ func (s *Service) RequestOnView(ctx context.Context, targetKind TargetKind, cont
 	default:
 		return nil, fmt.Errorf("%w: unsupported target kind %q", ErrInvalidRequest, targetKind)
 	}
-	target, err := subtitles.NormalizeLanguageCode(targetLanguage)
-	if err != nil {
+	target := lang.TranslationTag(targetLanguage)
+	if target == "" {
 		return nil, fmt.Errorf("%w: invalid target language %q", ErrInvalidRequest, targetLanguage)
 	}
 
@@ -496,7 +497,7 @@ func (s *Service) translateFields(ctx context.Context, job *Job, fields []field,
 			segments[i] = aitranslate.Segment{ID: f.segmentID(), Text: f.text}
 		}
 		offset := sent
-		_, translateErr = aitranslate.Translate(persistCtx, s.chat, aitranslate.Request{
+		_, translateErr = aitranslate.Translate(usage.WithFeature(persistCtx, usage.FeatureMetadataTranslation), s.chat, aitranslate.Request{
 			Segments:         segments,
 			SystemPrompt:     systemPrompt(group.srcName, tgtName, meta.title, meta.year),
 			TargetName:       tgtName,

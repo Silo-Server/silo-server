@@ -10,13 +10,16 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/oklog/ulid/v2"
 
 	"github.com/Silo-Server/silo-server/internal/adminjob"
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/ctxerr"
+	"github.com/Silo-Server/silo-server/internal/imageutil"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/notifications"
@@ -96,7 +99,16 @@ func (h *LibraryHandler) CreateLibrary(ctx context.Context, req LibraryCreateReq
 		return LibraryView{}, err
 	}
 
-	folder, err := h.folderRepo.Create(ctx, catalog.CreateFolderInput{
+	var entries []metadata.ChainEntry
+	if req.Providers != nil {
+		if h.ChainRepo == nil {
+			return LibraryView{}, apiError(http.StatusServiceUnavailable, "unavailable", "Provider chain management is not configured")
+		}
+		entries = providerChainEntries(req.Providers)
+	} else if h.ChainRepo != nil {
+		entries = h.seedDefaultChain(ctx, req.Type)
+	}
+	folder, err := h.folderRepo.CreateWithSetup(ctx, catalog.CreateFolderInput{
 		Paths:                    req.Paths,
 		Type:                     req.Type,
 		Name:                     req.Name,
@@ -106,9 +118,15 @@ func (h *LibraryHandler) CreateLibrary(ctx context.Context, req LibraryCreateReq
 		TrailerKinds:             req.TrailerKinds,
 		RealtimeMonitoring:       req.RealtimeMonitoring,
 		TrickplayEnabled:         req.TrickplayEnabled,
+		TrickplayGenerate:        req.TrickplayGenerate,
 		BoxSetsEnabled:           req.BoxSetsEnabled,
 		BoxSetMinMovies:          req.BoxSetMinMovies,
 		BoxSetsInSearch:          req.BoxSetsInSearch,
+	}, func(tx pgx.Tx, id int) error {
+		if len(entries) == 0 {
+			return nil
+		}
+		return metadata.SetChainTx(ctx, tx, id, entries)
 	})
 	if err != nil {
 		if errors.Is(err, catalog.ErrDuplicatePath) {
@@ -117,7 +135,7 @@ func (h *LibraryHandler) CreateLibrary(ctx context.Context, req LibraryCreateReq
 		slog.ErrorContext(ctx, "creating library", "component", "api", "error", err)
 		return LibraryView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to create library")
 	}
-	h.afterLibraryCreated(ctx, folder, req.Type)
+	h.afterLibraryCreated(ctx, folder)
 	return h.toLibraryResponseWithPoster(ctx, folder), nil
 }
 
@@ -152,7 +170,7 @@ func (h *LibraryHandler) LibrarySectionsRestored(ctx context.Context, id int) er
 // as it always was: each step is best effort and its failure is logged. A
 // restore uses setUpNewLibrary instead, which returns failures so they are
 // retried.
-func (h *LibraryHandler) afterLibraryCreated(ctx context.Context, folder *models.MediaFolder, libraryType string) {
+func (h *LibraryHandler) afterLibraryCreated(ctx context.Context, folder *models.MediaFolder) {
 	h.pokeRealtimeMonitor()
 	if folder.TrickplayEnabled {
 		h.reconcileTrickplay()
@@ -173,16 +191,6 @@ func (h *LibraryHandler) afterLibraryCreated(ctx context.Context, folder *models
 		}
 		if _, seedErr := h.SectionRepo.CreateGeneratedHomeLibraryRecentSections(ctx, folder.ID, folder.Name, folder.Type); seedErr != nil {
 			slog.WarnContext(ctx, "seed generated home sections for new library", "component", "api", "library_id", folder.ID, "error", seedErr)
-		}
-	}
-
-	// Seed default provider chain from plugin manifest defaults.
-	if h.ChainRepo != nil {
-		entries := h.seedDefaultChain(ctx, libraryType)
-		if len(entries) > 0 {
-			if seedErr := h.ChainRepo.SetChain(ctx, folder.ID, entries); seedErr != nil {
-				slog.WarnContext(ctx, "seed default chain failed", "component", "api", "folder_id", folder.ID, "error", seedErr)
-			}
 		}
 	}
 
@@ -239,19 +247,10 @@ func (h *LibraryHandler) seedSections(ctx context.Context, folder *models.MediaF
 	if h.SectionRepo == nil {
 		return nil
 	}
-	var errs []error
-	if err := h.SectionRepo.SeedDefaults(ctx, "library", &folder.ID, sections.DefaultLibrarySectionsForType(&folder.ID, folder.Type)); err != nil {
-		errs = append(errs, fmt.Errorf("seed default sections: %w", err))
+	if err := h.SectionRepo.SeedNewLibrarySections(ctx, folder.ID, folder.Name, folder.Type); err != nil {
+		return []error{err}
 	}
-	if sections.IsAudiobookLibraryType(folder.Type) {
-		if _, err := h.SectionRepo.EnsureHomeContinueListeningSection(ctx); err != nil {
-			errs = append(errs, fmt.Errorf("ensure home continue listening section: %w", err))
-		}
-	}
-	if _, err := h.SectionRepo.CreateGeneratedHomeLibraryRecentSections(ctx, folder.ID, folder.Name, folder.Type); err != nil {
-		errs = append(errs, fmt.Errorf("seed generated home sections: %w", err))
-	}
-	return errs
+	return nil
 }
 
 // seedChain sets a restored library's default provider chain, unless a
@@ -340,6 +339,7 @@ func (h *LibraryHandler) UpdateLibrary(ctx context.Context, id, userID int, req 
 		TrailerKinds:             req.TrailerKinds,
 		RealtimeMonitoring:       req.RealtimeMonitoring,
 		TrickplayEnabled:         req.TrickplayEnabled,
+		TrickplayGenerate:        req.TrickplayGenerate,
 		BoxSetsEnabled:           req.BoxSetsEnabled,
 		BoxSetMinMovies:          req.BoxSetMinMovies,
 		BoxSetsInSearch:          req.BoxSetsInSearch,
@@ -1334,7 +1334,7 @@ func (h *LibraryHandler) CheckRestoredLibrary(in catalog.CreateFolderInput) erro
 		Paths: in.Paths, Type: in.Type, Name: in.Name, MetadataLanguage: in.MetadataLanguage,
 		ChapterThumbnailsEnabled: in.ChapterThumbnailsEnabled, IntroDetectionEnabled: in.IntroDetectionEnabled,
 		TrailerKinds: in.TrailerKinds, RealtimeMonitoring: in.RealtimeMonitoring, TrickplayEnabled: in.TrickplayEnabled,
-		BoxSetsEnabled: in.BoxSetsEnabled, BoxSetMinMovies: in.BoxSetMinMovies, BoxSetsInSearch: in.BoxSetsInSearch,
+		TrickplayGenerate: in.TrickplayGenerate, BoxSetsEnabled: in.BoxSetsEnabled, BoxSetMinMovies: in.BoxSetMinMovies, BoxSetsInSearch: in.BoxSetsInSearch,
 	}))
 }
 
@@ -1572,8 +1572,57 @@ func (h *LibraryHandler) RefreshLibraryMetadata(ctx context.Context, id, userID 
 	return job, nil
 }
 
+// libraryPosterBusyRetryAfter is the Retry-After, in seconds, of a library
+// poster upload refused because the artwork collector holds its key or image
+// processing is busy.
+const libraryPosterBusyRetryAfter = 30
+
+// Library posters are 16:9 tiles. An upload is stored within this box, so a
+// 4K photo does not reach every client at full size.
+const (
+	libraryPosterMaxWidth  = 1920
+	libraryPosterMaxHeight = 1080
+)
+
+// storedLibraryPoster returns the bytes stored for library id's poster upload
+// and their key extension. A still JPEG, PNG or WebP within
+// libraryPosterMaxWidth×libraryPosterMaxHeight is the upload itself;
+// anything else is a WebP re-encode within that box
+// (imageutil.KeepOrEncodeWebPWithin). Its errors are APIErrors.
+func storedLibraryPoster(ctx context.Context, id int, data []byte) (stored []byte, ext string, err error) {
+	stored, mediaType, err := imageutil.KeepOrEncodeWebPWithin(data, libraryPosterMaxWidth, libraryPosterMaxHeight)
+	switch {
+	case err == nil:
+		return stored, posterExtension(mediaType), nil
+	case errors.Is(err, imageutil.ErrBusy):
+		return nil, "", &APIError{
+			Status:     http.StatusServiceUnavailable,
+			Code:       policyErrorUnavailable,
+			Message:    "Image processing is busy; try again shortly.",
+			RetryAfter: libraryPosterBusyRetryAfter,
+			cause:      err,
+		}
+	case imageutil.SourceUnusable(err, data):
+		return nil, "", apiError(http.StatusBadRequest, "bad_request", "Invalid image file")
+	default:
+		slog.ErrorContext(ctx, "encoding library poster", "component", "api", "library_id", id, "error", err)
+		return nil, "", apiError(http.StatusInternalServerError, "internal_error", "Failed to upload poster")
+	}
+}
+
 // UploadLibraryPoster stores a poster image for the library, replacing any
 // previous one, and answers the library with its new presigned poster URL.
+//
+// The poster is stored as uploaded or re-encoded (storedLibraryPoster) under
+// a key that carries the SHA-256 of the stored bytes and an extension for
+// their format (artworkkey.LibraryPosterKey), so each upload has a name of
+// its own. The order is: prepare the bytes, reserve the key with the artwork
+// collector, write the object, point the row at it. The row's trigger queues
+// the key it replaces for the collector, which deletes it after the
+// retention period, so links handed out for the old poster keep working.
+// Only a poster under the legacy
+// library-posters/{id}{ext} name is deleted directly, and only after the row
+// update commits.
 func (h *LibraryHandler) UploadLibraryPoster(ctx context.Context, id int, contentType string, data []byte) (LibraryView, error) {
 	if h.ArtworkStore == nil {
 		return LibraryView{}, apiError(http.StatusServiceUnavailable, "unavailable", "Image storage is not configured")
@@ -1585,31 +1634,53 @@ func (h *LibraryHandler) UploadLibraryPoster(ctx context.Context, id int, conten
 		}
 		return LibraryView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to fetch library")
 	}
-	ext := posterExtension(contentType)
-	if ext == "" {
+	if posterExtension(contentType) == "" {
 		return LibraryView{}, apiError(http.StatusBadRequest, "bad_request", "Unsupported image type; use JPEG, PNG, or WebP")
 	}
 	if len(data) > maxLibraryPosterBytes {
 		return LibraryView{}, apiError(http.StatusRequestEntityTooLarge, "too_large", "Poster must be under 10 MB")
 	}
-	s3Key := fmt.Sprintf("library-posters/%d%s", id, ext)
-	if folder.PosterPath != "" && folder.PosterPath != s3Key {
-		_, _ = h.ArtworkStore.Delete(ctx, []string{folder.PosterPath})
+	// An object the collector does not know about would never be removed if
+	// the upload died before the row named it, so no reservation service means
+	// no write.
+	if h.ArtworkReservations == nil {
+		return LibraryView{}, apiError(http.StatusServiceUnavailable, "unavailable", "Image storage is not configured")
 	}
-	if putErr := h.ArtworkStore.Put(ctx, s3Key, data); putErr != nil {
+	stored, ext, err := storedLibraryPoster(ctx, id, data)
+	if err != nil {
+		return LibraryView{}, err
+	}
+	key := artworkkey.LibraryPosterKeyFor(id, stored, ext)
+	held, err := h.ArtworkReservations.Reserve(ctx, key, artworkkey.ImagePoster, []string{key})
+	if err != nil {
+		slog.ErrorContext(ctx, "reserving library poster", "component", "api", "library_id", id, "error", err)
+		return LibraryView{}, apiError(http.StatusServiceUnavailable, "unavailable", "Failed to upload poster").WithCause(err)
+	}
+	if held {
+		return LibraryView{}, &APIError{
+			Status:     http.StatusServiceUnavailable,
+			Code:       policyErrorUnavailable,
+			Message:    "Library poster is being replaced; try again shortly.",
+			RetryAfter: libraryPosterBusyRetryAfter,
+		}
+	}
+	if putErr := h.ArtworkStore.Put(ctx, key, stored); putErr != nil {
 		slog.ErrorContext(ctx, "uploading library poster", "component", "api", "library_id", id, "error", putErr)
 		return LibraryView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to upload poster")
 	}
-	if err := h.folderRepo.SetPosterPath(ctx, id, s3Key); err != nil {
+	if err := h.folderRepo.SetPosterPath(ctx, id, key); err != nil {
 		slog.ErrorContext(ctx, "saving library poster path", "component", "api", "library_id", id, "error", err)
 		return LibraryView{}, apiError(http.StatusInternalServerError, "internal_error", "Failed to save poster")
 	}
-	folder.PosterPath = s3Key
+	h.deleteLegacyLibraryPoster(ctx, id, folder.PosterPath)
+	folder.PosterPath = key
 	return h.toLibraryResponseWithPoster(ctx, folder), nil
 }
 
 // DeleteLibraryPoster removes the library's poster; a library without one
-// is left as is.
+// is left as is. The row is cleared first. A versioned poster stays in
+// storage for the retention period, queued by the row's trigger; a poster
+// under the library's legacy name is deleted once the row no longer names it.
 func (h *LibraryHandler) DeleteLibraryPoster(ctx context.Context, id int) error {
 	if h.ArtworkStore == nil {
 		return apiError(http.StatusServiceUnavailable, "unavailable", "Image storage is not configured")
@@ -1622,13 +1693,32 @@ func (h *LibraryHandler) DeleteLibraryPoster(ctx context.Context, id int) error 
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to fetch library")
 	}
 	if folder.PosterPath != "" {
-		_, _ = h.ArtworkStore.Delete(ctx, []string{folder.PosterPath})
 		if err := h.folderRepo.ClearPosterPath(ctx, id); err != nil {
 			slog.ErrorContext(ctx, "clearing library poster path", "component", "api", "library_id", id, "error", err)
 			return apiError(http.StatusInternalServerError, "internal_error", "Failed to clear poster")
 		}
+		h.deleteLegacyLibraryPoster(ctx, id, folder.PosterPath)
 	}
 	return nil
+}
+
+// libraryPosterDeleteTimeout bounds the delete of a replaced legacy poster,
+// which runs after the request's row update has committed.
+const libraryPosterDeleteTimeout = 30 * time.Second
+
+// deleteLegacyLibraryPoster deletes the library's own legacy poster object,
+// once the row no longer names it. The row update has committed by then, so a
+// client that disconnects does not cancel the delete. A failure is logged and
+// leaves an orphan.
+func (h *LibraryHandler) deleteLegacyLibraryPoster(ctx context.Context, id int, key string) {
+	if !artworkkey.IsLegacyLibraryPosterKey(id, key) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), libraryPosterDeleteTimeout)
+	defer cancel()
+	if _, err := h.ArtworkStore.Delete(ctx, []string{key}); err != nil {
+		slog.WarnContext(ctx, "deleting a replaced legacy library poster", "component", "api", "library_id", id, "key", key, "error", err)
+	}
 }
 
 func (h *LibraryHandler) providerChainLibrary(ctx context.Context, id int, operation string) error {
@@ -1670,12 +1760,7 @@ func (h *LibraryHandler) LibraryProviders(ctx context.Context, id int) (map[stri
 	return levels, nil
 }
 
-// SetLibraryProviders replaces the library's whole provider chain and wakes
-// the matcher.
-func (h *LibraryHandler) SetLibraryProviders(ctx context.Context, id int, levels map[string][]ProviderChainEntryInput) error {
-	if err := h.providerChainLibrary(ctx, id, "set"); err != nil {
-		return err
-	}
+func providerChainEntries(levels map[string][]ProviderChainEntryInput) []metadata.ChainEntry {
 	var entries []metadata.ChainEntry
 	for level, inputs := range levels {
 		for _, input := range inputs {
@@ -1689,7 +1774,16 @@ func (h *LibraryHandler) SetLibraryProviders(ctx context.Context, id int, levels
 			})
 		}
 	}
-	if err := h.ChainRepo.SetChain(ctx, id, entries); err != nil {
+	return entries
+}
+
+// SetLibraryProviders replaces the library's whole provider chain and wakes
+// the matcher.
+func (h *LibraryHandler) SetLibraryProviders(ctx context.Context, id int, levels map[string][]ProviderChainEntryInput) error {
+	if err := h.providerChainLibrary(ctx, id, "set"); err != nil {
+		return err
+	}
+	if err := h.ChainRepo.SetChain(ctx, id, providerChainEntries(levels)); err != nil {
 		slog.ErrorContext(ctx, "setting provider chain", "component", "api", "error", err)
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to set provider chain")
 	}

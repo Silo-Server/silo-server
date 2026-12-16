@@ -56,6 +56,7 @@
       "started_at": "2026-01-02T02:04:05.123Z",
       "updated_at": "2026-01-02T02:04:05.123Z",
       "position_seconds": 0,
+      "position_updated_at": "2026-01-02T02:04:05.123Z",
       "is_paused": false,
       "has_playback_control": true,
       "stream_location": "remote",

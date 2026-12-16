@@ -60,7 +60,7 @@ func PreferUnconvertedAudioTrackV3(file *models.MediaFile, chosen int, outcome f
 	best := -1
 	var bestOutcome StartAudioOutcomeV3
 	for i, track := range tracks {
-		if i == chosen || !mediatrack.MainAudioTrack(track) || !sameAudioLanguage(track.Language, tracks[chosen].Language) ||
+		if i == chosen || !mediatrack.IsMainAudioTrack(track) || !sameAudioLanguage(track.Language, tracks[chosen].Language) ||
 			!AudioTrackDecodable(tracks, i, file.CodecAudio) {
 			continue
 		}

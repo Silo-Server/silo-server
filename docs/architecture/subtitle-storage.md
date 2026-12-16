@@ -85,11 +85,11 @@ verification and a transactional recheck of the immutable key and identity.
 Confirmed refusal or duplicate reuse cleans only the unpublished candidate.
 An uncertain transaction reply retains the candidate because publication may
 have committed. Ready/completed notifications require a confirmed publication
-result; a refused stale publisher does not announce another terminal outcome.
-An unknown commit outcome remains distinct through the service boundary: it
-causes neither a failure-state write nor a definitive failure notification.
-Callers reconcile the persisted job instead of interpreting a lost reply as a
-failed job.
+result. When publication fails because the job is inactive or the commit
+outcome is uncertain, the worker leaves the row unchanged. For a live track
+it checks the stored status. Only a confirmed cancellation triggers the
+existing `subtitle_translation_failed` event so the player can restore its
+previous selection. A lost commit reply alone cannot establish failure.
 Notifications remain best effort. There is no durable request replay receipt
 or orphan cleanup guarantee.
 

@@ -18,6 +18,9 @@ type DesiredTracksV3 struct {
 	PlanID string `json:"plan_id"`
 	// Audio is nil when the file the attempt started on had no audio.
 	Audio *DesiredAudioTrackV3 `json:"audio,omitempty"`
+	// AlternateAudio is the automatic choice on a fallback file. It only
+	// applies there, since matching it back can lose the original selection.
+	AlternateAudio *DesiredAudioTrackV3 `json:"alternate_audio,omitempty"`
 	// Subtitle is nil when the viewer wants no subtitle.
 	Subtitle *DesiredSubtitleTrackV3 `json:"subtitle,omitempty"`
 }

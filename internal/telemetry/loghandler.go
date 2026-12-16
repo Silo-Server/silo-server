@@ -2,7 +2,9 @@ package telemetry
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"reflect"
 
 	"go.opentelemetry.io/contrib/bridges/otelslog"
 	logapi "go.opentelemetry.io/otel/log"
@@ -19,7 +21,9 @@ func NewOTelHandler(lp logapi.LoggerProvider) slog.Handler {
 	}
 }
 
-// bestEffortHandler wraps a handler so its Handle never returns an error.
+// bestEffortHandler wraps a handler so its Handle never returns an error. It
+// also rewrites named scalar values (see normalizeValue) before they reach
+// otelslog, which exports any type it does not know as "unhandled: (type) value".
 type bestEffortHandler struct {
 	inner slog.Handler
 }
@@ -29,6 +33,9 @@ func (h *bestEffortHandler) Enabled(ctx context.Context, level slog.Level) bool 
 }
 
 func (h *bestEffortHandler) Handle(ctx context.Context, r slog.Record) error {
+	if nr, changed := normalizeRecord(r); changed {
+		r = nr
+	}
 	// Swallow export errors: telemetry is best-effort and must never break the
 	// fan-out chain.
 	_ = h.inner.Handle(ctx, r)
@@ -36,11 +43,127 @@ func (h *bestEffortHandler) Handle(ctx context.Context, r slog.Record) error {
 }
 
 func (h *bestEffortHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	attrs, _ = normalizeAttrs(attrs)
 	return &bestEffortHandler{inner: h.inner.WithAttrs(attrs)}
 }
 
 func (h *bestEffortHandler) WithGroup(name string) slog.Handler {
 	return &bestEffortHandler{inner: h.inner.WithGroup(name)}
+}
+
+// normalizeRecord returns r with every named scalar attribute value rewritten
+// (see normalizeValue) and true, or r and false when nothing needed rewriting,
+// in which case no new record or attribute slice is built.
+func normalizeRecord(r slog.Record) (slog.Record, bool) {
+	var out []slog.Attr
+	i := 0
+	r.Attrs(func(a slog.Attr) bool {
+		na, changed := normalizeAttr(a)
+		if changed && out == nil {
+			// First rewrite: copy the i attributes already seen unchanged.
+			out = make([]slog.Attr, 0, r.NumAttrs())
+			j := 0
+			r.Attrs(func(prev slog.Attr) bool {
+				if j == i {
+					return false
+				}
+				out = append(out, prev)
+				j++
+				return true
+			})
+		}
+		if out != nil {
+			out = append(out, na)
+		}
+		i++
+		return true
+	})
+	if out == nil {
+		return r, false
+	}
+	nr := slog.NewRecord(r.Time, r.Level, r.Message, r.PC)
+	nr.AddAttrs(out...)
+	return nr, true
+}
+
+// normalizeAttrs returns attrs with every named scalar value rewritten and
+// true, or attrs itself and false when nothing needed rewriting. It never
+// modifies the caller's slice.
+func normalizeAttrs(attrs []slog.Attr) ([]slog.Attr, bool) {
+	var out []slog.Attr
+	for i, a := range attrs {
+		na, changed := normalizeAttr(a)
+		if changed && out == nil {
+			out = make([]slog.Attr, i, len(attrs))
+			copy(out, attrs[:i])
+		}
+		if out != nil {
+			out = append(out, na)
+		}
+	}
+	if out == nil {
+		return attrs, false
+	}
+	return out, true
+}
+
+func normalizeAttr(a slog.Attr) (slog.Attr, bool) {
+	v, changed := normalizeValue(a.Value)
+	if !changed {
+		return a, false
+	}
+	return slog.Attr{Key: a.Key, Value: v}, true
+}
+
+// normalizeValue rewrites a slog.KindAny value whose dynamic type is a named
+// scalar (underlying kind string, bool, int*, uint* or float*) to the matching
+// slog kind, because otelslog exports every type it does not know as
+// "unhandled: (pkg.Type) value". A type with a String method logs that text,
+// as the console's text handler prints it. Groups are walked. LogValuers,
+// errors, slices, maps and everything else pass through untouched.
+func normalizeValue(v slog.Value) (slog.Value, bool) {
+	switch v.Kind() {
+	case slog.KindAny:
+		return namedScalar(v.Any())
+	case slog.KindGroup:
+		g, changed := normalizeAttrs(v.Group())
+		if !changed {
+			return v, false
+		}
+		return slog.GroupValue(g...), true
+	default:
+		return v, false
+	}
+}
+
+func namedScalar(v any) (slog.Value, bool) {
+	if v == nil {
+		return slog.Value{}, false
+	}
+	if _, isErr := v.(error); isErr {
+		return slog.Value{}, false // otelslog exports the Error text
+	}
+	rv := reflect.ValueOf(v)
+	var out slog.Value
+	switch rv.Kind() {
+	case reflect.String:
+		out = slog.StringValue(rv.String())
+	case reflect.Bool:
+		out = slog.BoolValue(rv.Bool())
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		out = slog.Int64Value(rv.Int())
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		out = slog.Uint64Value(rv.Uint())
+	case reflect.Float32, reflect.Float64:
+		out = slog.Float64Value(rv.Float())
+	default:
+		return slog.Value{}, false
+	}
+	if _, ok := v.(fmt.Stringer); ok {
+		// fmt recovers a panic inside String, as the console handler does.
+		out = slog.StringValue(fmt.Sprint(v))
+	}
+	return out, true
 }
 
 // LevelGated wraps a handler so both Enabled and Handle are gated by the shared

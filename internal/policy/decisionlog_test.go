@@ -4,29 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgconn"
-
 	"github.com/Silo-Server/silo-server/internal/partman"
 )
-
-type fakeDecisionLogDB struct {
-	mu       sync.Mutex
-	argCount []int
-	calls    chan int
-}
-
-func (f *fakeDecisionLogDB) Exec(_ context.Context, _ string, arguments ...any) (pgconn.CommandTag, error) {
-	count := len(arguments) / 14
-	f.mu.Lock()
-	f.argCount = append(f.argCount, len(arguments))
-	f.mu.Unlock()
-	f.calls <- count
-	return pgconn.CommandTag{}, nil
-}
 
 func TestDecisionLoggerDropsWhenBufferFull(t *testing.T) {
 	logger := newDecisionLogger(nil, "node-a", WithDecisionLogBufferSize(1))

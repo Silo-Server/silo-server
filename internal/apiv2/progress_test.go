@@ -79,6 +79,7 @@ func (r policyResolver) Resolve(ctx context.Context, in access.ResolveInput) (ac
 	scope.LibrariesRestricted = r.scope.LibrariesRestricted
 	scope.DisabledLibraryIDs = r.scope.DisabledLibraryIDs
 	scope.MaxContentRating = r.scope.MaxContentRating
+	scope.AllowUnratedContent = r.scope.AllowUnratedContent
 	scope.PolicyRevision = r.scope.PolicyRevision
 	return scope, nil
 }

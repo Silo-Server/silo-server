@@ -707,7 +707,8 @@ func sourceConversionPreflightArgs(request SourcePreflightRequest, position floa
 			if device == "" {
 				device = "0"
 			}
-			args = append(args, "-init_hw_device", "cuda=cu:"+device, "-filter_hw_device", "cu", "-hwaccel", "cuda", "-hwaccel_output_format", "cuda")
+			args = append(args, CUDAInitDeviceArgs("cu", device)...)
+			args = append(args, "-filter_hw_device", "cu", "-hwaccel", "cuda", "-hwaccel_output_format", "cuda")
 		case BackendVideoToolbox:
 			if request.SoftwareVideoDecode {
 				args = append(args, "-init_hw_device", "videotoolbox=vt", "-filter_hw_device", "vt")
@@ -737,12 +738,19 @@ func sourceConversionPreflightArgs(request SourcePreflightRequest, position floa
 }
 
 // sourceConversionPreflightFilter builds the selected executor's graph,
-// including the download path needed for CUDA color conversion of SDR bases.
+// including the download path needed for legacy CUDA color conversion of SDR
+// bases and scale_vt's CPU download.
 func sourceConversionPreflightFilter(request SourcePreflightRequest) string {
 	if request.Mode == ModeSoftware {
 		return SoftwareFilter(request.Kind, request.Filter)
 	}
 	if request.Backend == BackendVideoToolbox {
+		if VideoToolboxOutputsHardwareNV12(request.Filter) {
+			if request.SoftwareVideoDecode {
+				return VideoToolboxUploadFilter(request.Kind, request.SourceBitDepth) + "," + VideoToolboxToneMapFilter(request.Filter, request.Kind, 0) + "," + HDRMetadataRemovalFilter()
+			}
+			return SourceParameters(request.Kind) + "," + VideoToolboxToneMapFilter(request.Filter, request.Kind, 0) + "," + HDRMetadataRemovalFilter()
+		}
 		filter := ""
 		if request.SoftwareVideoDecode {
 			filter = VideoToolboxUploadFilter(request.Kind, request.SourceBitDepth) + ","
@@ -750,13 +758,13 @@ func sourceConversionPreflightFilter(request SourcePreflightRequest) string {
 		return filter + VideoToolboxFilter("iw", "ih") + "," + VideoToolboxDownloadFilter(request.SourceBitDepth) + "," + HDRMetadataRemovalFilter()
 	}
 	if request.Backend == BackendNVENC {
-		if IsSDRSource(request.Kind) {
+		if IsSDRSource(request.Kind) && !CUDASupportsSDR(request.Filter) {
 			return "hwdownload,format=" + NVENCSoftwareFallbackPixelFormat(request.SourceBitDepth) + "," + SoftwareFilter(request.Kind, "") + ",format=nv12,hwupload_cuda"
 		}
-		return SourceParameters(request.Kind) + "," + CUDAFilter(request.Kind) + "," + HDRMetadataRemovalFilter()
+		return SourceParameters(request.Kind) + "," + CUDAFilterWith(request.Filter, request.Kind, 0) + "," + HDRMetadataRemovalFilter()
 	}
-	if request.Backend == BackendQSV || request.Filter == HardwareFilterOpenCL {
-		filter := IntelFilter(request.Kind, 0)
+	if request.Backend == BackendQSV || IsOpenCLFilter(request.Filter) {
+		filter := IntelFilter(request.Filter, request.Kind, 0)
 		if request.Backend == BackendQSV {
 			filter += "," + QSVInteropFilter()
 		}

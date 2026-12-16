@@ -1,8 +1,9 @@
+import { usePartyUpgrades } from "@/components/watchtogether/usePartyUpgrades";
 import { captureRoomCreationDraft } from "@/api/v2/watchTogetherCreate";
 import { episodeAirDateLabel, episodeSubtitle } from "@/lib/episodeCardLabels";
 import { updateRoomPolicy } from "@/api/v2/watchTogetherPolicy";
 import { stageRoomItem } from "@/api/v2/watchTogetherStage";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { isCapturedProfileAuthorityActive, StaleApiRequestContextError } from "@/api/client";
 import { Button } from "@/components/ui/button";
@@ -18,7 +19,9 @@ import { useOptionalAuth } from "@/hooks/useAuth";
 import { useSettingValue } from "@/hooks/queries/settingValues";
 import { useViewTransitionNavigate } from "@/hooks/useViewTransition";
 import { useSeasonEpisodes, useSeasons } from "@/hooks/queries/episodes";
-import { codeNumber, useT, type MessageKey } from "@/i18n";
+import { useT, type MessageKey } from "@/i18n";
+import EpisodeRangeBadge from "@/components/EpisodeRangeBadge";
+import { formatEpisodeNumberRange } from "@/lib/episodeRange";
 import { createWatchTogetherRoom, type WatchTogetherSelectionMode } from "@/lib/watchTogether";
 import { copyWatchTogetherInvite } from "@/lib/watchTogetherActions";
 import { decodeThumbhash } from "@/lib/thumbhash";
@@ -41,8 +44,14 @@ export interface StartPartySheetProps {
   onOpenChange: (open: boolean) => void;
   /** The page's item: the movie, or the series/season/episode the target belongs to. */
   item: ItemDetail;
-  /** The concrete item to stage; for a series this is the next-up episode when known. */
-  initialTarget: StartPartyTarget | null;
+  /**
+   * The concrete item to stage unless the host picks another episode; for a
+   * series this is the next-up episode when known. The sheet follows it while
+   * open, so a default that advances is the one staged.
+   */
+  defaultTarget: StartPartyTarget | null;
+  /** The default target is still loading; Create waits for it unless the host picks one. */
+  targetLoading?: boolean;
   /** The series to drill into when the user wants a different episode. */
   seriesId?: string;
   initialSeasonNumber?: number;
@@ -129,14 +138,15 @@ function EpisodeChooser({
                 className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-start hover:bg-white/[0.04]"
               >
                 <span
-                  className={`text-muted-foreground shrink-0 text-xs font-semibold tabular-nums ${airDateLabel ? "" : "w-7"}`}
+                  className={`text-muted-foreground shrink-0 text-xs font-semibold whitespace-nowrap tabular-nums ${airDateLabel ? "" : "min-w-7"}`}
                 >
                   {airDateLabel ??
                     t("web.watchTogether.common.episodeNumber", {
-                      number: codeNumber(episode.episode_number),
+                      number: formatEpisodeNumberRange(episode),
                     })}
                 </span>
                 <span className="min-w-0 flex-1 truncate text-sm">{episode.title}</span>
+                <EpisodeRangeBadge episode={episode} />
                 {episode.user_data?.played ? (
                   <span className="text-muted-foreground text-[0.6875rem]">
                     {t("web.watchTogether.startSheet.watched")}
@@ -161,7 +171,7 @@ function EpisodeChooser({
 
 /**
  * "Start a party with this" from a title's page. One click creates the room,
- * applies the pause policy, stages the item, copies the invite and lands in
+ * applies the playback policy, stages the item, copies the invite and lands in
  * the room. Every step runs under the authority captured at the click; a
  * replaced profile aborts silently rather than finishing in the wrong session.
  */
@@ -169,7 +179,8 @@ export function StartPartySheet({
   open,
   onOpenChange,
   item,
-  initialTarget,
+  defaultTarget,
+  targetLoading = false,
   seriesId,
   initialSeasonNumber,
 }: StartPartySheetProps) {
@@ -180,34 +191,39 @@ export function StartPartySheet({
   const savedPolicy = useSettingValue<string>(SETTING_KEYS.WATCH_PARTY_GUEST_CONTROL_POLICY, {
     enabled: open,
   });
-  // null follows the profile's saved choice, which the server applies to the
-  // new room itself; the switch overrides it once the host flips it.
-  const [guestsCanPauseChoice, setGuestsCanPause] = useState<boolean | null>(null);
+  // Leave the saved profile choice intact until the host chooses a new grant.
+  const upgrades = usePartyUpgrades(open);
+  const [guestChoice, setGuestChoice] = useState<"everyone" | "limited" | "host" | null>(null);
+  const guestsCanPauseChoice = guestChoice === null ? null : guestChoice !== "host";
   const guestsCanPause = guestsCanPauseChoice ?? savedPolicy.value === "guest_play_pause";
   const refetchSavedPolicy = savedPolicy.refetch;
-  const [target, setTarget] = useState<StartPartyTarget | null>(initialTarget);
+  // Only an episode the host picks here is stored, and only for this opening
+  // and item. Otherwise the sheet stages the page's current default, which
+  // can arrive after the sheet opens or advance while it is open.
+  const [picked, setPicked] = useState<StartPartyTarget | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
-  // Detail pages pass a new initialTarget object on every render, so reset on
-  // open or when the page's item changes, never on identity alone: a page
-  // render must not undo the episode or switch choice the host made here.
-  const initialTargetRef = useRef(initialTarget);
-  useEffect(() => {
-    initialTargetRef.current = initialTarget;
-  });
-  const initialTargetId = initialTarget?.content_id;
-  useEffect(() => {
+  // Reset during render, not in an effect, so a pick from the previous opening
+  // or item never renders or satisfies the Create gate.
+  const [scope, setScope] = useState({ open, itemId: item.content_id });
+  if (scope.open !== open || scope.itemId !== item.content_id) {
+    const opening = open && !scope.open;
+    setScope({ open, itemId: item.content_id });
     if (open) {
-      setTarget(initialTargetRef.current);
+      setPicked(null);
       setChoosing(false);
-      setBusy(false);
+      // A create still in flight keeps Create locked until it settles; only a
+      // fresh opening starts idle.
+      if (opening) {
+        setGuestChoice(null);
+        setBusy(false);
+      }
     }
-  }, [open, initialTargetId]);
+  }
+  const target = picked ?? defaultTarget;
   useEffect(() => {
     if (open) {
-      setGuestsCanPause(null);
-      // Re-read on every open: the cached value can be minutes old, and the
-      // sheet writes what it shows back to the room and the profile.
+      // Refresh the displayed preference without clearing an explicit choice.
       void refetchSavedPolicy({ cancelRefetch: false });
     }
   }, [open, refetchSavedPolicy]);
@@ -229,28 +245,31 @@ export function StartPartySheet({
       const created = await createWatchTogetherRoom(draft);
       if (!active() || !created.room_access_token) return;
       const roomId = created.room.room_id;
-      // Make the room match the switch the host saw. An explicit choice is
-      // also saved for the next party unless it already is. An untouched
-      // switch whose saved value could not be read leaves the server's choice
-      // and says what it was.
+      // An untouched sheet inherits the server's current profile choice.
+      // The older profile enum cannot distinguish a pause grant from full controls.
       const policy = guestsCanPause ? "guest_play_pause" : "host_only";
-      const explicit = guestsCanPauseChoice !== null;
-      const alreadySaved = savedPolicy.isSuccess && savedPolicy.value === policy;
-      if (!explicit && !savedPolicy.isSuccess) {
-        if (created.room.guest_control_policy !== policy)
+      const seek = guestChoice === "everyone";
+      const inherit =
+        guestChoice === null &&
+        (upgrades || !savedPolicy.isSuccess || created.room.guest_control_policy === policy);
+      if (inherit) {
+        if (upgrades || created.room.guest_control_policy !== policy) {
           toast.info(
-            created.room.guest_control_policy === "guest_play_pause"
-              ? t("web.watchTogether.startSheet.policyGuestsCanPause")
-              : t("web.watchTogether.startSheet.policyHostOnly"),
+            created.room.guest_control_policy !== "guest_play_pause"
+              ? t("web.watchTogether.startSheet.policyHostOnly")
+              : created.room.guests_can_seek
+                ? t("watchParty.next.sharedControls")
+                : t("watchParty.next.legacy"),
           );
-      } else if (created.room.guest_control_policy !== policy || (explicit && !alreadySaved)) {
+        }
+      } else {
         const notApplied = () =>
           toast.error(
             guestsCanPause
               ? t("web.watchTogether.startSheet.policyFailed")
               : t("web.watchTogether.startSheet.policyHostOnlyFailed"),
           );
-        const updated = await updateRoomPolicy(roomId, policy, authority!).catch(
+        const updated = await updateRoomPolicy(roomId, policy, authority!, seek).catch(
           (error: unknown) => {
             if (error instanceof StaleApiRequestContextError) throw error;
             notApplied();
@@ -258,6 +277,8 @@ export function StartPartySheet({
           },
         );
         if (updated && updated.room.guest_control_policy !== policy) notApplied();
+        else if (updated && seek && !updated.room.guests_can_seek)
+          toast.error(t("web.watchTogether.actions.genericFailed"));
         if (!active()) return;
       }
       if (target && mode === "host_pick") {
@@ -314,12 +335,12 @@ export function StartPartySheet({
     auth?.profile,
     auth?.user,
     guestsCanPause,
-    guestsCanPauseChoice,
+    guestChoice,
+    upgrades,
+    savedPolicy.isSuccess,
     mode,
     navigate,
     onOpenChange,
-    savedPolicy.isSuccess,
-    savedPolicy.value,
     t,
     target,
   ]);
@@ -376,7 +397,7 @@ export function StartPartySheet({
               initialSeasonNumber={initialSeasonNumber}
               episodeLabels={item.episode_labels}
               onPick={(episode, seasonNumber) => {
-                setTarget({
+                setPicked({
                   content_id: episode.content_id,
                   title: episode.title,
                   subtitle: episodeSubtitle(
@@ -384,6 +405,7 @@ export function StartPartySheet({
                     episode.air_date,
                     seasonNumber,
                     episode.episode_number,
+                    episode.episode_number_end,
                   ),
                   poster_url: item.poster_url,
                   poster_thumbhash: item.poster_thumbhash,
@@ -450,20 +472,44 @@ export function StartPartySheet({
           })}
         </div>
 
-        <label className="flex items-center justify-between gap-3 text-sm">
-          <span>
-            <span className="font-medium">{t("web.watchTogether.startSheet.allowPause")}</span>
-            <span className="text-muted-foreground block text-xs">
-              {t("web.watchTogether.startSheet.allowPauseHint")}
+        {upgrades ? (
+          <fieldset className="flex flex-col gap-2 text-sm">
+            <legend className="mb-2 font-medium">{t("watchParty.next.controls")}</legend>
+            {(["profile", "host", "everyone"] as const).map((choice) => (
+              <label key={choice} className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="party-controls"
+                  checked={(guestChoice ?? "profile") === choice}
+                  onChange={() => setGuestChoice(choice === "profile" ? null : choice)}
+                />
+                {choice === "profile"
+                  ? t("web.settings.library.profileDefault")
+                  : choice === "host"
+                    ? t("watchParty.next.hostOnly")
+                    : t("watchParty.next.sharedControls")}
+              </label>
+            ))}
+          </fieldset>
+        ) : (
+          <label className="flex items-center justify-between gap-3 text-sm">
+            <span>
+              <span className="font-medium">{t("web.watchTogether.startSheet.allowPause")}</span>
+              <span className="text-muted-foreground block text-xs">
+                {t("web.watchTogether.startSheet.allowPauseHint")}
+              </span>
             </span>
-          </span>
-          <Switch checked={guestsCanPause} onCheckedChange={setGuestsCanPause} />
-        </label>
+            <Switch
+              checked={guestsCanPause}
+              onCheckedChange={(on) => setGuestChoice(on ? "limited" : "host")}
+            />
+          </label>
+        )}
 
         <Button
           type="button"
           onClick={() => void create()}
-          disabled={busy || choosing || savedPolicy.isFetching}
+          disabled={busy || choosing || savedPolicy.isFetching || (targetLoading && !target)}
           className="h-11"
         >
           {busy

@@ -194,7 +194,7 @@ func (s *Service) textConfig(ctx context.Context, recheckUsage bool) (llm.Config
 	}
 	effective := config.EffectiveAdminSettings(values)
 	baseURL, apiKey := config.ResolveAIEndpoint(effective, config.AITextProviderSettingKey, config.AICapabilityChat)
-	cfg := llm.Config{AuthMode: effective[authModeSetting], BaseURL: baseURL, APIKey: apiKey, ChatModel: effective[chatModelSetting], ReasoningEffort: effective[reasoningEffortSetting]}
+	cfg := llm.Config{AuthMode: effective[authModeSetting], ProviderID: strings.TrimSpace(effective[config.AITextProviderSettingKey]), BaseURL: baseURL, APIKey: apiKey, ChatModel: effective[chatModelSetting], ReasoningEffort: effective[reasoningEffortSetting]}
 	cfg.ServiceTier = config.ResolveAIServiceTier(effective)
 	if recheckUsage {
 		cfg.AuthMode = authModeChatGPT

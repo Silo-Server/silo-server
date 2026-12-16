@@ -12,7 +12,6 @@ import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useOnViewTranslation } from "@/hooks/useOnViewTranslation";
 import CastCarousel from "@/components/CastCarousel";
 import CrewList from "@/components/CrewList";
-import EditMetadataDialog from "@/components/EditMetadataDialog";
 import PageBack from "@/components/PageBack";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import DetailHero from "./DetailHero";
@@ -28,6 +27,7 @@ import { hasMachineTranslation } from "./components/machineTranslation";
 import EpisodesTranslationAction from "./components/EpisodesTranslationAction";
 import { useEpisodePlaybackList } from "./useEpisodePlaybackList";
 import { useT } from "@/i18n";
+import { ItemMetadataDialogLoader } from "@/components/admin/libraries/metadata/ItemMetadataDialogLoader";
 
 export default function SeasonContent({
   item,
@@ -98,6 +98,7 @@ export default function SeasonContent({
             firstUnwatched.air_date,
             firstUnwatched.season_number,
             firstUnwatched.episode_number,
+            firstUnwatched.episode_number_end,
           ),
           poster_url: item.poster_url,
           poster_thumbhash: item.poster_thumbhash,
@@ -118,7 +119,10 @@ export default function SeasonContent({
 
   const breadcrumb = (
     <DetailBreadcrumb
-      segments={[{ label: seriesTitle, href: seriesHref }, { label: seasonIndicator }]}
+      segments={[
+        { label: seriesTitle, href: seriesHref, itemType: "series" },
+        { label: seasonIndicator },
+      ]}
     />
   );
 
@@ -129,6 +133,7 @@ export default function SeasonContent({
       <div className="px-4 py-6 sm:px-6 sm:py-10 lg:px-12">
         <ViewTransitionLink
           to={seriesHref}
+          itemType="series"
           up
           className="text-muted-foreground hover:text-foreground text-sm"
         >
@@ -182,7 +187,7 @@ export default function SeasonContent({
                 canCurateMetadata
                   ? (mode) =>
                       refreshMetadataMutation.mutate({
-                        item,
+                        item: { ...item, library_id: libraryId },
                         mode,
                         onReplaced: (contentID) =>
                           navigate(buildItemHref({ contentId: contentID, libraryId }), {
@@ -254,8 +259,12 @@ export default function SeasonContent({
           </div>
         )}
       </div>
-      {canCurateMetadata && (
-        <EditMetadataDialog item={item} open={editOpen} onOpenChange={setEditOpen} />
+      {canCurateMetadata && editOpen && (
+        <ItemMetadataDialogLoader
+          libraryId={libraryId}
+          item={item}
+          onClose={() => setEditOpen(false)}
+        />
       )}
       {watchTogether.sheet}
     </div>

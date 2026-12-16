@@ -1,14 +1,7 @@
 name: Trusted Linux CI
 
-# Runner-group policy allows this file only at refs/heads/main.
-# The host controller checks live membership and creates a runner for this run.
 on:
   workflow_call:
-    inputs:
-      self_hosted:
-        type: boolean
-        required: false
-        default: false
 
 permissions:
   contents: read
@@ -27,7 +20,7 @@ env:
 jobs:
   prune-go-caches:
     name: Prune old Go caches
-    if: ${{ !inputs.self_hosted && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule' }}
+    if: ${{ github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule' }}
     runs-on: ubuntu-24.04
     permissions:
       actions: write
@@ -57,9 +50,8 @@ jobs:
             gh cache delete "$cache_id"
           done <<< "$cache_ids"
 
-  # Selection runs on a hosted runner and uses trusted tools from main, even
-  # when a PR checks out an older or modified copy of those tools. Every
-  # private-runner job waits for it, so it does nothing else.
+  # Select jobs with the tools from main even when a PR changes them.
+  # The Go and web jobs wait for this step.
   #
   # The tools come from a sparse checkout of this workflow's own commit on
   # main rather than `uses: Silo-Server/silo-server/...@main`, which downloads
@@ -105,8 +97,7 @@ jobs:
         with:
           operation: plan
 
-  # These gate every run but do not feed job selection, so they run beside
-  # it instead of delaying the private-runner jobs.
+  # Repository checks run alongside job selection on every run.
   repo-checks:
     name: Repository checks
     runs-on: ubuntu-24.04
@@ -235,7 +226,7 @@ jobs:
       # turns toolchain switching off, and a range pinned here would come from
       # main.
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: false
@@ -262,9 +253,7 @@ jobs:
           BASE_REF: origin/${{ github.base_ref || github.event.repository.default_branch }}
         run: make verify-migrations
       - name: Verify Prometheus rule tests
-        run: |
-          docker pull prom/prometheus:v3.5.0
-          make verify-prometheus-rules
+        run: make verify-prometheus-rules
       # - name: Check migration lock risk with squawk
       #   run: squawk migrations/sql/*.sql
       # Not measured; needs a prototype. Prior sample: 457 findings in 146 files.
@@ -294,7 +283,7 @@ jobs:
     # runs-on: ubuntu-24.04-arm # Declined: retain the existing Go runner architecture.
     needs: select
     if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.go != 'false') }}
-    runs-on: ${{ inputs.self_hosted && (github.repository == 'Silo-Server/silo-server' && ((github.event_name == 'pull_request' && contains(fromJSON(vars.SILO_CI_MEMBERS || '[]'), github.event.pull_request.user.login)) || (github.event_name != 'pull_request' && contains(fromJSON('["refs/heads/main","refs/heads/apiv2"]'), github.ref)))) && fromJSON(format('["self-hosted","linux","x64","silo-linux","silo-run-{0}-{1}","silo-job-go-lint"]', github.run_id, github.run_attempt)) || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     steps:
       # github.com/h2non/bimg binds libvips through cgo and pkg-config, so
       # nothing under ./... compiles without the headers. The Dockerfile
@@ -304,14 +293,12 @@ jobs:
       # reuse these steps through their anchors.
       - &libvips-cache-key
         name: Read the libvips cache key
-        if: runner.environment == 'github-hosted'
         id: libvips-cache-key
         shell: bash
         run: echo "key=libvips-dev-${ImageOS:?}-${ImageVersion:?}-${RUNNER_ARCH}" >> "$GITHUB_OUTPUT"
 
       - &libvips-restore
         name: Restore the libvips packages
-        if: runner.environment == 'github-hosted'
         id: libvips-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -323,7 +310,6 @@ jobs:
         shell: bash
         run: |
           : > "$RUNNER_TEMP/libvips.log"
-          # The disposable private runner image already includes these headers.
           if pkg-config --exists vips; then
             echo 0 > "$RUNNER_TEMP/libvips.status"
             exit 0
@@ -343,19 +329,17 @@ jobs:
                 -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources
                 -o Dir::Etc::sourceparts=-
               )
-              if [ "$RUNNER_ENVIRONMENT" = github-hosted ]; then
-                mkdir -p "$RUNNER_TEMP/libvips-debs"
-                apt_options+=(-o "Dir::Cache::archives=$RUNNER_TEMP/libvips-debs")
-                # The restore has no fallback keys, so packages are present only
-                # when they were saved on this runner image. apt then installs
-                # them as local files without updating its package lists; if it
-                # cannot, the update and install below run as usual.
-                debs=("$RUNNER_TEMP"/libvips-debs/*.deb)
-                if [ -e "${debs[0]}" ]; then
-                  echo "apt-get install cached"
-                  if sudo apt-get "${apt_options[@]}" install -y --no-install-recommends --no-download "${debs[@]}"; then
-                    exit 0
-                  fi
+              mkdir -p "$RUNNER_TEMP/libvips-debs"
+              apt_options+=(-o "Dir::Cache::archives=$RUNNER_TEMP/libvips-debs")
+              # The restore has no fallback keys, so packages are present only
+              # when they were saved on this runner image. apt then installs
+              # them as local files without updating its package lists; if it
+              # cannot, the update and install below run as usual.
+              debs=("$RUNNER_TEMP"/libvips-debs/*.deb)
+              if [ -e "${debs[0]}" ]; then
+                echo "apt-get install cached"
+                if sudo apt-get "${apt_options[@]}" install -y --no-install-recommends --no-download "${debs[@]}"; then
+                  exit 0
                 fi
               fi
               echo "apt-get update"
@@ -406,7 +390,7 @@ jobs:
 
       - &libvips-save
         name: Save the libvips packages
-        if: runner.environment == 'github-hosted' && github.event_name != 'pull_request' && steps.libvips-cache.outputs.cache-hit != 'true'
+        if: github.event_name != 'pull_request' && steps.libvips-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/libvips-debs/*.deb
@@ -418,7 +402,6 @@ jobs:
       # Without the second cache both lint steps below analyzed all of ./...
       # from scratch on every run, which was most of the old job's time.
       - name: Restore the golangci-lint binary
-        if: runner.environment == 'github-hosted'
         id: golangci-lint-binary
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -443,7 +426,7 @@ jobs:
           fi
 
       - name: Restore the golangci-lint analysis cache
-        if: runner.environment == 'github-hosted' && github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/golangci-lint
@@ -452,7 +435,7 @@ jobs:
             golangci-lint-cache-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-
 
       - name: Restore and save the golangci-lint analysis cache
-        if: runner.environment == 'github-hosted' && github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/golangci-lint
@@ -481,7 +464,7 @@ jobs:
         run: make -f .ci-tools/.github/actions/ci-tools/go-checks.mk --keep-going lint
 
       - name: Save the Go cache
-        if: success() && runner.environment == 'github-hosted' && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
+        if: success() && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
         uses: ./.github/actions/save-go-cache
         with:
           job-status: ${{ job.status }}
@@ -495,7 +478,7 @@ jobs:
     name: Go vet and contracts
     needs: select
     if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.go != 'false') }}
-    runs-on: ${{ inputs.self_hosted && (github.repository == 'Silo-Server/silo-server' && ((github.event_name == 'pull_request' && contains(fromJSON(vars.SILO_CI_MEMBERS || '[]'), github.event.pull_request.user.login)) || (github.event_name != 'pull_request' && contains(fromJSON('["refs/heads/main","refs/heads/apiv2"]'), github.ref)))) && fromJSON(format('["self-hosted","linux","x64","silo-linux","silo-run-{0}-{1}","silo-job-go-vet"]', github.run_id, github.run_attempt)) || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     steps:
       - *libvips-cache-key
       - *libvips-restore
@@ -545,7 +528,7 @@ jobs:
         run: make -f .ci-tools/.github/actions/ci-tools/go-checks.mk --keep-going vet contracts
 
       - name: Save the Go cache
-        if: success() && runner.environment == 'github-hosted' && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
+        if: success() && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
         uses: ./.github/actions/save-go-cache
         with:
           job-status: ${{ job.status }}
@@ -557,7 +540,7 @@ jobs:
     # seeded findings and wall/runner-time measurements show equivalent gates.
     needs: select
     if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.go != 'false') }}
-    runs-on: ${{ inputs.self_hosted && (github.repository == 'Silo-Server/silo-server' && ((github.event_name == 'pull_request' && contains(fromJSON(vars.SILO_CI_MEMBERS || '[]'), github.event.pull_request.user.login)) || (github.event_name != 'pull_request' && contains(fromJSON('["refs/heads/main","refs/heads/apiv2"]'), github.ref)))) && fromJSON(format('["self-hosted","linux","x64","silo-linux","silo-run-{0}-{1}","silo-job-go-test"]', github.run_id, github.run_attempt)) || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     steps:
       - *libvips-cache-key
       - *libvips-restore
@@ -618,7 +601,7 @@ jobs:
           make -f .ci-tools/.github/actions/ci-tools/go-checks.mk tests
 
       - name: Save the Go cache
-        if: ${{ !cancelled() && runner.environment == 'github-hosted' && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule' }}
+        if: ${{ !cancelled() && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule' }}
         uses: ./.github/actions/save-go-cache
         with:
           job-status: ${{ job.status }}
@@ -629,7 +612,7 @@ jobs:
       # Scheduled executions refresh modules under the existing policy, while
       # the composite action never prunes or saves compiled entries on schedule.
       - name: Save the shared module cache on schedule
-        if: ${{ !cancelled() && runner.environment == 'github-hosted' && github.ref_name == github.event.repository.default_branch && github.event_name == 'schedule' }}
+        if: ${{ !cancelled() && github.ref_name == github.event.repository.default_branch && github.event_name == 'schedule' }}
         uses: ./.github/actions/save-go-cache
         with:
           job-status: ${{ job.status }}
@@ -641,7 +624,7 @@ jobs:
     name: Go integration
     needs: select
     if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.go != 'false') }}
-    runs-on: ${{ inputs.self_hosted && (github.repository == 'Silo-Server/silo-server' && ((github.event_name == 'pull_request' && contains(fromJSON(vars.SILO_CI_MEMBERS || '[]'), github.event.pull_request.user.login)) || (github.event_name != 'pull_request' && contains(fromJSON('["refs/heads/main","refs/heads/apiv2"]'), github.ref)))) && fromJSON(format('["self-hosted","linux","x64","silo-linux","silo-run-{0}-{1}","silo-job-go-integration"]', github.run_id, github.run_attempt)) || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     env:
       SILO_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5433/silo_test?sslmode=disable
     steps:
@@ -737,7 +720,7 @@ jobs:
         run: cd cmd/silo && "$RUNNER_TEMP/race/silo.test" -test.run='^TestCompatDetailServiceResolvesViewerSubtitleDefaultsPostgres$' -test.count=1 -test.timeout=10m
 
       - name: Save the Go cache
-        if: success() && runner.environment == 'github-hosted' && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
+        if: success() && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
         uses: ./.github/actions/save-go-cache
         with:
           job-status: ${{ job.status }}
@@ -756,7 +739,7 @@ jobs:
     name: Go DB pins
     needs: select
     if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.go != 'false') }}
-    runs-on: ${{ inputs.self_hosted && (github.repository == 'Silo-Server/silo-server' && ((github.event_name == 'pull_request' && contains(fromJSON(vars.SILO_CI_MEMBERS || '[]'), github.event.pull_request.user.login)) || (github.event_name != 'pull_request' && contains(fromJSON('["refs/heads/main","refs/heads/apiv2"]'), github.ref)))) && fromJSON(format('["self-hosted","linux","x64","silo-linux","silo-run-{0}-{1}","silo-job-go-db-pins"]', github.run_id, github.run_attempt)) || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     env:
       SILO_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/silo_test?sslmode=disable
     steps:
@@ -796,13 +779,11 @@ jobs:
       # checked against its published fingerprint and trusted for that source
       # alone. The packages are cached per runner image, as libvips's are.
       - name: Read the PostgreSQL client cache key
-        if: runner.environment == 'github-hosted'
         id: pg-client-cache-key
         shell: bash
         run: echo "key=postgresql-client-18-${ImageOS:?}-${ImageVersion:?}-${RUNNER_ARCH}" >> "$GITHUB_OUTPUT"
 
       - name: Restore the PostgreSQL client packages
-        if: runner.environment == 'github-hosted'
         id: pg-client-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -821,16 +802,14 @@ jobs:
             -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources
             -o Dir::Etc::sourceparts=/etc/apt/pgdg.sources.d
           )
-          if [ "$RUNNER_ENVIRONMENT" = github-hosted ]; then
-            mkdir -p "$RUNNER_TEMP/pg-client-debs"
-            apt_options+=(-o "Dir::Cache::archives=$RUNNER_TEMP/pg-client-debs")
-            debs=("$RUNNER_TEMP"/pg-client-debs/*.deb)
-            if [ -e "${debs[0]}" ]; then
-              echo "apt-get install cached"
-              if sudo apt-get "${apt_options[@]}" install -y --no-install-recommends --no-download "${debs[@]}"; then
-                "$pg_dump" --version
-                exit 0
-              fi
+          mkdir -p "$RUNNER_TEMP/pg-client-debs"
+          apt_options+=(-o "Dir::Cache::archives=$RUNNER_TEMP/pg-client-debs")
+          debs=("$RUNNER_TEMP"/pg-client-debs/*.deb)
+          if [ -e "${debs[0]}" ]; then
+            echo "apt-get install cached"
+            if sudo apt-get "${apt_options[@]}" install -y --no-install-recommends --no-download "${debs[@]}"; then
+              "$pg_dump" --version
+              exit 0
             fi
           fi
           key="$RUNNER_TEMP/pgdg.asc"
@@ -855,7 +834,7 @@ jobs:
           "$pg_dump" --version
 
       - name: Save the PostgreSQL client packages
-        if: runner.environment == 'github-hosted' && github.event_name != 'pull_request' && steps.pg-client-cache.outputs.cache-hit != 'true'
+        if: github.event_name != 'pull_request' && steps.pg-client-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/pg-client-debs/*.deb
@@ -865,7 +844,7 @@ jobs:
         run: make test-db-pins
 
       - name: Save the Go cache
-        if: success() && runner.environment == 'github-hosted' && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
+        if: success() && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
         uses: ./.github/actions/save-go-cache
         with:
           job-status: ${{ job.status }}
@@ -881,7 +860,7 @@ jobs:
     name: Go DB external auth
     needs: select
     if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.go != 'false') }}
-    runs-on: ${{ inputs.self_hosted && (github.repository == 'Silo-Server/silo-server' && ((github.event_name == 'pull_request' && contains(fromJSON(vars.SILO_CI_MEMBERS || '[]'), github.event.pull_request.user.login)) || (github.event_name != 'pull_request' && contains(fromJSON('["refs/heads/main","refs/heads/apiv2"]'), github.ref)))) && fromJSON(format('["self-hosted","linux","x64","silo-linux","silo-run-{0}-{1}","silo-job-go-db-auth"]', github.run_id, github.run_attempt)) || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     env:
       SILO_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/silo_test?sslmode=disable
     steps:
@@ -927,12 +906,12 @@ jobs:
       - name: Test external sign-in against Postgres
         run: |
           (cd internal/api/handlers && "$RUNNER_TEMP/race/handlers.test" -test.run='^(TestLocalLoginSettingRequiresBreakGlassDB|TestDeviceApprovalInheritsSessionProviderChainDB|TestExternalSignInAdminIdentityGuardsDB)$' -test.count=1 -test.timeout=10m)
-          (cd internal/auth && "$RUNNER_TEMP/race/auth.test" -test.run='^(TestExternalSignIn|TestProviderRecheck|TestPGOAuthStore|TestOAuthNativeFlowAcrossNodes|TestOAuthNativeStartOrigin|TestOAuthWebFlowBrowserBinding|TestOAuthUnredeemedCode|TestOAuthLinkFlow|TestOAuthForcedLink|TestLinkCredentialsIdentity|TestNetworkSignIn|TestNetworkIdentity|TestLinkNetworkIdentity|TestLocalPasswordPolicy|TestPasswordLoginRouting|TestIdentityService|TestConcurrentFirstSignInCreatesOneAccount|TestEnableAccountLocalLogin|TestSignupRefusedWhileLocalLoginIsOff|TestSignupRechecksLocalPolicyBeforeSpendingInvite).*DB$' -test.count=1 -test.timeout=10m)
+          (cd internal/auth && "$RUNNER_TEMP/race/auth.test" -test.run='^(TestExternalSignIn|TestProviderRecheck|TestGroupMapping|TestAccountGroupManagement|TestPGOAuthStore|TestOAuthNativeFlowAcrossNodes|TestOAuthNativeStartOrigin|TestOAuthWebFlowBrowserBinding|TestOAuthUnredeemedCode|TestOAuthLinkFlow|TestOAuthForcedLink|TestLinkCredentialsIdentity|TestNetworkSignIn|TestNetworkIdentity|TestLinkNetworkIdentity|TestLocalPasswordPolicy|TestPasswordLoginRouting|TestIdentityService|TestConcurrentFirstSignInCreatesOneAccount|TestEnableAccountLocalLogin|TestSignupRefusedWhileLocalLoginIsOff|TestSignupRechecksLocalPolicyBeforeSpendingInvite).*DB$' -test.count=1 -test.timeout=10m)
           (cd internal/jellycompat && "$RUNNER_TEMP/race/jellycompat.test" -test.run='^TestLoginPINConventionStaysLocalDB$' -test.count=1 -test.timeout=10m)
           (cd internal/plugins && "$RUNNER_TEMP/race/plugins.test" -test.run='^TestUpsertAuthBindingAllows(OneEnabledProvider|NetworkProviderBesidePrimary)$' -test.count=1 -test.timeout=10m)
 
       - name: Save the Go cache
-        if: success() && runner.environment == 'github-hosted' && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
+        if: success() && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
         uses: ./.github/actions/save-go-cache
         with:
           job-status: ${{ job.status }}
@@ -945,7 +924,7 @@ jobs:
     name: Web
     needs: select
     if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.web != 'false') }}
-    runs-on: ${{ inputs.self_hosted && (github.repository == 'Silo-Server/silo-server' && ((github.event_name == 'pull_request' && contains(fromJSON(vars.SILO_CI_MEMBERS || '[]'), github.event.pull_request.user.login)) || (github.event_name != 'pull_request' && contains(fromJSON('["refs/heads/main","refs/heads/apiv2"]'), github.ref)))) && fromJSON(format('["self-hosted","linux","x64","silo-linux","silo-run-{0}-{1}","silo-job-web"]', github.run_id, github.run_attempt)) || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: web
@@ -961,7 +940,6 @@ jobs:
             /cmd/settingsgen/
             /contracts/
             /docs/design/schemas/
-            /internal/compat/zishang520-webtransport-go/
             /internal/lang/
             /internal/settingscontract/
             /internal/settingskeys/
@@ -974,33 +952,28 @@ jobs:
       # there is no package.json at the repo root, and `defaults.run` does not
       # apply to an action's own inputs.
       - name: Set up pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: web/package.json
 
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
-          package-manager-cache: ${{ runner.environment == 'github-hosted' }}
+          cache: pnpm
+          package-manager-cache: true
           cache-dependency-path: web/pnpm-lock.yaml
-
-      - name: Use the persistent pnpm store
-        if: runner.environment == 'self-hosted'
-        run: pnpm config set store-dir "${XDG_DATA_HOME:-$RUNNER_TEMP}/pnpm/store"
 
       - name: Install
         id: install
         run: pnpm install --frozen-lockfile
 
       - name: Read the web check cache directory
-        if: runner.environment == 'github-hosted'
         id: web-cache
         run: echo "path=${XDG_CACHE_HOME:-$RUNNER_TEMP}/silo-web" >> "$GITHUB_OUTPUT"
 
       - name: Restore the web check cache
-        if: runner.environment == 'github-hosted' && github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.web-cache.outputs.path }}
@@ -1008,7 +981,7 @@ jobs:
           restore-keys: web-checks-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml', 'web/eslint.config.*', 'web/eslint-rules/**', 'web/eslint-suppressions.json', 'web/.prettierrc*', 'web/.prettierignore', 'web/prettier.config.*', 'web/tailwind.config.*') }}-
 
       - name: Restore and save the web check cache
-        if: runner.environment == 'github-hosted' && github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.web-cache.outputs.path }}
@@ -1032,13 +1005,7 @@ jobs:
         if: github.event_name == 'schedule' || (github.event_name == 'push' && github.ref_name == 'main')
         run: |
           pnpm audit --prod --audit-level=high
-          # Picomatch is used by development tools, and npm has no patched release.
-          # Remove this exception once the lockfile uses a fixed version.
-          audit_dir=$(mktemp -d)
-          trap 'rm -rf "$audit_dir"' EXIT
-          cp pnpm-lock.yaml "$audit_dir/"
-          jq '.pnpm.auditConfig.ignoreGhsas += ["GHSA-fc5q-39xc-vjpf"]' package.json > "$audit_dir/package.json"
-          pnpm --dir "$audit_dir" audit --audit-level=high
+          pnpm audit --audit-level=high
       # - name: Check JSX accessibility
       #   run: pnpm exec eslint . --config eslint-a11y.config.js
       # Not measured; needs a prototype grounded in rendered tests.
@@ -1085,10 +1052,10 @@ jobs:
       # go.mod asks for. Skipped on PRs whose diff cannot change the binding.
       - name: Set up Go
         if: ${{ !cancelled() && steps.install.outcome == 'success' && (needs.select.result != 'success' || needs.select.outputs.web_settings_binding != 'false') }}
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          cache: ${{ runner.environment == 'github-hosted' }}
+          cache: true
 
       - name: Verify the generated web settings binding is current
         if: ${{ !cancelled() && steps.install.outcome == 'success' && (needs.select.result != 'success' || needs.select.outputs.web_settings_binding != 'false') }}
@@ -1109,7 +1076,7 @@ jobs:
     name: Web test (${{ matrix.shard }}/2)
     needs: select
     if: ${{ !cancelled() && (needs.select.result != 'success' || needs.select.outputs.web != 'false') }}
-    runs-on: ${{ inputs.self_hosted && (github.repository == 'Silo-Server/silo-server' && ((github.event_name == 'pull_request' && contains(fromJSON(vars.SILO_CI_MEMBERS || '[]'), github.event.pull_request.user.login)) || (github.event_name != 'pull_request' && contains(fromJSON('["refs/heads/main","refs/heads/apiv2"]'), github.ref)))) && fromJSON(format('["self-hosted","linux","x64","silo-linux","silo-run-{0}-{1}","silo-job-web-test-{2}"]', github.run_id, github.run_attempt, matrix.shard)) || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -1136,22 +1103,17 @@ jobs:
           persist-credentials: false
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: web/package.json
 
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
-          package-manager-cache: ${{ runner.environment == 'github-hosted' }}
+          cache: pnpm
+          package-manager-cache: true
           cache-dependency-path: web/pnpm-lock.yaml
-
-      - name: Use the persistent pnpm store
-        if: runner.environment == 'self-hosted'
-        working-directory: web
-        run: pnpm config set store-dir "${XDG_DATA_HOME:-$RUNNER_TEMP}/pnpm/store"
 
       - name: Install
         working-directory: web

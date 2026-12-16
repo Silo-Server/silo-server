@@ -10,15 +10,6 @@ import (
 
 var routeAdmin = Viewer{UserID: 1, IsAdmin: true}
 
-func fieldErrors(t *testing.T, err error) map[string]string {
-	t.Helper()
-	var verr *ValidationError
-	if !errors.As(err, &verr) {
-		t.Fatalf("err = %v, want a ValidationError", err)
-	}
-	return verr.FieldErrors
-}
-
 func TestRouteAdministrationRequiresAdmin(t *testing.T) {
 	svc := newTestService(newFakeStore())
 	member := Viewer{UserID: 2}

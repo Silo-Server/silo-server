@@ -44,6 +44,11 @@ type PlaybackCaller struct {
 	// profile's device registry. It is separate from DeviceID, the playback
 	// device named by the v2 X-Device-ID header.
 	DeclaredDevice DeviceMetadata
+	// LoginSessionID is the caller's login session ("" for an API key);
+	// MayReachOtherDevices is asked before it acts on a stream another
+	// login session started (mayActOnAttempt). Nil allows that.
+	LoginSessionID       string
+	MayReachOtherDevices func(context.Context) error
 }
 
 // PlaybackCapabilitiesView is the v2 capabilities body. State is always
@@ -71,6 +76,11 @@ type PlaybackOperationError struct {
 	// RetryAfter is the retry hint in seconds the v2 adapter sends as
 	// Retry-After; zero sends none.
 	RetryAfter int
+	// Reason says who ended a 410 playback_session_ended, for a player that
+	// tells the two apart (PlaybackEndedReasonAdmin,
+	// PlaybackEndedReasonNoProgress); empty when it is not one of them. The v2
+	// adapter sends it as the problem's reason.
+	Reason string
 }
 
 func (e *PlaybackOperationError) Error() string { return e.Message }
@@ -92,6 +102,12 @@ func playbackPreflightOperationError(err error) error {
 func playbackPersistenceOperationError(err error) error {
 	if errors.Is(err, playback.ErrIdempotencyKeyReusedV3) {
 		return playbackOperationError(http.StatusConflict, "playback_attempt_reused", "The playback attempt ID belongs to a different request")
+	}
+	// An error that already is the answer, such as the replay gate's 503
+	// dependency_unavailable, reaches the client as it is.
+	var operationErr *PlaybackOperationError
+	if errors.As(err, &operationErr) {
+		return operationErr
 	}
 	return playbackOperationError(http.StatusInternalServerError, "internal_error", "Failed to persist the playback decision")
 }
@@ -349,6 +365,12 @@ func (h *PlaybackHandler) ApplyProgressV2(ctx context.Context, caller PlaybackCa
 	if record.StoppedAt != nil {
 		return PlaybackMutationView{}, h.stoppedAttemptError(ctx, sessionID, record)
 	}
+	if err := h.confirmPartyProgress(ctx, record, command); err != nil {
+		if errors.Is(err, errPartyNotPlaying) {
+			return PlaybackMutationView{Outcome: playback.ProgressStaleSampleV3}, nil
+		}
+		return PlaybackMutationView{}, err
+	}
 	sample := playback.ProgressSampleV3{Sequence: command.Sequence, Position: command.Position, IsPaused: command.IsPaused}
 	receipt, err := store.ApplyProgress(ctx, sessionID, sample)
 	switch {
@@ -361,7 +383,7 @@ func (h *PlaybackHandler) ApplyProgressV2(ctx context.Context, caller PlaybackCa
 	case err != nil:
 		return PlaybackMutationView{}, playbackStoreOperationError()
 	}
-	h.publishSequencedPause(ctx, sessionID, receipt.Lifecycle)
+	h.noteProgressReceipt(ctx, record, sample, receipt)
 	view := PlaybackMutationView{Outcome: receipt.Outcome, Accepted: acceptedProgressV2(receipt.Accepted)}
 	// An applied sample persists. A replayed one (the exact latest sample
 	// again) persists too: the client retried because the first reply was
@@ -629,6 +651,12 @@ func (h *PlaybackHandler) finalizeStopV2(ctx context.Context, store playback.Pro
 // finishStop runs the winning stop's writers from the live session or,
 // when no copy is held here, one reconstructed from the attempt.
 func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.AttemptRecordV3, sessionID string, receipt playback.StopReceiptV3) (string, error) {
+	if receipt.Unplayed {
+		return "", h.discardPartyPreparation(ctx, sessionID)
+	}
+	if record != nil && record.NormalizedRequest.WatchPartyPreparation != nil {
+		h.releaseLocalPreparation(sessionID)
+	}
 	reason := endReasonForStop(sessionID, receipt.StopID)
 	accepted := receipt.Accepted
 	ctx = withNativeStopHistory(ctx, sessionID, receipt.StopID)
@@ -638,7 +666,7 @@ func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.Attem
 		position, paused = accepted.Position, accepted.IsPaused
 	}
 	if session, err := h.sessionMgr.GetSession(sessionID); err == nil && session != nil {
-		result, err := h.stopPlaybackSessionWithResult(ctx, session, reason, accepted)
+		result, err := h.stopPlaybackSessionWithResult(ctx, session, reason, &receipt)
 		if err == nil {
 			return result.HistoryID, result.WatchStateErr
 		}
@@ -716,22 +744,6 @@ func (h *PlaybackHandler) attemptSessionV2(ctx context.Context, record *playback
 	return session
 }
 
-// ownedAttemptV2 loads the live attempt row for sessionID and checks it
-// belongs to the caller.
-func (h *PlaybackHandler) ownedAttemptV2(ctx context.Context, caller PlaybackCaller, sessionID string) (*playback.AttemptRecordV3, error) {
-	record, err := h.PlanStoreV3.GetAttempt(ctx, sessionID)
-	if err != nil {
-		if errors.Is(err, playback.ErrSessionNotFound) {
-			return nil, playbackSessionNotFoundOperationError()
-		}
-		return nil, playbackStoreOperationError()
-	}
-	if !attemptOwnedBy(record, caller) {
-		return nil, playbackOperationError(http.StatusForbidden, "forbidden", "Session belongs to another profile")
-	}
-	return record, nil
-}
-
 // attemptOwnedBy reports whether the attempt belongs to the caller's profile.
 func attemptOwnedBy(record *playback.AttemptRecordV3, caller PlaybackCaller) bool {
 	return record != nil && record.UserID == caller.UserID && record.ProfileID == caller.ProfileID
@@ -765,7 +777,11 @@ func (h *PlaybackHandler) ReplanPlaybackV2(ctx context.Context, caller PlaybackC
 	// refuse to serve. The store's commit predicate refuses stopped rows too.
 	// Only the attempt's owner learns how it ended; anyone else gets the 403
 	// the replan itself answers.
-	if record, err := h.PlanStoreV3.GetAttempt(ctx, sessionID); err == nil && record != nil && record.StoppedAt != nil {
+	record, err := h.PlanStoreV3.GetAttempt(ctx, sessionID)
+	if refused := refuseOtherStream(ctx, caller, record, err); refused != nil {
+		return playback.DecisionResponseV3{}, refused
+	}
+	if err == nil && record != nil && record.StoppedAt != nil {
 		if !attemptOwnedBy(record, caller) {
 			return playback.DecisionResponseV3{}, playbackOperationError(http.StatusForbidden, "forbidden", "Session belongs to another profile")
 		}
@@ -775,8 +791,9 @@ func (h *PlaybackHandler) ReplanPlaybackV2(ctx context.Context, caller PlaybackC
 	if err != nil {
 		// A stop that lands after the check above reaches the replan as a
 		// missing live session or a refused commit, both reported as not
-		// found. Re-read the attempt so an administrator stop or the paused
-		// timeout still answers 410 instead of the 404 the player renews from.
+		// found. Re-read the attempt so an administrator stop, the paused
+		// timeout or a stalled end still answers 410 instead of the 404 the
+		// player renews from.
 		var opErr *PlaybackOperationError
 		if errors.Is(err, playback.ErrAttemptStoppedV3) || (errors.As(err, &opErr) && opErr.Status == http.StatusNotFound) {
 			if record, getErr := h.PlanStoreV3.GetAttempt(ctx, sessionID); getErr == nil && attemptOwnedBy(record, caller) {
@@ -810,11 +827,22 @@ func (h *PlaybackHandler) ReportRouteEventV2(ctx context.Context, caller Playbac
 		return playbackOperationError(http.StatusTooManyRequests, "event_rate_limited", "Playback route event rate exceeded")
 	}
 	var identity *playback.AttemptIdentityV3
+	// planIdentity is the plan read of a plan summary, which keys the sample
+	// by the plan the summary reports; every other event reads the identity only.
+	var planIdentity *playback.AttemptPlanIdentityV3
 	var err error
-	if event.SessionID != "" {
+	switch {
+	case event.Event == playback.RouteEventPlanSummaryV3 && event.SessionID != "":
+		planIdentity, err = h.PlanStoreV3.GetAttemptPlanIdentity(ctx, event.SessionID, event.PlanID)
+	case event.Event == playback.RouteEventPlanSummaryV3:
+		planIdentity, err = h.PlanStoreV3.GetAttemptPlanIdentityByPlaybackAttemptID(ctx, event.PlaybackAttemptID, event.PlanID)
+	case event.SessionID != "":
 		identity, err = h.PlanStoreV3.GetAttemptIdentity(ctx, event.SessionID)
-	} else {
+	default:
 		identity, err = h.PlanStoreV3.GetAttemptIdentityByPlaybackAttemptID(ctx, event.PlaybackAttemptID)
+	}
+	if planIdentity != nil {
+		identity = &planIdentity.AttemptIdentityV3
 	}
 	if err != nil {
 		if !errors.Is(err, playback.ErrSessionNotFound) {
@@ -827,13 +855,40 @@ func (h *PlaybackHandler) ReportRouteEventV2(ctx context.Context, caller Playbac
 		(identity.SessionID == "" && !terminalStartRouteEventV3(event)) {
 		return playbackOperationError(http.StatusForbidden, "forbidden", "Route event does not belong to this profile")
 	}
+	// A session another app opened reports only on attempts its own login
+	// session started, as it acts only on those.
+	if err := mayActOnAttempt(ctx, identity.LoginSessionID, caller); err != nil {
+		return err
+	}
 	event.Diagnostics = sanitizeDiagnosticsV3(event.Diagnostics)
-	record := playback.RouteEventRecordV3{RouteEventV3: event, EventID: command.EventID, UserID: caller.UserID, ProfileID: caller.ProfileID, ClientName: caller.ClientName, ClientVersion: caller.ClientVersion, ClientBuild: caller.ClientBuild, ClientChannel: caller.ClientChannel, ClientModel: event.Diagnostics["device_model"]}
+	// OutcomeSessionID is the session of the identity read above, not the
+	// event's own session_id: a client that reports by attempt id alone still
+	// reaches its session's plan outcome row. It never reaches the raw row.
+	record := playback.RouteEventRecordV3{RouteEventV3: event, EventID: command.EventID, UserID: caller.UserID, ProfileID: caller.ProfileID, ClientName: caller.ClientName, ClientVersion: caller.ClientVersion, ClientBuild: caller.ClientBuild, ClientChannel: caller.ClientChannel, ClientModel: event.Diagnostics["device_model"], OutcomeSessionID: identity.SessionID}
 	if event.Event == playback.RouteEventPlanSummaryV3 {
 		record.ConnectionDeviceID = connectionDeviceV3(caller.ConnectionDeviceID)
-		record.ConnectionKey = h.sampleConnectionKeyV3(ctx, caller.UserID, record.ConnectionDeviceID, event.SessionID)
+		record.ConnectionKey = h.sampleConnectionKeyV3(ctx, caller.UserID, record.ConnectionDeviceID, planIdentity)
 		record.ReceivedAt = time.Now().UTC()
 		record.SampleLifetime = h.playbackConfig().BandwidthProbeMaxAge()
+		if planIdentity != nil {
+			record.ObservedAt = planIdentity.ReadAt
+		}
+		h.preparePlanSummaryRecoveryV3(ctx, &record, planIdentity)
+		// Deduplicate plan_summary by event_id before applying synchronous
+		// connection updates so a retried report after a lost 202 never
+		// re-applies playback_sample or post-stall recovery.
+		dedupCtx, cancelDedup := context.WithTimeout(ctx, planSummaryConnectionUpdateTimeout)
+		inserted, dedupErr := h.PlanStoreV3.RecordRouteEvent(dedupCtx, record)
+		cancelDedup()
+		switch {
+		case dedupErr == nil && !inserted:
+			return nil
+		case dedupErr == nil:
+			record.EventPersisted = true
+			h.applyPlanSummaryConnectionUpdatesV3(ctx, &record, planIdentity)
+		default:
+			slog.WarnContext(ctx, "playback plan_summary dedup write failed; deferring to queue", "error", dedupErr)
+		}
 	}
 	h.enqueueRouteEventV3(record)
 	return nil
@@ -852,125 +907,6 @@ func validatePlaybackSessionID(sessionID string) error {
 		return playbackOperationError(http.StatusBadRequest, "bad_request", "Invalid playback session ID")
 	}
 	return nil
-}
-
-// expiredStopID is the server-minted stop identity recorded on the attempt
-// row when the liveness reaper ends a session.
-func expiredStopID(sessionID string) string {
-	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("silo-expired:"+sessionID)).String()
-}
-
-// abortStopID is the server-minted stop id of an attempt the server
-// abandoned: its media went missing, or a replacement transport failed.
-func abortStopID(sessionID string) string {
-	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("silo-abort:"+sessionID)).String()
-}
-
-// adminStopID is the server-minted stop id of an attempt an administrator
-// ended. Progress and replan for such an attempt answer 410
-// playback_session_ended, so the player exits instead of starting a fresh
-// session the way it recovers from an expiry or a server restart.
-func adminStopID(sessionID string) string {
-	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("silo-admin-stop:"+sessionID)).String()
-}
-
-// pausedTimeoutStopID is the server-minted stop id of an attempt the server
-// ended because it stayed paused past the administrator's timeout. It ends
-// as expired, but its requests answer 410 so the player leaves instead of
-// starting over: playback_session_paused_timeout for an attempt that
-// advertised paused_timeout_v1, playback_session_ended otherwise.
-func pausedTimeoutStopID(sessionID string) string {
-	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("silo-paused-timeout:"+sessionID)).String()
-}
-
-// endReasonForStop is the end reason a winning stop id records: the
-// server-minted ids name who ended the attempt, and any other id is the
-// client's own stop.
-func endReasonForStop(sessionID, stopID string) PlaybackEndReason {
-	switch stopID {
-	case adminStopID(sessionID):
-		return PlaybackEndTerminated
-	case expiredStopID(sessionID), pausedTimeoutStopID(sessionID):
-		return PlaybackEndExpired
-	case abortStopID(sessionID):
-		return PlaybackEndAborted
-	default:
-		return PlaybackEndStopped
-	}
-}
-
-// serverStopID reports whether stopID is one the server mints for an end it
-// makes itself.
-func serverStopID(sessionID, stopID string) bool {
-	return stopID == adminStopID(sessionID) || stopID == expiredStopID(sessionID) || stopID == abortStopID(sessionID) ||
-		stopID == pausedTimeoutStopID(sessionID)
-}
-
-func attemptEndedByAdmin(record *playback.AttemptRecordV3) bool {
-	return record != nil && record.StoppedAt != nil && record.SessionID != "" && record.StopID == adminStopID(record.SessionID)
-}
-
-func playbackSessionEndedByAdminError() *PlaybackOperationError {
-	return playbackOperationError(http.StatusGone, playbackSessionEndedErrorCode, "An administrator ended this playback session")
-}
-
-// PlaybackCodeSessionPausedTimeout is the problem type for an attempt the
-// server ended after it stayed paused too long, answered to a client that
-// advertised paused_timeout_v1.
-const PlaybackCodeSessionPausedTimeout = "playback_session_paused_timeout"
-
-// pausedTimeoutEnd reports whether an attempt was ended by the paused
-// timeout, and whether its client asked to be told so (paused_timeout_v1).
-// The features are the attempt's durable ones, which a replan cannot change.
-func pausedTimeoutEnd(sessionID, stopID string, clientFeatures []string) (ended, advertised bool) {
-	if sessionID == "" || stopID != pausedTimeoutStopID(sessionID) {
-		return false, false
-	}
-	return true, playback.HasFeatureV3(clientFeatures, playback.FeaturePausedTimeoutV3)
-}
-
-// pausedTimeoutError is the 410 for an attempt the paused timeout ended:
-// its own problem type for a client that advertised paused_timeout_v1, and
-// playback_session_ended, which every client already leaves on, otherwise.
-func pausedTimeoutError(advertised bool) *PlaybackOperationError {
-	if advertised {
-		return playbackOperationError(http.StatusGone, PlaybackCodeSessionPausedTimeout, "Playback stopped because it was paused for too long.")
-	}
-	return playbackOperationError(http.StatusGone, playbackSessionEndedErrorCode, "Playback stopped because it was paused for too long")
-}
-
-// endedAttemptError is the 410 for a stopped attempt the client must not
-// start over from (an administrator stop or the paused timeout), or nil.
-func endedAttemptError(record *playback.AttemptRecordV3) *PlaybackOperationError {
-	if record == nil || record.StoppedAt == nil {
-		return nil
-	}
-	return finalStopError(record.SessionID, record.StopID, record.NormalizedRequest.ClientFeatures)
-}
-
-// finalStopError is endedAttemptError for an attempt known to be stopped under
-// stopID, so a caller holding only its identity applies the same rule.
-func finalStopError(sessionID, stopID string, clientFeatures []string) *PlaybackOperationError {
-	if sessionID != "" && stopID == adminStopID(sessionID) {
-		return playbackSessionEndedByAdminError()
-	}
-	if ended, advertised := pausedTimeoutEnd(sessionID, stopID, clientFeatures); ended {
-		return pausedTimeoutError(advertised)
-	}
-	return nil
-}
-
-// stoppedAttemptError is the answer for a request on an attempt that is no
-// longer live: 410 when an administrator or the paused timeout ended it,
-// otherwise the 404 that lets the client start over.
-func (h *PlaybackHandler) stoppedAttemptError(ctx context.Context, sessionID string, record *playback.AttemptRecordV3) *PlaybackOperationError {
-	if record == nil && h != nil && h.PlanStoreV3 != nil {
-		record, _ = h.PlanStoreV3.GetAttempt(ctx, sessionID)
-	}
-	if err := endedAttemptError(record); err != nil {
-		return err
-	}
-	return playbackSessionNotFoundOperationError()
 }
 
 // attemptStoppedElsewhere reports whether the attempt row is already stopped,

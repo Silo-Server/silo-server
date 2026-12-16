@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/ratingsources"
 )
 
 // LibraryCollectionMembership says where a library collection's members come
@@ -27,9 +28,15 @@ type LibraryCollectionMembership struct {
 	OutOfScope bool
 	// Sort is the order the members are listed in when the viewer picks none:
 	// the creator's default from sort_config, otherwise Query's own sort for a
-	// live collection. It is empty for a stored collection without a default,
-	// which keeps its curated order.
+	// live collection. A default or own sort by a rating clients are not shown
+	// is skipped: a live collection then lists the members its query selects by
+	// date added, newest first. It is empty for a stored collection without a
+	// shown default, which keeps its curated order.
 	Sort QuerySort
+	// FallbackSort is true when Sort is that date-added fallback. Only the
+	// fallback reads the date each title entered the query's libraries; a sort
+	// the creator or the query chose reads the catalog dates.
+	FallbackSort bool
 }
 
 // ResolveLibraryCollectionMembership decides how a library collection's
@@ -47,10 +54,17 @@ type LibraryCollectionMembership struct {
 // may list, nil for no limit, and its disabled libraries can't make the
 // collection reachable. Library collections are shared across profiles, so a
 // query with per-profile rules or sorts is an error.
-func ResolveLibraryCollectionMembership(c *models.LibraryCollection, access AccessFilter) (LibraryCollectionMembership, error) {
+//
+// sel is the rating sources clients are shown: a default or own sort by a
+// source it hides is skipped.
+func ResolveLibraryCollectionMembership(c *models.LibraryCollection, access AccessFilter, sel ratingsources.Selection) (LibraryCollectionMembership, error) {
 	defaultSort, hasDefaultSort := ParseCollectionDefaultSort(c.SortConfig, false)
 	if !IsLiveQueryType(c.CollectionType) {
-		return LibraryCollectionMembership{Sort: defaultSort}, nil
+		m := LibraryCollectionMembership{}
+		if qs, ok := CollectionDefaultOrder(sel, defaultSort, hasDefaultSort, QuerySort{}, false); ok {
+			m.Sort = qs
+		}
+		return m, nil
 	}
 
 	def, err := parseCatalogCollectionQueryDefinition(c.QueryDefinition)
@@ -61,8 +75,11 @@ func ResolveLibraryCollectionMembership(c *models.LibraryCollection, access Acce
 		return LibraryCollectionMembership{}, err
 	}
 	m := LibraryCollectionMembership{Live: true, Sort: def.Sort}
-	if hasDefaultSort {
-		m.Sort = defaultSort
+	if qs, ok := CollectionDefaultOrder(sel, defaultSort, hasDefaultSort, def.Sort, true); ok {
+		m.Sort = qs
+		// A shown default is returned as chosen; any other order returned is
+		// the fallback for a hidden own sort.
+		m.FallbackSort = !hasDefaultSort || !SortShown(sel, defaultSort)
 	}
 
 	// The rules' own libraries are where its titles come from, every library
@@ -117,6 +134,11 @@ func previewLiveLibraryCollection(ctx context.Context, pool *pgxpool.Pool, m Lib
 		}
 		executor.SourceWhere, executor.SourceArgs = predicate, args
 		def = QueryDefinition{Sort: m.Sort}
+		if m.FallbackSort {
+			// The fallback keeps the query's libraries, so date added reads the
+			// date each title entered them, as the query's own listing does.
+			def.LibraryIDs = m.Query.LibraryIDs
+		}
 	}
 	items, total, _, err := executor.PreviewPage(ctx, def, access, limit, 0, includeTotal)
 	return items, total, err

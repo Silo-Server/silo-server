@@ -31,6 +31,34 @@ func IsOriginalLanguagePreference(preference string) bool {
 	return strings.EqualFold(preference, OriginalLanguageSentinel) || strings.EqualFold(preference, OriginalLanguageTag)
 }
 
+// ResolveAudioLanguage returns the language SelectAudioTrack should prefer for
+// a resolved playback.audio_language. Unset (null at every scope) and the
+// original-language aliases mean the item's original language, which original
+// looks up only in that case; usesOriginal reports it. An unknown original
+// language resolves to "", so the file's default track decides.
+func ResolveAudioLanguage(preference string, original func() string) (language string, usesOriginal bool) {
+	preference = strings.TrimSpace(preference)
+	if preference != "" && !IsOriginalLanguagePreference(preference) {
+		return preference, false
+	}
+	return itemOriginalLanguage(original()), true
+}
+
+// itemOriginalLanguage turns an item's stored original_language into a tag
+// audio tracks can match. TMDB spells Cantonese "cn", which is no ISO 639
+// code; files tag it yue. Its "xx" (no spoken language), like "und" and
+// "zxx", names no language a track could match.
+func itemOriginalLanguage(value string) string {
+	value = strings.TrimSpace(value)
+	switch strings.ToLower(value) {
+	case "cn":
+		return "yue"
+	case "xx", "und", "zxx":
+		return ""
+	}
+	return value
+}
+
 // AudioTrackPreference holds a per-series audio track preference.
 type AudioTrackPreference struct {
 	AudioTrackIndex int
@@ -73,8 +101,8 @@ func langMatchRank(candidate, preferred string) int {
 // 5. File's default track (first track with Default: true)
 // 6. First track (index 0)
 //
-// Language matches rank exact tag > bare language > another variant of the same
-// language. Track order breaks ties within a language rank. Saved signatures
+// Language matches prefer a main mix, then an exact tag, a bare language tag,
+// then another variant. Track order breaks ties. Saved signatures
 // and compatible saved indices take precedence over language-only preferences.
 //
 // Every step considers only tracks FFmpeg can decode (AudioTrackDecodable)
@@ -213,11 +241,27 @@ func selectSeriesPreferredAudioTrack(tracks []models.AudioTrack, seriesPref *Aud
 	return -1
 }
 
+// IsMainAudioTrack excludes commentary and audio description from automatic
+// substitutions when the file also offers the main mix.
+func IsMainAudioTrack(track models.AudioTrack) bool {
+	title := strings.ToLower(track.Title + " " + track.EmbeddedTitle)
+	return !IsCommentaryTrack(track) && !strings.Contains(title, "descripti")
+}
+
+// Prefer the main mix among compatible tracks, then the closest language tag.
 func bestLanguageTrack(tracks []models.AudioTrack, preferred string) int {
-	best, bestRank := -1, 3
+	best, bestRank, bestMain := -1, 3, false
 	for i, track := range tracks {
-		if rank := langMatchRank(track.Language, preferred); rank >= 0 && rank < bestRank {
-			best, bestRank = i, rank
+		rank := langMatchRank(track.Language, preferred)
+		if rank < 0 {
+			continue
+		}
+		main := IsMainAudioTrack(track)
+		if main && rank == 0 {
+			return i
+		}
+		if (main && !bestMain) || (main == bestMain && rank < bestRank) {
+			best, bestRank, bestMain = i, rank, main
 		}
 	}
 	return best
@@ -330,13 +374,6 @@ func (s audioMatchScore) better(other audioMatchScore) bool {
 // IsCommentaryTrack reports whether the track's title names a commentary track.
 func IsCommentaryTrack(track models.AudioTrack) bool {
 	return strings.Contains(strings.ToLower(track.Title+" "+track.EmbeddedTitle), "comment")
-}
-
-// MainAudioTrack excludes commentary and audio-description tracks, which a
-// viewer never wants in place of the main mix.
-func MainAudioTrack(track models.AudioTrack) bool {
-	title := strings.ToLower(track.Title + " " + track.EmbeddedTitle)
-	return !IsCommentaryTrack(track) && !strings.Contains(title, "descripti")
 }
 
 // AtmosAudioTrack reports whether the track's profile or layout names Dolby

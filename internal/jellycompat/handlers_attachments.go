@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/httpetag"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
@@ -101,6 +102,10 @@ func (h *PlaybackHandler) HandleAttachment(w http.ResponseWriter, r *http.Reques
 		w.Header().Set("Content-Type", playback.SubtitleFontMIMEType(font.Name))
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": font.Name}))
+		// The URL is per play session, so a long max-age would only fill the
+		// client's cache; the tag lets a repeat request in the session get 304.
+		w.Header().Set("Cache-Control", "private, no-cache")
+		w.Header().Set("ETag", httpetag.WeakContentTag(font.Data).String())
 		http.ServeContent(w, r, font.Name, time.Time{}, bytes.NewReader(font.Data))
 		return
 	}

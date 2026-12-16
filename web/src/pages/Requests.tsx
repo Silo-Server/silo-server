@@ -1,3 +1,4 @@
+import { RequestAppAttribution } from "@/components/RequestAppAttribution";
 import { useMemo, useState } from "react";
 import { Navigate, useSearchParams } from "react-router";
 import { Film, Info, Library, RefreshCw, Tv } from "lucide-react";
@@ -518,6 +519,7 @@ function RequestRow({
             {state ? <RequestStatusBadge state={state} /> : null}
           </div>
           <p className="text-muted-foreground text-xs">{details.join(" · ")}</p>
+          <RequestAppAttribution name={request.requested_by_app} />
           {request.download ? (
             <RequestDownloadProgress
               download={request.download}
@@ -563,6 +565,7 @@ function RequestRow({
               <Button asChild variant="outline" size="sm">
                 <LibraryItemLink
                   contentId={request.library_content_id}
+                  itemType={request.media_type}
                   aria-label={t("web.requests.hub.openInLibraryFor", { title: request.title })}
                 >
                   <Library className="h-3.5 w-3.5" aria-hidden />

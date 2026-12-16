@@ -66,15 +66,17 @@ a fresh answer when that answer comes due, up to 30 days later, or on an admin
 refresh. A provider's confidence is on its own scale, not local detection's, which
 is why the default keeps every marker.
 
-Online markers outrank local ones, with one exception. A marker placed from
-the file's own chapters, an intro or credits chapter with or without a silence
-extension, is compared with an online marker by confidence: an online marker
-rated below it does not replace it, and local detection replaces an online
-marker rated below the file's chapter. A tie goes to the online marker.
-Chapter-derived local markers are rated 0.95, or 0.98 with a silence
-extension. Chromaprint, audio, and video results and copies from another version
-of the episode are not compared this way, so any online marker still replaces
-them.
+Online markers usually outrank local ones. The server compares a file's own
+chapter marker (0.95, or 0.98 after silence refinement) with the online
+marker by confidence. A tie goes to the provider. An intro chapter after a
+leading recap must pass an audio check before it can displace an online
+marker.
+
+When a provider reports two possible timings for the same intro, local
+detection can resolve them to one occurrence. An intro corrected by
+matching the theme against a missing recap's offset also takes precedence
+over a provider repeating the displaced timing. See the
+[matching rules](architecture/intro-detection.md#chapters-and-online-markers).
 
 Providers address an episode by its series' TMDB, TVDB, and IMDb IDs and the
 catalog's season and episode numbers; season 0 holds specials. When the catalog
@@ -83,13 +85,19 @@ its title, and whose numbering it follows. Episode rows merge metadata
 providers' episodes by number in the order of the library's episode chain, so
 the numbering is that of the first TVDB or TMDB provider in the chain whose ID
 the episode carries. Automatic sharing skips specials; sharing a manually
-edited special's markers is allowed.
+edited special's markers is allowed. Automatic sharing also skips intro
+chapters preceded by a leading recap and intros copied from another version.
+A separate audio detection remains subject to the provider's confidence
+threshold.
 
-Automatic sharing selects an episode file only while some provider would
-submit it: the marker meets that provider's minimum confidence, the series has
-every external ID the provider requires, and the provider has not already
-claimed the episode. A file that every provider declines is not selected again
-until one of those inputs changes, for example when the series gains a TMDB ID.
+Automatic sharing selects an episode or movie file only while some provider
+would submit it: the marker meets that provider's minimum confidence, the
+series or movie has every external ID the provider requires, and the provider
+has not already claimed the episode or movie for the marker's detector. A
+movie is submitted with item type `movie` and no season or episode. A file
+that every provider declines is not selected again until one of those inputs
+changes, for example when the series gains a TMDB ID or a new detector version
+finds the marker again.
 
 A provider whose marker capability declares `supports_amend` replaces its
 earlier submission instead. It holds one submission per file, and a file is
@@ -99,6 +107,8 @@ new file hash or size, or a change to the series or episode IDs or the episode
 numbering. The daily task
 also resends to such a provider a manual correction that the save did not
 deliver, when the provider already holds a submission for that file and kind.
+To a provider without amend, the daily task resends a manual marker or clear
+whose submission from the save failed with a retryable error.
 
 The daily **Share detected markers** task is scheduled at 04:00 in server-local
 time by default, after local detection at 03:30. Each scheduled run starts at a

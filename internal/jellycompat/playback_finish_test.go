@@ -89,22 +89,6 @@ func TestJellyfinStopFinishesUpstreamSessionOnce(t *testing.T) {
 	}
 }
 
-// sessionMissHook runs onMiss the first time a session lookup finds nothing.
-type sessionMissHook struct {
-	*playback.SessionManager
-	onMiss func()
-}
-
-func (m *sessionMissHook) GetSession(sessionID string) (*playback.Session, error) {
-	session, err := m.SessionManager.GetSession(sessionID)
-	if err != nil && m.onMiss != nil {
-		onMiss := m.onMiss
-		m.onMiss = nil
-		onMiss()
-	}
-	return session, err
-}
-
 // retireFailingStore fails the first retirements, as a store does while
 // Postgres is unreachable.
 type retireFailingStore struct {

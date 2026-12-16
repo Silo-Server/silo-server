@@ -34,7 +34,7 @@ runs:
     # commit and restored by prefix, so each run starts from the newest
     # cache any earlier run saved.
     - name: Set up Go
-      uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
         go-version: '>=1.27 <1.28'
         # Without check-latest, an older 1.27 cached on the runner image wins
@@ -48,7 +48,6 @@ runs:
       run: echo "version=$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
 
     - name: Restore the shared Go module cache
-      if: runner.environment == 'github-hosted'
       id: modules
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -57,26 +56,33 @@ runs:
         restore-keys: |
           go-mod-${{ runner.os }}-${{ steps.go.outputs.version }}-
 
+    # During lint, go list can compile internal/apiv2 with and without tests
+    # at the same time. Both compilers together nearly fill the runner's
+    # 16 GiB. Build one package at a time and keep the build cache on disk.
+    - name: Limit memory use during Go lint
+      if: inputs.cache-name == 'lint'
+      shell: bash
+      run: |
+        echo "GOFLAGS=-p=1" >> "$GITHUB_ENV"
+        echo "GOMEMLIMIT=10GiB" >> "$GITHUB_ENV"
+
     # The restore below unpacks the build cache while libvips installs in the
     # background. On tmpfs, those writes and the job's compile output stay off
     # the disk the install writes to. The path, and so the cache key, is unchanged.
     #
-    # The vet cache stays on disk. It holds three builds of the tree (Linux
-    # vet, darwin vet, the trimmed darwin node build), about 6 GB for one
-    # commit, and after a go.sum change the restored entries push it past
-    # the tmpfs's 8 GB (half the runner's memory). Go drops cache writes it
-    # has no room for, and route-inventory's go list then fails reading back
-    # a cgo file list it could not write. The decision lives here, not in the
-    # workflow, because pull requests run main's workflow but their own actions.
+    # Keep vet, lint and test on disk. After a dependency update the
+    # restored build cache and new objects can fill the runner's 8 GB
+    # tmpfs. Go then drops index writes, so a later go list or go test
+    # -race can report missing packages. PRs use this action from their
+    # own checkout even when the workflow runs from main.
     - name: Keep the Go build cache in memory
-      if: runner.environment == 'github-hosted' && inputs.cache-name != 'vet'
+      if: inputs.cache-name != 'vet' && inputs.cache-name != 'lint' && inputs.cache-name != 'test'
       shell: bash
       run: |
         mkdir -p ~/.cache/go-build
         sudo mount -t tmpfs -o "uid=$(id -u),gid=$(id -g),mode=0755" tmpfs ~/.cache/go-build
 
     - name: Restore the Go build cache
-      if: runner.environment == 'github-hosted'
       id: cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -87,7 +93,6 @@ runs:
           go-${{ inputs.cache-name }}-${{ runner.os }}-${{ steps.go.outputs.version }}-
 
     - name: Mark restored Go cache entries unused
-      if: runner.environment == 'github-hosted'
       shell: bash
       env:
         DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}

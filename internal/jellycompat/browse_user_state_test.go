@@ -65,15 +65,6 @@ func TestConfiguredBrowseStateSQLiteCountAndPage(t *testing.T) {
 	}
 }
 
-type configuredSeriesRepo struct {
-	episodeListSource
-	pages map[string][]string
-}
-
-func (r configuredSeriesRepo) ListAvailableIDsBySeriesPage(_ context.Context, id string, limit, offset int) ([]string, error) {
-	return slicePage(r.pages[id], offset, limit), nil
-}
-
 // countingSeriesRepo counts the series whose episodes are read.
 type countingSeriesRepo struct {
 	episodeListSource
@@ -160,39 +151,6 @@ func TestConfiguredBrowseStatePropagatesErrors(t *testing.T) {
 	}
 }
 
-type configuredParentContent struct{ *directContentService }
-
-func (configuredParentContent) ListSeasons(context.Context, *Session, string, *int) ([]upstreamSeason, error) {
-	return nil, nil
-}
-
-type configuredParentRepo struct {
-	fakeSeasonEpisodeRepo
-	calls []catalog.BrowseFilters
-	all   []*models.Episode
-	t     *testing.T
-}
-
-func (r *configuredParentRepo) BrowseEpisodes(_ context.Context, series, season string, number *int, start string, f catalog.BrowseFilters, _ catalog.AccessFilter, includeTotal bool) ([]*models.Episode, int, error) {
-	r.t.Helper()
-	if series != "series" || season != "season" || start != "start" || number == nil || *number != 2 || f.IsFavorite || f.IsPlayed != nil || f.IsResumable || !slices.Equal(f.Genres, []string{"Drama"}) || !slices.Equal(f.Years, []int{2024}) {
-		r.t.Fatalf("parent constraints lost: %q %q %q %v %+v", series, season, start, number, f)
-	}
-	if includeTotal || f.Limit != compatBrowseChunkLimit+1 {
-		r.t.Fatalf("candidate page must use bounded lookahead without a count: includeTotal=%v limit=%d", includeTotal, f.Limit)
-	}
-	r.calls = append(r.calls, f)
-	return slicePage(r.all, f.Offset, f.Limit), 0, nil
-}
-func (r *configuredParentRepo) GetByIDs(_ context.Context, ids []string) ([]*models.Episode, error) {
-	result := []*models.Episode{}
-	for _, ep := range r.all {
-		if slices.Contains(ids, ep.ContentID) {
-			result = append(result, ep)
-		}
-	}
-	return result, nil
-}
 func TestConfiguredBrowseWithoutTotalStopsAfterLookahead(t *testing.T) {
 	for _, wantPlayed := range []bool{true} {
 		t.Run(fmt.Sprintf("played=%v", wantPlayed), func(t *testing.T) {
@@ -270,20 +228,4 @@ func TestConfiguredBrowseHugeLimitWithoutTotal(t *testing.T) {
 	if len(result.Items) != 2 || result.Items[0].ContentID != "movie-2" || result.Items[1].ContentID != "movie-3" || result.HasMore {
 		t.Fatalf("page: %+v", result)
 	}
-}
-
-type configuredSeriesEnrichmentRepo struct {
-	configuredSeriesRepo
-	enrichedIDs []string
-}
-
-func (r *configuredSeriesEnrichmentRepo) ListBySeriesIDs(_ context.Context, ids []string) (map[string][]*models.Episode, error) {
-	r.enrichedIDs = append(r.enrichedIDs, ids...)
-	result := make(map[string][]*models.Episode, len(ids))
-	for _, id := range ids {
-		for _, ep := range r.pages[id] {
-			result[id] = append(result[id], &models.Episode{ContentID: ep, SeriesID: id})
-		}
-	}
-	return result, nil
 }

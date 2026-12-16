@@ -7,6 +7,33 @@ import (
 	"testing"
 )
 
+// Enrollment requires an explicit opt-in. A typo must fail startup, and
+// the flag must never enter the managed settings exposed to administrators.
+func TestSyncEnrollmentFromEnvironment(t *testing.T) {
+	for _, tc := range []struct {
+		raw  string
+		want bool
+	}{
+		{"", false},
+		{"false", false},
+		{" True ", true},
+	} {
+		env := map[string]string{"SILO_SYNC_ENABLED": tc.raw}
+		getenv := func(name string) string { return env[name] }
+		got, err := ReadSyncEnabled(getenv)
+		if err != nil || got != tc.want {
+			t.Errorf("SILO_SYNC_ENABLED=%q: got %v, %v; want %v", tc.raw, got, err, tc.want)
+		}
+		settings, err := ReadEnvSettings(getenv, nil)
+		if err != nil || len(settings) != 0 {
+			t.Errorf("SILO_SYNC_ENABLED=%q: managed settings = %v, %v; want none", tc.raw, settings, err)
+		}
+	}
+	if _, err := ReadSyncEnabled(func(string) string { return "ture" }); err == nil || !strings.Contains(err.Error(), "SILO_SYNC_ENABLED") {
+		t.Errorf("invalid flag: error = %v, want one naming SILO_SYNC_ENABLED", err)
+	}
+}
+
 func TestReadEnvSettings(t *testing.T) {
 	env := map[string]string{
 		"SILO_LOG_LEVEL":          " WARN ",

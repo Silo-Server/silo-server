@@ -53,6 +53,13 @@ export interface SaveOverridesRequest {
   scope: ProfileSectionScope;
   library_id?: string;
   overrides: SectionOverride[];
+  /**
+   * The id of every row the editor showed plus every profile-built row it
+   * deleted. With it the server replaces only the saved overrides of these rows
+   * and of the rows `overrides` names, and keeps every other one. Absent, the
+   * save replaces the whole page.
+   */
+  listed_ids?: string[];
   /** The profile to write as, when it must not follow a later profile switch. */
   profileContext?: ProfileRequestContextSnapshot;
 }
@@ -408,7 +415,7 @@ export function useProfileSectionOverrides(scope: ProfileSectionScope, libraryId
 export function replaceProfileSectionOverrides(data: SaveOverridesRequest) {
   return v2("PUT /api/v2/profile/sections", {
     query: sectionScopeQuery(data.scope, data.library_id),
-    body: { overrides: data.overrides },
+    body: { overrides: data.overrides, listed_ids: data.listed_ids },
     profileContext: data.profileContext,
   });
 }

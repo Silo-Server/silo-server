@@ -1,0 +1,63 @@
+package nodepool
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"testing"
+)
+
+// A start reserved while a health check is on its way back is not in that
+// check's report when the node answered first. The check counts from when it
+// was asked, so the reservation keeps counting against the node until a
+// later report can include it (#5447).
+func TestReservationMadeDuringAHealthCheckKeepsCounting(t *testing.T) {
+	body, err := json.Marshal(healthResponse{Status: "ok", ActiveJobs: 0, NodeControlVersion: NodeControlVersion})
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked, answer := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		once.Do(func() { close(asked) })
+		select {
+		case <-answer:
+		case <-r.Context().Done(): // the test failed early; let Close return
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(node.Close)
+
+	pool := newKeyedTranscodePool()
+	pool.SetNodes([]*Node{{ID: 1, Name: "gpu", Type: NodeTypeTranscode, URL: node.URL, Enabled: true, Healthy: true}})
+	planner := NewPlanner(NewProxyPool(), pool)
+	checker := NewHealthChecker(NewProxyPool(), pool, nil)
+
+	checked := make(chan struct{})
+	go func() {
+		defer close(checked)
+		checker.checkAll(context.Background())
+	}()
+	<-asked
+	// The node has answered the check, but the answer hasn't arrived.
+	if route := planner.PlanRoute(RouteRequest{SessionID: "s1", NeedsTranscode: true, JobKind: JobKindVideoTranscode}); route.TranscodeNode == nil {
+		t.Fatal("no transcode node reserved")
+	}
+	close(answer)
+	<-checked
+
+	n := pool.Nodes()[0]
+	if n.LastHealthCheck == nil || n.ActiveJobs != 0 {
+		t.Fatalf("health not applied: %+v", n)
+	}
+	planner.mu.Lock()
+	jobs := planner.effectiveJobs(n, planner.now())
+	planner.mu.Unlock()
+	if jobs != 1 {
+		t.Fatalf("node load after a report without the start = %d jobs, want the reservation's 1", jobs)
+	}
+}

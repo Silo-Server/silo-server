@@ -15,6 +15,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/plugins"
 	"github.com/Silo-Server/silo-server/internal/pluginsettings"
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
+	"github.com/Silo-Server/silo-server/internal/serveridentity"
+	"github.com/Silo-Server/silo-server/internal/serversettings"
 	"github.com/Silo-Server/silo-server/internal/taskmanager"
 	"github.com/Silo-Server/silo-server/internal/taskmanager/tasks"
 )
@@ -33,11 +35,17 @@ func registerIssues(ctx context.Context, deps *api.Dependencies, taskMgr *taskma
 	}
 	trackers := issues.NewTrackers(store, deps.SecretCipher, trackerPlugins,
 		issueRequestServers{repo: mediarequests.NewRepository(deps.DB, deps.SecretCipher), pool: deps.DB})
+	if pluginSvc != nil {
+		// Intake reads each connection's copy of what its plugin declares, so
+		// refresh it whenever plugins change, not only when issue work is due.
+		pluginSvc.AddRetryableLifecycleHook(ctx, "issue tracker declarations", trackers.RefreshDeclared)
+	}
 	var sink issues.NotificationSink
 	if notifier := notifications.NewIssueNotifier(deps.Notifications); notifier != nil {
 		sink = notifier
 	}
-	task := tasks.NewIssueWorkTask(issues.NewWorker(svc, sink, issues.NewTrackerWorker(trackers, slog.Default())))
+	identity := serveridentity.New(serversettings.NewServerSettingsRepo(deps.DB))
+	task := tasks.NewIssueWorkTask(issues.NewWorker(svc, sink, issues.NewTrackerWorker(trackers, identity.ServerID, slog.Default())))
 	taskMgr.Register(task)
 	svc.SetKick(func() {
 		go func() { _ = taskMgr.RunTask(ctx, task.Key()) }()
@@ -101,7 +109,8 @@ func (r issueRequestServers) RequestServer(ctx context.Context, id string) (issu
 	if err != nil {
 		return issues.BorrowedServer{}, err
 	}
-	out := issues.BorrowedServer{BaseURL: integration.BaseURL, APIKey: integration.APIKeyRef, Enabled: integration.Enabled}
+	out := issues.BorrowedServer{BaseURL: integration.BaseURL, APIKey: integration.APIKeyRef, Enabled: integration.Enabled,
+		Revision: integration.Revision}
 	if integration.InstallationID != nil {
 		if err := r.pool.QueryRow(ctx, `SELECT plugin_id FROM plugin_installations WHERE id = $1`, *integration.InstallationID).
 			Scan(&out.PluginID); err != nil {

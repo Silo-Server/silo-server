@@ -61,9 +61,15 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-hover: var(--primary-hover);
   /* Text in the primary color. An admin accent sets --primary-text to a
-     variant that reads on Cinema Dark's surfaces (lib/accentColor.ts); fills,
-     borders, and rings keep the accent itself. */
+     variant that reads on Cinema Dark's surfaces (lib/accentColor.ts), and
+     --primary-mark to one that borders, rings, outlines, and icon fills and
+     strokes show at 3:1. Filled surfaces (bg-primary) keep the accent itself. */
   --text-color-primary: var(--primary-text, var(--primary));
+  --border-color-primary: var(--primary-mark, var(--primary));
+  --ring-color-primary: var(--primary-mark, var(--primary));
+  --outline-color-primary: var(--primary-mark, var(--primary));
+  --fill-primary: var(--primary-mark, var(--primary));
+  --stroke-primary: var(--primary-mark, var(--primary));
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -231,10 +237,11 @@
     opacity: 1;
   }
 }
+/* --slide-up-from sets the start offset for one element (PlayingNextScreen). */
 @keyframes slide-up {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(var(--slide-up-from, 8px));
   }
   to {
     opacity: 1;
@@ -782,10 +789,11 @@ html[data-navigation-direction]::view-transition-new(main-content) {
      element's way is already at its start. Firefox and WebKit draw the "…"
      correctly with the page's alignment, so they keep it: scroll-state
      support stands in for Chromium here, and an engine that gains it later
-     would still show the "…". */
+     would still show the "…". A clamped name with `align-with-page` has the
+     same alignment and takes the same rule. */
   @supports (container-type: scroll-state) {
-    :dir(ltr) > .bidi-text[data-clamp-cut]:dir(rtl),
-    :dir(rtl) > .bidi-text[data-clamp-cut]:dir(ltr) {
+    :dir(ltr) > :is(.bidi-text, .align-with-page)[data-clamp-cut]:dir(rtl),
+    :dir(rtl) > :is(.bidi-text, .align-with-page)[data-clamp-cut]:dir(ltr) {
       text-align: start;
     }
   }
@@ -892,9 +900,14 @@ html[data-navigation-direction]::view-transition-new(main-content) {
      here than at rest: a brand accent on hover can drop to under 3:1, as can
      destructive red on a ghost button's hover background. So a muted control
      has to show its state some other way, such as a background or the
-     underline below. */
-  html[data-high-contrast="true"] .text-muted-foreground {
-    color: var(--muted-foreground) !important;
+     underline below. It stays out of forced colors: the system palette
+     already replaces muted text there, and on the selected controls that opt
+     out of forcing (the forced-colors block above) it would override their
+     HighlightText. */
+  @media (forced-colors: none) {
+    html[data-high-contrast="true"] .text-muted-foreground {
+      color: var(--muted-foreground) !important;
+    }
   }
   /* `hover:text-primary` can't be seen here: the rule above holds muted text
      at its colour, and foreground text sits within a shade of the default
@@ -906,12 +919,16 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     text-decoration-line: underline;
     text-decoration-color: var(--foreground);
   }
-  html[data-high-contrast="true"] .border-border,
-  html[data-high-contrast="true"] .border-border\/50,
-  html[data-high-contrast="true"] .border-border\/60,
-  html[data-high-contrast="true"] .border-border\/70,
-  html[data-high-contrast="true"] .border-border\/80 {
-    border-color: var(--border) !important;
+  /* Out of forced colors for the same reason as muted text: it would
+     override the selected controls' Highlight border. */
+  @media (forced-colors: none) {
+    html[data-high-contrast="true"] .border-border,
+    html[data-high-contrast="true"] .border-border\/50,
+    html[data-high-contrast="true"] .border-border\/60,
+    html[data-high-contrast="true"] .border-border\/70,
+    html[data-high-contrast="true"] .border-border\/80 {
+      border-color: var(--border) !important;
+    }
   }
   /* Buttons are activatable, so they get the activatable cursor. Declared in
      `base` rather than as a utility, so an explicit `cursor-*` class — a
@@ -1358,8 +1375,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
 
   /* An empty star's outline is a control boundary, so it needs 3:1 against
      the pill: 3.7:1 on Cinema Dark, 5.6:1 in high contrast. It stays dimmer
-     than a filled star, which also differs in colour and fill. The removal
-     preview below dims every star on purpose while the pointer is on it. */
+     than a filled star, which also differs in colour and fill. */
   .star-rating-star {
     color: color-mix(in srgb, var(--muted-foreground) 65%, transparent);
   }
@@ -1419,11 +1435,15 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   }
 
   /* Hovering the star that is already set previews removal: clicking it
-     clears the rating, so dim the stars rather than show the same fill. */
+     clears the rating, so the set stars lose their fill and keep only their
+     yellow outline. Every star the user can still pick keeps its 3:1
+     outline, which dimming the whole pill would not. This ties the preview
+     fill rule above on specificity, so it has to stay after it. */
   :where(:root[data-fine-pointer="true"])
     .star-rating:not([data-suppress-preview]):has(.star-rating-star[data-clears]:hover)
-    .star-rating-star {
-    opacity: 0.45;
+    .star-rating-star
+    svg {
+    fill: none;
   }
 
   /* Less-transparent glass for small chips that sit over busy cover art
@@ -1575,20 +1595,18 @@ html[data-navigation-direction]::view-transition-new(main-content) {
 
   /* ── Media Card ──────────────────────────────────────────── */
   /* Hover effect for poster/backdrop cards.
-     Scale is applied to the image inside the overflow-hidden
-     .media-card-image container so it stays visually contained
-     and doesn't overlap adjacent carousels.
+     Scale and brightness are applied to the artwork image inside the
+     overflow-hidden .media-card-image container so zoom stays visually
+     contained and the filter does not brighten or thicken overlay badge
+     or caption text.
      Usage: <div class="media-card">
               <div class="media-card-image"><img … /></div>
               <div>Title</div>
             </div>                                              */
   .media-card {
-    transition:
-      transform var(--duration-normal) var(--ease-gentle),
-      filter var(--duration-fast) var(--ease-default);
+    transition: transform var(--duration-normal) var(--ease-gentle);
   }
   .media-card:hover {
-    filter: brightness(1.1);
     transform: translateY(-4px);
   }
 
@@ -1716,13 +1734,15 @@ html[data-navigation-direction]::view-transition-new(main-content) {
       inset 0 1px 0 rgb(255 255 255 / 0.05),
       0 24px 40px -26px rgb(0 0 0 / 0.8);
   }
-  .media-card-image img {
+  .media-card-image img:not([data-card-overlays] img) {
     transition:
       transform var(--duration-normal) var(--ease-gentle),
+      filter var(--duration-normal) var(--ease-gentle),
       opacity var(--duration-normal) var(--ease-default);
   }
-  .media-card:hover .media-card-image img {
+  .media-card:hover .media-card-image img:not([data-card-overlays] img) {
     transform: scale(1.06);
+    filter: brightness(1.1);
   }
 
   /* Default artwork for a poster, cover or still with no image (DefaultArtwork):
@@ -1954,7 +1974,8 @@ html[data-navigation-direction]::view-transition-new(main-content) {
        center it. sm+ overrides back to space-between once the eyebrow shows. */
     justify-content: center;
     gap: 1.5rem;
-    padding: 0.9rem 1rem;
+    --marquee-pad-x: 1rem;
+    padding: 0.9rem var(--marquee-pad-x);
     border-bottom: 1px solid transparent;
     background: color-mix(in srgb, var(--background) 82%, transparent);
     -webkit-backdrop-filter: blur(18px) saturate(1.15);
@@ -1987,18 +2008,27 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   @media (min-width: 640px) {
     .library-marquee-header {
       justify-content: space-between;
-      padding: 1rem 1.5rem;
+      --marquee-pad-x: 1.5rem;
+      padding: 1rem var(--marquee-pad-x);
     }
   }
   @media (min-width: 1024px) {
     .library-marquee-header {
-      padding: 1.1rem 2.5rem;
+      --marquee-pad-x: 2.5rem;
+      padding: 1.1rem var(--marquee-pad-x);
     }
   }
   @media (min-width: 1280px) {
     .library-marquee-header {
-      padding: 1.1rem 3rem;
+      --marquee-pad-x: 3rem;
+      padding: 1.1rem var(--marquee-pad-x);
     }
+  }
+  /* The two-column A–Z rail (LetterBar) starts high enough to reach the tab
+     strip, so the header keeps the rail's width free at its end, the same
+     3.5rem the library grid reserves beside it. */
+  .library-marquee-header:has(~ * [data-letter-bar-columns="2"]) {
+    padding-inline-end: calc(var(--marquee-pad-x) + 3.5rem);
   }
 
   /* Small-caps tracked eyebrow label used above hero content

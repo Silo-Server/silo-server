@@ -415,24 +415,29 @@ func newResolution(card playback.RecipeCard, transportID string) *Resolution {
 // recipeServesTransport reports whether a recipe card describes the transcode
 // a node serves under transportID, the id in the node-facing URL.
 //
-// The two writers key that id differently and both shapes are accepted. A
+// The writers key that id differently and both shapes are accepted. A
 // native remote transcode runs under a plan-scoped transport id, recorded on
-// the card as TranscodeTransportID; jellycompat runs under the upstream
-// playback session id and leaves the field empty, so SessionID is the
-// transport id there. A card that matches neither is a forged, stale, or
+// the card as TranscodeTransportID; jellycompat and Audiobookshelf-compatible
+// transcoded playback run under the playback session id and leave the field
+// empty, so SessionID is the transport id there. A card that matches neither is a forged, stale, or
 // misrouted request. An empty PlayMethod counts as a transcode card.
 func recipeServesTransport(card playback.RecipeCard, transportID string) bool {
 	expected := card.SessionID
 	if card.TranscodeTransportID != "" {
 		expected = card.TranscodeTransportID
 	}
-	return expected == transportID && card.IsTranscodeRecipe() && playback.ValidateCopyFMP4RecipeCard(card) == nil
+	return expected == transportID && (card.IsTranscodeRecipe() || card.IsAudiobookHLSRecipe()) &&
+		playback.ValidateCopyFMP4RecipeCard(card) == nil
 }
 
 // recipeIsComplete reports whether a recipe carries the encode parameters
 // FFmpeg needs. An identity-only card (the jellycompat node-hop token) is not
-// complete and has to be resolved against the recipe store.
+// complete and has to be resolved against the recipe store. An audiobook
+// recipe has no video and is complete with its files.
 func recipeIsComplete(card playback.RecipeCard) bool {
+	if card.IsAudiobookHLSRecipe() {
+		return card.SegmentDuration > 0 && card.TargetCodecAudio != ""
+	}
 	return card.SegmentDuration > 0 && card.TargetCodecVideo != ""
 }
 

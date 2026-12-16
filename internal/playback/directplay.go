@@ -2,7 +2,9 @@ package playback
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -86,7 +88,8 @@ func MediaMIMETypes() []string {
 // ServeDirectPlay serves a media file with HTTP byte-range support.
 // Uses http.ServeContent for proper range handling, which supports
 // Range requests, conditional requests (including If-Match, If-Range, and
-// If-None-Match), and Content-Type detection.
+// If-None-Match), and Content-Type detection. A file whose entity tag cannot be
+// computed is served without an ETag.
 func ServeDirectPlay(w http.ResponseWriter, r *http.Request, filePath string) error {
 	// Media bodies routinely take longer than the server's absolute
 	// WriteTimeout; roll the write deadline with progress instead.
@@ -114,7 +117,16 @@ func ServeDirectPlay(w http.ResponseWriter, r *http.Request, filePath string) er
 	}
 
 	w.Header().Del("ETag")
-	etag := DirectPlayEntityTag(f, stat)
+	etag, err := DirectPlayEntityTag(f, stat)
+	if err != nil {
+		// A file whose ends cannot be sampled still plays: only the validator
+		// is lost. The structured log never carries the media path.
+		cause := err
+		if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+			cause = pathErr.Err
+		}
+		slog.WarnContext(r.Context(), "direct stream entity tag failed", "component", "playback", "error", cause)
+	}
 	if etag != "" {
 		w.Header().Set("ETag", etag)
 	}

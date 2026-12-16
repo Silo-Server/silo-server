@@ -63,6 +63,58 @@ before that segment. Assembled segments outlive the restart unless the audio
 changes. The session's recipe keeps the position its first run started from,
 the beginning or the resume's, so a rebuilt session plans the same segments.
 
+A node reports a planned session's timeline as `keyframe_plan_timeline` in
+the start response, in seconds: the offset its runs use, which a ready start
+has (a moved session's is the one its start carried). The API records it with
+`keyframe_planned` in the session's recipe and its stream token; a session the
+API runs itself records its own. When the API moves a planned transport to
+another node, the start request carries `keyframe_plan_timeline`, so the new
+node's plan shifts every run onto that timeline instead of letting its own
+first run set it, and its segments line up with the ones the player already
+has. The API refuses a node that answers the move without `keyframe_planned`,
+or without the carried timeline, as it refuses one that drops another
+attestation: such a node serves FFmpeg's playlist under the planned one the
+player holds, or segments a B-frame delay off. Older nodes ignore the request
+field and omit the response field, so a session that recorded a timeline
+can't move to one. A node that cannot rebuild the recorded plan responds
+to `POST /transcode/start` with 410. The API tries other executors after
+that refusal or a missing playlist echo. A temporary failure reading the
+index returns 503 from the node and keeps the move retryable, even if a
+different candidate refused the plan. The API tries up to eight executors
+per move. If another candidate remains, the segment request gets a retryable
+502. If every candidate refused the plan, it gets `410 playback_session_ended`.
+
+The start response also reports the planned playlist's length in seconds as
+`keyframe_plan_seconds`. The API publishes a planned copy as seekable only
+when the node reports it ([protocol v3](architecture/playback-protocol-v3.md)).
+
+`playback.copy_keyframe_playlist` covers copies packaged as fMP4. A native copy
+remux packaged as MPEG-TS (`copy_video_mpegts: true`), which only Roku players
+request, carries `keyframe_playlist: true` whatever the setting. Only H.264 and
+HEVC are planned in MPEG-TS; an MPEG-2 copy keeps FFmpeg's playlist, and a
+Jellyfin MPEG-TS copy doesn't ask for a plan. Each MPEG-TS group carries its own PAT and
+PMT. The assembler joins the groups in order. Moving a run onto
+the session's timeline rewrites every PTS, DTS and PCR in place, modulo
+2^33. The group reader takes the muxer's fixed 10 s timestamp offset off each
+group's first video PTS before placing it; a source too long for the 2^33
+clock (over 26 hours) isn't planned. A planned H.264 MPEG-TS run adds
+`h264_metadata=aud=remove,dump_extra=freq=keyframe` after `h264_mp4toannexb`,
+so a segment that starts at an open-GOP keyframe still carries SPS and PPS,
+and the muxer puts its access unit delimiter in front of them. Each PID starts at counter 0 and ends at 15. The assembler repeats program
+tables and splits media packets to complete the counter cycle without changing
+the media. Segments stay continuous across seeks, restarts and node moves.
+
+An encoded transcode waits for a request up to two segments past the last one
+FFmpeg wrote. A request further ahead that continues the player's in-order
+fetch waits too: another request just below it is still waiting, or it lands
+within three of the highest segment requested from this run and FFmpeg, at the
+rate it is writing segments, reaches it within the 12 s wait. Roku keeps up to
+five segment requests open. Any other request further ahead is a seek and
+restarts FFmpeg there at once. A restart starts at the lowest segment of the run
+of requests waiting just below the one it is for, so the new run writes theirs
+too, and a request that decided to restart joins a newer run that covers its
+segment instead of replacing it.
+
 The throttle fields belong to the internal API-to-node contract. Apple and
 Android clients require no request or response changes.
 
@@ -163,6 +215,19 @@ list; signed reconstruction claims carry only the track numbers, the default
 and the source version, under a method older nodes refuse, so a session
 rebuilt from a token names its renditions `Track <n>`.
 
+## Audiobook streams
+
+A node that advertises `audiobook_hls_v1` accepts `audiobook_files` on
+`POST /transcode/start`: the parts of a book, in order, each with
+`media_file_id`, its own `source_grant` and `duration_seconds`. It plays them
+as one audio-only timeline, AAC in MPEG-TS segments, each part cut or padded
+with silence to its duration, opens every part's grant (`source_grant` is
+ignored), runs in software, and answers `audiobook_files` with the number of
+parts it runs. The API stops a node whose answer omits it. Its recipe card
+carries the parts under `play_method` `audiobook_hls_v1`, and resolve answers
+`audiobook_source_grants` for them. See
+[audiobook streams](architecture/transcode-nodes.md#audiobook-streams).
+
 ## Source grants
 
 Every `POST /transcode/start` request carries `source_grant`, the core's
@@ -175,7 +240,7 @@ A node exchanges it at the core's `sources/open` route, runs FFmpeg on the path
 the core approves, never on `input_path`, and renews it while the job runs; a
 source the core stops renewing ends the job. A missing or refused grant answers
 `400`, a node mount that does not show the approved file at its size `409`, and a core
-the node cannot reach `503`. A node with core source access reads the approved
+the node cannot reach or a node mount that is not answering `503`. A node with core source access reads the approved
 revision from the core through a loopback relay instead of its own mount, and
 answers a start `409` when its text subtitle burn-in cannot be staged. The
 download execution fingerprint leaves `source_grant` out. See
@@ -184,4 +249,10 @@ download execution fingerprint leaves `source_grant` out. See
 
 A start also names the playback session it serves: `playback_session_id`,
 `user_id`, `profile_id` and `media_file_id`. The node files its session record
-and stream telemetry under them; it verifies no stream token to learn them.
+and stream telemetry under them; it verifies no stream token to learn them. Once
+the node knows that playback session (from the start, or from the core's answer
+when it rebuilds a lost job), its FFmpeg lines and the job's lifecycle lines
+carry it as `playback_session_id`, so the admin logs filter by playback session
+finds them; FFmpeg lines name the job's own `session_id` as `transport_id` when
+it differs. A line logged before the node knows the session, such as a rebuild
+whose recipe the core could not supply, carries the job's `session_id`.

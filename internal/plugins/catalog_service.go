@@ -156,6 +156,7 @@ type CatalogService struct {
 	currentOS      string
 	currentArch    string
 	signatures     *SignatureChecker
+	indexCache     repositoryIndexCache
 }
 
 func NewCatalogService(repositories *RepositoryStore, opts CatalogServiceOptions) *CatalogService {
@@ -198,6 +199,11 @@ func (s *CatalogService) fetchSnapshot(ctx context.Context) (catalogSnapshot, er
 	if err != nil {
 		return catalogSnapshot{}, err
 	}
+	// Drop the cached index of a repository that was removed or moved, which
+	// another node may have done.
+	s.indexCache.retain(func(key string) bool {
+		return slices.ContainsFunc(repositories, func(repository *Repository) bool { return repository.URL == key })
+	})
 
 	snapshot := catalogSnapshot{withdrawals: make(map[int][]CatalogWithdrawal)}
 	catalogByVersion := make(map[string]CatalogEntry)
@@ -492,23 +498,47 @@ func (s *CatalogService) fetchRepositoryIndex(ctx context.Context, repositoryURL
 }
 
 func (s *CatalogService) fetchRepositoryIndexLimited(ctx context.Context, repositoryURL, subject string, limit int64) (*RepositoryIndex, error) {
-	data, err := s.fetchCatalogMetadata(ctx, repositoryURL, subject, limit)
+	cached, hasCached := s.indexCache.get(repositoryURL)
+	var validator packageResourceValidator
+	// A cached index over this call's limit must not come back through a 304.
+	if hasCached && (limit <= 0 || int64(len(cached.raw)) <= limit) {
+		validator = cached.validator
+	}
+	res, err := fetchPackageResourceConditional(ctx, s.httpClient, repositoryURL, subject, packageFetchReadIdleTimeout, limit, validator)
 	if err != nil {
-		return nil, err
+		return nil, sizeLimitError(err, subject)
+	}
+	data := res.data
+	if res.notModified {
+		data = cached.raw
 	}
 	var index RepositoryIndex
 	if err := json.Unmarshal(data, &index); err != nil {
 		return nil, packageError(fmt.Errorf("decode repository index %q: %w", repositoryURL, err), "Silo couldn't read %s: it isn't a valid plugin catalog.", subject)
+	}
+	switch {
+	case res.noStore:
+		s.indexCache.store(repositoryURL, packageResourceValidator{}, nil)
+	case res.notModified:
+		s.indexCache.refreshETag(repositoryURL, validator, res.validator.etag)
+	default:
+		s.indexCache.store(repositoryURL, res.validator, res.data)
 	}
 	return &index, nil
 }
 
 func (s *CatalogService) fetchCatalogMetadata(ctx context.Context, rawURL, subject string, limit int64) ([]byte, error) {
 	data, err := fetchPackageResourceLimited(ctx, s.httpClient, rawURL, subject, limit)
+	return data, sizeLimitError(err, subject)
+}
+
+// sizeLimitError names subject in the PackageError of a resource over its size
+// limit, and returns any other error as it is.
+func sizeLimitError(err error, subject string) error {
 	if errors.Is(err, errPackageResourceTooLarge) {
-		return nil, packageError(err, "Silo couldn't read %s because it exceeds the size limit.", subject)
+		return packageError(err, "Silo couldn't read %s because it exceeds the size limit.", subject)
 	}
-	return data, err
+	return err
 }
 
 func supportsPlatform(manifest *pluginv1.PluginManifest, osName, arch string) bool {

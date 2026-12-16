@@ -602,7 +602,7 @@ export function SessionDetailSheet({
                       {t("web.admin.history.detail.field.clientIp")}
                     </dt>
                     <dd className="mt-0.5 font-mono text-[0.6875rem]">
-                      {session.client_ip ?? EM_DASH}
+                      <span dir="ltr">{session.client_ip ?? EM_DASH}</span>
                     </dd>
                   </div>
                   <div>

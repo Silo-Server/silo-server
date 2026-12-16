@@ -43,7 +43,7 @@ type AdminImageApplyInput struct {
 	}
 }
 type AdminImageUploadForm struct {
-	Type  string        `form:"type" enum:"poster,backdrop,logo" required:"true" doc:"The slot the image fills. Seasons take poster or backdrop."`
+	Type  string        `form:"type" enum:"poster,backdrop,logo,still" required:"true" doc:"The slot the image fills. Seasons take poster or backdrop; episodes take still."`
 	Image huma.FormFile `form:"image" contentType:"image/jpeg,image/png,image/webp,application/octet-stream" required:"true" doc:"The image: JPEG, PNG or WebP, at most 10 MiB. Its bytes decide the format, whatever type the part declares, so a part a browser sends as application/octet-stream is accepted when its bytes are a JPEG, PNG or WebP image."`
 }
 type AdminImageUploadInput struct {
@@ -215,6 +215,7 @@ type CurrentImages struct {
 	PosterURL   string `json:"poster_url,omitempty" doc:"Stored artwork reference (storage key, plugin path, or URL), not a fetchable URL; not validated as a URI"`
 	BackdropURL string `json:"backdrop_url,omitempty" doc:"Stored artwork reference (storage key, plugin path, or URL), not a fetchable URL; not validated as a URI"`
 	LogoURL     string `json:"logo_url,omitempty" doc:"Stored artwork reference (storage key, plugin path, or URL), not a fetchable URL; not validated as a URI"`
+	StillURL    string `json:"still_url,omitempty" doc:"An episode's stored still reference, not a fetchable URL; not validated as a URI. Set only for episodes, which have no poster, backdrop or logo."`
 }
 
 // readUploadedImage reads an upload form's image part, at most

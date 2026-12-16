@@ -65,12 +65,12 @@ func NewSystemHandler(cfg func() *config.Config) *SystemHandler {
 
 // HandlePublicInfo serves GET /System/Info/Public.
 func (h *SystemHandler) HandlePublicInfo(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, h.systemInfo())
+	writeJSONWithETag(w, r, h.systemInfo())
 }
 
 // HandleInfo serves GET /System/Info.
 func (h *SystemHandler) HandleInfo(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, systemInfoResponse{
+	writeJSONWithETag(w, r, systemInfoResponse{
 		publicSystemInfoResponse: h.systemInfo(),
 		// Jellyfin Web iterates this array even when Chromecast is unavailable.
 		CastReceiverApplications: []struct{}{},
@@ -79,7 +79,7 @@ func (h *SystemHandler) HandleInfo(w http.ResponseWriter, r *http.Request) {
 
 // HandleBrandingConfiguration serves GET /Branding/Configuration.
 func (h *SystemHandler) HandleBrandingConfiguration(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, brandingConfigurationResponse{
+	writeJSONWithETag(w, r, brandingConfigurationResponse{
 		LoginDisclaimer: "Silo provides Jellyfin-compatible app support. Silo is not affiliated with or endorsed by the Jellyfin project.",
 	})
 }
@@ -93,7 +93,7 @@ func (h *SystemHandler) HandleNamedConfiguration(w http.ResponseWriter, r *http.
 		writeError(w, http.StatusNotFound, "NotFound", "Configuration not found")
 		return
 	}
-	writeJSON(w, http.StatusOK, encodingConfigurationResponse{EnableSubtitleExtraction: true})
+	writeJSONWithETag(w, r, encodingConfigurationResponse{EnableSubtitleExtraction: true})
 }
 
 // HandleEndpoint serves GET /System/Endpoint. Jellyfin Web keys its saved max

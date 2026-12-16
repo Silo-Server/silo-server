@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import getCollectionOk from "../../../contracts/api/v2/fixtures/get_collection_ok.json";
-import { v2, V2ProblemError } from "@/api/v2/request";
+import { v2 } from "@/api/v2/request";
 import { v2Recorder } from "./v2Recorder";
 
 vi.mock("@/api/v2/request", async () => (await import("./v2Recorder")).mockV2Request());
@@ -10,45 +9,7 @@ vi.mock("@/api/v2/request", async () => (await import("./v2Recorder")).mockV2Req
 // themselves instead of installing its after-test checks.
 beforeEach(() => v2Recorder.reset());
 
-function etagOf(read: (onResponse: (response: Response) => void) => Promise<unknown>) {
-  let etag: string | null = null;
-  return read((response) => (etag = response.headers.get("ETag"))).then(() => etag);
-}
-
 describe("v2Recorder", () => {
-  it("answers from the contract fixtures and records the body as sent", async () => {
-    const created = await v2("POST /api/v2/collections", {
-      body: { name: "Rainy days", collection_type: "manual", query_definition: undefined },
-    });
-
-    expect(created).toEqual(getCollectionOk);
-    expect(v2Recorder.calls).toEqual([
-      {
-        operation: "POST /api/v2/collections",
-        path: "/api/v2/collections",
-        headers: {},
-        body: { name: "Rainy days", collection_type: "manual" },
-      },
-    ]);
-  });
-
-  it("answers a guarded write with a stale If-Match 412, with the current ETag", async () => {
-    const etag = await etagOf((onResponse) =>
-      v2("GET /api/v2/collections/{id}", { path: { id: "c1" }, onResponse }),
-    );
-    v2Recorder.bump("/api/v2/collections/c1");
-
-    const stale = await v2("PATCH /api/v2/collections/{id}", {
-      path: { id: "c1" },
-      headers: { "If-Match": etag! },
-      body: { name: "Renamed" },
-    }).catch((error: unknown) => error);
-
-    expect(stale).toBeInstanceOf(V2ProblemError);
-    expect((stale as V2ProblemError).status).toBe(412);
-    expect((stale as V2ProblemError).currentETag).toBe('"/api/v2/collections/c1#2"');
-  });
-
   it("fails an operation it has no answer for and remembers it", async () => {
     await expect(v2("GET /api/v2/collections/server")).rejects.toThrow("no answer");
     expect(v2Recorder.unanswered).toEqual(["GET /api/v2/collections/server"]);

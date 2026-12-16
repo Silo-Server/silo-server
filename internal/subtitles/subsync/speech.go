@@ -140,15 +140,15 @@ func speechStreams(tracks []models.AudioTrack, language string) []int {
 		}
 	}
 	for i := range tracks {
-		if usable(i) && mediatrack.MainAudioTrack(tracks[i]) && inLanguage(i) {
+		if usable(i) && mediatrack.IsMainAudioTrack(tracks[i]) && inLanguage(i) {
 			add(i)
 		}
 	}
-	if def := playback.SelectAudioTrack(tracks, "", nil); def < len(tracks) && mediatrack.MainAudioTrack(tracks[def]) {
+	if def := playback.SelectAudioTrack(tracks, "", nil); def < len(tracks) && mediatrack.IsMainAudioTrack(tracks[def]) {
 		add(def)
 	}
 	for i := range tracks {
-		if usable(i) && mediatrack.MainAudioTrack(tracks[i]) {
+		if usable(i) && mediatrack.IsMainAudioTrack(tracks[i]) {
 			add(i)
 		}
 	}
@@ -190,6 +190,7 @@ func (p speechPlan) requests(input string, background bool) []mediasample.Reques
 			Window:     &window,
 			Audio:      &mediasample.AudioOutput{Speech: &mediasample.SpeechParams{AudioStream: p.AudioStream, CenterChannel: p.CenterChannel}},
 			Attempts:   []mediasample.Attempt{{TimeoutSeconds: windowTimeoutSeconds}},
+			Threads:    1,
 			Background: background,
 		}
 	}

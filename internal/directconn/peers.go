@@ -23,8 +23,6 @@ const (
 	// confirmationLifetime is how long the store keeps a confirmation that is not
 	// renewed. The path tracker applies the same bound to its own copy.
 	confirmationLifetime = 90 * time.Second
-
-	pathClassDirect = engine.PathClass("direct")
 )
 
 // pathRecord is what this replica knows about one device's path to the API host.
@@ -271,7 +269,7 @@ func (s *Service) devicePath(k protocol.NodeKey) (pathRecord, bool) {
 		return pathRecord{}, false
 	}
 	record := paths.observe(k, e.Path(k))
-	return record, record.class == pathClassDirect
+	return record, record.class == engine.PathDirect
 }
 
 // Device implements DirectState. It reads the store once and the engine for the
@@ -346,7 +344,7 @@ func (s *Service) PathObservation(userID int, deviceID string) (bool, uint64) {
 	if !ok {
 		return true, 0
 	}
-	if record := paths.observe(k, e.Path(k)); record.class == pathClassDirect {
+	if record := paths.observe(k, e.Path(k)); record.class == engine.PathDirect {
 		return true, record.generation
 	}
 	return true, 0

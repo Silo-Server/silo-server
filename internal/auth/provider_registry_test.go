@@ -3,9 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
-	"sync"
 	"testing"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/pluginhost"
 	"github.com/Silo-Server/silo-server/internal/plugins"
@@ -89,53 +87,6 @@ func TestPluginProviderRegistryRebuildKeepsSetOnReadErrors(t *testing.T) {
 	}
 	if got := registry.Providers(); len(got) != 0 {
 		t.Fatalf("missing installation: providers = %+v", got)
-	}
-}
-
-// lockedRegistryStores guards fakeRegistryStores for a test that changes
-// them while RunRebuilds reads them.
-type lockedRegistryStores struct {
-	mu    sync.Mutex
-	reads int
-	fakeRegistryStores
-}
-
-func (f *lockedRegistryStores) ListAuthBindings(ctx context.Context) ([]*plugins.AuthBinding, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.reads++
-	out := make([]*plugins.AuthBinding, 0, len(f.bindings))
-	for _, b := range f.bindings {
-		copied := *b
-		out = append(out, &copied)
-	}
-	return out, f.listErr
-}
-
-// set changes the binding and the read error and answers the reads so far.
-func (f *lockedRegistryStores) set(enabled bool, listErr error) int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.bindings[0].Enabled = enabled
-	f.listErr = listErr
-	return f.reads
-}
-
-// waitForReads waits until the stores were read more than n times.
-func (f *lockedRegistryStores) waitForReads(t *testing.T, n int) {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		f.mu.Lock()
-		reads := f.reads
-		f.mu.Unlock()
-		if reads > n {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("reads = %d, want more than %d", reads, n)
-		}
-		time.Sleep(time.Millisecond)
 	}
 }
 

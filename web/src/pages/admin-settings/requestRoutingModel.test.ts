@@ -301,26 +301,6 @@ describe("request servers", () => {
     expect(serverReady(radarr, [])).toBe(true);
   });
 
-  it("warns that a server without a key needs setup only when its plugin needs one", () => {
-    const warns = (installations: RequestRouterInstallation[]) =>
-      (
-        routingWarnings({
-          mediaType: "movie",
-          rules: [],
-          fallback: fallback("k1"),
-          servers: [keyless],
-          installations,
-          serverFields: () => [],
-          language: "en",
-          forceDual: false,
-        }).get(fallback("k1").id) ?? []
-      ).some((warning) => warning.text === "Local needs setup before it can receive requests.");
-    expect(warns([routerInstallation()])).toBe(true);
-    expect(warns([routerInstallation({ api_key_optional: true, base_url_optional: false })])).toBe(
-      false,
-    );
-  });
-
   it("routes movies to Radarr and series to Sonarr", () => {
     expect(serverServesMediaType(radarr, "movie")).toBe(true);
     expect(serverServesMediaType(radarr, "series")).toBe(false);

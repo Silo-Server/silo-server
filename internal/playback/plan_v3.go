@@ -23,9 +23,21 @@ type PlannerSettingsV3 struct {
 	HardwareToneMapEnabled      bool
 	SoftwareToneMapEnabled      bool
 	// ViewerTranscodeDisabled reflects the viewer's account policy. Session
-	// admission enforces it; the planner only uses it to stop advertising
-	// quality rungs the viewer cannot start.
+	// admission enforces it; the planner plans as though transcoding were off,
+	// so another version that plays without a transcode is found and no rung
+	// the viewer cannot start is advertised.
 	ViewerTranscodeDisabled bool
+	// ViewerAudioTranscodeDisabled is set when admission would refuse an
+	// audio conversion for the viewer's account: audio transcoding and video
+	// transcoding are both off for it. The planner then passes over every
+	// route that converts audio, so a route or another version that plays the
+	// audio as it is can be found.
+	ViewerAudioTranscodeDisabled bool
+}
+
+// transcodes reports whether a video transcode may run for this viewer.
+func (s PlannerSettingsV3) transcodes() bool {
+	return s.TranscodeEnabled && !s.ViewerTranscodeDisabled
 }
 
 const (
@@ -119,6 +131,10 @@ type SourceExecutionMetadataV3 struct {
 	VideoCodec                 string
 	VideoProfile               string
 	VideoBitDepth              int
+	VideoProgressive           bool
+	VideoWidth                 int
+	VideoHeight                int
+	VideoFrameRate             float64
 	SoftwareVideoDecode        bool
 	DurationSeconds            float64
 	ToneMapSourceKind          tonemap.SourceKind
@@ -191,10 +207,13 @@ type PlannerResultV3 struct {
 	SourceAudioChannels int
 	// TargetAudioChannels caps the transcode's re-encoded channel count;
 	// 0 keeps the historical stereo downmix.
-	TargetAudioChannels         int
-	TargetAudioBitrateKbps      int
-	TargetResolution            string
-	TargetBitrateKbps           int
+	TargetAudioChannels    int
+	TargetAudioBitrateKbps int
+	TargetResolution       string
+	TargetBitrateKbps      int
+	// TranscodePreset carries the frozen live SDR transcode preset when a
+	// durable recipe is thawed for a seek reanchor (or captured at start).
+	TranscodePreset             string
 	SubtitleTrackIndex          int
 	SubtitleTransportTrackIndex int
 	SubtitleBurnIn              bool
@@ -361,8 +380,9 @@ type LowerVersionV3 struct {
 // another version. A lower quality on the 4K source is then refused with
 // no_alternate_version, and the handler's alternate-version fallback plays
 // the lower version: unchanged when the quality fits it, transcoded when the
-// quality is lower still. Without HLS or transcoding the 4K source is refused
-// for a reason the fallback does not act on, so the menu stays as it was.
+// quality is lower still. Without HLS or server transcoding the menu stays as
+// it was. A viewer who may not transcode keeps this menu: its plain lower
+// version entry plays that version as it is.
 func lowerVersionServesQualitiesV3(input PlannerInputV3) bool {
 	return input.LowerVersion != nil && (!input.Settings.Allow4KTranscode || input.Settings.PreferLowerVersionTranscode) &&
 		input.Settings.TranscodeEnabled && deliveryAvailableV3(input.Request, DeliveryClassHLSV3)
@@ -437,7 +457,7 @@ func transcodeRungsV3(input PlannerInputV3, file *models.MediaFile, source Sourc
 		// probe metadata cannot prove that any advertised rung avoids upscaling.
 		return nil
 	}
-	if !deliveryAvailableV3(input.Request, DeliveryClassHLSV3) || !input.Settings.TranscodeEnabled || input.Settings.ViewerTranscodeDisabled {
+	if !deliveryAvailableV3(input.Request, DeliveryClassHLSV3) || !input.Settings.transcodes() {
 		return nil
 	}
 	if is4KSourceV3(file, source) && !input.Settings.Allow4KTranscode {

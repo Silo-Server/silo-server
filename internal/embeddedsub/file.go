@@ -129,6 +129,76 @@ type fileReader struct {
 	bytes atomic.Int64
 	// slow, when set, refuses reads once recent ones were slow.
 	slow *slowReads
+	// read, when set, bounds total bytes read from r.
+	read *readBudget
+}
+
+// limitRead bounds the total raw bytes fr may read from its underlying reader.
+// Once exceeded, further reads fail with ErrTooLarge without reading more.
+// Non-positive limits leave reads unbounded.
+func (fr *fileReader) limitRead(limit int64) {
+	if limit > 0 {
+		fr.read = &readBudget{limit: limit}
+	}
+}
+
+// readBudget bounds the cumulative raw bytes a fileReader reads from storage.
+// Bytes are reserved before each ReadAt so concurrent workers cannot overshoot
+// together; unused bytes from short or EOF reads are returned.
+type readBudget struct {
+	limit    int64
+	mu       sync.Mutex
+	reserved int64
+	exceeded bool
+}
+
+func (b *readBudget) err() error {
+	return fmt.Errorf("%w: read exceeded %d source bytes", ErrTooLarge, b.limit)
+}
+
+func (b *readBudget) refused() error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.exceeded {
+		return b.err()
+	}
+	return nil
+}
+
+// reserve claims up to want bytes for an upcoming ReadAt. When fewer than want
+// bytes remain, it caps the read at left+1 bytes (probe=true) so an EOF read
+// that fits within left still succeeds while more data trips the limit without
+// pulling a full want from storage.
+func (b *readBudget) reserve(want int) (claimed int, probe bool, err error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.exceeded {
+		return 0, false, b.err()
+	}
+	left := b.limit - b.reserved
+	if left <= 0 {
+		b.exceeded = true
+		return 0, false, b.err()
+	}
+	if int64(want) <= left {
+		b.reserved += int64(want)
+		return want, false, nil
+	}
+	b.reserved += left + 1
+	return int(left) + 1, true, nil
+}
+
+// finish reconciles the bytes actually read against claimed and trips the limit
+// if a probe read reached the sentinel byte past the remaining budget.
+func (b *readBudget) finish(claimed, got int, probe bool) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.reserved -= int64(claimed - got)
+	if probe && got == claimed {
+		b.exceeded = true
+		return b.err()
+	}
+	return nil
 }
 
 // background bounds the reads to n in flight while prio isn't raised.
@@ -192,6 +262,11 @@ func (fr *fileReader) ReadAt(p []byte, off int64) (int, error) {
 	if err := fr.ctxErr(); err != nil {
 		return 0, err
 	}
+	if fr.read != nil {
+		if err := fr.read.refused(); err != nil {
+			return 0, err
+		}
+	}
 	if fr.prio.background() {
 		select {
 		case fr.bg <- struct{}{}:
@@ -215,9 +290,27 @@ func (fr *fileReader) ReadAt(p []byte, off int64) (int, error) {
 		}
 		defer fr.slow.record(time.Now())
 	}
-	n, err := fr.r.ReadAt(p, off)
+	buf := p
+	var (
+		claimed int
+		probe   bool
+	)
+	if fr.read != nil && len(p) > 0 {
+		var err error
+		claimed, probe, err = fr.read.reserve(len(p))
+		if err != nil {
+			return 0, err
+		}
+		buf = p[:claimed]
+	}
+	n, err := fr.r.ReadAt(buf, off)
 	fr.reads.Add(1)
 	fr.bytes.Add(int64(n))
+	if fr.read != nil && claimed > 0 {
+		if limitErr := fr.read.finish(claimed, n, probe); limitErr != nil && (err == nil || errors.Is(err, io.EOF)) {
+			return 0, limitErr
+		}
+	}
 	return n, err
 }
 

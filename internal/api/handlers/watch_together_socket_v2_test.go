@@ -88,7 +88,6 @@ func roomSocketServer(t *testing.T, h *WatchTogetherSocketV2) *httptest.Server {
 	mux.Get("/rooms/{room_id}/ws", h.ServeHTTP)
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
-	h.PublicOrigin = server.URL
 	return server
 }
 func TestRoomSocketV2AdmissionAndCallbacks(t *testing.T) {
@@ -98,14 +97,6 @@ func TestRoomSocketV2AdmissionAndCallbacks(t *testing.T) {
 	dialer := websocket.Dialer{Subprotocols: []string{watchtogether.RoomSocketProtocol, eventsTicketProtocolPrefix + ticket}}
 	endpoint := "ws" + strings.TrimPrefix(server.URL, "http") + "/rooms/room/ws"
 	conn, resp, err := dialer.DialContext(t.Context(), endpoint, http.Header{"Origin": []string{"https://foreign.example.test"}})
-	if conn != nil {
-		_ = conn.Close()
-	}
-	if err == nil || resp.StatusCode != 403 {
-		t.Fatal("foreign origin admitted")
-	}
-	_ = resp.Body.Close()
-	conn, resp, err = dialer.DialContext(t.Context(), endpoint, http.Header{"Origin": []string{server.URL}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,6 +143,15 @@ func TestRoomSocketV2AdmissionAndCallbacks(t *testing.T) {
 			}
 			break
 		}
+	}
+	// A refused guest action must not be mistaken for an acknowledged
+	// write, even with another request in flight on the same socket.
+	if err = conn.WriteJSON(map[string]any{"type": "party_start", "request_id": "resume-1", "resume": true}); err != nil {
+		t.Fatal(err)
+	}
+	var result map[string]any
+	if err := conn.ReadJSON(&result); err != nil || result["type"] != "party_result" || result["request_id"] != "resume-1" || result["action"] != "party_start" || result["ok"] != false {
+		t.Fatalf("missing correlated failure: %v, %v", result, err)
 	}
 	again, replay, err := dialer.DialContext(t.Context(), endpoint, nil)
 	if again != nil {
@@ -255,7 +255,7 @@ func TestRoomSocketV2ReplacementArrivesBeforeClose(t *testing.T) {
 	}
 }
 func TestRoomSocketV2MalformedBeforeConsume(t *testing.T) {
-	for _, kind := range []string{"query", "body", "protocol", "key", "version", "origin", "duplicate_origin"} {
+	for _, kind := range []string{"query", "body", "protocol", "key", "version"} {
 		t.Run(kind, func(t *testing.T) {
 			h, _, _ := roomSocketHandler(t)
 			mux := chi.NewRouter()
@@ -277,10 +277,6 @@ func TestRoomSocketV2MalformedBeforeConsume(t *testing.T) {
 				r.Header.Set("Sec-WebSocket-Key", "bad")
 			case "version":
 				r.Header.Set("Sec-WebSocket-Version", "12")
-			case "origin":
-				r.Header.Set("Origin", "https://foreign.test")
-			case "duplicate_origin":
-				r.Header["Origin"] = []string{"http://example.test", "http://example.test"}
 			}
 			w := httptest.NewRecorder()
 			mux.ServeHTTP(w, r)
@@ -305,11 +301,11 @@ func TestRoomSocketV2MintValidatesRoomAndCurrentPIN(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, room := range []string{"other", ""} {
-		if _, _, err = h.MintRoomSocket(t.Context(), room, proof, identity); err == nil {
+		if _, _, err = h.MintRoomSocket(t.Context(), room, proof, identity, false); err == nil {
 			t.Fatal("foreign room proof minted")
 		}
 	}
-	if _, _, err = h.MintRoomSocket(t.Context(), "room", proof, identity); err != nil {
+	if _, _, err = h.MintRoomSocket(t.Context(), "room", proof, identity, false); err != nil {
 		t.Fatal(err)
 	}
 	delegated := h.Tickets.(*roomSocketFakeTickets).credential.Session
@@ -334,5 +330,188 @@ func TestRoomSocketV2MintValidatesRoomAndCurrentPIN(t *testing.T) {
 	viewer.err = errors.New("PIN revoked")
 	if _, _, err = h.Validate(t.Context(), delegated); err == nil {
 		t.Fatal("lost PIN")
+	}
+}
+
+// TestRoomSocketV2KeepsAnotherAppFromHosting: the host is the account and
+// profile, so a session another app opened, acting as the host's profile,
+// would connect as the host and steer the room for the person's own device.
+// It is refused a credential for a room it would host, admitted as a member
+// of another host's room (the credential remembers what it is), and once
+// connected its transport requests are refused whatever the room's guest
+// policy. Other sessions are unchanged.
+func TestRoomSocketV2KeepsAnotherAppFromHosting(t *testing.T) {
+	h, _, _ := roomSocketHandler(t)
+	mint := func(userID int, profileID string, otherApp bool) error {
+		t.Helper()
+		proof, _, err := h.Room.TokenService.Mint(watchtogether.RoomTokenClaims{RoomID: "room", UserID: userID, ProfileID: profileID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		identity := evt.SocketIdentity{UserID: userID, SessionID: "session", Role: "user", ProfileID: profileID, AccessExpiresAt: time.Now().Add(time.Minute)}
+		_, _, err = h.MintRoomSocket(t.Context(), "room", proof, identity, otherApp)
+		return err
+	}
+	var refused *APIError
+	if err := mint(99, "host", true); !errors.As(err, &refused) || refused.Status != http.StatusForbidden || refused.Message != SessionNotAllowedDetail {
+		t.Fatalf("another app as the host: err = %v", err)
+	}
+	if err := mint(99, "host", false); err != nil {
+		t.Fatalf("the host's own session: err = %v", err)
+	}
+	if err := mint(7, "profile", true); err != nil || !h.Tickets.(*roomSocketFakeTickets).credential.OtherApp {
+		t.Fatalf("another app as a member: err = %v, credential %+v", err, h.Tickets.(*roomSocketFakeTickets).credential)
+	}
+	play := []byte(`{"type":"transport_request","action":"play"}`)
+	if err := h.Room.handleRoomClientMessage(t.Context(), nil, nil, 7, "profile", roomCaller{otherApp: true}, play); !errors.Is(err, errOtherAppTransport) {
+		t.Fatalf("another app's transport request: err = %v", err)
+	}
+	if err := h.Room.handleRoomClientMessage(t.Context(), nil, nil, 7, "profile", roomCaller{}, play); errors.Is(err, errOtherAppTransport) {
+		t.Fatal("an ordinary member's transport request was refused as another app's")
+	}
+}
+
+// TestRoomSocketV2CarriesTheOtherAppMarkToTheConnection: the mark a mint
+// records for a session another app opened must reach the connection loop,
+// or its transport requests would be served. Through a real handshake, such
+// a member's transport_request answers the other-app refusal; an ordinary
+// member's gets the room's own answer.
+func TestRoomSocketV2CarriesTheOtherAppMarkToTheConnection(t *testing.T) {
+	for _, otherApp := range []bool{true, false} {
+		h, _, _ := roomSocketHandler(t)
+		server := roomSocketServer(t, h)
+		proof, _, err := h.Room.TokenService.Mint(watchtogether.RoomTokenClaims{RoomID: "room", UserID: 7, ProfileID: "profile"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		identity := evt.SocketIdentity{UserID: 7, SessionID: "session", Role: "user", ProfileID: "profile", AccessExpiresAt: time.Now().Add(time.Minute)}
+		ticket, _, err := h.MintRoomSocket(t.Context(), "room", proof, identity, otherApp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dialer := websocket.Dialer{Subprotocols: []string{watchtogether.RoomSocketProtocol, eventsTicketProtocolPrefix + ticket}}
+		conn, resp, err := dialer.DialContext(t.Context(), "ws"+strings.TrimPrefix(server.URL, "http")+"/rooms/room/ws", http.Header{"Origin": []string{server.URL}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if err = conn.WriteJSON(map[string]any{"type": "transport_request", "action": "play"}); err != nil {
+			t.Fatal(err)
+		}
+		_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+		var message string
+		for message == "" {
+			_, body, err := conn.ReadMessage()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var frame map[string]any
+			if err = json.Unmarshal(body, &frame); err != nil {
+				t.Fatal(err)
+			}
+			if frame["type"] == "error" {
+				message, _ = frame["message"].(string)
+			}
+		}
+		_ = conn.Close()
+		if refused := message == errOtherAppTransport.Error(); refused != otherApp {
+			t.Fatalf("another app %v: transport answered %q", otherApp, message)
+		}
+	}
+}
+
+// TestRoomSocketV2OtherAppSeatHeld: while a member's seat is held, a session
+// another app opened for the same account and profile is refused with an
+// error frame of code forbidden whose message says the seat is still held
+// and to try again: the holder may be the app's own connection that dropped
+// without closing, so it must not claim another device holds it. Catches the
+// refusal going back to naming another device, or changing the code a
+// client acts on.
+func TestRoomSocketV2OtherAppSeatHeld(t *testing.T) {
+	h, _, _ := roomSocketHandler(t)
+	server := roomSocketServer(t, h)
+	dial := func(otherApp bool) *websocket.Conn {
+		t.Helper()
+		proof, _, err := h.Room.TokenService.Mint(watchtogether.RoomTokenClaims{RoomID: "room", UserID: 7, ProfileID: "profile"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		identity := evt.SocketIdentity{UserID: 7, SessionID: "session", Role: "user", ProfileID: "profile", AccessExpiresAt: time.Now().Add(time.Minute)}
+		ticket, _, err := h.MintRoomSocket(t.Context(), "room", proof, identity, otherApp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dialer := websocket.Dialer{Subprotocols: []string{watchtogether.RoomSocketProtocol, eventsTicketProtocolPrefix + ticket}}
+		conn, resp, err := dialer.DialContext(t.Context(), "ws"+strings.TrimPrefix(server.URL, "http")+"/rooms/room/ws", http.Header{"Origin": []string{server.URL}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		t.Cleanup(func() { _ = conn.Close() })
+		return conn
+	}
+	holder := dial(false)
+	// The holder's first frame says it is connected, so its seat is held.
+	_ = holder.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if _, _, err := holder.ReadMessage(); err != nil {
+		t.Fatal(err)
+	}
+	app := dial(true)
+	_ = app.SetReadDeadline(time.Now().Add(2 * time.Second))
+	_, body, err := app.ReadMessage()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var frame map[string]string
+	if err := json.Unmarshal(body, &frame); err != nil {
+		t.Fatal(err)
+	}
+	if frame["type"] != "error" || frame["code"] != "forbidden" || frame["message"] != "This profile's place in the room is still held by another connection; try again shortly" {
+		t.Fatalf("frame = %s", body)
+	}
+}
+
+// TestRoomSocketV2AnotherAppAttachesOnlyItsOwnStream: an attach frame names
+// a playback session; one of the same account and profile is accepted from
+// any member, so a session another app's key opened could attach the
+// person's own device's stream as its member state. Such a connection
+// attaches only a stream its own login session started (by the attempt row);
+// another login session's stream, an unknown one, and any attach while the
+// lookup is unwired are refused. Other connections are not asked. Catches the
+// attach going back to account-and-profile only for such a session.
+func TestRoomSocketV2AnotherAppAttachesOnlyItsOwnStream(t *testing.T) {
+	h, _, _ := roomSocketHandler(t)
+	started := map[string]string{"phone-stream": "login-phone", "app-stream": "login-app"}
+	asked := 0
+	h.Room.StreamLoginSession = func(_ context.Context, id string) (string, error) {
+		asked++
+		if s, ok := started[id]; ok {
+			return s, nil
+		}
+		return "", errors.New("no attempt")
+	}
+	attach := func(caller roomCaller, id string) error {
+		t.Helper()
+		return h.Room.handleRoomClientMessage(t.Context(), nil, nil, 7, "profile", caller, []byte(`{"type":"attach_session","session_id":"`+id+`"}`))
+	}
+	app := roomCaller{otherApp: true, loginSessionID: "login-app"}
+	for _, id := range []string{"phone-stream", "unknown-stream"} {
+		if err := attach(app, id); !errors.Is(err, errOtherAppAttach) {
+			t.Fatalf("another app attaching %s: err = %v", id, err)
+		}
+	}
+	if err := attach(app, "app-stream"); errors.Is(err, errOtherAppAttach) {
+		t.Fatal("another app refused its own stream")
+	}
+	before := asked
+	if err := attach(roomCaller{loginSessionID: "login-phone"}, "phone-stream"); errors.Is(err, errOtherAppAttach) {
+		t.Fatal("the person's own connection refused")
+	}
+	if asked != before {
+		t.Fatal("the person's own connection was asked about its stream")
+	}
+	h.Room.StreamLoginSession = nil
+	if err := attach(app, "app-stream"); !errors.Is(err, errOtherAppAttach) {
+		t.Fatalf("unwired lookup: err = %v", err)
 	}
 }

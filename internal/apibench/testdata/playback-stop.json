@@ -1,0 +1,6 @@
+{
+  "installation_id": "${installation_id}",
+  "stop_id": "${uuid}",
+  "sequence": ${seq},
+  "position": 1
+}
