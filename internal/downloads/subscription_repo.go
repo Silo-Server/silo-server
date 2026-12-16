@@ -126,7 +126,8 @@ func (r *SubscriptionRepository) Update(ctx context.Context, s *Subscription) er
 		`UPDATE download_subscriptions
 		 SET mode = $5, season_numbers = $6, target_season = $7, delete_watched = $8,
 		     max_storage_bytes = $9, active = $10, updated_at = now()
-		 WHERE id = $1 AND user_id = $2 AND profile_id = $3 AND device_id = $4`,
+		 WHERE id = $1 AND user_id = $2 AND profile_id = $3 AND device_id = $4
+		   AND (SELECT public.lock_download_app_key($2, $4))`,
 		s.ID, s.UserID, s.ProfileID, s.DeviceID,
 		s.Mode, intsToInt32s(s.SeasonNumbers), int32Ptr(s.TargetSeason),
 		s.DeleteWatched, s.MaxStorageBytes, s.Active,

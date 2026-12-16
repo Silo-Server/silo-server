@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
@@ -112,6 +113,7 @@ type recordingAccounts struct {
 	updated   []AccountChanges
 	deleted   []string
 	createErr error
+	deleteErr error
 }
 
 func (r *recordingAccounts) CreateAccount(_ context.Context, _ string, in NewAccount) (string, error) {
@@ -129,6 +131,9 @@ func (r *recordingAccounts) UpdateAccount(_ context.Context, _, _ string, ch Acc
 }
 
 func (r *recordingAccounts) DeleteAccount(_ context.Context, _, userID string) error {
+	if r.deleteErr != nil {
+		return r.deleteErr
+	}
 	r.deleted = append(r.deleted, userID)
 	return nil
 }
@@ -288,6 +293,17 @@ func TestABSUpdateAndDeleteUserRules(t *testing.T) {
 	if code, _ := ax.do("1", http.MethodDelete, "/api/users/404", ""); code != http.StatusNotFound {
 		t.Errorf("deleting an unknown user = %d, want 404", code)
 	}
+	// An avatar write on the account holds its lock: the delete is a retryable
+	// 503 and deletes nothing.
+	ax.accounts.deleteErr = RetryLaterError{Seconds: 30}
+	busy := httptest.NewRequest(http.MethodDelete, "/api/users/2", nil)
+	busy.Header.Set("Authorization", "Bearer "+ax.minted["1"])
+	rec := httptest.NewRecorder()
+	ax.router.ServeHTTP(rec, busy)
+	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "30" || len(ax.accounts.deleted) != 0 {
+		t.Errorf("delete behind a held avatar lock = %d, Retry-After %q, deleted %v; want 503, 30, none", rec.Code, rec.Header().Get("Retry-After"), ax.accounts.deleted)
+	}
+	ax.accounts.deleteErr = nil
 	if code, body := ax.doJSON("1", http.MethodDelete, "/api/users/2", ""); code != http.StatusOK || body["success"] != true || !slices.Equal(ax.accounts.deleted, []string{"2"}) {
 		t.Errorf("delete = %d %v, deleted %v", code, body, ax.accounts.deleted)
 	}

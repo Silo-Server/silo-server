@@ -15,7 +15,7 @@ import (
 	"github.com/darthShadow/shunpike/coordination/protocol"
 	"github.com/darthShadow/shunpike/coordination/server"
 	"github.com/darthShadow/shunpike/engine"
-	"github.com/darthShadow/shunpike/engine/n4"
+	"github.com/darthShadow/shunpike/engine/peerhttp3"
 )
 
 const (
@@ -32,13 +32,13 @@ const (
 
 type engineHandle interface {
 	LocalPort() uint16
-	Changed() <-chan struct{}
+	RegistrationChanged() <-chan struct{}
 	PacketConn() net.PacketConn
 	SetPeers([]engine.Peer) error
 	IsPeer(protocol.NodeKey) bool
 	Registration() (protocol.Registration, error)
 	Path(protocol.NodeKey) engine.PathStatus
-	SetStaticEndpoints([]netip.AddrPort) error
+	SetAdvertisedEndpoints([]netip.AddrPort) error
 	STUNEndpoints() []netip.AddrPort
 	Endpoints() ([]engine.Endpoint, error)
 	LiveConfirmations() []engine.LiveConfirmation
@@ -120,9 +120,9 @@ type engineState struct {
 // settings or the replica gate changed while it was built.
 var errStaleStart = errors.New("direct engine start is stale")
 
-func buildEngineConfig(cfg Config, values settings) (engine.Config, n4.Policy, bool, error) {
-	policy := n4.DefaultServerPolicy()
-	policy.Loss = n4.LossProfile(cfg.Tuning.DirectBBRLoss)
+func buildEngineConfig(cfg Config, values settings) (engine.Config, peerhttp3.Policy, bool, error) {
+	policy := peerhttp3.DefaultServerPolicy()
+	policy.Loss = peerhttp3.LossProfile(cfg.Tuning.DirectBBRLoss)
 	key, err := apiNodeKey(cfg.SecretKey)
 	if err != nil {
 		return engine.Config{}, policy, values.enabled, err
@@ -143,7 +143,7 @@ func (s *Service) initEngine() {
 		s.cfg.newEngine = func(ctx context.Context, c engine.Config) (engineHandle, error) { return engine.New(ctx, c) }
 	}
 	if s.cfg.newServer == nil && s.cfg.ServerFactory != nil {
-		s.cfg.newServer = func(e engineHandle, p n4.Policy) engineServer {
+		s.cfg.newServer = func(e engineHandle, p peerhttp3.Policy) engineServer {
 			instance, ok := e.(*engine.Engine)
 			if !ok {
 				return nil
@@ -506,7 +506,7 @@ func (s *Service) startEngine(values settings) error {
 	if s.replica != nil {
 		grant, _ := s.replica.window()
 		fence = newGrantFence(s.replica, grant)
-		c.Window = fence.until
+		c.PacketPermitDeadline = fence.until
 	}
 	// The engine dials its own region at construction. The gate holds that dial
 	// until the host entry exists, so the region never misses the API host.
@@ -610,7 +610,7 @@ func (s *Service) engineEvents(ctx context.Context, e engineHandle, host *hostPu
 		select {
 		case <-ctx.Done():
 			return
-		case <-e.Changed():
+		case <-e.RegistrationChanged():
 			if int(e.LocalPort()) != s.cfg.Tuning.DirectUDPPort {
 				select {
 				case s.lifecycle.drift <- e:

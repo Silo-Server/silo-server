@@ -22,15 +22,15 @@ func boundListResponses(stack *middleware.Stack) error {
 	if stack.ID() != "ListObjectsV2" {
 		return nil
 	}
-	// After the deserializer means closer to the transport: this middleware
-	// wraps the raw body before the deserializer reads it.
-	return stack.Deserialize.Insert(middleware.DeserializeMiddlewareFunc("SiloCapListBody", func(ctx context.Context, in middleware.DeserializeInput, next middleware.DeserializeHandler) (middleware.DeserializeOutput, middleware.Metadata, error) {
+	// Run closest to the transport so the cap also applies before the SDK
+	// reads and rewrites error bodies to derive an S3 error code.
+	return stack.Deserialize.Add(middleware.DeserializeMiddlewareFunc("SiloCapListBody", func(ctx context.Context, in middleware.DeserializeInput, next middleware.DeserializeHandler) (middleware.DeserializeOutput, middleware.Metadata, error) {
 		out, metadata, err := next.HandleDeserialize(ctx, in)
 		if resp, ok := out.RawResponse.(*smithyhttp.Response); ok && resp.Body != nil {
 			resp.Body = http.MaxBytesReader(nil, resp.Body, maxListResponseBytes)
 		}
 		return out, metadata, err
-	}), "OperationDeserializer", middleware.After)
+	}), middleware.After)
 }
 
 // isOversizedResponse reports a response the client refused to read in full.

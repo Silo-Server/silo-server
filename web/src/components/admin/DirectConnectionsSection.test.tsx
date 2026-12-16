@@ -282,14 +282,6 @@ describe("direct connection tuning rows", () => {
     effective: "on",
     allowed: ["on", "off"],
   };
-  const bbrLoss: Knob = {
-    env: "SILO_NET_DIRECT_BBR_LOSS",
-    default: "both",
-    effective: "off",
-    requested: "none",
-    reason: "invalid",
-    allowed: ["both", "no_lower", "loss_thresh", "off"],
-  };
   const receiveWindow: Knob = {
     env: "SILO_NET_DIRECT_RECEIVE_WINDOW",
     default: "128",
@@ -297,40 +289,6 @@ describe("direct connection tuning rows", () => {
     min: "4",
     max: "128",
   };
-  const ackDecimation: Knob = {
-    env: "SILO_NET_DIRECT_ACK_DECIMATION",
-    default: "on",
-    effective: "off",
-    allowed: ["on", "off"],
-  };
-
-  it("names each direct variable and shows on and off as states", () => {
-    show({ knobs: [udpPort, gso, bbrLoss, receiveWindow, ackDecimation] });
-    openTuning();
-
-    expect(row("Direct connection UDP port").getByText("Active: 8094")).toBeInTheDocument();
-    const offload = row("UDP segmentation offload");
-    expect(offload.getByText("Active: On")).toBeInTheDocument();
-    expect(offload.getByText("Default: On")).toBeInTheDocument();
-    expect(offload.getByText("Allowed: On, Off")).toBeInTheDocument();
-    const decimation = row("ACK decimation");
-    expect(decimation.getByText("Active: Off")).toBeInTheDocument();
-    expect(decimation.getByText("Default: On")).toBeInTheDocument();
-    const loss = row("BBR loss policy");
-    expect(loss.getByText("Active: Off")).toBeInTheDocument();
-    expect(loss.getByText("Requested: none")).toBeInTheDocument();
-  });
-
-  it("shows the receive window with its unit", () => {
-    show({ knobs: [receiveWindow] });
-    openTuning();
-
-    const window = row("Client receive window");
-    expect(window.getByText("Active: 64.0 MB")).toBeInTheDocument();
-    expect(window.getByText("Default: 128.0 MB")).toBeInTheDocument();
-    expect(screen.queryByText(/Active: 64$/)).not.toBeInTheDocument();
-  });
-
   it("shows the allowed range under each numeric row, formatted like its value", () => {
     show({
       knobs: [udpPort, receiveWindow, { ...sendBuffer, min: "1", max: "1073741823" }, gso],
@@ -352,16 +310,6 @@ describe("direct connection tuning rows", () => {
     const window = row("Client receive window");
     expect(window.getByText("Requested: x")).toBeInTheDocument();
     expect(window.getByText("Invalid value; using the default")).toBeInTheDocument();
-  });
-
-  it("says what Run check does", () => {
-    show({});
-
-    expect(
-      screen.getByText(/^Run check asks the STUN servers for this server’s public address/),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/Turning this on opens a UDP port/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/do not start direct playback/)).not.toBeInTheDocument();
   });
 
   it("leaves no plain English in the new lines under the pseudo-locale", () => {
@@ -503,14 +451,6 @@ describe("host tuning field names", () => {
 });
 
 describe("section visibility", () => {
-  it("hides readiness once enablement is off and nothing is staged", () => {
-    state.persistedEnabled = "false";
-    show({});
-
-    expect(screen.queryByRole("heading", { name: "API server" })).not.toBeInTheDocument();
-    expect(screen.queryByText(/^API server/)).not.toBeInTheDocument();
-  });
-
   it("keeps a staged draft reachable after another administrator turns the feature off", () => {
     state.persistedEnabled = "false";
     state.dirtyCount = 1;

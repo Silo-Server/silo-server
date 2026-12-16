@@ -53,7 +53,13 @@ type PlaybackCapabilities struct {
 	Features         []string              `json:"features"`
 	Deliveries       []playback.DeliveryV3 `json:"deliveries"`
 }
+type WatchPartyPreparationV3 struct {
+	RoomID       string `json:"room_id" minLength:"1" maxLength:"128"`
+	TransitionID string `json:"transition_id" minLength:"1" maxLength:"128"`
+}
+
 type PlaybackStartBody struct {
+	WatchPartyPreparation      *WatchPartyPreparationV3           `json:"watch_party_preparation,omitempty" nullable:"false" doc:"Prepare the next Watch Party episode paused. The connected profile, transition and pinned file must match the room. Viewing begins on the first advancing frame after release."`
 	InstallationID             ID                                 `json:"installation_id" minLength:"1"`
 	ProtocolVersion            int                                `json:"protocol_version"`
 	ClientFeatures             []string                           `json:"client_features"`
@@ -345,7 +351,7 @@ func registerPlayback(reg *Registry) {
 		}
 		return operation
 	}
-	Register(reg, op(http.MethodGet, "/capabilities", opGetPlaybackCapabilities), func(ctx context.Context, _ *CapabilityInput) (*PlaybackCapabilitiesOutput, error) {
+	Register(reg, withOrigins(op(http.MethodGet, "/capabilities", opGetPlaybackCapabilities), grantedCapability), func(ctx context.Context, _ *CapabilityInput) (*PlaybackCapabilitiesOutput, error) {
 		userID, profileID, p := viewerIdentity(ctx)
 		if p != nil {
 			return nil, p
@@ -370,7 +376,7 @@ func registerPlayback(reg *Registry) {
 		}
 		return &PlaybackCapabilitiesOutput{CacheControl: playbackCacheControl, Body: body}, nil
 	})
-	Register(reg, op(http.MethodPost, "/start", opStartPlayback), func(ctx context.Context, in *PlaybackStartInput) (*PlaybackStartOutput, error) {
+	Register(reg, withOrigins(op(http.MethodPost, "/start", opStartPlayback), grantedPlayback), func(ctx context.Context, in *PlaybackStartInput) (*PlaybackStartOutput, error) {
 		if in.Body.BandwidthEstimateSource != "" && in.Body.BandwidthEstimateKbps == nil {
 			return nil, NewProblem(TypeMalformedRequest, "bandwidth_estimate_source requires bandwidth_estimate_kbps")
 		}
@@ -386,6 +392,9 @@ func registerPlayback(reg *Registry) {
 			return nil, validationProblem("body.profile_id", "invalid", "Profile must match the authenticated viewer.")
 		}
 		request := in.Body.domain(fileID)
+		if grantedAppSession(claimsFrom(ctx)) {
+			request.ClientPlaybackContext = withDeclaredVersionsOnly(request.ClientPlaybackContext)
+		}
 		validationData, err := json.Marshal(request)
 		if err != nil {
 			return nil, validationProblem("body", "invalid", "Invalid playback request.")
@@ -404,7 +413,7 @@ func registerPlayback(reg *Registry) {
 		}
 		return &PlaybackStartOutput{Body: playbackDecision(response)}, nil
 	})
-	Register(reg, op(http.MethodPost, "/{session_id}/progress", opUpdatePlaybackProgress), func(ctx context.Context, in *PlaybackProgressInput) (*PlaybackMutationOutput, error) {
+	Register(reg, withOrigins(op(http.MethodPost, "/{session_id}/progress", opUpdatePlaybackProgress), grantedOwnStream), func(ctx context.Context, in *PlaybackProgressInput) (*PlaybackMutationOutput, error) {
 		caller, p := reg.playbackCaller(ctx, in.PlaybackRequestHeaders, in.Body.InstallationID)
 		if p != nil {
 			return nil, p
@@ -414,7 +423,7 @@ func registerPlayback(reg *Registry) {
 	})
 	registerPlaybackReplan(reg, op)
 	registerPlaybackRouteEvents(reg, op)
-	Register(reg, op(http.MethodDelete, "/{session_id}", opStopPlayback), func(ctx context.Context, in *PlaybackStopInput) (*PlaybackMutationOutput, error) {
+	Register(reg, withOrigins(op(http.MethodDelete, "/{session_id}", opStopPlayback), grantedOwnStream), func(ctx context.Context, in *PlaybackStopInput) (*PlaybackMutationOutput, error) {
 		caller, p := reg.playbackCaller(ctx, in.PlaybackRequestHeaders, in.Body.InstallationID)
 		if p != nil {
 			return nil, p
@@ -430,7 +439,7 @@ func registerPlayback(reg *Registry) {
 	})
 }
 func registerPlaybackReplan(reg *Registry, op func(method, path, id string) Operation) {
-	Register(reg, op(http.MethodPost, "/{session_id}/replan", opReplanPlayback), func(ctx context.Context, in *PlaybackReplanInput) (*PlaybackReplanOutput, error) {
+	Register(reg, withOrigins(op(http.MethodPost, "/{session_id}/replan", opReplanPlayback), grantedOwnStream), func(ctx context.Context, in *PlaybackReplanInput) (*PlaybackReplanOutput, error) {
 		if in.Body.BandwidthEstimateSource != "" && in.Body.BandwidthEstimateKbps == nil {
 			return nil, NewProblem(TypeMalformedRequest, "bandwidth_estimate_source requires bandwidth_estimate_kbps")
 		}
@@ -459,7 +468,7 @@ func (in PlaybackReplanBody) domain() playback.ReplanRequestV3 {
 	return playback.ReplanRequestV3{ProtocolVersion: in.ProtocolVersion, ClientFeatures: in.ClientFeatures, Operation: in.Operation, PlaybackAttemptID: in.PlaybackAttemptID, ReplanRequestID: in.ReplanRequestID, FailedPlanID: in.FailedPlanID, PlanAttemptID: in.PlanAttemptID, PlanAttemptKey: in.PlanAttemptKey, AttemptedPlanKeys: in.AttemptedPlanKeys, LocalMutations: in.LocalMutations, AttemptCount: in.AttemptCount, QualityPreference: in.QualityPreference, PositionSeconds: in.PositionSeconds, Metered: in.Metered, BandwidthEstimateKbps: in.BandwidthEstimateKbps, BandwidthEstimateSource: in.BandwidthEstimateSource, ObservedThroughputKbps: in.ObservedThroughputKbps, LearnedLimit: in.LearnedLimit, BandwidthCapKbps: in.BandwidthCapKbps, MediaTransport: in.MediaTransport, SelectedTracks: in.SelectedTracks, Failure: in.Failure, Capabilities: in.Capabilities, ClientPlaybackContext: in.ClientPlaybackContext}
 }
 func registerPlaybackRouteEvents(reg *Registry, op func(method, path, id string) Operation) {
-	Register(reg, op(http.MethodPost, "/route-events", opReportPlaybackRouteEvent), func(ctx context.Context, in *PlaybackRouteEventInput) (*PlaybackRouteEventOutput, error) {
+	Register(reg, withOrigins(op(http.MethodPost, "/route-events", opReportPlaybackRouteEvent), grantedOwnRouteEvent), func(ctx context.Context, in *PlaybackRouteEventInput) (*PlaybackRouteEventOutput, error) {
 		caller, p := reg.playbackCaller(ctx, in.PlaybackRequestHeaders, in.Body.InstallationID)
 		if p != nil {
 			return nil, p
@@ -491,7 +500,9 @@ func (reg *Registry) playbackCaller(ctx context.Context, headers PlaybackRequest
 		return handlers.PlaybackCaller{}, validationProblem("body.installation_id", "invalid", "Expected the installation identifier from capabilities.")
 	}
 	client := headers.clientInfo()
-	return handlers.PlaybackCaller{UserID: userID, ProfileID: profileID, InstallationID: string(installation), DeviceID: headers.DeviceID, ConnectionDeviceID: headers.SiloDeviceID, UserAgent: headers.UserAgent, ClientName: client.Name, ClientVersion: client.Version, ClientBuild: client.Build, ClientChannel: client.Channel, DeviceName: headers.ClientModel, Platform: headers.ClientPlatform, RemoteAddr: clientip.FromContext(ctx)}, nil
+	caller := handlers.PlaybackCaller{UserID: userID, ProfileID: profileID, InstallationID: string(installation), DeviceID: headers.DeviceID, ConnectionDeviceID: headers.SiloDeviceID, UserAgent: headers.UserAgent, ClientName: client.Name, ClientVersion: client.Version, ClientBuild: client.Build, ClientChannel: client.Channel, DeviceName: headers.ClientModel, Platform: headers.ClientPlatform, RemoteAddr: clientip.FromContext(ctx)}
+	caller.LoginSessionID, caller.MayReachOtherDevices = reg.otherDevicesRule(ctx)
+	return caller, nil
 }
 
 // playbackProblem maps a service error onto the shared problem catalog: the
@@ -502,7 +513,11 @@ func playbackProblem(err error) *Problem {
 	if !ok {
 		return NewProblem(TypeDependencyUnavailable, "Playback is temporarily unavailable.")
 	}
-	problem := NewProblem(playbackProblemType(operation.Status, operation.Code), operation.Message)
+	kind := playbackProblemType(operation.Status, operation.Code)
+	problem := NewProblem(kind, operation.Message)
+	if operation.Reason != "" && kind == TypePlaybackSessionEnded {
+		problem = problem.WithReason(operation.Reason)
+	}
 	if operation.RetryAfter > 0 {
 		problem = problem.WithRetryAfter(operation.RetryAfter)
 	}
@@ -534,7 +549,7 @@ func playbackMutation(view handlers.PlaybackMutationView, err error) (*PlaybackM
 	return &PlaybackMutationOutput{Body: body}, nil
 }
 func (in PlaybackStartBody) domain(fileID int) playback.StartRequestV3 {
-	return playback.StartRequestV3{ProtocolVersion: in.ProtocolVersion, ClientFeatures: in.ClientFeatures, FileID: fileID, ProfileID: string(in.ProfileID), PlaybackAttemptID: in.PlaybackAttemptID, QualityPreference: in.QualityPreference, AllowAlternateVersions: in.AllowAlternateVersions, SubtitleFidelityPreference: in.SubtitleFidelityPreference, StartPosition: in.StartPosition, ProgressPersistence: in.ProgressPersistence, AudioTrackID: in.AudioTrackID, AudioTrackIndex: in.AudioTrackIndex, SubtitleTrackID: in.SubtitleTrackID, SubtitleTrackIndex: in.SubtitleTrackIndex, Metered: in.Metered, BandwidthEstimateKbps: in.BandwidthEstimateKbps, BandwidthEstimateSource: in.BandwidthEstimateSource, ObservedThroughputKbps: in.ObservedThroughputKbps, LearnedLimit: in.LearnedLimit, BandwidthCapKbps: in.BandwidthCapKbps, MediaTransport: in.MediaTransport, Capabilities: in.Capabilities, ClientPlaybackContext: in.ClientPlaybackContext}
+	return playback.StartRequestV3{WatchPartyPreparation: (*playback.WatchPartyPreparationV3)(in.WatchPartyPreparation), ProtocolVersion: in.ProtocolVersion, ClientFeatures: in.ClientFeatures, FileID: fileID, ProfileID: string(in.ProfileID), PlaybackAttemptID: in.PlaybackAttemptID, QualityPreference: in.QualityPreference, AllowAlternateVersions: in.AllowAlternateVersions, SubtitleFidelityPreference: in.SubtitleFidelityPreference, StartPosition: in.StartPosition, ProgressPersistence: in.ProgressPersistence, AudioTrackID: in.AudioTrackID, AudioTrackIndex: in.AudioTrackIndex, SubtitleTrackID: in.SubtitleTrackID, SubtitleTrackIndex: in.SubtitleTrackIndex, Metered: in.Metered, BandwidthEstimateKbps: in.BandwidthEstimateKbps, BandwidthEstimateSource: in.BandwidthEstimateSource, ObservedThroughputKbps: in.ObservedThroughputKbps, LearnedLimit: in.LearnedLimit, BandwidthCapKbps: in.BandwidthCapKbps, MediaTransport: in.MediaTransport, Capabilities: in.Capabilities, ClientPlaybackContext: in.ClientPlaybackContext}
 }
 func playbackDecision(in playback.DecisionResponseV3) PlaybackDecision {
 	out := PlaybackDecision{ProtocolVersion: in.ProtocolVersion, ServerFeatures: in.ServerFeatures, Outcome: in.Outcome, SessionID: in.SessionID, Terminal: in.Terminal}
@@ -625,4 +640,20 @@ func (reg *Registry) bandwidthProbeBaseURL(r *http.Request) string {
 		return base
 	}
 	return handlers.RequestBaseURL(r)
+}
+
+// withDeclaredVersionsOnly drops the body's app version and build when one
+// does not look like a version (playback.LooksLikeClientVersion), and its app
+// channel when it is not a known channel (playback.IsKnownClientChannel). The
+// start falls back to them when the headers carry none, and the label beside
+// a client name shows them, so for a session another app's key opened
+// (recorded as playback.GrantedAppClientName) they could otherwise carry a
+// client name into it. The origin gate does the same to the headers.
+func withDeclaredVersionsOnly(c playback.ClientPlaybackContextV3) playback.ClientPlaybackContextV3 {
+	for v, keeps := range map[*string]func(string) bool{&c.AppVersion: playback.LooksLikeClientVersion, &c.AppBuild: playback.LooksLikeClientVersion, &c.AppChannel: playback.IsKnownClientChannel} {
+		if !keeps(strings.TrimSpace(*v)) {
+			*v = ""
+		}
+	}
+	return c
 }

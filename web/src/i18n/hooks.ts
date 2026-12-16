@@ -70,11 +70,17 @@ export function useAppLanguage(): string {
  * the new language's messages and its admin part together, so ready text never
  * goes empty mid-switch.
  */
-export function useAdminMessages({ optional = false }: { optional?: boolean } = {}): boolean {
-  useEffect(requestAdminMessages, []);
+export function useAdminMessages({
+  optional = false,
+  enabled = true,
+}: { optional?: boolean; enabled?: boolean } = {}): boolean {
+  useEffect(() => {
+    if (enabled) requestAdminMessages();
+  }, [enabled]);
   const ready = useSyncExternalStore(subscribeAppIntl, adminMessagesReady, adminMessagesReady);
   // A recorded failure arrives through the request store, not the formatter.
   const failure = useSyncExternalStore(subscribeAdminRequest, adminLoadFailure, adminLoadFailure);
+  if (!enabled) return false;
   if (!ready && failure !== undefined && !optional) throw failure;
   return ready;
 }

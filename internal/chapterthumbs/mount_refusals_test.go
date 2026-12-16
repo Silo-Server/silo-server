@@ -59,14 +59,18 @@ func TestMountRefusalSendsTheFilesLaterFramesLocal(t *testing.T) {
 }
 
 // TestOtherNodeFailuresAreAskedAgain: a node failure other than a mount
-// refusal says nothing about the next frame, so the node is asked again.
+// refusal says nothing about the next frame. A node answers 503 while it
+// drains, and while its mount is not answering (hung, or waiting on a macOS
+// prompt): the frame is extracted locally, and the file's next frame goes to
+// the node again, which extracts it once its mount answers.
 func TestOtherNodeFailuresAreAskedAgain(t *testing.T) {
 	remote := &testRemoteFrameExtractor{
 		reason: chapterThumbnailNodeUnavailableReason,
-		err:    &remoteStatusError{status: http.StatusServiceUnavailable, message: "node draining"},
+		err:    &remoteStatusError{status: http.StatusServiceUnavailable, message: "this node's mount is not answering; its log says why"},
 	}
 	pool := nodepooltest.NewTranscodePool()
 	pool.SetNodes([]*nodepool.Node{{ID: 1, URL: "http://node-1", Enabled: true, Healthy: true}})
+	localRuns := 0
 	s := &Service{
 		settings: testSettingsReader{values: map[string]string{
 			chapterThumbnailExecutionSetting: chapterThumbnailExecutionPreferTranscode,
@@ -77,17 +81,23 @@ func TestOtherNodeFailuresAreAskedAgain(t *testing.T) {
 		nodeKeys:           nodeauthtest.NodeKey("secret"),
 		sourceGrants:       fakeFileGranter{},
 		runFFmpegFrameExtractFunc: func(context.Context, string, []string) ([]byte, error) {
-			return []byte("frame"), nil
+			localRuns++
+			return []byte("local frame"), nil
 		},
 	}
 	file := &models.MediaFile{FilePath: "/media/show.mkv"}
-	for chapter := range 2 {
-		if _, _, err := s.extractFrameAtWidth(t.Context(), file, float64(chapter*60), chapterThumbnailHDRPolicyDisabled, 320); err != nil {
-			t.Fatalf("chapter %d: %v", chapter, err)
-		}
+	data, reason, err := s.extractFrameAtWidth(t.Context(), file, 0, chapterThumbnailHDRPolicyDisabled, 320)
+	if err != nil || string(data) != "local frame" {
+		t.Fatalf("frame while the node answers 503 = (%q, %q, %v), want the local frame", data, reason, err)
 	}
-	if len(remote.requests) != 2 {
-		t.Fatalf("%d node requests for 2 frames after a 503, want 2", len(remote.requests))
+
+	remote.data, remote.reason, remote.err = []byte("node frame"), "", nil
+	data, reason, err = s.extractFrameAtWidth(t.Context(), file, 60, chapterThumbnailHDRPolicyDisabled, 320)
+	if err != nil || string(data) != "node frame" {
+		t.Fatalf("next frame once the node answers = (%q, %q, %v), want the node's frame", data, reason, err)
+	}
+	if len(remote.requests) != 2 || localRuns != 1 {
+		t.Fatalf("%d node requests and %d local extractions for 2 frames, want 2 and 1", len(remote.requests), localRuns)
 	}
 }
 

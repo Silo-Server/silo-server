@@ -248,21 +248,36 @@ tests that match translated strings.
 
 ## Bundle
 
-English is in the main bundle (every message's fallback); other languages are lazy
-chunks, and messages are precompiled, so the ICU parser is aliased away in
-`vite.config.ts`.
+The core English app part (`?part=app`) ships in the main bundle (every core
+message's fallback); other languages, non-launch namespaces (`?part=extra`), and
+admin text (`?part=admin`) are lazy chunks, and messages are precompiled, so the
+ICU parser is aliased away in `vite.config.ts`.
 
-Admin text (`web.admin.*`) is a separate part of every catalog (the `catalogParts`
-plugin in `vite.config.ts`), so the launch bundle doesn't carry it:
+Catalogs split into three parts in `vite.config.ts` (`catalogParts`), so the
+launch bundle carries only what Home and sign-in need:
 
+- Non-launch namespaces (`?part=extra`, such as settings, collections, player,
+  watch party, setup, reader, and curator dialogs) load with the lazy routes and
+  dialogs that show them: create those with `lazyWithExtraMessages`, which
+  loads the chunk and the part together. The build fails when the launch bundle
+  names an extra id (`extraTextOutOfLaunchBundle` in `vite.config.ts`); add its
+  namespace to `EAGER_EXTRA_EXCEPTIONS` or show it from a lazy chunk. Launch
+  code names its ids literally, or picks them from a map of literal ids: the
+  build also fails on a computed id (`` `web.${area}.title` ``) that could
+  resolve to an extra id, unless `LAUNCH_COMPUTED_ID_ALLOWLIST` lists it with a
+  reason. After a failed load, the next lazy route or dialog to open retries it;
+  while a language's own part is missing, its extra text shows in English.
 - `AdminLayout` and the setup wizard call `useAdminMessages()` and show a loading
-  state until the part is loaded; an admin's session asks for it at sign-in.
-- An admin surface outside the layout (the server activity popover, the seek-preview
-  dialog) calls `useAdminMessages({ optional: true })` and renders nothing until the
-  part is ready. A failed load hides it instead of reaching the error boundary.
+  state until `?part=admin` is loaded; hovering or focusing the Admin nav link
+  starts the download ahead of navigation.
+- An admin surface outside the layout (the server activity popover when active,
+  the seek-preview dialog) calls `useAdminMessages({ optional: true })` and
+  renders nothing until the part is ready. A failed load hides it instead of
+  reaching the error boundary. The metadata editor opens on a click, so its
+  loader shows an error with a reload instead.
 - Text that a non-admin can see belongs outside `web.admin.*`, even when an admin
-  component shows it too (`web.common.*`). A `web.admin.*` message formatted before
-  its part loads renders empty and asks for the part.
+  component shows it too (`web.common.*`). A `web.admin.*` or `?part=extra`
+  message formatted before its part loads renders empty and asks for the part.
 - The `silo-admin-text/no-admin-message` lint rule enforces this: `web.admin.*` ids
   are allowed only in the paths listed in `ADMIN_TEXT_PATHS` (`eslint.config.js`).
-  Tests are not checked, because `test-setup.ts` preloads the admin part.
+  Tests are not checked, because `test-setup.ts` preloads the extra and admin parts.

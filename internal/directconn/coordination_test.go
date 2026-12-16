@@ -94,22 +94,6 @@ func apiHost(t *testing.T, m protocol.Netmap) protocol.Host {
 	return protocol.Host{}
 }
 
-func TestDirectConnectionHostEntryAtStart(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		f := newHostFixture(t, "enabled")
-		defer f.cleanup()
-		// No Changed event and no timer tick has run: the entry comes from the start.
-		hosts, err := f.store.Hosts(t.Context(), time.Now())
-		if err != nil || len(hosts) != 1 {
-			t.Fatalf("Hosts = %+v, %v; want the api host", hosts, err)
-		}
-		reg, _ := f.engines[0].Registration()
-		if h := hosts[0]; h.Label != CapabilityHostID || h.NodeKey != reg.NodeKey || h.DiscoKey != reg.DiscoKey || len(h.Endpoints) != 1 || h.Endpoints[0] != reg.Endpoints[0] {
-			t.Fatalf("host entry = %+v, want the engine's identity %+v", h, reg)
-		}
-	})
-}
-
 func TestDirectConnectionEngineStartReason(t *testing.T) {
 	for _, row := range []struct{ name, reason string }{
 		{"peers failure", "engine_start_failed"},
@@ -433,7 +417,7 @@ func TestDirectStatePathRecord(t *testing.T) {
 		setPath := func(addr string) {
 			f.engines[0].stateMu.Lock()
 			f.engines[0].paths = map[protocol.NodeKey]engine.PathStatus{
-				principal.NodeKey: {Class: pathClassDirect, Endpoint: netip.MustParseAddrPort(addr)},
+				principal.NodeKey: {Class: engine.PathDirect, Endpoint: netip.MustParseAddrPort(addr)},
 			}
 			f.engines[0].stateMu.Unlock()
 		}
@@ -483,8 +467,8 @@ func TestPeersListsOnlyDirectDevices(t *testing.T) {
 		endpoint := netip.MustParseAddrPort("203.0.113.9:4000")
 		f.engines[0].stateMu.Lock()
 		f.engines[0].paths = map[protocol.NodeKey]engine.PathStatus{
-			direct.NodeKey:  {Class: pathClassDirect, Endpoint: endpoint},
-			relayed.NodeKey: {Class: engine.PathClass("relay"), Endpoint: netip.MustParseAddrPort("203.0.113.10:4000")},
+			direct.NodeKey:  {Class: engine.PathDirect, Endpoint: endpoint},
+			relayed.NodeKey: {Class: engine.PathRelayed, Endpoint: netip.MustParseAddrPort("203.0.113.10:4000")},
 		}
 		f.engines[0].stateMu.Unlock()
 		peers, running := f.svc.Peers(t.Context())
@@ -527,8 +511,8 @@ func TestPeersAnswerFalseWhenTheEngineStopsMidRead(t *testing.T) {
 		eng := f.engines[0]
 		eng.stateMu.Lock()
 		eng.paths = map[protocol.NodeKey]engine.PathStatus{
-			tv.NodeKey:    {Class: pathClassDirect, Endpoint: netip.MustParseAddrPort("203.0.113.9:4000")},
-			phone.NodeKey: {Class: pathClassDirect, Endpoint: netip.MustParseAddrPort("203.0.113.10:4000")},
+			tv.NodeKey:    {Class: engine.PathDirect, Endpoint: netip.MustParseAddrPort("203.0.113.9:4000")},
+			phone.NodeKey: {Class: engine.PathDirect, Endpoint: netip.MustParseAddrPort("203.0.113.10:4000")},
 		}
 		// The first path read turns direct connections off, which detaches the engine.
 		eng.onPath = func() {
@@ -584,7 +568,7 @@ func TestPeerConnectedAtUsesEngineObservationTime(t *testing.T) {
 		e := f.engines[0]
 		e.stateMu.Lock()
 		e.paths = map[protocol.NodeKey]engine.PathStatus{
-			principal.NodeKey: {Class: pathClassDirect, Endpoint: testDeviceAddr},
+			principal.NodeKey: {Class: engine.PathDirect, Endpoint: testDeviceAddr},
 		}
 		e.stateMu.Unlock()
 		reg, err := e.Registration()

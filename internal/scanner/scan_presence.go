@@ -2,15 +2,85 @@ package scanner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Silo-Server/silo-server/internal/pathscope"
 )
+
+// A matcher can rebind a provisional item while presence repair is restoring
+// its memberships. Start a fresh transaction so the repair reads the new
+// file links after the winning transaction commits.
+func retryPresentState(ctx context.Context, repair func() error) error {
+	const attempts = 3
+	for attempt := 1; ; attempt++ {
+		err := repair()
+		pgErr, ok := errors.AsType[*pgconn.PgError](err)
+		if !ok || pgErr.Code != "23503" || attempt >= attempts {
+			return err
+		}
+		switch pgErr.ConstraintName {
+		case "media_item_libraries_content_id_fkey", "episode_libraries_episode_id_fkey":
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+		default:
+			return err
+		}
+	}
+}
+
+// target_episode selects the episodes in scope; candidate then re-joins
+// every active file of those episodes so first_seen_at and the scan-run
+// provenance aggregate over the whole episode, not just the scanned path.
+// It returns the parent series of the genuinely new links.
+func restoreEpisodeMembershipsSQL(filePredicate string) string {
+	return `
+		WITH target_episode AS (
+			SELECT DISTINCT mf.episode_id, mf.media_folder_id
+			FROM media_files mf
+			JOIN episodes e ON e.content_id = mf.episode_id
+			WHERE mf.media_folder_id = $1` + filePredicate + `
+			  AND mf.missing_since IS NULL
+			  AND mf.episode_id IS NOT NULL
+			  AND NOT EXISTS (
+				SELECT 1 FROM episode_libraries el
+				WHERE el.episode_id = mf.episode_id
+				  AND el.media_folder_id = mf.media_folder_id
+			  )
+		),
+		candidate AS (
+			SELECT target.episode_id,
+			       target.media_folder_id,
+			       MIN(mf.created_at) AS first_seen_at,
+			       (array_agg(mf.first_seen_scan_run_id ORDER BY mf.created_at ASC, mf.id ASC))[1] AS first_seen_scan_run_id
+			FROM target_episode target
+			JOIN media_files mf
+			  ON mf.episode_id = target.episode_id
+			 AND mf.media_folder_id = target.media_folder_id
+			 AND mf.missing_since IS NULL
+			GROUP BY target.episode_id, target.media_folder_id
+		),
+		inserted AS (
+			INSERT INTO episode_libraries (
+				episode_id, media_folder_id, first_seen_at, first_seen_scan_run_id
+			)
+			SELECT episode_id, media_folder_id, first_seen_at, first_seen_scan_run_id
+			FROM candidate
+			ON CONFLICT (episode_id, media_folder_id) DO NOTHING
+			RETURNING episode_id
+		)
+		SELECT COALESCE(array_agg(DISTINCT e.series_id), ARRAY[]::text[])
+		FROM inserted i
+		JOIN episodes e ON e.content_id = i.episode_id
+	`
+}
 
 // scanPresence is the part of a cataloged file's row a full scan needs to
 // reconcile files that are gone from disk. A full scan lists it for every file

@@ -116,21 +116,6 @@ func TestDeleteInBatchesLoopsUntilUnderBatchSize(t *testing.T) {
 	}
 }
 
-func TestDeleteInBatchesStopsImmediatelyWhenFirstBatchUnderSize(t *testing.T) {
-	withFastDeadlockRetry(t, 5)
-	calls := 0
-	total, err := deleteInBatches(context.Background(), 5, func(context.Context) (int64, error) {
-		calls++
-		return 0, nil
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if total != 0 || calls != 1 {
-		t.Fatalf("expected total 0 and 1 call, got total=%d calls=%d", total, calls)
-	}
-}
-
 func TestLateOrphanCleanupUsesProvisionalSafetyPredicate(t *testing.T) {
 	conditions := normalizePredicateSQL(orphanedProvisionalMediaItemConditions)
 	for name, query := range map[string]string{

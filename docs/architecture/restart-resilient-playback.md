@@ -16,8 +16,8 @@ reconstruction + a server-side session-deny marker for revocation).
 > relay that signs a request to it checks the marker first, and the API's
 > resolve checks it before the node rebuilds a lost session or serves a
 > progressive remux. A denied session is never reconstructed. The API
-> answers it `410 playback_session_ended` when an administrator or the paused
-> timeout ended it, and `404` for any other end, as progress and replan do
+> answers it `410 playback_session_ended` when an administrator, the paused
+> timeout or the lack of playback progress ended it, and `404` for any other end, as progress and replan do
 > ([Playback API](../playback-api.md#revocation)). When Redis is
 > unavailable the check fails open with a rate-limited warning; lookups are
 > cached in process for about two seconds.
@@ -282,8 +282,8 @@ request to it checks the marker first, and the API's resolve checks it before
 the node rebuilds a session ([transcode nodes](transcode-nodes.md#relays)). The
 token routes on the proxy and transcode node send a plain-text body; the proxy's media-grant
 routes send JSON with the `playback_session_ended` code. The API answers `410
-playback_session_ended` only for a session an administrator or the paused
-timeout ended, and `404` for any other end ([Playback API](../playback-api.md#revocation)). Enforcement is
+playback_session_ended` only for a session an administrator, the paused
+timeout or the lack of playback progress ended, and `404` for any other end ([Playback API](../playback-api.md#revocation)). Enforcement is
 **byte-withholding, not client cooperation** — a revoked client that ignores the
 410 keeps hitting a wall.
 
@@ -340,7 +340,14 @@ package.
   (`internal/api/handlers/playback.go`, `stream.go`). The integrated server is
   hit directly, so the query-stripping-proxy concern that motivates a path
   segment does not apply there; the proxy/node path keeps the token in the URL
-  path as before.
+  path as before. Later, HLS URLs moved the token into the path too
+  (`/playback/transcode/{sid}/st/{st}/master.m3u8`, `transcodeManifestURL`):
+  repeated on every segment line, the ~1 KB token pushed long titles' playlists
+  past the 4 MiB a Roku accepts. Relative URIs inherit the path, so segments
+  still carry it; `?st=` HLS URLs keep working, and an attempt that listed
+  `hls_variable_substitution_v1` still gets one, since its playlist names the
+  token once. So does an attempt whose output `sink_type` is `cast`: the Cast
+  sender signs sidecar subtitle URLs with the token from the plan URL's query.
 - Jellycompat folds the recipe into its durable compat store
   (`PlaybackSession.Recipe`) since Jellyfin clients cannot round-trip a native
   token (`internal/jellycompat/...`).
@@ -372,7 +379,7 @@ package.
   the stream and subtitle handlers (`HandleStream`, `handleSubtitle`,
   `SubtitleFonts`). No reconstruct is attempted on a hit. It answers
   `410 playback_session_ended` when the session's attempt row records an
-  administrator's or the paused timeout's stop for the requesting account (and
+  administrator's, the paused timeout's or a no-progress stop for the requesting account (and
   its profile, when the request selects one and the attempt has one), and
   `404` otherwise (`writeDeniedPlaybackSession`), which lets a player resuming
   an expired session start over instead of leaving; whether it does is up to
@@ -495,7 +502,8 @@ evolution:
   (mobile / CGNAT).
 - **Token in logs (tr-1).** Keep the `?st=` token and path tokens out of
   request loggers. The native logger omits the query and redacts secret path
-  parameters. The jellycompat logger masks credential-named query keys
+  parameters (`token`, `secret`, and the HLS routes' `st`); it finds the `st` segment by
+  path shape too, so a request no route matched is redacted as well. The jellycompat logger masks credential-named query keys
   (`logredact.SanitizeQuery`); jellycompat stream tokens travel in the path of
   node routes, not in requests that logger sees. A Jellyfin `PlaySessionId`
   authorizes its play's media requests on its own, so the jellycompat loggers
@@ -573,7 +581,7 @@ ASCII blocks render anywhere.
 ```text
                          ┌─────────────────────── CENTRAL (mode=integrated/api) ───────────────────────┐
    Client                │  RequireAuth  /playback/start  /playback/{sid}/replan  (mint token)         │
-  (web / android /       │  native serve: /playback/transcode/{sid}/master.m3u8?st=  /stream/{sid}?st=  │
+  (web / android /       │  native serve: /playback/transcode/{sid}/st/{st}/…        /stream/{sid}?st=  │
    apple / jellyfin)     │  Admin Stop/Terminate → write session-deny marker (event, not a timer)      │
                          └───────────┬──────────────────────────┬───────────────────────┬──────────────┘
                                      │ Postgres                  │ Redis                 │
@@ -599,10 +607,13 @@ Descriptor location by route (the core change):
 ### 12.2 Where the token rides
 
 ```text
-NATIVE  (integrated server is hit directly → query param; segments inherit it)
-   manifest : GET /playback/transcode/{sid}/master.m3u8?st=<JWT>
-   segment  : GET /playback/transcode/{sid}/segment/seg_00042.m4s?st=<JWT>   ← RawQuery propagated by the manifest rewriter
+NATIVE  (HLS → path segment, so relative segment URIs inherit it; direct → query param)
+   manifest : GET /playback/transcode/{sid}/st/<JWT>/master.m3u8
+   segment  : GET /playback/transcode/{sid}/st/<JWT>/segment/seg_00042.m4s   ← relative URI resolved by the player
    direct   : GET /stream/{sid}?st=<JWT>
+   (an attempt that listed hls_variable_substitution_v1, or whose output sink_type is cast,
+    keeps ?st= on its HLS URL, and an older
+    ?st= HLS URL still works: its manifest echoes RawQuery onto every segment URI)
 
 PROXY/NODE  (capability URL → path segment; survives a query-stripping hop)
    GET {proxy}/stream/transcode/{JWT}/master.m3u8     → relative segment URIs inherit {JWT}
@@ -625,20 +636,26 @@ sequenceDiagram
     S->>S: PlanPlaybackV3 → delivery = server_transcode_hls
     S->>S: StartTranscode (ffmpeg) + RegisterTranscodeSession
     S->>S: card = NewRecipeCard(opts); token = Sign(card.ToClaims(), 24h)
-    S-->>C: 201  playback_plan.stream.url = /playback/transcode/{sid}/master.m3u8?st=TOKEN
+    S-->>C: 201  playback_plan.stream.url = /playback/transcode/{sid}/st/TOKEN/master.m3u8
     Note over C,S: hot path — NO Postgres, NO lease (live session in memory)
-    C->>S: GET .../master.m3u8?st=TOKEN
-    S->>S: LoadOrReconstructSession → live hit → BuildPlaybackManifest (segments carry ?st)
+    C->>S: GET .../st/TOKEN/master.m3u8
+    S->>S: LoadOrReconstructSession → live hit → BuildPlaybackManifest (relative segment URIs)
     S-->>C: manifest
     loop every segment
-        C->>S: GET .../segment/seg_N.m4s?st=TOKEN
+        C->>S: GET .../st/TOKEN/segment/seg_N.m4s
         S->>S: live session → GetSegment → ServeFile
         S-->>C: bytes
     end
 ```
 
+A client that listed `hls_variable_substitution_v1` gets
+`/playback/transcode/{sid}/master.m3u8?st=TOKEN` instead; its media playlist
+defines the token once (`EXT-X-DEFINE`) and each segment URI's `?st=` refers to
+that variable. An attempt whose output `sink_type` is `cast` gets the same URL,
+so the Cast sender can sign sidecar subtitle URLs with the token in its query.
+
 The hot path touches neither Postgres nor the lease — it is an in-memory map
-hit. `?st` is verified only to decode a card if reconstruct is needed; a live
+hit. `st` is verified only to decode a card if reconstruct is needed; a live
 session ignores it.
 
 ### 12.4 Normal playback — native, multi-node (offloaded)
@@ -686,8 +703,8 @@ sequenceDiagram
     participant C as Client
     participant S as Central server (just restarted — session map empty)
     Note over S: in-memory session GONE; NO transcode_recipes table to read
-    C->>S: GET /playback/transcode/{sid}/segment/seg_42.m4s?st=TOKEN
-    S->>S: card = verifiedStreamCardFromToken(?st) (verify + decode recipe)
+    C->>S: GET /playback/transcode/{sid}/st/TOKEN/segment/seg_42.m4s
+    S->>S: card = verifiedStreamCardFromToken(st) (verify + decode recipe)
     S->>S: LoadOrReconstructSession → GetSession = NotFound, card != nil
     S->>S: ReconstructSession (re-bind: refuse userID==0 / != card.uid; card.sid == {sid})
     S->>S: ReconstructTranscode(seg=42) → single-flight, mark in-flight, respawn ffmpeg SEEKED to seg 42

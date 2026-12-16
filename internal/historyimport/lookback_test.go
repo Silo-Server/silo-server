@@ -153,7 +153,7 @@ func TestJellyfinProviderFetch_UnsortedLookbackFallsBackToFullRead(t *testing.T)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		switch {
-		case r.URL.Path == "/UserItems/Resume", r.URL.Path == "/Items" && q.Get("Filters") == "IsFavorite":
+		case r.URL.Path == "/UserItems/Resume", r.URL.Path == "/Items" && (q.Get("Filters") == "IsFavorite" || q.Get("Filters") == "Likes"):
 			writeJellyfinItems(t, w, 0, nil)
 		case r.URL.Path == "/Items" && q.Get("Filters") == "IsPlayed" && q.Get("SortBy") == "DatePlayed":
 			writeJellyfinItems(t, w, 3, []jellyfinItem{

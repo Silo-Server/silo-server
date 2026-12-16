@@ -44,7 +44,7 @@ func TestResolveToneMapExecutorProbesTheVerifiedRenderDevice(t *testing.T) {
 		"case \"$*\" in\n" +
 		"  *-hwaccels*) echo qsv ;;\n" +
 		"  *-encoders*) printf ' V..... h264_qsv\\n V..... hevc_qsv\\n V..... libx264\\n' ;;\n" +
-		"  *-filters*) printf ' ... tonemap_opencl\\n ... hwmap\\n ... scale_vaapi\\n ... overlay_opencl\\n ... scale_opencl\\n ... tonemapx\\n ... zscale\\n ... sidedata\\n' ;;\n" +
+		"  *-filters*) printf ' ... tonemap_opencl V->V\\n ... hwmap V->V\\n ... scale_vaapi V->V\\n ... overlay_opencl VV->V\\n ... scale_opencl V->V\\n ... tonemapx V->V\\n ... zscale V->V\\n ... sidedata V->V\\n' ;;\n" +
 		"esac\n"
 	if err := os.WriteFile(ffmpeg, []byte(script), 0o755); err != nil {
 		t.Fatal(err)

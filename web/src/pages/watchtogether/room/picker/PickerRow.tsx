@@ -1,4 +1,6 @@
 import { useId, useState } from "react";
+import { formatEpisodeLabel } from "@/lib/episodeCardLabels";
+import { formatTime } from "@/player/utils/formatTime";
 import { joinList } from "@/lib/appLocale";
 import { ChevronRight } from "lucide-react";
 import MediaCarousel from "@/components/MediaCarousel";
@@ -22,6 +24,14 @@ export interface PickerCard {
   poster_url?: string;
   poster_thumbhash?: string;
   library_id?: number;
+  series_id?: string;
+  series_title?: string;
+  season_number?: number | null;
+  episode_number?: number | null;
+  air_date?: string | null;
+  position_seconds?: number;
+  duration_seconds?: number;
+  poster_is_episode_still?: boolean;
   /** A series' episode labels: "air_date" labels its episodes by date. */
   episode_labels?: string;
 }
@@ -47,13 +57,31 @@ export function PosterTile({
   const [loaded, setLoaded] = useState(false);
   const memberDescriptionId = useId();
   const memberNames = who ? joinList(who.map((member) => member.display_name)) : undefined;
-  const thumbhash = card.poster_thumbhash ? decodeThumbhash(card.poster_thumbhash) : "";
+  // A personal or shared episode card can carry an unwatched still.
+  const hideStill = card.type === "episode" && card.poster_is_episode_still !== false;
+  const title = card.series_title || card.title;
+  const thumbhash =
+    !hideStill && card.poster_thumbhash ? decodeThumbhash(card.poster_thumbhash) : "";
+  const episodeCode =
+    card.season_number != null && card.episode_number != null
+      ? formatEpisodeLabel({
+          ...card,
+          season_number: card.season_number,
+          episode_number: card.episode_number,
+        })
+      : undefined;
+  const description =
+    caption ??
+    ([episodeCode, card.position_seconds ? formatTime(card.position_seconds) : null]
+      .filter(Boolean)
+      .join(" · ") ||
+      undefined);
   const tile = (
     <button
       type="button"
       onClick={onClick}
       className="group/tile focus-visible:outline-ring w-28 shrink-0 rounded-lg text-start focus-visible:outline-2 focus-visible:outline-offset-4 sm:w-32"
-      aria-label={card.title}
+      aria-label={[title, description].filter(Boolean).join(" · ")}
       aria-describedby={memberNames ? memberDescriptionId : undefined}
     >
       <div
@@ -64,7 +92,7 @@ export function PosterTile({
           thumbhash ? { backgroundImage: `url(${thumbhash})`, backgroundSize: "cover" } : undefined
         }
       >
-        {card.poster_url ? (
+        {!hideStill && card.poster_url ? (
           <img
             src={card.poster_url}
             alt=""
@@ -74,7 +102,7 @@ export function PosterTile({
           />
         ) : (
           <div className="text-muted-foreground flex h-full items-center justify-center p-2 text-center text-xs">
-            {card.title}
+            {title}
           </div>
         )}
         {card.type === "series" ? (
@@ -118,10 +146,10 @@ export function PosterTile({
       </div>
       <div className="px-0.5 pt-2">
         <div dir="auto" className="bidi-text truncate text-[0.8125rem] font-semibold">
-          {card.title}
+          {title}
         </div>
         <div className="text-muted-foreground mt-0.5 truncate text-[0.6875rem]">
-          {caption ??
+          {description ??
             (card.year
               ? String(card.year)
               : card.type === "series"
@@ -156,6 +184,8 @@ function pickerCaption(entry: PickerEntry, t: Translate) {
 }
 
 function groupProgress(entry: PickerEntry) {
+  if (entry.resume_position_seconds && entry.item.duration_seconds)
+    return Math.min(1, entry.resume_position_seconds / entry.item.duration_seconds);
   const ratios = entry.members
     .filter((m) => m.position_seconds !== undefined && m.duration_seconds)
     .map((m) => m.position_seconds! / m.duration_seconds!);
@@ -202,6 +232,8 @@ export function TogetherRow({
   entries,
   members,
   selectedId,
+  onHide,
+  hideDisabled,
   onSelect,
 }: {
   title: string;
@@ -210,6 +242,8 @@ export function TogetherRow({
   members: WatchTogetherRoomMember[];
   selectedId?: string;
   onSelect: (entry: PickerEntry) => void;
+  onHide?: (entry: PickerEntry) => void;
+  hideDisabled?: boolean;
 }) {
   const t = useT();
   if (entries.length === 0) return null;
@@ -217,16 +251,31 @@ export function TogetherRow({
   return (
     <PickerRowSection title={title} hint={hint}>
       {entries.map((entry) => (
-        <PosterTile
-          key={entry.item.content_id}
-          card={entry.item}
-          caption={pickerCaption(entry, t)}
-          who={entry.members}
-          tints={tints}
-          progress={groupProgress(entry)}
-          selected={selectedId === entry.item.content_id}
-          onClick={() => onSelect(entry)}
-        />
+        <div className="flex shrink-0 flex-col items-start" key={entry.item.content_id}>
+          <PosterTile
+            card={entry.item}
+            caption={pickerCaption(entry, t)}
+            who={entry.members}
+            tints={tints}
+            progress={groupProgress(entry)}
+            selected={selectedId === entry.item.content_id}
+            onClick={() => onSelect(entry)}
+          />
+          {onHide ? (
+            <button
+              type="button"
+              aria-label={[
+                t("watchParty.next.hide"),
+                entry.item.series_title ?? entry.item.title,
+              ].join(" · ")}
+              disabled={hideDisabled}
+              onClick={() => onHide(entry)}
+              className="text-muted-foreground hover:text-foreground flex min-h-9 items-center text-xs underline underline-offset-2"
+            >
+              {t("watchParty.next.hide")}
+            </button>
+          ) : null}
+        </div>
       ))}
     </PickerRowSection>
   );

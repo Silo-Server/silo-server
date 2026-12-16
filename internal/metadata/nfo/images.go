@@ -38,8 +38,8 @@ func itemArtworkNames(contentType string, imageType metadata.ImageType) (suffixe
 			names = append(names, "movie")
 		}
 	case metadata.ImageBackdrop:
-		// The first match is the primary backdrop; findBackdrops lists the
-		// rest after it.
+		// The first match is the primary backdrop; findBackdropHits lists
+		// the rest after it.
 		suffixes = []string{"-fanart"}
 		names = []string{"fanart", "backdrop", "background", "art"}
 	case metadata.ImageLogo:
@@ -79,69 +79,179 @@ func itemImageTypes(contentType string) []metadata.ImageType {
 // (poster.jpg, fanart.jpg, clearlogo.png, banner.jpg, landscape.jpg,
 // clearart.png, disc.png, <basename>-poster.jpg, ...) next to the item's media
 // files. It returns one image per type, except backdrops, which come in
-// display order (findBackdrops). Returned URLs are file:// sources with a size and
+// display order (findBackdropHits). Returned URLs are file:// sources with a size and
 // mtime fingerprint (metadata.LocalImageSourceURL); the image cache processor
 // copies them into artwork storage so library files are never served
 // directly. Local art applies even when no .nfo file is present. A slot with
 // no sidecar file takes the artwork the item's NFO names, if any (see
 // nfoItemArt).
 func (p *Provider) GetImages(ctx context.Context, req metadata.ImageRequest) ([]metadata.RemoteImage, error) {
-	searchDirs := compactNFOPaths(req.PrimarySidecarSearchPaths)
-	// A series has no media file of its own: its request lists every episode
-	// file, so basename art such as "S01E01-poster.jpg" belongs to an episode
-	// and never becomes series art.
-	groupFiles := compactNFOPaths(append([]string{req.RepresentativeFilePath}, req.AllGroupFilePaths...))
-	var mediaFiles []string
+	images, _ := p.discoverItemArt(ctx, req)
+	return images, nil
+}
+
+// ItemArtworkView implements metadata.LocalSidecarProvider: the walk GetImages
+// runs, reported per slot with each candidate's name tier and origin and
+// whether the slot was read cleanly. A request with no folder or media file to
+// search reports no slot, which reads as unknown. So does one whose media is
+// not there to vouch for its folders (an unmounted share): the folders' missing
+// sidecars say nothing about the item, as for its NFO (findItemNFO) and its
+// seasons' and episodes' views.
+func (p *Provider) ItemArtworkView(ctx context.Context, req metadata.ImageRequest) metadata.LocalArtworkView {
+	if !p.itemMediaThere(ctx, req) {
+		return nil
+	}
+	_, view := p.discoverItemArt(ctx, req)
+	// A share that dropped while the walk ran showed it the empty mountpoint,
+	// so the media is checked again, from the filesystem, as findItemNFO does
+	// after a lookup (confirmMounted).
+	if !p.itemMediaThere(ctx, req) {
+		return nil
+	}
+	return view
+}
+
+// itemMediaThere reports whether the item's media still vouches for its
+// folders, reading the filesystem afresh on each call.
+func (p *Provider) itemMediaThere(ctx context.Context, req metadata.ImageRequest) bool {
+	searchDirs, groupFiles, _ := itemArtPaths(req)
+	if err := p.newLookup(ctx).itemMediaMissing(req.ContentType, groupFiles, searchDirs); err != nil {
+		slog.DebugContext(ctx, "nfo: item media is not there; its artwork view is unknown", "component", "metadata",
+			"error", err)
+		return false
+	}
+	return true
+}
+
+// itemArtPaths returns the folders an item's art walk searches, every file of
+// its content group, and the media files basename art attaches to. A series
+// has no media file of its own: its request lists every episode file, so
+// basename art such as "S01E01-poster.jpg" belongs to an episode and never
+// becomes series art.
+func itemArtPaths(req metadata.ImageRequest) (searchDirs, groupFiles, mediaFiles []string) {
+	searchDirs = compactNFOPaths(req.PrimarySidecarSearchPaths)
+	groupFiles = compactNFOPaths(append([]string{req.RepresentativeFilePath}, req.AllGroupFilePaths...))
 	if req.ContentType != typeSeries {
 		mediaFiles = groupFiles
 	}
+	return searchDirs, groupFiles, mediaFiles
+}
+
+// discoverItemArt is the one walk behind GetImages and ItemArtworkView, so the
+// first candidate of each slot in the view is the image GetImages returns.
+func (p *Provider) discoverItemArt(ctx context.Context, req metadata.ImageRequest) ([]metadata.RemoteImage, metadata.LocalArtworkView) {
+	searchDirs, groupFiles, mediaFiles := itemArtPaths(req)
 	if len(searchDirs) == 0 && len(mediaFiles) == 0 {
 		return nil, nil
 	}
 
 	finder := newSidecarFinder(ctx)
+	view := make(metadata.LocalArtworkView)
 	var images []metadata.RemoteImage
 	for _, imageType := range itemImageTypes(req.ContentType) {
-		var sources []string
+		suffixes, names := itemArtworkNames(req.ContentType, imageType)
+		mark, unlistedMark := finder.faultMark(), finder.unlistedMark()
+		var hits []artworkHit
 		if imageType == metadata.ImageBackdrop {
-			sources = finder.findBackdrops(req.ContentType, searchDirs, mediaFiles)
-		} else {
-			suffixes, names := itemArtworkNames(req.ContentType, imageType)
-			if source := finder.findItemArtwork(suffixes, names, searchDirs, mediaFiles); source != "" {
-				sources = []string{source}
-			}
+			hits = finder.findBackdropHits(req.ContentType, searchDirs, mediaFiles)
+		} else if hit, ok := finder.findItemArtworkHit(suffixes, names, searchDirs, mediaFiles); ok {
+			hits = []artworkHit{hit}
 		}
-		for _, source := range sources {
+		// A folder searched by exact name (execute-only) still shows the art
+		// it holds, so a slot whose lookup found it there is known; only a
+		// spelling in another case went unchecked. A backdrop list needs the
+		// listing, and a lookup that found nothing proves nothing.
+		known := !finder.faultedSince(mark) ||
+			(len(hits) > 0 && imageType != metadata.ImageBackdrop && finder.onlyUnlistedSince(mark, unlistedMark))
+		slot := metadata.LocalArtworkSlot{Known: known}
+		for _, hit := range hits {
 			images = append(images, metadata.RemoteImage{
 				ProviderID: p.Slug(),
-				URL:        source,
+				URL:        hit.source,
 				Type:       imageType,
 				Rating:     0,
 			})
+			origin, _ := artworkFile(hit.source)
+			slot.Candidates = append(slot.Candidates, metadata.LocalArtworkCandidate{Source: hit.source, Tier: hit.tier, Origin: origin})
+		}
+		view[artworkSlotOfType(imageType)] = slot
+	}
+	nfoArt := p.nfoItemArt(ctx, req, finder, groupFiles, searchDirs, images)
+	for _, image := range nfoArt.images {
+		slot := artworkSlotOfType(image.Type)
+		suffixes, names := itemArtworkNames(req.ContentType, image.Type)
+		entry := view[slot]
+		entry.Candidates = append(entry.Candidates, metadata.LocalArtworkCandidate{
+			// One tier past every sidecar name, numbered and extrafanart
+			// backdrops included: a sidecar file outranks NFO art.
+			Source: image.URL, Tier: len(suffixes) + len(names) + 1, Origin: nfoArt.path,
+		})
+		view[slot] = entry
+	}
+	for _, imageType := range nfoArtImageTypes {
+		// The NFO could have named art for the slots sidecar files left empty,
+		// or named art that could not be examined.
+		if !nfoArt.unreadable && !slices.Contains(nfoArt.faulted, imageType) {
+			continue
+		}
+		slot := artworkSlotOfType(imageType)
+		if entry := view[slot]; len(entry.Candidates) == 0 {
+			entry.Known = false
+			view[slot] = entry
 		}
 	}
-	return append(images, p.nfoItemArt(ctx, req, finder, groupFiles, searchDirs, images)...), nil
+	return append(images, nfoArt.images...), view
 }
 
-// findItemArtwork returns the source of the first usable sidecar: basename
-// suffixes across the media files first, then generic names across the
-// search directories.
-func (f *sidecarFinder) findItemArtwork(suffixes, names, searchDirs, mediaFiles []string) string {
-	for _, suffix := range suffixes {
+// artworkHit is a usable sidecar a walk found and the name tier it matched:
+// a basename suffix ranks at its index in the suffix list, a generic name after
+// every suffix at its index in the name list.
+type artworkHit struct {
+	source string
+	tier   int
+}
+
+// findItemArtworkHit returns the first usable sidecar and the tier it matched:
+// basename suffixes across the media files first, then generic names across
+// the search directories.
+func (f *sidecarFinder) findItemArtworkHit(suffixes, names, searchDirs, mediaFiles []string) (artworkHit, bool) {
+	for tier, suffix := range suffixes {
 		for _, mediaFile := range mediaFiles {
 			if source := f.find(filepath.Dir(mediaFile), mediaBasename(mediaFile)+suffix); source != "" {
-				return source
+				return artworkHit{source: source, tier: tier}, true
 			}
 		}
 	}
-	for _, name := range names {
+	for index, name := range names {
 		for _, dir := range searchDirs {
 			if source := f.find(dir, name); source != "" {
-				return source
+				return artworkHit{source: source, tier: len(suffixes) + index}, true
 			}
 		}
 	}
-	return ""
+	return artworkHit{}, false
+}
+
+// artworkSlotOfType maps an image type to the slot name observations store.
+func artworkSlotOfType(imageType metadata.ImageType) metadata.ArtworkSlot {
+	switch imageType {
+	case metadata.ImageBackdrop:
+		return metadata.ArtworkSlotBackdrop
+	case metadata.ImageLogo:
+		return metadata.ArtworkSlotLogo
+	case metadata.ImageBanner:
+		return metadata.ArtworkSlotBanner
+	case metadata.ImageThumb:
+		return metadata.ArtworkSlotThumb
+	case metadata.ImageClearArt:
+		return metadata.ArtworkSlotClearArt
+	case metadata.ImageDisc:
+		return metadata.ArtworkSlotDisc
+	case metadata.ImageStill:
+		return metadata.ArtworkSlotStill
+	default:
+		return metadata.ArtworkSlotPoster
+	}
 }
 
 func mediaBasename(mediaFile string) string {
@@ -161,28 +271,72 @@ type sidecarFinder struct {
 	// realDirs maps a folder to its path with symlinks resolved, or "" when
 	// it cannot be resolved (see realDir).
 	realDirs map[string]string
+	// faults counts the reads that failed for a reason other than "not
+	// found": a folder that could not be listed, a file that could not be
+	// examined. A slot whose walk saw one cannot say it holds no art.
+	faults int
+	// unlisted counts, among those faults, the folders that refused a listing
+	// for permission (execute-only) and are searched by exact name instead;
+	// unlistable names them.
+	unlisted   int
+	unlistable map[string]bool
+}
+
+// faultMark and faultedSince bracket one slot's walk.
+func (f *sidecarFinder) faultMark() int { return f.faults }
+
+func (f *sidecarFinder) faultedSince(mark int) bool { return f.faults != mark }
+
+// unlistedMark and onlyUnlistedSince bracket a slot's walk for the faults of
+// folders searched by exact name: onlyUnlistedSince reports that every fault
+// since the marks was such a folder's.
+func (f *sidecarFinder) unlistedMark() int { return f.unlisted }
+
+func (f *sidecarFinder) onlyUnlistedSince(mark, unlistedMark int) bool {
+	return f.faults-mark == f.unlisted-unlistedMark
 }
 
 func newSidecarFinder(ctx context.Context) *sidecarFinder {
-	return &sidecarFinder{ctx: ctx, listings: make(map[string]map[string][]string)}
+	return &sidecarFinder{ctx: ctx, listings: make(map[string]map[string][]string), unlistable: make(map[string]bool)}
 }
 
 func (f *sidecarFinder) listing(dir string) map[string][]string {
 	if listing, ok := f.listings[dir]; ok {
+		if listing == nil {
+			f.fault(dir)
+		}
 		return listing
 	}
 	listing, err := listDirectory(dir)
 	switch {
 	case err == nil:
-	case errors.Is(err, fs.ErrNotExist):
+	case errors.Is(err, fs.ErrNotExist) && !isSymlink(dir):
 		listing = map[string][]string{}
 	default:
 		slog.DebugContext(f.ctx, "nfo: cannot list folder for sidecar artwork; looking up exact names", "component", "metadata",
 			"dir", dir, "error", err)
 		listing = nil
+		f.unlistable[dir] = errors.Is(err, fs.ErrPermission)
+		f.fault(dir)
 	}
 	f.listings[dir] = listing
 	return listing
+}
+
+// fault counts a folder that could not be listed.
+func (f *sidecarFinder) fault(dir string) {
+	f.faults++
+	if f.unlistable[dir] {
+		f.unlisted++
+	}
+}
+
+// isSymlink reports whether path is a link. A link whose target is missing
+// reads as a missing folder, but the folder may only be unavailable (an
+// unmounted target), so it is no proof that the folder is empty.
+func isSymlink(path string) bool {
+	info, err := fspath.Lstat(path)
+	return err == nil && info.Mode()&fs.ModeSymlink != 0
 }
 
 // find returns the file:// source of the first usable image in dir whose name
@@ -196,6 +350,10 @@ func (f *sidecarFinder) find(dir, name string) string {
 		for _, ext := range localArtworkExtensions {
 			path := filepath.Join(dir, name+ext)
 			if _, err := fspath.Lstat(path); err != nil {
+				if !errors.Is(err, fs.ErrNotExist) {
+					// Not even searchable: no lookup here proves anything.
+					f.faults++
+				}
 				continue
 			}
 			if source := f.usableSource(path); source != "" {
@@ -313,6 +471,7 @@ func (f *sidecarFinder) usableSource(path string) string {
 		if errors.Is(err, fs.ErrNotExist) {
 			slog.DebugContext(f.ctx, "nfo: sidecar artwork disappeared during discovery", attrs...)
 		} else {
+			f.faults++
 			slog.WarnContext(f.ctx, "nfo: skipping unreadable sidecar artwork", append(attrs, "error", err)...)
 		}
 	case info.Mode()&fs.ModeSymlink != 0:

@@ -38,7 +38,7 @@ type CatalogBrowseInput struct {
 	CollectionID  string   `query:"collection_id" doc:"For source=library_collection or user_collection"`
 	PersonID      ID       `query:"person_id" doc:"For source=person"`
 	Q             string   `query:"q" doc:"Search text" example:"heat"`
-	NamePrefix    string   `query:"name_prefix" doc:"Alphabetical jump: only titles whose sort title (or title, when none is set) starts here"`
+	NamePrefix    string   `query:"name_prefix" doc:"Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix."`
 	Match         string   `query:"match" enum:"all,any" doc:"How the filters combine; default all"`
 	Type          string   `query:"type" doc:"Media scope: movie, series, episode, audiobook, ebook, manga, or video (movies and series). video_with_episodes, for source=query only, searches movies, series, and episodes when q is set and lists movies and series without q; check getCatalogSearchCapabilities.video_with_episodes_scope first" example:"movie"`
 	Genre         string   `query:"genre" example:"Crime"`
@@ -113,7 +113,7 @@ type CatalogQuery struct {
 	CollectionID string              `json:"collection_id,omitempty"`
 	PersonID     ID                  `json:"person_id,omitempty"`
 	Q            string              `json:"q,omitempty"`
-	NamePrefix   string              `json:"name_prefix,omitempty" doc:"Alphabetical jump: only titles whose sort title (or title, when none is set) starts here"`
+	NamePrefix   string              `json:"name_prefix,omitempty" doc:"Matches the start of the sort title, or the title if no sort title is set. # selects initials outside A to Z after the letter index folds accents (Élite files under E). Recently added TV matches either the series sort key or the episode title. PostgreSQL cursor searches with q and no rule groups ignore name_prefix."`
 	Type         string              `json:"type,omitempty" doc:"Media scope, as the listCatalogItems type parameter"`
 	Group        string              `json:"group,omitempty" enum:"work"`
 	SkipTotal    bool                `json:"skip_total,omitzero"`
@@ -347,7 +347,7 @@ type FileVersion struct {
 	MultiEpisodeStart        int                               `json:"multi_episode_start,omitempty"`
 	MultiEpisodeEnd          int                               `json:"multi_episode_end,omitempty"`
 	EffectiveAudioTrackIndex *int                              `json:"effective_audio_track_index,omitempty"`
-	EffectiveAudioLanguage   string                            `json:"effective_audio_language,omitempty" doc:"Language of the audio track playback will pick (BCP 47, from the file), or the item's original language (normally ISO 639-1) when the preference is original; absent when unknown"`
+	EffectiveAudioLanguage   string                            `json:"effective_audio_language,omitempty" doc:"Language of the audio track playback will pick (BCP 47, from the file), or the item's original language (normally ISO 639-1) for an untagged track when the preference is unset or original; absent when unknown"`
 	VideoTracks              []models.VideoTrack               `json:"video_tracks,omitempty"`
 	AudioTracks              []models.AudioTrack               `json:"audio_tracks,omitempty"`
 	SubtitleTracks           []catalogpkg.VersionSubtitleTrack `json:"subtitle_tracks,omitempty"`
@@ -648,46 +648,50 @@ func registerCatalogItems(reg *Registry) {
 	browse := viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog", opListCatalogItems, "catalog",
 		"Page the catalog, a section, a collection, a personal list, or a person's credits, filtered and sorted."))
 	browse.Errors = append(browse.Errors, http.StatusNotImplemented)
-	Register(reg, browse,
+	Register(reg, withOrigins(browse, grantedCatalogRead),
 		func(ctx context.Context, in *CatalogBrowseInput) (*CatalogBrowseOutput, error) {
 			return reg.listCatalogItems(ctx, cursors, in)
 		})
 	groups := viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/audiobook-groups", opListAudiobookGroups, "catalog",
 		"Page the authors, narrators, or series of an audiobook library with aggregate stats and cover stacks."))
 	groups.Errors = append(groups.Errors, http.StatusNotImplemented)
-	Register(reg, groups,
+	Register(reg, withOrigins(groups, grantedCatalogRead),
 		func(ctx context.Context, in *AudiobookGroupsInput) (*AudiobookGroupCollectionOutput, error) {
 			return reg.listAudiobookGroups(ctx, cursors, in)
 		})
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/filters", "getCatalogFilters", "catalog",
-		"The facet values available in a scope, for filter menus.")), reg.getCatalogFilters)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/filters/search", "searchCatalogFacet", "catalog",
-		"Typeahead over one facet of a scope, with title counts.")), reg.searchCatalogFacet)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/filters", "getCatalogFilters", "catalog",
+		"The facet values available in a scope, for filter menus.")), grantedCatalogRead), reg.getCatalogFilters)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/filters/search", "searchCatalogFacet", "catalog",
+		"Typeahead over one facet of a scope, with title counts.")), grantedCatalogRead), reg.searchCatalogFacet)
 	query := humaOp(http.MethodPost, Prefix+"/catalog/query", opQueryCatalogItems, "catalog",
 		"Page the catalog by a JSON rule-group query; the body form of the browse.")
 	query.DefaultStatus = http.StatusOK
 	queryOperation := viewerOperation(query)
 	queryOperation.RetrySafety = RetrySafetyNaturalIdempotent
 	queryOperation.Errors = append(queryOperation.Errors, http.StatusNotImplemented)
-	Register(reg, queryOperation, func(ctx context.Context, in *CatalogQueryInput) (*CatalogBrowseOutput, error) {
+	Register(reg, withOrigins(queryOperation, grantedCatalogRead), func(ctx context.Context, in *CatalogQueryInput) (*CatalogBrowseOutput, error) {
 		return reg.queryCatalogItems(ctx, cursors, in)
 	})
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}", "getCatalogItem", "catalog",
-		"The detail page of one item, with the viewer's state.")), reg.getCatalogItem)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/episodes", "listCatalogItemEpisodes", "catalog",
-		"The episodes of a season item.")), reg.listCatalogItemEpisodes)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/manga-files", "listCatalogItemMangaFiles", "catalog",
-		"The chapter files of a manga series, as file descriptors.")), reg.listCatalogItemMangaFiles)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/versions", "listCatalogItemVersions", "catalog",
-		"The playable file versions of an item.")), reg.listCatalogItemVersions)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/series/{id}/seasons", "listSeriesSeasons", "catalog",
-		"The seasons of a series with the viewer's rollups.")), reg.listSeriesSeasons)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/series/{id}/seasons/{num}", "getSeriesSeason", "catalog",
-		"One season of a series by number.")), reg.getSeriesSeason)
-	Register(reg, viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/series/{id}/seasons/{num}/episodes", "listSeasonEpisodes", "catalog",
-		"The episodes of one season of a series by number.")), reg.listSeasonEpisodes)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}", "getCatalogItem", "catalog",
+		"The detail page of one item, with the viewer's state.")), grantedCatalogRead), reg.getCatalogItem)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/episodes", "listCatalogItemEpisodes", "catalog",
+		"The episodes of a season item.")), grantedCatalogRead), reg.listCatalogItemEpisodes)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/unavailable-episodes", "listCatalogItemUnavailableEpisodes", "catalog",
+		"The episodes of a season item that no library has a file for, aired or not, in episode order: episodes still to air and aired ones still missing. Only episodes with an air_date are listed; a client compares it with its own local date to tell the two apart. still_is_episode_still tells an episode's own still from series artwork.")), grantedCatalogRead), reg.listCatalogItemUnavailableEpisodes)
+	registerCatalogItemRequestState(reg)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/manga-files", "listCatalogItemMangaFiles", "catalog",
+		"The chapter files of a manga series, as file descriptors.")), grantedCatalogRead), reg.listCatalogItemMangaFiles)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/items/{id}/versions", "listCatalogItemVersions", "catalog",
+		"The playable file versions of an item.")), grantedCatalogRead), reg.listCatalogItemVersions)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/series/{id}/seasons", "listSeriesSeasons", "catalog",
+		"The seasons of a series with the viewer's rollups.")), grantedCatalogRead), reg.listSeriesSeasons)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/series/{id}/seasons/{num}", "getSeriesSeason", "catalog",
+		"One season of a series by number.")), grantedCatalogRead), reg.getSeriesSeason)
+	Register(reg, withOrigins(viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/series/{id}/seasons/{num}/episodes", "listSeasonEpisodes", "catalog",
+		"The episodes of one season of a series by number.")), grantedCatalogRead), reg.listSeasonEpisodes)
 	registerCatalogActions(reg)
 	registerRatingsCapability(reg)
+	registerUnavailableEpisodesCapability(reg)
 }
 
 // --- helpers ---
@@ -1389,6 +1393,27 @@ func (reg *Registry) listCatalogItemEpisodes(ctx context.Context, in *CatalogIte
 	return &EpisodeCollectionOutput{Body: EpisodeCollection{Collection: NewCollection(episodesOf(episodes))}}, nil
 }
 
+func (reg *Registry) listCatalogItemUnavailableEpisodes(ctx context.Context, in *CatalogItemInput) (*EpisodeCollectionOutput, error) {
+	svc, p := reg.catalogItems()
+	if p != nil {
+		return nil, p
+	}
+	if !reg.unavailableEpisodesShown(ctx) {
+		return &EpisodeCollectionOutput{Body: EpisodeCollection{Collection: NewCollection([]Episode{})}}, nil
+	}
+	viewer, p := reg.itemViewer(ctx, in.Artwork(), in.LibraryID, in.FileID)
+	if p != nil {
+		return nil, p
+	}
+	episodes, err := readViewerWithLibraryFallback(viewer, func(v handlers.ItemViewer) ([]handlers.EpisodeView, error) {
+		return svc.ItemUnavailableEpisodes(ctx, v, in.ID)
+	})
+	if err != nil {
+		return nil, serviceProblem(err)
+	}
+	return &EpisodeCollectionOutput{Body: EpisodeCollection{Collection: NewCollection(episodesOf(episodes))}}, nil
+}
+
 func (reg *Registry) listSeriesSeasons(ctx context.Context, in *CatalogSeasonsInput) (*SeasonCollectionOutput, error) {
 	svc, p := reg.catalogItems()
 	if p != nil {
@@ -1506,14 +1531,13 @@ func playbackVariantsOf(vs []catalogpkg.PlaybackVariant) []PlaybackVariant {
 }
 
 // catalogItemCardOf renders the card members of a detail, with every stored
-// rating. The detail service does not load keywords, the original language,
-// or the match status, so those card members are empty here as they are in
-// v1.
+// rating. The detail service does not load the original language or the
+// match status, so those card members are empty here as they are in v1.
 func catalogItemCardOf(d *catalogpkg.ItemDetail) CatalogItem {
 	card := CatalogItem{
 		ContentID: d.ContentID, PlayContentID: d.PlayContentID, Type: d.Type, Title: d.Title,
 		SeriesID: d.SeriesID, SeriesTitle: d.SeriesTitle, SeasonNumber: d.SeasonNumber, EpisodeNumber: d.EpisodeNumber,
-		Year: d.Year, Runtime: d.Runtime, Genres: NonNil(d.Genres), Keywords: []string{}, Studios: d.Studios, Networks: d.Networks,
+		Year: d.Year, Runtime: d.Runtime, Genres: NonNil(d.Genres), Studios: d.Studios, Networks: d.Networks,
 		ContentRating: d.ContentRating, AdvisoryAge: d.AdvisoryAge, AdvisorySource: d.AdvisorySource,
 		ShowStatus: d.ShowStatus, EpisodeLabels: d.EpisodeLabels, AirDate: detailCardAirDate(d),
 		RatingIMDB: d.RatingIMDB, RatingTMDB: d.RatingTMDB, RatingRTCritic: d.RatingRTCritic, RatingRTAudience: d.RatingRTAudience,

@@ -141,15 +141,23 @@ A client withdraws on sign-out.
 The server also withdraws an enrollment on its own, so the ticket stops working
 and the signaling stream closes. It does so when the profile that enrolled the device
 forgets it in the account's device settings, when a login session ends by
-sign-out or revocation (including an administrator revoking that one session),
-for every entry that session last enrolled or renewed, whatever device ID it named,
+sign-out or revocation (including an administrator revoking that one session)
+or because the app key that opened it was revoked (the person or an
+administrator removing the device key, unlinking the sign-in identity the key is
+bound to, the key's first use after its sign-in provider was uninstalled, or an
+ownership transfer revoking the new Owner's keys) or because the app key switch
+went off (the settings write or restore that turns `auth.app_key_sign_in` off or
+demo mode on, which ends every session a key opened, or the renewal of such a
+session that the switch-off missed), for every entry that session
+last enrolled or renewed, whatever device ID it named,
 and when a profile is deleted, for every enrollment whose entry records that
 profile. Other profiles' enrollments stay, a device last enrolled by another
 profile included, and so does an entry that another login session has renewed
 since.
 
 It withdraws every enrollment of an account when an administrator disables it,
-resets its password, signs it out everywhere, or deletes it, when the account
+promotes it to administrator, resets its password, signs it out everywhere, or
+deletes it, when the account
 owner resets the password, or when a sign-in provider check revokes the account's
 sessions. A password change that signs out the account's other sessions
 withdraws every enrollment except one that the changing session itself last
@@ -448,8 +456,8 @@ follows the wire rule.
    with subprotocol `derp`. The client applies `ack_decimation` and
    `receive_window_mib` to new direct connections after each refetch. First-party
    engine: pass the base URL as `coordclient.Options.BaseURL` and return the
-   ticket from `Options.Headers`; start `n4.Policy` from `n4.DefaultClientPolicy()`
-   and set `ACKDecimation` and, in bytes, `StreamWindow`; `InitialStreamWindow`
+   ticket from `Options.Headers`; start `peerhttp3.Policy` from `peerhttp3.DefaultClientPolicy()`
+   and set `ACKDecimation` and, in bytes, `MaxStreamReceiveWindow`; `InitialStreamReceiveWindow`
    keeps the default of 4 MiB, and the module derives the connection windows
    from the stream windows.
 4. Media transport: send `media_transport=direct` on start, replan and the probe
@@ -489,7 +497,7 @@ follows the wire rule.
 
 `protocol_revision` names one version of the direct protocol between a client
 engine and the server. The shunpike module owns the value: `coordination/protocol`
-exports the string constant `ProtocolRevision`, and the server publishes it
+exports the string constant `Revision`, and the server publishes it
 unchanged. It is `"1"` today. It covers:
 
 - the registration and netmap JSON shapes, limits and decoder rules in the module's

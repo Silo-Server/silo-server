@@ -9,9 +9,12 @@ import { createCatalogSearchState, fetchCatalogPage } from "@/hooks/queries/cata
 import { catalogKeys } from "@/hooks/queries/keys";
 import {
   useAllowedCollections,
+  useAllowedServerCollections,
   useAllowedTitles,
   useSetCollectionAllowance,
+  useSetServerCollectionAllowance,
   useSetTitleAllowance,
+  useTitleAllowanceCapabilityQuery,
 } from "@/hooks/queries/titleAllowances";
 import { useDebounce } from "@/hooks/useDebounce";
 import { numberText, useT, type MessageKey } from "@/i18n";
@@ -47,6 +50,16 @@ function LoadError({
   );
 }
 
+function parseAllowedAt(value: string): number {
+  const ms = Date.parse(value);
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
+function compareCodePointsDesc(a: string, b: string): number {
+  if (a === b) return 0;
+  return b > a ? 1 : -1;
+}
+
 /**
  * The profile editor's "Allowed titles" and "Allowed collections": what the
  * household's primary profile lets this limited profile watch above its
@@ -55,13 +68,43 @@ function LoadError({
 export function AllowedTitlesSection({ profileId }: { profileId: string }) {
   const t = useT();
   const titles = useAllowedTitles(profileId, true);
+  const capability = useTitleAllowanceCapabilityQuery(true);
+  const serverCollectionsAvailable = capability.data?.serverCollections === true;
   const collections = useAllowedCollections(profileId, true);
+  const serverCollections = useAllowedServerCollections(profileId, serverCollectionsAvailable);
   const setTitle = useSetTitleAllowance();
   const setCollection = useSetCollectionAllowance();
+  const setServerCollection = useSetServerCollectionAllowance();
   const allowedTitles = titles.data?.pages.flatMap((page) => page.items);
   // Marks the search results already allowed; titles on pages not loaded yet
   // show "Allow", and allowing one again changes nothing.
   const allowedIds = new Set((allowedTitles ?? []).map((item) => item.content_id));
+  const mergedCollections = useMemo(() => {
+    const personal = (collections.data ?? []).map((collection) => ({
+      scope: "personal" as const,
+      collection,
+    }));
+    const server = (serverCollections.data ?? []).map((collection) => ({
+      scope: "server" as const,
+      collection,
+    }));
+    return [...personal, ...server].sort(
+      (a, b) =>
+        parseAllowedAt(b.collection.allowed_at) - parseAllowedAt(a.collection.allowed_at) ||
+        compareCodePointsDesc(a.collection.collection_id, b.collection.collection_id),
+    );
+  }, [collections.data, serverCollections.data]);
+  const collectionsError = collections.isError || capability.isError || serverCollections.isError;
+  const collectionsStale =
+    collectionsError &&
+    (!collections.isError || collections.data !== undefined) &&
+    (!capability.isError || capability.data !== undefined) &&
+    (!serverCollections.isError || serverCollections.data !== undefined);
+  const retryCollections = () => {
+    if (collections.isError) void collections.refetch();
+    if (capability.isError) void capability.refetch();
+    if (serverCollections.isError) void serverCollections.refetch();
+  };
 
   return (
     <section className="border-border space-y-4 rounded-md border p-4">
@@ -154,15 +197,15 @@ export function AllowedTitlesSection({ profileId }: { profileId: string }) {
         </Button>
       ) : null}
 
-      {collections.isError ? (
+      {collectionsError ? (
         <LoadError
           staleKey="web.profiles.allowedTitles.collectionsStale"
           failedKey="web.profiles.allowedTitles.collectionsFailed"
-          stale={collections.data !== undefined}
-          onRetry={() => void collections.refetch()}
+          stale={collectionsStale}
+          onRetry={retryCollections}
         />
       ) : null}
-      {(collections.data ?? []).length > 0 ? (
+      {mergedCollections.length > 0 ? (
         <div className="space-y-2">
           <h4 className="text-sm font-medium">
             {t("web.profiles.allowedTitles.collectionsHeading")}
@@ -172,47 +215,61 @@ export function AllowedTitlesSection({ profileId }: { profileId: string }) {
             aria-label={t("web.profiles.allowedTitles.collectionsHeading")}
             className="grid grid-cols-1 gap-2"
           >
-            {(collections.data ?? []).map((collection) => (
-              <li
-                key={collection.collection_id}
-                className="border-border flex items-center gap-3 rounded-md border px-3 py-2"
-              >
-                <span className="min-w-0 flex-1">
-                  <span dir="auto" className="block w-fit max-w-full truncate text-sm">
-                    {collection.name}
-                  </span>
-                  <span className="text-muted-foreground block text-xs text-pretty break-words">
-                    {collection.live
-                      ? t("web.profiles.allowedTitles.titleCount", {
-                          count: collection.item_count,
-                          count_text: collection.item_count.toLocaleString(formatLocale()),
-                        })
-                      : t("web.profiles.allowedTitles.titleCountPaused", {
-                          count: collection.item_count,
-                          count_text: collection.item_count.toLocaleString(formatLocale()),
-                        })}
-                  </span>
-                </span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label={t("web.profiles.allowedTitles.stopAllowing", {
-                    name: collection.name,
-                  })}
-                  disabled={setCollection.isPending}
-                  onClick={() =>
-                    setCollection.mutate({
+            {mergedCollections.map(({ scope, collection }) => {
+              const countParams = {
+                count: collection.item_count,
+                count_text: collection.item_count.toLocaleString(formatLocale()),
+              };
+              const subtitle =
+                scope === "server"
+                  ? collection.live
+                    ? t("web.profiles.allowedTitles.serverTitleCount", countParams)
+                    : t("web.profiles.allowedTitles.serverTitleCountPaused", countParams)
+                  : collection.live
+                    ? t("web.profiles.allowedTitles.titleCount", countParams)
+                    : t("web.profiles.allowedTitles.titleCountPaused", countParams);
+              const pending =
+                scope === "server" ? setServerCollection.isPending : setCollection.isPending;
+              const remove = () =>
+                scope === "server"
+                  ? setServerCollection.mutate({
                       profileId,
                       collectionId: collection.collection_id,
                       allowed: false,
                     })
-                  }
+                  : setCollection.mutate({
+                      profileId,
+                      collectionId: collection.collection_id,
+                      allowed: false,
+                    });
+              return (
+                <li
+                  key={`${scope}:${collection.collection_id}`}
+                  className="border-border flex items-center gap-3 rounded-md border px-3 py-2"
                 >
-                  <X className="size-4" />
-                </Button>
-              </li>
-            ))}
+                  <span className="min-w-0 flex-1">
+                    <span dir="auto" className="block w-fit max-w-full truncate text-sm">
+                      {collection.name}
+                    </span>
+                    <span className="text-muted-foreground block text-xs text-pretty break-words">
+                      {subtitle}
+                    </span>
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t("web.profiles.allowedTitles.stopAllowing", {
+                      name: collection.name,
+                    })}
+                    disabled={pending}
+                    onClick={remove}
+                  >
+                    <X className="size-4" />
+                  </Button>
+                </li>
+              );
+            })}
           </ul>
         </div>
       ) : null}

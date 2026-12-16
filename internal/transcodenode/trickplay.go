@@ -217,7 +217,7 @@ func ProtocolTrickplayExtraction(schemas huma.Registry) workerprotocol.Operation
 	return withJobCapRefusal(workerprotocol.Operation{
 		Listener: listener, Method: http.MethodPost, Path: "/trickplay/extract",
 		Handler: "(*internal/transcodenode.Server).handleTrickplayExtract", AuthClass: bearerClass,
-		Description: "Make trickplay sprite sheets for a mediasample Sheets request of samples on the granted source, up to the node's configured number of runs at once, at idle priority, on the node's own hardware. No durable replay receipt; the API server keeps the lease and retries elsewhere. source_grant is required: the node exchanges it at the core (POST /api/internal/nodes/self/sources/open) and reads only the path the core approves, never the input path the request names, for the job's life; a source the core withdraws ends the job. A missing or refused grant returns 400, a node mount that does not show the approved revision 409, a core the node cannot reach 503.",
+		Description: "Make trickplay sprite sheets for a mediasample Sheets request of samples on the granted source, up to the node's configured number of runs at once, at idle priority, on the node's own hardware. No durable replay receipt; the API server keeps the lease and retries elsewhere. source_grant is required: the node exchanges it at the core (POST /api/internal/nodes/self/sources/open) and reads only the path the core approves, never the input path the request names, for the job's life; a source the core withdraws ends the job. A missing or refused grant returns 400, a node mount that does not show the approved revision 409, a core the node cannot reach or a node mount that is not answering 503.",
 		RetrySafety: nonRetryable,
 		RequestBody: &huma.RequestBody{Required: true, Content: map[string]*huma.MediaType{jsonMedia: {Schema: request}}},
 		Responses: map[string]*huma.Response{
@@ -226,7 +226,7 @@ func ProtocolTrickplayExtraction(schemas huma.Registry) workerprotocol.Operation
 			"409": {Description: mountMismatchDescription, Content: map[string]*huma.MediaType{jsonMedia: problem}},
 			"401": {Description: http.StatusText(http.StatusUnauthorized), Content: map[string]*huma.MediaType{textMedia: text}},
 			"422": {Description: "Sampling failed; permanent names a cause in the file itself", Content: map[string]*huma.MediaType{jsonMedia: problem}},
-			"503": {Description: "Node at its trickplay run capacity or its job cap (reason node_busy), re-probing, unconfigured, or unable to reach the core's source authority", Content: map[string]*huma.MediaType{jsonMedia: problem, textMedia: text}},
+			"503": {Description: "Node at its trickplay run capacity or its job cap (reason node_busy), re-probing, unconfigured, unable to reach the core's source authority, or its mount not answering", Content: map[string]*huma.MediaType{jsonMedia: problem, textMedia: text}},
 		},
 	}, "")
 }

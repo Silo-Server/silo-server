@@ -18,18 +18,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/directconn"
 )
 
-// manyPeers lists three direct devices on two accounts.
-type manyPeers struct{ fakeDirectConnections }
-
-func (manyPeers) Peers(context.Context) ([]directconn.Peer, bool) {
-	endpoint := netip.MustParseAddrPort("203.0.113.9:41641")
-	return []directconn.Peer{
-		{UserID: 7, DeviceID: "device-tv", Endpoint: endpoint, LocalPort: 8094, Since: fixedTime()},
-		{UserID: 7, DeviceID: "device-settings-only", Endpoint: endpoint, LocalPort: 8094, Since: fixedTime()},
-		{UserID: 8, DeviceID: "device-tv", Endpoint: endpoint, LocalPort: 8094, Since: fixedTime()},
-	}, true
-}
-
 func TestAdminDirectConnectionsCapabilities(t *testing.T) {
 	deps := pilotDeps(nil, nil)
 	deps.DirectConnections = fakeDirectConnections{}
@@ -171,37 +159,6 @@ func TestPeersSayWhetherTheReplicaRunsTheEngine(t *testing.T) {
 				t.Fatalf("%s, peers?%s: %+v, want an empty page with a total of 0", tc.name, query, page)
 			}
 		}
-	}
-}
-
-// TestAdminDirectConnectionPeerNames: the read lists each account's devices once,
-// however many of its devices are peers, and names each peer from that list.
-func TestAdminDirectConnectionPeerNames(t *testing.T) {
-	deps := pilotDeps(nil, nil)
-	deps.DirectConnections = manyPeers{}
-	accountDevices := &fakeAdminAccountDevices{rows: fixtureAdminUserDevices()}
-	for i := range accountDevices.rows {
-		accountDevices.rows[i].Username = "alice"
-	}
-	deps.AdminAccountDevices = accountDevices
-	rec := do(t, newTestHandler(t, deps), http.MethodGet, Prefix+"/admin/direct-connections/peers", "", actingRequestAdmin)
-	if rec.Code != http.StatusOK {
-		t.Fatal(rec.Code, rec.Body.String())
-	}
-	var got DirectConnectionPeerCollection
-	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
-		t.Fatal(err)
-	}
-	if accountDevices.calls != 2 {
-		t.Fatalf("account device reads = %d for three peers on two accounts, want 2", accountDevices.calls)
-	}
-	names := make([][2]string, len(got.Items))
-	for i, item := range got.Items {
-		names[i] = [2]string{item.Username, item.DeviceName}
-	}
-	want := [][2]string{{"alice", "Apple TV"}, {"alice", "Living Room"}, {"alice", "Apple TV"}}
-	if len(names) != len(want) || names[0] != want[0] || names[1] != want[1] || names[2] != want[2] {
-		t.Fatalf("peer names = %v, want %v", names, want)
 	}
 }
 

@@ -14,46 +14,45 @@ import { hasMachineTranslation } from "./machineTranslation";
  */
 export default function EpisodeParts({
   episode,
+  initialPartId,
   hideOverviews,
-  firstHidden = hideOverviews,
+  detailHidden = hideOverviews,
   onRevealOverview,
   clamp,
-  firstOverview,
+  detailOverview,
   translating,
   onTranslate,
   machineTranslated,
 }: {
   episode: EpisodeListItem;
+  initialPartId?: string;
   /** Spoiler protection for the episodes' descriptions. */
   hideOverviews: boolean;
   /**
-   * Spoiler protection for the first tab, which can show the series
-   * description (it reveals nothing about the episode) when the first episode
+   * Spoiler protection for the linked episode, which can show the series
+   * description (it reveals nothing about the episode) when that episode
    * has none of its own.
    */
-  firstHidden?: boolean;
+  detailHidden?: boolean;
   onRevealOverview?: () => void;
   clamp?: boolean;
   /**
-   * The description the page resolved for the first episode: its on-view
+   * The description the page resolved for the linked episode: its on-view
    * translation, or the series description when the episode has none.
    */
-  firstOverview?: string;
-  /** The first episode's translation state, as the plain description shows it. */
+  detailOverview?: string;
+  /** The linked episode's translation state, as the plain description shows it. */
   translating?: boolean;
   onTranslate?: () => void;
   machineTranslated?: boolean;
 }) {
   const t = useT();
-  const first: SpannedEpisode = {
-    content_id: episode.content_id,
-    episode_number: episode.episode_number,
-    title: episode.title,
-    overview: firstOverview ?? episode.overview,
-  };
-  const parts = [first, ...(episode.spanned_episodes ?? [])];
-  const [selectedId, setSelectedId] = useState(first.content_id);
-  const selected = parts.find((part) => part.content_id === selectedId) ?? first;
+  const parts: SpannedEpisode[] = [episode, ...(episode.spanned_episodes ?? [])];
+  const detailId = initialPartId ?? episode.content_id;
+  const [selectedId, setSelectedId] = useState(detailId);
+  const selected = parts.find((part) => part.content_id === selectedId) ?? episode;
+  const isDetail = selected.content_id === detailId;
+  const overview = isDetail ? (detailOverview ?? selected.overview) : selected.overview;
   const titleOf = (part: (typeof parts)[number]) =>
     part.title?.trim() || t("web.detail.episodes.numbered", { episode: part.episode_number });
   const spokenTitleOf = (part: (typeof parts)[number]) => {
@@ -67,7 +66,6 @@ export default function EpisodeParts({
         });
   };
   const panelId = `episode-part-${selected.content_id}`;
-  const isFirst = selected === first;
   const tabId = (part: (typeof parts)[number]) => `episode-part-tab-${part.content_id}`;
 
   // Arrow keys move between tabs and Home and End jump to the ends; Tab
@@ -129,17 +127,17 @@ export default function EpisodeParts({
         <p dir="auto" className="bidi-text text-foreground mb-1 text-sm font-semibold sm:hidden">
           {titleOf(selected)}
         </p>
-        {selected.overview ? (
+        {overview ? (
           <DetailOverview
             key={selected.content_id}
-            overview={selected.overview}
+            overview={overview}
             clamp={clamp}
-            hidden={isFirst ? firstHidden : hideOverviews}
+            hidden={isDetail ? detailHidden : hideOverviews}
             onReveal={onRevealOverview}
-            translating={isFirst && translating}
-            onTranslate={isFirst ? onTranslate : undefined}
+            translating={isDetail && translating}
+            onTranslate={isDetail ? onTranslate : undefined}
             machineTranslated={
-              isFirst
+              isDetail
                 ? machineTranslated
                 : hasMachineTranslation(selected.machine_translated_fields)
             }

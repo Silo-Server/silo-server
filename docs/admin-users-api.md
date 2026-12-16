@@ -22,8 +22,8 @@ The flags for managing one profile on another account (`profile_collections`,
 `profile_catalog`, `profile_libraries`, `settings_effective`, `settings_batch`,
 `settings_filters`, `navigation_shortcuts`, `plugin_settings`,
 `profile_section_preview`, `profile_section_baseline`, `profile_section_visibility`,
-`profile_section_validation`, `profile_avatar_writes`, `title_allowances` and
-`home_dismissals`) are described [below](#managing-one-profile-on-another-account).
+`profile_section_validation`, `profile_avatar_writes`, `title_allowances`,
+`server_collection_allowances` and `home_dismissals`) are described [below](#managing-one-profile-on-another-account).
 Unsupported services return a capability or dependency Problem Details response.
 The existing paginated account list remains at `GET /api/v2/admin/users`.
 
@@ -38,7 +38,11 @@ stale guards return 412. The account revision check, configuration change, and
 revocation of affected direct and impersonation login sessions commit in one
 transaction. A failed write rolls back all three. Existing account writers also
 advance the revision. After a successful update (204), fetch the canonical editor
-again before editing further. Deletion returns 204.
+again before editing further. Deletion returns 204 and, on a server with an avatar
+store, also removes the account's uploaded avatars (best effort; see
+[blob storage](architecture/blob-storage.md#delivery)). It first takes the account's avatar lock, so
+while an avatar write on the account holds it for 30 seconds the account is not
+deleted and the answer is 503 `dependency_unavailable` with `Retry-After: 30`.
 
 An update signs the account out everywhere (its login, impersonation and
 Audiobookshelf-compatible sessions, approved device sign-ins not yet collected,
@@ -147,8 +151,11 @@ holding the old ETag gets 412 instead of writing the deleted library back.
 
 Account editor and list rows carry `password_login` and `password_change_required`.
 `password_login` is true while the account can sign in with a local password: local
-password sign-in is on for it and it has a password. Linking an external sign-in
-identity turns it off unless the account is break-glass. Setting a password on
+password sign-in is on for it and it has a password. Linking OIDC or LDAP turns it off
+unless the account is break-glass. Clearing `break_glass` also turns it off for a
+[usable provider link](architecture/external-sign-in.md#local-password-policy)
+unless the account must replace a temporary password or the same update sets a
+password. Setting a password on
 update turns local password sign-in back on, so `password_login` is true afterwards;
 this is how an administrator recovers an account whose provider is gone, and
 clients keep the set-password action for accounts where it is false. Only the server
@@ -208,6 +215,12 @@ against the acting administrator and target account. Scoped `admin:users` keys d
 not reach this route, and the handler refuses a scoped key for an administrator
 account in any case.
 
+`POST /api/v2/admin/users/{user_id}/sign-in-links` makes a single-use sign-in link
+for a person who lost every device. A scoped API key can never make one;
+otherwise the rule is the one for setting the account's password. It works for
+an account with no password, and it is refused for an account that may not sign
+in with a local password on this server (`local_password_allowed` false). See [sign-in links](auth-api.md#sign-in-links).
+
 `POST /api/v2/admin/users/{id}/impersonate` returns the shared token-pair contract.
 It creates a login session and has no replay identity. Clients must not retry an
 uncertain response automatically. The web client checks its captured authority
@@ -251,13 +264,16 @@ administrator. The operation is not retryable; a replay is
 refused because the caller is no longer the Owner. The capability endpoint reports
 `ownership_transfer`. Moving ownership ends every session in which someone views the
 server as the new Owner and the previous Owner's sessions viewing as other
-administrators. It deletes the new Owner's API keys and reset link, since the previous
-Owner could have created them; the new Owner creates new keys. It also revokes pending
+administrators. It ends what the new Owner set going while ordinary, as a promotion does
+(see below), since the previous Owner could have created some of it; the new
+Owner creates new keys. It also revokes pending
 administrator invitations, which the new Owner can resend.
 
-Making an account an administrator deletes its API keys and its reset link. Any
-administrator may create those for an ordinary account, so after a promotion they
-would carry administrator authority that only the Owner grants. Creating an API key
+Making an account an administrator ends everything it set going while it was
+ordinary, as listed under "Promotion" in
+[app-keys.md](architecture/app-keys.md#promotion). Any administrator may create
+some of those for an ordinary account, so after a promotion they would carry
+administrator authority that only the Owner grants. Creating an API key
 for another account checks both accounts in the transaction that stores the key:
 the check sees a promotion or ownership transfer that commits first, and a later
 promotion of that account, or transfer of ownership to it, deletes the key with the
@@ -320,7 +336,7 @@ response replay; after an uncertain result, reload before starting another inten
 
 | Route below `/api/v2/admin` | Response |
 | --- | --- |
-| `GET /users/{id}/profiles` | Complete profile collection with string IDs, names, `has_pin`, `is_primary`, `is_child`, `last_seen_at`, and the `avatar`, `avatar_url` and `avatar_source` that `GET /api/v2/profiles` returns for the same profile |
+| `GET /users/{id}/profiles` | Complete profile collection with string IDs, `sync_id` (as on `GET /api/v2/profiles`), names, `has_pin`, `is_primary`, `is_child`, `last_seen_at`, and the `avatar`, `avatar_url` and `avatar_source` that `GET /api/v2/profiles` returns for the same profile |
 | `GET /users/{id}/api-keys` | Bounded metadata-only key collection; no stored credential |
 | `GET /users/{id}/ips` | Bounded IP history for one account, each address with its `location` |
 | `GET /ips?ip=...` | Bounded account history for one valid IP address |
@@ -328,6 +344,7 @@ response replay; after an uncertain result, reload before starting another inten
 | `PUT /users/{id}/settings/values/{key}` | Validated setting value |
 | `DELETE /users/{id}/settings/values/{key}` | 204 |
 | `GET /users/{id}/devices` | Complete device collection for one account (`listAdminUserDevices`) |
+| `GET /users/{id}/keys` | The account's Silo app keys (`listAdminUserAppKeys`), each with `enrolled_at` and `enrolled_ip_address`, the address it was enrolled from (empty when unknown); see [auth-api.md](auth-api.md) |
 | `GET /users/{id}/watch-summary` | Finalized play totals over recent days (`getAdminUserWatchSummary`) |
 | `GET /users/{id}/downloads` | Paginated managed device downloads (`listAdminUserDownloads`) |
 | `GET /users/{id}/downloads/summary` | Managed download totals (`getAdminUserDownloadSummary`) |
@@ -388,15 +405,126 @@ and the primary profile's PIN is the one that guards household management.
 
 These run the same validation and writes as the household's own `/api/v2/profiles`
 operations. The acting-admin check replaces the household-manager check, so no
-primary profile or `X-Profile-Token` for the target account is needed. That is how
-a forgotten PIN is reset: `PATCH` with `"pin": null` removes it, and a new value
+primary profile or `X-Profile-Token` for the target account is needed.
+Only the account holder can change a synced PIN. An administrator supplying
+`pin` for a synced profile, including through impersonation, receives 403
+`permission_denied`. For a local profile, `PATCH` with `"pin": null` removes
+the PIN and a new value
 replaces it. Either change advances the profile's PIN revision, which ends its
 outstanding profile tokens, and clears its wrong-PIN lockout. The account's profile
 limit and the per-account name check still apply (409), and the primary profile
 cannot be deleted (409). The Owner rules apply to every write: only the Owner may
 change the Owner's or another administrator's profiles (403 `permission_denied`
 otherwise), because a primary profile's PIN guards that account's admin access. A profile that is not one of the account's answers 404,
-as does an unknown account. Writes are audited like other admin mutations.
+as does an unknown account. Writes are audited like other admin mutations. A
+profile delete, and an update that changes `avatar`, take the account's avatar lock:
+while another write on the account's avatars holds it for 30 seconds, nothing
+changes and the answer is 503 `dependency_unavailable` with `Retry-After: 30`.
+
+### Profiles from the person's app
+
+A household whose profiles come from the person's app (a profile set, see
+[auth-api.md](auth-api.md#household-profiles)) records edits made on this server.
+An administrator's edit of a field is an override: the person's later sets leave
+it as it is. An administrator deleting such a profile hides it: their sets don't
+bring it back. These routes show those records and end them.
+
+| Route below `/api/v2/admin/users/{id}` | Response |
+| --- | --- |
+| `GET /profile-set/edits` | Every record (`listAdminUserProfileSetEdits`): `{ "edits": [...] }` |
+| `PATCH /profiles/{profile_id}/overrides/{field}` | Clears one override (`clearAdminUserProfileOverride`): body `{ "state": "cleared" }`, `If-Match` the record's `etag`; 200 `{ "applied", "wake_queued" }` |
+| `DELETE /profile-set/hidden/{sync_id}` | Clears one hidden profile (`clearAdminUserHiddenProfile`); 200 `{ "applied": false, "wake_queued" }` |
+| `DELETE /profiles/{profile_id}/settled-edits/{field}` | Dismisses one settled record (`dismissAdminUserSettledProfileEdit`); 204 |
+
+Each record has a `kind`:
+
+- `override`: a field the owner set here.
+- `hidden`: a profile the owner removed here. It has no `profile_id` and no
+  `field`; `profile_name` is the name it had.
+- `unmerged`: the person's own edit here that their app has not merged yet. With
+  no `field`, the person removed that profile. `replaced_owner` is true when it
+  replaced the owner's value.
+- `settled`: the person's edit of a field the owner had set, kept after their app
+  merged it as the record that the owner's value no longer applies.
+
+New kinds may be added. A record also carries `by`, `actor` (`id`, and `username`
+while that account exists), `at` (the last edit of that field), `value` (the value
+in force; for a setting, what the profile resolves to, with `inherited` true when
+the profile has no value of its own), and the person's last set's value as
+`set_value`, or `set_resets` for a setting the set resets. An `override` also
+carries `etag`, the validator a clear of it must send. An override is not a
+lock: the person may change the field here too, and their edit then replaces the
+owner's as `unmerged`, and `settled` once their app merges it.
+
+A profile outside the set keeps its existing owner overrides. Its
+`profile_id` identifies the local profile and `sync_id` records the previous
+shared ID. Use the local ID to distinguish two profiles that held the same
+shared ID at different times. While detached, `clear_applies` is false.
+A clear releases the field for a future match and leaves its current local
+value in place. A later match preserves the remaining overrides.
+
+Clearing an override is a guarded `PATCH` whose body is the state the
+override is put in, `{ "state": "cleared" }`; that is the only state, so the
+operation ends an override and does nothing else, and any other value, an extra
+member or `null` is 422. It requires `If-Match` with the record's `etag`, so the
+clear does what the owner was shown. The `etag` changes whenever what the
+clear would do changes: the set's value of the field and whether the set
+resets it (for a mirrored setting, either key), and `clear_applies`; and
+whenever the override itself is edited again. It is built only from the
+profile row and the edit rows, so it never moves because an inherited value
+changed through the account or an administrator default. The precondition
+exists so that a clear does what the confirmation the owner read said it
+would. `If-Match: *` is the convention's deliberate overwrite: a caller that
+sends it has been shown no confirmation and says outright that it takes
+whatever the person's set holds at that moment. First-party clients never send
+it; the web card always sends the `etag` of the record it showed. A
+missing `If-Match` is 428
+`precondition_required`; one that no longer matches is 412
+`precondition_failed` with the current `ETag`, for example when the person's app
+sent a newer set after the list was read. Nothing is written in either case.
+The `etag` is compared inside the clear's transaction, on the profile rows it
+has locked, so no set lands between the check and the write. Refusals come in
+this order: 404 when there is no override of the field, then 428 or 412, then
+409 for a taken name. The answer is a receipt with no `ETag`.
+
+Clearing an override puts the set's value back at once, in one transaction that
+takes the set's locks, and the set applies to the field again from then on.
+Nothing it writes counts as an edit. Synced PINs have no administrator
+override. A picture this server doesn't hold waits for
+its upload. A setting the last set neither names nor resets has no value from
+the set: the clear writes nothing, and the profile keeps the owner's value
+until a set names or resets the key. `clear_applies` on the record and `applied` in the answer say which
+happened. For a setting the settings contract mirrors in another key, clearing
+either key clears both. Putting back a `name` that another profile on the account now has,
+compared trimmed and without case as every profile write compares names, is
+refused with 409 `conflict`, as the owner's own rename to it is: nothing is
+written and the override stays until that profile is renamed. Clearing a hidden profile creates nothing. A newer set
+creates the profile, as a new profile with no history here, only if it has an
+item with that `sync_id` and the household has room for another profile;
+an addition exceeding capacity returns `profile_limit`.
+A set that has the item can still be refused as a whole (for example, its name
+is now another profile's on the account), and then nothing is written. If it
+pairs the `sync_id` with a profile on the account with no `sync_id`, that
+profile takes the `sync_id` and keeps its history instead, and needs no room
+in the household, since the profile limit applies only to new profiles.
+`wake_queued` says only that a push was queued, not that the profile returned.
+After a clear of an override or a hidden
+profile commits, the server tries to wake the person's apps with a push, and
+`wake_queued` is true only when this call queued one. It is false with push
+off, with no phone registered, within a minute after an earlier wake of the
+account, while a wake for the account is in flight on this server, and when
+queueing the wake failed or timed out; the
+change then reaches the app the next time it syncs. The hidden-profile clear and the dismissal restore no value,
+so they stay unguarded `DELETE`s. Dismissing a
+settled record changes nothing else and tells no app.
+
+The clears and the dismissal follow the Owner rules above and are audited (see
+[admin-api.md](admin-api.md#account-and-permission-audit-details)) as
+`profile.override_cleared`, `profile.hidden_cleared` and `profile.edit_dismissed`.
+A record that does not exist answers 404, including an override the person has
+since replaced. Where profiles are not kept in PostgreSQL, the list is empty and
+the other three answer 501 `capability_unsupported`. The account capability
+`profile_set_edits` says whether the routes are served.
 
 ### Profile page layouts
 
@@ -678,24 +806,27 @@ replace that resent the original body would clear a stored value the upgrade now
 declares and the reload shows. Other schema changes, such as a new default, and an
 upgrade that lands after that check are not detected.
 
-#### Profile avatars, allowances and home cards (`profile_avatar_writes`, `title_allowances`, `home_dismissals`)
+#### Profile avatars, allowances and home cards (`profile_avatar_writes`, `title_allowances`, `server_collection_allowances`, `home_dismissals`)
 
 | Route below `/api/v2/admin/users/{id}` | As |
 | --- | --- |
-| `PUT`, `DELETE /profiles/{profile_id}/avatar` | `uploadProfileAvatar`, `deleteProfileAvatar` |
+| `PUT`, `DELETE /profiles/{profile_id}/avatar` | `uploadProfileAvatar`, `deleteProfileAvatar`; both answer 503 `dependency_unavailable` with `Retry-After: 30` while another write on the account's avatars holds its avatar lock, and an upload that waited behind the account's deletion answers 404 |
 | `GET /profiles/{profile_id}/allowed-titles`, `PUT`/`DELETE .../allowed-titles/{item_id}` | `listAllowedTitles`, `allowTitle`, `disallowTitle` |
 | `POST /profiles/{profile_id}/allowed-titles/copy-collection` | `allowCollectionTitles` |
 | `GET /profiles/{profile_id}/allowed-collections`, `PUT`/`DELETE .../allowed-collections/{collection_id}` | `listAllowedCollections`, `allowCollection`, `disallowCollection` |
+| `GET /profiles/{profile_id}/allowed-server-collections`, `PUT`/`DELETE .../allowed-server-collections/{collection_id}` | `listAllowedServerCollections`, `allowServerCollection`, `disallowServerCollection` |
 | `GET /catalog/items/{item_id}/title-allowances` | `listTitleAllowanceProfiles`, listing every profile, the primary included |
 | `PUT`, `DELETE /profiles/{profile_id}/home/dismissals/{surface}/{item_id}` | `dismissHomeItem`, `undismissHomeItem` |
 | `GET /profiles/{profile_id}/home/dismissals` | What currently hides the profile's home cards (`listAdminUserProfileHomeDismissals`) |
 
 The household-manager check and its PIN do not apply. Whether a title can be allowed
 depends on the account: a title outside the account's libraries is 404, and one the
-account reaches but the profile does not is 422 `no_library_access`. A live
-collection allowance needs a manual collection the account's primary profile
-created. Allowances need the PostgreSQL user store: on a server without it,
-`title_allowances` is false and the allowance routes answer 503. A
+account reaches but the profile does not is 422 `no_library_access`. A live personal collection allowance needs a manual collection the account's
+primary profile created. A live server collection allowance needs a visible
+server collection the account can access (manual, synced, or smart); the
+administrator's own library access does not count. Allowances need the
+PostgreSQL user store: on a server without it, `title_allowances` and
+`server_collection_allowances` are false and the allowance routes answer 503. A
 dismissed show the profile cannot see is 404, judged by its browsing view.
 
 The dismissal list is complete and not paged, newest first. It holds Continue

@@ -342,30 +342,43 @@ func capabilityCoversAllSourceKinds(capabilities Capabilities, mode Mode, backen
 }
 
 // ProbeTotalTimeout budgets one bounded deadline for every listing and smoke
-// command the selected backend and device set can execute. The software filter
-// is only known after the listing, so both tonemapx (AllSourceKinds) and a
-// potential fallback to tonemap (Hable) are counted.
+// command the selected backend and device set can execute, including partial-
+// coverage fallbacks across preferred and legacy filter candidates.
 func ProbeTotalTimeout(hardwareBackend, hardwareDevice string) time.Duration {
-	softwareCommands := len(AllSourceKinds()) + len(smokeKindsForFilter(SoftwareFilterHable))
-	total := time.Duration(2+softwareCommands) * probeCommandTimeout
+	total := time.Duration(2+softwareCommandBudget()) * probeCommandTimeout
 	backend := strings.ToLower(strings.TrimSpace(hardwareBackend))
 	switch backend {
 	case BackendQSV, BackendVAAPI, BackendNVENC, BackendVideoToolbox:
-		hardwareCommandCount := len(smokeKindBudget(backend)) * len(probeDevices(hardwareDevice, backend))
+		hardwareCommandCount := hardwareCommandBudgetPerDevice(backend) * len(probeDevices(hardwareDevice, backend))
 		total += time.Duration(hardwareCommandCount) * hardwareProbeCommandTimeout(backend)
 	}
 	return total + probeTimeoutSlack
 }
 
-// smokeKindBudget is the most source kinds a backend's smoke matrix can test on
-// one device. It doesn't read the host's devices, because a server also prices
-// a remote node's probe with it: VAAPI counts the smokes of the OpenCL path it
-// runs on Intel, which include Dolby Vision.
-func smokeKindBudget(backend string) []SourceKind {
-	if backend == BackendVAAPI {
-		return smokeKindsForFilter(HardwareFilterOpenCL)
+// softwareCommandBudget is the maximum number of software smoke commands a
+// probe can execute across the ordered software candidates (silo_tonemap,
+// tonemapx, tonemap).
+func softwareCommandBudget() int {
+	return len(smokeKindsForFilter(SoftwareFilterSilo)) +
+		len(smokeKindsForFilter(SoftwareFilterBT2390)) +
+		len(smokeKindsForFilter(SoftwareFilterHable))
+}
+
+// hardwareCommandBudgetPerDevice is the maximum number of hardware smoke
+// commands a probe can execute per configured device across a backend's
+// preferred and fallback filters. It doesn't read the host's devices, because
+// a server also prices a remote node's probe with it.
+func hardwareCommandBudgetPerDevice(backend string) int {
+	switch backend {
+	case BackendNVENC:
+		return len(smokeKindsForFilter(HardwareFilterSiloCUDA)) + len(smokeKindsForFilter(HardwareFilterCUDA))
+	case BackendQSV, BackendVAAPI:
+		return len(smokeKindsForFilter(HardwareFilterSiloOpenCL)) + len(smokeKindsForFilter(HardwareFilterOpenCL))
+	case BackendVideoToolbox:
+		return len(smokeKindsForFilter(HardwareFilterSiloVideoToolbox)) + len(smokeKindsForFilter(HardwareFilterVideoToolbox))
+	default:
+		return len(smokeKindsForFilter(hardwareFilter(backend, "")))
 	}
-	return smokeKindsForFilter(hardwareFilter(backend, ""))
 }
 
 // ProbeEndpointTimeout includes auto-backend discovery and response overhead
@@ -476,66 +489,235 @@ func probeInventory(
 	defer cleanupFixture()
 
 	capabilities := make(Capabilities, 0, 2)
-	softwareFilter := ""
-	if selected, _ := SelectSoftwareFilter(filters); hasToken(filters, "sidedata") {
-		softwareFilter = selected
+	if swCap, ok := probeSoftwareCapability(ctx, run, ffmpegPath, fixturePath, filters, encoders); ok {
+		capabilities = append(capabilities, swCap)
 	}
-	if softwareFilter != "" && hasToken(encoders, "libx264") {
-		kinds, _ := smokeSourceKinds(ctx, run, ffmpegPath, probeCommandTimeout, smokeKindsForFilter(softwareFilter), func(kind SourceKind) []string {
-			return softwareSmokeArgs(fixturePath, kind, softwareFilter)
-		})
-		if softwareFilter == SoftwareFilterBT2390 && !hasHDRSourceKind(kinds) && FilterListingHas(filters, SoftwareFilterHable) {
-			hableKinds, _ := smokeSourceKinds(ctx, run, ffmpegPath, probeCommandTimeout, smokeKindsForFilter(SoftwareFilterHable), func(kind SourceKind) []string {
-				return softwareSmokeArgs(fixturePath, kind, SoftwareFilterHable)
-			})
-			if hasHDRSourceKind(hableKinds) {
-				softwareFilter = SoftwareFilterHable
-				kinds = hableKinds
-			}
-		}
-		if len(kinds) > 0 {
-			capabilities = append(capabilities, Capability{Mode: ModeSoftware, Backend: BackendSoftware, Filter: softwareFilter, SourceKinds: kinds})
-		}
-	}
-
-	filter := verdict.filter
-	if hardwareProbeAvailable(backend, filter, filters, encoders) {
-		verdict.listed = true
-		kinds, failure := hardwareSmokeSourceKinds(ctx, run, ffmpegPath, fixturePath, backend, filter, devices)
-		verdict.failure = failure
-		if len(kinds) > 0 {
-			capabilities = append(capabilities, Capability{Mode: ModeHardware, Backend: backend, Filter: filter, SourceKinds: kinds})
-		}
+	var hwCap Capability
+	var hwOK bool
+	hwCap, verdict, hwOK = probeHardwareCapability(ctx, run, ffmpegPath, fixturePath, backend, devices, filters, encoders, verdict)
+	if hwOK {
+		capabilities = append(capabilities, hwCap)
 	}
 	return capabilities, verdict
 }
 
-func hasHDRSourceKind(kinds []SourceKind) bool {
-	for _, kind := range kinds {
-		if !IsSDRSource(kind) {
-			return true
+func probeSoftwareCapability(
+	ctx context.Context,
+	run CommandRunner,
+	ffmpegPath, fixturePath string,
+	filters, encoders []byte,
+) (Capability, bool) {
+	candidates := softwareFilterCandidates(filters)
+	if len(candidates) == 0 || !hasToken(encoders, "libx264") {
+		return Capability{}, false
+	}
+	selectedFilter := ""
+	var selectedKinds []SourceKind
+	for i, candidate := range candidates {
+		smokeKinds := smokeKindsForFilter(candidate)
+		if selectedFilter != "" && !betterProbeCandidate(selectedFilter, selectedKinds, candidate, smokeKinds) {
+			continue
+		}
+		hasFallback := i+1 < len(candidates)
+		kinds, _ := smokeSourceKinds(ctx, run, ffmpegPath, probeCommandTimeout, smokeKinds, hasFallback, func(kind SourceKind) []string {
+			return softwareSmokeArgs(fixturePath, kind, candidate)
+		})
+		if betterProbeCandidate(selectedFilter, selectedKinds, candidate, kinds) {
+			selectedFilter = candidate
+			selectedKinds = kinds
+		}
+		if len(kinds) == len(smokeKinds) {
+			break
 		}
 	}
-	return false
+	if len(selectedKinds) == 0 {
+		return Capability{}, false
+	}
+	return Capability{Mode: ModeSoftware, Backend: BackendSoftware, Filter: selectedFilter, SourceKinds: selectedKinds}, true
+}
+
+func probeHardwareCapability(
+	ctx context.Context,
+	run CommandRunner,
+	ffmpegPath, fixturePath, backend string,
+	devices []string,
+	filters, encoders []byte,
+	verdict hardwareProbeVerdict,
+) (Capability, hardwareProbeVerdict, bool) {
+	var listed []string
+	for _, candidate := range hardwareFilterCandidates(backend, devices) {
+		if hardwareProbeAvailable(backend, candidate, filters, encoders) {
+			listed = append(listed, candidate)
+		}
+	}
+	if len(listed) == 0 {
+		return Capability{}, verdict, false
+	}
+	verdict.listed = true
+	selectedFilter := ""
+	var selectedKinds []SourceKind
+	selectedFailure := ""
+	for i, candidate := range listed {
+		smokeKinds := smokeKindsForFilter(candidate)
+		if selectedFilter != "" && !betterProbeCandidate(selectedFilter, selectedKinds, candidate, smokeKinds) {
+			continue
+		}
+		hasFallback := i+1 < len(listed)
+		kinds, failure := hardwareSmokeSourceKinds(ctx, run, ffmpegPath, fixturePath, backend, candidate, devices, hasFallback)
+		if betterProbeCandidate(selectedFilter, selectedKinds, candidate, kinds) {
+			selectedFilter = candidate
+			selectedKinds = kinds
+			selectedFailure = failure
+		}
+		if len(kinds) == len(smokeKinds) {
+			break
+		}
+	}
+	verdict.filter = selectedFilter
+	verdict.failure = selectedFailure
+	if len(selectedKinds) == 0 {
+		return Capability{}, verdict, false
+	}
+	return Capability{Mode: ModeHardware, Backend: backend, Filter: selectedFilter, SourceKinds: selectedKinds}, verdict, true
+}
+
+// softwareFilterCandidates returns the listed software tone-map filters in
+// preference order: silo_tonemap > tonemapx > tonemap.
+func softwareFilterCandidates(filters []byte) []string {
+	if !FilterListingHas(filters, "sidedata") {
+		return nil
+	}
+	var candidates []string
+	if FilterListingHas(filters, SoftwareFilterSilo) {
+		candidates = append(candidates, SoftwareFilterSilo)
+	}
+	if FilterListingHas(filters, "zscale") {
+		if FilterListingHas(filters, SoftwareFilterBT2390) {
+			candidates = append(candidates, SoftwareFilterBT2390)
+		}
+		if FilterListingHas(filters, SoftwareFilterHable) {
+			candidates = append(candidates, SoftwareFilterHable)
+		}
+	}
+	return candidates
+}
+
+// hardwareFilterCandidates returns the hardware tone-map filters a backend can
+// run on devices, in preference order (Silo FFmpeg filter first, then Jellyfin /
+// stock FFmpeg fallback).
+func hardwareFilterCandidates(backend string, devices []string) []string {
+	switch backend {
+	case BackendQSV:
+		return []string{HardwareFilterSiloOpenCL, HardwareFilterOpenCL}
+	case BackendNVENC:
+		return []string{HardwareFilterSiloCUDA, HardwareFilterCUDA}
+	case BackendVideoToolbox:
+		return []string{HardwareFilterSiloVideoToolbox, HardwareFilterVideoToolbox}
+	case BackendVAAPI:
+		if vaapiFilterForDevices(devices) == HardwareFilterOpenCL {
+			return []string{HardwareFilterSiloOpenCL, HardwareFilterOpenCL}
+		}
+		return []string{HardwareFilterVAAPI}
+	default:
+		return nil
+	}
+}
+
+// betterProbeCandidate reports whether candidate's passing kinds beat the best
+// filter found so far. Candidates are ranked by standard HDR coverage first
+// (so software-fallback SDR smokes on legacy NVENC can never displace working
+// hardware HDR), then total standard-kind coverage, then Dolby Vision support,
+// then total source-kind count, then completeness against their own required
+// source kinds; ties keep the earlier (preferred) filter.
+func betterProbeCandidate(bestFilter string, bestKinds []SourceKind, candFilter string, candKinds []SourceKind) bool {
+	if bestFilter == "" {
+		return true
+	}
+	if candHDR, bestHDR := countStandardHDRSourceKinds(candKinds), countStandardHDRSourceKinds(bestKinds); candHDR != bestHDR {
+		return candHDR > bestHDR
+	}
+	if candStd, bestStd := countStandardSourceKinds(candKinds), countStandardSourceKinds(bestKinds); candStd != bestStd {
+		return candStd > bestStd
+	}
+	if candDV, bestDV := slices.Contains(candKinds, SourceDolbyVision), slices.Contains(bestKinds, SourceDolbyVision); candDV != bestDV {
+		return candDV
+	}
+	if len(candKinds) != len(bestKinds) {
+		return len(candKinds) > len(bestKinds)
+	}
+	candComplete := coversAllRequiredKinds(candFilter, candKinds)
+	bestComplete := coversAllRequiredKinds(bestFilter, bestKinds)
+	return candComplete && !bestComplete
+}
+
+func countStandardHDRSourceKinds(kinds []SourceKind) int {
+	count := 0
+	for _, standard := range StandardSourceKinds() {
+		if !IsSDRSource(standard) && slices.Contains(kinds, standard) {
+			count++
+		}
+	}
+	return count
+}
+
+func countStandardSourceKinds(kinds []SourceKind) int {
+	count := 0
+	for _, standard := range StandardSourceKinds() {
+		if slices.Contains(kinds, standard) {
+			count++
+		}
+	}
+	return count
+}
+
+func coversAllRequiredKinds(filter string, kinds []SourceKind) bool {
+	return !slices.ContainsFunc(requiredSourceKinds(filter), func(kind SourceKind) bool {
+		return !slices.Contains(kinds, kind)
+	})
+}
+
+func warnIfDRMVendorUnreadable(ctx context.Context, filter, device string) {
+	if filter == HardwareFilterVAAPI && drmVendorUnreadable(device) {
+		if _, warned := unreadableVendorWarned.LoadOrStore(device, true); !warned {
+			slog.WarnContext(ctx, "could not read the VAAPI device's GPU vendor, so HDR is tone mapped with tonemap_vaapi, which gives wrong colors on Intel GPUs",
+				"component", "tonemap", "device", device)
+		}
+	}
 }
 
 // hardwareSmokeSourceKinds returns only source kinds converted successfully on
 // every configured device accessible to this process so the advertised union
 // is safe for later selection, and the first failed conversion's error line.
-func hardwareSmokeSourceKinds(ctx context.Context, run CommandRunner, ffmpegPath, fixturePath, backend, filter string, devices []string) ([]SourceKind, string) {
+func hardwareSmokeSourceKinds(ctx context.Context, run CommandRunner, ffmpegPath, fixturePath, backend, filter string, devices []string, shortCircuitOnFirstFailure bool) ([]SourceKind, string) {
 	if len(devices) == 0 {
 		return nil, "configured hardware device is not accessible on this node"
 	}
-	firstFailure := ""
 	validated := smokeKindsForFilter(filter)
-	for _, device := range devices {
-		if filter == HardwareFilterVAAPI && drmVendorUnreadable(device) {
-			if _, warned := unreadableVendorWarned.LoadOrStore(device, true); !warned {
-				slog.WarnContext(ctx, "could not read the VAAPI device's GPU vendor, so HDR is tone mapped with tonemap_vaapi, which gives wrong colors on Intel GPUs",
-					"component", "tonemap", "device", device)
+	if shortCircuitOnFirstFailure && len(devices) > 1 && len(validated) > 0 {
+		// Test the opening SourcePQ kind across every device first so a mixed
+		// multi-GPU node short-circuits to the fallback in at most len(devices)
+		// commands instead of smoking the whole matrix on earlier devices first.
+		opening := validated[0]
+		for _, device := range devices {
+			warnIfDRMVendorUnreadable(ctx, filter, device)
+			supported, failure := smokeSourceKinds(ctx, run, ffmpegPath, hardwareProbeCommandTimeout(backend), []SourceKind{opening}, true, func(kind SourceKind) []string {
+				return hardwareSmokeArgs(fixturePath, backend, filter, device, kind)
+			})
+			if len(supported) == 0 {
+				return nil, failure
 			}
 		}
-		supported, failure := smokeSourceKinds(ctx, run, ffmpegPath, hardwareProbeCommandTimeout(backend), validated, func(kind SourceKind) []string {
+		remaining, firstFailure := hardwareSmokeAcrossDevices(ctx, run, ffmpegPath, fixturePath, backend, filter, devices, validated[1:], false)
+		return append([]SourceKind{opening}, remaining...), firstFailure
+	}
+	return hardwareSmokeAcrossDevices(ctx, run, ffmpegPath, fixturePath, backend, filter, devices, validated, shortCircuitOnFirstFailure)
+}
+
+func hardwareSmokeAcrossDevices(ctx context.Context, run CommandRunner, ffmpegPath, fixturePath, backend, filter string, devices []string, validated []SourceKind, shortCircuitOnFirstFailure bool) ([]SourceKind, string) {
+	firstFailure := ""
+	for _, device := range devices {
+		warnIfDRMVendorUnreadable(ctx, filter, device)
+		supported, failure := smokeSourceKinds(ctx, run, ffmpegPath, hardwareProbeCommandTimeout(backend), validated, shortCircuitOnFirstFailure, func(kind SourceKind) []string {
 			return hardwareSmokeArgs(fixturePath, backend, filter, device, kind)
 		})
 		if firstFailure == "" {
@@ -663,19 +845,21 @@ func hasToken(output []byte, token string) bool {
 
 // hardwareProbeAvailable performs the cheap listing gate before device smoke
 // tests are attempted for a configured backend and its tone-map filter.
+// Filter checks use FilterListingHas so a filter name like "silo_tonemap_cuda"
+// cannot match "tonemap_cuda" by substring.
 func hardwareProbeAvailable(backend, filter string, filters, encoders []byte) bool {
 	switch backend {
 	case BackendQSV:
-		return intelOpenCLFiltersListed(filters) && hasToken(encoders, "h264_qsv")
+		return intelOpenCLFiltersListed(filter, filters) && hasToken(encoders, "h264_qsv")
 	case BackendVAAPI:
-		if filter == HardwareFilterOpenCL {
-			return intelOpenCLFiltersListed(filters) && hasToken(encoders, "h264_vaapi")
+		if IsOpenCLFilter(filter) {
+			return intelOpenCLFiltersListed(filter, filters) && hasToken(encoders, "h264_vaapi")
 		}
-		return hasToken(filters, HardwareFilterVAAPI) && hasToken(filters, "scale_vaapi") && hasToken(encoders, "h264_vaapi")
+		return FilterListingHas(filters, HardwareFilterVAAPI) && FilterListingHas(filters, "scale_vaapi") && hasToken(encoders, "h264_vaapi")
 	case BackendNVENC:
-		return hasToken(filters, HardwareFilterCUDA) && hasToken(filters, "scale_cuda") && hasToken(encoders, "h264_nvenc")
+		return IsCUDAFilter(filter) && FilterListingHas(filters, filter) && FilterListingHas(filters, "scale_cuda") && hasToken(encoders, "h264_nvenc")
 	case BackendVideoToolbox:
-		return hasToken(filters, HardwareFilterVideoToolbox) && hasToken(filters, "hwdownload") && hasToken(filters, "sidedata") && hasToken(encoders, "h264_videotoolbox")
+		return IsVideoToolboxFilter(filter) && FilterListingHas(filters, filter) && FilterListingHas(filters, "hwdownload") && FilterListingHas(filters, "sidedata") && hasToken(encoders, "h264_videotoolbox")
 	default:
 		return false
 	}
@@ -686,9 +870,9 @@ func hardwareProbeAvailable(backend, filter string, filters, encoders []byte) bo
 // HDR sources composites and scales on OpenCL, so a build without those
 // filters falls back to software tone mapping instead of failing at transcode
 // start.
-func intelOpenCLFiltersListed(filters []byte) bool {
-	return hasToken(filters, HardwareFilterOpenCL) && hasToken(filters, "hwmap") && hasToken(filters, "scale_vaapi") &&
-		hasToken(filters, "overlay_opencl") && hasToken(filters, "scale_opencl")
+func intelOpenCLFiltersListed(filter string, filters []byte) bool {
+	return IsOpenCLFilter(filter) && FilterListingHas(filters, filter) && FilterListingHas(filters, "hwmap") && FilterListingHas(filters, "scale_vaapi") &&
+		FilterListingHas(filters, "overlay_opencl") && FilterListingHas(filters, "scale_opencl")
 }
 
 // smokeKindsForFilter lists the source kinds worth smoke testing on an
@@ -719,23 +903,31 @@ func requiredSourceKinds(filter string) []SourceKind {
 
 // smokeSourceKinds runs one bounded conversion per source kind and returns only
 // the kinds whose command completed successfully, and the first failure's
-// error line.
+// error line. When shortCircuitOnFirstFailure is set (a preferred filter that
+// has a listed fallback), failing the opening SourcePQ smoke stops immediately
+// so fallback probing does not multiply the command budget.
 func smokeSourceKinds(
 	ctx context.Context,
 	run CommandRunner,
 	ffmpegPath string,
 	commandTimeout time.Duration,
 	candidates []SourceKind,
+	shortCircuitOnFirstFailure bool,
 	argsFor func(SourceKind) []string,
 ) ([]SourceKind, string) {
 	kinds := make([]SourceKind, 0, len(candidates))
 	firstFailure := ""
-	for _, kind := range candidates {
+	for i, kind := range candidates {
 		output, err := runBoundedWithTimeout(ctx, commandTimeout, run, ffmpegPath, argsFor(kind)...)
 		if err == nil {
 			kinds = append(kinds, kind)
-		} else if firstFailure == "" {
-			firstFailure = smokeFailureLine(output, err)
+		} else {
+			if firstFailure == "" {
+				firstFailure = smokeFailureLine(output, err)
+			}
+			if shortCircuitOnFirstFailure && i == 0 {
+				return nil, firstFailure
+			}
 		}
 	}
 	return kinds, firstFailure

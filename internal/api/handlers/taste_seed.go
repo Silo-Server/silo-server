@@ -42,9 +42,6 @@ func tasteSeedSectionItem(mi *models.MediaItem, stateMap map[string]*itemUserSta
 	if item.Genres == nil {
 		item.Genres = []string{}
 	}
-	if item.Keywords == nil {
-		item.Keywords = []string{}
-	}
 	item.PosterURL = posterURL
 	if stateMap != nil {
 		item.UserState = stateMap[mi.ContentID]

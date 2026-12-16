@@ -57,6 +57,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { buildPlaybackHistoryHref } from "@/lib/mediaNavigation";
 import type { FileVersion, PlaybackVariant } from "@/api/types";
 import { canReportIssues, type IssueTarget, type IssueTargetKind } from "@/api/v2/issues";
 import { ReportProblemDialog } from "@/components/issues/ReportProblemDialog";
@@ -67,6 +68,7 @@ import {
   type RefreshItemMetadataMode,
 } from "@/hooks/queries/items";
 import { itemKeys } from "@/hooks/queries/keys";
+import { useIntentPrefetch } from "@/hooks/useIntentPrefetch";
 import type {
   PlayerSubtitleTrackSignature,
   PrePlaySubtitleSelection,
@@ -179,7 +181,7 @@ function PrimaryActionButton({ action }: { action: ActionBarPrimaryAction }) {
 export interface ActionBarWatchTogether {
   onStartParty: () => void;
   /** Present when this browser is in a live room. */
-  liveRoom?: { code: string; onSuggest: () => void; onPlay?: () => void };
+  liveRoom?: { code: string; stage?: boolean; onSuggest: () => void; onPlay?: () => void };
 }
 
 /**
@@ -270,8 +272,8 @@ export interface ActionBarProps {
   onArrangeSeries?: () => void;
   onShowMediaInfo?: () => void;
   /**
-   * What "Report an issue" reports: set only for titles in the library, and
-   * offered only while the server takes reports from this viewer.
+   * Library item type for playback history and issue reports. Set it even
+   * when the viewer cannot report issues.
    */
   reportKind?: IssueTargetKind;
   /** What the report dialog names as being reported. */
@@ -449,16 +451,17 @@ export default function ActionBar({
   const showPlayChoiceDialog =
     !hasMultipleVersions && playLabel === resumeLabel && !!playHref && !!restartHref;
   const displayedPlayLabel = showPlayChoiceDialog ? t("web.detail.actions.play") : playLabel;
-  const playText = compactMobile ? (
-    <>
-      <span className="detail-full-label">{displayedPlayLabel}</span>
-      <span className="detail-short-label">
-        {displayedPlayLabel === resumeLabel ? resumeLabel : t("web.detail.actions.play")}
-      </span>
-    </>
-  ) : (
-    displayedPlayLabel
-  );
+  const playText =
+    compactMobile && reportKind !== "series" ? (
+      <>
+        <span className="detail-full-label">{displayedPlayLabel}</span>
+        <span className="detail-short-label">
+          {displayedPlayLabel === resumeLabel ? resumeLabel : t("web.detail.actions.play")}
+        </span>
+      </>
+    ) : (
+      displayedPlayLabel
+    );
 
   // A thin bar in the pill's bottom padding, under the label, so the label
   // stays on the solid accent. The fill is the label color (it reads wherever
@@ -547,27 +550,25 @@ export default function ActionBar({
       selectedVersion,
     ],
   );
-  // Prefetch the watch detail payload when the viewer reaches for Play, so the
-  // click can open the player and dispatch POST /api/v2/playback/start without
-  // a blocking watch-detail round trip. Doing it on intent rather than on mount
-  // keeps browsing from costing a watch-detail read for every page viewed. The
-  // player chunk is already warmed after sign-in (HOT_ROUTE_CHUNKS).
+  // Prefetch the watch detail payload and player chunk when the viewer reaches
+  // for Play, so the click can open the player and dispatch
+  // POST /api/v2/playback/start without waiting on either round trip. Doing it
+  // on intent keeps browsing and cold Home from downloading player code
+  // speculatively; under Save-Data or on 2G only a press prefetches.
   const prefetchPlayback = useCallback(() => {
-    if (!playHref) return;
-    const parsed = parseWatchHref(playHref);
-    if (!parsed) return;
+    const parsed = playHref ? parseWatchHref(playHref) : null;
+    if (!parsed) return Promise.resolve();
     const targetFileId = selectedVersion?.file_id ?? parsed.fileId;
-    void queryClient.prefetchQuery({
-      queryKey: itemKeys.watchDetail(parsed.contentId, targetFileId, parsed.libraryId),
-      queryFn: () => fetchWatchDetail(parsed.contentId, targetFileId, parsed.libraryId),
-      staleTime: 15_000,
-    });
+    return Promise.all([
+      import("@/player/components/WatchPage").catch(() => undefined),
+      queryClient.prefetchQuery({
+        queryKey: itemKeys.watchDetail(parsed.contentId, targetFileId, parsed.libraryId),
+        queryFn: () => fetchWatchDetail(parsed.contentId, targetFileId, parsed.libraryId),
+        staleTime: 15_000,
+      }),
+    ]);
   }, [playHref, queryClient, selectedVersion?.file_id]);
-  const playIntentHandlers = {
-    onPointerEnter: prefetchPlayback,
-    onPointerDown: prefetchPlayback,
-    onFocus: prefetchPlayback,
-  };
+  const playIntentHandlers = useIntentPrefetch(playHref ?? null, prefetchPlayback, "intent");
 
   const handleResumePlayback = () => {
     if (!playHref) return;
@@ -948,7 +949,9 @@ export default function ActionBar({
             onAction={watchTogether.liveRoom.onPlay}
           >
             <Zap className="size-4" />
-            {t("web.detail.actions.playInRoom", { code: watchTogether.liveRoom.code })}
+            {watchTogether.liveRoom.stage
+              ? t("web.watchTogether.candidate.stageForRoom")
+              : t("web.detail.actions.playInRoom", { code: watchTogether.liveRoom.code })}
           </DetailOverflowMenuItem>
         ),
       ]
@@ -1043,7 +1046,7 @@ export default function ActionBar({
         <DetailOverflowMenuItem
           key="play-history"
           closeMenu={closeOverflowMenu}
-          onAction={() => navigate(`/admin/history?media_item_id=${encodeURIComponent(contentId)}`)}
+          onAction={() => navigate(buildPlaybackHistoryHref({ contentId, type: reportKind }))}
         >
           <MediaActionIcon action="viewPlayHistory" />
           {t("web.detail.actions.viewPlayHistory")}
@@ -1249,7 +1252,7 @@ export default function ActionBar({
             variant="glass"
             onClick={onToggleWatched}
             disabled={isUpdatingWatched}
-            className={`${responsivePrimaryActionClass} h-11 min-w-[161px] rounded-full px-5 text-[0.875rem] font-semibold enabled:cursor-pointer`}
+            className={`${responsivePrimaryActionClass} detail-watched-action h-11 min-w-[161px] rounded-full px-5 text-[0.875rem] font-semibold enabled:cursor-pointer`}
           >
             <Check className="size-[18px]" />
             {compactMobile ? (

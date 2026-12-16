@@ -44,6 +44,14 @@ type AdminAllowedCollectionInput struct {
 	CollectionID ID     `path:"collection_id" doc:"Personal collection identifier" example:"0b9b5c1e-5d0e-4c55-8f5c-2a1d2f3e4b5c"`
 }
 
+// AdminAllowedServerCollectionInput names a profile of an account and a server
+// collection.
+type AdminAllowedServerCollectionInput struct {
+	ID           ID     `path:"id" doc:"The account" example:"7"`
+	ProfileID    string `path:"profile_id" minLength:"1" maxLength:"128" doc:"A profile of the account" example:"p-kid"`
+	CollectionID ID     `path:"collection_id" doc:"Server collection identifier" example:"0b9b5c1e-5d0e-4c55-8f5c-2a1d2f3e4b5c"`
+}
+
 // AdminAllowCollectionTitlesInput is the
 // allowAdminUserProfileCollectionTitles request.
 type AdminAllowCollectionTitlesInput struct {
@@ -62,6 +70,7 @@ const (
 	opListAdminUserProfileAllowedTitles = "listAdminUserProfileAllowedTitles"
 	adminAllowedTitlesPath              = adminProfilePath + "/allowed-titles"
 	adminAllowedCollectionsPath         = adminProfilePath + "/allowed-collections"
+	adminAllowedServerCollectionsPath   = adminProfilePath + "/allowed-server-collections"
 	adminAllowanceOwnerRule             = " Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise)."
 )
 
@@ -78,14 +87,14 @@ func registerAdminTitleAllowances(reg *Registry) {
 	allow := adminAccountOperation(http.MethodPut, adminAllowedTitlesPath+"/{item_id}", "allowAdminUserProfileTitle", false)
 	allow.Summary = "Allow one profile a movie or series above its limits."
 	allow.Description = "As allowTitle does for the household: a series allowance covers its seasons and episodes, the profile must have a limit (422 no_maturity_limits) and reach the title's library (422 no_library_access), and episodes and seasons are refused with 422. A title outside the account's libraries is 404 not_found, as it is for the household manager; the administrator's own library access does not count. Allowing an allowed title succeeds and changes nothing. 404 not_found when the profile does not belong to the account." + adminAllowanceOwnerRule
-	registerAdminAllowanceWrite(reg, allow, adminAllowedTitleTarget, func(ctx context.Context, svc TitleAllowanceService, actor handlers.AllowanceActor, profileID string, in *AdminAllowedTitleInput) error {
+	registerAdminAllowanceWrite(reg, allow, "path.item_id", adminAllowedTitleTarget, func(ctx context.Context, svc TitleAllowanceService, actor handlers.AllowanceActor, profileID string, in *AdminAllowedTitleInput) error {
 		return svc.SetTitleAllowance(ctx, actor, profileID, string(in.ItemID), true)
 	})
 
 	disallow := adminAccountOperation(http.MethodDelete, adminAllowedTitlesPath+"/{item_id}", "disallowAdminUserProfileTitle", false)
 	disallow.Summary = "Remove one profile's allowance for a title."
 	disallow.Description = "As disallowTitle does for the household: an absent allowance succeeds and changes nothing, and a title an allowed collection holds stays allowed. 404 not_found when the profile does not belong to the account." + adminAllowanceOwnerRule
-	registerAdminAllowanceWrite(reg, disallow, adminAllowedTitleTarget, func(ctx context.Context, svc TitleAllowanceService, actor handlers.AllowanceActor, profileID string, in *AdminAllowedTitleInput) error {
+	registerAdminAllowanceWrite(reg, disallow, "path.item_id", adminAllowedTitleTarget, func(ctx context.Context, svc TitleAllowanceService, actor handlers.AllowanceActor, profileID string, in *AdminAllowedTitleInput) error {
 		return svc.SetTitleAllowance(ctx, actor, profileID, string(in.ItemID), false)
 	})
 
@@ -99,7 +108,7 @@ func registerAdminTitleAllowances(reg *Registry) {
 		}
 		added, err := reg.deps.TitleAllowances.AllowCollectionTitles(ctx, actor, t.ProfileID, string(in.Body.CollectionID))
 		if err != nil {
-			return nil, serviceProblem(err)
+			return nil, allowanceProblemFor(err, "path.profile_id", "body.collection_id", "")
 		}
 		return &AllowCollectionTitlesOutput{Body: AllowCollectionTitlesResult{Added: added}}, nil
 	})
@@ -122,15 +131,44 @@ func registerAdminTitleAllowances(reg *Registry) {
 	allowCollection := adminAccountOperation(http.MethodPut, adminAllowedCollectionsPath+"/{collection_id}", "allowAdminUserProfileCollection", false)
 	allowCollection.Summary = "Allow one profile every title in a personal collection, including titles added later."
 	allowCollection.Description = "As allowCollection does for the household: only a manual collection the account's primary profile created can be allowed (422 collection_not_live); copy other collections' titles with allowAdminUserProfileCollectionTitles. The same limits on allowed titles apply. 404 not_found when the profile or the collection does not belong to the account." + adminAllowanceOwnerRule
-	registerAdminAllowanceWrite(reg, allowCollection, adminAllowedCollectionTarget, func(ctx context.Context, svc TitleAllowanceService, actor handlers.AllowanceActor, profileID string, in *AdminAllowedCollectionInput) error {
+	registerAdminAllowanceWrite(reg, allowCollection, "", adminAllowedCollectionTarget, func(ctx context.Context, svc TitleAllowanceService, actor handlers.AllowanceActor, profileID string, in *AdminAllowedCollectionInput) error {
 		return svc.SetCollectionAllowance(ctx, actor, profileID, string(in.CollectionID), true)
 	})
 
 	disallowCollection := adminAccountOperation(http.MethodDelete, adminAllowedCollectionsPath+"/{collection_id}", "disallowAdminUserProfileCollection", false)
 	disallowCollection.Summary = "Stop allowing one profile a personal collection."
 	disallowCollection.Description = "As disallowCollection does for the household: an absent allowance succeeds and changes nothing. 404 not_found when the profile does not belong to the account." + adminAllowanceOwnerRule
-	registerAdminAllowanceWrite(reg, disallowCollection, adminAllowedCollectionTarget, func(ctx context.Context, svc TitleAllowanceService, actor handlers.AllowanceActor, profileID string, in *AdminAllowedCollectionInput) error {
+	registerAdminAllowanceWrite(reg, disallowCollection, "", adminAllowedCollectionTarget, func(ctx context.Context, svc TitleAllowanceService, actor handlers.AllowanceActor, profileID string, in *AdminAllowedCollectionInput) error {
 		return svc.SetCollectionAllowance(ctx, actor, profileID, string(in.CollectionID), false)
+	})
+
+	listServerCollections := adminAccountOperation(http.MethodGet, adminAllowedServerCollectionsPath, "listAdminUserProfileAllowedServerCollections", false)
+	listServerCollections.Summary = "List the server collections allowed for one profile."
+	listServerCollections.Description = "Newest first, as listAllowedServerCollections answers them for the household. 404 not_found when the profile does not belong to the account."
+	Register(reg, listServerCollections, func(ctx context.Context, in *AdminProfileInput) (*AllowedCollectionCollectionOutput, error) {
+		actor, t, p := reg.adminAllowanceActor(ctx, in.ID, in.ProfileID, false, imagesize.Request{})
+		if p != nil {
+			return nil, p
+		}
+		rows, err := reg.deps.TitleAllowances.ListAllowedServerCollections(ctx, actor, t.ProfileID)
+		if err != nil {
+			return nil, serviceProblem(err)
+		}
+		return allowedCollectionsOutput(rows)
+	})
+
+	allowServerCollection := adminAccountOperation(http.MethodPut, adminAllowedServerCollectionsPath+"/{collection_id}", "allowAdminUserProfileServerCollection", false)
+	allowServerCollection.Summary = "Allow one profile every movie and series in a visible server collection within its permitted libraries, including later updates."
+	allowServerCollection.Description = "As allowServerCollection does for the household: the collection must be visible and accessible to the account (the administrator's own library access does not count), library restrictions still apply ahead of allowances, and the profile must have a limit (422 no_maturity_limits). Manual, synced, and smart server collections are all allowed live. The same limits on allowed titles apply. 404 not_found when the profile does not belong to the account or the collection is missing, hidden, or outside the account's libraries." + adminAllowanceOwnerRule
+	registerAdminAllowanceWrite(reg, allowServerCollection, "", adminAllowedServerCollectionTarget, func(ctx context.Context, svc TitleAllowanceService, actor handlers.AllowanceActor, profileID string, in *AdminAllowedServerCollectionInput) error {
+		return svc.SetServerCollectionAllowance(ctx, actor, profileID, string(in.CollectionID), true)
+	})
+
+	disallowServerCollection := adminAccountOperation(http.MethodDelete, adminAllowedServerCollectionsPath+"/{collection_id}", "disallowAdminUserProfileServerCollection", false)
+	disallowServerCollection.Summary = "Stop allowing one profile a server collection."
+	disallowServerCollection.Description = "As disallowServerCollection does for the household: an absent allowance succeeds and changes nothing. 404 not_found when the profile does not belong to the account." + adminAllowanceOwnerRule
+	registerAdminAllowanceWrite(reg, disallowServerCollection, "", adminAllowedServerCollectionTarget, func(ctx context.Context, svc TitleAllowanceService, actor handlers.AllowanceActor, profileID string, in *AdminAllowedServerCollectionInput) error {
+		return svc.SetServerCollectionAllowance(ctx, actor, profileID, string(in.CollectionID), false)
 	})
 
 	states := adminAccountOperation(http.MethodGet, "/{id}/catalog/items/{item_id}/title-allowances", "listAdminUserTitleAllowanceProfiles", false)
@@ -147,7 +185,7 @@ func registerAdminTitleAllowances(reg *Registry) {
 		actor := handlers.AllowanceActor{UserID: view.User.ID, AccountAdmin: true}
 		rows, err := reg.deps.TitleAllowances.TitleAllowanceStates(ctx, actor, string(in.ItemID))
 		if err != nil {
-			return nil, serviceProblem(err)
+			return nil, allowanceProblemFor(err, "", "", "path.item_id")
 		}
 		return titleAllowanceProfilesOutput(rows), nil
 	})
@@ -159,10 +197,14 @@ func adminAllowedCollectionTarget(in *AdminAllowedCollectionInput) (ID, string) 
 	return in.ID, in.ProfileID
 }
 
+func adminAllowedServerCollectionTarget(in *AdminAllowedServerCollectionInput) (ID, string) {
+	return in.ID, in.ProfileID
+}
+
 // registerAdminAllowanceWrite registers a bodiless 204 allowance write on the
 // profile target names. Repeating it changes no row, so it is naturally
 // idempotent.
-func registerAdminAllowanceWrite[I any](reg *Registry, op Operation, target func(*I) (ID, string), write func(ctx context.Context, svc TitleAllowanceService, actor handlers.AllowanceActor, profileID string, in *I) error) {
+func registerAdminAllowanceWrite[I any](reg *Registry, op Operation, itemLocation string, target func(*I) (ID, string), write func(ctx context.Context, svc TitleAllowanceService, actor handlers.AllowanceActor, profileID string, in *I) error) {
 	op.DefaultStatus = http.StatusNoContent
 	op.RetrySafety = RetrySafetyNaturalIdempotent
 	Register(reg, op, func(ctx context.Context, in *I) (*struct{}, error) {
@@ -172,7 +214,7 @@ func registerAdminAllowanceWrite[I any](reg *Registry, op Operation, target func
 			return nil, p
 		}
 		if err := write(ctx, reg.deps.TitleAllowances, actor, t.ProfileID, in); err != nil {
-			return nil, serviceProblem(err)
+			return nil, allowanceProblemFor(err, "path.profile_id", "path.collection_id", itemLocation)
 		}
 		return nil, nil
 	})

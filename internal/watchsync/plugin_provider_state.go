@@ -586,7 +586,7 @@ func (p *PluginProvider) applyPluginEvents(
 	events []*pluginv1.WatchSyncEvent,
 	keys []string,
 ) (ExportResult, error) {
-	result, _, err := p.applyPluginEventsDetailed(ctx, conn, events, keys)
+	result, _, err := p.applyPluginEventsDetailed(ctx, conn, events, keys, nil)
 	return result, err
 }
 
@@ -595,6 +595,7 @@ func (p *PluginProvider) applyPluginEventsDetailed(
 	conn Connection,
 	events []*pluginv1.WatchSyncEvent,
 	keys []string,
+	submission *partyStartSubmission,
 ) (ExportResult, map[string]pluginv1.WatchSyncApplyStatus, error) {
 	result := ExportResult{Failed: make(map[string]string)}
 	statuses := make(map[string]pluginv1.WatchSyncApplyStatus, len(events))
@@ -615,12 +616,23 @@ func (p *PluginProvider) applyPluginEventsDetailed(
 		if err != nil {
 			return result, statuses, err
 		}
-		response, err := client.ApplyEvents(ctx, &pluginv1.WatchSyncApplyEventsRequest{
-			Context: authContext,
-			Events:  events[offset:end],
+		request := &pluginv1.WatchSyncApplyEventsRequest{Context: authContext, Events: events[offset:end]}
+		var response *pluginv1.WatchSyncApplyEventsResponse
+		err = submission.submit(ctx, func(call context.Context) error {
+			var rpcErr error
+			response, rpcErr = client.ApplyEvents(call, request)
+			if rpcErr != nil {
+				return watchSyncRPCError()
+			}
+			return nil
 		})
 		if err != nil {
-			return result, statuses, watchSyncRPCError()
+			// The plugin may have applied the event before the transport
+			// failed. Only a response can settle a prepared start.
+			if submission != nil {
+				submission.replied = false
+			}
+			return result, statuses, err
 		}
 		if response.GetUpdatedCredentials() != nil {
 			conn, err = p.persistUpdatedCredentials(ctx, conn, response.GetUpdatedCredentials())

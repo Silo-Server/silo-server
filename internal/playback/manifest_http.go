@@ -1,43 +1,96 @@
 package playback
 
 import (
-	"bytes"
-	"compress/gzip"
+	"io"
 	"net/http"
 	"strconv"
 
 	"github.com/Silo-Server/silo-server/internal/httpstream"
 )
 
-const hlsManifestGzipMinBytes = 1024
+// hlsManifestMinEncodedBytes is the shortest playlist WriteHLSManifest encodes
+// for a client that accepts identity, matching the API compressor's floor.
+// Master playlists of a few hundred bytes shrink by a fifth to a half; shorter
+// bodies gain too little to pay for the coding.
+const hlsManifestMinEncodedBytes = 256
 
-// ManifestRelayAcceptEncoding returns the Accept-Encoding value a relay hop
-// should send upstream for an HLS playlist so Go's http.Transport does not
-// strip Content-Length via transparent decompression.
+// ManifestRelayAcceptEncoding returns the Accept-Encoding a pass-through relay
+// sends upstream for an HLS playlist: the client's own weights for the codings
+// httpstream produces (httpstream.RelayAcceptEncoding). A node then answers
+// in a coding the client accepts, and the relay passes the body on unchanged;
+// RecodeRelayedManifest catches the answers a node from before zstd and br
+// gives. Setting the field also keeps Go's http.Transport from asking for gzip
+// itself and decoding the body, which drops Content-Length.
 func ManifestRelayAcceptEncoding(r *http.Request) string {
-	if acceptsGzipEncoding(r) {
-		return "gzip"
+	if r == nil {
+		return "identity"
 	}
-	return "identity"
+	return httpstream.RelayAcceptEncoding(r.Header.Values("Accept-Encoding"))
+}
+
+// RecodeRelayedManifest checks a node's 200 playlist answer to a pass-through
+// relay that asked with ManifestRelayAcceptEncoding. When the node's coding is
+// one the client of r accepts, it reads nothing and reports recode false: the
+// relay forwards resp unchanged. Otherwise it returns the decoded playlist,
+// which the relay writes with WriteHLSManifest after copying the node's
+// headers; WriteHLSManifest encodes it for the client, or sends identity when
+// the client accepts no coding it produces. A node from before zstd and br
+// needs this: it answers a client that refuses identity with identity unless
+// the client takes gzip and the playlist is 1 KiB or more.
+func RecodeRelayedManifest(r *http.Request, resp *http.Response) (playlist []byte, recode bool, err error) {
+	coding := resp.Header.Get("Content-Encoding")
+	if httpstream.CodingAcceptable(r.Header.Values("Accept-Encoding"), coding) {
+		return nil, false, nil
+	}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, true, err
+	}
+	playlist, err = httpstream.DecodeBody(coding, body)
+	return playlist, true, err
+}
+
+// SetHLSManifestHeaders sets the headers WriteHLSManifest sends with every
+// playlist apart from its coding and length: Content-Type unless the caller
+// set one (the default is application/vnd.apple.mpegurl), Vary:
+// Accept-Encoding, and, unless the caller set its own Cache-Control (which
+// then includes no-transform), no-store with no-transform and Pragma:
+// no-cache.
+func SetHLSManifestHeaders(h http.Header) {
+	if h.Get("Content-Type") == "" {
+		h.Set("Content-Type", "application/vnd.apple.mpegurl")
+	}
+	if h.Get("Cache-Control") == "" {
+		// no-transform keeps proxies and CDNs from re-encoding the playlist,
+		// which drops its Content-Length (Cloudflare does).
+		h.Set("Cache-Control", "no-store, no-transform, max-age=0")
+		h.Set("Pragma", "no-cache")
+	}
+	httpstream.AddVary(h, "Accept-Encoding")
 }
 
 // WriteHLSManifest writes an in-memory HLS playlist with an explicit
-// Content-Length. Playlists at or above 1 KiB are gzip-compressed in memory
-// when the client advertises gzip support, preserving non-chunked framing and
-// shrinking multi-thousand-segment VOD playlists by ~20x on the wire.
+// Content-Length, encoded in the coding the request's Accept-Encoding weights
+// highest (zstd, br or gzip, negotiated as the API compressor negotiates).
+// A playlist shorter than 256 bytes, or one the coding does not shrink, goes
+// out as identity unless the request refuses identity. It sends the headers
+// SetHLSManifestHeaders sets, and replaces any Content-Encoding the caller
+// copied from an upstream answer.
 func WriteHLSManifest(w http.ResponseWriter, r *http.Request, manifest []byte) {
-	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
-	// no-transform keeps proxies and CDNs from re-encoding the playlist,
-	// which drops the Content-Length below (Cloudflare does).
-	w.Header().Set("Cache-Control", "no-store, no-transform, max-age=0")
-	w.Header().Set("Pragma", "no-cache")
-	w.Header().Add("Vary", "Accept-Encoding")
+	h := w.Header()
+	SetHLSManifestHeaders(h)
+	h.Del("Content-Encoding")
 
+	var acceptEncoding []string
+	if r != nil {
+		acceptEncoding = r.Header.Values("Accept-Encoding")
+	}
 	payload := manifest
-	if len(manifest) >= hlsManifestGzipMinBytes && acceptsGzipEncoding(r) {
-		if compressed, ok := gzipManifestBytes(manifest); ok && len(compressed) < len(manifest) {
-			w.Header().Set("Content-Encoding", "gzip")
-			payload = compressed
+	coding, identityOK := httpstream.NegotiateCoding(acceptEncoding, httpstream.Codings())
+	if coding != "" && (!identityOK || len(manifest) >= hlsManifestMinEncodedBytes) {
+		if encoded, err := httpstream.EncodeBody(coding, manifest); err == nil && (!identityOK || len(encoded) < len(manifest)) {
+			h.Set("Content-Encoding", coding)
+			payload = encoded
 		}
 	}
 
@@ -45,30 +98,7 @@ func WriteHLSManifest(w http.ResponseWriter, r *http.Request, manifest []byte) {
 	// Without it a playlist past net/http's small write buffer goes out
 	// chunked, and a player that opens HLS sources with a ranged byte reader
 	// takes a length-less 200 for a non-seekable stream.
-	w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
+	h.Set("Content-Length", strconv.Itoa(len(payload)))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(payload)
-}
-
-func gzipManifestBytes(raw []byte) ([]byte, bool) {
-	var buf bytes.Buffer
-	buf.Grow(len(raw) / 8)
-	gz, err := gzip.NewWriterLevel(&buf, gzip.BestSpeed)
-	if err != nil {
-		return nil, false
-	}
-	if _, err := gz.Write(raw); err != nil {
-		_ = gz.Close()
-		return nil, false
-	}
-	if err := gz.Close(); err != nil {
-		return nil, false
-	}
-	return buf.Bytes(), true
-}
-
-// acceptsGzipEncoding reports whether the request's Accept-Encoding admits a
-// gzip playlist, negotiated as the API's response compressor negotiates.
-func acceptsGzipEncoding(r *http.Request) bool {
-	return r != nil && httpstream.AcceptsGzip(r.Header.Values("Accept-Encoding"))
 }

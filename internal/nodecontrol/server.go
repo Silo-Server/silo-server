@@ -1,6 +1,7 @@
 package nodecontrol
 
 import (
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -74,6 +75,9 @@ type StreamEndNoter interface {
 // one, that needs it when nil.
 type Options struct {
 	Nodes NodeDirectory
+	// Pairing checks the addresses nodes report and answers pairing reads;
+	// nil answers both routes 503.
+	Pairing Pairing
 	// Identities answers the calling node's name and URL for reports and log
 	// batches without a database read, so a Postgres outage does not drop
 	// them; a node it misses is read from Nodes.
@@ -200,6 +204,7 @@ func (s *Server) HandleConfig(w http.ResponseWriter, r *http.Request) {
 	etag := `"` + doc.Revision + `"`
 	w.Header().Set("ETag", etag)
 	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set(headerAcceptEncoding, "gzip")
 	if etagMatches(r.Header.Get(headerIfNoneMatch), etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
@@ -262,6 +267,7 @@ func buildNodeConfig(node *nodepool.Node, cfg *config.Config, settings map[strin
 		Node:           NodeIdentity{ID: node.ID, Name: node.Name, URL: node.URL},
 		DrainRequested: node.DrainRequested,
 		SourceAccess:   nodeSourceAccess(node),
+		PathMappings:   node.PathMappings,
 		Playback: PlaybackConfig{
 			FFmpegPath: cfg.Playback.FFmpegPath,
 			// The same resolution dispatch names in a start request, so the
@@ -271,6 +277,7 @@ func buildNodeConfig(node *nodepool.Node, cfg *config.Config, settings map[strin
 			TranscodeDir:            cfg.Playback.TranscodeDir,
 			SegmentRetentionSeconds: cfg.Playback.SegmentRetentionSeconds,
 			TrickplayNodeCapacity:   cfg.Playback.TrickplayNodeCapacity,
+			TranscodePreset:         cfg.Playback.TranscodePreset,
 		},
 		Download:  DownloadConfig{ArtifactDir: artifactDir, ArtifactMaxBytes: artifactMaxBytes},
 		Subtitles: SubtitlesConfig{SyncNodeCapacity: cfg.Playback.SubtitleSyncNodeCapacity},
@@ -324,6 +331,38 @@ return 1
 
 func reportFenceKey(nodeID int) string { return "silo:nodereport:" + strconv.Itoa(nodeID) }
 
+// readRequestBody reads a node request body bounded to maxBytes after optional
+// gzip decompression. Both the raw compressed stream and the decompressed
+// output are capped at maxBytes so a crafted gzip stream cannot expand beyond
+// the node body limit.
+func readRequestBody(w http.ResponseWriter, r *http.Request, maxBytes int64) ([]byte, int, error) {
+	enc := strings.TrimSpace(r.Header.Get("Content-Encoding"))
+	limited := http.MaxBytesReader(w, r.Body, maxBytes)
+	if enc == "" || strings.EqualFold(enc, "identity") {
+		body, err := io.ReadAll(limited)
+		if err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		return body, 0, nil
+	}
+	if !strings.EqualFold(enc, "gzip") {
+		return nil, http.StatusUnsupportedMediaType, errors.New("unsupported content encoding")
+	}
+	gz, err := gzip.NewReader(limited)
+	if err != nil {
+		return nil, http.StatusBadRequest, err
+	}
+	defer func() { _ = gz.Close() }()
+	body, err := io.ReadAll(io.LimitReader(gz, maxBytes+1))
+	if err != nil {
+		return nil, http.StatusBadRequest, err
+	}
+	if int64(len(body)) > maxBytes {
+		return nil, http.StatusRequestEntityTooLarge, errors.New("decompressed body exceeds limit")
+	}
+	return body, 0, nil
+}
+
 // HandleReport serves POST /api/internal/nodes/self/report: it fences the
 // report on (boot_id, seq), then replaces the calling node's session records
 // and telemetry snapshot with what it lists. An older or repeated report gets
@@ -338,8 +377,14 @@ func (s *Server) HandleReport(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
+	w.Header().Set(headerAcceptEncoding, "gzip")
+	body, errStatus, err := readRequestBody(w, r, MaxBodyBytes)
+	if err != nil {
+		http.Error(w, "invalid report", errStatus)
+		return
+	}
 	var report Report
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, MaxBodyBytes)).Decode(&report); err != nil {
+	if err := json.Unmarshal(body, &report); err != nil {
 		http.Error(w, "invalid report", http.StatusBadRequest)
 		return
 	}
@@ -457,9 +502,10 @@ func (s *Server) HandleLogs(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "node logs unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBodyBytes))
+	w.Header().Set(headerAcceptEncoding, "gzip")
+	body, errStatus, err := readRequestBody(w, r, MaxBodyBytes)
 	if err != nil {
-		http.Error(w, "invalid log batch", http.StatusBadRequest)
+		http.Error(w, "invalid log batch", errStatus)
 		return
 	}
 	if !s.logBytes.allowN(id, len(body)) {

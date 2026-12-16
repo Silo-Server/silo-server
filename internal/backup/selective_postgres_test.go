@@ -242,6 +242,8 @@ func newSelectiveFixtureOn(t *testing.T, pool *pgxpool.Pool, dsn string) *select
 	f.svc.SetRestoreTargets(RestoreTargets{
 		CheckFolder:  func(_ context.Context, path string) error { _, err := os.Stat(path); return err },
 		TrackArtwork: catalog.NewArtworkRevisionTracker(pool).TrackArtworkRevision,
+		// The collector reservation an admin collection's restored images take.
+		ReserveArtwork: catalog.ReserveArtworkInTx,
 		ApplySettings: func(ctx context.Context, tx pgx.Tx, values map[string]string, check func(map[string]string) error) ([]string, func(context.Context), error) {
 			if f.beforeSettings != nil {
 				f.beforeSettings()
@@ -837,6 +839,7 @@ func TestSelectiveRestoreDB(t *testing.T) {
 	f := newSelectiveFixture(t)
 	ctx := t.Context()
 	seed := seedSelective(t, f.pool, f.settings, f.store)
+	posters := seedVersionedPosters(t, f.pool, f.store)
 	source, err := backupUnderLock(t, f.svc, KindManual)
 	if err != nil {
 		t.Fatal(err)
@@ -916,6 +919,7 @@ func TestSelectiveRestoreDB(t *testing.T) {
 	if len(f.calls) != calls {
 		t.Fatalf("restoring again ran follow-ups %v", f.calls[calls:])
 	}
+	f.checkVersionedPostersRestored(t, source.ID, preview.Digest, posters)
 }
 
 // pagesSeed is the template collections and page sections
@@ -1845,7 +1849,7 @@ func TestCarryMovesAnswerSequencePastCarriedLinksDB(t *testing.T) {
 	dbExec(t, live, `INSERT INTO plugin_auth_identities (plugin_installation_id, external_subject, user_id, answer_seq)
 		VALUES ($1, 'subject', $2, nextval('plugin_auth_identity_answer_seq'))`, installation, account)
 
-	if _, err := (PGLoader{}).CarryCredentials(ctx, restoredURL, liveURL); err != nil {
+	if _, err := (PGLoader{}).CarryCredentials(ctx, restoredURL, liveURL, AppKeysKept); err != nil {
 		t.Fatal(err)
 	}
 	var carried, next int64
@@ -1883,7 +1887,7 @@ func TestCarryPausesGroupMappingsDB(t *testing.T) {
 			group_membership, group_membership_source, group_membership_seen_at, group_membership_seq)
 		VALUES ($1, 'subject', $2, '[{"id":"gold"}]', 'src', NOW(), 5000)`, installation, account)
 
-	carried, err := (PGLoader{}).CarryCredentials(ctx, restoredURL, liveURL)
+	carried, err := (PGLoader{}).CarryCredentials(ctx, restoredURL, liveURL, AppKeysKept)
 	if err != nil {
 		t.Fatal(err)
 	}

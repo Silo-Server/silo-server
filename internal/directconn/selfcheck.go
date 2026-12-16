@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/darthShadow/shunpike/engine"
-	"github.com/darthShadow/shunpike/engine/n4"
+	"github.com/darthShadow/shunpike/engine/peerhttp3"
 	"github.com/quic-go/quic-go/http3"
 	"github.com/redis/go-redis/v9"
 
@@ -33,9 +33,9 @@ type Config struct {
 	SecretKey []byte
 	// ServerFactory constructs a fresh HTTP/3 server for each engine start.
 	// Nil leaves the UDP engine without an HTTP listener until one is supplied.
-	ServerFactory func(*engine.Engine, n4.Policy) *http3.Server
+	ServerFactory func(*engine.Engine, peerhttp3.Policy) *http3.Server
 	newEngine     func(context.Context, engine.Config) (engineHandle, error)
-	newServer     func(engineHandle, n4.Policy) engineServer
+	newServer     func(engineHandle, peerhttp3.Policy) engineServer
 	Settings      SettingsStore
 	Logger        *slog.Logger
 	Tuning        tuning.Config
@@ -110,7 +110,7 @@ func New(ctx context.Context, cfg Config) *Service {
 		cfg.Logger = slog.Default()
 	}
 	if cfg.NAT == nil {
-		cfg.NAT = engine.CheckNAT
+		cfg.NAT = engine.ProbeNAT
 	}
 	if cfg.PortMap == nil {
 		cfg.PortMap = engine.ProbePortMapping

@@ -15,6 +15,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/streamtoken"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5"
@@ -259,16 +260,22 @@ func LockAccountWithActors(ctx context.Context, tx pgx.Tx, accountID int, mode A
 // RedactSecretPath strips bearer credentials from a request path before it
 // reaches any log sink. Public endpoints that authenticate through a secret
 // path segment name it with a chi route parameter "token" or "secret"
-// (password reset links, autoscan webhook intake, webhook-sync); logging the
-// raw path would persist the credential. Chi routes on URL.RawPath when a
-// client percent-encodes the segment, so a parameter can hold the escaped
-// spelling while path is the decoded URL.Path; both spellings are redacted.
+// (password reset links, autoscan webhook intake, webhook-sync), and the
+// path-reference HLS delivery routes carry a playback's signed stream
+// reference as "st"; logging the raw path would persist the credential. Chi
+// routes on URL.RawPath when a client percent-encodes the segment, so a
+// parameter can hold the escaped spelling while path is the decoded URL.Path;
+// both spellings are redacted. The stream reference is also redacted by the
+// path's shape (streamtoken.RedactHLSReferencePath), because a request that
+// matched no route, such as a 404 under a reference path, has no parameter
+// to name it.
 func RedactSecretPath(route *chi.Context, path string) string {
+	path = streamtoken.RedactHLSReferencePath(path, "[redacted]")
 	if route == nil {
 		return path
 	}
 	for i, key := range route.URLParams.Keys {
-		if key != "token" && key != "secret" {
+		if key != "token" && key != "secret" && key != "st" {
 			continue
 		}
 		if i >= len(route.URLParams.Values) {
@@ -325,14 +332,33 @@ const (
 	ActionPasswordResetLinkCreated = "user.password_reset_link_created"
 	ActionPasswordResetCompleted   = "user.password_reset_completed"
 	ActionPasswordChanged          = "user.password_changed"
+	ActionPasswordAdded            = "user.password_added"
 	ActionLoginSessionRevoked      = "user.login_session_revoked"
 	ActionLoginSessionsRevoked     = "user.login_sessions_revoked"
+	ActionDeviceKeyApproved        = "user.device_key_approved"
+	ActionDeviceKeyDenied          = "user.device_key_denied"
+	ActionDeviceKeyRevoked         = "user.device_key_revoked"
+	ActionPersonKeyRevoked         = "user.person_key_revoked"
+	// The ways a key or an approval in advance comes to exist on an account.
+	ActionAppKeysEnrolled          = "user.app_keys_enrolled"
+	ActionPersonKeyReplaced        = "user.person_key_replaced"
+	ActionAppCodeIssued            = "user.app_code_issued"
+	ActionDeviceSignInPreapproved  = "user.device_sign_in_preapproved"
+	ActionDeviceKeyIntroduced      = "user.device_key_introduced"
+	ActionAppCodeRedeemed          = "user.app_code_redeemed"
+	ActionAppGrantRedeemed         = "user.app_grant_redeemed"
+	ActionSignInLinkCreated        = "user.sign_in_link_created"
+	ActionSignInLinkRedeemed       = "user.sign_in_link_redeemed"
+	ActionSignInLinkPasswordSet    = "user.sign_in_link_password_set" //nolint:gosec // an audit action name, not a credential
 	ActionAPIKeyCreated            = "api_key.created"
 	ActionAPIKeyUpdated            = "api_key.updated"
 	ActionAPIKeyDeleted            = "api_key.deleted"
 	ActionProfileCreated           = "profile.created"
 	ActionProfileUpdated           = "profile.updated"
 	ActionProfileDeleted           = "profile.deleted"
+	ActionProfileOverrideCleared   = "profile.override_cleared"
+	ActionProfileHiddenCleared     = "profile.hidden_cleared"
+	ActionProfileEditDismissed     = "profile.edit_dismissed"
 	ActionDirectConnectionEnrolled = "direct_connection.enrolled"
 )
 
@@ -369,9 +395,14 @@ func SecretChanged(field string) []Change {
 func Actions() []string {
 	return []string{"user.created", "user.updated", "user.deleted", "access_group.created", "access_group.updated", "access_group.deleted",
 		ActionImpersonationStarted, ActionImpersonationEnded, ActionOwnershipTransferred,
-		ActionPasswordResetLinkCreated, ActionPasswordResetCompleted, ActionPasswordChanged,
-		ActionLoginSessionRevoked, ActionLoginSessionsRevoked,
+		ActionPasswordResetLinkCreated, ActionPasswordResetCompleted, ActionPasswordChanged, ActionPasswordAdded,
+		ActionLoginSessionRevoked, ActionLoginSessionsRevoked, ActionDeviceKeyApproved, ActionDeviceKeyDenied,
+		ActionDeviceKeyRevoked, ActionPersonKeyRevoked,
+		ActionAppKeysEnrolled, ActionPersonKeyReplaced, ActionAppCodeIssued, ActionDeviceSignInPreapproved,
+		ActionDeviceKeyIntroduced, ActionAppCodeRedeemed, ActionAppGrantRedeemed,
+		ActionSignInLinkCreated, ActionSignInLinkRedeemed, ActionSignInLinkPasswordSet,
 		ActionAPIKeyCreated, ActionAPIKeyUpdated, ActionAPIKeyDeleted,
 		ActionProfileCreated, ActionProfileUpdated, ActionProfileDeleted,
+		ActionProfileOverrideCleared, ActionProfileHiddenCleared, ActionProfileEditDismissed,
 		ActionDirectConnectionEnrolled}
 }

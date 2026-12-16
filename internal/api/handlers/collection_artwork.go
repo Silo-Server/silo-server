@@ -2,9 +2,7 @@ package handlers
 
 import (
 	"context"
-	"crypto/sha256"
 	"crypto/tls"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -41,6 +39,20 @@ const (
 	collectionImageDownloadTimeout = 30 * time.Second
 )
 
+// collectionArtworkReserver reserves the objects of one artwork revision with
+// the revision collector before they are written (catalog.ArtworkReservations).
+// held reports that the collector is working on the path, so the objects must
+// not be written now.
+type collectionArtworkReserver interface {
+	Reserve(ctx context.Context, original, imageType string, keys []string) (held bool, err error)
+}
+
+// errCollectionArtworkNotReserved is the failure of an upload on a deployment
+// with no reservation service. Nothing is written: objects the collector does
+// not know about would never be removed if the upload died before the
+// collection named them.
+var errCollectionArtworkNotReserved = errors.New("collection artwork uploads have no reservation service")
+
 // errCollectionImageSourceNotAllowed is the one answer for an image URL on
 // the server's own network or in a blocked range. Every refused address gets
 // it unchanged, so the answer says nothing about what listens there.
@@ -69,6 +81,7 @@ func adminCollectionImageContext(ctx context.Context) context.Context {
 func storeBundledCollectionPosterIfS3Configured(
 	ctx context.Context,
 	store blobstore.Store,
+	reserver collectionArtworkReserver,
 	frontendFS fs.FS,
 	collectionID, prefix, posterPath string,
 ) (storedPath, thumbhashStr string, stored bool, err error) {
@@ -86,7 +99,7 @@ func storeBundledCollectionPosterIfS3Configured(
 		return "", "", false, fmt.Errorf("reading bundled poster %q: %w", posterPath, err)
 	}
 
-	storedPath, thumbhashStr, err = uploadCollectionImageVariants(ctx, store, prefix, collectionID, "poster", data)
+	storedPath, thumbhashStr, err = uploadCollectionImageVariants(ctx, store, reserver, prefix, collectionID, "poster", data)
 	if err != nil {
 		return "", "", false, err
 	}
@@ -120,9 +133,20 @@ func invalidCollectionImage(message string, cause error) *APIError {
 	return &APIError{Status: http.StatusBadRequest, Code: policyErrorBadRequest, Message: message, cause: cause}
 }
 
-// collectionImageBusyRetryAfter is the Retry-After, in seconds, on a busy
-// answer: the wait imageutil gives a source before it reports ErrBusy.
+// collectionImageBusyRetryAfter is the Retry-After, in seconds, on a busy or
+// held answer: the wait imageutil gives a source before it reports ErrBusy.
 const collectionImageBusyRetryAfter = 30
+
+// heldCollectionImage reports that the revision collector is working on the
+// path an upload would write, so the upload is refused until it is done.
+func heldCollectionImage() *APIError {
+	return &APIError{
+		Status:     http.StatusServiceUnavailable,
+		Code:       policyErrorUnavailable,
+		Message:    "Collection artwork is being replaced; try again shortly.",
+		RetryAfter: collectionImageBusyRetryAfter,
+	}
+}
 
 // busyCollectionImage reports that image processing had no room for the
 // artwork. The image may be fine, so the caller is told to try again and is
@@ -270,14 +294,17 @@ func downloadCollectionImageURL(ctx context.Context, client *http.Client, rawURL
 }
 
 // uploadCollectionImageVariants generates resized variants for the given
-// image bytes, uploads them as revisioned artwork keys under
-// "{prefix}/{collectionID}/{imageType}/" (e.g. "original.{revision}.webp"), and
-// returns the S3 path of the original variant plus a thumbhash computed from
-// the w300 variant. The content revision gives replacement artwork a new URL
-// (issue #1258).
+// image bytes, reserves their keys with the revision collector, uploads them
+// as revisioned artwork keys under "{prefix}/{collectionID}/{imageType}/" (e.g.
+// "original.{revision}.webp"), and returns the S3 path of the original variant
+// plus a thumbhash computed from the w300 variant. The revision names the
+// encoded bytes, so replacement artwork gets a new URL (issue #1258). It
+// refuses before decoding when there is no store or reservation service, and
+// answers a held path with a 503 before writing anything.
 func uploadCollectionImageVariants(
 	ctx context.Context,
 	store blobstore.Store,
+	reserver collectionArtworkReserver,
 	prefix, collectionID, imageType string,
 	fileData []byte,
 ) (s3Path, thumbhashStr string, err error) {
@@ -290,14 +317,61 @@ func uploadCollectionImageVariants(
 	default:
 		return "", "", fmt.Errorf("invalid image type: %s", imageType)
 	}
+	if store == nil {
+		return "", "", errors.New("image upload requires configured S3 storage")
+	}
+	if reserver == nil {
+		return "", "", errCollectionArtworkNotReserved
+	}
 
-	// Revision the key by content so replacement artwork lands on a new key,
-	// and therefore a new public URL, rather than overwriting a fixed key that
-	// stays cached by the CDN and browsers (issue #1258). Revisions stay in the
-	// imageType directory, so deleting an admin collection still clears every
-	// one of them by that prefix.
+	variants, err := generateCollectionImageVariants(fileData, widths)
+	if err != nil {
+		return "", "", err
+	}
+	// Revisions stay in the imageType directory, so every revision of one image
+	// sits under one prefix.
 	basePath := collectionImageDir(prefix, collectionID, imageType)
-	return putCollectionImageVariants(ctx, store, basePath, collectionImageRevision(fileData), widths, fileData)
+	s3Path, err = reserveAndStoreCollectionImage(ctx, store, reserver, basePath, imageType, variants)
+	if err != nil {
+		return "", "", err
+	}
+	return s3Path, variants.thumbhash, nil
+}
+
+// reserveAndStoreCollectionImage reserves the exact objects of variants with
+// the revision collector, then writes them. The reservation comes first: once
+// it is held, the collector cannot take the objects while they are written, and
+// deletes them if the upload dies before a row names them. A path the collector
+// is working on is refused with heldCollectionImage, with nothing written. It
+// returns the original's key.
+func reserveAndStoreCollectionImage(
+	ctx context.Context,
+	store blobstore.Store,
+	reserver collectionArtworkReserver,
+	basePath, imageType string,
+	variants *collectionImageVariants,
+) (string, error) {
+	if reserver == nil {
+		return "", errCollectionArtworkNotReserved
+	}
+	revision := variants.result.Revision()
+	keys := make([]string, 0, len(variants.result.Variants))
+	var original string
+	for _, v := range variants.result.Variants {
+		key := artworkkey.Build(basePath, v.Key, revision, variants.result.Ext)
+		keys = append(keys, key)
+		if v.Key == artworkkey.OriginalVariant {
+			original = key
+		}
+	}
+	held, err := reserver.Reserve(ctx, original, imageType, keys)
+	if err != nil {
+		return "", fmt.Errorf("reserving collection artwork: %w", err)
+	}
+	if held {
+		return "", heldCollectionImage()
+	}
+	return storeCollectionImageVariants(ctx, store, basePath, revision, variants)
 }
 
 // collectionPosterWidths are the resized variants stored beside an original
@@ -392,15 +466,6 @@ func storeCollectionImageVariants(
 	return s3Path, nil
 }
 
-// collectionImageRevision derives a short content revision for artwork keys.
-// Two uploads with the same bytes reuse the same revision (idempotent
-// re-upload); different bytes produce a different revision, so a replacement is
-// served from a new URL that no cache holds yet.
-func collectionImageRevision(data []byte) string {
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:8])
-}
-
 // collectionImageDir returns the directory holding every revision and variant
 // of one collection image, without a trailing slash.
 func collectionImageDir(prefix, collectionID, imageType string) string {
@@ -414,84 +479,13 @@ func collectionCollageDir(prefix, collectionID string) string {
 	return collectionImageDir(prefix, collectionID, "collage")
 }
 
-// removeReplacedCollectionImageVersion deletes the variants of the revision
-// that a replacement or clear superseded, identified from the previously
-// stored path. It runs after the change is committed, and currentPath is the
-// path the row holds on a fresh read at cleanup time.
-//
-// Only the superseded revision is removed, never "everything but the current
-// revision", so a concurrent upload that committed its own revision is never
-// deleted. The revision is skipped when the row still points at it
-// (currentPath), which guards against a concurrent restore of the same content:
-// re-uploading the old bytes reuses the old keys, so deleting them would strip
-// the artwork the row now references. A legacy fixed key (no revision) selects
-// the unrevisioned variants in the same directory. An oldPath outside this
-// collection image's directory (a bundled-template path, or empty) is a no-op.
-func removeReplacedCollectionImageVersion(
-	ctx context.Context,
-	store blobstore.Store,
-	prefix, collectionID, imageType, oldPath, currentPath string,
-) error {
-	if store == nil {
-		return nil
-	}
-	dir := collectionImageDir(prefix, collectionID, imageType) + "/"
-	if !isCollectionImageKeyIn(dir, oldPath) {
-		return nil
-	}
-	oldRevision := artworkkey.Revision(oldPath)
-	if isCollectionImageKeyIn(dir, currentPath) && artworkkey.Revision(currentPath) == oldRevision {
-		return nil
-	}
-	items, _, err := store.List(ctx, dir, "", 0)
-	if err != nil {
-		return fmt.Errorf("listing objects: %w", err)
-	}
-	keys := make([]string, 0, len(items))
-	for _, item := range items {
-		if isCollectionImageKeyIn(dir, item.Key) && artworkkey.Revision(item.Key) == oldRevision {
-			keys = append(keys, item.Key)
-		}
-	}
-	if len(keys) == 0 {
-		return nil
-	}
-	if _, err := store.Delete(ctx, keys); err != nil {
-		return fmt.Errorf("deleting replaced collection variants: %w", err)
-	}
-	return nil
-}
-
-// cleanUpReplacedCollectionImage runs after a replacement image or a clear is
-// committed. It reads the path the row now holds and removes the revision
-// oldPath named. Callers commit the new reference (a new revision, or empty)
-// before calling this, so a failed upload, update, or delete never leaves the
-// row pointing at missing or partly deleted artwork (issue #2419). Failures
-// here only log: the worst case is an orphaned revision. The change is already
-// committed, so cleanup outlives a canceled request, bounded by
-// collectionImageCleanupTimeout.
-func cleanUpReplacedCollectionImage(
-	ctx context.Context,
-	store blobstore.Store,
-	prefix, collectionID, imageType, oldPath string,
-	readCurrent func(context.Context) (string, error),
-) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), collectionImageCleanupTimeout)
-	defer cancel()
-	currentPath, err := readCurrent(ctx)
-	if err != nil {
-		slog.WarnContext(ctx, "collection artwork: skipping variant cleanup, re-read failed", "component", "api", "collection_id", collectionID, "kind", imageType, "error", err)
-		return
-	}
-	if err := removeReplacedCollectionImageVersion(ctx, store, prefix, collectionID, imageType, oldPath, currentPath); err != nil {
-		slog.WarnContext(ctx, "collection artwork: previous variant cleanup failed", "component", "api", "collection_id", collectionID, "kind", imageType, "error", err)
-	}
-}
-
-// removeDeletedCollectionArtwork deletes deleted collections' whole artwork
-// directories: every image revision and collage. The row deletes have
-// committed, so the cleanup outlives a canceled request, bounded as a whole by
-// collectionImageCleanupTimeout, and a failure only logs.
+// removeDeletedCollectionArtwork deletes deleted collections' uploaded poster
+// and backdrop directories: every revision of each. Collages stay: deleting a
+// collection deletes its collage rows, and each row's delete trigger queues its
+// objects for the revision collector, which removes them after the retention
+// period, so a link issued before the delete works until it expires. The row
+// deletes have committed, so the cleanup outlives a canceled request, bounded
+// as a whole by collectionImageCleanupTimeout, and a failure only logs.
 func removeDeletedCollectionArtwork(ctx context.Context, store blobstore.Store, prefix string, collectionIDs ...string) {
 	if store == nil || len(collectionIDs) == 0 {
 		return
@@ -499,17 +493,12 @@ func removeDeletedCollectionArtwork(ctx context.Context, store blobstore.Store, 
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), collectionImageCleanupTimeout)
 	defer cancel()
 	for _, collectionID := range collectionIDs {
-		if _, err := store.DeletePrefix(ctx, fmt.Sprintf("%s/%s/", prefix, collectionID)); err != nil {
-			slog.WarnContext(ctx, "collection delete: removing artwork failed", "component", "api", "collection_id", collectionID, "prefix", prefix, "error", err)
+		for _, imageType := range []string{collectionImagePoster, adminCollectionBackdrop} {
+			if _, err := store.DeletePrefix(ctx, collectionImageDir(prefix, collectionID, imageType)+"/"); err != nil {
+				slog.WarnContext(ctx, "collection delete: removing artwork failed", "component", "api", "collection_id", collectionID, "prefix", prefix, "image_type", imageType, "error", err)
+			}
 		}
 	}
-}
-
-// isCollectionImageKeyIn reports whether key is an object directly inside dir
-// (which carries a trailing slash).
-func isCollectionImageKeyIn(dir, key string) bool {
-	name, ok := strings.CutPrefix(key, dir)
-	return ok && name != "" && !strings.Contains(name, "/")
 }
 
 // collectionCollageComposer composes collection collages from title posters

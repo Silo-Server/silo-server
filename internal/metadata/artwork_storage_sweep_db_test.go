@@ -70,6 +70,7 @@ func TestArtworkSweepPrefixesPostgres(t *testing.T) {
 		"sweeptest-plugin/movies/604/poster/original.bbb.webp",
 		"backups/sweeptest/movies/603/poster/original.ccc.webp",
 		"collection-images/sweeptest/collage/original.eee.webp",
+		"library-posters/sweeptest/poster/original.iii.webp",
 		"sweeptest-alias/movies/603/poster/original.fff.webp",
 		"SweepTest-Alias/movies/603/poster/original.ggg.webp",
 		"SweepTest-Upper/movies/603/poster/original.hhh.webp",
@@ -99,7 +100,7 @@ func TestArtworkSweepPrefixesPostgres(t *testing.T) {
 	if !slices.Contains(got, "sweeptest-plugin/") {
 		t.Errorf("prefixes = %v, want the plugin prefix sweeptest-plugin/", got)
 	}
-	for _, unwanted := range []string{"backups/", "collection-images/", "sweeptest-alias/", "SweepTest-Alias/", "SweepTest-Upper/", "sweeptest-no-directory/", "/"} {
+	for _, unwanted := range []string{"backups/", "collection-images/", "library-posters/", "sweeptest-alias/", "SweepTest-Alias/", "SweepTest-Upper/", "sweeptest-no-directory/", "/"} {
 		if slices.Contains(got, unwanted) {
 			t.Errorf("prefixes = %v, must not include %q", got, unwanted)
 		}

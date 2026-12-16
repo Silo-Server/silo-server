@@ -603,8 +603,14 @@ Watch-state rules:
 
 - An event changes only the Silo profile explicitly mapped to its external user.
   An unmapped user's event is skipped and is not replayed after mapping.
-- Plex: `media.scrobble` marks the item watched; `media.pause` and `media.stop`
-  record the event's `viewOffset`. The server's item metadata supplies identity
+- For Plex, the connection's `server_id` is the server's machine identifier.
+  When the event's `Server.uuid` and `server_id` are both present and differ,
+  Silo logs a valid delivery as ignored and returns HTTP 204 without looking
+  up metadata or changing watch state. Missing required fields still return
+  400. Neither delivery updates the configured server's last receipt or error.
+  Otherwise, `media.scrobble` marks the item watched.
+  `media.pause` and `media.stop` record the event's `viewOffset`.
+  The server's item metadata supplies identity
   and runtime only, because its view state belongs to the connection token's
   owner. Plex events carry no timestamp, so Silo uses the receipt time, and a
   resent `media.pause` or `media.stop` counts as a new event that rewrites its
@@ -773,6 +779,25 @@ The manifest's `allowed_scopes` decides where each key may be written, and its
 `resolution_order` decides precedence. `profile_client` values roam only among
 like clients. For example, a TV value applies to tvOS and Android TV but not to
 a phone or browser.
+
+Manifest revision 32 adds `playback.subtitle_brightness` to the generic setting value operations.
+It accepts a nonempty object with optional `sdr`, `hdr`, and `dolbyVision` fields, each an integer
+from 10 to 100. A value at `profile_device` scope takes precedence over the entire `profile`
+value. The resolver returns the selected object as stored, and clients use 100 for each omitted
+field. With no stored value, the resolver returns all three fields at 100.
+
+Manifest revision 35 changes what an unset `playback.audio_language` means. Null now plays each
+item's original language, so its `unset_label` reads "Original language". With no saved track for
+the title, playback picks the track in the item's original language, then the track the file flags
+as default, then the first track. Native settings accept null or `x-silo-original`. The server
+also recognizes legacy stored `original` values and maps Jellyfin's `OriginalLanguage` to that tag.
+When the original language is unknown, all these choices fall back to the file default.
+A null stored at `profile_library`, `profile_device` or `profile_series` overrides a wider scope's
+language. Deleting the row restores inheritance. The library and series preference endpoints
+return `x-silo-original` for an explicit null because writing an empty string clears the override.
+The series endpoint requires a saved audio track preference. Without one it returns `404`,
+even if the client set a language through the generic settings API. Use `getSettingValue`
+with `scope=profile_series` and `series_id` to read that override independently.
 
 ### Explicit values
 
@@ -1070,6 +1095,12 @@ catalog read return only the versions stored in the `library_id` it was given.
 It is server-wide, applies without a restart, and never affects playback; see
 "Library-scoped version lists" in [catalog-api.md](catalog-api.md).
 
+`catalog.show_unavailable_episodes` (default `true`) shows title pages' missing
+and upcoming episodes, those a library has no file for. Off, the
+unavailable-episodes capability reports `disabled` and its lists answer
+nothing. It is server-wide and applies without a restart; see "Upcoming and
+missing episodes" in [catalog-api.md](catalog-api.md).
+
 `catalog.extra_rating_sources` (default empty) lists, comma-separated, the
 external rating sources clients show in addition to IMDb and TMDB, which always
 show. The sources are the ones metadata plugins declare (see "Rating sources"
@@ -1168,3 +1199,28 @@ not extend the Jellyfin protocol.
 
 How each client matches, loads and applies the language is in
 [the client translation architecture](architecture/i18n.md).
+
+## Next Up
+
+Two settings decide when the Next Up card opens near the end of an episode. Both are stored at
+`profile` or `profile_device` and resolved `profile_device` → `profile` → `default`.
+
+- `playback.next_up_prompt_seconds` (integer, 0–120, default 30) is how many seconds before the
+  end of the file the card opens. It counts from the file's end, never from a credits marker; 0
+  ("At end") opens it only when playback ends. Credits markers drive Skip Credits; skipping
+  credits that run to the end of the file ends playback, which opens the card. Clients differ on
+  playback that lands inside the window: Apple and the web open the card there, while Android opens it only
+  when forward playback crosses the point, so a resume or seek past it waits for the end.
+- `playback.next_up_enabled` (boolean, default true, revision 33) turns Next Up off when false.
+  A regular episode plays to the end without a card, countdown or automatic advance, regardless of
+  `playback.auto_play_next`. The player then takes its usual Close action. On Web, a minimized
+  player or a player in picture-in-picture stays open. Shuffle keeps its queue and can still
+  advance with Auto-play next.
+
+  Web dismisses an open card when Off arrives. If Web cannot read the preference, it ends
+  a regular episode without starting another. A server that predates the key keeps the
+  original timing behavior. Clients can combine both keys in one picker with Off, At end
+  and the lead times. Off preserves the saved time. Resetting the device choice clears
+  both overrides so the profile values apply again.
+
+Jellyfin clients run their own Next Up; this does not extend the Jellyfin protocol.

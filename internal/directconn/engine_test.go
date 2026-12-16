@@ -24,7 +24,7 @@ import (
 	"github.com/darthShadow/shunpike/coordination/protocol"
 	"github.com/darthShadow/shunpike/coordination/server"
 	"github.com/darthShadow/shunpike/engine"
-	"github.com/darthShadow/shunpike/engine/n4"
+	"github.com/darthShadow/shunpike/engine/peerhttp3"
 	"github.com/redis/go-redis/v9"
 
 	"github.com/Silo-Server/silo-server/internal/cache"
@@ -84,7 +84,7 @@ func (e *lifecycleEngine) setEndpoints(endpoints []engine.Endpoint) {
 	}
 }
 
-func (e *lifecycleEngine) SetStaticEndpoints(endpoints []netip.AddrPort) error {
+func (e *lifecycleEngine) SetAdvertisedEndpoints(endpoints []netip.AddrPort) error {
 	e.stateMu.Lock()
 	defer e.stateMu.Unlock()
 	e.static = slices.Clone(endpoints)
@@ -168,9 +168,9 @@ func (e *lifecycleEngine) setRegistration(reg protocol.Registration, fire bool) 
 	}
 }
 
-func (e *lifecycleEngine) LocalPort() uint16          { return e.port }
-func (e *lifecycleEngine) Changed() <-chan struct{}   { return e.changed }
-func (e *lifecycleEngine) PacketConn() net.PacketConn { return nil }
+func (e *lifecycleEngine) LocalPort() uint16                    { return e.port }
+func (e *lifecycleEngine) RegistrationChanged() <-chan struct{} { return e.changed }
+func (e *lifecycleEngine) PacketConn() net.PacketConn           { return nil }
 func (e *lifecycleEngine) SetPeers(peers []engine.Peer) error {
 	e.stateMu.Lock()
 	err := e.peersErr
@@ -324,7 +324,7 @@ func (f *lifecycleFixture) newEngine(_ context.Context, c engine.Config) (engine
 	return e, nil
 }
 
-func (f *lifecycleFixture) newServer(e engineHandle, p n4.Policy) engineServer {
+func (f *lifecycleFixture) newServer(e engineHandle, p peerhttp3.Policy) engineServer {
 	fake, ok := e.(*lifecycleEngine)
 	if !ok {
 		f.t.Fatalf("engine type %T", e)
@@ -333,7 +333,7 @@ func (f *lifecycleFixture) newServer(e engineHandle, p n4.Policy) engineServer {
 	f.eventsMu.Lock()
 	f.events = append(f.events, fmt.Sprintf("server %d", fake.id))
 	f.eventsMu.Unlock()
-	if p.StreamWindow != 0 || p.InitialStreamWindow != 0 || p.ACKDecimation {
+	if p.MaxStreamReceiveWindow != 0 || p.InitialStreamReceiveWindow != 0 || p.ACKDecimation {
 		f.t.Errorf("server policy widens measured arm: %+v", p)
 	}
 	return &lifecycleServer{engine: fake, events: &f.events, eventsMu: &f.eventsMu, stopped: make(chan struct{})}
@@ -716,7 +716,7 @@ func TestKnobsNeverWidenAuthority(t *testing.T) {
 				if allowed != enabled {
 					t.Fatalf("enabled=%t, stored=%t", allowed, enabled)
 				}
-				if string(p.Loss) != c.DirectBBRLoss || p.StreamWindow != 0 || p.InitialStreamWindow != 0 || p.ACKDecimation || !p.ScaledGapLimit {
+				if string(p.Loss) != c.DirectBBRLoss || p.MaxStreamReceiveWindow != 0 || p.InitialStreamReceiveWindow != 0 || p.ACKDecimation || !p.ScaledStreamGapLimit {
 					t.Fatalf("server policy=%+v for knobs=%+v", p, c)
 				}
 				if got.Port != uint16(c.DirectUDPPort) || got.GSO != c.DirectGSO || !got.PortMapping || !reflect.DeepEqual(got.STUNServers, []string{"stun.example:3478"}) || got.Signaling != nil {
@@ -921,7 +921,7 @@ func newServeExitFixture(t *testing.T, opts serveExitOptions) *serveExitFixture 
 		f.engines = append(f.engines, e)
 		return e, nil
 	}
-	cfg.newServer = func(engineHandle, n4.Policy) engineServer {
+	cfg.newServer = func(engineHandle, peerhttp3.Policy) engineServer {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		srv := &exitServer{exit: make(chan struct{}), stopped: make(chan struct{})}

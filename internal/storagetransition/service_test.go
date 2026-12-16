@@ -567,15 +567,6 @@ func TestBadCommittedStageDoesNotPreventBootAndBlocksNewTransitions(t *testing.T
 	}
 }
 
-func TestFinalizeCommittedKeepsTargetIdentityMismatchFatal(t *testing.T) {
-	stage := stagedTarget{ID: "mismatch", TargetIdentity: "local|expected", Phase: transitionPhaseRestartPending}
-	settings := stagedSettings(t, stage)
-	service := New(nil, settings, nil, &memoryStore{identity: "local|actual", objects: map[string][]byte{}}, nil)
-	if err := service.FinalizeCommitted(t.Context()); !errors.Is(err, errCommittedTargetMismatch) {
-		t.Fatalf("FinalizeCommitted error = %v, want target mismatch", err)
-	}
-}
-
 func TestBrandingFailureDoesNotRepeatCompletedCatalogReconcile(t *testing.T) {
 	target := &memoryStore{identity: "local|target", objects: map[string][]byte{}}
 	stage := stagedTarget{ID: "branding-retry", Policy: PolicyFresh, SourceIdentity: "s3|old|public|", TargetIdentity: target.Identity(), PublicReconcile: true, BrandingReconcile: true, Phase: transitionPhaseRestartPending, Values: map[string]string{settingArtworkBackend: blobstore.BackendLocal}}

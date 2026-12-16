@@ -75,6 +75,8 @@ func (r *ImageCacheJobRepository) claimQueuedLocalJob(ctx context.Context, in En
 		SET status = 'running',
 			locked_at = NOW(),
 			locked_by = $6,
+			-- As in claimDueQuery: this copy answers an earlier re-read.
+			rerun_requested = false,
 			updated_at = NOW()
 		WHERE j.target_type = $1
 		  AND j.target_content_id = $2

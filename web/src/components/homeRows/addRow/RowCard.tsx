@@ -27,7 +27,7 @@ export function KindCard({
   group: RowGroup;
   label: string;
   sentence: string;
-  /** A checked tag in the corner ("On Home"), and what it says to a screen reader. */
+  /** A checked tag beside the title ("On Home"), and what it says to a screen reader. */
   tag?: { label: string; note: string };
   /** Phones: a chevron instead of whatever goes under the sentence. */
   compact: boolean;
@@ -52,17 +52,29 @@ export function KindCard({
         <Icon className="size-[19px]" />
       </span>
       <span className="min-w-0">
-        <button
-          type="button"
-          aria-describedby={sentenceId}
-          onClick={onPick}
-          className={cn(
-            "flex min-h-5 items-center gap-2 text-start text-[0.90625rem] font-semibold tracking-[-0.01em] outline-none after:absolute after:inset-0 after:rounded-[14px]",
-            tag && "pe-24",
-          )}
-        >
-          {label}
-        </button>
+        {/* The tag sits in the title's line and wraps under it when both don't fit, so
+            it never runs into the title or the phone chevron. */}
+        <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <button
+            type="button"
+            aria-describedby={sentenceId}
+            onClick={onPick}
+            className="flex min-h-5 items-center gap-2 text-start text-[0.90625rem] font-semibold tracking-[-0.01em] outline-none after:absolute after:inset-0 after:rounded-[14px]"
+          >
+            {label}
+          </button>
+          {tag ? (
+            <span
+              aria-hidden
+              // A minimum, not a fixed height: Text Size and the browser's font size
+              // grow the text and icon, and the tag grows with them.
+              className="bg-background/70 ring-border inline-flex min-h-[22px] max-w-full min-w-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset"
+            >
+              <Check className="text-success size-3 shrink-0" />
+              <span className="truncate">{tag.label}</span>
+            </span>
+          ) : null}
+        </span>
         <span
           id={sentenceId}
           // Below the chips or variant summary (/80). Not text-muted-foreground: high
@@ -79,15 +91,6 @@ export function KindCard({
         </span>
         {children}
       </span>
-      {tag ? (
-        <span
-          aria-hidden
-          className="bg-background/70 ring-border absolute end-3 top-3 inline-flex h-[22px] items-center gap-1 rounded-full px-2 text-xs font-semibold ring-1 ring-inset"
-        >
-          <Check className="text-success size-3" />
-          {tag.label}
-        </span>
-      ) : null}
       {compact ? (
         <ChevronRight
           aria-hidden

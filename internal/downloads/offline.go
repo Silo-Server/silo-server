@@ -236,7 +236,7 @@ func (s *Service) streamArtwork(ctx context.Context, w http.ResponseWriter, _ *h
 		w.Header().Set("Content-Length", image.contentLength)
 	}
 	// Artwork is immutable for a stored manifest; let the client cache it once.
-	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	w.Header().Set("Cache-Control", artworkkey.CacheWeek)
 	store := &storeReader{Reader: image.body, stall: time.AfterFunc(artworkStallTimeout, stopFetch)}
 	defer store.stall.Stop()
 	if written, err := io.Copy(w, store); err != nil {

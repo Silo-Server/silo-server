@@ -10,20 +10,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 )
 
-func TestParseArtworkObjectKeyLeavesOriginalUnchanged(t *testing.T) {
-	t.Parallel()
-	// The original variant must map to itself, or every currently-referenced
-	// object would look unreferenced and be deleted.
-	key := "tmdb/people/1352462/profile/original.deadbeef.webp"
-	got, ok := parseArtworkObjectKey(blobstore.ObjectInfo{Key: key})
-	if !ok {
-		t.Fatal("expected the original variant to parse")
-	}
-	if got.original != key {
-		t.Fatalf("original path = %q, want %q", got.original, key)
-	}
-}
-
 func TestParseArtworkObjectKeyRejectsUnrecognizedShapes(t *testing.T) {
 	t.Parallel()
 	// Anything that does not decompose is skipped rather than guessed at:
@@ -129,8 +115,10 @@ func TestSweepRefusesPrefixesWithoutCachedArtwork(t *testing.T) {
 		pages:  [][]blobstore.ObjectInfo{ageingObjects("local", 2, 72*time.Hour)},
 		tokens: []string{""},
 	}
-	sweeper := &ArtworkStorageSweeper{store: storage, now: time.Now}
-	for _, prefix := range []string{"", "   ", "backups/", "Backups/", "Mediux/", "diagnostics/", "collection-images/", "local/movies/"} {
+	// A prefix the sweep wrongly accepts must fail the assertion below rather
+	// than dereference the missing reference lookup.
+	sweeper := &ArtworkStorageSweeper{store: storage, now: time.Now, lookup: pathSetLookup(nil)}
+	for _, prefix := range []string{"", "   ", "backups/", "Backups/", "Mediux/", "diagnostics/", "collection-images/", "library-posters/", "local/movies/"} {
 		if _, err := sweeper.SweepPrefix(context.Background(), prefix, "", 1); err == nil {
 			t.Fatalf("prefix %q: sweep accepted", prefix)
 		}

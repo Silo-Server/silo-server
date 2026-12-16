@@ -2,6 +2,7 @@ package apiv2
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -32,6 +33,7 @@ type reachDB struct {
 	suffix  string
 	users   map[int]*models.User
 	claims  map[string]*auth.Claims
+	deps    Dependencies
 	keys    map[string]*models.APIKey
 	handler http.Handler
 }
@@ -72,6 +74,7 @@ func newReachDBWith(t *testing.T, settings apimw.DemoSettingsReader) *reachDB {
 	deps.DemoSettings = settings
 	deps.Auth = apimw.NewAuthMiddleware(fakeTokens{d.claims}, sessions, fakeAPIKeys{d.keys}, fakeUsers{d.users})
 	deps.Sessions = handlers.NewAuthHandler(svc, jwt, nil)
+	d.deps = deps
 	d.handler = newTestHandler(t, deps)
 	return d
 }
@@ -94,10 +97,15 @@ func (d *reachDB) accountWithRole(t *testing.T, role string) int {
 }
 
 // reachSession is one stored session; via is nil for a session stored
-// without a value, as before the column existed.
+// without a value, as before the column existed, and opened is empty for one
+// with no record of how it was opened, as a server of the previous release
+// stores it. keyVia, when set, stores a device key enrolled that way and
+// records the session as opened by it.
 type reachSession struct {
 	id, platform string
+	opened       string
 	via          *bool
+	keyVia       string
 	createdAt    time.Time
 }
 
@@ -112,14 +120,38 @@ func (d *reachDB) store(t *testing.T, userID int, s reachSession) string {
 		s.createdAt = time.Now().Add(-time.Hour)
 	}
 	if _, err := d.pool.Exec(t.Context(), `INSERT INTO auth_sessions
-		(id, user_id, device_name, ip_address, device_id, device_platform, via_device_sign_in, created_at, expires_at, last_seen_at)
-		VALUES ($1, $2, 'Device '||$1, '192.0.2.10', 'device-'||$1, NULLIF($3, ''), $4, $5, NOW() + INTERVAL '1 day', NOW())`,
-		s.id, userID, s.platform, s.via, s.createdAt); err != nil {
+		(id, user_id, device_name, ip_address, device_id, device_platform, via_device_sign_in, created_at, expires_at, last_seen_at, opened_via)
+		VALUES ($1, $2, 'Device '||$1, '192.0.2.10', 'device-'||$1, NULLIF($3, ''), $4, $5, NOW() + INTERVAL '1 day', NOW(), NULLIF($6, ''))`,
+		s.id, userID, s.platform, s.via, s.createdAt, s.opened); err != nil {
 		t.Fatal(err)
+	}
+	if s.keyVia != "" {
+		d.storeDeviceKey(t, userID, s.id, s.keyVia)
 	}
 	token := "reach-token-" + s.id
 	d.claims[token] = &auth.Claims{UserID: userID, Role: d.users[userID].Role, SessionID: s.id, TokenType: auth.TokenTypeAccess}
 	return token
+}
+
+// storeDeviceKey stores an active device key enrolled through enrolledVia
+// and records it as the key that opened sessionID.
+func (d *reachDB) storeDeviceKey(t *testing.T, userID int, sessionID, enrolledVia string) {
+	t.Helper()
+	publicKey := make([]byte, 32)
+	if _, err := rand.Read(publicKey); err != nil {
+		t.Fatal(err)
+	}
+	keyID, kind := uuid.NewString(), "device"
+	if enrolledVia == models.AppKeyEnrolledGrant {
+		kind = "app"
+	}
+	if _, err := d.pool.Exec(t.Context(), `INSERT INTO auth_device_keys (id, user_id, public_key, key_id, kind, name, enrolled_via)
+		VALUES ($1::uuid, $2, $3, $6, $4, $7, $5)`, keyID, userID, publicKey, kind, enrolledVia, "key-"+keyID, "Key "+keyID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.pool.Exec(t.Context(), `UPDATE auth_sessions SET device_key_id = $2 WHERE id = $1`, sessionID, keyID); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (d *reachDB) live(t *testing.T, id string) bool {
@@ -183,7 +215,10 @@ func requireCompleteItem(t *testing.T, label string, item map[string]json.RawMes
 // TestSessionReachRuleDB is the rule's table, through both routes: for each
 // kind of caller session, what another session's item shows and whether
 // ending another session is allowed. Regression: a session a device signed
-// in with by code read every session of the account and could end any. The
+// in with by code, or one another app's grant-enrolled key opened, read every
+// session of the account and could end any; so did a demo session once demo
+// mode was off (the server here is not a demo), whether demo sign-in opened
+// it or a device collected it after a demo session approved the device. The
 // rows without a value pin each TV spelling the apps send (tvOS, android-tv,
 // roku), each in another case, against one platform that isn't a TV's and
 // none.
@@ -192,23 +227,39 @@ func TestSessionReachRuleDB(t *testing.T) {
 	yes, no := true, false
 	for _, tc := range []struct {
 		label    string
+		opened   string
 		via      *bool
 		platform string
+		keyVia   string
 		limited  bool
 	}{
-		{"device sign-in, TV", &yes, "tvOS", true},
-		{"device sign-in, phone", &yes, "iOS", true},
-		{"device sign-in, no platform", &yes, "", true},
-		{"before the column, tvOS", nil, "TVOS", true},
-		{"before the column, Android TV", nil, "Android-TV", true},
-		{"before the column, Roku", nil, "ROKU", true},
-		{"before the column, phone", nil, "iOS", false},
-		{"before the column, no platform", nil, "", false},
-		{"password sign-in, TV", &no, "tvOS", false},
+		// A recorded opened_via decides, with or without the flag.
+		{"recorded device sign-in, phone", models.SessionOpenedDeviceLogin, &yes, "iOS", "", true},
+		{"recorded device sign-in, no flag", models.SessionOpenedDeviceLogin, nil, "", "", true},
+		{"recorded password sign-in, TV", models.SessionOpenedPassword, &no, "tvOS", "", false},
+		{"recorded password sign-in, no flag, TV", models.SessionOpenedPassword, nil, "tvOS", "", false},
+		// A demo session stores the flag false, also when a device collected it.
+		{"demo sign-in", models.SessionOpenedDemo, &no, "web", "", true},
+		{"demo session a device collected", models.SessionOpenedDemo, &no, "tvOS", "", true},
+		// The flag alone, as a server of the previous release writes it.
+		{"device sign-in, TV", "", &yes, "tvOS", "", true},
+		{"device sign-in, phone", "", &yes, "iOS", "", true},
+		{"device sign-in, no platform", "", &yes, "", "", true},
+		{"password sign-in, TV", "", &no, "tvOS", "", false},
+		// Neither: a session older than both columns.
+		{"before the column, tvOS", "", nil, "TVOS", "", true},
+		{"before the column, Android TV", "", nil, "Android-TV", "", true},
+		{"before the column, Roku", "", nil, "ROKU", "", true},
+		{"before the column, phone", "", nil, "iOS", "", false},
+		{"before the column, no platform", "", nil, "", "", false},
+		// A device key decides first: another app's key is limited, the
+		// person's own is not.
+		{"another app's key", models.SessionOpenedAppKey, &no, "iOS", models.AppKeyEnrolledGrant, true},
+		{"the person's own key", models.SessionOpenedAppKey, &no, "iOS", models.AppKeyEnrolledSession, false},
 	} {
 		t.Run(tc.label, func(t *testing.T) {
 			account := d.account(t)
-			caller := reachSession{id: uuid.NewString(), via: tc.via, platform: tc.platform, createdAt: time.Now().Add(-2 * time.Hour)}
+			caller := reachSession{id: uuid.NewString(), opened: tc.opened, via: tc.via, platform: tc.platform, keyVia: tc.keyVia, createdAt: time.Now().Add(-2 * time.Hour)}
 			token := d.store(t, account, caller)
 			other := uuid.NewString()
 			d.store(t, account, reachSession{id: other, platform: "web"})
@@ -229,7 +280,7 @@ func TestSessionReachRuleDB(t *testing.T) {
 			rec := do(t, d.handler, http.MethodDelete, Prefix+"/auth/sessions/"+other, "", bearer(token))
 			if tc.limited {
 				p := requireProblem(t, rec, TypePermissionDenied)
-				if !strings.Contains(p.Detail, "signed in with a code can end only its own session") {
+				if !strings.Contains(p.Detail, "can end only its own session") {
 					t.Fatalf("detail = %q", p.Detail)
 				}
 				if !d.live(t, other) {
@@ -237,6 +288,10 @@ func TestSessionReachRuleDB(t *testing.T) {
 				}
 			} else if rec.Code != http.StatusNoContent || d.live(t, other) {
 				t.Fatalf("ordinary delete = %d %s", rec.Code, rec.Body.String())
+			}
+			// The capability a client reads before offering the action agrees.
+			if d.mayRevokeOthers(t, token) == tc.limited {
+				t.Fatalf("revoke_other_sessions = %v for a session limited to itself: %v", !tc.limited, tc.limited)
 			}
 		})
 	}
@@ -253,8 +308,10 @@ func requireRedactedItem(t *testing.T, item map[string]json.RawMessage, id strin
 		"ip_address":   `""`,
 		"last_seen_at": "null",
 		"current":      "false",
-		"created_at":   string(own["created_at"]),
-		"expires_at":   string(own["expires_at"]),
+		// Null like every session no app key opened, so it says nothing.
+		"device_key_id": "null",
+		"created_at":    string(own["created_at"]),
+		"expires_at":    string(own["expires_at"]),
 	}
 	for member, value := range item {
 		if want[member] != string(value) {
@@ -315,24 +372,28 @@ func (d *reachDB) mayRevokeOthers(t *testing.T, token string) bool {
 }
 
 // TestDemoVisitorOnALimitedSessionDB: on a demo server, where visitors share
-// one account, a session opened by device sign-in and an ordinary one are
-// each refused another session of the account, an unknown session is still
-// not found for both, each may end itself, and the capability says no to
-// both. The ordinary caller gets the demo refusal and the limited caller a
-// different one (the device sign-in rule answers first), so the test fails
-// when either rule stops applying where they meet.
+// one account, a session opened by device sign-in, the two demo sessions (one
+// demo sign-in opened, one a device collected) and an ordinary one are each
+// refused another session of the account, an unknown session is still not
+// found for each, each may end itself, and the capability says no to each.
+// The ordinary caller gets the demo refusal and the limited callers a
+// different one (the reach rule answers first), so the test fails when
+// either rule stops applying where they meet.
 func TestDemoVisitorOnALimitedSessionDB(t *testing.T) {
 	d := newReachDBIn(t, true)
-	yes := true
+	yes, no := true, false
 	account := d.account(t)
 	limited := d.store(t, account, reachSession{via: &yes, platform: "tvOS"})
+	demoSignIn := d.store(t, account, reachSession{opened: models.SessionOpenedDemo, via: &no, platform: "web"})
+	demoCollected := d.store(t, account, reachSession{opened: models.SessionOpenedDemo, via: &no, platform: "tvOS"})
 	ordinary := d.store(t, account, reachSession{platform: "web"})
 	bystander := uuid.NewString()
 	d.store(t, account, reachSession{id: bystander, platform: "web"})
-	for name, caller := range map[string]struct {
+	callers := map[string]struct {
 		token string
 		demo  bool
-	}{"limited": {limited, false}, "ordinary": {ordinary, true}} {
+	}{"limited": {limited, false}, "demo sign-in": {demoSignIn, false}, "demo collected": {demoCollected, false}, "ordinary": {ordinary, true}}
+	for name, caller := range callers {
 		refusal := requireProblem(t, do(t, d.handler, http.MethodDelete, Prefix+"/auth/sessions/"+bystander, "", bearer(caller.token)), TypePermissionDenied)
 		if !d.live(t, bystander) || (refusal.Detail == demoRefusalDetail) != caller.demo {
 			t.Fatalf("%s: refusal %q (other session live: %v), want the demo refusal: %v", name, refusal.Detail, d.live(t, bystander), caller.demo)
@@ -342,11 +403,14 @@ func TestDemoVisitorOnALimitedSessionDB(t *testing.T) {
 			t.Fatalf("%s: revoke_other_sessions is true", name)
 		}
 	}
-	// The limited caller still sees the others redacted, and each may sign
-	// itself out.
-	page := d.list(t, limited, "")
-	requireRedactedItem(t, itemByID(t, page, bystander), bystander, page.CurrentSession)
-	for name, token := range map[string]string{"limited": limited, "ordinary": ordinary} {
+	// Each caller sees the others redacted, and each may sign itself out.
+	for name, caller := range callers {
+		page := d.list(t, caller.token, "")
+		requireCompleteItem(t, name+" current_session", page.CurrentSession, d.claims[caller.token].SessionID, true)
+		requireRedactedItem(t, itemByID(t, page, bystander), bystander, page.CurrentSession)
+	}
+	for name, caller := range callers {
+		token := caller.token
 		own := d.claims[token].SessionID
 		if rec := do(t, d.handler, http.MethodDelete, Prefix+"/auth/sessions/"+own, "", bearer(token)); rec.Code != http.StatusNoContent || d.live(t, own) {
 			t.Fatalf("%s: ending its own session = %d %s", name, rec.Code, rec.Body.String())
@@ -490,6 +554,21 @@ func TestDemoVisitorSessionListDB(t *testing.T) {
 		requireProblem(t, rec, TypeInternalError)
 		if strings.Contains(rec.Body.String(), second) {
 			t.Fatalf("the refusal names the other session: %s", rec.Body.String())
+		}
+	})
+
+	// Another app's session is limited to itself whatever demo mode says, so
+	// its rule answers first and the setting is not read: a demo server that
+	// can't read it still gives that session the reduced page, not a 500.
+	t.Run("another app's session on the demo server", func(t *testing.T) {
+		granted := uuid.NewString()
+		token := d.store(t, visitors, reachSession{id: granted, opened: models.SessionOpenedAppKey, keyVia: models.AppKeyEnrolledGrant})
+		defer func() { demo.err = nil }()
+		for _, readErr := range []error{nil, errors.New("settings store unreachable")} {
+			demo.err = readErr
+			page := d.list(t, token, "")
+			requireCompleteItem(t, "current_session", page.CurrentSession, granted, true)
+			requireRedactedItem(t, itemByID(t, page, first), first, page.CurrentSession)
 		}
 	})
 
