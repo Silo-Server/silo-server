@@ -165,8 +165,8 @@ func (w *taskWorker) setTriggers(configs []TriggerConfig, factory func(TriggerCo
 	w.triggers = nil
 	w.triggerGen++
 	configs = normalizedTriggers(configs)
-	w.schedule = configs
 	w.unsavedInterval = unsaved && hasInterval(configs)
+	w.schedule = configs
 	if w.isRetired() {
 		configs = nil
 	}
