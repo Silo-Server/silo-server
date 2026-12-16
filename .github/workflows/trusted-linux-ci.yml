@@ -19,35 +19,47 @@ env:
 
 jobs:
   prune-go-caches:
-    name: Prune old Go caches
+    name: Prune old CI caches
     if: ${{ github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule' }}
     runs-on: ubuntu-24.04
     permissions:
       actions: write
       contents: read
     steps:
-      - name: Keep two recent caches per Go job and for shared modules
+      # Make room for the next push before it starts saving. Once the cache
+      # budget is full GitHub can refuse every write, including replacements.
+      - name: Keep the latest cache for each build and analysis tool
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          # Paginate so pruning covers every cache on this ref, even above the CLI's default list limit.
-          gh api --paginate -X GET "repos/$GH_REPO/actions/caches" \
+          # Docker waits for CI success. Cache API errors should only cost
+          # cache hits. Never choose entries to delete from a partial list.
+          if ! gh api --paginate -X GET "repos/$GH_REPO/actions/caches" \
             -f ref="$GITHUB_REF" -f per_page=100 \
-            --jq '.actions_caches[] | {id, key, ref, createdAt: .created_at}' > "$RUNNER_TEMP/go-caches.json"
+            --jq '.actions_caches[] | {id, key, ref, createdAt: .created_at}' > "$RUNNER_TEMP/go-caches.json"; then
+            echo "::warning::Could not list all CI caches. Skipping cleanup."
+            exit 0
+          fi
           cache_ids="$(jq -sr --arg ref "$GITHUB_REF" '
-            map(select(.ref == $ref) | . + {
-              prefix: (.key | capture("^(?<prefix>go-(lint|router|vet|contracts|govulncheck|test|integration|db-pins-[12]|db-auth|mod)-)").prefix)
-            })
+            map(select(.ref == $ref)) |
+            # Retire the old per-job caches, including the unsplit DB job.
+            (.[] | select(.key | test("^go-(router|contracts|govulncheck|db-pins(-[12])?|db-auth)-Linux-")) | .id),
+            (map(. + {prefix: (.key | capture(
+              "^(?<prefix>go-(lint|vet|test|integration|mod)-Linux-|" +
+              "golangci-(lint-binary|lint-cache|router-cache)-Linux-|web-checks-Linux-|darwin-node-go-)"
+            ).prefix)})
             | group_by(.prefix)[]
             | sort_by(.createdAt, .id) | reverse
-            | .[2:][] | .id
+            | .[1:][] | .id)
           ' "$RUNNER_TEMP/go-caches.json")"
           while IFS= read -r cache_id; do
             [ -n "$cache_id" ] || continue
-            echo "Deleting Go cache: $cache_id"
-            gh cache delete "$cache_id"
+            echo "Deleting CI cache: $cache_id"
+            if ! gh cache delete "$cache_id"; then
+              echo "::warning::Could not delete CI cache $cache_id."
+            fi
           done <<< "$cache_ids"
 
   # Select jobs with the tools from main even when a PR changes them.
@@ -277,6 +289,10 @@ jobs:
   # is cold. On one runner, lint, contracts, and tests compiling at once
   # exhausted it, so each job runs on its own runner and runs its own steps
   # one after the other.
+  #
+  # Only lint, vet (including Darwin), test and integration (-race) save
+  # compiled packages. Other jobs restore the matching cache and build any
+  # missing packages locally. The two linters keep separate analysis results.
   go-lint:
     name: Go ${{ matrix.check }}
     strategy:
@@ -390,7 +406,8 @@ jobs:
         uses: ./.github/actions/setup-go
         id: setup-go
         with:
-          cache-name: ${{ matrix.check }}
+          cache-name: lint
+          read-only: ${{ matrix.check == 'router' }}
 
       - &libvips-save
         name: Save the libvips packages
@@ -400,30 +417,34 @@ jobs:
           path: ${{ runner.temp }}/libvips-debs/*.deb
           key: ${{ steps.libvips-cache.outputs.cache-primary-key }}
 
-      # Built from source (see GOLANGCI_LINT_VERSION) but only once per
-      # version: the binary is cached, and so is the analysis cache that lets
-      # a run over an unchanged package skip the type-check and the linters.
-      # Keep analysis results separate because the two checks use different rules.
+      # The checkout can carry an older setup action than this workflow.
+      # Read the active toolchain here so both lint jobs always key on it.
+      - name: Read the Go version for golangci-lint
+        id: lint-go
+        run: |
+          version="$(go env GOVERSION)"
+          echo "version=${version:?}" >> "$GITHUB_OUTPUT"
+
       - name: Restore the golangci-lint binary
-        id: golangci-lint-binary
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/go/bin/golangci-lint
-          key: golangci-lint-binary-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-${{ hashFiles('go.mod') }}
+          key: golangci-lint-binary-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-${{ steps.lint-go.outputs.version }}
 
-      - name: Install golangci-lint
-        if: steps.golangci-lint-binary.outputs.cache-hit != 'true'
+      - name: Verify or install golangci-lint
+        env:
+          LINT_GO_VERSION: ${{ steps.lint-go.outputs.version }}
         run: |
           binary="$(go env GOPATH)/bin/golangci-lint"
           if [ -x "$binary" ] && go version -m "$binary" | awk \
-            -v version="$GOLANGCI_LINT_VERSION" -v toolchain="$(go env GOVERSION)" '
+            -v version="$GOLANGCI_LINT_VERSION" -v toolchain="$LINT_GO_VERSION" '
               NR == 1 { built_with = ($NF == toolchain) }
               $1 == "mod" && $2 == "github.com/golangci/golangci-lint/v2" {
                 correct_module = ($3 == version)
               }
               END { exit !(built_with && correct_module) }
             '; then
-            echo "Using golangci-lint ${GOLANGCI_LINT_VERSION} built with $(go env GOVERSION)"
+            echo "Using golangci-lint ${GOLANGCI_LINT_VERSION} built with ${LINT_GO_VERSION}"
           else
             go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}"
           fi
@@ -474,7 +495,7 @@ jobs:
         run: make lint-router-recovery
 
       - name: Save the Go cache
-        if: success() && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
+        if: success() && matrix.check == 'lint' && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
         uses: ./.github/actions/save-go-cache
         with:
           job-status: ${{ job.status }}
@@ -521,7 +542,8 @@ jobs:
         uses: ./.github/actions/setup-go
         id: setup-go
         with:
-          cache-name: ${{ matrix.check }}
+          cache-name: ${{ matrix.check == 'vet' && 'vet' || 'test' }}
+          read-only: ${{ matrix.check != 'vet' }}
 
       - *libvips-save
 
@@ -546,7 +568,7 @@ jobs:
         run: make -f .ci-tools/.github/actions/ci-tools/go-checks.mk --keep-going contracts
 
       - name: Save the Go cache
-        if: success() && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
+        if: success() && matrix.check == 'vet' && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
         uses: ./.github/actions/save-go-cache
         with:
           job-status: ${{ job.status }}
@@ -781,7 +803,8 @@ jobs:
         uses: ./.github/actions/setup-go
         id: setup-go
         with:
-          cache-name: db-pins-${{ matrix.shard }}
+          cache-name: test
+          read-only: 'true'
 
       - *libvips-save
 
@@ -865,13 +888,6 @@ jobs:
       - name: Run the query-budget pins
         run: make test-db-pins DB_PINS_SHARD=${{ matrix.shard }}/2
 
-      - name: Save the Go cache
-        if: success() && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
-        uses: ./.github/actions/save-go-cache
-        with:
-          job-status: ${{ job.status }}
-          cache-key: ${{ steps.setup-go.outputs.cache-key }}
-
   # External sign-in tests are isolated from the query pins because several of
   # them intentionally create and mutate the same account state. Keeping them
   # in one fresh database preserves their ordering while allowing the long
@@ -901,7 +917,8 @@ jobs:
         uses: ./.github/actions/setup-go
         id: setup-go
         with:
-          cache-name: db-auth
+          cache-name: integration
+          read-only: 'true'
 
       - *libvips-save
 
@@ -931,13 +948,6 @@ jobs:
           (cd internal/auth && "$RUNNER_TEMP/race/auth.test" -test.run='^(TestExternalSignIn|TestProviderRecheck|TestGroupMapping|TestAccountGroupManagement|TestPGOAuthStore|TestOAuthNativeFlowAcrossNodes|TestOAuthNativeStartOrigin|TestOAuthWebFlowBrowserBinding|TestOAuthUnredeemedCode|TestOAuthLinkFlow|TestOAuthForcedLink|TestLinkCredentialsIdentity|TestNetworkSignIn|TestNetworkIdentity|TestLinkNetworkIdentity|TestLocalPasswordPolicy|TestPasswordLoginRouting|TestIdentityService|TestConcurrentFirstSignInCreatesOneAccount|TestEnableAccountLocalLogin|TestSignupRefusedWhileLocalLoginIsOff|TestSignupRechecksLocalPolicyBeforeSpendingInvite).*DB$' -test.count=1 -test.timeout=10m)
           (cd internal/jellycompat && "$RUNNER_TEMP/race/jellycompat.test" -test.run='^TestLoginPINConventionStaysLocalDB$' -test.count=1 -test.timeout=10m)
           (cd internal/plugins && "$RUNNER_TEMP/race/plugins.test" -test.run='^TestUpsertAuthBindingAllows(OneEnabledProvider|NetworkProviderBesidePrimary)$' -test.count=1 -test.timeout=10m)
-
-      - name: Save the Go cache
-        if: success() && github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request' && github.event_name != 'schedule'
-        uses: ./.github/actions/save-go-cache
-        with:
-          job-status: ${{ job.status }}
-          cache-key: ${{ steps.setup-go.outputs.cache-key }}
 
   web:
     name: Web ${{ matrix.part }}
