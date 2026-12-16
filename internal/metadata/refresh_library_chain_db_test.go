@@ -331,6 +331,16 @@ func TestScheduledRefreshKeepsToTheLibraryChainDB(t *testing.T) {
 			t.Errorf("%s carries title %q and tmdb_id %q, want the plugin's title and no TMDB ID", e.number, e.title, e.tmdbID)
 		}
 	}
+	// Another node replaces the episode chain without invalidating this
+	// process's warm refresh cache. A new season offer must see the edit.
+	if err := metadata.NewChainRepository(sim.pool).SetChain(ctx, sim.folderID, []metadata.ChainEntry{
+		{PluginInstallationID: sim.installationID, CapabilityID: sim.tmdb.slug, ContentLevel: "episode", Enabled: true},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := sim.service.DefaultEpisodeProvider(ctx, sim.seriesID); err != nil || got != sim.tmdb.slug {
+		t.Fatalf("season request provider after chain replacement = %q, %v; want %q", got, err, sim.tmdb.slug)
+	}
 }
 
 // Run only the test's recovery through the task, without refreshing any

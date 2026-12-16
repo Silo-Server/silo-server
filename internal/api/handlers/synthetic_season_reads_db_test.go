@@ -47,35 +47,34 @@ func TestSyntheticSeasonReadsNeedTheSeasonsEpisodesDB(t *testing.T) {
 		t.Fatalf("request title of season 1 = %+v, %v", title, err)
 	}
 	for _, chain := range []struct {
-		provider string
-		want     int
-	}{{"tmdb", 4242}, {"tvdb", 0}} {
+		provider   string
+		renumbered bool
+	}{{"tmdb", false}, {"tvdb", true}} {
 		h.DefaultEpisodeProvider = func(context.Context, string) (string, error) { return chain.provider, nil }
 		title, err := h.SeasonRequestTitle(ctx, viewer, seriesID+"-S1")
-		if err != nil || title.TMDBID != chain.want {
-			t.Fatalf("default %s chain: TMDB ID = %d, err = %v", chain.provider, title.TMDBID, err)
+		if err != nil || title.TMDBID != 4242 || title.Order.Renumbered != chain.renumbered {
+			t.Fatalf("default %s chain: title = %+v, err = %v", chain.provider, title, err)
 		}
 	}
 	h.DefaultEpisodeProvider = nil
-	// A stored episode order that renumbers seasons leaves the catalog season
-	// unrelated to TMDB's, so the request title names no TMDB season; a stored
-	// row that keeps TMDB's default seasons keeps it.
+	// A different order suppresses season requests but must preserve the
+	// series identity used for title-wide follows.
 	for _, order := range []struct {
-		set      string
-		wantTMDB int
+		set        string
+		renumbered bool
 	}{
-		{`provider = '', order_id = '', file_order = '', layout = 'seasons'`, 4242},
+		{`provider = '', order_id = '', file_order = '', layout = 'seasons'`, false},
 		// File naming alone, or TMDB's default order picked by hand, keeps
 		// TMDB's season numbers.
-		{`provider = '', order_id = '', file_order = 'tvdb', layout = 'seasons'`, 4242},
-		{`provider = 'tmdb', order_id = '', file_order = '', layout = 'seasons'`, 4242},
-		{`layout = 'absolute'`, 0},
-		{`layout = 'seasons', provider = 'tvdb', order_id = 'dvd'`, 0},
+		{`provider = '', order_id = '', file_order = 'tvdb', layout = 'seasons'`, false},
+		{`provider = 'tmdb', order_id = '', file_order = '', layout = 'seasons'`, false},
+		{`layout = 'absolute'`, true},
+		{`layout = 'seasons', provider = 'tvdb', order_id = 'dvd'`, true},
 	} {
 		f.exec(t, `INSERT INTO series_episode_orders (series_id) VALUES ($1) ON CONFLICT (series_id) DO NOTHING`, seriesID)
 		f.exec(t, `UPDATE series_episode_orders SET `+order.set+` WHERE series_id = $1`, seriesID)
-		if title, err := h.SeasonRequestTitle(ctx, viewer, seriesID+"-S1"); err != nil || title.TMDBID != order.wantTMDB {
-			t.Fatalf("request title of season 1 with order %q = %+v, %v; want TMDB ID %d", order.set, title, err, order.wantTMDB)
+		if title, err := h.SeasonRequestTitle(ctx, viewer, seriesID+"-S1"); err != nil || title.TMDBID != 4242 || title.Order.Renumbered != order.renumbered {
+			t.Fatalf("request title of season 1 with order %q = %+v, %v", order.set, title, err)
 		}
 	}
 	notFound := func(err error) bool {

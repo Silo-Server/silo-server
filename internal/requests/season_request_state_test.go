@@ -115,6 +115,15 @@ func TestSeasonRequestStateCarriesTheSeasonRequest(t *testing.T) {
 		t.Fatalf("request = %+v", *req)
 	}
 
+	// A title still has a follow target when its episode order no longer
+	// permits a request for this season number.
+	title.Order.Renumbered = true
+	got, err = svc.SeasonRequestState(t.Context(), testViewer(1), title)
+	if err != nil || got.State != SeasonRequestNone || got.Request != nil {
+		t.Fatalf("renumbered: state = %q, request = %v, err = %v; want none", got.State, got.Request, err)
+	}
+	title.Order.Renumbered = false
+
 	// Without a TMDB ID nothing can be requested.
 	title.TMDBID = 0
 	got, err = svc.SeasonRequestState(context.Background(), testViewer(1), title)

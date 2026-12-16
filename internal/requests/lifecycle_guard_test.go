@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -946,7 +947,27 @@ func TestCatalogSeasonChangedDuringCreateDatabase(t *testing.T) {
 	if _, err := pool.Exec(ctx, "UPDATE library_provider_chains SET capability_id='tmdb'"); err != nil {
 		t.Fatal(err)
 	}
+	assertLibraryOrderLocked(t, pool, record.Input)
 	if _, err := repo.CreateRequest(ctx, record); err != nil {
 		t.Fatalf("current offer: %v", err)
+	}
+}
+
+// After the final check, an order edit must wait for the insert.
+func assertLibraryOrderLocked(t *testing.T, pool *pgxpool.Pool, input CreateRequestInput) {
+	t.Helper()
+	ctx := t.Context()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := lockCatalogSeason(ctx, tx, input); err != nil {
+		t.Fatal(err)
+	}
+	_, err = pool.Exec(ctx, "SELECT id FROM media_folders WHERE id=1 FOR NO KEY UPDATE NOWAIT")
+	var conflict *pgconn.PgError
+	if !errors.As(err, &conflict) || conflict.Code != "55P03" {
+		t.Fatalf("library order was not locked: %v", err)
 	}
 }

@@ -525,7 +525,7 @@ func (reg *Registry) createRequest(ctx context.Context, in *MediaRequestCreateIn
 		if p != nil && p.Status != http.StatusNotFound {
 			return nil, p
 		}
-		if season == nil || !reg.unavailableEpisodesShown(ctx) || in.Body.MediaType != "series" ||
+		if season == nil || season.Order.Renumbered || !reg.unavailableEpisodesShown(ctx) || in.Body.MediaType != "series" ||
 			season.TMDBID != in.Body.TMDBID || len(in.Body.Seasons) != 1 || in.Body.Seasons[0] != season.Season {
 			return nil, NewProblem(TypeConflict, "The season request has changed. Refresh the season and try again.")
 		}

@@ -82,7 +82,7 @@ type SeasonRequestState struct {
 // profile with an age-rating limit gets none here and requests from that page.
 func (s *Service) SeasonRequestState(ctx context.Context, viewer Viewer, title SeasonRequestTitle) (SeasonRequestState, error) {
 	none := SeasonRequestState{State: SeasonRequestNone}
-	if s == nil || s.store == nil || title.SeriesContentID == "" || title.TMDBID <= 0 || title.Season <= 0 {
+	if s == nil || s.store == nil || title.SeriesContentID == "" || title.TMDBID <= 0 || title.Season <= 0 || title.Order.Renumbered {
 		return none, nil
 	}
 	ctx = withPolicyCache(ctx)

@@ -55,14 +55,23 @@ func defaultOrderListingFor(structures *providerStructures, preferred string) (d
 	return listing, true
 }
 
-// DefaultEpisodeProvider follows the same library scope and cached episode
-// chain as a refresh. Resolving the chain does not fetch episode metadata.
+// DefaultEpisodeProvider reads the current chain for a season request.
+// Another node may have replaced it since this node cached it for refreshes.
 func (s *MetadataService) DefaultEpisodeProvider(ctx context.Context, seriesID string) (string, error) {
+	if len(s.staticProviders) != 0 {
+		return firstRemoteEpisodeProvider(s.staticProviders), nil
+	}
 	ctx, err := s.withItemChainScope(ctx, seriesID, 0)
 	if err != nil {
 		return "", err
 	}
-	chain, err := s.resolveChainCached(ctx, 0, "episode")
+	folders := itemChainScopeFolders(ctx)
+	if len(folders) == 0 {
+		folders = []int{0}
+	}
+	chain, err := mergeLibraryChains(ctx, folders, "episode", func(ctx context.Context, folderID int, level string) ([]Provider, error) {
+		return ResolveChainWithChecker(ctx, folderID, level, s.chainRepo, s.pluginResolver, nil)
+	})
 	if err != nil {
 		return "", err
 	}

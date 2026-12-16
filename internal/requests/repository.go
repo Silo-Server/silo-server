@@ -413,6 +413,18 @@ func lockCatalogSeason(ctx context.Context, tx pgx.Tx, input CreateRequestInput)
 		len(input.Seasons) != 1 || input.Seasons[0] != target.Season {
 		return changed
 	}
+	// A library can change its order or replace its chain independently of
+	// the series. Lock all memberships, including disabled libraries that
+	// could become the first enabled one, before reading the final order.
+	if _, err := tx.Exec(ctx, `
+		SELECT f.id FROM media_item_libraries mil
+		JOIN media_folders f ON f.id = mil.media_folder_id
+		WHERE mil.content_id = $1 ORDER BY f.id FOR SHARE OF f, mil NOWAIT`, target.SeriesContentID); err != nil {
+		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "55P03" {
+			return changed
+		}
+		return err
+	}
 	order, err := catalog.ReadSeasonRequestOrder(ctx, tx, target.SeriesContentID)
 	if err != nil {
 		return err

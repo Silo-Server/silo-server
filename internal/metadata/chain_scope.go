@@ -88,13 +88,17 @@ func itemChainScopeFolders(ctx context.Context) []int {
 // The local tier stays ahead of every remote provider, as it does within one
 // chain (see local_tier.go), even when only a later library enables it.
 func (s *MetadataService) resolveLibrariesChain(ctx context.Context, folderIDs []int, contentLevel string) ([]Provider, error) {
+	return mergeLibraryChains(ctx, folderIDs, contentLevel, s.resolveChainCached)
+}
+
+func mergeLibraryChains(ctx context.Context, folderIDs []int, contentLevel string, resolve func(context.Context, int, string) ([]Provider, error)) ([]Provider, error) {
 	if len(folderIDs) == 1 {
-		return s.resolveChainCached(ctx, folderIDs[0], contentLevel)
+		return resolve(ctx, folderIDs[0], contentLevel)
 	}
 	var local, remote []Provider
 	seen := make(map[capabilityKey]bool)
 	for _, folderID := range folderIDs {
-		chain, err := s.resolveChainCached(ctx, folderID, contentLevel)
+		chain, err := resolve(ctx, folderID, contentLevel)
 		if err != nil {
 			return nil, err
 		}
