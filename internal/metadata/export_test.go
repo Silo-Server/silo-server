@@ -11,3 +11,7 @@ func MatchWithProvidersForTest(s *MetadataService, language string, providers ..
 		return s.ProcessWithProviders(ctx, req, providers)
 	}
 }
+
+func SetFileContentUpdaterForTest(s *MetadataService, files FileContentUpdater) {
+	s.fileRepo = files
+}

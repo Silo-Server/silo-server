@@ -615,8 +615,9 @@ func checkLateMovieVersion(t *testing.T) {
 }
 
 func TestFirstScanAttachesTrailerWithIndependentMovieLeaseDB(t *testing.T) {
-	t.Run("converted before linking", func(t *testing.T) { checkConvertedTrailerClaim(t, false) })
-	t.Run("converted during enrichment", func(t *testing.T) { checkConvertedTrailerClaim(t, true) })
+	for _, phase := range []string{"before linking", "after linking", "during enrichment"} {
+		t.Run("converted "+phase, func(t *testing.T) { checkConvertedTrailerClaim(t, phase) })
+	}
 	t.Run("no candidates", checkUnmatchedTrailer)
 	t.Run("late version", checkLateMovieVersion)
 	t.Run("exact file", func(t *testing.T) { checkExactTrailer(t, false, false) })
@@ -1180,7 +1181,21 @@ func (p *convertingProvider) GetMetadata(ctx context.Context, req metadata.Metad
 	return result, err
 }
 
-func checkConvertedTrailerClaim(t *testing.T, duringEnrichment bool) {
+type convertingFiles struct {
+	*scanner.FileRepository
+	clipID  int
+	convert func()
+}
+
+func (f *convertingFiles) UpdateContentID(ctx context.Context, id int, path, contentID string) error {
+	err := f.FileRepository.UpdateContentID(ctx, id, path, contentID)
+	if err == nil && id == f.clipID {
+		f.convert()
+	}
+	return err
+}
+
+func checkConvertedTrailerClaim(t *testing.T, phase string) {
 	ctx := t.Context()
 	provider := &convertingProvider{stubTMDB: &stubTMDB{movies: []catalogMovie{batman, bataan}}}
 	h := newMovieIngestHarness(t, false, provider)
@@ -1204,7 +1219,7 @@ func checkConvertedTrailerClaim(t *testing.T, duringEnrichment bool) {
 	}
 	var owner, former string
 	convert := func() {
-		if duringEnrichment {
+		if phase == "during enrichment" {
 			former = h.itemOf(t, path).contentID
 			if former == "" {
 				t.Fatal("provider called before the skeleton was linked")
@@ -1215,9 +1230,18 @@ func checkConvertedTrailerClaim(t *testing.T, duringEnrichment bool) {
 		owner = h.expectMatched(t, movie, batman).contentID
 		h.expectSingleTrailer(t, owner)
 	}
-	if duringEnrichment {
+	var otherFolder int
+	switch phase {
+	case "after linking":
+		other := h.movieLibrary(t, t.TempDir())
+		copyPath := writeMovieFile(t, other.Paths[0], taggedName(bataan)+".mkv")
+		h.ingest(t, other)
+		h.expectMatched(t, copyPath, bataan)
+		otherFolder = other.ID
+		metadata.SetFileContentUpdaterForTest(h.service, &convertingFiles{files, clip.ID, convert})
+	case "during enrichment":
 		provider.convert = convert
-	} else {
+	default:
 		convert()
 	}
 	worker := metadata.NewMatchWorker(h.service, files, 1, 1, time.Hour)
@@ -1236,6 +1260,12 @@ func checkConvertedTrailerClaim(t *testing.T, duringEnrichment bool) {
 		var exists bool
 		if err := h.pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM media_items WHERE content_id=$1)", former).Scan(&exists); err != nil || exists {
 			t.Fatalf("former claim recreated the standalone item: %v, %v", exists, err)
+		}
+	}
+	if otherFolder != 0 {
+		var present bool
+		if err := h.pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM media_item_libraries WHERE content_id=$1 AND media_folder_id=$2)", "movie-tmdb-"+bataan.tmdb, otherFolder).Scan(&present); err != nil || !present {
+			t.Fatalf("original library lost its movie: %v", err)
 		}
 	}
 	var other int

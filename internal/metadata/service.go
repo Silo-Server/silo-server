@@ -9753,6 +9753,13 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 	))
 	defer unlockDedup()
 
+	// A scan can convert this file to a trailer between the link and
+	// membership writes, including when another library owns the movie.
+	var movieFileID int
+	if res.Type == matchContentTypeMovie {
+		movieFileID = file.ID
+	}
+
 	// Dedup 1: confirmed content-group ownership always wins, including for
 	// movies. Provisional claims are intentionally ignored.
 	if contentGroupKey != "" && s.groupClaimRepo != nil && !splitPinned {
@@ -9783,7 +9790,7 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 				if linkErr := s.fileRepo.UpdateContentID(ctx, file.ID, file.FilePath, existing.ContentID); linkErr != nil {
 					return nil, fmt.Errorf("linking file to confirmed root item: %w", linkErr)
 				}
-				if err := s.upsertLibraryMembership(ctx, existing.ContentID, folderID); err != nil {
+				if err := s.upsertLibraryMembership(ctx, existing.ContentID, folderID, movieFileID); err != nil {
 					s.logLibraryMembershipError("upserting confirmed root membership", existing.ContentID, folderID, err)
 				}
 				res.ContentID = existing.ContentID
@@ -9804,7 +9811,7 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 			if linkErr := s.fileRepo.UpdateContentID(ctx, file.ID, file.FilePath, existingContentID); linkErr != nil {
 				return nil, fmt.Errorf("linking file to existing root item: %w", linkErr)
 			}
-			if err := s.upsertLibraryMembership(ctx, existingContentID, folderID); err != nil {
+			if err := s.upsertLibraryMembership(ctx, existingContentID, folderID, movieFileID); err != nil {
 				s.logLibraryMembershipError("upserting existing root item membership", existingContentID, folderID, err)
 			}
 			res.ContentID = existingContentID
@@ -9827,7 +9834,7 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 			if linkErr := s.fileRepo.UpdateContentID(ctx, file.ID, file.FilePath, existingContentID); linkErr != nil {
 				return nil, fmt.Errorf("linking file to existing group item: %w", linkErr)
 			}
-			if err := s.upsertLibraryMembership(ctx, existingContentID, folderID); err != nil {
+			if err := s.upsertLibraryMembership(ctx, existingContentID, folderID, movieFileID); err != nil {
 				s.logLibraryMembershipError("upserting existing group item membership", existingContentID, folderID, err)
 			}
 			res.ContentID = existingContentID
@@ -9875,7 +9882,7 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 				if linkErr := s.fileRepo.UpdateContentID(ctx, file.ID, file.FilePath, existing.ContentID); linkErr != nil {
 					return nil, fmt.Errorf("linking file to existing item: %w", linkErr)
 				}
-				if err := s.upsertLibraryMembership(ctx, existing.ContentID, folderID); err != nil {
+				if err := s.upsertLibraryMembership(ctx, existing.ContentID, folderID, movieFileID); err != nil {
 					s.logLibraryMembershipError("upserting existing external-id membership", existing.ContentID, folderID, err)
 				}
 			}
@@ -9945,7 +9952,7 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 			if linkErr := s.fileRepo.UpdateContentID(ctx, file.ID, file.FilePath, contentID); linkErr != nil {
 				return nil, fmt.Errorf("linking file to existing group item: %w", linkErr)
 			}
-			if err := s.upsertLibraryMembership(ctx, contentID, folderID); err != nil {
+			if err := s.upsertLibraryMembership(ctx, contentID, folderID, movieFileID); err != nil {
 				s.logLibraryMembershipError("upserting existing group item membership", contentID, folderID, err)
 			}
 			res.ContentID = contentID
@@ -9979,7 +9986,7 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 		}
 		return nil, errors.Join(fmt.Errorf("validating skeleton folder before membership: %w", err), unlinkErr)
 	}
-	if err := s.upsertLibraryMembership(ctx, contentID, folderID); err != nil {
+	if err := s.upsertLibraryMembership(ctx, contentID, folderID, movieFileID); err != nil {
 		unlinkErr := s.unlinkSkeletonFile(ctx, file.ID, contentID)
 		if cleanupErr := s.deleteCreatedSkeleton(ctx, contentID); cleanupErr != nil {
 			slog.WarnContext(ctx, "metadata: failed to clean up membershipless skeleton", "component", "metadata",
@@ -10212,9 +10219,12 @@ func (s *MetadataService) updateItemStatus(ctx context.Context, contentID, statu
 // upsertLibraryMembership creates a library membership for the given item
 // regardless of status. Pending and unmatched items are now visible in library
 // browse results so users can see and manually match them.
-func (s *MetadataService) upsertLibraryMembership(ctx context.Context, contentID string, folderID int) error {
+func (s *MetadataService) upsertLibraryMembership(ctx context.Context, contentID string, folderID, movieFileID int) error {
 	if s == nil || s.libraryRepo == nil || folderID <= 0 || contentID == "" {
 		return nil
+	}
+	if repo, ok := s.libraryRepo.(*catalog.LibraryItemRepository); ok && movieFileID != 0 {
+		return repo.UpsertForMovieFile(ctx, contentID, folderID, movieFileID)
 	}
 	return s.libraryRepo.Upsert(ctx, contentID, folderID, time.Now())
 }
@@ -10224,17 +10234,10 @@ func (s *MetadataService) upsertLibraryMembership(ctx context.Context, contentID
 // the item was just enriched and is known to be matched; the caller passes the
 // status it stored rather than reading the row back.
 func (s *MetadataService) upsertLibraryMembershipIfMatched(ctx context.Context, contentID, status string, folderID, movieFileID int) error {
-	if s == nil || s.libraryRepo == nil || folderID <= 0 || contentID == "" {
-		return nil
-	}
 	if status != "matched" {
 		return nil
 	}
-
-	if repo, ok := s.libraryRepo.(*catalog.LibraryItemRepository); ok && movieFileID != 0 {
-		return repo.UpsertForMovieFile(ctx, contentID, folderID, movieFileID)
-	}
-	return s.libraryRepo.Upsert(ctx, contentID, folderID, time.Now())
+	return s.upsertLibraryMembership(ctx, contentID, folderID, movieFileID)
 }
 
 func (s *MetadataService) logLibraryMembershipError(action, contentID string, folderID int, err error) {
