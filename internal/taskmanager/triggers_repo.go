@@ -39,3 +39,30 @@ type GuardedTriggerRepository interface {
 	GetSchedule(context.Context, string) (Schedule, error)
 	ReplaceSchedule(context.Context, string, int64, []TriggerConfig) (Schedule, error)
 }
+
+// A task's first interval counts from its schedule edit or, for unsaved
+// defaults, from first registration. Neither moves on restart.
+func (m *TaskManager) firstRunBase(ctx context.Context, key string, unsaved bool, configs []TriggerConfig) (*ExecutionResult, error) {
+	var base time.Time
+	var err error
+	if unsaved {
+		if repo, ok := m.triggerRepo.(defaultRegistrationStore); ok {
+			base, err = repo.RecordDefaultFirstSeen(ctx, key)
+		}
+	} else if repo, ok := m.triggerRepo.(GuardedTriggerRepository); ok {
+		var schedule Schedule
+		schedule, err = repo.GetSchedule(ctx, key)
+		base = schedule.SavedAt
+	}
+	if err != nil {
+		if unsaved && hasInterval(configs) {
+			return nil, err
+		}
+		m.logger.WarnContext(ctx, "failed to determine first interval start", "task", key, "error", err)
+		return nil, nil
+	}
+	if base.IsZero() {
+		return nil, nil
+	}
+	return &ExecutionResult{TaskKey: key, CompletedAt: base}, nil
+}

@@ -281,33 +281,6 @@ func (m *TaskManager) scheduleBase(ctx context.Context, key string, latest *Exec
 	return &ExecutionResult{TaskKey: key, CompletedAt: recent[len(recent)-1].StartedAt}
 }
 
-// A task's first interval counts from its schedule edit or, for unsaved
-// defaults, from first registration. Neither moves on restart.
-func (m *TaskManager) firstRunBase(ctx context.Context, key string, unsaved bool, configs []TriggerConfig) (*ExecutionResult, error) {
-	var base time.Time
-	var err error
-	if unsaved {
-		if repo, ok := m.triggerRepo.(defaultRegistrationStore); ok {
-			base, err = repo.RecordDefaultFirstSeen(ctx, key)
-		}
-	} else if repo, ok := m.triggerRepo.(GuardedTriggerRepository); ok {
-		var schedule Schedule
-		schedule, err = repo.GetSchedule(ctx, key)
-		base = schedule.SavedAt
-	}
-	if err != nil {
-		if unsaved && hasInterval(configs) {
-			return nil, err
-		}
-		m.logger.WarnContext(ctx, "failed to determine first interval start", "task", key, "error", err)
-		return nil, nil
-	}
-	if base.IsZero() {
-		return nil, nil
-	}
-	return &ExecutionResult{TaskKey: key, CompletedAt: base}, nil
-}
-
 // savedSchedule reads a task's saved schedule. With none, it is the task's
 // DefaultTriggers, saved first unless the task is a DefaultFollowingTask.
 // The bool reports whether the defaults are unsaved. Callers hold w.scheduleMu.
