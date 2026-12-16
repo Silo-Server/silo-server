@@ -52,6 +52,15 @@ func TestSplitMovieRetryEditDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("Quiet Orbit Revised")
+
+	// Restoring read access changes neither the file nor the listing.
+	denied := &unreadableSplitNFO{Provider: nfo.NewProvider(), file: file, cause: fs.ErrPermission}
+	metadata.SetChainForTest(h.service, folder.ID, denied)
+	writeNewerFile(t, path, "<movie><title>Quiet Orbit Final</title></movie>")
+	listing = scanner.ReadSidecarListing([]string{folder.Paths[0], dir})
+	check("Quiet Orbit Revised")
+	metadata.SetChainForTest(h.service, folder.ID, nfo.NewProvider())
+	check("Quiet Orbit Final")
 }
 
 type unreadableSplitNFO struct {

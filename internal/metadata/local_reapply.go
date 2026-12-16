@@ -31,6 +31,12 @@ const (
 	localReapplyBlocked
 )
 
+// A later edit to an already selected file must remain pending when
+// access fails. Restoring permissions alone won't change its fingerprint.
+func ignoreDeniedInitialSplit(req *ProcessRequest, err error) bool {
+	return req != nil && req.Mode == ModeInitialMatch && localSidecarDenied(err)
+}
+
 // applyLocalItem applies an item's changed local metadata. It reads the
 // local files only and makes no remote provider call, unless the files now
 // declare provider IDs they did not declare last time (previousIDs) that
@@ -61,9 +67,8 @@ func (s *MetadataService) applyLocalItem(
 		}
 		req.Language, imageReq.Language = language, language
 	}
-	skipDenied := false
 	if split != nil {
-		skipDenied = splitMatch == nil || splitMatch.Mode == ModeInitialMatch
+		skipDenied := splitMatch == nil || splitMatch.Mode == ModeInitialMatch
 		imageReq.RequireProviderlessNFO = true
 		rejected, err := s.filterSplitSources(ctx, item.ContentID, folderID, &req, &imageReq, skipDenied)
 		if err != nil || len(req.AllGroupFilePaths) == 0 {
@@ -77,7 +82,7 @@ func (s *MetadataService) applyLocalItem(
 	for _, provider := range sources {
 		if mp, ok := provider.(MetadataProvider); ok && !artworkOnlyOf(ctx) {
 			result, err := mp.GetMetadata(ctx, req)
-			if skipDenied && localSidecarDenied(err) {
+			if ignoreDeniedInitialSplit(splitMatch, err) {
 				continue
 			}
 			if err != nil {
