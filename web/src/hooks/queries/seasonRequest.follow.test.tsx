@@ -102,16 +102,20 @@ describe("useSeasonRequest following", () => {
   });
 
   it("reads the season again after a follow fails, and offers what the server says now", async () => {
-    const states: Record<string, StateAnswer> = { "season-2": "others" };
+    const states: Record<string, StateAnswer> = { "season-2": "others", "season-3": "others" };
     const server = stubServer(states);
     const queryClient = newClient();
     const { result } = renderSeason(queryClient, 2);
+    const copy = renderSeason(queryClient, 3, "copy");
+    await waitFor(() => expect(label(copy.result.current)).toBe("follow:false:false"));
     await waitFor(() => expect(label(result.current)).toBe("follow:false:false"));
     // The other viewer's request closed since the page read it.
     states["season-2"] = "requestable";
+    states["season-3"] = "requestable";
     server.follows.fail = 409;
     click(result.current);
     await waitFor(() => expect(label(result.current)).toBe("request:false"));
+    await waitFor(() => expect(label(copy.result.current)).toBe("request:false"));
     await mutationsSettled(queryClient);
     queryClient.clear();
   });

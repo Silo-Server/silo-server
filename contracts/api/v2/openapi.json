@@ -195706,6 +195706,10 @@
         "tags": [
           "catalog"
         ],
+        "x-silo-capability-for": [
+          "listCatalogItemUnavailableEpisodes",
+          "getCatalogItemRequestState"
+        ],
         "x-silo-class": "profile_scoped",
         "x-silo-conditional": true,
         "x-silo-origin-decisions": {

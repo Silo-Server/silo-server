@@ -582,7 +582,7 @@ export function useSeasonRequest(
       on
         ? followRequestMediaV2("series", tmdbId).then(() => undefined)
         : unfollowRequestMediaV2("series", tmdbId),
-    onSuccess: async (_data, variables) => {
+    onSuccess: (_data, variables) => {
       toast.success(
         variables.on
           ? t("web.common.requests.toast.following")
@@ -595,6 +595,12 @@ export function useSeasonRequest(
         return next;
       });
       invalidateRequestSurfaces(queryClient, { exceptSeasonStates: true });
+    },
+    onError: (err, variables) => {
+      toast.error(err instanceof Error ? err.message : t("requests.error.follow"));
+      setFollowFailedAt((failed) => new Map(failed).set(variables.seriesId, Date.now()));
+    },
+    onSettled: async (_data, _err, variables) => {
       // Follows belong to the TMDB title, even across different library copies.
       void queryClient.invalidateQueries({
         queryKey: requestKeys.seasonStateAll(),
@@ -606,13 +612,6 @@ export function useSeasonRequest(
       // Restart the title's reads too: one already on screen may have started
       // before the follow was written.
       await rereadTitle(queryClient, variables.seriesId, true);
-    },
-    onError: async (err, variables) => {
-      toast.error(err instanceof Error ? err.message : t("requests.error.follow"));
-      setFollowFailedAt((failed) => new Map(failed).set(variables.seriesId, Date.now()));
-      await rereadTitle(queryClient, variables.seriesId, true);
-    },
-    onSettled: (_data, _err, variables) => {
       followingFor.current.delete(variables.seriesId);
     },
   });
@@ -641,10 +640,7 @@ export function useSeasonRequest(
     followable && (followPending || state.dataUpdatedAt < (followFailedAt.get(seriesId) ?? 0));
   const held =
     inFlight.length > 0 ||
-    (!keepsChip &&
-      (state.isFetching ||
-        state.isError ||
-        queryClient.getQueryState(stateKey)?.isInvalidated === true));
+    (!keepsChip && (state.isError || queryClient.getQueryState(stateKey)?.isInvalidated === true));
   if (held || !state.data) return NO_SEASON_REQUEST;
   const answer = state.data;
   // A renumbering the page has not caught up with yet: the answer is about
