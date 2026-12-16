@@ -954,6 +954,9 @@ func main() {
 	if err != nil {
 		log.Fatalf("bootstrap: %v", err)
 	}
+	// Disposable UI environments keep the precomputed catalog and run
+	// maintenance explicitly. Never persist this switch in the database.
+	quietSandbox := os.Getenv("SILO_SANDBOX_QUIET") == "1"
 	stopDebugListener, err := startBootstrapDebugListener(!*migrateOnly && !*migrateStatus && *migrateDownTo < 0)
 	if err != nil {
 		log.Fatalf("local profiling configuration: %v", err)
@@ -2351,6 +2354,10 @@ func main() {
 			})
 		}
 		go func() {
+			if quietSandbox {
+				pluginAutoUpdater.RunRequired(appCtx)
+				return
+			}
 			if err := pluginAutoUpdater.Run(appCtx); err != nil {
 				slog.Error("plugin auto-update failed", "error", err)
 			}
@@ -2711,6 +2718,7 @@ func main() {
 		deps.StaleIDRepo = staleIDRepo
 		deps.PersonRepo = personRepo
 		personRefreshConfig := worker.DefaultPersonRefreshWorkerConfig()
+		personRefreshConfig.OnDemandOnly = quietSandbox
 		personRefreshConfig.ClaimLease = catalog.PersonRefreshAttemptLease
 		personRefreshQueue := worker.NewPersonRefreshWorker(personRefreshService, personRefreshConfig)
 		personRefreshQueue.SetRatePerMinute(cfg.Metadata.PersonRefreshPerMinute)
@@ -3695,6 +3703,7 @@ func main() {
 		triggerRepo := taskrepository.NewPgTriggerRepository(deps.DB)
 		historyRepo := taskrepository.NewPgExecutionRepository(deps.DB)
 		taskMgr := taskmanager.New(triggerRepo, historyRepo, triggers.New, slog.Default())
+		taskMgr.SetQuietMode(quietSandbox)
 		taskMgr.SetFiringClaims(taskrepository.NewPgFiringClaims(deps.DB))
 		if deps.EventsHub != nil {
 			taskMgr.AddObserver(evt.NewTaskObserver(deps.EventsHub))
@@ -4515,7 +4524,9 @@ func main() {
 		defer adminJobRunner.Stop()
 
 		// Start recommendation worker if enabled (reuse worker created above).
-		if recWorker != nil {
+		if recWorker != nil && quietSandbox {
+			recWorker.StartProfileMaintenance(appCtx)
+		} else if recWorker != nil {
 			recWorker.Start()
 			defer recWorker.Stop()
 

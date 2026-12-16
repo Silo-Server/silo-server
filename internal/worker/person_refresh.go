@@ -37,6 +37,8 @@ type rateLimitedLookup interface {
 }
 
 type PersonRefreshWorkerConfig struct {
+	// OnDemandOnly services page requests without claiming background batches.
+	OnDemandOnly bool
 	// Interval is how often an idle worker looks for due people. While a
 	// sweep keeps claiming full batches, the next batch starts right away.
 	Interval time.Duration
@@ -162,8 +164,12 @@ func (w *PersonRefreshWorker) signalWake() {
 
 func (w *PersonRefreshWorker) Start() {
 	go func() {
-		ticker := time.NewTicker(w.config.Interval)
-		defer ticker.Stop()
+		var tick <-chan time.Time
+		if !w.config.OnDemandOnly {
+			ticker := time.NewTicker(w.config.Interval)
+			defer ticker.Stop()
+			tick = ticker.C
+		}
 
 		for {
 			select {
@@ -171,7 +177,7 @@ func (w *PersonRefreshWorker) Start() {
 				return
 			case <-w.wake:
 				w.drain()
-			case <-ticker.C:
+			case <-tick:
 				w.drain()
 			}
 		}
@@ -209,7 +215,7 @@ func (w *PersonRefreshWorker) processBatch() bool {
 
 	done := map[int64]struct{}{}
 	w.runManual(done)
-	if w.stopped() {
+	if w.config.OnDemandOnly || w.stopped() {
 		// Claiming now would lease a batch no one looks up until the lease
 		// runs out.
 		return false
