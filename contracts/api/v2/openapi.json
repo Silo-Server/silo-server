@@ -305741,6 +305741,58 @@
         ],
         "type": "object"
       },
+      "proxy_ShadowCall": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_ok": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "proxy_ShadowStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "config": {
+            "$ref": "#/x-silo-worker-protocols/schemas/proxy_ShadowCall"
+          },
+          "config_match": {
+            "type": "boolean"
+          },
+          "config_mismatches": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "node_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "registration": {
+            "$ref": "#/x-silo-worker-protocols/schemas/proxy_ShadowCall"
+          },
+          "report": {
+            "$ref": "#/x-silo-worker-protocols/schemas/proxy_ShadowCall"
+          }
+        },
+        "required": [
+          "node_id",
+          "config",
+          "config_match",
+          "registration",
+          "report"
+        ],
+        "type": "object"
+      },
       "proxy_StatusResponse": {
         "additionalProperties": false,
         "properties": {
@@ -305760,6 +305812,9 @@
           "sampled_at": {
             "format": "date-time",
             "type": "string"
+          },
+          "shadow": {
+            "$ref": "#/x-silo-worker-protocols/schemas/proxy_ShadowStatus"
           },
           "system": {
             "$ref": "#/x-silo-worker-protocols/schemas/nodemetrics_SystemStats"
