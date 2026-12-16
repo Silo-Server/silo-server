@@ -3994,7 +3994,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Issue a new key for a transcode node and return it once. Each call rotates: the previous key stops working on this server at once and on other servers and proxies within seconds. The node's running streams fail until it restarts with the new key; drain the node first to avoid that. A disabled node can take a key. Never replay an uncertain issue; issue again instead. */
+    /** Issue a new key for a transcode node or a proxy and return it once. Each call rotates: the previous key stops working on this server at once and on other servers and proxies within seconds. A transcode node's running streams fail until it restarts with the new key; drain the node first to avoid that. A proxy needs no key: one that has none keeps working with the shared secret. Once a proxy has a key, API servers sign their calls to it with that key only, and a key cannot be taken off a node again, so a running proxy whose build cannot verify with its own key is refused with 409 (upgrade it first). A proxy that still reads the database picks its key up by itself. A disabled node can take a key. Never replay an uncertain issue; issue again instead. */
     post: operations["issueAdminNodeKey"];
     delete?: never;
     options?: never;
@@ -24730,7 +24730,7 @@ export interface components {
        * @example 1
        */
       id: string;
-      /** @description A key has been issued to this transcode node. The key itself is shown only when it is issued. Always false for a proxy. */
+      /** @description A key has been issued to this node. The key itself is shown only when it is issued. A transcode node takes no work without one; a proxy without one works with the shared secret. */
       key_issued: boolean;
       /**
        * Format: date-time
@@ -24774,7 +24774,7 @@ export interface components {
       env_declarations: boolean;
       /** @description Macs can be added as transcode nodes with one pasted command or the Silo Node app: POST /admin/node-pairings. False on a build without the macOS node binary. */
       mac_pairing: boolean;
-      /** @description Transcode nodes can be issued their own key: POST /admin/nodes/{id}/key, and key_issued on node rows. */
+      /** @description Nodes can be issued their own key: POST /admin/nodes/{id}/key, and key_issued on node rows. */
       node_keys: boolean;
       /** @description Transcode nodes can read the library from a mount at other paths than the API servers': path_mappings on node rows and in the create and update bodies. */
       path_mappings: boolean;
@@ -24841,7 +24841,7 @@ export interface components {
       healthy: boolean;
     };
     AdminNodeKey: {
-      /** @description The transcode node's new key, for its SILO_NODE_KEY setting. Shown only in this response; it is never returned again. */
+      /** @description The node's new key, for a transcode node's SILO_NODE_KEY setting. Shown only in this response; it is never returned again. */
       node_key: string;
     };
     AdminNodeNetworkAccess: {

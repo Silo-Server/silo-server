@@ -19992,7 +19992,7 @@
             "type": "string"
           },
           "key_issued": {
-            "description": "A key has been issued to this transcode node. The key itself is shown only when it is issued. Always false for a proxy.",
+            "description": "A key has been issued to this node. The key itself is shown only when it is issued. A transcode node takes no work without one; a proxy without one works with the shared secret.",
             "type": "boolean"
           },
           "last_health_check": {
@@ -20115,7 +20115,7 @@
             "type": "boolean"
           },
           "node_keys": {
-            "description": "Transcode nodes can be issued their own key: POST /admin/nodes/{id}/key, and key_issued on node rows.",
+            "description": "Nodes can be issued their own key: POST /admin/nodes/{id}/key, and key_issued on node rows.",
             "type": "boolean"
           },
           "path_mappings": {
@@ -20304,7 +20304,7 @@
         "additionalProperties": false,
         "properties": {
           "node_key": {
-            "description": "The transcode node's new key, for its SILO_NODE_KEY setting. Shown only in this response; it is never returned again.",
+            "description": "The node's new key, for a transcode node's SILO_NODE_KEY setting. Shown only in this response; it is never returned again.",
             "type": "string"
           }
         },
@@ -127023,7 +127023,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Issue a new key for a transcode node and return it once. Each call rotates: the previous key stops working on this server at once and on other servers and proxies within seconds. The node's running streams fail until it restarts with the new key; drain the node first to avoid that. A disabled node can take a key. Never replay an uncertain issue; issue again instead.",
+        "summary": "Issue a new key for a transcode node or a proxy and return it once. Each call rotates: the previous key stops working on this server at once and on other servers and proxies within seconds. A transcode node's running streams fail until it restarts with the new key; drain the node first to avoid that. A proxy needs no key: one that has none keeps working with the shared secret. Once a proxy has a key, API servers sign their calls to it with that key only, and a key cannot be taken off a node again, so a running proxy whose build cannot verify with its own key is refused with 409 (upgrade it first). A proxy that still reads the database picks its key up by itself. A disabled node can take a key. Never replay an uncertain issue; issue again instead.",
         "tags": [
           "admin-nodes"
         ],
@@ -301930,7 +301930,7 @@
             }
           }
         ],
-        "description": "The calling node's configuration document: the server settings it runs with, its own acceleration and download overrides applied. Revision, also the strong ETag, is the SHA-256 of the rest of the document. If-None-Match naming it answers 304. 404: the node row is gone. 503 is transient.",
+        "description": "The calling node's configuration document: the server settings it runs with, its own acceleration and download overrides applied. A proxy's document also has a proxy section (trusted proxies and download bandwidth caps), which a transcode node's never has. Revision, also the strong ETag, is the SHA-256 of the rest of the document. If-None-Match naming it answers 304. 404: the node row is gone, or is neither a transcode node nor a proxy. 503 is transient.",
         "listener": "api",
         "method": "GET",
         "path": "/api/internal/nodes/self/config",
@@ -301993,7 +301993,7 @@
           },
           "required": true
         },
-        "description": "The configuration the calling node declares from its environment, sent at startup before its first configuration read and again every minute while the node runs, so a row or lock changed on the core is put back. The core validates the declared fields as an administrator update is validated, writes them to the node's row, and sets env_managed to exactly the declared field names, so a field the node no longer declares is unlocked; an empty body unlocks every field. changed in the answer reports whether the registration changed the row or its locks; an unchanged one commits no configuration revision and makes no API server reload its node pools. Administrator updates that would change a locked field are refused. A changed URL must be free among transcode nodes (409 url_taken). A refused value is 422 invalid naming its field. 404: the node row is gone. 429: the node exceeded its request budget on this server. 503 is transient.",
+        "description": "The configuration the calling node declares from its environment, sent at startup before its first configuration read and again every minute while the node runs, so a row or lock changed on the core is put back. The fields a node may declare follow its row's type: a transcode node declares name, url and its transcode fields; a proxy declares public_url, group, max_jobs and max_bandwidth_kbps, never its name or url. The core validates the declared fields as an administrator update is validated, writes them to the node's row, and sets env_managed to exactly the declared field names, so a field the node no longer declares is unlocked; an empty body unlocks every field. changed in the answer reports whether the registration changed the row or its locks; an unchanged one commits no configuration revision and makes no API server reload its node pools. Administrator updates that would change a locked field are refused. A changed URL must be free among transcode nodes (409 url_taken). A refused value is 422 invalid naming its field. 404: the node row is gone. 429: the node exceeded its request budget on this server. 503 is transient.",
         "retry_safety": "natural_idempotent",
         "listener": "api",
         "method": "PUT",
@@ -302479,7 +302479,7 @@
           },
           "required": true
         },
-        "description": "The node's sessions and stream telemetry, posted every second. Fenced on (boot_id, seq): an older or repeated pair gets 409 and writes nothing. The core files the report under the authenticated node, with its own clock, and replaces the node's session records and telemetry snapshot as a whole. 413: more than 2,000 sessions or transfers. 429: the node exceeded its request budget on this server.",
+        "description": "The node's sessions and stream telemetry, and a proxy's playback delivery records, posted every second. Fenced on (boot_id, seq): an older or repeated pair gets 409 and writes nothing. The core files the report under the authenticated node, with its own clock, and replaces the node's session records and telemetry snapshot as a whole. Each delivery record of a proxy (session_id, kind media or contact, age_ms; a transcode node's are ignored) is written to the key a proxy writes itself with its window less its age as the remaining lifetime, so readers see the same delivery time; a record is only extended, never shortened, and one older than its window writes nothing. A report with shadow set is checked and fenced like any other, on a fence of its own, then discarded: it writes nothing and is only counted. 400: a malformed report, session or delivery record. 413: more than 2,000 sessions or transfers, or 4,000 delivery records. 429: the node exceeded its request budget on this server.",
         "retry_safety": "non_retryable",
         "listener": "api",
         "method": "POST",
@@ -303991,6 +303991,9 @@
           "playback": {
             "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_PlaybackConfig"
           },
+          "proxy": {
+            "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyConfig"
+          },
           "revision": {
             "type": "string"
           },
@@ -304071,6 +304074,40 @@
         ],
         "type": "object"
       },
+      "nodecontrol_ProxyConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "download": {
+            "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyDownloadConfig"
+          },
+          "trusted_proxies": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "trusted_proxies",
+          "download"
+        ],
+        "type": "object"
+      },
+      "nodecontrol_ProxyDownloadConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "server_bandwidth_bps": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "user_bandwidth_bps": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "server_bandwidth_bps",
+          "user_bandwidth_bps"
+        ],
+        "type": "object"
+      },
       "nodecontrol_Registration": {
         "additionalProperties": false,
         "properties": {
@@ -304098,11 +304135,18 @@
           "hw_device_override": {
             "type": "string"
           },
+          "max_bandwidth_kbps": {
+            "format": "int64",
+            "type": "integer"
+          },
           "max_jobs": {
             "format": "int64",
             "type": "integer"
           },
           "name": {
+            "type": "string"
+          },
+          "public_url": {
             "type": "string"
           },
           "source_access": {
@@ -304165,6 +304209,12 @@
           "boot_id": {
             "type": "string"
           },
+          "deliveries": {
+            "items": {
+              "$ref": "#/x-silo-worker-protocols/schemas/nodesessions_DeliveryRecord"
+            },
+            "type": "array"
+          },
           "seq": {
             "format": "int64",
             "minimum": 0,
@@ -304175,6 +304225,9 @@
               "$ref": "#/x-silo-worker-protocols/schemas/nodesessions_SessionInfo"
             },
             "type": "array"
+          },
+          "shadow": {
+            "type": "boolean"
           },
           "telemetry": {
             "$ref": "#/x-silo-worker-protocols/schemas/streamtelemetry_NodeSnapshot"
@@ -304745,6 +304798,31 @@
           "disks",
           "net_rx_bps",
           "net_tx_bps"
+        ],
+        "type": "object"
+      },
+      "nodesessions_DeliveryRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "age_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "media",
+              "contact"
+            ],
+            "type": "string"
+          },
+          "session_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "kind",
+          "age_ms"
         ],
         "type": "object"
       },
