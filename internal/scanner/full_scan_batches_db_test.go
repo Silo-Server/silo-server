@@ -427,6 +427,11 @@ func TestFullScanInBatchesFindsCatalogedExtrasDB(t *testing.T) {
 // The match worker can convert a file after the scan that handed it off
 // already finished reconciling library memberships.
 func TestDeferredExtraConversionDB(t *testing.T) {
+	t.Run("worker", func(t *testing.T) { checkDeferredConversion(t, true) })
+	t.Run("immediate retry", func(t *testing.T) { checkDeferredConversion(t, false) })
+}
+
+func checkDeferredConversion(t *testing.T, independent bool) {
 	pool := newScannerTestPool(t)
 	ctx := t.Context()
 	l := newBatchedScanLibrary(t, pool, "movies", []string{"Film.mkv", "Film-trailer.mkv"}, 1)
@@ -454,15 +459,24 @@ func TestDeferredExtraConversionDB(t *testing.T) {
 		}
 	}
 	path := filepath.Join(l.root, "Film-trailer.mkv")
-	batch := models.MovieExtraBatch{FolderID: id, Paths: []string{path}, LeaseToken: "conversion"}
-	if err := pool.QueryRow(ctx, `
+	var attachErr error
+	if independent {
+		batch := models.MovieExtraBatch{FolderID: id, Paths: []string{path}, LeaseToken: "conversion"}
+		if err := pool.QueryRow(ctx, `
 		INSERT INTO movie_match_queue (media_file_id, media_folder_id, lease_token, deferred_extra_paths)
 		SELECT id, media_folder_id, $2, $3 FROM media_files WHERE content_id=$1
 		RETURNING media_file_id`, movie, batch.LeaseToken, batch.Paths).Scan(&batch.FileID); err != nil {
-		t.Fatal(err)
+			t.Fatal(err)
+		}
+		_, attachErr = l.scanner.AttachMovieExtras(ctx, batch)
+	} else {
+		// The scoped match finished after the membership sweep, leaving
+		// the scanner responsible for the retry.
+		result := &ScanResult{deferredExtras: []extraCandidate{{Path: path, Kind: models.ExtraKindTrailer}}}
+		attachErr = l.scanner.RetryDeferredExtras(ctx, l.folder, result)
 	}
-	if _, err := l.scanner.AttachMovieExtras(ctx, batch); err != nil {
-		t.Fatal(err)
+	if attachErr != nil {
+		t.Fatal(attachErr)
 	}
 	if file, err := l.scanner.fileRepo.GetByPath(ctx, path); err != nil || file.ExtraID == "" || file.ContentID != "" {
 		t.Fatalf("trailer not converted: %+v, %v", file, err)

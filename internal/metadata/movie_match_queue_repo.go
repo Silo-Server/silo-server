@@ -503,24 +503,24 @@ func (r *MovieMatchQueueRepository) completeMovie(ctx context.Context, mediaFile
 			WHERE media_file_id = $1
 			  AND lease_token = $2
 			  AND rerun_requested
-			RETURNING media_folder_id, deferred_extra_paths, updated_at
+			RETURNING media_folder_id, deferred_extra_paths, updated_at, lease_token
         ), attaching AS (
 			UPDATE movie_match_queue
 			SET extra_attempts = extra_attempts + 1, lease_forced_rerun = false
 			WHERE media_file_id = $1 AND lease_token = $2 AND NOT rerun_requested
 			  AND deferred_extra_paths IS NOT NULL AND NOT $3
-			RETURNING media_folder_id, deferred_extra_paths, updated_at
+			RETURNING media_folder_id, deferred_extra_paths, updated_at, lease_token
         ), finished AS (
 		DELETE FROM movie_match_queue
 		WHERE media_file_id = $1
 		  AND lease_token = $2
 		  AND NOT rerun_requested
 		  AND (deferred_extra_paths IS NULL OR $3)
-	        RETURNING media_folder_id, deferred_extra_paths, updated_at
+	        RETURNING media_folder_id, deferred_extra_paths, updated_at, lease_token
         )
         SELECT * FROM rerun UNION ALL SELECT * FROM finished UNION ALL SELECT * FROM attaching
     `, mediaFileID, leaseToken, attached)
-	return r.finishExtras(ctx, row, mediaFileID, leaseToken, attached)
+	return r.finishExtras(ctx, row, mediaFileID, attached)
 }
 
 func (r *MovieMatchQueueRepository) DeleteByFolder(ctx context.Context, folderID int) (int, error) {
@@ -599,9 +599,9 @@ func (r *MovieMatchQueueRepository) UpdateFailure(ctx context.Context, mediaFile
 			lease_forced_rerun = false,
 			updated_at = NOW()
 		WHERE media_file_id = $1 AND lease_token = $7
-	 RETURNING media_folder_id, deferred_extra_paths, updated_at
+	 RETURNING media_folder_id, deferred_extra_paths, updated_at, lease_token
     `, mediaFileID, message, kind, detail, intervalLiteral(movieQueueRetryDelay), intervalLiteral(matchQueueRetryMaxDelay), leaseToken)
-	return r.finishExtras(ctx, row, mediaFileID, "", false)
+	return r.finishExtras(ctx, row, mediaFileID, false)
 }
 
 // RetryNowByFolder explicitly wakes every queued row, including parked and

@@ -370,8 +370,8 @@ func (s *Scanner) processScopeExtras(
 	ctx context.Context,
 	folder *models.MediaFolder,
 	extras []extraCandidate,
-	sidecars SidecarListing,
 	result *ScanResult,
+	deferred *deferredAttachment,
 ) error {
 	if scanCanceled(ctx) {
 		return nil
@@ -385,7 +385,7 @@ func (s *Scanner) processScopeExtras(
 	if scanCanceled(ctx) {
 		return nil
 	}
-	stats := s.processExtraFiles(ctx, folder, extras, existingByPath, sidecars, nil)
+	stats := s.processExtraFiles(ctx, folder, extras, existingByPath, result.Sidecars, deferred)
 	stats.addTo(result)
 	return nil
 }

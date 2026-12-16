@@ -478,7 +478,7 @@ func (s *Scanner) RetryDeferredExtras(ctx context.Context, folder *models.MediaF
 		}
 		extras = slices.DeleteFunc(extras, func(e extraCandidate) bool { return handedOff[e.Path] })
 	}
-	err := s.processScopeExtras(ctx, folder, extras, result.Sidecars, result)
+	err := s.processScopeExtras(ctx, folder, extras, result, &deferredAttachment{})
 	result.deferredExtras = nil
 	return err
 }
@@ -617,8 +617,10 @@ func (c *extrasClassifier) deferredExtra(path string) (extraCandidate, bool, err
 	return extra, true, nil
 }
 
+// An immediate retry runs after the membership sweep too, but only a
+// queue worker has a claim to check and a set of owners to notify.
 type deferredAttachment struct {
-	batch   models.MovieExtraBatch
+	batch   *models.MovieExtraBatch
 	parents map[string]struct{}
 }
 
@@ -654,7 +656,7 @@ func (s *Scanner) AttachMovieExtras(ctx context.Context, batch models.MovieExtra
 		return nil, err
 	}
 	parents := make(map[string]struct{})
-	stats := s.processExtraFiles(ctx, folder, extras, existing, nil, &deferredAttachment{batch, parents})
+	stats := s.processExtraFiles(ctx, folder, extras, existing, nil, &deferredAttachment{&batch, parents})
 	if failures+stats.Errors > 0 || len(stats.Deferred) > 0 {
 		return parents, fmt.Errorf("attaching movie extras: %d file errors, %d unresolved owners", failures+stats.Errors, len(stats.Deferred))
 	}
@@ -804,23 +806,26 @@ func (s *Scanner) saveExtra(ctx context.Context, extra models.MediaExtra, file *
 	var source, former string
 	batch := deferred.batch
 	err := pgx.BeginFunc(ctx, s.fileRepo.Pool(), func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `SELECT 1 FROM movie_match_queue
+		if batch != nil {
+			tag, err := tx.Exec(ctx, `SELECT 1 FROM movie_match_queue
 			WHERE media_file_id=$1 AND media_folder_id=$2 AND lease_token=$3
 			  AND ($3 <> '' OR updated_at=$4) FOR SHARE`,
-			batch.FileID, batch.FolderID, batch.LeaseToken, batch.UpdatedAt)
-		if err != nil {
-			return err
+				batch.FileID, batch.FolderID, batch.LeaseToken, batch.UpdatedAt)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() == 0 {
+				return errors.New("movie extra claim superseded")
+			}
 		}
-		if tag.RowsAffected() == 0 {
-			return errors.New("movie extra claim superseded")
-		}
+		var err error
 		source, former, err = s.extraRepo.UpsertTx(ctx, tx, extra)
 		if err != nil || file == nil {
 			return err
 		}
 		return s.saveDeferredExtraFile(ctx, tx, *file)
 	})
-	if err == nil {
+	if err == nil && deferred.parents != nil {
 		deferred.parents[extra.ParentID] = struct{}{}
 		if former != "" {
 			deferred.parents[former] = struct{}{}

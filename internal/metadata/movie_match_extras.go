@@ -88,10 +88,11 @@ func (r *MovieMatchQueueRepository) DeferMovieExtras(ctx context.Context, folder
 }
 
 // A successful match keeps its lease until the scanner acknowledges the paths.
-// Failed matches already have their own schedule and keep the paths for retry.
-func (r *MovieMatchQueueRepository) finishExtras(ctx context.Context, row pgx.Row, fileID int, token string, attached bool) error {
-	batch := models.MovieExtraBatch{FileID: fileID, LeaseToken: token}
-	err := row.Scan(&batch.FolderID, &batch.Paths, &batch.UpdatedAt)
+// Failures and requested reruns release their leases. Use the returned queue
+// state so their provisional attachment cannot acknowledge the next attempt.
+func (r *MovieMatchQueueRepository) finishExtras(ctx context.Context, row pgx.Row, fileID int, attached bool) error {
+	batch := models.MovieExtraBatch{FileID: fileID}
+	err := row.Scan(&batch.FolderID, &batch.Paths, &batch.UpdatedAt, &batch.LeaseToken)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -109,11 +110,11 @@ func (r *MovieMatchQueueRepository) finishExtras(ctx context.Context, row pgx.Ro
 	if err != nil {
 		slog.WarnContext(ctx, "metadata: attaching deferred extras failed", "folder_id", batch.FolderID, "error", err)
 	}
-	if token == "" {
+	if batch.LeaseToken == "" {
 		return nil
 	}
 	if err == nil {
-		return r.completeMovie(ctx, fileID, token, true)
+		return r.completeMovie(ctx, fileID, batch.LeaseToken, true)
 	}
 	_, err = r.pool.Exec(ctx, `
  UPDATE movie_match_queue
@@ -122,6 +123,6 @@ func (r *MovieMatchQueueRepository) finishExtras(ctx context.Context, row pgx.Ro
      parked_at=CASE WHEN extra_attempts >= 3 AND NOT rerun_requested THEN NOW() END,
      failure_kind='', failure_detail='{}'::jsonb, deterministic_attempt_count=0,
      last_error='Could not attach local movie extras', updated_at=NOW()
- WHERE media_file_id=$1 AND lease_token=$2`, fileID, token, intervalLiteral(movieQueueRetryDelay))
+ WHERE media_file_id=$1 AND lease_token=$2`, fileID, batch.LeaseToken, intervalLiteral(movieQueueRetryDelay))
 	return err
 }

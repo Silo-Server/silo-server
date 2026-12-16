@@ -2159,7 +2159,7 @@ func (s *Scanner) scanScope(
 	result.Errors = int(run.errorCount.Load())
 	reportProgress(ctx, run.progress("reconciling", "Reconciling scan state"))
 
-	if err := s.processScopeExtras(ctx, folder, extraCandidates, result.Sidecars, result); err != nil {
+	if err := s.processScopeExtras(ctx, folder, extraCandidates, result, nil); err != nil {
 		return nil, err
 	}
 

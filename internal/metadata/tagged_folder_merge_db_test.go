@@ -625,7 +625,7 @@ func TestFirstScanAttachesTrailerWithIndependentMovieLeaseDB(t *testing.T) {
 	t.Run("flat siblings", func(t *testing.T) { checkFlatMovieTrailer(t, false, false) })
 	t.Run("owner already matched", func(t *testing.T) { checkFlatMovieTrailer(t, true, false) })
 	for _, scenario := range []string{
-		"slow match", "pending skeleton", "unmatched skeleton", "worker lost after linking", "new exact owner", "provider backoff", "attachment interrupted",
+		"slow match", "rerun requested", "pending skeleton", "unmatched skeleton", "worker lost after linking", "new exact owner", "provider backoff", "attachment interrupted",
 		"extra stat failed", "owner unavailable", "trailer offline", "directory offline", "symlink offline", "root quality suffix", "parked match", "parked attachment",
 	} {
 		t.Run(scenario, func(t *testing.T) { checkIndependentMovieLease(t, scenario) })
@@ -762,6 +762,17 @@ func checkIndependentMovieLease(t *testing.T, scenario string) {
 	}
 	queue.SetExtraAttacher(worker.MovieExtraAttacher(independent.AttachMovieExtras))
 	worker.SetMovieFileClaimer(&heldMovieClaim{queue, jobs[0]})
+	h.checkTrailerAfterClaim(t, worker, queue, jobs[0], folder, movie, dir, scenario)
+}
+
+func (h *ingestHarness) checkTrailerAfterClaim(t *testing.T, worker *metadata.MatchWorker, queue *metadata.MovieMatchQueueRepository, job models.MovieMatchJob, folder *models.MediaFolder, movie, dir, scenario string) {
+	t.Helper()
+	ctx := t.Context()
+	if scenario == "rerun requested" {
+		if n, err := queue.RetryNowByFolder(ctx, folder.ID); err != nil || n != 1 {
+			t.Fatalf("request rerun: %d, %v", n, err)
+		}
+	}
 	if scenario == "new exact owner" {
 		h.checkNewOwner(t, worker, folder, dir)
 		return
@@ -771,6 +782,13 @@ func checkIndependentMovieLease(t *testing.T, scenario string) {
 	}
 	item := h.expectMatched(t, movie, batman)
 	h.expectSingleTrailer(t, item.contentID)
+	if scenario == "rerun requested" {
+		next := h.reclaimMovie(t, queue, dir, job)
+		if !next.RerunRequested || next.ExtrasOnly {
+			t.Fatalf("missing metadata rerun: %+v", next)
+		}
+		return
+	}
 	if n, err := queue.CountByFolderAndState(ctx, folder.ID, "pending"); err != nil || n != 0 {
 		t.Fatalf("pending after match: %d, %v", n, err)
 	}
