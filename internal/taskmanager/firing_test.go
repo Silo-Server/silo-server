@@ -102,7 +102,7 @@ type recordingClaims struct {
 	slots []time.Time
 }
 
-func (c *recordingClaims) ClaimFiring(_ context.Context, _ string, slot time.Time, _ time.Duration, _ time.Time, _ bool) (bool, error) {
+func (c *recordingClaims) ClaimFiring(_ context.Context, _ string, slot time.Time, _ time.Duration, _ time.Time, _ FiringRequirements) (bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.slots = append(c.slots, slot)
@@ -235,7 +235,7 @@ type gatedFiringClaim struct {
 	release chan struct{}
 }
 
-func (c gatedFiringClaim) ClaimFiring(ctx context.Context, _ string, _ time.Time, _ time.Duration, _ time.Time, _ bool) (bool, error) {
+func (c gatedFiringClaim) ClaimFiring(ctx context.Context, _ string, _ time.Time, _ time.Duration, _ time.Time, _ FiringRequirements) (bool, error) {
 	close(c.entered)
 	select {
 	case <-c.release:

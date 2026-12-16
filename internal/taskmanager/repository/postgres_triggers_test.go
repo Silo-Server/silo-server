@@ -86,8 +86,8 @@ type observedClaims struct {
 	result chan bool
 }
 
-func (c observedClaims) ClaimFiring(ctx context.Context, key string, slot time.Time, window time.Duration, due time.Time, requireUnsaved bool) (bool, error) {
-	won, err := c.PgFiringClaims.ClaimFiring(ctx, key, slot, window, due, requireUnsaved)
+func (c observedClaims) ClaimFiring(ctx context.Context, key string, slot time.Time, window time.Duration, due time.Time, requirements taskmanager.FiringRequirements) (bool, error) {
+	won, err := c.PgFiringClaims.ClaimFiring(ctx, key, slot, window, due, requirements)
 	if err == nil {
 		c.result <- won
 	}
@@ -152,7 +152,7 @@ func TestOverdueDefaultAdmissionDB(t *testing.T) {
 	ctx := t.Context()
 	repo := NewPgTriggerRepository(pool)
 	claims := NewPgFiringClaims(pool)
-	start := func(t *testing.T, task defaultIntervalTask, factory taskmanager.TriggerFactory) bool {
+	start := func(t *testing.T, task defaultIntervalTask, factory taskmanager.TriggerFactory, attempts int) bool {
 		t.Helper()
 		observed := observedClaims{claims, make(chan bool, 1)}
 		m := taskmanager.New(repo, NewPgExecutionRepository(pool), factory, slog.New(slog.DiscardHandler))
@@ -160,13 +160,17 @@ func TestOverdueDefaultAdmissionDB(t *testing.T) {
 		m.Register(task)
 		m.Start(ctx)
 		defer m.Stop()
-		select {
-		case won := <-observed.result:
-			return won
-		case <-time.After(5 * time.Second):
-			t.Fatal("no firing decision")
-			return false
+		for range attempts {
+			select {
+			case won := <-observed.result:
+				if won {
+					return true
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("no firing decision")
+			}
 		}
+		return false
 	}
 	overdue := func(t *testing.T) defaultIntervalTask {
 		t.Helper()
@@ -201,19 +205,35 @@ func TestOverdueDefaultAdmissionDB(t *testing.T) {
    RETURNING c.due_at = s.first_seen_at + interval '1 hour'`, task.key).Scan(&onTime); err != nil || !onTime {
 			t.Fatalf("first claim did not name the original deadline: %v", err)
 		}
-		if start(t, task, triggers.New) {
+		if start(t, task, triggers.New, 1) {
 			t.Fatal("late replica claimed the same first firing")
+		}
+	})
+	t.Run("completed first run outlives its claim", func(t *testing.T) {
+		task := overdue(t)
+		// The replica read no history before the first run completed.
+		// When its timer wakes, only the retained execution remains.
+		if _, err := pool.Exec(ctx, "UPDATE task_default_first_seen SET first_seen_at=now()-interval '10 days' WHERE task_key=$1", task.key); err != nil {
+			t.Fatal(err)
+		}
+		finishBeforeArming := func(cfg taskmanager.TriggerConfig) taskmanager.Trigger {
+			insertTaskExecution(t, pool, task.key, time.Now().Add(-9*24*time.Hour))
+			return triggers.New(cfg)
+		}
+		if start(t, task, finishBeforeArming, 1) {
+			t.Fatal("replayed a completed first interval after claim pruning")
 		}
 	})
 	t.Run("schedule cleared during load", func(t *testing.T) {
 		task := overdue(t)
+		task.interval = time.Second
 		clearBeforeArming := func(cfg taskmanager.TriggerConfig) taskmanager.Trigger {
 			if _, err := repo.ReplaceSchedule(ctx, task.key, 0, nil); err != nil {
 				t.Fatal(err)
 			}
 			return triggers.New(cfg)
 		}
-		if start(t, task, clearBeforeArming) {
+		if start(t, task, clearBeforeArming, 2) {
 			t.Fatal("claimed a default after a saved clear")
 		}
 	})
@@ -222,7 +242,7 @@ func TestOverdueDefaultAdmissionDB(t *testing.T) {
 		checkRemoteIntervalSave(t, repo, task)
 	})
 	t.Run("still unsaved", func(t *testing.T) {
-		if !start(t, overdue(t), triggers.New) {
+		if !start(t, overdue(t), triggers.New, 1) {
 			t.Fatal("skipped an unclaimed first firing")
 		}
 	})

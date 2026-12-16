@@ -58,8 +58,15 @@ can therefore run it immediately if its first interval has elapsed.
 When a first interval is overdue, each server claims the original deadline
 even if its timer fires much later. PostgreSQL serializes the claim with
 schedule edits. If an administrator has already saved a schedule, including
-an empty one, the default cannot claim that firing. An edit does not cancel
-a run already admitted.
+an empty one, the default cannot claim that firing or a later one from
+the same stale timer. The first claim also checks execution history. Its
+newest row survives claim pruning, so a delayed server cannot repeat a
+completed first run.
+
+Before claiming an unsaved interval, the worker checks the binding and
+manifest for that installation. It skips the firing if the effective
+trigger changed or the lookup failed. Plugin updates can still race with
+a firing after this check. An edit does not cancel an admitted run.
 
 Daily, weekly and startup defaults run even if Silo cannot read history or
 record the registration time. After a failed write the worker remembers
