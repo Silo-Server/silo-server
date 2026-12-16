@@ -302479,7 +302479,7 @@
           },
           "required": true
         },
-        "description": "The node's sessions and stream telemetry, and a proxy's playback delivery records, posted every second. Fenced on (boot_id, seq): an older or repeated pair gets 409 and writes nothing. The core files the report under the authenticated node, with its own clock, and replaces the node's session records and telemetry snapshot as a whole. Each delivery record of a proxy (session_id, kind media or contact, age_ms; a transcode node's are ignored) for a session the same report lists is written to the key a proxy writes itself with its window less its age as the remaining lifetime, so readers see the same delivery time; a record is only extended, never shortened, and one older than its window writes nothing. Records of sessions the report does not list, and new keys past the node's budget (50 a second, bursts of 6,000, per API server), are dropped and counted. A report with shadow set is checked and fenced like any other, on a fence of its own, then discarded: it writes nothing and is only counted. 400: a malformed report, session or delivery record. 413: more than 2,000 sessions or transfers, or 4,000 delivery records. 429: the node exceeded its request budget on this server.",
+        "description": "The node's sessions and stream telemetry, and a proxy's playback delivery records, posted every second. Fenced on (boot_id, seq): an older or repeated pair gets 409 and writes nothing. The core files the report under the authenticated node, with its own clock, and replaces the node's session records and telemetry snapshot as a whole. Each delivery record of a proxy (session_id, kind media or contact, age_ms; a transcode node's are ignored) for a session the same report lists is written to the key a proxy writes itself with its window less its age as the remaining lifetime, so readers see the same delivery time; a record is only extended, never shortened, and one older than its window writes nothing. Records of sessions the report does not list, and new keys past the node's budget (50 a second, bursts of 6,000, per API server), are dropped and counted. A report with shadow set is checked and fenced like any other, on a fence of its own, then discarded: it writes nothing and is only counted, and the 200 answer says what a real report would have lost (its truncation, and the delivery records it would have dropped, against a budget of its own). 400: a malformed report, session or delivery record. 413: more than 2,000 sessions or transfers, or 4,000 delivery records. 429: the node exceeded its request budget on this server.",
         "retry_safety": "non_retryable",
         "listener": "api",
         "method": "POST",
@@ -302487,6 +302487,16 @@
         "handler": "(*internal/nodecontrol.Server).HandleReport",
         "auth_class": "node_signed",
         "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ShadowReportResult"
+                }
+              }
+            },
+            "description": "A shadow report, checked and discarded: what a real report would have lost."
+          },
           "204": {
             "description": "Accepted, or dropped by a core without Redis."
           },
@@ -304347,6 +304357,23 @@
         ],
         "type": "object"
       },
+      "nodecontrol_ShadowReportResult": {
+        "additionalProperties": false,
+        "properties": {
+          "over_budget_deliveries": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "unlisted_deliveries": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "nodecontrol_SubtitlesConfig": {
         "additionalProperties": false,
         "properties": {
@@ -305758,6 +305785,23 @@
         },
         "type": "object"
       },
+      "proxy_ShadowReportLoss": {
+        "additionalProperties": false,
+        "properties": {
+          "over_budget_deliveries": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "unlisted_deliveries": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "proxy_ShadowStatus": {
         "additionalProperties": false,
         "properties": {
@@ -305782,6 +305826,15 @@
           },
           "report": {
             "$ref": "#/x-silo-worker-protocols/schemas/proxy_ShadowCall"
+          },
+          "report_loss": {
+            "$ref": "#/x-silo-worker-protocols/schemas/proxy_ShadowReportLoss"
+          },
+          "reporting": {
+            "type": "boolean"
+          },
+          "stopped": {
+            "type": "string"
           }
         },
         "required": [
@@ -305789,7 +305842,8 @@
           "config",
           "config_match",
           "registration",
-          "report"
+          "report",
+          "reporting"
         ],
         "type": "object"
       },

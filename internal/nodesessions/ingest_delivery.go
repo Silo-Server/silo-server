@@ -142,8 +142,26 @@ func IngestDeliveriesBudgeted(ctx context.Context, rdb *redis.Client, records []
 	if err := ValidateDeliveries(records); err != nil {
 		return DeliveryIngest{}, err
 	}
-	keys := make([]string, 0, len(records)+1)
-	args := make([]any, 1, len(records)+2)
+	keys, args := deliveryWrites(records, maxNew)
+	if len(keys) == 0 {
+		return DeliveryIngest{}, nil
+	}
+	counts, err := extendDeliveries.Run(ctx, rdb, keys, args...).Int64Slice()
+	if err != nil {
+		return DeliveryIngest{}, fmt.Errorf("write node deliveries: %w", err)
+	}
+	if len(counts) != 2 {
+		return DeliveryIngest{}, fmt.Errorf("write node deliveries: unexpected answer %v", counts)
+	}
+	return DeliveryIngest{Created: int(counts[0]), Skipped: int(counts[1])}, nil
+}
+
+// deliveryWrites is the script arguments of records: the key of each record
+// that is still within its window, a media record's legacy key included, and
+// ARGV of maxNew followed by each key's remaining lifetime in milliseconds.
+func deliveryWrites(records []DeliveryRecord, maxNew int) (keys []string, args []any) {
+	keys = make([]string, 0, len(records)+1)
+	args = make([]any, 1, len(records)+2)
 	args[0] = strconv.Itoa(max(maxNew, 0))
 	// In whole milliseconds, so no age, however large, overflows a Duration.
 	add := func(key string, window time.Duration, ageMillis int64) {
@@ -161,15 +179,5 @@ func IngestDeliveriesBudgeted(ctx context.Context, rdb *redis.Client, records []
 		add(deliveryKeyPrefix+record.SessionID, DeliveryWindow, age)
 		add(legacyDeliveryKeyPrefix+record.SessionID, legacyDeliveryWindow, age)
 	}
-	if len(keys) == 0 {
-		return DeliveryIngest{}, nil
-	}
-	counts, err := extendDeliveries.Run(ctx, rdb, keys, args...).Int64Slice()
-	if err != nil {
-		return DeliveryIngest{}, fmt.Errorf("write node deliveries: %w", err)
-	}
-	if len(counts) != 2 {
-		return DeliveryIngest{}, fmt.Errorf("write node deliveries: unexpected answer %v", counts)
-	}
-	return DeliveryIngest{Created: int(counts[0]), Skipped: int(counts[1])}, nil
+	return keys, args
 }

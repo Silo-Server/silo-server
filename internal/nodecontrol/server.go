@@ -145,6 +145,9 @@ type Server struct {
 	logBytes *nodeLimiter
 	// deliveryKeys is the budget of delivery keys proxies' reports create.
 	deliveryKeys *nodeLimiter
+	// shadowDeliveryKeys is the same budget for shadow reports, which only
+	// preview their delivery records, so they never spend deliveryKeys.
+	shadowDeliveryKeys *nodeLimiter
 	// warnings throttles the per-node report warnings: a node reports every
 	// second, and during a Redis outage each report would log, and this
 	// server's warnings are captured into the operational log.
@@ -175,6 +178,7 @@ func NewServer(opts Options) *Server {
 		registrationLimiter: newNodeLimiter(nodeRegistrationRate, nodeRegistrationBurst),
 		logBytes:            newNodeLimiter(nodeLogBytesRate, nodeLogBytesBurst),
 		deliveryKeys:        newNodeLimiter(nodeDeliveryKeyRate, nodeDeliveryKeyBurst),
+		shadowDeliveryKeys:  newNodeLimiter(nodeDeliveryKeyRate, nodeDeliveryKeyBurst),
 		warnings:            logthrottle.New[reportWarning](reportWarnInterval),
 		sourceStreamLimit:   maxSourceStreamsPerNode}
 	s.warnings.SetClock(func() time.Time { return s.now() })
@@ -183,6 +187,7 @@ func NewServer(opts Options) *Server {
 	s.registrationLimiter.now = func() time.Time { return s.now() }
 	s.logBytes.now = func() time.Time { return s.now() }
 	s.deliveryKeys.now = func() time.Time { return s.now() }
+	s.shadowDeliveryKeys.now = func() time.Time { return s.now() }
 	return s
 }
 
@@ -460,7 +465,7 @@ func (s *Server) HandleReport(w http.ResponseWriter, r *http.Request) {
 	now := s.now()
 	latest := now.Add(maxClockSkew)
 	if report.Shadow {
-		s.discardShadowReport(w, r, id, report, now, latest)
+		s.discardShadowReport(w, r, id, node.Type, report, now, latest)
 		return
 	}
 	if err := nodesessions.IngestNodeSessions(ctx, s.opts.Redis, id, node.URL, node.Name, report.Sessions, latest); err != nil {
@@ -503,23 +508,6 @@ func (s *Server) HandleReport(w http.ResponseWriter, r *http.Request) {
 			"component", "nodecontrol", "node_id", id, "node_type", node.Type,
 			"max_sessions", MaxReportSessions, "max_transfers", MaxReportTransfers, "max_deliveries", MaxReportDeliveries)
 	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-// discardShadowReport answers a shadow report that passed its fence: it
-// checks the sessions and telemetry as ingest would, counts the report, and
-// writes nothing.
-func (s *Server) discardShadowReport(w http.ResponseWriter, r *http.Request, id int, report Report, now, latest time.Time) {
-	err := nodesessions.ValidateNodeSessions(report.Sessions)
-	if err == nil && report.Telemetry != nil {
-		err = streamtelemetry.ValidateNodeSnapshot(*report.Telemetry, now, latest)
-	}
-	if err != nil {
-		s.countShadow(true, id, shadowInvalid)
-		s.reportFailed(w, r, id, err, true)
-		return
-	}
-	s.countShadow(true, id, shadowAccepted)
 	w.WriteHeader(http.StatusNoContent)
 }
 

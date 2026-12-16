@@ -458,3 +458,88 @@ func TestProxyShadowNeverAffectsServing(t *testing.T) {
 		t.Fatalf("health %+v: control set without shadow mode", health)
 	}
 }
+
+// Reports go out only while the key names the proxy's row: once the watcher
+// resolves the proxy to another row the reporter stops, stays stopped through
+// later checks, and starts again when the two agree.
+func TestProxyShadowReportsOnlyWhileTheKeyIsTheRows(t *testing.T) {
+	interval := proxyShadowCheckInterval
+	proxyShadowCheckInterval = 20 * time.Millisecond
+	t.Cleanup(func() { proxyShadowCheckInterval = interval })
+	c := newShadowCluster(t)
+	srv := proxy.NewServer(c.watcher, c.tracker)
+	stop := startProxyShadow(t.Context(), c.getenv(nil), c.watcher, c.tracker, nil, srv)
+	defer stop()
+	waitFor(t, "a shadow report", 10*time.Second, func() bool { return len(c.shadowReports()) > 0 })
+
+	c.watcher.PinNodeRow(shadowProxyID+1, "http://edge-4:8090")
+	waitFor(t, "the reporter to stop", 10*time.Second, func() bool { return !c.shadowStatus(srv).Reporting })
+	idChecks := func() float64 { return testutil.ToFloat64(proxyShadowMismatches.WithLabelValues(shadowFieldNodeID)) }
+	settled := idChecks()
+	waitFor(t, "a check with the other row", 10*time.Second, func() bool { return idChecks() > settled })
+	sent, checks := len(c.shadowReports()), idChecks()
+	waitFor(t, "three more checks with the other row", 10*time.Second, func() bool { return idChecks() >= checks+3 })
+	if got := len(c.shadowReports()); got != sent || c.shadowStatus(srv).Reporting {
+		t.Fatalf("%d reports sent while the key named another node than the row", got-sent)
+	}
+
+	c.watcher.PinNodeRow(shadowProxyID, shadowProxyURL)
+	waitFor(t, "reports to resume", 10*time.Second, func() bool { return len(c.shadowReports()) > sent })
+}
+
+// shadowPanickingWatcher is the proxy's watcher with a NodeRowID that panics
+// while panics is set.
+type shadowPanickingWatcher struct {
+	*nodeconfig.Watcher
+	panics bool
+}
+
+func (w shadowPanickingWatcher) NodeRowID() (int, bool) {
+	if w.panics {
+		panic("injected watcher panic")
+	}
+	return w.Watcher.NodeRowID()
+}
+
+// shadowPanickingSessions is a tracker whose Snapshot panics.
+type shadowPanickingSessions struct{ *nodesessions.Tracker }
+
+func (shadowPanickingSessions) Snapshot() []nodesessions.SessionInfo { panic("injected tracker panic") }
+
+// A panic in the checks or in the reporter stops the shadow, is counted and
+// shown, and leaves the proxy serving and healthy.
+func TestProxyShadowPanicStopsOnlyTheShadow(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		watcher  func(*nodeconfig.Watcher) proxyShadowConfig
+		sessions func(*nodesessions.Tracker) proxyShadowSessions
+	}{
+		{name: "checks",
+			watcher:  func(w *nodeconfig.Watcher) proxyShadowConfig { return shadowPanickingWatcher{Watcher: w, panics: true} },
+			sessions: func(tr *nodesessions.Tracker) proxyShadowSessions { return tr }},
+		{name: "reports",
+			watcher:  func(w *nodeconfig.Watcher) proxyShadowConfig { return w },
+			sessions: func(tr *nodesessions.Tracker) proxyShadowSessions { return shadowPanickingSessions{tr} }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newShadowCluster(t)
+			srv := proxy.NewServer(c.watcher, c.tracker)
+			panics := testutil.ToFloat64(proxyShadowPanics)
+			stop := startProxyShadow(t.Context(), c.getenv(nil), tc.watcher(c.watcher), tc.sessions(c.tracker), nil, srv)
+			waitFor(t, "the shadow to stop", 10*time.Second, func() bool { return c.shadowStatus(srv).Stopped == shadowStoppedPanic })
+			if got := testutil.ToFloat64(proxyShadowPanics); got != panics+1 {
+				t.Fatalf("panics counted %v, want %v", got, panics+1)
+			}
+			if health := c.health(srv, "/api/v1/health"); health.Status != "ok" {
+				t.Fatalf("health %+v after a shadow panic", health)
+			}
+			stopped := make(chan struct{})
+			go func() { stop(); close(stopped) }()
+			select {
+			case <-stopped:
+			case <-time.After(proxyShadowStopTimeout):
+				t.Fatal("stop did not return after a shadow panic")
+			}
+		})
+	}
+}

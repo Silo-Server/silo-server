@@ -352,7 +352,8 @@ a transcode node's is.
   URL, which the ingested records always carry. The two forms never coexist
   for one proxy: a proxy writes its own records or reports them, and the
   records of a mode it leaves expire within their 60-second TTL. Open for
-  maintainers: this keeps the `n<id>` keys (question 10 of the plan).
+  maintainers: this keeps the `n<id>` keys rather than moving every proxy's
+  records to one key form.
 - **Stream ends** are ignored for a proxy, which runs no transcode.
 - **Telemetry** is ingested as publisher `node:<row id>`.
 - **Deliveries** (`deliveries`, `nodesessions.DeliveryRecord`): each record
@@ -407,9 +408,27 @@ a transcode node's is.
   it on its own key (`silo:nodereport:<id>:shadow`, so shadow and real reports
   of one node never refuse each other), and then discards it: the fence is the
   only thing it writes. Each one is counted in
-  `silo_node_shadow_reports_total{node, outcome}` (`accepted`, `invalid`,
-  `conflict`). Open for maintainers: shadow reports are discarded and only
-  counted; whether mismatches should surface anywhere else is question 16.
+  `silo_node_shadow_reports_total{node, outcome}` (`accepted`, `partial`,
+  `invalid`, `conflict`).
+
+  The core also works out what the same report would have lost as a real
+  one, still without writing: whether it was truncated, the delivery records
+  of sessions it does not list (`nodesessions.ScopeDeliveries`), and the
+  records that would create a key past the node's delivery key budget
+  (`nodesessions.PreviewDeliveriesBudgeted`, which only reads the keys'
+  lifetimes). Shadow reports draw on a budget of their own on each API
+  server, so they never spend the real one; and a proxy that still writes its
+  own records has usually created the keys already, so the over-budget count
+  understates what a proxy without Redis would meet. A report that would have
+  lost anything is counted `partial`, its dropped records in
+  `silo_node_shadow_report_deliveries_dropped_total{node, reason}`
+  (`unlisted_session`, `over_budget`), and the core answers every shadow
+  report `200` with a `nodecontrol.ShadowReportResult`
+  (`{"truncated", "unlisted_deliveries", "over_budget_deliveries"}`, zero
+  members omitted). A core from before this answers `204`, which the proxy
+  reads as nothing lost. Open for maintainers: shadow reports are discarded
+  and only counted; whether mismatches should surface anywhere but the
+  proxy's own metrics, log and status is undecided.
 
 A core without the shadow field would ingest a shadow report as a real one.
 That cannot happen in practice: a proxy's signed requests are accepted only by
@@ -517,8 +536,14 @@ file holding the key, and `SILO_CORE_SPKI_SHA256` pins the core's TLS key.
 Without both, nothing new runs and the proxy's health and status are as they
 were. One without the other, or a malformed value, logs a warning and leaves
 shadow mode off; the proxy starts either way. Open for maintainers: there is
-no mode variable (question 1 of the plan); a later key-only proxy will need
-one, or a rule such as "no `DATABASE_URL`".
+no variable that names the mode (database, shadow or key-only); a later
+key-only proxy will need one, or a rule such as "no `DATABASE_URL`".
+
+A plain-HTTP `SILO_CORE_URL` off this host without `SILO_CORE_SPKI_SHA256`
+logs a warning at startup, as on a transcode node: shadow reports carry
+viewers' addresses and user agents, so the network to the core must be
+trusted, or the URL must use HTTPS. The core URL is logged without any user
+name or password.
 
 1. Issue the proxy a key: `POST /api/v2/admin/nodes/{id}/key` on its row
    ([proxy keys](#proxy-keys)). The proxy keeps working with the shared
@@ -559,13 +584,18 @@ Every 30 seconds (`proxyShadowCheckInterval`) it:
   unless the row drifted from the declaration; when the core answers that it
   changed the row, that counts as the field `registration`.
 
-Once the identity check has passed, it sends a report every second
-(`nodecontrol.Reporter` with `SetShadow(true)`): the sessions and delivery
+While the identity check passes, it sends a report every second
+(`nodecontrol.Reporter` with `SetShadow(true)`). The reporter runs under a
+context of its own: a check that fails stops it, and so does the poster
+(`shadowReportPoster`), which asks the identity check before every report
+and sends nothing when it fails; the next check that passes starts it again.
+A report carries the sessions and delivery
 records of the proxy's Redis-backed tracker (`Tracker.Snapshot`,
 `Tracker.DeliverySnapshot`), and its stream telemetry read without a sweep
 (`Registry.Snapshot`), so the proxy's own publisher is not disturbed. The core
 checks and fences each one and keeps nothing else
-([shadow reports](#reports)).
+([shadow reports](#reports)) and answers what a real report would have
+lost; the proxy counts such a report `partial`.
 
 It does not ship logs to the core and does not ask for any of the later
 phases' routes.
@@ -582,7 +612,11 @@ mode:
 - It does not wire `proxy.Server.SetKeyRejected` (see [health](#health)), so a
   refused key never marks the proxy unhealthy, and it leaves the client's
   unauthorized hook unset.
-- At shutdown it stops before the tracker's cleanup, cancelling any call in
+- A panic in the checks or the reporter is recovered: it is counted in
+  `silo_proxy_shadow_panics_total`, logged once with its stack, and shown as
+  `stopped: "panic"` in `/status`, and the shadow stops until the proxy
+  restarts.
+- At shutdown it stops before the tracker's cleanup, canceling any call in
   flight, and waits at most five seconds. It sends no final report: the core
   discards shadow reports anyway.
 
@@ -593,23 +627,29 @@ On the proxy's `/metrics`:
 | Metric | Meaning |
 |---|---|
 | `silo_proxy_shadow_config_mismatches_total{field}` | Checks that found `field` differing for two minutes or more: a setting name from the table above, `proxy`, `node.id` or `registration`. Should stay flat. |
-| `silo_proxy_shadow_calls_total{call, outcome}` | Calls by `config`, `registration` or `report`, and outcome: `ok`, `unreachable`, `unauthorized`, `forbidden`, `unsupported` (a core without the route), `conflict`, `refused`, `throttled`, `core_error` or `error`. |
+| `silo_proxy_shadow_calls_total{call, outcome}` | Calls by `config`, `registration` or `report`, and outcome: `ok`, `partial` (a report the core took, but a real one would have lost records of), `unreachable`, `unauthorized`, `forbidden`, `unsupported` (a core without the route), `conflict`, `refused`, `throttled`, `core_error` or `error`. |
+| `silo_proxy_shadow_panics_total` | Panics that stopped shadow mode. Should stay zero. |
 
 On the core's `/metrics`, `silo_node_shadow_reports_total{node, outcome}`
-counts the shadow reports it accepted and refused.
+counts the shadow reports it accepted, found `partial` and refused, and
+`silo_node_shadow_report_deliveries_dropped_total{node, reason}` the delivery
+records real reports would have dropped.
 
 The proxy's unauthenticated `/api/v1/health` carries `control: "shadow"`. Its
 signed `/status` carries `shadow` (`proxy.ShadowStatus`): the key's
 `node_id`; for each of `config`, `registration` and `report` the time and
 outcome of the last call and when one last succeeded; `config_match`, whether
 the last document gave every compared field the watcher's value; and
-`config_mismatches`, the fields that count as mismatched now. Neither carries
-a value of any field.
+`config_mismatches`, the fields that count as mismatched now; `reporting`,
+whether reports are being sent; `report_loss`, what the core answered a real
+report with the last one's content would have lost; and `stopped`, `panic`
+once a panic stopped the shadow. Neither carries a value of any field.
 
 Warnings name the call and outcome, or the mismatched field, never its
-values, and each kind is logged at most every five minutes
+values. The shadow's own warnings (configuration reads, registrations,
+mismatches, partial reports) are logged at most every five minutes per kind
 (`proxyShadowWarnInterval`); failed reports are logged by the reporter, at
 most once a minute.
 
 Open for maintainers: mismatches surface only in the proxy's metrics, log and
-`/status`, and shadow reports are discarded on the core (question 16).
+`/status`, and the core keeps nothing of a shadow report but its counters.

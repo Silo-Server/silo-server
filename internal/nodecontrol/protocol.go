@@ -285,6 +285,30 @@ type Report struct {
 	Shadow bool `json:"shadow,omitzero"`
 }
 
+// ShadowReportResult is the core's answer to a shadow report (200): what the
+// same report would have lost had it been a real one. A core that predates it
+// answers a shadow report 204 with no body, which reads as nothing lost.
+type ShadowReportResult struct {
+	// Truncated echoes the report's own flag: the node left out sessions,
+	// transfers or delivery records to keep the report within its bounds.
+	Truncated bool `json:"truncated,omitzero"`
+	// UnlistedDeliveries counts the delivery records of sessions the report
+	// does not list, which a real report drops.
+	UnlistedDeliveries int `json:"unlisted_deliveries,omitzero"`
+	// OverBudgetDeliveries counts the delivery records that would have
+	// created a key past the node's budget of new delivery keys. Shadow
+	// reports draw on a budget of their own on each API server, so they never
+	// spend the real one. A proxy that still writes its own records has
+	// usually created the keys already, so this undercounts what a proxy
+	// without Redis would meet.
+	OverBudgetDeliveries int `json:"over_budget_deliveries,omitzero"`
+}
+
+// Lost reports whether a real report would have lost anything.
+func (r ShadowReportResult) Lost() bool {
+	return r.Truncated || r.UnlistedDeliveries > 0 || r.OverBudgetDeliveries > 0
+}
+
 // LogBatch is one batch of a node's operational log entries.
 type LogBatch struct {
 	Entries []opslog.Entry `json:"entries"`
