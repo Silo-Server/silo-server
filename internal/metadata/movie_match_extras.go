@@ -25,10 +25,6 @@ func (r *MovieMatchQueueRepository) SetExtraAttacher(attach func(context.Context
 	r.attachExtras = attach
 }
 
-// A linked skeleton can still be deleted when matching finds an existing movie.
-const provisionalMovie = `(mf.content_id IS NULL OR mf.content_id='' OR EXISTS (
- SELECT 1 FROM media_items mi WHERE mi.content_id=mf.content_id AND mi.status='pending'))`
-
 // DeferMovieExtras hands the discovered paths to an independent matcher.
 // Registration and completion serialize on the same queue row: if completion
 // wins, the scanner retains the path and its immediate retry sees the link.
@@ -36,8 +32,9 @@ func (r *MovieMatchQueueRepository) DeferMovieExtras(ctx context.Context, folder
 	rows, err := r.pool.Query(ctx, `
  SELECT mf.id, mf.file_path
  FROM movie_match_queue q JOIN media_files mf ON mf.id=q.media_file_id
+ LEFT JOIN media_items mi ON mi.content_id=mf.content_id
  WHERE q.media_folder_id=$1 AND mf.media_folder_id=$1 AND q.state='pending'
-   AND `+provisionalMovie, folderID)
+   AND `+movieQueueFileNeedsMatchCond, folderID)
 	if err != nil {
 		return nil, err
 	}
@@ -64,22 +61,24 @@ func (r *MovieMatchQueueRepository) DeferMovieExtras(ctx context.Context, folder
 		if len(paths) == 0 {
 			continue
 		}
-		tag, err := r.pool.Exec(ctx, `
- UPDATE movie_match_queue
+		// Failed matches can display extras now. Keep the paths too, since a
+		// later match may delete the provisional owner during a rebind.
+		var waitForMatch bool
+		err := r.pool.QueryRow(ctx, `
+ UPDATE movie_match_queue q
  SET deferred_extra_paths=ARRAY(SELECT DISTINCT unnest(deferred_extra_paths || $3::text[]))
- WHERE media_folder_id=$1 AND media_file_id=$2 AND state='pending'
-   AND EXISTS (SELECT 1 FROM media_files mf
-               WHERE mf.id=$2 AND mf.media_folder_id=$1 AND mf.file_path=$4
-                 AND `+provisionalMovie+`)`, folderID, m.id, paths, m.path)
-		if err != nil {
+ FROM media_files mf LEFT JOIN media_items mi ON mi.content_id=mf.content_id
+ WHERE q.media_folder_id=$1 AND q.media_file_id=$2 AND q.state='pending'
+   AND mf.id=$2 AND mf.media_folder_id=$1 AND mf.file_path=$4
+   AND `+movieQueueFileNeedsMatchCond+`
+ RETURNING q.failure_kind='' AND lower(trim(COALESCE(mi.status, 'pending')))='pending'`, folderID, m.id, paths, m.path).Scan(&waitForMatch)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return nil, err
 		}
-		// If any candidate finished during registration, retry that path
-		// immediately. A different candidate may not own the extra.
-		registered := tag.RowsAffected() != 0
+		// Retry immediately if any candidate finished during registration.
 		for _, path := range paths {
-			if _, seen := deferred[path]; !seen || !registered {
-				deferred[path] = registered
+			if _, seen := deferred[path]; !seen || !waitForMatch {
+				deferred[path] = waitForMatch
 			}
 		}
 	}

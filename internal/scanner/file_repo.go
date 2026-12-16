@@ -3485,18 +3485,30 @@ func (r *FileRepository) GetByExtraID(ctx context.Context, extraID string) ([]*m
 	return scanMediaFiles(rows)
 }
 
-// A pending movie skeleton may disappear on rebind. Count its file as an
-// unresolved primary until matching has selected a stable owner.
+// An unmatched movie can display an extra once its queue row retains that
+// path for a possible rebind. A pending skeleton must wait for matching.
 const extraParentID = `COALESCE(e.series_id, CASE WHEN NOT EXISTS (
 	SELECT 1 FROM movie_match_queue q JOIN media_items mi ON mi.content_id = mf.content_id
-	WHERE q.media_file_id = mf.id AND q.state = 'pending' AND mi.status = 'pending'
-) THEN mf.content_id END)`
+	WHERE q.media_file_id = mf.id AND q.state = 'pending'
+	  AND (lower(trim(mi.status)) = 'pending'
+	       OR (lower(trim(mi.status)) IN ('unmatched', 'ambiguous')
+	           AND NOT COALESCE($4 = ANY(q.deferred_extra_paths), false)))
+) THEN NULLIF(mf.content_id, '') END)`
+
+// A missing owner may still resolve. Distinct known owners cannot agree.
+type extraParent struct {
+	id        string
+	ambiguous bool
+}
+
+const extraParentSelection = `CASE WHEN count(owner) = count(*) AND min(owner) = max(owner) THEN min(owner) ELSE '' END,
+		       COALESCE(min(owner) <> max(owner), false)`
 
 // Prefer an exact filename stem to dotted variants such as Movie.1080p.mkv.
 // Within the winning group every primary must agree, including pending files.
-func (r *FileRepository) FindParentContentIDForStem(ctx context.Context, folderID int, dir, stem string) (string, error) {
+func (r *FileRepository) findExtraParentForStem(ctx context.Context, folderID int, dir, stem, extraPath string) (*extraParent, error) {
 	base := filepath.Join(dir, stem)
-	var parentID *string
+	var parent extraParent
 	err := r.pool.QueryRow(ctx, `
 		WITH candidates AS (
 			SELECT `+extraParentID+` AS owner,
@@ -3506,61 +3518,45 @@ func (r *FileRepository) FindParentContentIDForStem(ctx context.Context, folderI
 			  AND mf.extra_id IS NULL
 			  AND (mf.missing_since IS NULL OR mf.content_id IS NOT NULL OR mf.episode_id IS NOT NULL)
 		)
-		SELECT CASE WHEN count(owner) = count(*) AND min(owner) = max(owner) THEN min(owner) END
+		SELECT `+extraParentSelection+`
 		FROM candidates WHERE strpos(suffix, '/') = 0
 		GROUP BY strpos(suffix, '.') = 0
-		ORDER BY (strpos(suffix, '.') = 0) DESC LIMIT 1`, folderID, pathscope.EscapeLike(base)+".%", base).Scan(&parentID)
+		ORDER BY (strpos(suffix, '.') = 0) DESC LIMIT 1`, folderID, pathscope.EscapeLike(base)+".%", base, extraPath).Scan(&parent.id, &parent.ambiguous)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil
+		return nil, nil
 	}
 	if err != nil {
-		return "", fmt.Errorf("finding parent by stem: %w", err)
+		return nil, fmt.Errorf("finding parent by stem: %w", err)
 	}
-	if parentID == nil {
-		return "", nil
-	}
-	return *parentID, nil
+	return &parent, nil
 }
 
-// FindUnambiguousParentContentIDForDir returns the single content id owning
-// the primary files under dir, or "" when the directory holds no matched
-// content, a pending primary file, or more than one distinct item. Rows
-// marked missing still count: dropping them could leave a sibling as the sole
+// Rows marked missing still count: dropping them could leave a sibling as the sole
 // owner and bind the extra to the wrong item. Rows at excludePaths are
 // ignored: they are extras still carrying a primary link from before they
 // were classified.
-func (r *FileRepository) FindUnambiguousParentContentIDForDir(ctx context.Context, folderID int, dir string, excludePaths []string) (string, error) {
+func (r *FileRepository) findExtraParentForDir(ctx context.Context, folderID int, dir, extraPath string, excludePaths []string) (extraParent, error) {
 	if excludePaths == nil {
 		excludePaths = []string{}
 	}
-	rows, err := r.pool.Query(ctx, `
-		SELECT DISTINCT `+extraParentID+` AS parent_id
-		FROM media_files mf
-		LEFT JOIN episodes e ON e.content_id = mf.episode_id
-		WHERE mf.media_folder_id = $1
-		  AND mf.file_path LIKE $2 ESCAPE '\'
-		  AND mf.file_path <> ALL($3::text[])
-		  AND mf.extra_id IS NULL
-		  AND (mf.missing_since IS NULL OR mf.content_id IS NOT NULL OR mf.episode_id IS NOT NULL)
-		LIMIT 2`, folderID, pathPrefixLike(dir), excludePaths)
+	// Three distinct rows suffice for two known owners plus a possible NULL.
+	var parent extraParent
+	err := r.pool.QueryRow(ctx, `
+		WITH candidates AS (
+			SELECT DISTINCT `+extraParentID+` AS owner
+			FROM media_files mf
+			LEFT JOIN episodes e ON e.content_id = mf.episode_id
+			WHERE mf.media_folder_id = $1
+			  AND mf.file_path LIKE $2 ESCAPE '\'
+			  AND mf.file_path <> ALL($3::text[])
+			  AND mf.extra_id IS NULL
+			  AND (mf.missing_since IS NULL OR mf.content_id IS NOT NULL OR mf.episode_id IS NOT NULL)
+			LIMIT 3
+		)
+		SELECT `+extraParentSelection+`
+		FROM candidates`, folderID, pathPrefixLike(dir), excludePaths, extraPath).Scan(&parent.id, &parent.ambiguous)
 	if err != nil {
-		return "", fmt.Errorf("finding parent by dir: %w", err)
-	}
-	defer rows.Close()
-
-	var parent string
-	for rows.Next() {
-		var parentID *string
-		if err := rows.Scan(&parentID); err != nil {
-			return "", fmt.Errorf("scanning parent id: %w", err)
-		}
-		if parentID == nil || *parentID == "" || parent != "" {
-			return "", nil
-		}
-		parent = *parentID
-	}
-	if err := rows.Err(); err != nil {
-		return "", fmt.Errorf("iterating parent ids: %w", err)
+		return extraParent{}, fmt.Errorf("finding parent by dir: %w", err)
 	}
 	return parent, nil
 }

@@ -487,7 +487,7 @@ func (s *Scanner) extraPathsForMovie(ctx context.Context, folder *models.MediaFo
 		rootSet := walkRootSet(folder.Paths)
 		dirs, stems := map[string][]string{}, map[string][]string{}
 		for _, movie := range movies {
-			// FindParentContentIDForStem accepts any dot-delimited suffix.
+			// findExtraParentForStem accepts any dot-delimited suffix.
 			for stem := movie; filepath.Ext(stem) != ""; {
 				stem = strings.TrimSuffix(stem, filepath.Ext(stem))
 				stems[stem] = append(stems[stem], movie)
@@ -506,7 +506,7 @@ func (s *Scanner) extraPathsForMovie(ctx context.Context, folder *models.MediaFo
 				if len(named) > 0 {
 					owners = named
 				}
-				if len(owners) > 0 && s.linkedExtraOwner(ctx, folder.ID, dir, stem) {
+				if len(owners) > 0 && s.linkedExtraOwner(ctx, folder.ID, dir, stem, extra.Path) {
 					continue
 				}
 			}
@@ -519,12 +519,12 @@ func (s *Scanner) extraPathsForMovie(ctx context.Context, folder *models.MediaFo
 }
 
 // A linked movie can take its trailer immediately, even if a sibling is pending.
-func (s *Scanner) linkedExtraOwner(ctx context.Context, folderID int, dir, stem string) bool {
+func (s *Scanner) linkedExtraOwner(ctx context.Context, folderID int, dir, stem, extraPath string) bool {
 	if stem == "" {
 		return false
 	}
-	id, err := s.fileRepo.FindParentContentIDForStem(ctx, folderID, dir, stem)
-	return err == nil && id != ""
+	parent, err := s.fileRepo.findExtraParentForStem(ctx, folderID, dir, stem, extraPath)
+	return err == nil && parent != nil && parent.id != ""
 }
 
 // A missing entry can also mean that an ancestor symlink lost its target.
@@ -667,13 +667,17 @@ func (s *Scanner) processExtraFiles(
 			continue
 		}
 
-		parentID, err := s.resolveExtraParent(ctx, folder.ID, candidate, rootSet,
+		parent, err := s.resolveExtraParent(ctx, folder.ID, candidate, rootSet,
 			batchByLookupDir[extraParentLookupDir(candidate)])
 		if err != nil {
 			slog.WarnContext(ctx, "scanner: extra parent lookup failed", "component", "scanner", "path", candidate.Path, "error", err)
 			stats.Errors++
 			continue
 		}
+		if parent.ambiguous {
+			continue
+		}
+		parentID := parent.id
 		if parentID == "" {
 			slog.DebugContext(ctx, "scanner: extra parent unresolved, deferring", "component", "scanner",
 				"path", candidate.Path, "kind", candidate.Kind)
@@ -794,26 +798,27 @@ func (s *Scanner) resolveExtraParent(
 	candidate extraCandidate,
 	rootSet map[string]bool,
 	excludePaths []string,
-) (string, error) {
+) (extraParent, error) {
 	dir := extraParentLookupDir(candidate)
 	if candidate.SupplementalDir == "" {
 		stem := extraParentStem(candidate.Path)
 		if stem != "" {
-			parentID, err := s.fileRepo.FindParentContentIDForStem(ctx, folderID, dir, stem)
+			parent, err := s.fileRepo.findExtraParentForStem(ctx, folderID, dir, stem, candidate.Path)
 			if err != nil {
-				return "", err
+				return extraParent{}, err
 			}
-			if parentID != "" {
-				return parentID, nil
+			// A pending stem still takes precedence over unrelated siblings.
+			if parent != nil {
+				return *parent, nil
 			}
 		}
 	}
 	if rootSet[filepath.Clean(dir)] {
 		// The extra (or its supplemental dir) sits at the library root — no
 		// single owner.
-		return "", nil
+		return extraParent{}, nil
 	}
-	return s.fileRepo.FindUnambiguousParentContentIDForDir(ctx, folderID, dir, excludePaths)
+	return s.fileRepo.findExtraParentForDir(ctx, folderID, dir, candidate.Path, excludePaths)
 }
 
 func extraParentStem(path string) string {

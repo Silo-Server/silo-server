@@ -897,6 +897,7 @@ func (w *MatchWorker) processQueuedMovieFile(ctx context.Context, job models.Mov
 		req := w.buildProcessRequestForGroup(ctx, file, skeleton, nil, folder.paths...)
 		result, processErr := w.service.Process(ctx, req)
 		if processErr != nil {
+			w.logStatusUpdateFailure(ctx, skeleton.ContentID, "unmatched", "content_id", skeleton.ContentID, "file_id", file.ID, "path", file.FilePath)
 			queueErr := truncateSeriesQueueError(processErr.Error())
 			if updateErr := w.movieClaimer.UpdateError(ctx, file.ID, job.LeaseToken, queueErr); updateErr != nil {
 				slog.WarnContext(ctx, "metadata: failed to update movie queue error", "component", "metadata",
@@ -910,9 +911,9 @@ func (w *MatchWorker) processQueuedMovieFile(ctx context.Context, job models.Mov
 				"path", file.FilePath,
 				"error", processErr,
 			)
-			w.logStatusUpdateFailure(ctx, skeleton.ContentID, "unmatched", "content_id", skeleton.ContentID, "file_id", file.ID, "path", file.FilePath)
 			return false
 		} else if result != nil && !result.Updated && !result.Pinned {
+			w.logStatusUpdateFailure(ctx, skeleton.ContentID, "unmatched", "content_id", skeleton.ContentID, "file_id", file.ID, "path", file.FilePath)
 			if updateErr := w.updateMovieFailure(ctx, file.ID, job.LeaseToken, result.Decision); updateErr != nil {
 				slog.WarnContext(ctx, "metadata: failed to update movie queue error", "component", "metadata",
 					"file_id", file.ID,
@@ -920,7 +921,6 @@ func (w *MatchWorker) processQueuedMovieFile(ctx context.Context, job models.Mov
 					"error", updateErr,
 				)
 			}
-			w.logStatusUpdateFailure(ctx, skeleton.ContentID, "unmatched", "content_id", skeleton.ContentID, "file_id", file.ID, "path", file.FilePath)
 			return false
 		} else if result == nil || !result.Pinned {
 			// A pinned result is an item an admin left unmatched: nothing

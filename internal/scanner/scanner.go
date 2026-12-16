@@ -3047,7 +3047,13 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 	// inference and matching entirely.
 	if candidate, isExtra := newWatchExtrasClassifier(folder.Type, folder.Paths).classify(cleanFile); isExtra {
 		stats := s.processExtraFiles(ctx, folder, []extraCandidate{candidate}, existingByPath, nil, nil)
-		if stats.Errors > 0 {
+		// File scans have no later folder drain to hand off a pending owner.
+		var result ScanResult
+		stats.addTo(&result)
+		if err := s.RetryDeferredExtras(ctx, folder, &result); err != nil {
+			return err
+		}
+		if result.Errors > 0 {
 			return fmt.Errorf("processing extra file %s failed", cleanFile)
 		}
 		// The Upsert above already nulled this row's content/episode links as
