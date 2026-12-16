@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -1165,24 +1166,23 @@ func checkExactTrailer(t *testing.T, action string) {
 		return
 	}
 	if action == "identify" {
-		// Match outside the queue, then sync as the admin retry action does.
-		worker.ProcessFile(ctx, job.File)
-		if item := h.expectMatched(t, movie, batman); item.contentID == job.File.ContentID {
-			t.Fatal("expected a merge into the existing movie")
-		}
-		if err := queue.SyncForFolder(ctx, folder.ID); err != nil {
-			t.Fatal(err)
-		}
+		h.identifyParkedMovie(t, queue, job.File, trailer)
 	}
 	if parked {
-		if n, err := queue.RetryNowByFolder(ctx, folder.ID); err != nil || n != 1 {
+		if n, err := queue.RetryNowByFolder(ctx, folder.ID); err != nil || n < 1 {
 			t.Fatalf("retry parked movie: %d, %v", n, err)
 		}
-		jobs, err = queue.ClaimByFolderAndPathPrefix(ctx, folder.ID, root, 1, time.Time{})
-		if err != nil || len(jobs) != 1 || jobs[0].ExtrasOnly != (action == "identify") {
-			t.Fatalf("claim after %s: %+v, %v", action, jobs, err)
+		// The merge also made the clip a primary file until reattachment.
+		// Claim both rows and check the movie independently of queue order.
+		jobs, err = queue.ClaimByFolderAndPathPrefix(ctx, folder.ID, root, 2, time.Time{})
+		if err != nil {
+			t.Fatal(err)
 		}
-		job = jobs[0]
+		i := slices.IndexFunc(jobs, func(claim models.MovieMatchJob) bool { return claim.File.ID == job.File.ID })
+		if i < 0 || jobs[i].ExtrasOnly != (action == "identify") {
+			t.Fatalf("claim after %s: %+v", action, jobs)
+		}
+		job = jobs[i]
 	}
 	queue.SetExtraAttacher(worker.MovieExtraAttacher(h.scan.AttachMovieExtras))
 	worker.SetMovieFileClaimer(&heldMovieClaim{queue, job})
@@ -1192,12 +1192,39 @@ func checkExactTrailer(t *testing.T, action string) {
 	if parked {
 		item := h.expectMatched(t, movie, batman)
 		h.expectSingleTrailer(t, item.contentID)
+		if pending, parked, err := queue.CountStatesByFolder(ctx, folder.ID); err != nil || pending+parked != 0 {
+			t.Fatalf("remaining jobs: %d pending %d parked: %v", pending, parked, err)
+		}
 		return
 	}
 	if item := h.itemOf(t, movie); item.status != "matched" || item.contentID != job.File.ContentID {
 		t.Fatalf("expected confirmed skeleton, got %+v", item)
 	}
 	h.expectSingleTrailer(t, job.File.ContentID)
+}
+
+func (h *ingestHarness) identifyParkedMovie(t *testing.T, queue *metadata.MovieMatchQueueRepository, file *models.MediaFile, trailer string) {
+	t.Helper()
+	ctx := t.Context()
+	// Match outside the queue, then sync as the admin retry action does.
+	if _, err := h.service.Process(ctx, metadata.ProcessRequest{
+		ContentID: file.ContentID, Mode: metadata.ModeIdentify, Language: "en",
+		ProviderIDs: map[string]string{"tmdb": batman.tmdb},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if item := h.expectMatched(t, file.FilePath, batman); item.contentID == file.ContentID {
+		t.Fatal("expected a merge into the existing movie")
+	}
+	var removed bool
+	if err := h.pool.QueryRow(ctx, `SELECT NOT EXISTS(SELECT FROM media_items WHERE content_id=$1)
+			AND NOT EXISTS(SELECT FROM media_extras WHERE content_id=$2)
+			AND EXISTS(SELECT FROM media_files WHERE file_path=$3 AND extra_id IS NULL)`, file.ContentID, contentid.ForLocal(trailer), trailer).Scan(&removed); err != nil || !removed {
+		t.Fatalf("expected Identify to remove provisional movie, trailer and link: %v", err)
+	}
+	if err := queue.SyncForFolder(ctx, file.MediaFolderID); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (h *ingestHarness) checkParkedTrailerInPlace(t *testing.T, queue *metadata.MovieMatchQueueRepository, file *models.MediaFile) {

@@ -513,7 +513,38 @@ func checkDeferredConversion(t *testing.T, independent bool) {
 		t.Fatalf("remaining movie claims = %q, want %q", got, want)
 	}
 	if independent {
+		t.Run("former owner deleted", func(t *testing.T) { l.checkDeletedOwner(t, path, movie) })
 		t.Run("competing claims", func(t *testing.T) { l.checkCompetingClaims(t, path, movie) })
+	}
+}
+
+func (l *batchedScanLibrary) checkDeletedOwner(t *testing.T, path, movie string) {
+	ctx := t.Context()
+	former := movie + "-provisional"
+	if _, err := l.pool.Exec(ctx, "INSERT INTO media_items (content_id,type,title,status) VALUES ($1,'movie','Former','unmatched')", former); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.pool.Exec(ctx, "UPDATE media_extras SET parent_id=$1 WHERE parent_id=$2", former, movie); err != nil {
+		t.Fatal(err)
+	}
+	extras := []extraCandidate{{Path: path, Kind: models.ExtraKindTrailer}}
+	state, err := l.scanner.loadExtraScanState(ctx, l.folder.ID, extras)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	state[path].ProbeUpdatedAt = &now
+	if _, err := l.pool.Exec(ctx, "DELETE FROM media_items WHERE content_id=$1", former); err != nil {
+		t.Fatal(err)
+	}
+	stats := l.scanner.processExtraFiles(ctx, l.folder, extras, state, nil, &deferredAttachment{})
+	if stats.Errors > 0 {
+		if err := l.scanner.RetryDeferredExtras(ctx, l.folder, &ScanResult{deferredExtras: extras}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if file, err := l.scanner.fileRepo.GetByPath(ctx, path); err != nil || file.ExtraID == "" {
+		t.Fatalf("missing trailer link after owner deletion: %v", err)
 	}
 }
 
