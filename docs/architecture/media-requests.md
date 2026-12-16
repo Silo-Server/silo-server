@@ -661,7 +661,10 @@ across all accounts for up to 24 hours after completion. The block ends sooner
 if Requests records that the media reached the library. The title annotations
 report `requestable: false` and `reason: already_requested` while the block
 applies. Creation checks again inside the transaction, before consuming quota.
-A series already in the library can still be requested for its missing seasons.
+Admin retry checks under the same title lock. A series already in the library
+can still be requested for its missing seasons, and an admin can retry a failed
+quality tier when the library already holds another copy. Requests records
+library confirmation before attempting to deliver fulfillment notifications.
 
 ## What a requester sees
 

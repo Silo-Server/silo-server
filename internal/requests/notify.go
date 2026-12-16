@@ -82,8 +82,7 @@ func (s *Service) notifyApproval(ctx context.Context, req Request, origin Approv
 // the next reconcile run.
 const notifyFulfilledLimit = 100
 
-// markNotifyChecked stamps a completed request the fulfilled pass checked
-// without notifying, which rotates it behind the others.
+// markNotifyChecked rotates a completed request behind the others.
 func (s *Service) markNotifyChecked(ctx context.Context, id string) {
 	if err := s.store.MarkReconciled(ctx, id); err != nil {
 		slog.WarnContext(ctx, "request fulfill-notify: stamp check failed", "component", "requests",
@@ -91,19 +90,13 @@ func (s *Service) markNotifyChecked(ctx context.Context, id string) {
 	}
 }
 
-// notifyFulfilledPending notifies completed requests whose media has arrived
-// in the catalog. Requests completed by an integration before the library
-// scan imports the files stay pending (fulfilled_notified_at IS NULL) and are
-// re-checked every run until presence confirms — the notification means
-// "watchable in Silo", not "download finished". The delivery insert is
+// notifyFulfilledPending records availability once the requested media is
+// in the catalog. Delivery can be retried independently. The delivery insert is
 // idempotent (partial unique index per request), so the notify-then-stamp
 // ordering can never double-send: a crash between the two retries into a
 // dedupe no-op.
 func (s *Service) notifyFulfilledPending(ctx context.Context) {
-	if s.notifier == nil {
-		return
-	}
-	candidates, err := s.store.ListFulfilledUnnotified(ctx, notifyFulfilledLimit)
+	candidates, err := s.store.ListFulfilledUnnotified(ctx, notifyFulfilledLimit, s.notifier != nil)
 	if err != nil {
 		slog.WarnContext(ctx, "request fulfill-notify: list candidates failed", "component", "requests", "err", err)
 		return
@@ -112,11 +105,11 @@ func (s *Service) notifyFulfilledPending(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
+		s.markNotifyChecked(ctx, req.ID)
 		matches, err := s.lookupPresence(ctx, req.MediaType, []PresenceCandidate{requestPresenceCandidate(*req)})
 		if err != nil {
 			slog.WarnContext(ctx, "request fulfill-notify: presence lookup failed", "component", "requests",
 				"request_id", req.ID, "tmdb_id", req.TMDBID, "err", err)
-			s.markNotifyChecked(ctx, req.ID)
 			continue
 		}
 		match := matches[req.TMDBID]
@@ -124,13 +117,17 @@ func (s *Service) notifyFulfilledPending(ctx context.Context) {
 		if err != nil {
 			slog.WarnContext(ctx, "request fulfill-notify: season lookup failed", "component", "requests",
 				"request_id", req.ID, "err", err)
-			s.markNotifyChecked(ctx, req.ID)
 			continue
 		}
 		if !fulfilled {
-			// Not in the catalog yet (or not every requested season); retry
-			// next run, after the requests not checked as recently.
-			s.markNotifyChecked(ctx, req.ID)
+			continue
+		}
+		if err := s.store.RecordLibraryConfirmation(ctx, req.ID); err != nil {
+			slog.WarnContext(ctx, "request library confirmation failed", "component", "requests",
+				"request_id", req.ID, "err", err)
+			continue
+		}
+		if s.notifier == nil {
 			continue
 		}
 		followers, err := s.store.ListRequestFollowers(ctx, *req)

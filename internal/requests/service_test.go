@@ -1079,7 +1079,7 @@ func (f *fakeStore) ListDownloadingRequests(_ context.Context, limit int) ([]*Re
 	return out, nil
 }
 
-func (f *fakeStore) ListFulfilledUnnotified(context.Context, int) ([]*Request, error) {
+func (f *fakeStore) ListFulfilledUnnotified(context.Context, int, bool) ([]*Request, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	out := make([]*Request, 0, len(f.unnotified))
@@ -1091,6 +1091,8 @@ func (f *fakeStore) ListFulfilledUnnotified(context.Context, int) ([]*Request, e
 	}
 	return out, nil
 }
+
+func (f *fakeStore) RecordLibraryConfirmation(context.Context, string) error { return nil }
 
 func (f *fakeStore) SetExternalIDs(_ context.Context, id string, tvdbID int, imdbID string) (int, error) {
 	f.mu.Lock()
@@ -1286,7 +1288,7 @@ func (f *fakeStore) DeleteFailed(_ context.Context, id string) error {
 	return nil
 }
 
-func (f *fakeStore) ReopenFailed(_ context.Context, id string, _ Viewer) (*Request, error) {
+func (f *fakeStore) ReopenFailed(_ context.Context, id string, _ Viewer, _ bool) (*Request, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	req := f.lookupLocked(id)

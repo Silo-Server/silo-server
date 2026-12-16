@@ -1260,7 +1260,19 @@ func (s *Service) Retry(ctx context.Context, viewer Viewer, id string) (*Request
 	if !viewer.IsAdmin {
 		return nil, ErrForbidden
 	}
-	reopened, err := s.store.ReopenFailed(ctx, strings.TrimSpace(id), viewer)
+	id = strings.TrimSpace(id)
+	failed, err := s.store.GetRequest(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if failed.Outcome != OutcomeFailed {
+		return nil, ErrInvalidState
+	}
+	matches, err := s.lookupPresence(withoutPresenceBackfill(ctx), failed.MediaType, []PresenceCandidate{requestPresenceCandidate(*failed)})
+	if err != nil {
+		return nil, err
+	}
+	reopened, err := s.store.ReopenFailed(ctx, id, viewer, matches[failed.TMDBID].Available)
 	if err != nil {
 		return nil, err
 	}
@@ -1330,9 +1342,7 @@ func (s *Service) ReconcileRequests(ctx context.Context, limit int) (ReconcileRe
 	// Presence-gated fulfillment notifications: completion above (and via the
 	// per-target aggregate path) only marks status; the notification fires
 	// once the media is confirmed present in the catalog.
-	if s.notifier != nil {
-		s.notifyFulfilledPending(ctx)
-	}
+	s.notifyFulfilledPending(ctx)
 	return result, nil
 }
 
