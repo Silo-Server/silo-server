@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { EpisodeListItem } from "@/api/types";
 import {
   useCatalogItemDetail,
@@ -15,14 +15,14 @@ import {
 } from "@/lib/upcomingEpisodes";
 import {
   MissingEpisodeCard,
-  MissingFoldCard,
+  MissingFoldButton,
   type MissingRequestState,
   MissingStackCard,
   UpcomingEpisodeCard,
 } from "./components/UnavailableEpisodeCards";
-import type { EpisodeGridExtra } from "./components/SeasonEpisodeGrid";
+import type { UnavailableEpisodeCard } from "./seriesNavigation";
 
-/** The season whose episodes the grid lists: a season page's item, or a single-season show's only season. */
+/** The selected season and its parent series. */
 export interface UnavailableEpisodesSeason {
   content_id: string;
   season_number?: number | null;
@@ -57,7 +57,7 @@ function useLocalDay(enabled: boolean) {
 }
 
 /**
- * The cards a season's episode grid shows for episodes the library has no file
+ * The cards the episode carousel shows for episodes the library has no file
  * for: upcoming episodes, missing ones (runs of more than three folded into a
  * stack), and the season request a missing card offers. Requests name seasons,
  * so the request asks for this season; the server's request state for it
@@ -71,7 +71,8 @@ export function useUnavailableEpisodeCards(
   episodesLoading: boolean,
   libraryId?: number,
   episodeLabels?: string,
-): EpisodeGridExtra[] {
+  revealCard?: (key: string) => void,
+): UnavailableEpisodeCard[] {
   const t = useT();
   const { profile } = useCurrentProfile();
   const unavailable = useCatalogItemUnavailableEpisodes(item.content_id, libraryId);
@@ -95,12 +96,12 @@ export function useUnavailableEpisodeCards(
   // Unfolded stacks, keyed by their first episode.
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   // The card that takes focus next, because the one that had it is gone: a
-  // stack's leading Fold card when it unfolds, the stack when it folds back.
+  // stack's leading Fold button when it unfolds, the stack when it folds back.
   const refocus = useRef<string | null>(null);
   const focusTarget = (key: string) => (button: HTMLButtonElement | null) => {
     if (button && refocus.current === key) {
       refocus.current = null;
-      button.focus();
+      button.focus({ preventScroll: true });
     }
   };
   // The page can move to another season without remounting: start it folded.
@@ -142,21 +143,25 @@ export function useUnavailableEpisodeCards(
           }
         : seasonRequest;
 
-  const setFolded = (key: string, open: boolean) => {
-    refocus.current = open ? `${key}:start` : key;
+  const toggleStack = (key: string, firstId?: string) => {
+    const destination = firstId ?? key;
+    refocus.current = destination;
+    // The other end of a long run may be on a different carousel page.
+    revealCard?.(destination);
     setUnfolded((prev) => {
       const next = new Set(prev);
-      if (open) next.add(key);
+      if (firstId) next.add(key);
       else next.delete(key);
       return next;
     });
   };
-  const missingCard = (episode: EpisodeListItem): EpisodeGridExtra => ({
+  const missingCard = (episode: EpisodeListItem, fold?: ReactNode): UnavailableEpisodeCard => ({
     key: episode.content_id,
-    episodeNumber: episode.episode_number,
+    episode,
     node: (
       <MissingEpisodeCard
         episode={episode}
+        fold={fold}
         art={artFor(episode)}
         request={request}
         episodeLabels={episodeLabels}
@@ -168,7 +173,7 @@ export function useUnavailableEpisodeCards(
     split.missing,
     [...episodes, ...split.upcoming].map((episode) => episode.episode_number),
   );
-  const missingCards = groups.flatMap((group): EpisodeGridExtra[] => {
+  const missingCards = groups.flatMap((group): UnavailableEpisodeCard[] => {
     if (group.kind === "single") return [missingCard(group.episode)];
     const [first] = group.episodes;
     const last = group.episodes[group.episodes.length - 1] ?? first;
@@ -177,44 +182,42 @@ export function useUnavailableEpisodeCards(
       return [
         {
           key,
-          episodeNumber: first.episode_number,
+          episode: first,
+          last,
           node: (
             <MissingStackCard
               episodes={group.episodes}
               art={artFor(first)}
               request={request}
               buttonRef={focusTarget(key)}
-              onExpand={() => setFolded(key, true)}
+              onExpand={() => toggleStack(key, first.content_id)}
               episodeLabels={episodeLabels}
             />
           ),
         },
       ];
     }
-    // A Fold card at each end, so a long unfolded run folds back from either side.
-    const fold = (end: string, episodeNumber: number): EpisodeGridExtra => ({
-      key: `${key}:${end}`,
-      episodeNumber,
-      node: (
-        <MissingFoldCard
-          count={group.episodes.length}
-          buttonRef={focusTarget(`${key}:${end}`)}
-          onFold={() => setFolded(key, false)}
-        />
+    // Keep the Fold controls on the episodes themselves. A separate control
+    // would use the last slot on a page and push the first episode off it.
+    return group.episodes.map((episode) =>
+      missingCard(
+        episode,
+        (episode === first || episode === last) && (
+          <MissingFoldButton
+            count={group.episodes.length}
+            buttonRef={focusTarget(episode.content_id)}
+            onFold={() => toggleStack(key)}
+          />
+        ),
       ),
-    });
-    return [
-      fold("start", first.episode_number),
-      ...group.episodes.map(missingCard),
-      fold("end", last.episode_number),
-    ];
+    );
   });
 
   return [
     ...missingCards,
     ...split.upcoming.map((episode) => ({
       key: episode.content_id,
-      episodeNumber: episode.episode_number,
+      episode,
       node: (
         <UpcomingEpisodeCard
           episode={episode}

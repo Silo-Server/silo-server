@@ -157,22 +157,26 @@ export function invalidateSeriesEpisodes(queryClient: QueryClient, seriesId: str
   return Promise.all([
     resetSeasonRequests(queryClient, seriesId),
     queryClient.invalidateQueries({ queryKey: episodeKeys.seasons(seriesId) }),
-    queryClient.invalidateQueries({ queryKey: ["catalog", "series", seriesId, "seasons"] }),
     queryClient.invalidateQueries({ queryKey: episodeKeys.all }),
-    reloadItemEpisodeLists(queryClient),
+    reloadItemEpisodeLists(queryClient, seriesId),
   ]);
 }
 
 /**
  * A season's playable and missing episodes carry the numbers a refresh or
- * renumber changed. Their lists are keyed by season, which callers do not know.
+ * renumber changed. The carousel uses the series and season number for the
+ * playable list, but unavailable lists use season IDs that callers do not know.
  * A first read still running started before the change, and invalidation would
  * join it rather than read again, so it is cancelled first.
  */
-async function reloadItemEpisodeLists(queryClient: QueryClient) {
+async function reloadItemEpisodeLists(queryClient: QueryClient, seriesId: string) {
   const filters = {
     queryKey: catalogKeys.all,
-    predicate: (query: { queryKey: readonly unknown[] }) => isItemEpisodeListKey(query.queryKey),
+    predicate: (query: { queryKey: readonly unknown[] }) =>
+      isItemEpisodeListKey(query.queryKey) ||
+      (query.queryKey[1] === "series" &&
+        query.queryKey[2] === seriesId &&
+        query.queryKey[3] === "seasons"),
   };
   await queryClient.cancelQueries(filters);
   await queryClient.invalidateQueries(filters);

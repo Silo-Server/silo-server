@@ -7,6 +7,7 @@ import type {
   FileVersion,
   ItemDetail,
   MangaSeriesFiles,
+  Season,
   SeasonDetailResponse,
   SeasonsResponse,
 } from "@/api/types";
@@ -54,19 +55,6 @@ export async function fetchCatalogItemVersions(
     signal: signalOf(options),
   });
   return versions.items.map(fileVersionFromV2);
-}
-
-export async function fetchCatalogItemEpisodes(
-  id: string,
-  libraryId?: number,
-  options?: ReadOptions,
-): Promise<EpisodesResponse> {
-  const episodes = await v2("GET /api/v2/catalog/items/{id}/episodes", {
-    path: { id },
-    query: { ...libraryQuery(libraryId), ...artworkQuery("episodes") },
-    signal: signalOf(options),
-  });
-  return { episodes: episodes.items.map(episodeFromV2) };
 }
 
 export async function fetchCatalogItemUnavailableEpisodes(
@@ -262,14 +250,6 @@ export function useCatalogItemUnavailableEpisodes(
   return list.data?.episodes ?? NO_UNAVAILABLE_EPISODES;
 }
 
-export function useCatalogItemEpisodes(id: string | undefined, libraryId?: number) {
-  return useQuery({
-    queryKey: catalogKeys.itemEpisodes(id!, libraryId),
-    queryFn: ({ signal }) => fetchCatalogItemEpisodes(id!, libraryId, { signal }),
-    enabled: !!id,
-  });
-}
-
 /**
  * Warms an item's detail query ahead of opening it. It keeps the app's retry
  * policy: an item page opened while this is still running joins this request.
@@ -286,30 +266,31 @@ export function prefetchCatalogItemDetail(
 }
 
 /**
- * Returns a callback that warms a season detail page (item detail + episodes),
- * so opening it from a series page renders without a request waterfall.
+ * The series already has the seasons. Only warm the row a pill will reveal.
  * Prefetches are no-ops while the cached data is fresh.
  */
-export function usePrefetchCatalogSeason(libraryId?: number) {
+export function usePrefetchCatalogSeason(seriesId: string, libraryId?: number) {
   const queryClient = useQueryClient();
   return useCallback(
-    (seasonId: string) =>
-      Promise.all([
-        prefetchCatalogItemDetail(queryClient, seasonId, libraryId),
-        queryClient.prefetchQuery({
-          queryKey: catalogKeys.itemEpisodes(seasonId, libraryId),
-          queryFn: ({ signal }) => fetchCatalogItemEpisodes(seasonId, libraryId, { signal }),
-        }),
-      ]),
-    [queryClient, libraryId],
+    (season: Season) =>
+      queryClient.prefetchQuery({
+        queryKey: catalogKeys.seasonEpisodes(seriesId, season.season_number, libraryId),
+        queryFn: ({ signal }) =>
+          fetchCatalogSeasonEpisodes(seriesId, season.season_number, libraryId, { signal }),
+      }),
+    [queryClient, seriesId, libraryId],
   );
 }
 
-export function useCatalogSeriesSeasons(seriesId: string | undefined, libraryId?: number) {
+export function useCatalogSeriesSeasons(
+  seriesId: string | undefined,
+  libraryId?: number,
+  { enabled = true }: { enabled?: boolean } = {},
+) {
   return useQuery({
     queryKey: catalogKeys.seriesSeasons(seriesId!, libraryId),
     queryFn: ({ signal }) => fetchCatalogSeriesSeasons(seriesId!, libraryId, { signal }),
-    enabled: !!seriesId,
+    enabled: enabled && !!seriesId,
   });
 }
 

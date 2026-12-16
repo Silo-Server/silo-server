@@ -15,6 +15,7 @@ import { formatEpisodeNumberRange } from "@/lib/episodeRange";
 import { isEpisodeStill, isEpisodeUnwatched, SPOILER_IMAGE_CLASS } from "@/lib/episodeSpoilers";
 import { decodeThumbhash } from "@/lib/thumbhash";
 import { cn } from "@/lib/utils";
+import { getSeasonDisplayTitle } from "@/lib/seasonLabels";
 import type { EpisodeListItem, Season } from "@/api/types";
 import type { ItemMemberState } from "@/api/v2/watchTogetherMemberState";
 import type { WatchTogetherRoomMember } from "@/lib/watchTogether";
@@ -94,12 +95,6 @@ function seasonProgressLabel(season: Season, t: Translate) {
   if (seen === 0 && u.in_progress_count === 0) return t("web.watchTogether.series.unwatched");
   if (seen === total) return t("web.watchTogether.series.allWatched");
   return t("web.watchTogether.series.watchedOf", { seen: seen, total: total });
-}
-
-function seasonName(season: Season, t: Translate) {
-  return season.is_specials
-    ? t("web.watchTogether.common.specials")
-    : t("web.watchTogether.common.season", { number: season.season_number });
 }
 
 function EpisodeStill({ episode, hidden }: { episode: EpisodeListItem; hidden: boolean }) {
@@ -264,7 +259,7 @@ export function SeriesDrilldown({
       episode: formatEpisodeNumberRange(episode),
     });
   const seasonHeading = currentSeason
-    ? seasonName(currentSeason, t)
+    ? getSeasonDisplayTitle(currentSeason)
     : t("web.watchTogether.series.episodes");
 
   return (
@@ -364,7 +359,9 @@ export function SeriesDrilldown({
                     : "text-muted-foreground hover:text-foreground hover:bg-white/[0.05]"
                 }`}
               >
-                <span className="text-xs font-semibold whitespace-nowrap">{seasonName(s, t)}</span>
+                <span className="text-xs font-semibold whitespace-nowrap">
+                  {getSeasonDisplayTitle(s)}
+                </span>
                 {progress ? (
                   <span className="text-muted-foreground text-[0.625rem]">
                     {t("web.watchTogether.series.youProgress", { progress })}

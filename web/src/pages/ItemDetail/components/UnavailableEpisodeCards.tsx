@@ -9,7 +9,7 @@ import {
   Loader2,
   Plus,
 } from "lucide-react";
-import { useId, useState, type Ref } from "react";
+import { useId, useState, type Ref, type ReactNode } from "react";
 import type { EpisodeListItem } from "@/api/types";
 import { useT } from "@/i18n";
 import { formatDate, parseCalendarDate } from "@/lib/datetime";
@@ -21,11 +21,11 @@ import { episodeCardTitleParts } from "./episodeCardText";
 
 /*
  * Cards for the episodes of a season the library has no file for, placed in
- * the season's episode grid by episode number:
+ * the episode carousel by episode number:
  *   - upcoming (airs today or later): faded, dashed and hatched, "Airs – date";
  *   - missing (aired, no file): amber, "Aired date", with the season request;
  *   - a stack folding more than three missing episodes in a row, and the Fold
- *     cards that sit at both ends of an unfolded stack.
+ *     controls on the first and last cards of an unfolded stack.
  * A series labeled by air date names its episodes by date instead of SxxEyy,
  * as its playable cards do.
  */
@@ -282,11 +282,13 @@ export function MissingEpisodeCard({
   episode,
   art,
   request,
+  fold,
   episodeLabels,
 }: {
   episode: EpisodeListItem;
   art: UnavailableArtwork;
   request: MissingRequestState;
+  fold?: ReactNode;
   /** The series' episode labels: "air_date" names episodes by date. */
   episodeLabels?: string;
 }) {
@@ -318,6 +320,7 @@ export function MissingEpisodeCard({
         </p>
         <p className="flex items-center gap-2 text-xs">
           <Tag tone="missing">{t("web.detail.missing.tag")}</Tag>
+          {fold}
         </p>
       </div>
     </div>
@@ -448,7 +451,7 @@ export function MissingStackCard({
 }
 
 /** Sits at each end of an unfolded run of missing episodes and folds it back into a stack. */
-export function MissingFoldCard({
+export function MissingFoldButton({
   count,
   buttonRef,
   onFold,
@@ -467,11 +470,11 @@ export function MissingFoldCard({
       type="button"
       aria-labelledby={`${titleId} ${countId}`}
       onClick={onFold}
-      className={`text-warning-label flex aspect-video w-full flex-col items-center justify-center gap-2 border-2 border-dashed border-amber-500/50 px-3 text-center text-sm font-semibold transition-colors hover:border-amber-500 hover:bg-amber-500/10 ${CARD_FRAME}`}
+      className="text-warning-label inline-flex min-w-0 items-center gap-1 rounded px-1 py-1.5 font-semibold hover:bg-amber-500/10"
     >
-      <ChevronsRightLeft className="h-6 w-6" aria-hidden />
+      <ChevronsRightLeft className="size-4 shrink-0" aria-hidden />
       <span id={titleId}>{t("web.detail.missing.fold")}</span>
-      <span id={countId} className="text-warning-label text-xs font-medium">
+      <span id={countId} className="sr-only">
         {t("web.detail.missing.stackCount", { count })}
       </span>
     </button>

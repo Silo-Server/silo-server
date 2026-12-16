@@ -596,11 +596,12 @@ describe("useSeasonRequest", () => {
     queryClient.clear();
   });
 
-  // The season grid merges its playable and missing episodes by number, so
+  // The carousel merges its playable and missing episodes by number, so
   // both lists must answer with the renumbered episodes.
   it.each([
     { list: "missing", key: catalogKeys.itemUnavailableEpisodes("season-2") },
     { list: "playable", key: catalogKeys.itemEpisodes("season-2") },
+    { list: "library scoped", key: catalogKeys.seasonEpisodes("series-1", 2, 7) },
   ])(
     "reads a season's $list episodes again when its first read was still running as the renumbering ended",
     async ({ key }) => {
