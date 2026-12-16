@@ -619,7 +619,9 @@ play ID or an item-detail ETag alone does not identify a negotiated play.
 A duplicate `PlaybackInfo` can replace an unstarted play. With a valid login
 token, a static request can follow the immediately preceding play's ID or tag
 to its equivalent replacement. The old ID and tag no longer grant access on
-their own. If the tagged play is gone, a token-authenticated request naming
+their own. Once the signed-in player opens the replacement through the
+previous ID or tag, it can use that previous ID for keepalives, progress
+and stop reports. If the tagged play is gone, a token-authenticated request naming
 an exact source can still open the original file under current access and
 bitrate limits.
 
@@ -847,6 +849,10 @@ setting from the database, so a change applies on every API server without a
 restart, and requests that carry a credential never read it. An unreadable
 setting refuses the grant. Each grant is logged as `jellycompat static stream
 granted without credentials` with the negotiating client's name and version.
+
+When the address alone grants access, Silo serves the original file.
+A stale `Tag` or `PlaySessionId` on that request cannot select a replacement
+remux or change which ID Silo accepts for playback reports.
 
 A grant authorizes GET/HEAD for its negotiated item and source; catalog item and
 source IDs alone are not credentials. An invalid explicit token does not fall
