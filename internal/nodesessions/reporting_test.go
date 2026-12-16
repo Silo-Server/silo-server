@@ -20,74 +20,10 @@ import (
 // list the same sessions, and ListAll must read the records the core wrote
 // from the reports as it reads the records a tracker writes itself.
 func TestReportedSessionsReadLikeTheRecordsATrackerWrites(t *testing.T) {
-	const (
-		nodeID   = 7
-		nodeURL  = "http://proxy-a:8090"
-		nodeName = "proxy-a"
-	)
+	rt := newRoundTrip(t)
 	ctx := t.Context()
-	own, ownRedis := startMiniredis(t)   // the Redis a tracker writes to itself
-	core, coreRedis := startMiniredis(t) // the core's Redis, written from reports
-	writing := NewTracker(ownRedis, nodeURL, nodeName, "proxy")
-	reporting := NewReportingTracker(nodeURL, nodeName, "proxy")
-	trackers := map[string]*Tracker{"tracker with Redis": writing, "reporting tracker": reporting}
-
-	started := time.Now().Add(-time.Hour).UTC().Truncate(time.Second)
-	session := func(id, kind string, minutes int) SessionInfo {
-		at := started.Add(time.Duration(minutes) * time.Minute)
-		return SessionInfo{SessionID: id, NodeURL: nodeURL, NodeName: nodeName, Type: kind,
-			StartedAt: at.Format(time.RFC3339), StartedAtUnixNano: at.UnixNano(), AuthUserID: 3, MediaFileID: 11}
-	}
-	remux, play, hls := session("remux-1", "remux", 1), session("play-1", "direct_play", 2), session("hls-1", "transcode", 3)
-
-	report := func() {
-		t.Helper()
-		sent := reporting.ReportSnapshot()
-		if err := IngestNodeSessions(ctx, coreRedis, nodeID, nodeURL, nodeName, sent.Sessions, time.Now()); err != nil {
-			t.Fatal(err)
-		}
-		sent.Acknowledge()
-	}
-	// pass lets d go by for both trackers and both Redis servers, with the
-	// refresh loop and the node's reports running.
-	pass := func(d time.Duration) {
-		t.Helper()
-		for d > 0 {
-			step := min(d, refreshInt)
-			d -= step
-			for _, tr := range trackers {
-				setBack(tr, step)
-			}
-			own.FastForward(step)
-			core.FastForward(step)
-			for _, tr := range trackers {
-				tr.refreshAll(ctx)
-			}
-			writing.waitWrites(ctx)
-			report()
-		}
-	}
-	check := func(step string, want ...SessionInfo) {
-		t.Helper()
-		writing.waitWrites(ctx)
-		report()
-		sortNewestFirst(want)
-		for name, tr := range trackers {
-			if got := tr.ActiveCount(); got != len(want) {
-				t.Fatalf("%s: %s counts %d sessions, want %d", step, name, got, len(want))
-			}
-			got := tr.ReportSnapshot().Sessions
-			sortNewestFirst(got)
-			if !slices.Equal(got, want) {
-				t.Fatalf("%s: %s lists\n%+v\nwant\n%+v", step, name, got, want)
-			}
-		}
-		for name, rdb := range map[string]*redis.Client{"the tracker wrote": ownRedis, "the core wrote from the report": coreRedis} {
-			if got := listedSessions(t, rdb); !slices.Equal(got, want) {
-				t.Fatalf("%s: ListAll of the records %s reads\n%+v\nwant\n%+v", step, name, got, want)
-			}
-		}
-	}
+	trackers := rt.trackers()
+	remux, play, hls := rt.session("remux-1", "remux", 1), rt.session("play-1", "direct_play", 2), rt.session("hls-1", "transcode", 3)
 
 	type requests struct {
 		remux []func(context.Context)
@@ -101,33 +37,226 @@ func TestReportedSessionsReadLikeTheRecordsATrackerWrites(t *testing.T) {
 		}
 		tr.Touch(ctx, hls)
 	}
-	check("while every session is served", remux, play, hls)
+	rt.checkSessions("while every session is served", remux, play, hls)
 
 	for _, tr := range trackers {
 		held[tr].play(ctx, true)
 		held[tr].remux[0](ctx)
 	}
-	check("in the gap after a direct play's request", remux, play, hls)
+	rt.checkSessions("in the gap after a direct play's request", remux, play, hls)
 
-	pass(25 * time.Second)
+	rt.passWithRefresh(25 * time.Second)
 	for _, tr := range trackers {
 		tr.Touch(ctx, hls)
 	}
-	check("25 seconds into the linger", remux, play, hls)
+	rt.checkSessions("25 seconds into the linger", remux, play, hls)
 
-	pass(sessionTTL - 24*time.Second)
-	check("once the linger has ended", remux, hls)
+	rt.passWithRefresh(sessionTTL - 24*time.Second)
+	rt.checkSessions("once the linger has ended", remux, hls)
 
 	for _, tr := range trackers {
 		held[tr].remux[1](ctx)
 	}
-	check("after the last request of the remux ended", hls)
+	rt.checkSessions("after the last request of the remux ended", hls)
 
 	// A record a tracker wrote for a session kept by Touch outlives the count
 	// by up to a TTL after its last refresh; a reported one ends with the
 	// count. They read alike once the written one has expired.
-	pass(2*sessionTTL + refreshInt)
-	check("after the relay stopped")
+	rt.passWithRefresh(2*sessionTTL + refreshInt)
+	rt.checkSessions("after the relay stopped")
+}
+
+// roundTrip runs one sequence of requests through two trackers: one that
+// writes its records to a Redis of its own, and one that reports them to a
+// core, which writes them to its Redis as it ingests each report.
+type roundTrip struct {
+	t                   *testing.T
+	own, core           *miniredis.Miniredis
+	ownRedis, coreRedis *redis.Client
+	writing, reporting  *Tracker
+	// started is when the sessions rt.session builds start counting from.
+	started time.Time
+}
+
+const (
+	roundTripNodeID   = 7
+	roundTripNodeURL  = "http://proxy-a:8090"
+	roundTripNodeName = "proxy-a"
+)
+
+func newRoundTrip(t *testing.T) *roundTrip {
+	t.Helper()
+	rt := &roundTrip{t: t, started: time.Now().Add(-time.Hour).UTC().Truncate(time.Second)}
+	rt.own, rt.ownRedis = startMiniredis(t)   // the Redis a tracker writes to itself
+	rt.core, rt.coreRedis = startMiniredis(t) // the core's Redis, written from reports
+	rt.writing = NewTracker(rt.ownRedis, roundTripNodeURL, roundTripNodeName, "proxy")
+	rt.reporting = NewReportingTracker(roundTripNodeURL, roundTripNodeName, "proxy")
+	return rt
+}
+
+func (rt *roundTrip) trackers() map[string]*Tracker {
+	return map[string]*Tracker{"tracker with Redis": rt.writing, "reporting tracker": rt.reporting}
+}
+
+// stores names the two Redis servers by who wrote their records.
+func (rt *roundTrip) stores() map[string]*redis.Client {
+	return map[string]*redis.Client{"the tracker wrote": rt.ownRedis, "the core wrote from the report": rt.coreRedis}
+}
+
+// session builds the record of a session that started minutes after
+// rt.started.
+func (rt *roundTrip) session(id, kind string, minutes int) SessionInfo {
+	at := rt.started.Add(time.Duration(minutes) * time.Minute)
+	return SessionInfo{SessionID: id, NodeURL: roundTripNodeURL, NodeName: roundTripNodeName, Type: kind,
+		StartedAt: at.Format(time.RFC3339), StartedAtUnixNano: at.UnixNano(), AuthUserID: 3, MediaFileID: 11}
+}
+
+// age lets d go by for both trackers and both Redis servers.
+func (rt *roundTrip) age(d time.Duration) {
+	for _, tr := range rt.trackers() {
+		setBack(tr, d)
+	}
+	rt.own.FastForward(d)
+	rt.core.FastForward(d)
+}
+
+// reportSessions has the core ingest the reporting tracker's sessions.
+func (rt *roundTrip) reportSessions() {
+	rt.t.Helper()
+	sent := rt.reporting.ReportSnapshot()
+	if err := IngestNodeSessions(rt.t.Context(), rt.coreRedis, roundTripNodeID, roundTripNodeURL, roundTripNodeName, sent.Sessions, time.Now()); err != nil {
+		rt.t.Fatal(err)
+	}
+	sent.Acknowledge()
+}
+
+// passWithRefresh lets d go by with the refresh loop and the node's reports
+// running.
+func (rt *roundTrip) passWithRefresh(d time.Duration) {
+	rt.t.Helper()
+	ctx := rt.t.Context()
+	for d > 0 {
+		step := min(d, refreshInt)
+		d -= step
+		rt.age(step)
+		for _, tr := range rt.trackers() {
+			tr.refreshAll(ctx)
+		}
+		rt.writing.waitWrites(ctx)
+		rt.reportSessions()
+	}
+}
+
+// checkSessions fails the test unless both trackers count and list want, and
+// ListAll reads want from both Redis servers.
+func (rt *roundTrip) checkSessions(step string, want ...SessionInfo) {
+	t := rt.t
+	t.Helper()
+	rt.writing.waitWrites(t.Context())
+	rt.reportSessions()
+	sortNewestFirst(want)
+	for name, tr := range rt.trackers() {
+		if got := tr.ActiveCount(); got != len(want) {
+			t.Fatalf("%s: %s counts %d sessions, want %d", step, name, got, len(want))
+		}
+		got := tr.ReportSnapshot().Sessions
+		sortNewestFirst(got)
+		if !slices.Equal(got, want) {
+			t.Fatalf("%s: %s lists\n%+v\nwant\n%+v", step, name, got, want)
+		}
+	}
+	for name, rdb := range rt.stores() {
+		if got := listedSessions(t, rdb); !slices.Equal(got, want) {
+			t.Fatalf("%s: ListAll of the records %s reads\n%+v\nwant\n%+v", step, name, got, want)
+		}
+	}
+}
+
+// serve records a delivery on both trackers.
+func (rt *roundTrip) serve(id string, segment int) {
+	for _, tr := range rt.trackers() {
+		tr.RecordDelivery(id, segment)
+	}
+}
+
+// pass lets d go by with nothing running.
+func (rt *roundTrip) pass(d time.Duration) {
+	// A record is written off the request path; it must be in Redis before
+	// that Redis ages.
+	rt.writing.deliveryWrites.Wait()
+	rt.age(d)
+}
+
+// reportDeliveries sends the reporting tracker's report through the core's
+// ingest. The tracker that writes builds the same report, as it does in shadow
+// mode. A report that is not acknowledged was written by the core, but its
+// answer never reached the node.
+func (rt *roundTrip) reportDeliveries(step string, acknowledged bool) {
+	t := rt.t
+	t.Helper()
+	sent, shadow := rt.reporting.ReportSnapshot(), rt.writing.ReportSnapshot()
+	same := func(a, b DeliveryRecord) bool {
+		return a.SessionID == b.SessionID && a.Kind == b.Kind && max(a.AgeMillis-b.AgeMillis, b.AgeMillis-a.AgeMillis) < 1000
+	}
+	if !slices.EqualFunc(shadow.Deliveries, sent.Deliveries, same) {
+		t.Fatalf("%s: the tracker with Redis reports %+v, the reporting tracker %+v", step, shadow.Deliveries, sent.Deliveries)
+	}
+	records, dropped := ScopeDeliveries(sent.Deliveries, sent.Sessions)
+	if dropped != 0 {
+		t.Fatalf("%s: the core drops %d of the reported records %+v as not of a listed session", step, dropped, sent.Deliveries)
+	}
+	if err := IngestNodeSessions(t.Context(), rt.coreRedis, roundTripNodeID, roundTripNodeURL, roundTripNodeName, sent.Sessions, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := IngestDeliveries(t.Context(), rt.coreRedis, records); err != nil {
+		t.Fatal(err)
+	}
+	if acknowledged {
+		sent.Acknowledge()
+		shadow.Acknowledge()
+	}
+}
+
+// noMedia is the media age of a session that was only contacted.
+const noMedia = -1
+
+// deliveryAges is how long ago a session's client was last sent media and
+// anything at all.
+type deliveryAges struct{ media, contact time.Duration }
+
+// checkDeliveries fails the test unless RecentDeliveries dates exactly the
+// sessions of want, within a second of their ages, from both Redis servers.
+func (rt *roundTrip) checkDeliveries(step string, want map[string]deliveryAges) {
+	t := rt.t
+	t.Helper()
+	rt.writing.deliveryWrites.Wait()
+	near := func(at time.Time, age time.Duration) bool {
+		got := time.Since(at)
+		return got > age-time.Second && got < age+time.Second
+	}
+	ids := []string{"playing", "paused", "whole", "never-served"}
+	for name, rdb := range rt.stores() {
+		recent, err := RecentDeliveries(t.Context(), rdb, ids)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(recent) != len(want) {
+			t.Fatalf("%s: the records %s read as %+v, want %d sessions", step, name, recent, len(want))
+		}
+		for id, age := range want {
+			got, ok := recent[id]
+			if !ok || !near(got.Contact, age.contact) {
+				t.Fatalf("%s: the records %s date %s's last contact %v ago (found %v), want %v", step, name, id, time.Since(got.Contact), ok, age.contact)
+			}
+			if age.media == noMedia {
+				if !got.Media.IsZero() {
+					t.Fatalf("%s: the records %s read %s's contact as media", step, name, id)
+				}
+			} else if !near(got.Media, age.media) {
+				t.Fatalf("%s: the records %s date %s's last media %v ago, want %v", step, name, id, time.Since(got.Media), age.media)
+			}
+		}
+	}
 }
 
 // listedSessions is what ListAll reads from rdb, newest first. It fails the
@@ -178,94 +307,11 @@ func TestSnapshotsLeaveOutRecordsTheCoreRefuses(t *testing.T) {
 // lists), when a report whose answer was lost lists a record again, and for
 // the last record of a session that has ended.
 func TestReportedDeliveriesReadLikeTheRecordsATrackerWrites(t *testing.T) {
-	const (
-		nodeID   = 7
-		nodeURL  = "http://proxy-a:8090"
-		nodeName = "proxy-a"
-	)
+	rt := newRoundTrip(t)
 	ctx := t.Context()
-	own, ownRedis := startMiniredis(t)
-	core, coreRedis := startMiniredis(t)
-	writing := NewTracker(ownRedis, nodeURL, nodeName, "proxy")
-	reporting := NewReportingTracker(nodeURL, nodeName, "proxy")
-	trackers := []*Tracker{writing, reporting}
-
-	serve := func(id string, segment int) {
-		for _, tr := range trackers {
-			tr.RecordDelivery(id, segment)
-		}
-	}
-	pass := func(d time.Duration) {
-		// A record is written off the request path; it must be in Redis before
-		// that Redis ages.
-		writing.deliveryWrites.Wait()
-		for _, tr := range trackers {
-			setBack(tr, d)
-		}
-		own.FastForward(d)
-		core.FastForward(d)
-	}
-	// report sends the reporting tracker's report through the core's ingest.
-	// The tracker that writes builds the same report, as it does in shadow
-	// mode. A report that is not acknowledged was written by the core, but
-	// its answer never reached the node.
-	report := func(step string, acknowledged bool) {
-		t.Helper()
-		sent, shadow := reporting.ReportSnapshot(), writing.ReportSnapshot()
-		same := func(a, b DeliveryRecord) bool {
-			return a.SessionID == b.SessionID && a.Kind == b.Kind && max(a.AgeMillis-b.AgeMillis, b.AgeMillis-a.AgeMillis) < 1000
-		}
-		if !slices.EqualFunc(shadow.Deliveries, sent.Deliveries, same) {
-			t.Fatalf("%s: the tracker with Redis reports %+v, the reporting tracker %+v", step, shadow.Deliveries, sent.Deliveries)
-		}
-		records, dropped := ScopeDeliveries(sent.Deliveries, sent.Sessions)
-		if dropped != 0 {
-			t.Fatalf("%s: the core drops %d of the reported records %+v as not of a listed session", step, dropped, sent.Deliveries)
-		}
-		if err := IngestNodeSessions(ctx, coreRedis, nodeID, nodeURL, nodeName, sent.Sessions, time.Now()); err != nil {
-			t.Fatal(err)
-		}
-		if err := IngestDeliveries(ctx, coreRedis, records); err != nil {
-			t.Fatal(err)
-		}
-		if acknowledged {
-			sent.Acknowledge()
-			shadow.Acknowledge()
-		}
-	}
-	const noMedia = -1
-	type ages struct{ media, contact time.Duration }
-	near := func(at time.Time, age time.Duration) bool {
-		got := time.Since(at)
-		return got > age-time.Second && got < age+time.Second
-	}
-	check := func(step string, want map[string]ages) {
-		t.Helper()
-		writing.deliveryWrites.Wait()
-		ids := []string{"playing", "paused", "whole", "never-served"}
-		for name, rdb := range map[string]*redis.Client{"the tracker wrote": ownRedis, "the core wrote from the report": coreRedis} {
-			recent, err := RecentDeliveries(ctx, rdb, ids)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(recent) != len(want) {
-				t.Fatalf("%s: the records %s read as %+v, want %d sessions", step, name, recent, len(want))
-			}
-			for id, age := range want {
-				got, ok := recent[id]
-				if !ok || !near(got.Contact, age.contact) {
-					t.Fatalf("%s: the records %s date %s's last contact %v ago (found %v), want %v", step, name, id, time.Since(got.Contact), ok, age.contact)
-				}
-				if age.media == noMedia {
-					if !got.Media.IsZero() {
-						t.Fatalf("%s: the records %s read %s's contact as media", step, name, id)
-					}
-				} else if !near(got.Media, age.media) {
-					t.Fatalf("%s: the records %s date %s's last media %v ago, want %v", step, name, id, time.Since(got.Media), age.media)
-				}
-			}
-		}
-	}
+	trackers := rt.trackers()
+	type ages = deliveryAges
+	serve, pass, report, check := rt.serve, rt.pass, rt.reportDeliveries, rt.checkDeliveries
 
 	endPlaying := make([]func(context.Context), 0, len(trackers))
 	for _, tr := range trackers {
