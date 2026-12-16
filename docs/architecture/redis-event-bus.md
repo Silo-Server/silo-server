@@ -94,14 +94,30 @@ server to move to.
   title has left, so See All never mistakes a shortened page for the end
   of the list. Collection rows, rows containing episodes and rows for
   profiles with maturity limits expire at 15 minutes.
+- `silo:playback:revoke` tolerates a missed event by design. Each process
+  publishes a heartbeat on it every 500 ms and numbers what it publishes, so
+  a follower knows when it stopped hearing the channel or skipped a message,
+  and falls back to reading the deny markers from Redis
+  ([restart-resilient playback](restart-resilient-playback.md)). The
+  heartbeats make it the busiest channel: two small messages per process per
+  second, each delivered to every process. The server that writes a deny
+  marker publishes its notice with its own client, in the pipeline that
+  writes the marker, under the bus's channel name and envelope
+  (`cache.RedisChannel`, `cache.EventMessage`).
+- The subscriber count of `silo:playback:control` is read as the number of
+  servers that write deny markers (`PUBSUB NUMSUB`, every five seconds, by
+  every process). Only API servers may subscribe to it, and every API server
+  must. A Redis user that may not run `PUBSUB` leaves every process on the
+  two-second deny window.
 - Keep every Redis channel name under `silo:`. A Redis ACL user can be granted
   channels by pattern (`&silo:*`), and the Redis connection check refuses a
   user who is not granted every channel
   ([admin settings](../admin-settings-api.md)). A user granted the channels
   by name has to be granted `silo:playback:revoke` too, the newest of them.
-  A node that is refused that channel still starts: it logs the refusal, and
-  the responses it is writing for a session another server denied end at its
-  periodic recheck of the deny markers and not at once.
+  A node that is refused that channel still starts: it logs the refusal,
+  keeps its deny lookups on the two-second window, and rereads the markers
+  of its open responses every two seconds. An API server that is refused the
+  publish puts every node on that window, because its heartbeat is missing.
 - A Sentinel subscription has to notice a silent master by itself. Read
   through `pubsub.Channel()`, it stays on a master that froze for as long as
   the connection stays open.

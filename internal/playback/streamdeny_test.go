@@ -2,11 +2,13 @@ package playback
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -27,6 +29,10 @@ type fakeStreamDenyClient struct {
 	// publishDown fails every publish, as a Redis that refuses the channel
 	// does; writes and reads still work.
 	publishDown bool
+	// writers is the subscriber count of the writers' channel, and
+	// writersErr fails the count.
+	writers    int64
+	writersErr error
 }
 
 type fakeStreamDenyKey struct {
@@ -96,6 +102,36 @@ func (f *fakeStreamDenyClient) SetAndPublish(ctx context.Context, key string, va
 	return f.Set(ctx, key, value, expiration).Err(), f.publish(message)
 }
 
+func (f *fakeStreamDenyClient) Publish(ctx context.Context, _ string, message any) *redis.IntCmd {
+	cmd := redis.NewIntCmd(ctx)
+	if err := f.publish(fmt.Sprint(message)); err != nil {
+		cmd.SetErr(err)
+	}
+	return cmd
+}
+
+func (f *fakeStreamDenyClient) PubSubNumSub(ctx context.Context, channels ...string) *redis.MapStringIntCmd {
+	cmd := redis.NewMapStringIntCmd(ctx)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.writersErr != nil {
+		cmd.SetErr(f.writersErr)
+		return cmd
+	}
+	counts := make(map[string]int64, len(channels))
+	for _, channel := range channels {
+		counts[channel] = f.writers
+	}
+	cmd.SetVal(counts)
+	return cmd
+}
+
+func (f *fakeStreamDenyClient) setWriters(writers int64, err error) {
+	f.mu.Lock()
+	f.writers, f.writersErr = writers, err
+	f.mu.Unlock()
+}
+
 func (f *fakeStreamDenyClient) publish(message string) error {
 	f.mu.Lock()
 	if f.publishDown {
@@ -123,10 +159,14 @@ func (f *fakeStreamDenyClient) setPublishDown(down bool) {
 	f.mu.Unlock()
 }
 
-// lane is the notice lane a store follows on this client: the message is
-// the payload itself.
-func (f *fakeStreamDenyClient) lane() StreamDenyLane {
-	return StreamDenyLane{Channel: "notices", Message: func(payload string) string { return payload }, Subscribe: f.subscribe}
+// lane is the notice lane a store follows on this client, as a store that
+// writes deny markers or as one that only reads them: the message is the
+// payload itself.
+func (f *fakeStreamDenyClient) lane(writer bool) StreamDenyLane {
+	return StreamDenyLane{
+		Channel: "notices", Message: func(payload string) string { return payload }, Subscribe: f.subscribe,
+		Writer: writer, WriterChannel: "writers",
+	}
 }
 
 func (f *fakeStreamDenyClient) counts() (gets, sets int) {
@@ -350,15 +390,28 @@ func TestStreamDenyLookupSkipsTheCache(t *testing.T) {
 }
 
 // followTestStreamDeny returns a store on client that follows its notice
-// lane and ends the responses in the registry it returns. The test runs the
-// store's rechecks.
+// lane, as a proxy does, and ends the responses in the registry it returns.
+// The test publishes the store's heartbeat, counts its writers and runs its
+// rechecks.
 func followTestStreamDeny(t *testing.T, client *fakeStreamDenyClient, clock *streamDenyTestClock) (*StreamDeny, *OpenStreams) {
+	t.Helper()
+	return followTestStreamDenyAs(t, client, clock, false)
+}
+
+// followTestStreamDenyWriter is followTestStreamDeny for a store that writes
+// deny markers, as an API server does.
+func followTestStreamDenyWriter(t *testing.T, client *fakeStreamDenyClient, clock *streamDenyTestClock) (*StreamDeny, *OpenStreams) {
+	t.Helper()
+	return followTestStreamDenyAs(t, client, clock, true)
+}
+
+func followTestStreamDenyAs(t *testing.T, client *fakeStreamDenyClient, clock *streamDenyTestClock, writer bool) (*StreamDeny, *OpenStreams) {
 	t.Helper()
 	deny := newStreamDeny(client, clock.Now)
 	deny.log = slog.New(slog.DiscardHandler)
 	streams := newOpenStreams(clock.Now)
 	deny.SetOpenStreams(streams)
-	if err := deny.attach(t.Context(), client.lane()); err != nil {
+	if err := deny.attach(t.Context(), client.lane(writer)); err != nil {
 		t.Fatal(err)
 	}
 	return deny, streams
@@ -418,4 +471,307 @@ func TestStreamDenyRecheckEndsOpenResponsesAfterAMissedNotice(t *testing.T) {
 	if streamWasCut(other) {
 		t.Fatal("the recheck ended a response of a session that is not denied")
 	}
+}
+
+// beatFor moves the clock forward by d, one heartbeat interval at a time. At
+// each step every store counts the writers and publishes its heartbeat, as
+// their run loops do, only more often than a loop counts. A zero d does one
+// round now.
+func beatFor(t *testing.T, clock *streamDenyTestClock, d time.Duration, stores ...*StreamDeny) {
+	t.Helper()
+	for elapsed := time.Duration(0); ; elapsed += streamDenyBeatEvery {
+		for _, store := range stores {
+			store.countWriters(t.Context())
+			store.beat(t.Context())
+		}
+		if elapsed >= d {
+			return
+		}
+		clock.Advance(streamDenyBeatEvery)
+	}
+}
+
+// newFedTestStores returns an API server's store and a proxy's on one Redis,
+// both fed: each hears its own heartbeat and the one writer's.
+func newFedTestStores(t *testing.T) (client *fakeStreamDenyClient, clock *streamDenyTestClock, api, proxy *StreamDeny, proxyStreams *OpenStreams) {
+	t.Helper()
+	client = newFakeStreamDenyClient()
+	client.setWriters(1, nil)
+	clock = &streamDenyTestClock{now: time.Unix(1_700_000_000, 0)}
+	api, _ = followTestStreamDenyWriter(t, client, clock)
+	proxy, proxyStreams = followTestStreamDeny(t, client, clock)
+	beatFor(t, clock, 0, api, proxy)
+	if !api.Fed() || !proxy.Fed() {
+		t.Fatalf("stores that hear themselves and the one writer are not fed: api %v, proxy %v", api.Fed(), proxy.Fed())
+	}
+	return client, clock, api, proxy, proxyStreams
+}
+
+// While a store is fed, a "not denied" answer serves every segment request
+// of the next half minute from the cache, and the notice of a deny still
+// overrides it at once. The window is then only the bound for a notice lost
+// without trace.
+func TestStreamDenyFedAnswerOutlivesSegmentsUntilANoticeOverridesIt(t *testing.T) {
+	client, clock, api, proxy, _ := newFedTestStores(t)
+	if proxy.Denied(t.Context(), "sid-1") || proxy.Denied(t.Context(), "sid-2") {
+		t.Fatal("unmarked session reported as denied")
+	}
+	// A deny whose notice is lost without trace: the marker appears with no
+	// notice and no gap in any store's sequence.
+	client.mu.Lock()
+	client.keys[StreamDenyKey("sid-2")] = fakeStreamDenyKey{value: streamDenyValue, ttl: MaxTokenTTL}
+	client.mu.Unlock()
+
+	beatFor(t, clock, streamDenyFedCacheTTL-streamDenyBeatEvery, api, proxy)
+	if proxy.Denied(t.Context(), "sid-1") || proxy.Denied(t.Context(), "sid-2") {
+		t.Fatal("a cached answer changed inside the fed window")
+	}
+	if gets, _ := client.counts(); gets != 2 {
+		t.Fatalf("gets = %d, want one lookup per session for the whole fed window", gets)
+	}
+
+	api.Deny(t.Context(), "sid-1")
+	if !proxy.Denied(t.Context(), "sid-1") {
+		t.Fatal("a cached answer outlived the notice of its session's deny")
+	}
+	if gets, _ := client.counts(); gets != 2 {
+		t.Fatalf("gets = %d, want the notice to override the answer without a lookup", gets)
+	}
+
+	beatFor(t, clock, streamDenyBeatEvery, api, proxy)
+	if !proxy.Denied(t.Context(), "sid-2") {
+		t.Fatal("a deny whose notice was lost was not seen once the fed window elapsed")
+	}
+}
+
+// A store whose subscription died hears no notice, and its own heartbeat
+// stops coming back. It must fall back to the short window on its own, so a
+// deny it never heard of still takes effect as fast as it did without
+// notices.
+func TestStreamDenyKeepsTheShortWindowOnceNoticesStopArriving(t *testing.T) {
+	client, clock, api, proxy, _ := newFedTestStores(t)
+	if proxy.Denied(t.Context(), "sid-1") {
+		t.Fatal("unmarked session reported as denied")
+	}
+
+	client.setPublishDown(true)
+	api.Deny(t.Context(), "sid-1")
+	if proxy.Denied(t.Context(), "sid-1") {
+		t.Fatal("the answer changed without a notice; the test would prove nothing")
+	}
+	beatFor(t, clock, streamDenyCacheTTL, api, proxy)
+	if !proxy.Denied(t.Context(), "sid-1") {
+		t.Fatal("a store that stopped hearing notices kept its cached answer past the short window")
+	}
+}
+
+// A server can write markers and publish nothing: one on a build from before
+// the notices, or one that Redis lets write keys and not publish. Its denies
+// leave no gap in any sequence, so a store trusts the notices only while it
+// hears a heartbeat from as many writers as the writers' channel has
+// subscribers. When it cannot count them it trusts none.
+func TestStreamDenyKeepsTheShortWindowWhileAWriterIsSilent(t *testing.T) {
+	client, clock, api, proxy, _ := newFedTestStores(t)
+	if proxy.Denied(t.Context(), "sid-1") {
+		t.Fatal("unmarked session reported as denied")
+	}
+
+	// A second writer subscribes and publishes no heartbeat. It denies a
+	// session: the marker appears with no notice.
+	client.setWriters(2, nil)
+	client.mu.Lock()
+	client.keys[StreamDenyKey("sid-1")] = fakeStreamDenyKey{value: streamDenyValue, ttl: MaxTokenTTL}
+	client.mu.Unlock()
+	beatFor(t, clock, streamDenyCacheTTL, api, proxy)
+	if proxy.Fed() {
+		t.Fatal("a store that hears one of two subscribed writers counts as fed")
+	}
+	if !proxy.Denied(t.Context(), "sid-1") {
+		t.Fatal("a silent writer's deny was not seen within the short window")
+	}
+
+	client.setWriters(1, nil)
+	beatFor(t, clock, 0, api, proxy)
+	if !proxy.Fed() {
+		t.Fatal("a store that hears every subscribed writer again is not fed")
+	}
+	client.setWriters(1, errors.New("NOPERM"))
+	beatFor(t, clock, 0, api, proxy)
+	if proxy.Fed() {
+		t.Fatal("a store that could not count the writers counts as fed")
+	}
+}
+
+// A notice can be lost in a gap too short for the heartbeat to show: the
+// publish fails, or the subscription reconnects between two heartbeats. The
+// publisher's next notice arrives out of sequence, and every answer read
+// before it is read again.
+func TestStreamDenyRereadsCachedAnswersAfterAMissedNotice(t *testing.T) {
+	client, _, api, proxy, proxyStreams := newFedTestStores(t)
+	if proxy.Denied(t.Context(), "sid-1") {
+		t.Fatal("unmarked session reported as denied")
+	}
+	open, release := proxyStreams.Watch(OpenStream{SessionID: "sid-1"})
+	defer release()
+	select {
+	case <-proxy.recheck:
+		// Becoming fed asked for a reread, as it should; this test is about
+		// the next one.
+	default:
+	}
+
+	client.setPublishDown(true)
+	api.Deny(t.Context(), "sid-1")
+	client.setPublishDown(false)
+	api.beat(t.Context())
+
+	if !proxy.Denied(t.Context(), "sid-1") {
+		t.Fatal("an answer read before a missed notice was still answered from")
+	}
+	select {
+	case <-proxy.recheck:
+	default:
+		t.Fatal("a missed notice did not ask for a reread of the open responses' markers")
+	}
+	proxy.recheckOpen(t.Context())
+	if !streamWasCut(open) {
+		t.Fatal("the reread left the denied session's response open")
+	}
+}
+
+// Giving up every cached answer is for the moment a store becomes fed again.
+// A store whose own heartbeats all arrive late is not fed, and stays on the
+// short window: each late heartbeat must not count as the end of a silence
+// and give up the cache and reread the open responses once more.
+func TestStreamDenyGivesUpCachedAnswersOnceWhenItBecomesFed(t *testing.T) {
+	client := newFakeStreamDenyClient()
+	clock := &streamDenyTestClock{now: time.Unix(1_700_000_000, 0)}
+	deny, _ := followTestStreamDenyWriter(t, client, clock)
+	deny.countWriters(t.Context())
+	epoch := func() uint64 {
+		deny.mu.Lock()
+		defer deny.mu.Unlock()
+		return deny.epoch
+	}
+	rereads := func() (asked int) {
+		for {
+			select {
+			case <-deny.recheck:
+				asked++
+			default:
+				return asked
+			}
+		}
+	}
+	// ownHeartbeat delivers one of the store's own heartbeats, published
+	// late ago.
+	seq := uint64(0)
+	ownHeartbeat := func(late time.Duration) {
+		seq++
+		payload, err := json.Marshal(streamDenyNotice{Source: deny.source, Seq: seq, At: int64(deny.elapsed() - late), Writer: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		deny.handleNotice(string(payload))
+	}
+
+	start := epoch()
+	for range 20 {
+		clock.Advance(streamDenyBeatEvery)
+		deny.countWriters(t.Context())
+		ownHeartbeat(streamDenyCacheTTL)
+	}
+	if deny.Fed() || epoch() != start || rereads() != 0 {
+		t.Fatalf("ten seconds of heartbeats two seconds late: fed %v, gave up the cache %d times, asked for %d rereads; want unfed and neither",
+			deny.Fed(), epoch()-start, rereads())
+	}
+	for range 4 {
+		clock.Advance(streamDenyBeatEvery)
+		ownHeartbeat(0)
+	}
+	if gaveUp, asked := epoch()-start, rereads(); !deny.Fed() || gaveUp != 1 || asked != 1 {
+		t.Fatalf("heartbeats on time again: fed %v, gave up the cache %d times, asked for %d rereads; want fed and once each", deny.Fed(), gaveUp, asked)
+	}
+}
+
+// A heartbeat carries when it was published as the time since its store was
+// built, which a step of the wall clock does not move. A store whose wall
+// clock steps back a minute goes on hearing its heartbeats on time.
+func TestStreamDenyStaysFedWhenTheWallClockStepsBack(t *testing.T) {
+	client := newFakeStreamDenyClient()
+	wall := &streamDenyTestClock{now: time.Unix(1_700_000_000, 0)}
+	steady := &streamDenyTestClock{now: time.Unix(0, 0)}
+	deny, _ := followTestStreamDenyWriter(t, client, wall)
+	built := steady.Now()
+	deny.elapsed = func() time.Duration { return steady.Now().Sub(built) }
+	tick := func() {
+		wall.Advance(streamDenyBeatEvery)
+		steady.Advance(streamDenyBeatEvery)
+		deny.countWriters(t.Context())
+		deny.beat(t.Context())
+	}
+	for range 4 {
+		tick()
+	}
+	deny.mu.Lock()
+	epoch := deny.epoch
+	deny.mu.Unlock()
+	if !deny.Fed() {
+		t.Fatal("a store that hears its own heartbeats is not fed")
+	}
+
+	wall.Advance(-time.Minute)
+	for range 4 {
+		tick()
+		if !deny.Fed() {
+			t.Fatal("a wall clock that stepped back made a store stop trusting heartbeats that arrive on time")
+		}
+	}
+	deny.mu.Lock()
+	defer deny.mu.Unlock()
+	if deny.epoch != epoch {
+		t.Fatalf("the step gave up the cache %d times, want none", deny.epoch-epoch)
+	}
+}
+
+// Follow's loop is what publishes the heartbeat, counts the writers and acts
+// on a missed notice in a running server: the stores become fed by
+// themselves, and the response of a session whose deny a store never heard
+// ends at the publisher's next heartbeat.
+func TestStreamDenyFollowFeedsTheStoreAndRereadsAfterAMissedNotice(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client := newFakeStreamDenyClient()
+		client.setWriters(1, nil)
+		ctx, stop := context.WithCancel(t.Context())
+		defer stop()
+		follow := func(writer bool) (*StreamDeny, *OpenStreams) {
+			deny := newStreamDeny(client, time.Now)
+			deny.log = slog.New(slog.DiscardHandler)
+			streams := NewOpenStreams()
+			deny.SetOpenStreams(streams)
+			if err := deny.Follow(ctx, client.lane(writer)); err != nil {
+				t.Fatal(err)
+			}
+			return deny, streams
+		}
+		api, _ := follow(true)
+		proxy, proxyStreams := follow(false)
+
+		time.Sleep(streamDenyBeatEvery) //nolint:forbidigo // synctest's fake clock: the loops' next heartbeat
+		synctest.Wait()
+		if !api.Fed() || !proxy.Fed() {
+			t.Fatalf("stores that hear themselves and the one writer are not fed: api %v, proxy %v", api.Fed(), proxy.Fed())
+		}
+		open, release := proxyStreams.Watch(OpenStream{SessionID: "sid-1"})
+		defer release()
+
+		client.setPublishDown(true)
+		api.Deny(ctx, "sid-1")
+		client.setPublishDown(false)
+		time.Sleep(streamDenyBeatEvery) //nolint:forbidigo // synctest's fake clock: the loops' next heartbeat
+		synctest.Wait()
+		if !streamWasCut(open) {
+			t.Fatal("the response of a session whose deny notice was lost stayed open past the next heartbeat")
+		}
+	})
 }

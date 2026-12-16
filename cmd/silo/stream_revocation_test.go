@@ -21,13 +21,13 @@ type revocationTestNode struct {
 	streams *playback.OpenStreams
 }
 
-func newRevocationTestNode(t *testing.T, redisAddr string) revocationTestNode {
+func newRevocationTestNode(t *testing.T, redisAddr string, writer bool) revocationTestNode {
 	t.Helper()
 	client := redis.NewClient(&redis.Options{Addr: redisAddr})
 	t.Cleanup(func() { _ = client.Close() })
 	bus := cache.NewEventBus(config.RedisConfig{URL: "redis://" + redisAddr})
 	t.Cleanup(func() { _ = bus.Close() })
-	deny, streams := newStreamRevocation(t.Context(), client, bus)
+	deny, streams := newStreamRevocation(t.Context(), client, bus, writer)
 	return revocationTestNode{bus: bus, deny: deny, streams: streams}
 }
 
@@ -41,14 +41,37 @@ func waitRevoked(t *testing.T, cut <-chan struct{}, what string) {
 	}
 }
 
+// waitFed fails the test unless the node's store trusts the deny notices
+// within ten seconds.
+func waitFed(t *testing.T, node revocationTestNode, what string) {
+	t.Helper()
+	tick := time.NewTicker(10 * time.Millisecond)
+	defer tick.Stop()
+	deadline := time.After(10 * time.Second)
+	for !node.deny.Fed() {
+		select {
+		case <-tick.C:
+		case <-deadline:
+			t.Fatalf("%s was not fed 10s after it started", what)
+		}
+	}
+}
+
 // The wiring is what carries a revocation between processes: a deny one
 // server writes reaches the responses another is writing over the event
 // bus's revocation channel, and the announcement that a login session ended
-// makes another server check its open responses' login sessions again.
+// makes another server check its open responses' login sessions again. It is
+// also what makes a store fed: its heartbeat comes back over the bus, and
+// the API server's heartbeat names it as the writer.
+//
+// The test waits for the stores' first heartbeat, half a second after they
+// start.
 func TestStreamRevocationReachesAnotherNodeOverTheEventBus(t *testing.T) {
 	redisAddr := miniredis.RunT(t).Addr()
-	api := newRevocationTestNode(t, redisAddr)
-	proxy := newRevocationTestNode(t, redisAddr)
+	api := newRevocationTestNode(t, redisAddr, true)
+	proxy := newRevocationTestNode(t, redisAddr, false)
+	waitFed(t, api, "the API server's store")
+	waitFed(t, proxy, "the proxy's store")
 
 	denied, release := proxy.streams.Watch(playback.OpenStream{SessionID: "play-denied"})
 	defer release()

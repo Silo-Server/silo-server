@@ -648,7 +648,9 @@ lifetime. The API checks it before it serves or reconstructs a session, the
 proxy checks it on every token-verified serve, and every relay to a transcode
 node checks it before forwarding, as the API does before a node rebuilds a
 session, so a still-valid token cannot revive a session on any replica. Lookups are cached in
-process for two seconds. When Redis is unavailable the check fails open with a
+process: for 30 seconds while the process receives the notice each deny
+publishes from every server that writes markers, which overrides a cached
+answer at once, and for two seconds while it does not. When Redis is unavailable the check fails open with a
 warning: serving never waits on Redis. A deployment without Redis keeps the
 token TTL as its bound.
 

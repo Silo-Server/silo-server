@@ -1470,7 +1470,7 @@ func main() {
 		// and admin terminate before serving media, so a revoked stream
 		// token or grant stops here instead of at its 24h TTL. A deny also
 		// ends the responses this proxy is already writing for the session.
-		proxyStreamDeny, proxyOpenStreams := newStreamRevocation(appCtx, redisClient, eventBus)
+		proxyStreamDeny, proxyOpenStreams := newStreamRevocation(appCtx, redisClient, eventBus, false)
 		srv.SetStreamDeny(proxyStreamDeny)
 		srv.SetOpenStreams(proxyOpenStreams)
 		// The /stream/v3 routes check the caller's login session on every
@@ -1755,7 +1755,7 @@ func main() {
 	// One deny marker store and one registry of responses in flight for the
 	// native, Jellyfin-compatible and node-control serve paths, so a stop on
 	// any of them, or on another server, ends this process's open responses.
-	deps.StreamDeny, deps.OpenStreams = newStreamRevocation(appCtx, apiRedisClient, eventBus)
+	deps.StreamDeny, deps.OpenStreams = newStreamRevocation(appCtx, apiRedisClient, eventBus, true)
 	accessGroupStore := access.NewGroupStore(pool)
 	audiobooksService := audiobooks.New(&audiobooksSettingsAdapter{repo: settingsRepo})
 	absCompatEnabled, err := audiobooksService.ABSCompatEnabled(appCtx)

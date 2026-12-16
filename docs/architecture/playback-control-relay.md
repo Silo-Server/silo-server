@@ -130,6 +130,14 @@ relay claims existing lanes and tracks new ones without requiring a restart.
   replicas neither claim lanes nor forward requests, so a request that touches
   an older replica runs locally.
 
+- Every API server subscribes to `silo:playback:control`, and no other
+  process does. The stream deny cache reads the channel's subscriber count as
+  the number of servers that write deny markers
+  ([restart-resilient playback](restart-resilient-playback.md)): a
+  subscriber that is not an API server keeps every node's deny lookups on
+  the two-second window, and an API server that does not subscribe is not
+  counted.
+
 ## Limits
 
 - The ledger stays in the lane holder's memory. If the player moves its lane to
