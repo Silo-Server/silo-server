@@ -25,7 +25,7 @@ import { useOnViewTranslation } from "@/hooks/useOnViewTranslation";
 import EpisodeContent from "./EpisodeContent";
 import EpisodeCarousel from "./components/EpisodeCarousel";
 import SeasonPicker from "./components/SeasonPicker";
-import { selectSeason, rowForEpisode, EPISODES_PER_PAGE } from "./seriesNavigation";
+import { selectSeason, rowForEpisode } from "./seriesNavigation";
 import { Button } from "@/components/ui/button";
 import { formatEpisodeLabel } from "@/lib/episodeCardLabels";
 import { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
@@ -198,7 +198,6 @@ export default function SeriesContent({
             seasons={seasons}
             current={season}
             libraryId={libraryId}
-            compact={episodes.length > EPISODES_PER_PAGE}
           />
         }
         loading={query.isPending}
