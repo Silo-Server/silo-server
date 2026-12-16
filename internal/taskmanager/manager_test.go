@@ -10,6 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/backup"
 	"github.com/Silo-Server/silo-server/internal/taskmanager"
 	taskdefs "github.com/Silo-Server/silo-server/internal/taskmanager/tasks"
 )
@@ -856,14 +857,27 @@ func TestQuietModeKeepsSavedScheduleAndManualRun(t *testing.T) {
 	}
 }
 
-func TestQuietModeKeepsIdentityRechecksScheduled(t *testing.T) {
+func TestQuietModeKeepsProtectionAndRetentionScheduled(t *testing.T) {
 	manager := taskmanager.New(&fakeTriggerRepository{}, fakeExecutionRepository{}, newFakeTrigger, slog.New(slog.DiscardHandler))
 	manager.SetQuietMode(true)
-	task := taskdefs.NewRecheckExternalIdentitiesTask(nil, nil)
-	manager.Register(task)
+	tasks := []taskmanager.Task{
+		taskdefs.NewRecheckExternalIdentitiesTask(nil, nil),
+		taskdefs.NewAppKeyChallengeCleanupTask(nil, nil),
+		taskdefs.NewDatabaseMaintenanceTask(nil),
+		taskdefs.NewClientDiagnosticsCleanupTask(nil, nil, nil),
+		taskdefs.NewOperationalLogCleanupTask(nil, nil, nil),
+		taskdefs.NewSettingMutationsRetentionTask(nil),
+		taskdefs.NewSummarizeAPIUsageTask(nil),
+		backup.NewTask(&backup.Service{}),
+	}
+	for _, task := range tasks {
+		manager.Register(task)
+	}
 	manager.Start(t.Context())
 	defer manager.Stop()
-	if manager.GetTaskInfo(task.Key()).NextRunAt == nil {
-		t.Fatal("quiet mode disabled the external identity recheck")
+	for _, task := range tasks {
+		if manager.GetTaskInfo(task.Key()).NextRunAt == nil {
+			t.Errorf("quiet mode disabled %s", task.Key())
+		}
 	}
 }

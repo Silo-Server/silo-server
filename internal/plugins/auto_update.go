@@ -337,7 +337,7 @@ func (s *AutoUpdateService) Check(ctx context.Context, opts AutoUpdateOptions) (
 		toInstall = s.pluginsToAutoInstall(ctx, opts, &summary)
 	}
 	if len(toInstall) > 0 {
-		s.installMissing(ctx, entries, installedPluginIDs, toInstall, &summary)
+		s.installMissing(ctx, entries, installedPluginIDs, toInstall, opts.RequiredOnly, &summary)
 	}
 
 	// Any of these outcomes wrote to a plugin_installations row: installing a
@@ -359,7 +359,7 @@ func (s *AutoUpdateService) Check(ctx context.Context, opts AutoUpdateOptions) (
 }
 
 // installMissing skips installed and declaratively managed plugins.
-func (s *AutoUpdateService) installMissing(ctx context.Context, entries []CatalogEntry, installedPluginIDs map[string]struct{}, toInstall []string, summary *AutoUpdateSummary) {
+func (s *AutoUpdateService) installMissing(ctx context.Context, entries []CatalogEntry, installedPluginIDs map[string]struct{}, toInstall []string, requiredOnly bool, summary *AutoUpdateSummary) {
 	declared := map[string]struct{}{}
 	if store, ok := s.installations.(*InstallationStore); ok {
 		var err error
@@ -381,7 +381,7 @@ func (s *AutoUpdateService) installMissing(ctx context.Context, entries []Catalo
 		if !ok {
 			continue
 		}
-		installedDefault, err := s.handleNewPlugin(ctx, pluginID, entry)
+		installedDefault, err := s.handleNewPlugin(ctx, pluginID, entry, requiredOnly)
 		if err != nil {
 			summary.recordFailuref("auto-install default plugin %s: %v", pluginID, err)
 		} else if installedDefault {
@@ -499,20 +499,27 @@ func (s *AutoUpdateService) pluginsToAutoInstall(ctx context.Context, opts AutoU
 }
 
 // handleNewPlugin installs a default or required plugin from its catalog entry.
-func (s *AutoUpdateService) handleNewPlugin(ctx context.Context, pluginID string, entry CatalogEntry) (bool, error) {
+func (s *AutoUpdateService) handleNewPlugin(ctx context.Context, pluginID string, entry CatalogEntry, requiredOnly bool) (bool, error) {
 	version := entry.Manifest.GetVersion()
-	s.logger.InfoContext(ctx, "auto-installing plugin",
-		"plugin_id", pluginID,
-		"version", version,
-	)
-
 	repoID := entry.RepositoryID
 	target, err := s.catalog.ResolveInstall(ctx, InstallCatalogRequest{
 		RepositoryID: repoID,
 		PluginID:     pluginID,
 		Version:      version,
 	})
+	if err == nil && requiredOnly {
+		// A peer may have completed migration and the admin removed the
+		// provider while we fetched the catalog or resolved the package.
+		required, checkErr := s.requiredPlugins(ctx)
+		if checkErr != nil || !slices.Contains(required, pluginID) {
+			return false, checkErr
+		}
+	}
 	if err == nil {
+		s.logger.InfoContext(ctx, "auto-installing plugin",
+			"plugin_id", pluginID,
+			"version", version,
+		)
 		_, err = s.installResolvedCatalogTarget(ctx, target)
 	}
 	if errors.Is(err, errProvisionRestoreHeld) {

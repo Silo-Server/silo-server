@@ -109,3 +109,29 @@ func TestRequiredPluginsRetryAfterStartupFailure(t *testing.T) {
 		}
 	})
 }
+
+func TestRequiredOnlyRespectsProviderRemovalDuringCatalogLookup(t *testing.T) {
+	const id = "silo.provider"
+	catalog := &fakeAutoUpdateCatalog{
+		entries: []CatalogEntry{{
+			RepositoryID: 7,
+			SourceKind:   RepositorySourceSilo,
+			Manifest:     &pluginv1.PluginManifest{PluginId: id, Version: "1.0.0"},
+		}},
+		resolved: &ResolvedCatalogInstall{RepositoryID: 7, ArchiveURL: "https://plugins.example.test/provider", Checksum: "test-checksum"},
+	}
+	installer := &fakeAutoUpdateInstaller{}
+	service := NewAutoUpdateService(&fakeAutoUpdateRepositories{}, &fakeAutoUpdateInstallations{}, catalog, installer, nil, nil)
+	service.SetRequiredPlugins(func(context.Context) ([]string, error) {
+		// A peer finished the migration and the admin removed the provider
+		// while the catalog was resolving the install.
+		if len(catalog.resolveRequests) > 0 {
+			return nil, nil
+		}
+		return []string{id}, nil
+	})
+	summary, err := service.Check(t.Context(), AutoUpdateOptions{RequiredOnly: true})
+	if err != nil || summary.FailedOperations != 0 || len(catalog.resolveRequests) != 1 || len(installer.binary) != 0 {
+		t.Fatalf("lookups = %d, installs = %d, summary = %+v, error = %v", len(catalog.resolveRequests), len(installer.binary), summary, err)
+	}
+}
