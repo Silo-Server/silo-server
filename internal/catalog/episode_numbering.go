@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -49,7 +50,20 @@ type SeasonRequestOrder struct {
 	Renumbered bool
 	// The library chain can change without a series order revision. Compare
 	// its inputs at insert without resolving plugins on a second connection.
-	chain string
+	chain        string
+	UsesFallback bool
+}
+
+// EpisodeProvider is one candidate in the season request snapshot.
+// Fallback candidates use the capability manifest for eligibility and rank.
+type EpisodeProvider struct {
+	Folder       int
+	Installation int
+	Slug         string
+	Builtin      bool
+	Priority     int
+	Fallback     bool
+	Metadata     json.RawMessage
 }
 
 // ReadSeasonRequestOrder runs the same check before provider work and in the
@@ -59,38 +73,65 @@ func ReadSeasonRequestOrder(ctx context.Context, db interface {
 }, seriesID string) (SeasonRequestOrder, error) {
 	var order SeasonRequestOrder
 	err := db.QueryRow(ctx, `
+		WITH folders AS (
+			SELECT f.id, f.episode_order_provider, f.sort_order
+			FROM media_item_libraries mil JOIN media_folders f ON f.id = mil.media_folder_id
+			WHERE mil.content_id = $1 AND f.enabled
+		), entries AS (
+			SELECT c.* FROM library_provider_chains c JOIN folders f ON f.id = c.media_folder_id
+			WHERE c.capability_type = 'metadata_provider.v1'
+			  AND c.content_level = CASE WHEN EXISTS (
+				SELECT 1 FROM library_provider_chains l WHERE l.media_folder_id = f.id AND l.content_level = 'episode'
+			  ) THEN 'episode' ELSE '' END
+		), fallback AS (
+			SELECT id FROM folders f WHERE NOT EXISTS (
+				SELECT 1 FROM entries e WHERE e.media_folder_id = f.id AND e.enabled)
+		), candidates AS (
+			SELECT e.media_folder_id AS folder, pi.id AS installation, e.capability_id AS slug,
+			       pi.kind = 'builtin' AS builtin, e.priority, false AS fallback, NULL::jsonb AS metadata
+			FROM entries e JOIN plugin_installations pi ON pi.id = e.plugin_installation_id
+			WHERE e.enabled AND pi.enabled
+			UNION ALL
+			SELECT f.id, pi.id, pc.capability_id, pi.kind = 'builtin', 0, true, pc.metadata
+			FROM fallback f CROSS JOIN plugin_capabilities pc
+			JOIN plugin_installations pi ON pi.id = pc.plugin_installation_id
+			WHERE pc.capability_type = 'metadata_provider.v1' AND pi.enabled
+			  AND NOT (pi.kind = 'builtin' AND EXISTS (
+			    SELECT 1 FROM entries e WHERE e.media_folder_id = f.id
+			      AND e.plugin_installation_id = pi.id AND e.capability_id = pc.capability_id))
+		)
 		SELECT COALESCE((SELECT revision FROM series_episode_orders WHERE series_id = $1), 0),
 		    EXISTS (SELECT 1 FROM series_episode_orders o WHERE o.series_id = $1 AND `+renumberingEpisodeOrder+`)
 		    OR EXISTS (SELECT 1 FROM episodes e WHERE e.series_id = $1 AND NOT e.unlisted
 		               AND (e.provider_numbering <> 'tmdb' OR e.provider_season_number <> e.season_number)),
 		    COALESCE((SELECT provider FROM series_episode_orders WHERE series_id = $1 AND provider <> ''),
-		        (SELECT f.episode_order_provider
-		         FROM media_item_libraries mil
-		         JOIN media_folders f ON f.id = mil.media_folder_id
-		         WHERE mil.content_id = $1 AND f.enabled AND f.episode_order_provider <> ''
-		         ORDER BY f.sort_order, f.id LIMIT 1), ''),
-		    COALESCE((SELECT json_agg((f.id, c.content_level, c.priority, c.plugin_installation_id,
-		                               c.capability_id, c.enabled, pi.enabled)
-		               ORDER BY f.id, c.content_level, c.priority, c.plugin_installation_id, c.capability_id)::text
-		        FROM media_item_libraries mil
-		        JOIN media_folders f ON f.id = mil.media_folder_id AND f.enabled
-		        LEFT JOIN library_provider_chains c ON c.media_folder_id = f.id
-		          AND c.content_level IN ('', 'episode') AND c.capability_type = 'metadata_provider.v1'
-		        LEFT JOIN plugin_installations pi ON pi.id = c.plugin_installation_id
-		        WHERE mil.content_id = $1), '')`, seriesID).Scan(&order.Revision, &order.Renumbered, &order.Provider, &order.chain)
+		        (SELECT episode_order_provider FROM folders WHERE episode_order_provider <> ''
+		         ORDER BY sort_order, id LIMIT 1), ''),
+		    EXISTS (SELECT 1 FROM fallback),
+		    COALESCE((SELECT json_agg(c ORDER BY folder, priority, installation, slug)::text
+		              FROM candidates c), '')`, seriesID).Scan(&order.Revision, &order.Renumbered, &order.Provider, &order.UsesFallback, &order.chain)
 	if order.Provider != "" {
 		order.chain = ""
+		order.UsesFallback = false
 	}
 	order.Renumbered = order.Renumbered || (order.Provider != "" && order.Provider != seasonProviderTMDB)
 	return order, err
 }
 
-func (r *ItemRepository) SeasonRequestOrder(ctx context.Context, seriesID string, defaultProvider func(context.Context, string) (string, error)) (SeasonRequestOrder, error) {
+func (r *ItemRepository) SeasonRequestOrder(ctx context.Context, seriesID string, defaultProvider func([]EpisodeProvider) (string, error)) (SeasonRequestOrder, error) {
 	order, err := ReadSeasonRequestOrder(ctx, r.pool, seriesID)
 	if err != nil || order.Renumbered || order.Provider != "" || defaultProvider == nil {
 		return order, err
 	}
-	provider, err := defaultProvider(ctx, seriesID)
+	// Resolve only what the insert will compare. A second query could see
+	// a temporary chain change that gets reverted before insertion.
+	var candidates []EpisodeProvider
+	if order.chain != "" {
+		if err := json.Unmarshal([]byte(order.chain), &candidates); err != nil {
+			return order, err
+		}
+	}
+	provider, err := defaultProvider(candidates)
 	order.Renumbered = provider != "" && provider != seasonProviderTMDB
 	return order, err
 }

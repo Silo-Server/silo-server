@@ -657,7 +657,7 @@ type RequestMediaStateOutput struct {
 
 type RequestFollowInput struct {
 	RequestMediaDetailInput
-	CatalogSeasonID string `query:"catalog_season_id" doc:"When following or unfollowing from a season card, send its catalog season ID. A changed series match returns 409."`
+	CatalogSeasonID string `query:"catalog_season_id" doc:"When following or unfollowing from a season card, send its catalog season ID. A stale season ID or changed series match returns 409."`
 }
 
 func (reg *Registry) followTarget(ctx context.Context, in *RequestFollowInput) (mediarequests.FollowTarget, *Problem) {
@@ -670,7 +670,7 @@ func (reg *Registry) followTarget(ctx context.Context, in *RequestFollowInput) (
 		return target, p
 	}
 	if title == nil || title.SeriesContentID == "" || title.TMDBID != in.TMDBID || target.MediaType != mediarequests.MediaTypeSeries {
-		return target, NewProblem(TypeConflict, "The series match has changed. Refresh the season and try again.")
+		return target, NewProblem(TypeConflict, "The season or its series match has changed. Refresh the season and try again.")
 	}
 	target.CatalogSeriesID = title.SeriesContentID
 	return target, nil

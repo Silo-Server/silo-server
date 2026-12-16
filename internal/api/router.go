@@ -1160,7 +1160,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		catalogResourceHandler = handlers.NewCatalogResourceHandler(itemsHandler)
 		catalogResourceHandler.SetWatchlistPromoter(watchlistTitles)
 		if resolver, ok := deps.MetadataService.(interface {
-			DefaultEpisodeProvider(context.Context, string) (string, error)
+			DefaultEpisodeProvider([]catalog.EpisodeProvider) (string, error)
 		}); ok {
 			catalogResourceHandler.DefaultEpisodeProvider = resolver.DefaultEpisodeProvider
 		}

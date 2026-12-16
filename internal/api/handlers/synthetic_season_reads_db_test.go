@@ -50,7 +50,7 @@ func TestSyntheticSeasonReadsNeedTheSeasonsEpisodesDB(t *testing.T) {
 		provider   string
 		renumbered bool
 	}{{"tmdb", false}, {"tvdb", true}} {
-		h.DefaultEpisodeProvider = func(context.Context, string) (string, error) { return chain.provider, nil }
+		h.DefaultEpisodeProvider = func([]catalog.EpisodeProvider) (string, error) { return chain.provider, nil }
 		title, err := h.SeasonRequestTitle(ctx, viewer, seriesID+"-S1")
 		if err != nil || title.TMDBID != 4242 || title.Order.Renumbered != chain.renumbered {
 			t.Fatalf("default %s chain: title = %+v, err = %v", chain.provider, title, err)

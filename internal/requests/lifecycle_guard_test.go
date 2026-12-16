@@ -870,6 +870,7 @@ func TestCatalogSeasonChangedDuringCreateDatabase(t *testing.T) {
 		"CREATE TABLE media_folders (LIKE public.media_folders INCLUDING ALL)",
 		"CREATE TABLE library_provider_chains (LIKE public.library_provider_chains INCLUDING ALL)",
 		"CREATE TABLE plugin_installations (LIKE public.plugin_installations INCLUDING ALL)",
+		"CREATE TABLE plugin_capabilities (LIKE public.plugin_capabilities INCLUDING ALL)",
 		"CREATE TABLE series_episode_orders (LIKE public.series_episode_orders INCLUDING ALL)",
 		"CREATE TABLE episodes (LIKE public.episodes INCLUDING ALL)",
 		"CREATE TABLE episode_libraries (LIKE public.episode_libraries INCLUDING ALL)",
@@ -948,6 +949,8 @@ func TestCatalogSeasonChangedDuringCreateDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertLibraryOrderLocked(t, pool, record.Input)
+	checkFallbackChange(t, repo, pool, &record)
+	assertLibraryOrderLocked(t, pool, record.Input)
 	if _, err := repo.CreateRequest(ctx, record); err != nil {
 		t.Fatalf("current offer: %v", err)
 	}
@@ -969,5 +972,48 @@ func assertLibraryOrderLocked(t *testing.T, pool *pgxpool.Pool, input CreateRequ
 	var conflict *pgconn.PgError
 	if !errors.As(err, &conflict) || conflict.Code != "55P03" {
 		t.Fatalf("library order was not locked: %v", err)
+	}
+	_, err = pool.Exec(ctx, "SELECT id FROM plugin_installations WHERE id=1 FOR NO KEY UPDATE NOWAIT")
+	if !errors.As(err, &conflict) || conflict.Code != "55P03" {
+		t.Errorf("numbering provider was not locked: %v", err)
+	}
+	if input.CatalogSeason.Order.UsesFallback {
+		placement, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = placement.Rollback(ctx) }()
+		_, err = placement.Exec(ctx, "LOCK TABLE library_provider_chains IN ROW EXCLUSIVE MODE NOWAIT")
+		if !errors.As(err, &conflict) || conflict.Code != "55P03" {
+			t.Errorf("provider placement could replace fallback: %v", err)
+		}
+	}
+}
+
+func checkFallbackChange(t *testing.T, repo *Repository, pool *pgxpool.Pool, record *CreateRequestRecord) {
+	t.Helper()
+	ctx := t.Context()
+	if _, err := pool.Exec(ctx, `
+		DELETE FROM library_provider_chains;
+		INSERT INTO plugin_installations (id, plugin_id, version, install_path, enabled)
+			VALUES (2, 'fixture.alternate', '1.0.0', '/plugins/alternate', false);
+		INSERT INTO plugin_capabilities (plugin_installation_id, capability_type, capability_id, metadata)
+			VALUES (1, 'metadata_provider.v1', 'tmdb', '{"default_priority":{"episode":2}}'),
+			       (2, 'metadata_provider.v1', 'tvdb', '{"default_priority":{"episode":1}}')`); err != nil {
+		t.Fatal(err)
+	}
+	order, err := catalog.ReadSeasonRequestOrder(ctx, pool, "series")
+	if err != nil {
+		t.Fatal(err)
+	}
+	record.Input.CatalogSeason.Order = order
+	if _, err := pool.Exec(ctx, "UPDATE plugin_installations SET enabled=true WHERE id=2"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.CreateRequest(ctx, *record); !errors.Is(err, ErrInvalidState) {
+		t.Fatalf("fallback provider changed: got %v, want conflict", err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE plugin_installations SET enabled=false WHERE id=2"); err != nil {
+		t.Fatal(err)
 	}
 }

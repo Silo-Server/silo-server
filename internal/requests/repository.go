@@ -413,13 +413,7 @@ func lockCatalogSeason(ctx context.Context, tx pgx.Tx, input CreateRequestInput)
 		len(input.Seasons) != 1 || input.Seasons[0] != target.Season {
 		return changed
 	}
-	// A library can change its order or replace its chain independently of
-	// the series. Lock all memberships, including disabled libraries that
-	// could become the first enabled one, before reading the final order.
-	if _, err := tx.Exec(ctx, `
-		SELECT f.id FROM media_item_libraries mil
-		JOIN media_folders f ON f.id = mil.media_folder_id
-		WHERE mil.content_id = $1 ORDER BY f.id FOR SHARE OF f, mil NOWAIT`, target.SeriesContentID); err != nil {
+	if err := lockSeasonOrderSources(ctx, tx, target); err != nil {
 		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "55P03" {
 			return changed
 		}
@@ -446,6 +440,42 @@ func lockCatalogSeason(ctx context.Context, tx pgx.Tx, input CreateRequestInput)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return changed
 	}
+	return err
+}
+
+func lockSeasonOrderSources(ctx context.Context, tx pgx.Tx, target *SeasonRequestTitle) error {
+	// A library can change its order or replace its chain independently of
+	// the series. Lock all memberships, including disabled libraries that
+	// could become the first enabled one, before reading the final order.
+	if _, err := tx.Exec(ctx, `
+		SELECT f.id FROM media_item_libraries mil
+		JOIN media_folders f ON f.id = mil.media_folder_id
+		WHERE mil.content_id = $1 ORDER BY f.id FOR SHARE OF f, mil NOWAIT`, target.SeriesContentID); err != nil {
+		return err
+	}
+	if target.Order.Provider != "" {
+		return nil
+	}
+	// A new capability can join the fallback, or plugin placement can add
+	// the first enabled chain entry. Neither insert has a row to lock yet.
+	// Hold these tables only for the final write and never wait on an edit.
+	if target.Order.UsesFallback {
+		if _, err := tx.Exec(ctx, `LOCK TABLE plugin_capabilities, library_provider_chains IN SHARE MODE NOWAIT`); err != nil {
+			return err
+		}
+	}
+	// Include disabled installations: enabling one can change the first provider.
+	_, err := tx.Exec(ctx, `
+		SELECT pi.id FROM plugin_installations pi
+		WHERE EXISTS (
+			SELECT 1 FROM media_item_libraries mil
+			JOIN library_provider_chains c ON c.media_folder_id = mil.media_folder_id
+			WHERE mil.content_id = $1 AND c.plugin_installation_id = pi.id
+			  AND c.capability_type = 'metadata_provider.v1' AND c.content_level IN ('', 'episode'))
+		OR ($2 AND EXISTS (
+			SELECT 1 FROM plugin_capabilities pc
+			WHERE pc.plugin_installation_id = pi.id AND pc.capability_type = 'metadata_provider.v1'))
+		ORDER BY pi.id FOR SHARE NOWAIT`, target.SeriesContentID, target.Order.UsesFallback)
 	return err
 }
 

@@ -790,9 +790,10 @@ profile made the active request), `following` (it will be notified when the titl
 it made the request or follows it) and the series' `tmdb_id`. When someone else made the request,
 the card offers following it with `followRequestMedia` (`PUT /api/v2/requests/follows/series/{tmdb_id}`)
 and stops following with `unfollowRequestMedia`. For both operations send the season's
-`catalog_season_id` as a query parameter. If the series match changes, the server returns
-409 without changing the follow. Refresh the card before trying again. An episode order change
-alone does not invalidate a follow or unfollow for the same series. A follow covers the title's
+`catalog_season_id` as a query parameter. If the series match changes or the season no longer
+resolves, the server returns 409 without changing the follow. For example, a reorder can move
+every episode out of a synthetic season. Refresh the card before trying again. A change to
+numbering still permits a follow when the season resolves to the same series. A follow covers the title's
 active request. Stopping removes every follow the profile has on the title, including one on an
 earlier request still waiting for its episodes. It is read from the database alone: no TMDB call and no watchlist
 update, so a season page can read it on every view. `requestable` promises that the series is in

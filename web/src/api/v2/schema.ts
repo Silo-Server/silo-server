@@ -173836,7 +173836,7 @@ export interface operations {
   followRequestMedia: {
     parameters: {
       query?: {
-        /** @description When following or unfollowing from a season card, send its catalog season ID. A changed series match returns 409. */
+        /** @description When following or unfollowing from a season card, send its catalog season ID. A stale season ID or changed series match returns 409. */
         catalog_season_id?: string;
       };
       header: {
@@ -173959,7 +173959,7 @@ export interface operations {
   unfollowRequestMedia: {
     parameters: {
       query?: {
-        /** @description When following or unfollowing from a season card, send its catalog season ID. A changed series match returns 409. */
+        /** @description When following or unfollowing from a season card, send its catalog season ID. A stale season ID or changed series match returns 409. */
         catalog_season_id?: string;
       };
       header: {

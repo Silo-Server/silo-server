@@ -269270,12 +269270,12 @@
             }
           },
           {
-            "description": "When following or unfollowing from a season card, send its catalog season ID. A changed series match returns 409.",
+            "description": "When following or unfollowing from a season card, send its catalog season ID. A stale season ID or changed series match returns 409.",
             "explode": false,
             "in": "query",
             "name": "catalog_season_id",
             "schema": {
-              "description": "When following or unfollowing from a season card, send its catalog season ID. A changed series match returns 409.",
+              "description": "When following or unfollowing from a season card, send its catalog season ID. A stale season ID or changed series match returns 409.",
               "type": "string"
             }
           }
@@ -269464,12 +269464,12 @@
             }
           },
           {
-            "description": "When following or unfollowing from a season card, send its catalog season ID. A changed series match returns 409.",
+            "description": "When following or unfollowing from a season card, send its catalog season ID. A stale season ID or changed series match returns 409.",
             "explode": false,
             "in": "query",
             "name": "catalog_season_id",
             "schema": {
-              "description": "When following or unfollowing from a season card, send its catalog season ID. A changed series match returns 409.",
+              "description": "When following or unfollowing from a season card, send its catalog season ID. A stale season ID or changed series match returns 409.",
               "type": "string"
             }
           }

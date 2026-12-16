@@ -1,6 +1,7 @@
 package metadata
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -55,27 +56,53 @@ func defaultOrderListingFor(structures *providerStructures, preferred string) (d
 	return listing, true
 }
 
-// DefaultEpisodeProvider reads the current chain for a season request.
-// Another node may have replaced it since this node cached it for refreshes.
-func (s *MetadataService) DefaultEpisodeProvider(ctx context.Context, seriesID string) (string, error) {
+// DefaultEpisodeProvider uses only the rows captured with the catalog order.
+// Do not use the refresh cache or skip a provider on a resolution failure.
+func (s *MetadataService) DefaultEpisodeProvider(rows []catalog.EpisodeProvider) (string, error) {
 	if len(s.staticProviders) != 0 {
 		return firstRemoteEpisodeProvider(s.staticProviders), nil
 	}
-	ctx, err := s.withItemChainScope(ctx, seriesID, 0)
-	if err != nil {
-		return "", err
-	}
-	folders := itemChainScopeFolders(ctx)
-	if len(folders) == 0 {
-		folders = []int{0}
-	}
-	chain, err := mergeLibraryChains(ctx, folders, "episode", func(ctx context.Context, folderID int, level string) ([]Provider, error) {
-		return ResolveChainWithChecker(ctx, folderID, level, s.chainRepo, s.pluginResolver, nil)
+	rows = slices.DeleteFunc(rows, func(row catalog.EpisodeProvider) bool {
+		return row.Fallback && !providerEligibleForFallback(row.Metadata, "episode")
 	})
-	if err != nil {
-		return "", err
+	for i, row := range rows {
+		if row.Fallback {
+			rows[i].Priority = extractDefaultPriority(row.Metadata, "episode")
+		}
 	}
-	return firstRemoteEpisodeProvider(chain), nil
+	// Local tier first, then library ID order. A fallback priority of zero
+	// ranks last. Equal priorities keep installation and capability order.
+	slices.SortStableFunc(rows, func(a, b catalog.EpisodeProvider) int {
+		if a.Builtin != b.Builtin {
+			if a.Builtin {
+				return -1
+			}
+			return 1
+		}
+		if a.Folder != b.Folder {
+			return cmp.Compare(a.Folder, b.Folder)
+		}
+		if a.Fallback && (a.Priority == 0) != (b.Priority == 0) {
+			if a.Priority == 0 {
+				return 1
+			}
+			return -1
+		}
+		return cmp.Compare(a.Priority, b.Priority)
+	})
+	for _, row := range rows {
+		if !row.Builtin {
+			return row.Slug, nil
+		}
+		provider, ok := builtinProvider(row.Slug)
+		if !ok {
+			return "", fmt.Errorf("unknown built-in episode provider %q", row.Slug)
+		}
+		if slug := firstRemoteEpisodeProvider([]Provider{provider}); slug != "" {
+			return slug, nil
+		}
+	}
+	return "", nil
 }
 
 // firstRemoteEpisodeProvider is the first remote episode provider of chain,

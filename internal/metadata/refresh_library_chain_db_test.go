@@ -338,7 +338,13 @@ func TestScheduledRefreshKeepsToTheLibraryChainDB(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := sim.service.DefaultEpisodeProvider(ctx, sim.seriesID); err != nil || got != sim.tmdb.slug {
+	var got string
+	_, err := catalog.NewItemRepository(sim.pool).SeasonRequestOrder(ctx, sim.seriesID, func(rows []catalog.EpisodeProvider) (string, error) {
+		var err error
+		got, err = sim.service.DefaultEpisodeProvider(rows)
+		return got, err
+	})
+	if err != nil || got != sim.tmdb.slug {
 		t.Fatalf("season request provider after chain replacement = %q, %v; want %q", got, err, sim.tmdb.slug)
 	}
 }
