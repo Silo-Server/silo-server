@@ -797,9 +797,8 @@ the library, the season is not complete there and no active request covers it, a
 may request it now, as the series request page decides it. One exception: the read does not know
 TMDB's season list, so a season TMDB does not list (yet, or under another number) can answer
 `requestable`. `createRequest` then refuses it with a 4xx when it can read the series from TMDB;
-when that TMDB read fails, it skips its season checks (whether TMDB lists the season and whether the library already has it complete) and accepts the named season; its other checks still apply. It counts the copy of the series being viewed: when the catalog holds
-more than one copy of the same title, the request page and `createRequest` judge from the copy their
-external-ID lookup picks, so the two can disagree on whether a season is complete. A profile with an age-rating limit
+when that TMDB read fails, it skips its season checks (whether TMDB lists the season and whether the library already has it complete) and accepts the named season; its other checks still apply. When several catalog copies share a title, the read counts the copy
+selected by the same external ID lookup as `createRequest`, without writing provider IDs. A profile with an age-rating limit
 always gets `none`, because checking the title's certification needs TMDB; it requests from the
 request page. A series without a TMDB ID answers `none`, and so does a series an admin gave an
 episode order that can renumber its seasons (another order than the provider's default, another
@@ -807,16 +806,10 @@ layout than the provider's seasons, or TVDB as the provider): its season numbers
 TMDB's, so a request could name the wrong season. A stored order that only names which provider's
 numbers the file names follow, or that picks TMDB's default order by hand, keeps the request.
 A series with no provider of its own answers `none` too when its library's episode order provider
-is TVDB (the first enabled library holding it that sets one, as metadata reads it). Known limit: a
-library that sets no provider numbers its series by its episode chain, which lists TVDB first by
-default; the answer treats that numbering as TMDB's, since the two usually agree, so a series whose
-TVDB and TMDB seasons differ (an anime season TVDB splits in two, say) can be offered a request
-that names the wrong TMDB season.
-Known limit: the answer follows the saved order as soon as an admin changes it, while a background
-refresh renumbers the catalog. Until that refresh finishes, or after it fails until a later refresh
-succeeds, the answer may reflect the saved order rather than the numbering the season shows. The
-same holds when an admin changes a library's episode order provider or reorders libraries, which
-can change which library's setting applies to a series before a refresh renumbers it. The read takes the same
+is TVDB (the first enabled library holding it that sets one, as metadata reads it). The read also checks the episode rows. If metadata recorded a provider other than TMDB or
+a season number different from the original, the answer stays `none` even when the configured
+order is TMDB. Where episodes have no recorded provider or original season, only the configured
+order can be checked. The read takes the same
 `library_id` parameter and visibility rules as the season itself, so a season the viewer cannot
 open answers 404. Clients read it only for a season with a missing card, treat a failure or 404 as
 `none`. After posting a request, whatever its outcome, they treat every loaded season of the title as stale

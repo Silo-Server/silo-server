@@ -107,6 +107,15 @@ func TestRenumbersSeasonsFollowsLibraryNumberingDB(t *testing.T) {
 				batchEquivExec(t, pool, `INSERT INTO series_episode_orders (series_id, provider) VALUES ($1, $2)`, series, tc.seriesOrder)
 			}
 
+			if tc.seriesOrder == "tmdb" {
+				batchEquivExec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, provider_numbering)
+					VALUES ($1, $2, 1, 1, 'Fallback', 'tvdb')`, series+"-ep", series)
+				renumbered, err := NewItemRepository(pool).RenumbersSeasons(ctx, series)
+				if err != nil || !renumbered {
+					t.Fatalf("TVDB fallback under TMDB order: renumbered = %v, err = %v", renumbered, err)
+				}
+				batchEquivExec(t, pool, `UPDATE episodes SET provider_numbering = 'tmdb' WHERE series_id = $1`, series)
+			}
 			got, err := NewItemRepository(pool).RenumbersSeasons(ctx, series)
 			if err != nil {
 				t.Fatalf("RenumbersSeasons: %v", err)

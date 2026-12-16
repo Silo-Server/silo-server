@@ -433,7 +433,7 @@ describe("useSeasonRequest", () => {
     queryClient.clear();
   });
 
-  it("reads a failed request state again when the window regains focus, and only then", async () => {
+  it("refreshes failed reads and removes disabled requests on focus", async () => {
     const states: Record<string, StateAnswer> = { "season-2": "fail", "season-3": "requestable" };
     const server = stubServer(states);
     // The app turns focus refetching off by default.
@@ -454,13 +454,14 @@ describe("useSeasonRequest", () => {
     expect(failedRead.result.current.kind).toBe("none");
 
     states["season-2"] = "requestable";
+    states["season-3"] = "none";
     act(() => {
       focusManager.setFocused(false);
       focusManager.setFocused(true);
     });
     await waitFor(() => expect(label(failedRead.result.current)).toBe("request:false"));
     expect(server.count("GET season-2")).toBe(2);
-    expect(server.count("GET season-3")).toBe(1);
+    await waitFor(() => expect(fine.result.current.kind).toBe("none"));
     focusManager.setFocused(undefined);
     queryClient.clear();
   });

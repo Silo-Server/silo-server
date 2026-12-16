@@ -511,9 +511,9 @@ export function useSeasonRequest(
         signal,
       }),
     enabled: available && !!seriesId,
-    // A failed or held state reads again when the window regains focus, so a
-    // title held by a failed re-read is released without a reload.
-    refetchOnWindowFocus: (query) => query.state.status === "error" || query.state.isInvalidated,
+    // An admin can disable requests from another client while this page is away.
+    staleTime: 0,
+    refetchOnWindowFocus: true,
     // The hold below reads isInvalidated from the cache, which renders nothing;
     // a finished read must render the hook even when it answers as before.
     notifyOnChangeProps: ["data", "dataUpdatedAt", "error", "isError", "isFetching"],
@@ -582,6 +582,14 @@ export function useSeasonRequest(
         return next;
       });
       invalidateRequestSurfaces(queryClient, { exceptSeasonStates: true });
+      // Follows belong to the TMDB title, even across different library copies.
+      void queryClient.invalidateQueries({
+        queryKey: requestKeys.seasonStateAll(),
+        predicate: (query) => {
+          const cached = query.state.data as typeof state.data;
+          return query.queryKey[2] !== variables.seriesId && cached?.tmdb_id === variables.tmdbId;
+        },
+      });
       // Restart the title's reads too: one already on screen may have started
       // before the follow was written.
       await rereadTitle(queryClient, variables.seriesId, true);
@@ -620,7 +628,10 @@ export function useSeasonRequest(
     followable && (followPending || state.dataUpdatedAt < (followFailedAt.get(seriesId) ?? 0));
   const held =
     inFlight.length > 0 ||
-    (!keepsChip && (state.isError || queryClient.getQueryState(stateKey)?.isInvalidated === true));
+    (!keepsChip &&
+      (state.isFetching ||
+        state.isError ||
+        queryClient.getQueryState(stateKey)?.isInvalidated === true));
   if (held || !state.data) return NO_SEASON_REQUEST;
   const answer = state.data;
   // A renumbering the page has not caught up with yet: the answer is about

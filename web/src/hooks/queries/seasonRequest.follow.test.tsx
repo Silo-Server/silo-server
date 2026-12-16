@@ -21,12 +21,15 @@ describe("useSeasonRequest following", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("offers following someone else's request, and stops following it", async () => {
-    const server = stubServer({ "season-2": "others" });
+    const server = stubServer({ "season-2": "others", "season-3": "others" });
     const queryClient = newClient();
     const { result } = renderSeason(queryClient, 2);
+    const copy = renderSeason(queryClient, 3, "copy");
+    await waitFor(() => expect(label(copy.result.current)).toBe("follow:false:false"));
     await waitFor(() => expect(label(result.current)).toBe("follow:false:false"));
     click(result.current);
     await waitFor(() => expect(label(result.current)).toBe("follow:true:false"));
+    await waitFor(() => expect(label(copy.result.current)).toBe("follow:true:false"));
     expect(server.count("PUT follow")).toBe(1);
     expect(server.calls).toContain("PUT follow 1416");
     click(result.current);

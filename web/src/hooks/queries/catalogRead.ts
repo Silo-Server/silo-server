@@ -231,6 +231,7 @@ export function useUnavailableEpisodesAvailable(enabled: boolean): boolean {
   const capability = useQuery({
     queryKey: catalogKeys.unavailableEpisodesCapability(),
     queryFn: ({ signal }) => fetchUnavailableEpisodesAvailable({ signal }),
+    refetchOnWindowFocus: "always",
     staleTime: 60 * 1000,
     enabled,
   });
