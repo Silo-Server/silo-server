@@ -312,12 +312,12 @@ stale.
 
 `make test-go` has no database, so every DB-backed test in it skips. The
 `Go DB pins` jobs read both [query budgets](scripts/ci/db-pins.txt) and
-[database contracts](scripts/ci/db-contracts.txt). They divide the packages
-between two runners. Both runners share the backup test load, alternating
-tests in manifest order. Each package uses its own copy of the migrated database.
-Run `make test-db-pins` for both lists locally or add `DB_PINS_SHARD=1/2` or
-`DB_PINS_SHARD=2/2` to reproduce one shard. A missing, skipped or failing test in
-either list fails the job. A test that pins a statement count or query plan
+[database contracts](scripts/ci/db-contracts.txt). Seven runners share the work.
+They distribute backup and catalog tests in manifest order and keep each other
+package on one runner. Each package uses its own copy of the migrated database.
+Run `make test-db-pins` for both lists locally or add `DB_PINS_SHARD=1/7`
+through `DB_PINS_SHARD=7/7` to reproduce one shard. A missing, skipped or failing
+test in either list fails the job. A test that pins a statement count or query plan
 belongs in the budget list, added in the same change. Run this target when you
 change database or query code or add a pin. It needs a disposable, migrated
 database that nothing else is connected to (`go run ./scripts/ci/dbpins -shared`

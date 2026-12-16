@@ -31,6 +31,7 @@ import (
 	"os/signal"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -42,14 +43,15 @@ import (
 var packagePriority = map[string]int{
 	"./internal/backup":          100,
 	"./internal/catalog":         90,
+	"./internal/auth":            85,
 	"./internal/scanner":         80,
+	"./internal/api/handlers":    76,
 	"./cmd/silo":                 75,
 	"./internal/metadata":        70,
 	"./internal/notifications":   60,
 	"./internal/recommendations": 55,
 	"./internal/downloads":       50,
 	"./internal/trickplay":       45,
-	"./internal/api/handlers":    40,
 }
 
 // listFlag collects every -list.
@@ -81,7 +83,7 @@ func runMain() int {
 	var lists listFlag
 	flag.Var(&lists, "list", "file naming the pinned tests; repeat to run several lists in one pass")
 	shared := flag.Bool("shared", false, "run every package against SILO_TEST_DATABASE_URL instead of a copy of it")
-	shard := flag.String("shard", "all", "package shard to run: all, 1/2 or 2/2")
+	shard := flag.String("shard", "all", "package shard to run: all or index/total (one-based)")
 	flag.Parse()
 	if len(lists) == 0 {
 		lists = listFlag{"scripts/ci/db-pins.txt"}
@@ -270,32 +272,30 @@ func parseList(data string) ([]pin, error) {
 	return pins, nil
 }
 
-// Alternate packages in priority order after validating both complete lists.
-// The backup round trips alone take longer than a shard of other packages,
-// so alternate those tests too. Each runner has its own migrated database.
+// Spread packages across runners after validating both complete lists. Backup
+// round trips and catalog plan tests dominate the longest shards, so distribute
+// their tests in manifest order too. Each runner has its own migrated database.
 func selectShard(pins []pin, shard string) ([]pin, error) {
-	var index int
-	switch shard {
-	case "all":
+	if shard == "all" {
 		return pins, nil
-	case "1/2":
-		index = 0
-	case "2/2":
-		index = 1
-	default:
-		return nil, fmt.Errorf("invalid shard %q: want all, 1/2 or 2/2", shard)
+	}
+	part, total, _ := strings.Cut(shard, "/")
+	number, errNumber := strconv.Atoi(part)
+	count, errCount := strconv.Atoi(total)
+	if errNumber != nil || errCount != nil || number < 1 || number > count {
+		return nil, fmt.Errorf("invalid shard %q: want all or index/total", shard)
 	}
 	assignment := make(map[string]int)
 	for i, dir := range packageDirs(pins, false) {
-		assignment[dir] = i % 2
+		assignment[dir] = i % count
 	}
 	var group []pin
 	for _, p := range pins {
-		if assignment[p.dir] == index {
+		if assignment[p.dir] == number-1 {
 			group = append(group, p)
 		}
-		if p.dir == "./internal/backup" {
-			assignment[p.dir] = 1 - assignment[p.dir]
+		if p.dir == "./internal/backup" || (count > 2 && p.dir == "./internal/catalog") {
+			assignment[p.dir] = (assignment[p.dir] + 1) % count
 		}
 	}
 	if len(group) == 0 {

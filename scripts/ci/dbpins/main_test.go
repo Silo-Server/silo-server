@@ -56,9 +56,19 @@ func TestCommittedListsAndShards(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, shards := range [][]string{{"1/2", "2/2"}, {"1/7", "2/7", "3/7", "4/7", "5/7", "6/7", "7/7"}} {
+		checkShards(t, pins, shards)
+	}
+	if _, err := selectShard(pins, "3/2"); err == nil {
+		t.Fatal("accepted invalid shard")
+	}
+}
+
+func checkShards(t *testing.T, pins []pin, shards []string) {
+	t.Helper()
 	seen := make(map[pin]bool)
 	owner := make(map[string]string)
-	for _, shard := range []string{"1/2", "2/2"} {
+	for _, shard := range shards {
 		group, err := selectShard(pins, shard)
 		if err != nil || len(group) == 0 {
 			t.Fatalf("shard %s: %d tests, %v", shard, len(group), err)
@@ -69,6 +79,9 @@ func TestCommittedListsAndShards(t *testing.T) {
 				t.Fatalf("duplicate test %v", p)
 			}
 			seen[p] = true
+			if len(shards) > 2 && p.dir == "./internal/catalog" {
+				continue
+			}
 			if p.dir == "./internal/backup" {
 				backup++
 				continue
@@ -86,9 +99,6 @@ func TestCommittedListsAndShards(t *testing.T) {
 		if !seen[p] {
 			t.Fatalf("missing test %v", p)
 		}
-	}
-	if _, err := selectShard(pins, "3/2"); err == nil {
-		t.Fatal("accepted invalid shard")
 	}
 }
 

@@ -1,6 +1,6 @@
 name: Set up Go for this repository
 description: >-
-  Installs the latest Go 1.27 patch, a shared module cache, a
+  Installs the latest patch for the Go version in go.mod, a shared module cache, a
   shared build cache, and the stub frontend bundle that cmd/silo embeds,
   then waits for the libvips install the job started before checkout.
 
@@ -29,6 +29,16 @@ outputs:
 runs:
   using: composite
   steps:
+    # If the release manifest is unavailable, setup-go can pick an older
+    # patch from the runner image. Never accept one below the module minimum.
+    - name: Read the minimum Go version
+      id: minimum
+      shell: bash
+      run: |
+        version=$(awk '$1 == "go" { print $2; exit }' go.mod)
+        [[ "$version" =~ ^[0-9]+[.][0-9]+([.][0-9]+)?$ ]]
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+
     # setup-go's own cache is keyed on go.mod and written only on a
     # miss, so between dependency bumps every run restored a build cache
     # from weeks ago and recompiled the tree. The cache below is keyed on the
@@ -37,8 +47,8 @@ runs:
     - name: Set up Go
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
-        go-version: '>=1.27 <1.28'
-        # Without check-latest, an older 1.27 cached on the runner image wins
+        go-version: '~${{ steps.minimum.outputs.version }}'
+        # Without check-latest, an older patch cached on the runner image wins
         # and govulncheck fails on standard library fixes it lacks.
         check-latest: true
         cache: false
