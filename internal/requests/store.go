@@ -34,8 +34,12 @@ type Store interface {
 	// least recently asked about first. Targets without progress are ignored.
 	ListDownloadingRequests(ctx context.Context, limit int) ([]*Request, error)
 	// ListFulfilledUnnotified returns completed requests whose fulfillment
-	// notification has not fired yet (presence-gated notify pass).
-	ListFulfilledUnnotified(ctx context.Context, limit int) ([]*Request, error)
+	// notification has not fired yet. When includeConfirmed is false it only
+	// returns recent requests still waiting on library confirmation.
+	ListFulfilledUnnotified(ctx context.Context, limit int, includeConfirmed bool) ([]*Request, error)
+	// RecordLibraryConfirmation persists observed catalog availability before
+	// attempting to notify the requester or followers.
+	RecordLibraryConfirmation(ctx context.Context, id string) error
 	// MarkFulfilledNotified stamps a request's fulfillment-notification
 	// marker so the notify pass stops considering it. Idempotent; stamped
 	// reports whether this call set it.
@@ -52,7 +56,7 @@ type Store interface {
 	SetOutcome(ctx context.Context, id string, from StateGuard, outcome Outcome, actor Viewer, message string) (*Request, error)
 	// ReopenFailed moves a failed request back to active + approved with a
 	// fresh submission budget, in one guarded write.
-	ReopenFailed(ctx context.Context, id string, actor Viewer) (*Request, error)
+	ReopenFailed(ctx context.Context, id string, actor Viewer, titleInLibrary bool) (*Request, error)
 	// DeleteFailed removes a failed request that delivered nothing, in one
 	// guarded write; otherwise it returns ErrInvalidState.
 	DeleteFailed(ctx context.Context, id string) error
