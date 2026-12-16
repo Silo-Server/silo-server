@@ -12,6 +12,9 @@ type Store interface {
 	UpsertUserLimit(ctx context.Context, limit UserLimit) (*UserLimit, error)
 	CountUserRequestsSince(ctx context.Context, userID int, since time.Time) (int, error)
 	ListActiveByTMDB(ctx context.Context, mediaType MediaType, tmdbIDs []int) (map[int]*Request, error)
+	// ListRequestBlockersByTMDB includes open requests and recent completed
+	// requests still awaiting library confirmation for the missing IDs.
+	ListRequestBlockersByTMDB(ctx context.Context, mediaType MediaType, tmdbIDs, missingIDs []int) (map[int]*Request, error)
 	// ListRequestedTMDB reports which of the TMDB IDs the viewer's profile
 	// made a request under for the media type, in any outcome.
 	ListRequestedTMDB(ctx context.Context, viewer Viewer, mediaType MediaType, tmdbIDs []int) (map[int]bool, error)
@@ -168,6 +171,8 @@ type CreateRequestRecord struct {
 	SeasonDetails []SeasonDetail
 	Requester     Viewer
 	Now           time.Time
+	// TitleInLibrary allows an existing series to request additional seasons.
+	TitleInLibrary bool
 	// Quota, when non-nil, instructs the store to atomically verify the
 	// requester is below their per-user limit before inserting. The check
 	// runs inside the same transaction as the insert with a per-user

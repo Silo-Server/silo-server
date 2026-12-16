@@ -654,6 +654,15 @@ accounts' failed requests are left alone as those users' history. Retrying one
 of them after someone else has requested the title answers
 `ErrAlreadyRequested`, since only one active request per title may exist.
 
+## Requesting a title before its download reaches the library
+
+For a title missing from the library, a completed request blocks new requests
+across all accounts for up to 24 hours after completion. The block ends sooner
+if Requests records that the media reached the library. The title annotations
+report `requestable: false` and `reason: already_requested` while the block
+applies. Creation checks again inside the transaction, before consuming quota.
+A series already in the library can still be requested for its missing seasons.
+
 ## What a requester sees
 
 The v2 request operations a profile calls (`createRequest`, `listMyRequests`,

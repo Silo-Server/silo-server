@@ -667,7 +667,7 @@ func (s *Service) GetDetail(ctx context.Context, viewer Viewer, mediaType MediaT
 		return nil, err
 	}
 	primaryMatch := primaryPresence[raw.ID]
-	primaryRequests, err := s.store.ListActiveByTMDB(ctx, mediaType, []int{raw.ID})
+	primaryRequests, err := s.requestBlockers(ctx, mediaType, []int{raw.ID}, primaryPresence)
 	if err != nil {
 		return nil, err
 	}
@@ -702,7 +702,7 @@ func (s *Service) GetDetail(ctx context.Context, viewer Viewer, mediaType MediaT
 		}
 	}
 	primaryState := requestStateFor(viewer, policy, available, primaryRequests[raw.ID])
-	primaryState.Following = primaryRequests[raw.ID] != nil && primaryFollowing[raw.ID]
+	primaryState.Following = primaryFollowing[raw.ID]
 	if primaryState.Download, err = s.activeRequestDownload(ctx, primaryRequests[raw.ID]); err != nil {
 		return nil, err
 	}
@@ -811,11 +811,11 @@ func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input Create
 		}
 	}
 
-	active, err := s.store.ListActiveByTMDB(ctx, normalized.MediaType, []int{normalized.TMDBID})
+	blockers, err := s.requestBlockers(ctx, normalized.MediaType, []int{normalized.TMDBID}, matches)
 	if err != nil {
 		return nil, err
 	}
-	if active[normalized.TMDBID] != nil {
+	if blockers[normalized.TMDBID] != nil {
 		return nil, ErrAlreadyRequested
 	}
 
@@ -873,15 +873,16 @@ func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input Create
 		status = StatusApproved
 	}
 	record := CreateRequestRecord{
-		ID:            id,
-		Input:         normalized,
-		Status:        status,
-		Outcome:       OutcomeActive,
-		IsAnime:       facts.Anime,
-		Facts:         facts,
-		SeasonDetails: seasonDetails(detail, normalized.Seasons),
-		Requester:     viewer,
-		Now:           s.now(),
+		ID:             id,
+		Input:          normalized,
+		Status:         status,
+		Outcome:        OutcomeActive,
+		IsAnime:        facts.Anime,
+		Facts:          facts,
+		SeasonDetails:  seasonDetails(detail, normalized.Seasons),
+		Requester:      viewer,
+		Now:            s.now(),
+		TitleInLibrary: match.Available,
 		// Re-requesting a title that failed for this user (e.g. a transient
 		// integration error) replaces their failed row.
 		ReplaceFailed: true,
@@ -1915,7 +1916,7 @@ func (s *Service) enrichPageWithCeiling(ctx context.Context, viewer Viewer, raw 
 			return nil, err
 		}
 		available[mediaType] = presence
-		requests, err := s.store.ListActiveByTMDB(ctx, mediaType, ids)
+		requests, err := s.requestBlockers(ctx, mediaType, ids, presence)
 		if err != nil {
 			return nil, err
 		}
@@ -1939,7 +1940,7 @@ func (s *Service) enrichPageWithCeiling(ctx context.Context, viewer Viewer, raw 
 		match := available[mediaType][item.ID]
 		activeRequest := active[mediaType][item.ID]
 		state := requestStateFor(viewer, policy, match.Available, activeRequest)
-		state.Following = activeRequest != nil && following[mediaType][item.ID]
+		state.Following = following[mediaType][item.ID]
 		out.Results = append(out.Results, MediaResult{
 			MediaType:        mediaType,
 			TMDBID:           item.ID,
@@ -1964,6 +1965,16 @@ func (s *Service) lookupPresence(ctx context.Context, mediaType MediaType, candi
 		return map[int]PresenceMatch{}, nil
 	}
 	return s.presence.Lookup(ctx, mediaType, candidates)
+}
+
+func (s *Service) requestBlockers(ctx context.Context, mediaType MediaType, ids []int, presence map[int]PresenceMatch) (map[int]*Request, error) {
+	var missing []int
+	for _, id := range ids {
+		if !presence[id].Available {
+			missing = append(missing, id)
+		}
+	}
+	return s.store.ListRequestBlockersByTMDB(ctx, mediaType, ids, missing)
 }
 
 func requestPresenceCandidate(req Request) PresenceCandidate {
@@ -3453,6 +3464,11 @@ func (s *Service) now() time.Time {
 
 func requestStateFor(viewer Viewer, policy EffectivePolicy, available bool, req *Request) RequestState {
 	if req != nil {
+		if req.Status == StatusCompleted {
+			// Completed requests can block a duplicate while waiting for the
+			// scan. The open-request actions do not apply to them.
+			return RequestState{Reason: "already_requested"}
+		}
 		return activeRequestState(viewer, req)
 	}
 	switch {

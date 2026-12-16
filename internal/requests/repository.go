@@ -198,18 +198,49 @@ func (r *Repository) CountUserRequestsSince(ctx context.Context, userID int, sin
 }
 
 func (r *Repository) ListActiveByTMDB(ctx context.Context, mediaType MediaType, tmdbIDs []int) (map[int]*Request, error) {
+	return r.listRequestsByTMDB(ctx, requestSelectSQL()+activeRequestsByTMDB, mediaType, tmdbIDs)
+}
+
+const activeRequestsByTMDB = `
+	WHERE media_type = $1
+	  AND provider = 'tmdb'
+	  AND tmdb_id = ANY($2)
+	  AND outcome = 'active'
+	  AND status <> 'completed'
+`
+
+// The completion guard expires so a download the library never finds can be
+// requested again. MarkAvailable records catalog presence directly, and the
+// fulfillment pass records it for requests completed by an integration.
+const requestsAwaitingLibraryByTMDB = `
+	WHERE media_type = $1
+	  AND provider = 'tmdb'
+	  AND tmdb_id = ANY($3)
+	  AND outcome = 'active'
+	  AND status = 'completed'
+	  AND completed_at > statement_timestamp() - interval '24 hours'
+	  AND fulfilled_notified_at IS NULL
+	  AND NOT EXISTS (
+		SELECT 1 FROM media_request_events e
+		WHERE e.request_id = media_requests.id AND e.event_type = 'available_in_library'
+	  )
+`
+
+func (r *Repository) ListRequestBlockersByTMDB(ctx context.Context, mediaType MediaType, tmdbIDs, missingIDs []int) (map[int]*Request, error) {
+	if len(missingIDs) == 0 {
+		return r.ListActiveByTMDB(ctx, mediaType, tmdbIDs)
+	}
+	return r.listRequestsByTMDB(ctx, requestSelectSQL()+activeRequestsByTMDB+
+		` UNION ALL `+requestSelectSQL()+requestsAwaitingLibraryByTMDB, mediaType, tmdbIDs, missingIDs)
+}
+
+func (r *Repository) listRequestsByTMDB(ctx context.Context, query string, mediaType MediaType, tmdbIDs []int, args ...any) (map[int]*Request, error) {
 	if len(tmdbIDs) == 0 {
 		return map[int]*Request{}, nil
 	}
-	rows, err := r.pool.Query(ctx, requestSelectSQL()+`
-		WHERE media_type = $1
-		  AND provider = 'tmdb'
-		  AND tmdb_id = ANY($2)
-		  AND outcome = 'active'
-		  AND status <> 'completed'
-	`, mediaType, tmdbIDs)
+	rows, err := r.pool.Query(ctx, query, append([]any{mediaType, tmdbIDs}, args...)...)
 	if err != nil {
-		return nil, fmt.Errorf("list active requests by tmdb: %w", err)
+		return nil, fmt.Errorf("list requests by tmdb: %w", err)
 	}
 	defer rows.Close()
 
@@ -219,10 +250,13 @@ func (r *Repository) ListActiveByTMDB(ctx context.Context, mediaType MediaType, 
 		if err != nil {
 			return nil, err
 		}
-		out[req.TMDBID] = req
+		// An open request takes precedence over a completed one.
+		if out[req.TMDBID] == nil || out[req.TMDBID].Status == StatusCompleted && req.Status != StatusCompleted {
+			out[req.TMDBID] = req
+		}
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate active requests by tmdb: %w", err)
+		return nil, fmt.Errorf("iterate requests by tmdb: %w", err)
 	}
 	return out, nil
 }
@@ -282,11 +316,32 @@ func (r *Repository) ListProfileWatchlistRequests(ctx context.Context, userID in
 const quotaLockNamespace = 139
 
 func (r *Repository) CreateRequest(ctx context.Context, input CreateRequestRecord) (*Request, error) {
-	tx, err := r.pool.Begin(ctx)
+	// The duplicate check must read a fresh snapshot after taking the lock.
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return nil, fmt.Errorf("begin create request transaction: %w", err)
 	}
 	defer tx.Rollback(ctx)
+
+	// The partial unique index protects open requests. Serialize creates for
+	// the same title so the next create also sees one that already completed.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(
+		hashtextextended('request-title:' || $1::text || ':' || $2::int::text, 0))`,
+		input.Input.MediaType, input.Input.TMDBID); err != nil {
+		return nil, fmt.Errorf("acquire request title lock: %w", err)
+	}
+	if !input.TitleInLibrary {
+		var exists bool
+		ids := []int{input.Input.TMDBID}
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_requests`+activeRequestsByTMDB+
+			` UNION ALL SELECT 1 FROM media_requests`+requestsAwaitingLibraryByTMDB+`)`,
+			input.Input.MediaType, ids, ids).Scan(&exists); err != nil {
+			return nil, fmt.Errorf("check for existing request: %w", err)
+		}
+		if exists {
+			return nil, ErrAlreadyRequested
+		}
+	}
 
 	if input.Quota != nil {
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1::int4, $2::int4)`,

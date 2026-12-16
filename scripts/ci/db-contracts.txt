@@ -1055,6 +1055,7 @@
 
 # Request cleanup, prepared downloads and user-store transactions.
 ./internal/requests TestReplaceFailedIsScopedToRequesterDatabase
+./internal/requests TestRequestDuringLibraryScanDatabase
 ./internal/requests TestCatalogSeasonChangedDuringCreateDatabase
 ./internal/requests TestDeleteFailedRequestDatabase
 ./internal/requests TestClaimedTargetWritesNeedTheClaimDatabase

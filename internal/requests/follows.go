@@ -123,7 +123,7 @@ func (s *Service) followedTitles(ctx context.Context, viewer Viewer, mediaType M
 	out := map[int]bool{}
 	others := map[string]int{}
 	for tmdbID, req := range active {
-		if req == nil {
+		if req == nil || req.Status == StatusCompleted {
 			continue
 		}
 		if req.requestedBy(viewer) {

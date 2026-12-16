@@ -187,15 +187,15 @@ func (t WatchlistTitle) tmdbIDs() []int {
 	return append([]int{t.TMDBID}, t.FormerTMDBIDs...)
 }
 
-// requestOf returns the title's active request: the one under its current
-// TMDB ID, else one under a former ID.
+// requestOf prefers an open request under the current TMDB ID, then an open
+// request under a former ID, then a completion under the current ID.
 func (t WatchlistTitle) requestOf(active map[int]*Request) *Request {
 	for _, id := range t.tmdbIDs() {
-		if req := active[id]; req != nil {
+		if req := active[id]; req != nil && req.Status != StatusCompleted {
 			return req
 		}
 	}
-	return nil
+	return active[t.TMDBID]
 }
 
 func (t WatchlistTitle) presenceCandidate() PresenceCandidate {
@@ -513,7 +513,13 @@ func (s *Service) WatchlistRequestStates(ctx context.Context, viewer Viewer, tit
 		if err != nil {
 			return nil, err
 		}
-		active, err := s.store.ListActiveByTMDB(ctx, mediaType, ids)
+		var missing []int
+		for _, t := range group {
+			if !presence[t.TMDBID].Available {
+				missing = append(missing, t.TMDBID)
+			}
+		}
+		active, err := s.store.ListRequestBlockersByTMDB(ctx, mediaType, ids, missing)
 		if err != nil {
 			return nil, err
 		}
