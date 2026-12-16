@@ -9,9 +9,25 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// MovieExtraAttacher publishes the owners the scanner actually updated, even
+// when another path in the batch still needs a retry.
+func (w *MatchWorker) MovieExtraAttacher(attach func(context.Context, int, []string) (map[string]struct{}, error)) func(context.Context, int, []string) error {
+	return func(ctx context.Context, folderID int, paths []string) error {
+		parents, err := attach(ctx, folderID, paths)
+		for parent := range parents {
+			w.publishCatalogItemChanged(ctx, folderID, parent, "metadata_updated")
+		}
+		return err
+	}
+}
+
 func (r *MovieMatchQueueRepository) SetExtraAttacher(attach func(context.Context, int, []string) error) {
 	r.attachExtras = attach
 }
+
+// A linked skeleton can still be deleted when matching finds an existing movie.
+const provisionalMovie = `(mf.content_id IS NULL OR mf.content_id='' OR EXISTS (
+ SELECT 1 FROM media_items mi WHERE mi.content_id=mf.content_id AND mi.status='pending'))`
 
 // DeferMovieExtras hands the discovered paths to an independent matcher.
 // Registration and completion serialize on the same queue row: if completion
@@ -21,7 +37,7 @@ func (r *MovieMatchQueueRepository) DeferMovieExtras(ctx context.Context, folder
  SELECT mf.id, mf.file_path
  FROM movie_match_queue q JOIN media_files mf ON mf.id=q.media_file_id
  WHERE q.media_folder_id=$1 AND mf.media_folder_id=$1 AND q.state='pending'
-   AND (mf.content_id IS NULL OR mf.content_id='')`, folderID)
+   AND `+provisionalMovie, folderID)
 	if err != nil {
 		return nil, err
 	}
@@ -52,9 +68,9 @@ func (r *MovieMatchQueueRepository) DeferMovieExtras(ctx context.Context, folder
  UPDATE movie_match_queue
  SET deferred_extra_paths=ARRAY(SELECT DISTINCT unnest(deferred_extra_paths || $3::text[]))
  WHERE media_folder_id=$1 AND media_file_id=$2 AND state='pending'
-   AND EXISTS (SELECT 1 FROM media_files
-               WHERE id=$2 AND media_folder_id=$1 AND file_path=$4
-                 AND (content_id IS NULL OR content_id=''))`, folderID, m.id, paths, m.path)
+   AND EXISTS (SELECT 1 FROM media_files mf
+               WHERE mf.id=$2 AND mf.media_folder_id=$1 AND mf.file_path=$4
+                 AND `+provisionalMovie+`)`, folderID, m.id, paths, m.path)
 		if err != nil {
 			return nil, err
 		}

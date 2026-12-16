@@ -3485,6 +3485,13 @@ func (r *FileRepository) GetByExtraID(ctx context.Context, extraID string) ([]*m
 	return scanMediaFiles(rows)
 }
 
+// A pending movie skeleton may disappear on rebind. Count its file as an
+// unresolved primary until matching has selected a stable owner.
+const extraParentID = `COALESCE(e.series_id, CASE WHEN NOT EXISTS (
+	SELECT 1 FROM movie_match_queue q JOIN media_items mi ON mi.content_id = mf.content_id
+	WHERE q.media_file_id = mf.id AND q.state = 'pending' AND mi.status = 'pending'
+) THEN mf.content_id END)`
+
 // Prefer an exact filename stem to dotted variants such as Movie.1080p.mkv.
 // Within the winning group every primary must agree, including pending files.
 func (r *FileRepository) FindParentContentIDForStem(ctx context.Context, folderID int, dir, stem string) (string, error) {
@@ -3492,7 +3499,7 @@ func (r *FileRepository) FindParentContentIDForStem(ctx context.Context, folderI
 	var parentID *string
 	err := r.pool.QueryRow(ctx, `
 		WITH candidates AS (
-			SELECT COALESCE(e.series_id, mf.content_id) AS owner,
+			SELECT `+extraParentID+` AS owner,
 			       substr(mf.file_path, length($3::text) + 2) AS suffix
 			FROM media_files mf LEFT JOIN episodes e ON e.content_id = mf.episode_id
 			WHERE mf.media_folder_id = $1 AND mf.file_path LIKE $2 ESCAPE '\'
@@ -3527,7 +3534,7 @@ func (r *FileRepository) FindUnambiguousParentContentIDForDir(ctx context.Contex
 		excludePaths = []string{}
 	}
 	rows, err := r.pool.Query(ctx, `
-		SELECT DISTINCT COALESCE(e.series_id, mf.content_id) AS parent_id
+		SELECT DISTINCT `+extraParentID+` AS parent_id
 		FROM media_files mf
 		LEFT JOIN episodes e ON e.content_id = mf.episode_id
 		WHERE mf.media_folder_id = $1

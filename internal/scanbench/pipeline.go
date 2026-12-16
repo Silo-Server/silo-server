@@ -727,7 +727,7 @@ func wirePipelineExecutor(pool *pgxpool.Pool, ffprobePath string, provider metad
 	scan := scanner.NewScanner(files, ffprobePath, nil, cfg.Workers, true, 24*time.Hour)
 	scan.SetMetadataQueueProducer(metadata.NewMatchQueueCoordinator(movieQueue, seriesQueue))
 	scan.SetMovieQueueSyncer(movieQueue)
-	movieQueue.SetExtraAttacher(scan.AttachMovieExtras)
+	movieQueue.SetExtraAttacher(matchWorker.MovieExtraAttacher(scan.AttachMovieExtras))
 	scan.SetSeriesQueueSyncer(seriesQueue)
 
 	exec := libraryingest.NewExecutor(

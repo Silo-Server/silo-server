@@ -385,7 +385,7 @@ func (s *Scanner) processScopeExtras(
 	if scanCanceled(ctx) {
 		return nil
 	}
-	stats := s.processExtraFiles(ctx, folder, extras, existingByPath, sidecars)
+	stats := s.processExtraFiles(ctx, folder, extras, existingByPath, sidecars, nil)
 	stats.addTo(result)
 	return nil
 }

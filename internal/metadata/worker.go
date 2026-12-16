@@ -835,7 +835,7 @@ func (w *MatchWorker) processQueuedMovieFile(ctx context.Context, job models.Mov
 	}
 
 	if job.ExtrasOnly {
-		return w.finishQueuedMovie(ctx, job, file.ContentID)
+		return w.finishQueuedMovie(ctx, job, "")
 	}
 	skeleton, reusedLinkedItem, err := w.queuedMovieSkeleton(ctx, file, job.RerunRequested, folder.paths...)
 	if err != nil {
@@ -933,6 +933,7 @@ func (w *MatchWorker) processQueuedMovieFile(ctx context.Context, job models.Mov
 
 func (w *MatchWorker) finishQueuedMovie(ctx context.Context, job models.MovieMatchJob, changedID string) bool {
 	file := job.File
+	w.publishCatalogItemChanged(ctx, file.MediaFolderID, changedID, "metadata_updated")
 	if err := w.movieClaimer.Delete(ctx, file.ID, job.LeaseToken); err != nil {
 		slog.WarnContext(ctx, "metadata: failed to delete movie queue row", "component", "metadata",
 			"file_id", file.ID,
@@ -941,7 +942,6 @@ func (w *MatchWorker) finishQueuedMovie(ctx context.Context, job models.MovieMat
 		)
 		return false
 	}
-	w.publishCatalogItemChanged(ctx, file.MediaFolderID, changedID, "metadata_updated")
 	return true
 }
 

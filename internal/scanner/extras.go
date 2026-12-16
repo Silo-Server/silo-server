@@ -571,37 +571,40 @@ func (c *extrasClassifier) deferredExtra(path string) (extraCandidate, bool, err
 
 // AttachMovieExtras processes only the paths discovered by the original walk.
 // Recheck the current roots, ignore rules and ownership before acknowledgement.
-func (s *Scanner) AttachMovieExtras(ctx context.Context, folderID int, paths []string) error {
+func (s *Scanner) AttachMovieExtras(ctx context.Context, folderID int, paths []string) (map[string]struct{}, error) {
 	folder, err := s.folderRepo.GetByID(ctx, folderID)
 	if err != nil || folder == nil || !folder.Enabled {
-		return err
+		return nil, err
 	}
 	kind := librarykind.Of(folder.Type)
 	if !kind.Movie && !kind.Mixed {
-		return nil
+		return nil, nil
 	}
 	classifier := newWatchExtrasClassifier(folder.Type, folder.Paths)
 	var extras []extraCandidate
-	var result ScanResult
+	var failures int
 	for _, path := range paths {
 		if err := ctx.Err(); err != nil {
-			return err
+			return nil, err
 		}
 		extra, ok, err := classifier.deferredExtra(path)
 		if err != nil {
 			slog.WarnContext(ctx, "scanner: checking deferred extra", "path", path, "error", err)
-			result.Errors++
+			failures++
 		} else if ok {
 			extras = append(extras, extra)
 		}
 	}
-	if err := s.processScopeExtras(ctx, folder, extras, nil, &result); err != nil {
-		return err
+	existing, err := s.loadExtraScanState(ctx, folderID, extras)
+	if err != nil {
+		return nil, err
 	}
-	if result.Errors > 0 {
-		return fmt.Errorf("attaching movie extras: %d file errors", result.Errors)
+	parents := make(map[string]struct{})
+	stats := s.processExtraFiles(ctx, folder, extras, existing, nil, parents)
+	if failures+stats.Errors > 0 || len(stats.Deferred) > 0 {
+		return parents, fmt.Errorf("attaching movie extras: %d file errors, %d unresolved owners", failures+stats.Errors, len(stats.Deferred))
 	}
-	return ctx.Err()
+	return parents, ctx.Err()
 }
 
 // processExtraFiles ingests classified extras: bind to a parent item, upsert
@@ -617,6 +620,7 @@ func (s *Scanner) processExtraFiles(
 	extras []extraCandidate,
 	existingByPath map[string]*scanStateFile,
 	sidecars SidecarListing,
+	parents map[string]struct{},
 ) extrasScanStats {
 	var stats extrasScanStats
 	if len(extras) == 0 || s.extraRepo == nil {
@@ -693,6 +697,9 @@ func (s *Scanner) processExtraFiles(
 			slog.WarnContext(ctx, "scanner: extra upsert failed", "component", "scanner", "path", candidate.Path, "error", err)
 			stats.Errors++
 			continue
+		}
+		if parents != nil {
+			parents[parentID] = struct{}{}
 		}
 		s.syncExtraStill(ctx, extraID, candidate.Path, stillSource, stillDirs)
 
