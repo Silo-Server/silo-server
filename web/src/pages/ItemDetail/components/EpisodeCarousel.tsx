@@ -8,7 +8,11 @@ import { decodeThumbhash } from "@/lib/thumbhash";
 import { cn } from "@/lib/utils";
 import MediaItemMenu from "@/components/MediaItemMenu";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
-import { episodeLinkLibraryId, type EpisodeNavigationState } from "../itemDetailLayout";
+import {
+  episodeLinkLibraryId,
+  episodeOwnTitle,
+  type EpisodeNavigationState,
+} from "../itemDetailLayout";
 import { useCarouselEmbla } from "@/hooks/useCarouselEmbla";
 import { useEpisodeSpoilerPrefs } from "@/hooks/useEpisodeSpoilerPrefs";
 import { useOverlayPrefs } from "@/hooks/useOverlayPrefs";
@@ -132,7 +136,7 @@ function EpisodeCarouselCard({
   const cardRef = useRef<HTMLDivElement>(null);
   const thumbhashUrl = ep.still_thumbhash ? decodeThumbhash(ep.still_thumbhash) : "";
   const episodeTitle =
-    ep.title ||
+    episodeOwnTitle(ep.episode_number, ep.title) ||
     episodeAirDateLabel(episodeLabels, ep.air_date) ||
     t("web.detail.episodes.numbered", { episode: ep.episode_number });
   const episodeHref = buildItemHref({
