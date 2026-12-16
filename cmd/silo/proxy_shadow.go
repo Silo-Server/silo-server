@@ -186,11 +186,12 @@ type proxyShadowConfig interface {
 	NodeRowID() (int, bool)
 }
 
-// proxyShadowSessions lists what a report carries. *nodesessions.Tracker
-// implements it with or without Redis.
+// proxyShadowSessions gives what a report carries: the sessions and their
+// delivery records, read together. *nodesessions.Tracker implements it with
+// or without Redis; the reporter acknowledges what an accepted report
+// carried (nodesessions.SessionReport.Acknowledge).
 type proxyShadowSessions interface {
-	Snapshot() []nodesessions.SessionInfo
-	DeliverySnapshot() []nodesessions.DeliveryRecord
+	ReportSnapshot() *nodesessions.SessionReport
 }
 
 // startProxyShadow starts shadow mode when the environment asks for it and
@@ -305,8 +306,13 @@ func newProxyShadow(client *nodecontrol.Client, watcher proxyShadowConfig, sessi
 		differing: make(map[string]time.Time),
 	}
 	p.status.NodeID = client.NodeID()
-	p.reporter = nodecontrol.NewReporter(shadowReportPoster{p}, sessions.Snapshot, telemetry)
-	p.reporter.SetDeliveries(sessions.DeliverySnapshot)
+	p.reporter = nodecontrol.NewReporter(shadowReportPoster{p}, nil, telemetry)
+	// As a proxy without Redis would report: the reporter acknowledges what
+	// a report the core accepted carried, a shadow one included, so a
+	// delivery record is sent once per write and an ended session is not
+	// listed once its last record went out. A report the gate held back
+	// is not accepted, so it acknowledges nothing.
+	p.reporter.SetSessionReports(sessions.ReportSnapshot)
 	p.reporter.SetShadow(true)
 	// The client's 401 hook stays unset: nothing here may mark the proxy
 	// unhealthy (proxy.Server.SetKeyRejected), since it does not depend on

@@ -321,7 +321,10 @@ func TestProxyShadowCountsConfigMismatchesByField(t *testing.T) {
 }
 
 // Shadow reports carry the tracker's sessions and delivery records, marked
-// shadow, and the core keeps nothing of them but their fence. The proxy's
+// shadow, and the core keeps nothing of them but their fence. What an
+// accepted shadow report carried is acknowledged, as a real one's: the
+// delivery record is not sent again, and the session, once it ends, is not
+// listed for the minute an unacknowledged record would keep it. The proxy's
 // declaration reaches the core's registration route.
 //
 // It waits for the reporter's first one-second tick.
@@ -349,6 +352,16 @@ func TestProxyShadowReportsTheTrackersRecords(t *testing.T) {
 	if status := c.shadowStatus(srv); status.Report.Outcome != shadowOutcomeOK || status.Registration.Outcome != shadowOutcomeOK {
 		t.Fatalf("status %+v, want the report and registration accepted", status)
 	}
+	waitFor(t, "a second report", 10*time.Second, func() bool { return len(c.shadowReports()) > 1 })
+	if again := c.shadowReports()[1]; len(again.Deliveries) != 0 {
+		t.Fatalf("the next report carries %+v again; the accepted one was not acknowledged", again.Deliveries)
+	}
+	release(context.Background())
+	sent := len(c.shadowReports())
+	waitFor(t, "a report without the ended session", 10*time.Second, func() bool {
+		reports := c.shadowReports()
+		return len(reports) > sent+1 && len(reports[len(reports)-1].Sessions) == 0
+	})
 	stop()
 
 	if keys := c.coreRedis.Keys(); !slices.Equal(keys, []string{"silo:nodereport:3:shadow"}) {
@@ -501,10 +514,12 @@ func (w shadowPanickingWatcher) NodeRowID() (int, bool) {
 	return w.Watcher.NodeRowID()
 }
 
-// shadowPanickingSessions is a tracker whose Snapshot panics.
+// shadowPanickingSessions is a tracker whose ReportSnapshot panics.
 type shadowPanickingSessions struct{ *nodesessions.Tracker }
 
-func (shadowPanickingSessions) Snapshot() []nodesessions.SessionInfo { panic("injected tracker panic") }
+func (shadowPanickingSessions) ReportSnapshot() *nodesessions.SessionReport {
+	panic("injected tracker panic")
+}
 
 // A panic in the checks or in the reporter stops the shadow, is counted and
 // shown, and leaves the proxy serving and healthy.
@@ -541,5 +556,39 @@ func TestProxyShadowPanicStopsOnlyTheShadow(t *testing.T) {
 				t.Fatal("stop did not return after a shadow panic")
 			}
 		})
+	}
+}
+
+// A report the identity gate holds back is not accepted, so it acknowledges
+// nothing: the records it would have carried go out once the key and the row
+// agree again. The checks are spaced out of the test's way, so the poster's
+// own gate, not a check, is what stops the reports.
+func TestProxyShadowHeldBackReportAcknowledgesNothing(t *testing.T) {
+	interval := proxyShadowCheckInterval
+	proxyShadowCheckInterval = time.Hour
+	t.Cleanup(func() { proxyShadowCheckInterval = interval })
+	c := newShadowCluster(t)
+	srv := proxy.NewServer(c.watcher, c.tracker)
+	stop := startProxyShadow(t.Context(), c.getenv(nil), c.watcher, c.tracker, nil, srv)
+	defer stop()
+	waitFor(t, "a shadow report", 10*time.Second, func() bool { return len(c.shadowReports()) > 0 })
+
+	release := c.tracker.Hold(t.Context(), nodesessions.SessionInfo{SessionID: "play-2", Type: "direct_play"})
+	defer release(context.Background())
+	c.tracker.RecordDelivery("play-2", httpstream.WholeStream)
+	c.watcher.PinNodeRow(shadowProxyID+1, "http://edge-4:8090")
+	waitFor(t, "the poster to stop the reporter", 10*time.Second, func() bool { return !c.shadowStatus(srv).Reporting })
+
+	carried := false
+	for _, report := range c.shadowReports() {
+		for _, record := range report.Deliveries {
+			carried = carried || record.SessionID == "play-2"
+		}
+	}
+	pending := slices.ContainsFunc(c.tracker.ReportSnapshot().Deliveries, func(record nodesessions.DeliveryRecord) bool {
+		return record.SessionID == "play-2"
+	})
+	if pending == carried {
+		t.Fatalf("play-2's record sent %v and still pending %v: only an accepted report may acknowledge it", carried, pending)
 	}
 }

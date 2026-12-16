@@ -556,8 +556,9 @@ the other's reports through `ScopeDeliveries`, `IngestNodeSessions` and
 `IngestDeliveries` as the core does, and compare what `ListAll` and
 `RecentDeliveries` read.
 
-No proxy is built with a reporting tracker yet, and shadow mode still builds
-its reports from `Snapshot` and `DeliverySnapshot`.
+No proxy is built with a reporting tracker yet. Shadow mode builds its
+reports from `ReportSnapshot` through `SetSessionReports`, on the proxy's
+Redis-backed tracker; see [shadow mode](#shadow-mode).
 
 ### Logs
 
@@ -636,9 +637,18 @@ context of its own: a check that fails stops it, and so does the poster
 (`shadowReportPoster`), which asks the identity check before every report
 and sends nothing when it fails; the next check that passes starts it again.
 A report carries the sessions and delivery
-records of the proxy's Redis-backed tracker (`Tracker.Snapshot`,
-`Tracker.DeliverySnapshot`), and its stream telemetry read without a sweep
-(`Registry.Snapshot`), so the proxy's own publisher is not disturbed. The core
+records of the proxy's Redis-backed tracker, read together
+(`Tracker.ReportSnapshot` through `Reporter.SetSessionReports`), and its
+stream telemetry read without a sweep (`Registry.Snapshot`), so the proxy's
+own publisher is not disturbed. What a shadow report the core accepted
+carried is acknowledged, as in real mode: a delivery record goes out once
+per write and an ended session leaves the reports once its last record has,
+so the reports show what a proxy without Redis would send. A report the
+identity gate held back acknowledges nothing. The proxy still writes its
+own records to Redis, so acknowledging changes nothing it serves. A report
+too large for its bounds keeps the first sessions with their records
+(`SessionReport.Limit`) and is marked truncated, which the core answers as
+`partial`. The core
 checks and fences each one and keeps nothing else
 ([shadow reports](#reports)) and answers what a real report would have
 lost; the proxy counts such a report `partial`.
