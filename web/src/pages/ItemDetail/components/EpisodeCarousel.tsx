@@ -9,13 +9,10 @@ import { useEpisodeSpoilerPrefs } from "@/hooks/useEpisodeSpoilerPrefs";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useOverlayPrefs } from "@/hooks/useOverlayPrefs";
 import { useT } from "@/i18n";
+import { getSeasonDisplayTitle } from "@/lib/seasonLabels";
 import { formatEpisodeLabel } from "@/lib/episodeCardLabels";
 import { EPISODES_PER_PAGE, episodePage, rangeLabel, rowForEpisode } from "../seriesNavigation";
-import {
-  episodeLinkLibraryId,
-  formatSeasonProgress,
-  getSeasonDisplayTitle,
-} from "../itemDetailLayout";
+import { episodeLinkLibraryId, formatSeasonProgress } from "../itemDetailLayout";
 import EpisodeCard from "./EpisodeCard";
 import EpisodePicker from "./EpisodePicker";
 import SeasonDetails from "../SeasonDetails";

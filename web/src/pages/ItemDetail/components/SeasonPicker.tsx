@@ -8,7 +8,7 @@ import { useCarouselEmbla } from "@/hooks/useCarouselEmbla";
 import { useT } from "@/i18n";
 import { buildItemHref } from "@/lib/mediaNavigation";
 import { cn } from "@/lib/utils";
-import { getSeasonDisplayTitle } from "../itemDetailLayout";
+import { getSeasonDisplayTitle } from "@/lib/seasonLabels";
 
 export interface SeasonAnchor {
   id: string;

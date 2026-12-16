@@ -22,7 +22,7 @@ import type { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
 import { useOverlayPrefs } from "@/hooks/useOverlayPrefs";
 import { overlayDataFromSeason } from "@/lib/overlays";
 import CardOverlays from "@/components/overlays/CardOverlays";
-import { getSeasonDisplayTitle } from "./itemDetailLayout";
+import { getSeasonDisplayTitle } from "@/lib/seasonLabels";
 import DetailOverview from "./components/DetailOverview";
 import { Button } from "@/components/ui/button";
 

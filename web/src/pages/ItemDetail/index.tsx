@@ -199,10 +199,11 @@ export default function ItemDetail() {
             ? "ebook"
             : undefined;
 
+  const tabTitle = item?.type === "season" ? (series?.title ?? item.series_title) : item?.title;
   useDocumentTitle(
     itemNotFound
       ? t("web.detail.page.notFoundTitle")
-      : (item?.title ?? t("web.detail.page.itemTabFallback")),
+      : (tabTitle ?? t("web.detail.page.itemTabFallback")),
   );
   useThemeMusic(child ? series : item, loading || parent.isLoading);
 

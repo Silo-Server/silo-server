@@ -41,7 +41,7 @@ import { useGripDragSensors, useMotionSafeOverlay } from "@/hooks/useSortableLis
 import { useT } from "@/i18n";
 import { joinList } from "@/lib/appLocale";
 import { providerLabel, episodeOrderLabel } from "@/lib/seriesOrdering";
-import { seasonDisplayName } from "@/pages/ItemDetail/itemDetailLayout";
+import { seasonDisplayName } from "@/lib/seasonLabels";
 import { PINNED_FOOTER_CLASS } from "@/pages/admin-settings/touchClasses";
 import { cn } from "@/lib/utils";
 
