@@ -41,6 +41,8 @@ type taskWorker struct {
 	// can tell whether the saved schedule differs from the one the worker
 	// runs.
 	schedule []TriggerConfig
+	// Keep the source across skipped firings until the next schedule install.
+	unsavedInterval bool
 	// firstDefaultBase preserves the first interval's identity even when
 	// an overdue timer reports its next run as now. Cleared on rearm.
 	firstDefaultBase time.Time
@@ -164,6 +166,7 @@ func (w *taskWorker) setTriggers(configs []TriggerConfig, factory func(TriggerCo
 	w.triggerGen++
 	configs = normalizedTriggers(configs)
 	w.schedule = configs
+	w.unsavedInterval = unsaved && hasInterval(configs)
 	if w.isRetired() {
 		configs = nil
 	}

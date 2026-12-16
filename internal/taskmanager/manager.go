@@ -331,8 +331,16 @@ func (m *TaskManager) ReloadSchedule(ctx context.Context, key string, presentati
 		return ErrTaskNotFound
 	}
 	configs, unsaved, err := m.savedSchedule(ctx, w)
-	scheduleChanged := err == nil && !w.runsSchedule(configs)
+	// Saving the same interval on another replica changes both its
+	// deadline and its admission rule, even when the fields match.
+	w.mu.RLock()
+	newlySaved := err == nil && !unsaved && w.unsavedInterval && hasInterval(configs)
+	w.mu.RUnlock()
+	scheduleChanged := err == nil && (newlySaved || !w.runsSchedule(configs))
 	var base *ExecutionResult
+	if newlySaved {
+		base, err = m.firstRunBase(ctx, w, false, configs)
+	}
 	if unsaved && (scheduleChanged || !w.pendingRegistration.IsZero()) {
 		if historyErr := m.reloadLastResult(ctx, w); hasInterval(configs) {
 			err = historyErr

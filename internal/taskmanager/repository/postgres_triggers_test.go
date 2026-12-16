@@ -118,7 +118,7 @@ func TestOverdueDefaultAdmissionDB(t *testing.T) {
 		t.Helper()
 		key := taskKey(t, pool, "overdue")
 		t.Cleanup(func() {
-			for _, table := range []string{"task_default_first_seen", "task_firing_claims", "task_schedules"} {
+			for _, table := range []string{"task_default_first_seen", "task_firing_claims", "task_triggers", "task_schedules"} {
 				_, _ = pool.Exec(context.Background(), "DELETE FROM "+table+" WHERE task_key=$1", key)
 			}
 		})
@@ -161,6 +161,30 @@ func TestOverdueDefaultAdmissionDB(t *testing.T) {
 		}
 		if start(t, task, clearBeforeArming) {
 			t.Fatal("claimed a default after a saved clear")
+		}
+	})
+	t.Run("another replica saved the same interval", func(t *testing.T) {
+		task := overdue(t)
+		if _, err := pool.Exec(ctx, "UPDATE task_default_first_seen SET first_seen_at=now()-interval '30 minutes' WHERE task_key=$1", task.key); err != nil {
+			t.Fatal(err)
+		}
+		m := taskmanager.New(repo, NewPgExecutionRepository(pool), triggers.New, slog.New(slog.DiscardHandler))
+		m.SetFiringClaims(claims)
+		m.Register(task)
+		m.Start(ctx)
+		defer m.Stop()
+		if _, err := repo.ReplaceSchedule(ctx, task.key, 0, task.DefaultTriggers()); err != nil {
+			t.Fatal(err)
+		}
+		saved, err := repo.GetSchedule(ctx, task.key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := m.ReloadSchedule(ctx, task.key, false); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := m.GetTaskInfo(task.key).NextRunAt, saved.SavedAt.Add(task.interval); got == nil || !got.Equal(want) {
+			t.Fatalf("remote save: got %v, want %v", got, want)
 		}
 	})
 	t.Run("still unsaved", func(t *testing.T) {
