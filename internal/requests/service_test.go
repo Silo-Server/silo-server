@@ -581,6 +581,10 @@ func (f *fakeStore) ListActiveByTMDB(_ context.Context, mediaType MediaType, ids
 	return out, nil
 }
 
+func (f *fakeStore) ListRequestBlockersByTMDB(ctx context.Context, mediaType MediaType, ids, _ []int) (map[int]*Request, error) {
+	return f.ListActiveByTMDB(ctx, mediaType, ids)
+}
+
 func (f *fakeStore) CreateRequest(_ context.Context, input CreateRequestRecord) (*Request, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

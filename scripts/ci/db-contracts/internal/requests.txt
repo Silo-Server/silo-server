@@ -1,0 +1,3 @@
+# A title whose download finished before the library scan stays covered, so
+# nobody spends another quota slot or sends a second download for it.
+./internal/requests TestRequestDuringLibraryScanDatabase
