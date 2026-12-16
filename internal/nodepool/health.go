@@ -65,11 +65,17 @@ type healthResponse struct {
 	// before nodes took their configuration and playback authority from the
 	// core: it answers health but can serve nothing the core sends it now.
 	NodeControlVersion int `json:"node_control_version"`
-	// KeyRejected is a transcode node saying the core refuses its signed
-	// calls: its key was replaced or the node deleted, so every call fails
-	// until it restarts with the current key, or its clock differs from the
-	// core's by more than the 30-second signature window.
+	// KeyRejected is a node saying the core refuses its signed calls: its key
+	// was replaced or the node deleted, so every call fails until it restarts
+	// with the current key, or its clock differs from the core's by more than
+	// the 30-second signature window. From a proxy it counts only when the
+	// proxy's row holds a key.
 	KeyRejected bool `json:"key_rejected"`
+	// NodeKeyAuth is a proxy saying it verifies requests signed with its own
+	// node key. A proxy that omits it runs a build from before proxies took
+	// keys: it verifies with the shared secret only, so once its row holds a
+	// key it refuses every request the core signs for it.
+	NodeKeyAuth bool `json:"node_key_auth"`
 }
 
 // NodeControlVersion is the node control protocol version this build speaks:
@@ -84,10 +90,14 @@ const (
 	// UnhealthyUnreachable is a node that did not answer 200 with a
 	// readable health body.
 	UnhealthyUnreachable = "unreachable"
-	// UnhealthyKeyRejected is a transcode node whose signed calls the core
-	// refuses: a replaced key, a deleted node, or a clock more than 30
-	// seconds off.
+	// UnhealthyKeyRejected is a transcode node, or a proxy with a key, whose
+	// signed calls the core refuses: a replaced key, a deleted node, or a
+	// clock more than 30 seconds off.
 	UnhealthyKeyRejected = "key_rejected"
+	// UnhealthyNodeKeyUnsupported is a proxy whose row holds a key but whose
+	// binary predates proxy keys: the core signs for it with that key, and it
+	// can verify only the shared secret.
+	UnhealthyNodeKeyUnsupported = "node_key_unsupported"
 	// UnhealthyNodeControlMissing is a transcode node whose binary predates
 	// the node control protocol.
 	UnhealthyNodeControlMissing = "node_control_unsupported"
@@ -146,6 +156,10 @@ type HealthReport struct {
 	// Reason says why an unhealthy node is unhealthy (Unhealthy*); empty for
 	// a healthy one.
 	Reason string
+	// NodeKeyAuth is the node's own statement that it verifies requests
+	// signed with its node key (healthResponse.NodeKeyAuth). False when the
+	// node did not answer.
+	NodeKeyAuth bool
 	// AskedAt is when the check's request was sent (CheckNodeReport). It is
 	// recorded as the node's last health check time: a reservation the planner
 	// made after it keeps counting until a later check (pendingReservations),
@@ -169,7 +183,9 @@ func (r HealthReport) CheckedAt() time.Time {
 // answer reports DrainStateNone. A transcode node that answers but refuses
 // work the core would send it, because the core refuses its key or its binary
 // predates the node control protocol, is unhealthy with its answer otherwise
-// kept, so the admin views still show its resources and build.
+// kept, so the admin views still show its resources and build. So is a proxy
+// whose row holds a key when it cannot verify with that key or says the core
+// refuses it. A proxy without a key is judged as before proxies took keys.
 func CheckNodeReport(ctx context.Context, n *Node) HealthReport {
 	askedAt := time.Now()
 	report := checkNodeReport(ctx, n)
@@ -234,11 +250,23 @@ func checkNodeReport(ctx context.Context, n *Node) HealthReport {
 		PathMappingsFor:  n.PathMappings,
 		NetworkAccess:    hr.NetworkAccess.Normalized(),
 		DrainState:       drainStateOfHealthStatus(hr.Status),
+		NodeKeyAuth:      hr.NodeKeyAuth,
 	}
-	if n.Type == NodeTypeTranscode {
+	switch {
+	case n.Type == NodeTypeTranscode:
 		switch {
 		case hr.NodeControlVersion < NodeControlVersion:
 			report.Healthy, report.Reason = false, UnhealthyNodeControlMissing
+		case hr.KeyRejected:
+			report.Healthy, report.Reason = false, UnhealthyKeyRejected
+		}
+	case n.Type == NodeTypeProxy && n.KeyIssued:
+		// Only a proxy with a key: one without is signed for with the shared
+		// secret and makes no signed calls, so neither field says anything
+		// about it.
+		switch {
+		case !hr.NodeKeyAuth:
+			report.Healthy, report.Reason = false, UnhealthyNodeKeyUnsupported
 		case hr.KeyRejected:
 			report.Healthy, report.Reason = false, UnhealthyKeyRejected
 		}
@@ -255,6 +283,9 @@ func unhealthyDetail(reason string) string {
 			"(restart it with its current key), or its clock differs from this server's by more than 30 seconds (fix its time sync)"
 	case UnhealthyNodeControlMissing:
 		return "the node runs a build older than this server; upgrade it to take work again"
+	case UnhealthyNodeKeyUnsupported:
+		return "the proxy has been issued a node key but runs a build that cannot verify requests signed with it, " +
+			"so it refuses every request this server signs for it; upgrade the proxy"
 	default:
 		return "the node did not answer its health check"
 	}

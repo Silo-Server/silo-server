@@ -17,8 +17,10 @@ import (
 )
 
 // RequireNode over the real credential registry, as the API router mounts it:
-// a disabled transcode node keeps its access, and a proxy row, a transcode
-// node without a key and a deleted node are refused.
+// a disabled transcode node keeps its access, and a proxy row without a key,
+// a transcode node without a key and a deleted node are refused. Once the
+// proxy is issued a key it is admitted, and RequireNodeType keeps it and the
+// transcode node to the routes for their own kind.
 func TestRequireNodeWithTheCredentialRegistryDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -97,6 +99,34 @@ func TestRequireNodeWithTheCredentialRegistryDB(t *testing.T) {
 	} {
 		if got != http.StatusUnauthorized {
 			t.Errorf("%s: %d, want 401", name, got)
+		}
+	}
+
+	proxyKey := issue(proxy)
+	if err := registry.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := serve(proxy.ID, proxyKey); got != http.StatusOK {
+		t.Fatalf("proxy with a key: %d, want 200", got)
+	}
+	if got := serve(proxy.ID, disabledKey); got != http.StatusUnauthorized {
+		t.Fatalf("proxy row signed with a transcode node's key: %d, want 401", got)
+	}
+	guarded := func(nodeType string, id int, key string) int {
+		r := httptest.NewRequest(http.MethodGet, PathConfig, nil)
+		nodeauthtest.SignFromNode(t, r, id, key)
+		w := httptest.NewRecorder()
+		RequireNode(registry)(RequireNodeType(registry, nodeType)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))).ServeHTTP(w, r)
+		return w.Code
+	}
+	for name, tc := range map[string]struct{ got, want int }{
+		"proxy on a transcode route":     {guarded(nodepool.NodeTypeTranscode, proxy.ID, proxyKey), http.StatusForbidden},
+		"transcode on a proxy route":     {guarded(nodepool.NodeTypeProxy, disabled.ID, disabledKey), http.StatusForbidden},
+		"proxy on a proxy route":         {guarded(nodepool.NodeTypeProxy, proxy.ID, proxyKey), http.StatusOK},
+		"transcode on a transcode route": {guarded(nodepool.NodeTypeTranscode, disabled.ID, disabledKey), http.StatusOK},
+	} {
+		if tc.got != tc.want {
+			t.Errorf("%s: %d, want %d", name, tc.got, tc.want)
 		}
 	}
 }

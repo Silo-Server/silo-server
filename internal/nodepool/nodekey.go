@@ -14,10 +14,12 @@ import (
 	"github.com/Silo-Server/silo-server/internal/secret"
 )
 
-// A node key is a transcode node's own credential: the input key for the
+// A node key is a stream node's own credential: the input key for the
 // requests the core signs to it and for the requests it signs to the core.
 // Its format is snk1_<node id>_<base64url of 32 random bytes>. The node id is
-// part of the key, so a node needs nothing else to name its row.
+// part of the key, so a node needs nothing else to name its row. A transcode
+// node cannot work without one. A proxy takes one only when an administrator
+// issues it: until then it is signed for with the shared secret.
 const (
 	nodeKeyPrefix      = "snk1_"
 	nodeKeyRandomBytes = 32
@@ -29,14 +31,20 @@ const (
 var (
 	// ErrInvalidNodeKey reports a string that is not a well-formed node key.
 	ErrInvalidNodeKey = errors.New("invalid node key")
-	// ErrNodeKeyNotIssuable reports a key request for a node that cannot take
-	// one. Only transcode nodes have keys: a proxy holds the shared secret.
-	ErrNodeKeyNotIssuable = errors.New("only transcode nodes take a node key")
+	// ErrNodeKeyNotIssuable reports a key request for a node whose type takes
+	// no key. Transcode nodes and proxies both take one, so it guards only a
+	// type this build does not know.
+	ErrNodeKeyNotIssuable = errors.New("this node type takes no node key")
+	// ErrProxyKeyUnsupported refuses a key for a proxy that answers its health
+	// check without saying it verifies requests signed with its own key: it
+	// runs an older build, which would refuse every request the core signs
+	// for it once its row holds a key.
+	ErrProxyKeyUnsupported = errors.New("this proxy runs a build that cannot verify requests signed with its own key")
 	// ErrNodeDeploymentManaged refuses an admin key issue or delete on a node
 	// the API servers' deployment configuration (SILO_TRANSCODE_NODES) owns.
 	ErrNodeDeploymentManaged = errors.New("this node is managed by the server's deployment configuration")
-	// ErrNoNodeKey reports a transcode node with no usable key: none was
-	// issued, or the stored one does not decrypt under this SECRET_KEY. It is
+	// ErrNoNodeKey reports a node with no usable key: none was issued, or the
+	// stored one does not decrypt under this SECRET_KEY. It is
 	// nodeauth.ErrNoNodeKey, so a caller tests one sentinel whether the
 	// registry or a signer reported it.
 	ErrNoNodeKey = nodeauth.ErrNoNodeKey
@@ -130,13 +138,17 @@ func DecryptNodeKey(cipher *secret.Cipher, nodeID int, ciphertext string) (strin
 	return key, nil
 }
 
-// IssueNodeKey generates a new key for transcode node id, stores it encrypted,
-// and returns it. This is the only time the key is returned: it is never read
-// back out of the row except by the credential registry. Issuing again
-// rotates the key, and the previous one stops working once the registries
-// refresh. A proxy gets ErrNodeKeyNotIssuable, a node the deployment
-// configuration owns ErrNodeDeploymentManaged, and a missing row
-// ErrNodeNotFound.
+// IssueNodeKey generates a new key for node id, a transcode node or a proxy,
+// stores it encrypted, and returns it. This is the only time the key is
+// returned: it is never read back out of the row except by the credential
+// registry. Issuing again rotates the key, and the previous one stops working
+// once the registries refresh. A node the deployment configuration owns gets
+// ErrNodeDeploymentManaged, and a missing row ErrNodeNotFound.
+//
+// A proxy's first key changes how the core signs for it: from then on with
+// that key and never with the shared secret (registryKeyring.KeyFor). This
+// method does not ask whether the proxy can verify such a request; the admin
+// handler does, before it calls this.
 //
 // The column is a credential, not configuration: the configuration trigger
 // does not compare it, so issuing moves neither admin_revision nor the pool
@@ -151,8 +163,8 @@ func (r *Repository) IssueNodeKey(ctx context.Context, cipher *secret.Cipher, id
 		return "", err
 	}
 	tag, err := r.pool.Exec(ctx,
-		`UPDATE stream_nodes SET node_key_ciphertext = $2 WHERE id = $1 AND type = $3 AND NOT deployment_managed`,
-		id, ciphertext, NodeTypeTranscode)
+		`UPDATE stream_nodes SET node_key_ciphertext = $2 WHERE id = $1 AND type IN ($3, $4) AND NOT deployment_managed`,
+		id, ciphertext, NodeTypeTranscode, NodeTypeProxy)
 	if err != nil {
 		return "", fmt.Errorf("issue node key: %w", err)
 	}
@@ -161,7 +173,7 @@ func (r *Repository) IssueNodeKey(ctx context.Context, cipher *secret.Cipher, id
 		if err != nil {
 			return "", err
 		}
-		if node.Type == NodeTypeTranscode && node.DeploymentManaged {
+		if node.DeploymentManaged {
 			return "", ErrNodeDeploymentManaged
 		}
 		return "", ErrNodeKeyNotIssuable

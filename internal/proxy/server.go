@@ -63,7 +63,14 @@ type Server struct {
 	// nodeKeys signs this proxy's relays to transcode nodes with each node's
 	// own key. Nil refuses every relay rather than fall back to the shared
 	// secret.
-	nodeKeys             nodeauth.Keyring
+	nodeKeys nodeauth.Keyring
+	// ownNodeKeys answers this proxy's own node key, which its admin routes
+	// accept beside the shared secret (see adminAuth). Nil verifies with the
+	// shared secret only.
+	ownNodeKeys OwnNodeKeys
+	// keyRejected reports that the core refuses this proxy's key; health
+	// carries it. Nil reports nothing.
+	keyRejected          func() bool
 	artifactMissReporter remoteArtifactMissReporter
 	// grants and loginSessions back the credential-free /stream/v3 routes: the
 	// grant says what to serve, the login-session validator says whether the
@@ -637,6 +644,13 @@ type healthResponse struct {
 	// provider runs here; carries no auth URL or error text, since this route
 	// takes no credential.
 	NetworkAccess netaccess.NodeNetworkAccess `json:"network_access,omitempty"`
+	// NodeKeyAuth says this proxy verifies admin requests signed with its own
+	// node key. The API issues a running proxy a key only when it says so,
+	// and treats a proxy that holds a key and does not as unhealthy.
+	NodeKeyAuth bool `json:"node_key_auth,omitempty"`
+	// KeyRejected says the core refused this proxy's key on the proxy's own
+	// signed calls; see transcodenode.HealthResponse.
+	KeyRejected bool `json:"key_rejected,omitempty"`
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
@@ -661,6 +675,8 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 		SampledAt:        snapshot.SampledAt,
 		Build:            buildinfo.Current(),
 		NetworkAccess:    networkAccess,
+		NodeKeyAuth:      s.ownNodeKeys != nil,
+		KeyRejected:      s.keyRejected != nil && s.keyRejected(),
 	})
 }
 
@@ -696,13 +712,12 @@ func (s *Server) StartMetricsSampler(ctx context.Context) {
 }
 
 // requireBearer admits only API servers to the admin endpoints: it checks the
-// request's node signature (see nodeauth). The name predates signing and is
-// kept because the route inventory classifies by it.
+// request's node signature (see nodeauth and adminAuth). The name predates
+// signing and is kept because the route inventory classifies by it.
 func (s *Server) requireBearer(next http.Handler) http.Handler {
 	next = telemetry.TrustedHTTPHandler("worker", next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		cfg := s.watcher.Config()
-		if nodeauth.Verify(r, cfg.Auth.JWTSecret) != nil {
+		if s.adminAuth().VerifyAdmin(r) != nil {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}

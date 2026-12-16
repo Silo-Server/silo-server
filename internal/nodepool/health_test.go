@@ -292,3 +292,30 @@ func TestHealthCheckerDoesNotStackCapabilityFetchesForOneNode(t *testing.T) {
 		t.Fatalf("capability fetches = %d after the report was stored, want 1", got)
 	}
 }
+
+// A proxy whose row holds a key is unhealthy when its build cannot verify
+// with that key, or when it says the core refuses the key. A proxy without a
+// key is judged as before proxies took keys, whatever those fields say.
+func TestHealthJudgesAProxyByItsKeyOnlyWhenItHasOne(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		keyIssued bool
+		body      string
+		healthy   bool
+		reason    string
+	}{
+		{"no key, older build", false, `{"status":"ok"}`, true, ""},
+		{"no key, says rejected", false, `{"status":"ok","key_rejected":true}`, true, ""},
+		{"key, older build", true, `{"status":"ok"}`, false, UnhealthyNodeKeyUnsupported},
+		{"key, verifies with it", true, `{"status":"ok","node_key_auth":true}`, true, ""},
+		{"key, core refuses it", true, `{"status":"ok","node_key_auth":true,"key_rejected":true}`, false, UnhealthyKeyRejected},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			url := newStatsHealthNodeFunc(t, func() string { return tc.body })
+			report := CheckNodeReport(t.Context(), &Node{ID: 7, Type: NodeTypeProxy, URL: url, KeyIssued: tc.keyIssued})
+			if report.Healthy != tc.healthy || report.Reason != tc.reason {
+				t.Fatalf("healthy=%v reason=%q, want healthy=%v reason=%q", report.Healthy, report.Reason, tc.healthy, tc.reason)
+			}
+		})
+	}
+}

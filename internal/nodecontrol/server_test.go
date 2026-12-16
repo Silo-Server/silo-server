@@ -24,8 +24,9 @@ import (
 	"github.com/Silo-Server/silo-server/internal/streamtelemetry"
 )
 
-// Anything that is not a valid signature by a transcode node with a key gets
-// 401 before a handler runs; a disabled node keeps its access.
+// Anything that is not a valid signature by a node with a key gets 401 before
+// a handler runs; a disabled node keeps its access. A proxy that was never
+// issued a key is one of them, as it was before proxies took keys.
 func TestRequireNodeRefusesAllButAKeyedTranscodeNode(t *testing.T) {
 	f := newControlFixture(t)
 	key := f.addNode(1, "gpu-1")
@@ -56,6 +57,56 @@ func TestRequireNodeRefusesAllButAKeyedTranscodeNode(t *testing.T) {
 	}
 	if got := f.bus.published(); len(got) != 0 {
 		t.Fatalf("a refused request published %v", got)
+	}
+}
+
+// A proxy's key and a transcode node's key each reach only the routes for
+// their own kind, and both reach the routes for both. The kind comes from the
+// node's row: a proxy's key is refused the routes that hand out recipes,
+// sources and pairings even though its signature is good, and nothing it
+// sends there has an effect.
+func TestNodeTypeGuardsKeepEachKindToItsRoutes(t *testing.T) {
+	f := newControlFixture(t)
+	transcodeKey := f.addNode(1, "gpu-1")
+	f.nodes.add(t, nodepool.Node{ID: 2, Name: "proxy-2", Type: nodepool.NodeTypeProxy, URL: "http://proxy-2", Enabled: true})
+	proxyKey := f.nodes.issueKey(t, 2)
+
+	for _, route := range []struct{ method, path string }{
+		{http.MethodPost, PathResolve},
+		{http.MethodPost, PathSourcesOpen},
+		{http.MethodGet, PathSources},
+		{http.MethodPost, PathRevokeRecipes},
+		{http.MethodPost, PathAddress},
+		{http.MethodGet, PathPairing},
+		{http.MethodPost, PathHealthChanged},
+	} {
+		if got := f.serve(2, proxyKey, route.method, route.path, nil, nil); got.Code != http.StatusForbidden {
+			t.Errorf("proxy key on %s %s: %d, want 403", route.method, route.path, got.Code)
+		}
+	}
+	if got := f.bus.published(); len(got) != 0 {
+		t.Fatalf("a refused proxy request published %v", got)
+	}
+	if got := f.serve(1, transcodeKey, http.MethodPost, testProxyOnlyPath, nil, nil); got.Code != http.StatusForbidden {
+		t.Fatalf("transcode key on a proxy-only route: %d, want 403", got.Code)
+	}
+	if got := f.serve(2, proxyKey, http.MethodPost, testProxyOnlyPath, nil, nil); got.Code != http.StatusNoContent {
+		t.Fatalf("proxy key on a proxy-only route: %d, want 204", got.Code)
+	}
+
+	// Both kinds: a proxy's logs are filed under its own row, like a
+	// transcode node's.
+	batch := LogBatch{Entries: []opslog.Entry{{Level: "info", Message: "started"}}}
+	if got := f.serve(2, proxyKey, http.MethodPost, PathLogs, batch, nil); got.Code != http.StatusNoContent {
+		t.Fatalf("proxy key on logs: %d %s, want 204", got.Code, got.Body.String())
+	}
+	if got := f.logs.batches[LogNodeID("proxy-2", 2)]; len(got) != 1 {
+		t.Fatalf("the proxy's log batch was stored as %v", f.logs.batches)
+	}
+	// A key says who is calling only while it is the caller's own: another
+	// node's key does not pass as the proxy, on any route.
+	if got := f.serve(2, transcodeKey, http.MethodPost, PathLogs, batch, nil); got.Code != http.StatusUnauthorized {
+		t.Fatalf("transcode key signing as the proxy: %d, want 401", got.Code)
 	}
 }
 

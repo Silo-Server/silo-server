@@ -13,9 +13,11 @@ import (
 )
 
 // Protocol describes the node control routes for the x-silo-worker-protocols
-// registry. They are served by the API listener, but only transcode nodes call
-// them, signing with their own key (RequireNode), so they have no /api/v2
-// operation. Failures are plain text.
+// registry. They are served by the API listener, but only nodes call them,
+// signing with their own key (RequireNode), so they have no /api/v2
+// operation. All but config, registration, report and logs are for transcode
+// nodes only (RequireNodeType), which answers a proxy's key 403. Failures are
+// plain text.
 func Protocol(schemas huma.Registry) []workerprotocol.Operation {
 	const (
 		listener  = "api"

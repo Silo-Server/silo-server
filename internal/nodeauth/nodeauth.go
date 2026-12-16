@@ -10,9 +10,10 @@
 // signs login, profile, and stream tokens, which is why only its HKDF-derived
 // key is used here. Calls to a transcode node use that node's own key (see
 // Keyring), so a node never holds a secret that could sign for another worker.
-// A transcode node signs its calls to the core with the same key under a
-// separate label (SignToCore, VerifyFromNode), so a request captured in one
-// direction never verifies in the other.
+// A proxy that has been issued a node key is signed for with that key instead
+// of the shared secret. A node signs its calls to the core with its own key
+// under a separate label (SignToCore, VerifyFromNode), so a request captured
+// in one direction never verifies in the other.
 //
 // See docs/architecture/worker-http-protocol.md#authentication.
 package nodeauth
@@ -89,10 +90,10 @@ var (
 	// ErrUnauthorized reports a missing, malformed, expired, or wrong
 	// credential.
 	ErrUnauthorized = errors.New("node auth: unauthorized")
-	// ErrNoNodeKey reports a transcode node that has no issued key. Nothing
-	// can sign for it until an administrator issues one; dispatch treats the
-	// node as unavailable. It is never a reason to fall back to the shared
-	// secret.
+	// ErrNoNodeKey reports a transcode node that has no issued key, or a
+	// node of either kind whose stored key cannot be read. Nothing can sign
+	// for it until an administrator issues one; dispatch treats the node as
+	// unavailable. It is never a reason to fall back to the shared secret.
 	ErrNoNodeKey = errors.New("node auth: transcode node has no issued key")
 	// ErrUnknownNode reports a URL that no registered stream node of the
 	// requested kind has. Nothing is signed for it: the receiver might be a
@@ -103,13 +104,15 @@ var (
 
 // Target is the kind of worker a request is signed for. It decides which key
 // may be used: a transcode node is only ever signed for with its own key, and
-// the shared secret only ever goes to a URL registered as a proxy.
+// the shared secret only ever goes to a URL registered as a proxy that has
+// no key of its own.
 type Target uint8
 
 const (
 	// TargetTranscode is a transcode node, signed for with its own key.
 	TargetTranscode Target = iota + 1
-	// TargetProxy is a proxy node, signed for with the shared secret.
+	// TargetProxy is a proxy node, signed for with its own key when it has
+	// been issued one and with the shared secret otherwise.
 	TargetProxy
 )
 
@@ -118,7 +121,8 @@ type Keyring interface {
 	// KeyFor returns the request-signing input key for the worker of kind
 	// target registered at nodeURL. For TargetTranscode it is that node's own
 	// key, and a node without one yields ErrNoNodeKey; for TargetProxy it is
-	// the shared secret. A URL with no registered worker of that kind yields
+	// the proxy's own key when it has been issued one, else the shared
+	// secret. A URL with no registered worker of that kind yields
 	// ErrUnknownNode.
 	KeyFor(target Target, nodeURL string) (string, error)
 }
@@ -145,7 +149,7 @@ func SignTranscode(req *http.Request, nodeURL string, keys Keyring) error {
 }
 
 // SignProxy authenticates req for the proxy registered at nodeURL with the
-// shared secret. See SignWith.
+// key the keyring holds for it: its own, or the shared secret. See SignWith.
 func SignProxy(req *http.Request, nodeURL string, keys Keyring) error {
 	return SignWith(req, TargetProxy, nodeURL, keys)
 }
@@ -308,6 +312,34 @@ func verifyFields(dir direction, r *http.Request, secret string, fields signedPa
 		return ErrUnauthorized
 	}
 	return nil
+}
+
+// MatchSignature reports which of keys made r's core-to-worker signature: the
+// index of the first one whose MAC matches, or -1 when none does. signed is
+// false for a request that carries no signature to match at all (no
+// credential, or the legacy bearer). An empty key matches nothing. It checks
+// only the MAC, reads no body and logs nothing.
+//
+// A receiver that accepts more than one key picks the key with it and then
+// verifies with that key alone (VerifySigned, or Verify for the shared
+// secret), which checks the timestamp and the body. Verifying against each
+// key in turn instead would log a request signed with the second key as a
+// bad signature against the first.
+func MatchSignature(r *http.Request, keys ...string) (index int, signed bool) {
+	scheme, params, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	if !strings.EqualFold(scheme, Scheme) {
+		return -1, false
+	}
+	fields, ok := parseParams(params)
+	if !ok {
+		return -1, false
+	}
+	for i, key := range keys {
+		if key != "" && macMatches(coreToNode, r, key, fields) {
+			return i, true
+		}
+	}
+	return -1, true
 }
 
 // macMatches reports whether fields carry the signature secret makes for r

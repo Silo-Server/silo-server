@@ -1474,6 +1474,9 @@ func main() {
 		// with the node's own key.
 		proxyNodeKeys := startProxyNodeKeyRegistry(appCtx, pool, dataCipher, eventBus)
 		srv.SetNodeKeys(proxyNodeKeys.Keyring(func() string { return watcher.Config().Auth.JWTSecret }))
+		// The same registry holds this proxy's own key once it is issued
+		// one, which API servers then sign their calls to it with.
+		srv.SetOwnNodeKeys(proxyNodeKeys)
 		// Follow a Jellyfin-compatible transcode that the API moved off a
 		// transcode node this proxy cannot reach: the shared recipe store
 		// names the node it runs on now, and the event bus carries the

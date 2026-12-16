@@ -411,7 +411,7 @@ freshness or worker protocol compatibility.
 | `healthy` | bool | Result of the last health check. |
 | `drain_requested` | bool | An administrator asked this transcode node to drain: it stays listed and health-checked, but new work goes to other nodes while its sessions finish. See [node drain](#node-drain). Always `false` on a proxy. |
 | `drain_state` | string | What the node reported on its last health check: `none`, `draining` (after a drain request or SIGTERM, while it finishes its work) or `drained` (nothing left; safe to stop). `none` for a proxy, a node that predates draining, and a node that did not answer. |
-| `key_issued` | bool | A node key has been issued to this transcode node. The key itself is shown only in the response that issues it. Always `false` on a proxy. See [node keys](#node-keys). |
+| `key_issued` | bool | A node key has been issued to this node. The key itself is shown only in the response that issues it. A transcode node takes no work without one; a proxy without one works with the shared secret. See [node keys](#node-keys). |
 | `deployment_managed` | bool | The API servers' deployment configuration (`SILO_TRANSCODE_NODES`) lists this transcode node and supplies its key. Key issue and delete refuse it with `409 node_deployment_managed`. See [node keys](#node-keys). |
 | `source_access` | string | How this transcode node reads source media: `local` through its own library mount at the API servers' paths, `core` over HTTP from the API servers. Omitted on a proxy. See [node source access](#node-source-access). |
 | `path_mappings` | object[] | Where this transcode node reads library folders it mounts at other paths than the API servers: `server_path` and `node_path` pairs. Omitted when it has none, and on a proxy. See [node path mappings](#node-path-mappings). |
@@ -1253,19 +1253,34 @@ served. The web nodes page shows `Draining · N transcodes left` and then
 ## Node keys
 
 `POST /api/v2/admin/nodes/{id}/key` (`issueAdminNodeKey`) issues a transcode
-node its own key and returns it once: `201 {"node_key": "snk1_<id>_<random>"}`
+node or a proxy its own key and returns it once: `201 {"node_key": "snk1_<id>_<random>"}`
 with `Cache-Control: no-store`. The key is never returned again; the node row
 only reports `key_issued`. Every call rotates: the previous key is gone from
 this server's credential registry before the response, and from the other API
 servers and proxies once `node_pool_changed` reaches them (within a minute
-without it). The node's running streams fail until it restarts with the new
+without it). A transcode node's running streams fail until it restarts with the new
 key, so drain it first. A disabled node can take a key. The operation requires an acting
 administrator, rejects demo mode, takes no body and is non_retryable: after a
-lost response, issue again rather than replaying. A proxy node returns 409 (a
-proxy takes no key), a missing node 404, a server without the data cipher 503,
+lost response, issue again rather than replaying. A missing node returns 404,
+a server without the data cipher 503,
 invalid IDs 422, and repository failures a private 500 problem. A node with
 `deployment_managed` returns `409 node_deployment_managed`: its key comes from
 the API servers' deployment configuration.
+
+A proxy needs no key: without one it works with the shared secret, as it
+always has. Once its row holds a key, every API server signs its calls to the
+proxy with that key alone, and no operation takes a key off a node again
+(deleting the row and creating the proxy anew does). A proxy that still reads
+the database loads its key by itself and needs no restart or setting. Because
+a proxy binary from before proxy keys cannot verify such a call, the server
+asks the proxy's health check first and answers `409 conflict` when the proxy
+is running and does not report `node_key_auth`; upgrade the proxy and issue
+again. A proxy that does not answer is issued the key. A proxy that holds a
+key and runs such a binary anyway is reported unhealthy, with the reason
+`node_key_unsupported` in the server log. Rotating a proxy's key interrupts
+nothing the proxy serves to clients; the API servers' own calls to it can
+fail for the seconds it takes each of them to load the new key. See
+[proxy keys](architecture/proxy-nodes.md#proxy-keys).
 
 The key is stored encrypted in `stream_nodes.node_key_ciphertext` (see
 [secret encryption](architecture/secret-encryption.md)). It is a credential, not

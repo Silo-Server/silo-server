@@ -89,7 +89,7 @@ func registryHolds(registry *nodepool.KeyRegistry, id int) bool {
 // node_pool_changed, and another API server's through its reconciliation
 // pass. A deleted node's key stops working on the writing server at once; a
 // URL change keeps the key, signable at the new URL at once; a disabled node
-// keeps its key.
+// keeps its key. A key issued to a proxy reaches that proxy's own registry.
 func TestNodeWritesReachEveryCredentialRegistryDB(t *testing.T) {
 	pool := multinodeTestPool(t)
 	ctx := t.Context()
@@ -164,4 +164,23 @@ func TestNodeWritesReachEveryCredentialRegistryDB(t *testing.T) {
 	}
 	awaitRegistry(t, "the proxy to drop the deleted node", func() bool { return !registryHolds(c.proxy, node.ID) })
 	awaitRegistry(t, "server B to drop the deleted node", func() bool { return !registryHolds(c.registryB, node.ID) })
+
+	// A key issued to a proxy: server A signs for the proxy with it at once,
+	// and the proxy's own registry, where it reads the key it verifies with,
+	// loads it through node_pool_changed.
+	proxyNode, err := c.serverA.CreateAdminNode(ctx, nodepool.CreateNodeInput{
+		Name: "registry-proxy-" + suffix, Type: nodepool.NodeTypeProxy, URL: "http://registry-p-" + suffix + ".invalid",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = nodepool.NewRepository(pool).Delete(context.Background(), proxyNode.ID) })
+	proxyKey, err := c.serverA.IssueAdminNodeKey(ctx, proxyNode.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := c.registryA.Keyring(func() string { return "shared" }).KeyFor(nodeauth.TargetProxy, proxyNode.URL); err != nil || got != proxyKey {
+		t.Fatalf("server A signing for the proxy after issuing its key: own key=%v, err=%v", got == proxyKey, err)
+	}
+	awaitRegistry(t, "the proxy to load its own key", func() bool { return c.proxy.LoadedNodeKey(proxyNode.ID) == proxyKey })
 }

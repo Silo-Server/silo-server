@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/nodeauth"
 )
 
 func nodeKeyTestPool(t *testing.T) *pgxpool.Pool {
@@ -43,8 +45,9 @@ func createNodeKeyTestNode(t *testing.T, store *AdminConfigurationStore, repo *R
 }
 
 // Issuing stores only ciphertext, flips key_issued, moves neither the admin
-// revision nor the pool generation, refuses proxies and missing rows, and the
-// registry loads the key whether or not the node is enabled.
+// revision nor the pool generation, refuses missing rows, and the registry
+// loads the key whether or not the node is enabled. A proxy takes a key the
+// same way, and the registry then signs for it with that key.
 func TestIssueNodeKeyDB(t *testing.T) {
 	pool := nodeKeyTestPool(t)
 	ctx := t.Context()
@@ -110,8 +113,21 @@ func TestIssueNodeKeyDB(t *testing.T) {
 		t.Fatal("the registry kept the old key after one refresh")
 	}
 
-	if _, err := repo.IssueNodeKey(ctx, cipher, proxy.ID); !errors.Is(err, ErrNodeKeyNotIssuable) {
-		t.Fatalf("proxy issue = %v, want ErrNodeKeyNotIssuable", err)
+	if got, err := registry.Keyring(func() string { return "shared" }).KeyFor(nodeauth.TargetProxy, proxy.URL); err != nil || got != "shared" {
+		t.Fatalf("signing for the proxy before it has a key: shared secret=%v, %v", got == "shared", err)
+	}
+	proxyKey, err := repo.IssueNodeKey(ctx, cipher, proxy.ID)
+	if err != nil {
+		t.Fatalf("proxy issue: %v", err)
+	}
+	if err := registry.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := registry.Keyring(func() string { return "shared" }).KeyFor(nodeauth.TargetProxy, proxy.URL); err != nil || got != proxyKey {
+		t.Fatalf("signing for the proxy after its key was issued: own key=%v, %v", got == proxyKey, err)
+	}
+	if read, err := repo.GetByID(ctx, proxy.ID); err != nil || !read.KeyIssued {
+		t.Fatalf("the proxy's row after issue: key_issued=%v, %v", read != nil && read.KeyIssued, err)
 	}
 	if _, err := repo.IssueNodeKey(ctx, cipher, 2_000_000_000); !errors.Is(err, ErrNodeNotFound) {
 		t.Fatalf("missing node issue = %v, want ErrNodeNotFound", err)

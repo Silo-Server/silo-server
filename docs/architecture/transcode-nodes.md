@@ -23,7 +23,9 @@ There is one transcode node type and no legacy mode. A node from before this
 design cannot work with a current API server, and the reverse (see
 [Failure behavior](#failure-behavior)). Proxies are unchanged: they keep the
 database, Redis and the shared secret, and load the node credential registry so
-they can sign their relays to transcode nodes.
+they can sign their relays to transcode nodes. A proxy can also be issued a
+node key, which the API servers then sign their calls to it with; see
+[proxy nodes](proxy-nodes.md#proxy-keys).
 
 ```text
                  clients
@@ -72,7 +74,8 @@ bytes, and text that re-encodes to itself.
 - **Issue and rotate.** `POST /api/v2/admin/nodes/{id}/key`
   (`Repository.IssueNodeKey`, `NodeHandler.IssueAdminNodeKey`) returns
   `201 {"node_key": "..."}` with `Cache-Control: no-store`, once. Every call
-  rotates. Only transcode rows take a key; a proxy gets `409`. The handler
+  rotates. A proxy row takes a key by the same route, and what it changes for
+  a proxy is in [proxy nodes](proxy-nodes.md#proxy-keys). The handler
   refreshes this replica's registry before it answers, reloads this replica's
   pools, and publishes `node_pool_changed` whether or not that pool reload
   worked (a failed publish is logged), so other replicas and proxies drop the
@@ -178,12 +181,14 @@ a key or delete the node.
 
 Placement pools hold only enabled nodes, but a disabled node keeps serving its
 streams, so keys live in a separate registry, `nodepool.KeyRegistry`. It loads
-every `stream_nodes` row in id order and decrypts the keys of transcode rows
-that have one; a ciphertext that does not decrypt is logged and the node treated
-as keyless. It indexes nodes by id and by `CanonicalNodeURL` (scheme and host
+every `stream_nodes` row in id order and decrypts the key of each row that has
+one, transcode node or proxy; a ciphertext that does not decrypt is logged and
+nothing can sign for that node. It indexes nodes by id and by `CanonicalNodeURL` (scheme and host
 lowercased, default port dropped, trailing slash dropped). On a URL collision a
 transcode row wins over a proxy, so the shared secret can never go to a
 transcode node's address, and between rows of one type the lowest id wins.
+`NodeKey` answers for either type; `HasKey`, which placement asks, only for a
+transcode node.
 
 It reloads on `node_pool_changed`, every 60 seconds, on a lookup miss at most
 once a second, and, without waiting, when a transcode node answers a relay's
@@ -220,7 +225,12 @@ verifies in the other:
 | Direction | Signer, verifier | HKDF label | Canonical version |
 |---|---|---|---|
 | core → node | `nodeauth.SignTranscode`, `nodeauth.VerifySigned` | `silo/node-request-auth/v1` | `silo-node-request-v1` |
+| core → proxy | `nodeauth.SignProxy`, `proxy.adminAuth` | `silo/node-request-auth/v1` | `silo-node-request-v1` |
 | node → core | `nodeauth.SignToCore`, `nodeauth.VerifyFromNode` | `silo/node-to-core-auth/v1` | `silo-node-to-core-v1` |
+
+The core signs for a proxy with the proxy's own key when its row holds one,
+and with the shared secret when it holds none
+([proxy keys](proxy-nodes.md#proxy-keys)).
 
 The header is
 `Authorization: Silo-Node-HMAC-SHA256 n=<node id>,t=<unix seconds>,b=<hex body SHA-256>,sig=<hex HMAC>`;
@@ -238,18 +248,25 @@ The receiver checks the MAC before it reads any body, then the timestamp
 plain-text `401`.
 
 - **Core to node.** The registry's keyring (`KeyRegistry.Keyring`) gives a
-  transcode target only that node's own key, and a proxy target the shared
-  secret only for a URL registered as a proxy. An unknown URL is
+  transcode target only that node's own key. A proxy target gets the key of
+  the proxy registered at that URL when its row holds one, and the shared
+  secret only for a URL registered as a proxy that holds none. An unknown URL is
   `nodeauth.ErrUnknownNode` and a keyless node `nodeauth.ErrNoNodeKey`; neither
   falls back to the shared secret, so a transcode node never sees a
-  shared-secret signature. The node verifies with its own key in
+  shared-secret signature, and a proxy's key never answers for a transcode
+  target. The node verifies with its own key in
   `transcodenode.(*Server).requireBearer`, which has no legacy-bearer branch
   and answers `401` to everything else. Work for a node is granted to the id of
   the key that will sign for it (`nodepool.SignedTranscodeNodeID`).
 - **Node to core.** `nodecontrol.RequireNode` parses `n`, takes that node's key
   from the registry and verifies. A disabled node is accepted, since it keeps
-  serving its streams; a deleted, keyless or proxy row gets `401`, logged with
-  the reason at most once a minute per node. A signature that fails against a
+  serving its streams; a deleted or keyless row gets `401`, logged with
+  the reason at most once a minute per node. A proxy row is keyless unless it
+  was issued a key. `RequireNode` says which node is calling, not which kind,
+  so every route in this document except configuration, registration, reports
+  and logs also sits behind
+  `nodecontrol.RequireNodeType(…, nodepool.NodeTypeTranscode)`, which reads the
+  type from the node's row and answers a proxy's key a plain-text `403`. A signature that fails against a
   known node's loaded key is checked once more after a registry reload (at most
   once a second), so a node restarted with a just-issued key is accepted before
   the next periodic reload. Handlers take the node's identity only from the
@@ -1580,6 +1597,8 @@ API servers, since a rebuild's resolve answer would outgrow what a node reads.
   timed by the core's clock.
 - Proxies hold the database credentials and the data cipher, so a compromised
   proxy can decrypt every node key, as it can already read the shared secret.
+  A proxy's own node key changes none of that; what it is good for is in
+  [proxy nodes](proxy-nodes.md#proxy-keys).
 - Clients never reach a node directly.
 - Changing a node's URL does not change its key, so a host that still runs
   with that key keeps the node's identity until the key is rotated.

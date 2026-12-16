@@ -3803,43 +3803,63 @@ func newChiRouter(deps Dependencies) chi.Router {
 			nodeControlOptions.Registrar = nodeHandler
 		}
 		nodeControl := nodecontrol.NewServer(nodeControlOptions)
+		// RequireNode says which node is calling, not which kind: a proxy that
+		// has been issued a key passes it like a transcode node. So every
+		// route under self/ sits in one of the groups below and never beside
+		// them: both kinds, transcode nodes only, or proxies only.
 		r.Route("/api/internal/nodes/self", func(r chi.Router) {
 			r.Use(nodecontrol.RequireNode(deps.NodeKeyRegistry))
-			// Resolve is on a viewer's request path (a rebuild after a node
-			// restart, or each progressive remux request), and open and
-			// renewal sit on a job's start path, so they have their own
-			// budget: a burst of rebuilds must not be throttled with the
-			// background routes, nor starve them.
+			// Both kinds: a node's declaration, its configuration, its
+			// reports and its logs.
 			r.Group(func(r chi.Router) {
-				r.Use(nodeControl.LimitNodePlayback)
-				r.Post("/resolve", nodeControl.HandleResolve)
-				r.Post("/sources/open", nodeControl.HandleSourceOpen)
+				// A changed registration makes every API server reload its node
+				// pools, so it has a much smaller budget of its own.
+				r.With(nodeControl.LimitNodeRegistration).Put("/registration", nodeControl.HandleRegistration)
+				r.Group(func(r chi.Router) {
+					r.Use(nodeControl.LimitNode)
+					r.Get("/config", nodeControl.HandleConfig)
+					r.Post("/report", nodeControl.HandleReport)
+					r.Post("/logs", nodeControl.HandleLogs)
+				})
 			})
-			// A changed registration makes every API server reload its node
-			// pools, so it has a much smaller budget of its own.
-			r.With(nodeControl.LimitNodeRegistration).Put("/registration", nodeControl.HandleRegistration)
-			// An address report can start a check that dials the node and
-			// probes its capabilities, so it shares the small registration
-			// budget rather than the background one.
-			r.With(nodeControl.LimitNodeRegistration).Post("/address", nodeControl.HandleAddress)
+			// Transcode nodes only: everything that hands out a recipe, a
+			// source or a pairing, or acts on a transcode node's drain. The
+			// guard runs before the budgets, so a refused proxy spends none.
 			r.Group(func(r chi.Router) {
-				r.Use(nodeControl.LimitNode)
-				r.Get("/config", nodeControl.HandleConfig)
-				r.Get("/pairing", nodeControl.HandlePairing)
-				r.Post("/report", nodeControl.HandleReport)
-				r.Post("/logs", nodeControl.HandleLogs)
-				r.Post("/health-changed", nodeControl.HandleHealthChanged)
-				r.Post("/revoke-recipes", nodeControl.HandleRevokeRecipes)
+				r.Use(nodecontrol.RequireNodeType(deps.NodeKeyRegistry, nodepool.NodeTypeTranscode))
+				// Resolve is on a viewer's request path (a rebuild after a node
+				// restart, or each progressive remux request), and open and
+				// renewal sit on a job's start path, so they have their own
+				// budget: a burst of rebuilds must not be throttled with the
+				// background routes, nor starve them.
+				r.Group(func(r chi.Router) {
+					r.Use(nodeControl.LimitNodePlayback)
+					r.Post("/resolve", nodeControl.HandleResolve)
+					r.Post("/sources/open", nodeControl.HandleSourceOpen)
+				})
+				// An address report can start a check that dials the node and
+				// probes its capabilities, so it shares the small registration
+				// budget rather than the background one.
+				r.With(nodeControl.LimitNodeRegistration).Post("/address", nodeControl.HandleAddress)
+				r.Group(func(r chi.Router) {
+					r.Use(nodeControl.LimitNode)
+					r.Get("/pairing", nodeControl.HandlePairing)
+					r.Post("/health-changed", nodeControl.HandleHealthChanged)
+					r.Post("/revoke-recipes", nodeControl.HandleRevokeRecipes)
+				})
 			})
+			// Proxies only: none yet. Such routes mount under self/proxy/,
+			// behind nodecontrol.RequireNodeType(deps.NodeKeyRegistry,
+			// nodepool.NodeTypeProxy).
 		})
 		// Source bytes for core-access nodes. Each request streams for as
 		// long as FFmpeg reads, and a node keeps several open per job, so they
 		// sit outside both per-node request budgets; the signature, the grant
 		// and the grant's whole life bound them instead. Like every node
 		// route they are outside the request and activity logs and response
-		// compression (skipNativeMediaCompression).
-		r.With(nodecontrol.RequireNode(deps.NodeKeyRegistry)).Get("/api/internal/nodes/sources", nodeControl.HandleSource)
-		r.With(nodecontrol.RequireNode(deps.NodeKeyRegistry)).Head("/api/internal/nodes/sources", nodeControl.HandleSource)
+		// compression (skipNativeMediaCompression). Transcode nodes only.
+		r.With(nodecontrol.RequireNode(deps.NodeKeyRegistry), nodecontrol.RequireNodeType(deps.NodeKeyRegistry, nodepool.NodeTypeTranscode)).Get("/api/internal/nodes/sources", nodeControl.HandleSource)
+		r.With(nodecontrol.RequireNode(deps.NodeKeyRegistry), nodecontrol.RequireNodeType(deps.NodeKeyRegistry, nodepool.NodeTypeTranscode)).Head("/api/internal/nodes/sources", nodeControl.HandleSource)
 	}
 
 	if nodeHandler != nil {

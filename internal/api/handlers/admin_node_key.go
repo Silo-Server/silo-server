@@ -7,9 +7,9 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 )
 
-// NodeKeyIssuer stores a new key on a transcode node's row and returns it.
-// It is the only place the key is ever returned. A proxy is
-// nodepool.ErrNodeKeyNotIssuable and a missing row nodepool.ErrNodeNotFound.
+// NodeKeyIssuer stores a new key on a node's row, a transcode node's or a
+// proxy's, and returns it. It is the only place the key is ever returned. A
+// missing row is nodepool.ErrNodeNotFound.
 type NodeKeyIssuer func(ctx context.Context, id int) (string, error)
 
 // SetNodeKeyIssuance wires node key issuance: issue writes the key.
@@ -50,13 +50,46 @@ func (h *NodeHandler) refreshNodeKeys(ctx context.Context, nodeID int) {
 	}
 }
 
-// IssueAdminNodeKey issues or rotates a transcode node's key and returns it.
-// Each call rotates: the previous key is gone from this server's registry
-// before this returns, and from the other API servers and proxies once the
-// node_pool_changed event (or their periodic reload) reaches them.
+// proxyKeyRefusal reports why node id must not be issued a key now, or nil.
+//
+// Once a proxy's row holds a key, every API server signs for the proxy with
+// that key and never with the shared secret again. A proxy binary from before
+// proxy keys verifies with the shared secret only, so it would refuse every
+// request from then on, and nothing takes a key off a row. A proxy that
+// answers its health check without node_key_auth is such a binary, and is
+// refused with nodepool.ErrProxyKeyUnsupported. One that does not answer is
+// not refused: a proxy that will run on its key alone needs the key before it
+// can start, so there is nothing to ask yet. If an older proxy is started on
+// that row later, the health check reports it (node_key_unsupported).
+func (h *NodeHandler) proxyKeyRefusal(ctx context.Context, id int) error {
+	if h.repo == nil {
+		return nil
+	}
+	node, err := h.repo.GetByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if node == nil || node.Type != nodepool.NodeTypeProxy {
+		return nil
+	}
+	report := nodepool.CheckNodeReport(ctx, node)
+	if report.Reason != nodepool.UnhealthyUnreachable && !report.NodeKeyAuth {
+		return nodepool.ErrProxyKeyUnsupported
+	}
+	return nil
+}
+
+// IssueAdminNodeKey issues or rotates a node's key and returns it. Each call
+// rotates: the previous key is gone from this server's registry before this
+// returns, and from the other API servers and proxies once the
+// node_pool_changed event (or their periodic reload) reaches them. A running
+// proxy that cannot verify with its own key is refused (proxyKeyRefusal).
 func (h *NodeHandler) IssueAdminNodeKey(ctx context.Context, id int) (string, error) {
 	if h == nil || h.issueNodeKey == nil {
 		return "", ErrAdminNodesUnavailable
+	}
+	if err := h.proxyKeyRefusal(ctx, id); err != nil {
+		return "", err
 	}
 	key, err := h.issueNodeKey(ctx, id)
 	if err != nil {
