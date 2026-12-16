@@ -27,6 +27,12 @@ type PlannerSettingsV3 struct {
 	// so another version that plays without a transcode is found and no rung
 	// the viewer cannot start is advertised.
 	ViewerTranscodeDisabled bool
+	// ViewerAudioTranscodeDisabled is set when admission would refuse an
+	// audio conversion for the viewer's account: audio transcoding and video
+	// transcoding are both off for it. The planner then passes over every
+	// route that converts audio, so a route or another version that plays the
+	// audio as it is can be found.
+	ViewerAudioTranscodeDisabled bool
 }
 
 // transcodes reports whether a video transcode may run for this viewer.
@@ -126,6 +132,9 @@ type SourceExecutionMetadataV3 struct {
 	VideoProfile               string
 	VideoBitDepth              int
 	VideoProgressive           bool
+	VideoWidth                 int
+	VideoHeight                int
+	VideoFrameRate             float64
 	SoftwareVideoDecode        bool
 	DurationSeconds            float64
 	ToneMapSourceKind          tonemap.SourceKind
@@ -198,10 +207,13 @@ type PlannerResultV3 struct {
 	SourceAudioChannels int
 	// TargetAudioChannels caps the transcode's re-encoded channel count;
 	// 0 keeps the historical stereo downmix.
-	TargetAudioChannels         int
-	TargetAudioBitrateKbps      int
-	TargetResolution            string
-	TargetBitrateKbps           int
+	TargetAudioChannels    int
+	TargetAudioBitrateKbps int
+	TargetResolution       string
+	TargetBitrateKbps      int
+	// TranscodePreset carries the frozen live SDR transcode preset when a
+	// durable recipe is thawed for a seek reanchor (or captured at start).
+	TranscodePreset             string
 	SubtitleTrackIndex          int
 	SubtitleTransportTrackIndex int
 	SubtitleBurnIn              bool

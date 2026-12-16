@@ -2,6 +2,7 @@ package pgstore
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -251,7 +252,7 @@ func TestPostgresConcurrentSectionOverrideSaves(t *testing.T) {
 	errs := make(chan error, profiles)
 	for i := range profiles {
 		wg.Go(func() {
-			errs <- store.SaveSectionOverrides(ctx, fmt.Sprintf("p%d", i), "home", "", []userstore.SectionOverride{{SectionID: "default-recently-added", Hidden: true}})
+			errs <- store.SaveSectionOverrides(ctx, fmt.Sprintf("p%d", i), "home", "", nil, []userstore.SectionOverride{{SectionID: "default-recently-added", Hidden: true}})
 		})
 	}
 	wg.Wait()
@@ -267,6 +268,72 @@ func TestPostgresConcurrentSectionOverrideSaves(t *testing.T) {
 			t.Fatalf("profile p%d overrides = %d, %v; want its own one", i, len(got), err)
 		}
 	}
+
+	// One profile saving two disjoint lists at once keeps both rows: each
+	// save merges against what the other stored, under the same lock, not
+	// against a read taken before it.
+	var pair sync.WaitGroup
+	pairErrs := make(chan error, 2)
+	for _, id := range []string{"x", "y"} {
+		pair.Go(func() {
+			pairErrs <- store.SaveSectionOverrides(ctx, "pair", "home", "", []string{id}, []userstore.SectionOverride{{ID: id, SectionID: id, Hidden: true}})
+		})
+	}
+	pair.Wait()
+	close(pairErrs)
+	for err := range pairErrs {
+		if err != nil {
+			t.Fatalf("scoped SaveSectionOverrides: %v", err)
+		}
+	}
+	got, err := store.ListSectionOverrides(ctx, "pair", "home", "")
+	if err != nil {
+		t.Fatalf("ListSectionOverrides pair: %v", err)
+	}
+	ids := make([]string, 0, len(got))
+	for _, o := range got {
+		ids = append(ids, o.ID)
+	}
+	slices.Sort(ids)
+	if !slices.Equal(ids, []string{"x", "y"}) {
+		t.Fatalf("pair overrides = %v, want [x y]: a concurrent scoped save dropped the other's row", ids)
+	}
+}
+
+// TestPostgresScopedSectionOverrideSave runs the scoped section-override save
+// conformance test against the Postgres backend; the SQLite backend runs it in
+// internal/userdb. Skips unless SILO_TEST_DATABASE_URL is set.
+func TestPostgresScopedSectionOverrideSave(t *testing.T) {
+	pool := testPool(t)
+	var userID int
+	storetest.RunScopedSectionOverrideSave(t, func(t *testing.T) userstore.UserStore {
+		userID = seedTestUser(t, pool, "conf-scoped-overrides")
+		return newStore(pool, userID)
+	}, func(t *testing.T, _, scope, libraryID string, ids []string, createdAt, updatedAt string) {
+		t.Helper()
+		ctx := t.Context()
+		key := sectionOverridesKey(scope, libraryID)
+		var value string
+		if err := pool.QueryRow(ctx, `SELECT value FROM user_settings WHERE user_id = $1 AND key = $2`, userID, key).Scan(&value); err != nil {
+			t.Fatalf("read %s: %v", key, err)
+		}
+		var rows []userstore.SectionOverride
+		if err := json.Unmarshal([]byte(value), &rows); err != nil {
+			t.Fatalf("decode %s: %v", key, err)
+		}
+		for i := range rows {
+			if slices.Contains(ids, rows[i].ID) {
+				rows[i].CreatedAt, rows[i].UpdatedAt = createdAt, updatedAt
+			}
+		}
+		data, err := json.Marshal(rows)
+		if err != nil {
+			t.Fatalf("encode %s: %v", key, err)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE user_settings SET value = $3 WHERE user_id = $1 AND key = $2`, userID, key, string(data)); err != nil {
+			t.Fatalf("backdate %s: %v", key, err)
+		}
+	})
 }
 
 // Two profiles with legacy visibility rows on each other's collections can

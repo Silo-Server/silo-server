@@ -354,6 +354,73 @@ func (s *PostgresUserStore) AddCollectionItem(ctx context.Context, collectionID,
 	return err
 }
 
+var _ userstore.CollectionItemsAppender = (*PostgresUserStore)(nil)
+
+// AppendCollectionItems adds the titles the collection does not hold yet
+// after its last one, in the order given, in one transaction. It locks the
+// collection row first, as every writer of a collection and its items does,
+// so a concurrent append or delete cannot interleave with it; a member a
+// concurrent single add inserted first is kept as it is.
+func (s *PostgresUserStore) AppendCollectionItems(ctx context.Context, collectionID string, mediaItemIDs []string) ([]string, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("beginning collection append: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := s.lockExistingCollectionRow(ctx, tx, collectionID); err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `
+		WITH wanted AS (
+		  SELECT u.id, u.ord
+		  FROM unnest($3::text[]) WITH ORDINALITY AS u(id, ord)
+		  WHERE NOT EXISTS (
+		    SELECT 1 FROM user_personal_collection_items t
+		    WHERE t.user_id = $1 AND t.collection_id = $2 AND t.media_item_id = u.id AND t.sub_item_id = ''
+		  )
+		),
+		last AS (
+		  SELECT COALESCE(MAX(position), -1) AS position
+		  FROM user_personal_collection_items
+		  WHERE user_id = $1 AND collection_id = $2 AND sub_item_id = ''
+		)
+		INSERT INTO user_personal_collection_items (user_id, collection_id, media_item_id, position, added_at)
+		SELECT $1, $2, wanted.id, last.position + row_number() OVER (ORDER BY wanted.ord), $4::timestamptz
+		FROM wanted, last
+		ON CONFLICT (user_id, collection_id, media_item_id, sub_item_id) DO NOTHING
+		RETURNING media_item_id`,
+		s.userID, collectionID, mediaItemIDs, nowUTC(),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("appending collection items: %w", err)
+	}
+	inserted, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("appending collection items: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("committing collection append: %w", err)
+	}
+	return inRequestOrder(mediaItemIDs, inserted), nil
+}
+
+// inRequestOrder returns the ids of requested that are in got, in the order
+// requested names them.
+func inRequestOrder(requested, got []string) []string {
+	in := make(map[string]bool, len(got))
+	for _, id := range got {
+		in[id] = true
+	}
+	out := make([]string, 0, len(got))
+	for _, id := range requested {
+		if in[id] {
+			out = append(out, id)
+			delete(in, id)
+		}
+	}
+	return out
+}
+
 // ReorderCollectionItems sets each item's position to its index in the
 // supplied list. The list must be a permutation of the existing membership;
 // concurrent edits that would silently drop or duplicate items are rejected.

@@ -1022,6 +1022,23 @@ func TestHandleStartAndPrepareRejectInvalidRequests(t *testing.T) {
 	}
 }
 
+func TestHandleStartCannotRebuildPlannedResume(t *testing.T) {
+	server := newLoopingFFmpegServer(t)
+	// The fixture has no keyframe index. A new start may use FFmpeg's
+	// playlist, but this player already holds the planned one.
+	path, _ := writeNodeSource(t, "no keyframe index")
+	rec := postStartRequest(t, server, TranscodeStartRequest{
+		SessionID: "planned-resume", InputPath: path,
+		SourceVideoCodec: "h264", TargetCodecVideo: "copy", TargetCodecAudio: "copy",
+		CopyFMP4RecipeVersion: playback.CopyFMP4RecipeVersion, KeyframePlaylist: true,
+		KeyframePlanResume: true, StreamOriginSeconds: 10, CopySeekAnchorResolved: true,
+		SegmentDuration: 2, TotalDuration: 60, RequireReady: true,
+	})
+	if rec.Code != http.StatusGone {
+		t.Fatalf("cannot reproduce planned resume: got %d %s, want 410", rec.Code, rec.Body)
+	}
+}
+
 func TestHandleStartAttestsRecipeVersions(t *testing.T) {
 	for _, test := range []struct {
 		name    string
@@ -1838,6 +1855,28 @@ func transcodeCard(sessionID string) playback.RecipeCard {
 		TargetCodecVideo: "h264",
 		SegmentDuration:  6,
 	})
+}
+
+func TestPlannedCopyReconstructionStatus(t *testing.T) {
+	server := newTestServer(t)
+	const sid = "planned-copy"
+	card := transcodeCard(sid)
+	card.TargetCodecVideo, card.SourceVideoCodec = "copy", "h264"
+	card.CopyFMP4RecipeVersion = playback.CopyFMP4RecipeVersion
+	card.TotalDuration, card.KeyframePlaylist, card.KeyframePlanned = 60, true, true
+	card.InputPath, _ = writeNodeSource(t, "no keyframe index")
+	for _, status := range []int{http.StatusGone, http.StatusServiceUnavailable} {
+		if status == http.StatusServiceUnavailable {
+			card.InputPath = filepath.Join(t.TempDir(), "temporarily-offline.mkv")
+		}
+		coreOf(server).resolve(sid, resolutionOf(card))
+		req := withNodeRouteParams(requestWithToken(sid, ""), map[string]string{"session_id": sid})
+		rec := httptest.NewRecorder()
+		server.handleManifest(rec, req)
+		if rec.Code != status {
+			t.Errorf("manifest after node restart: got %d %s, want %d", rec.Code, rec.Body, status)
+		}
+	}
 }
 
 func TestReconstructionEndpointsClassifyExecutorDiscoveryFailure(t *testing.T) {
@@ -2860,5 +2899,82 @@ func TestOutputBoundRouteAnswersForTheNodesSessions(t *testing.T) {
 	handler.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/transcode/waiting/output-bound", nil))
 	if rr.Code != http.StatusUnauthorized {
 		t.Fatalf("unsigned read: status %d, want 401", rr.Code)
+	}
+}
+
+// recordingFFmpegLogSink keeps the session id and attributes of each FFmpeg
+// event a node files.
+type recordingFFmpegLogSink struct {
+	mu     sync.Mutex
+	events []recordedFFmpegEvent
+}
+
+type recordedFFmpegEvent struct {
+	sessionID string
+	attrs     playback.FFmpegLogAttrs
+}
+
+func (s *recordingFFmpegLogSink) WriteLine(context.Context, string, playback.FFmpegLogAttrs, string) {
+}
+
+func (s *recordingFFmpegLogSink) WriteEvent(_ context.Context, sessionID string, attrs playback.FFmpegLogAttrs, _ string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.events = append(s.events, recordedFFmpegEvent{sessionID: sessionID, attrs: attrs})
+}
+
+// A native transcode runs on the node under a transport id that extends the
+// playback session id. Its FFmpeg lines are filed under the playback session,
+// which is what the admin logs filter and a diagnostics report's session link
+// look up, and name the transport on their own.
+func TestHandleStartFilesFFmpegLogsUnderThePlaybackSession(t *testing.T) {
+	server := newLoopingFFmpegServer(t)
+	sink := &recordingFFmpegLogSink{}
+	server.SetFFmpegLogSink(sink)
+	const playbackSessionID = "03f32627-34e3-4d96-abed-0c2290d47d36"
+	const transportID = playbackSessionID + "-5d12dbee4753-7a96fd8c"
+	startRegisteredSession(t, server, TranscodeStartRequest{
+		SessionID: transportID, PlaybackSessionID: playbackSessionID,
+		InputPath: "/media/movie.mkv", TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 2,
+	})
+
+	sink.mu.Lock()
+	defer sink.mu.Unlock()
+	if len(sink.events) == 0 {
+		t.Fatal("no FFmpeg event was logged")
+	}
+	for _, event := range sink.events {
+		if event.sessionID != playbackSessionID {
+			t.Fatalf("FFmpeg event filed under %q, want the playback session %q", event.sessionID, playbackSessionID)
+		}
+		if event.attrs.TransportID != transportID {
+			t.Fatalf("FFmpeg event transport = %q, want %q", event.attrs.TransportID, transportID)
+		}
+	}
+}
+
+func TestReconstructOptsDefaultsLegacyPresetToBalanced(t *testing.T) {
+	srv := newTestServer(t)
+	cfg := &config.Config{Playback: config.PlaybackConfig{
+		TranscodeDir:    srv.transcodeDir,
+		TranscodePreset: playback.TranscodePresetQuality,
+	}}
+	src, err := (&pathSources{}).Open(context.Background(), "/media/movie.mkv")
+	if err != nil {
+		t.Fatalf("open test source: %v", err)
+	}
+	defer func() { _ = src.Close() }()
+
+	legacy := srv.reconstructOpts("sess-legacy", playback.RecipeCard{SessionID: "sess-legacy"}, cfg, src)
+	if legacy.TranscodePreset != playback.TranscodePresetBalanced {
+		t.Fatalf("legacy card reconstructOpts preset = %q, want %q", legacy.TranscodePreset, playback.TranscodePresetBalanced)
+	}
+
+	explicit := srv.reconstructOpts("sess-explicit", playback.RecipeCard{
+		SessionID:       "sess-explicit",
+		TranscodePreset: playback.TranscodePresetSpeed,
+	}, cfg, src)
+	if explicit.TranscodePreset != playback.TranscodePresetSpeed {
+		t.Fatalf("explicit card reconstructOpts preset = %q, want %q", explicit.TranscodePreset, playback.TranscodePresetSpeed)
 	}
 }

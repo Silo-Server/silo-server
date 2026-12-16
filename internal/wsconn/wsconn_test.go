@@ -3,10 +3,13 @@ package wsconn
 import (
 	"bytes"
 	"compress/flate"
+	"context"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -80,5 +83,95 @@ func TestReadMessageBoundsInflatedSize(t *testing.T) {
 	}
 	if err := <-serverErr; !errors.Is(err, websocket.ErrReadLimit) {
 		t.Fatalf("server read error = %v, want websocket.ErrReadLimit", err)
+	}
+}
+
+type countingConn struct {
+	net.Conn
+	rx *atomic.Int64
+}
+
+func (c *countingConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	c.rx.Add(int64(n))
+	return n, err
+}
+
+// TestWriteJSONCompressesFromThreshold counts the bytes each message takes on
+// a connection that negotiated permessage-deflate, either side of the 256-byte
+// threshold, and checks the payload is compact JSON without a newline.
+func TestWriteJSONCompressesFromThreshold(t *testing.T) {
+	// A JSON string is its contents plus two quotes.
+	atThreshold := strings.Repeat("a", compressionMinBytes-2)
+	belowThreshold := strings.Repeat("a", compressionMinBytes-3)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := (&websocket.Upgrader{EnableCompression: true}).Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		// Wait for a client request before each message so the client reads
+		// one message's bytes at a time.
+		for _, msg := range []string{atThreshold, belowThreshold, atThreshold} {
+			if _, _, err := conn.ReadMessage(); err != nil {
+				return
+			}
+			if err := WriteJSON(conn, msg); err != nil {
+				return
+			}
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	var rx atomic.Int64
+	dialer := websocket.Dialer{
+		EnableCompression: true,
+		NetDialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			c, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+			if err != nil {
+				return nil, err
+			}
+			return &countingConn{Conn: c, rx: &rx}, nil
+		},
+	}
+	client, resp, err := dialer.Dial("ws"+strings.TrimPrefix(server.URL, "http"), nil)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	t.Cleanup(func() { _ = client.Close() })
+	_ = resp.Body.Close()
+	_ = client.SetReadDeadline(time.Now().Add(5 * time.Second))
+
+	next := func(want string) (wire int64) {
+		t.Helper()
+		before := rx.Load()
+		if err := client.WriteMessage(websocket.TextMessage, []byte("next")); err != nil {
+			t.Fatalf("request message: %v", err)
+		}
+		_, payload, err := client.ReadMessage()
+		if err != nil {
+			t.Fatalf("read message: %v", err)
+		}
+		if got := string(payload); got != `"`+want+`"` {
+			t.Fatalf("payload = %q, want compact JSON %q", got, `"`+want+`"`)
+		}
+		return rx.Load() - before
+	}
+
+	compressed := next(atThreshold)
+	plain := next(belowThreshold)
+	compressedAgain := next(atThreshold)
+
+	if compressed >= compressionMinBytes {
+		t.Fatalf("%d-byte message took %d wire bytes, want compressed", compressionMinBytes, compressed)
+	}
+	// An uncompressed server frame of 126 to 65535 bytes is the payload plus a
+	// 4-byte header.
+	if want := int64(compressionMinBytes - 1 + 4); plain != want {
+		t.Fatalf("%d-byte message took %d wire bytes, want uncompressed %d", compressionMinBytes-1, plain, want)
+	}
+	if compressedAgain != compressed {
+		t.Fatalf("message after an uncompressed one took %d wire bytes, want %d (compressed again)", compressedAgain, compressed)
 	}
 }

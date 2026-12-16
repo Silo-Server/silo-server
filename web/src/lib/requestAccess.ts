@@ -4,7 +4,8 @@ import { t } from "@/i18n";
 // Who may request, and on what terms, resolves in layers, as the server does
 // it (internal/requests, EffectivePolicy): the account's own approval and
 // limit, then its access group's, then the server-wide request settings. A
-// layer set to inherit defers to the next, and admin accounts skip the group.
+// layer set to inherit defers to the next. Admin accounts skip the group, and
+// no request quota from any layer caps them.
 // Blocking is not a layer value: an account is blocked by the requests switch
 // on the account or its group, or by requests being off server-wide. An
 // account row can still hold the older "blocked" modes when an API client
@@ -91,11 +92,13 @@ function serverWindowDays(server: RequestServerDefaults) {
 /**
  * Resolves approval and limit over the given layers, first one first, falling
  * back to the server-wide settings. Mirrors the server: a custom limit takes a
- * missing count or window from the server-wide one.
+ * missing count or window from the server-wide one, and an admin account
+ * (`role`) has no limit whatever the layers say.
  */
 export function resolveRequestTerms(
   layers: Array<[RequestPolicySource, RequestLimitLayer]>,
   server: RequestServerDefaults,
+  role?: string,
 ): ResolvedRequestTerms {
   let quota: RequestQuota = {
     unlimited: false,
@@ -130,6 +133,10 @@ export function resolveRequestTerms(
     [approvalSource] = approvalLayer;
     autoApprove = approvalLayer[1].approval_mode === "auto";
   }
+  if (role === "admin") {
+    quota = { unlimited: true };
+    quotaSource = SERVER;
+  }
   return { quota, quotaSource, autoApprove, approvalSource };
 }
 
@@ -157,7 +164,7 @@ export function effectiveRequestPolicy(
     if (!group.limit) return undefined;
     layers.push([{ kind: "group", name: group.name }, group.limit]);
   }
-  return { kind: "allowed", ...resolveRequestTerms(layers, input.server) };
+  return { kind: "allowed", ...resolveRequestTerms(layers, input.server, input.role) };
 }
 
 /** "Kids group", or a name that already says it, as "Default Group". */

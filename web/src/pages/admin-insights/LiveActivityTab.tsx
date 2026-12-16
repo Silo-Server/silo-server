@@ -1,6 +1,7 @@
 import type { MouseEvent as ReactMouseEvent, ReactNode, RefObject } from "react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
+import { useLivePlaybackPosition } from "@/hooks/admin/useLivePlaybackPosition";
 import { AdminSessionActions } from "@/components/AdminSessionActions";
 import { JellyfinSessionPill } from "@/components/JellyfinSessionPill";
 import { PlaybackRouteBadges } from "@/components/PlaybackRouteBadges";
@@ -150,6 +151,12 @@ const ROW_HOVER_CLASS =
  * template; the route column only exists when a route is worth showing
  * (see showsSessionRoutes). Below the container width the columns need, rows
  * become stacked cards. Widths are in rem so larger fonts stack sooner.
+ *
+ * Every track has the same width in the header and in each row, because they
+ * are separate grids: the last track fits a row's two 1.75rem action buttons
+ * and their 0.125rem gap. An `auto` track there would be empty in the header,
+ * give the flexible columns more room, and push the header labels right of
+ * their values.
  */
 interface TableLayout {
   columns: string;
@@ -174,7 +181,7 @@ interface TableLayout {
 
 const TABLE_LAYOUT: TableLayout = {
   columns:
-    "grid-cols-[1.75rem_minmax(13rem,1.5fr)_minmax(9.5rem,1fr)_minmax(14rem,1.6fr)_minmax(7rem,1fr)_4.5rem_auto]",
+    "grid-cols-[1.75rem_minmax(13rem,1.5fr)_minmax(9.5rem,1fr)_minmax(14rem,1.6fr)_minmax(7rem,1fr)_4.5rem_3.625rem]",
   table: "hidden @min-[62rem]:grid",
   stacked: "@min-[62rem]:hidden",
   panel: "@min-[62rem]:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1fr)]",
@@ -184,7 +191,7 @@ const TABLE_LAYOUT: TableLayout = {
 
 const TABLE_LAYOUT_WITH_ROUTE: TableLayout = {
   columns:
-    "grid-cols-[1.75rem_minmax(13rem,1.5fr)_minmax(9.5rem,1fr)_minmax(14rem,1.6fr)_minmax(7rem,1fr)_minmax(7rem,1fr)_4.5rem_auto]",
+    "grid-cols-[1.75rem_minmax(13rem,1.5fr)_minmax(9.5rem,1fr)_minmax(14rem,1.6fr)_minmax(7rem,1fr)_minmax(7rem,1fr)_4.5rem_3.625rem]",
   table: "hidden @min-[70rem]:grid",
   stacked: "@min-[70rem]:hidden",
   panel: "@min-[70rem]:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1fr)]",
@@ -1146,7 +1153,6 @@ function StreamCard({
   const detailsButtonRef = useRef<HTMLButtonElement>(null);
   const reasons = getAdaptationReasons(session);
   const subtitle = getPlaybackSessionSubtitle(session);
-  const progress = getPlaybackProgress(session);
   const openDetails = () => {
     // A button in the card that opened the panel is focused; a click on the
     // card itself focuses nothing in it.
@@ -1189,14 +1195,7 @@ function StreamCard({
         <div className="relative -me-1 -mt-1 shrink-0">
           <SessionActions session={session} />
         </div>
-        {progress !== null ? (
-          <span aria-hidden="true" className="bg-border/70 absolute inset-x-0 bottom-0 h-0.5">
-            <span
-              className={`block h-full ${session.is_paused ? "bg-warning" : "bg-primary"}`}
-              style={{ width: `${progress * 100}%` }}
-            />
-          </span>
-        ) : null}
+        <CardEdgeProgress session={session} />
       </div>
       <div className="border-border/60 min-w-0 space-y-1 border-t px-3 py-2.5">
         <MethodLine
@@ -1406,6 +1405,20 @@ function MediaCell({ session }: { session: AdminSession }) {
   );
 }
 
+/** A card's progress bar along its bottom edge; its own component so the live tick re-renders only the bar. */
+function CardEdgeProgress({ session }: { session: AdminSession }) {
+  const progress = getPlaybackProgress(session, useLivePlaybackPosition(session));
+  if (progress === null) return null;
+  return (
+    <span aria-hidden="true" className="bg-border/70 absolute inset-x-0 bottom-0 h-0.5">
+      <span
+        className={`block h-full ${session.is_paused ? "bg-warning" : "bg-primary"}`}
+        style={{ width: `${progress * 100}%` }}
+      />
+    </span>
+  );
+}
+
 /**
  * Position through the title, with a bar, and whether the viewer paused. The
  * bar narrows before anything wraps; past that the line wraps, so its end
@@ -1417,7 +1430,8 @@ function MediaCell({ session }: { session: AdminSession }) {
  */
 function ProgressLine({ session, bar = true }: { session: AdminSession; bar?: boolean }) {
   const t = useT();
-  const progress = getPlaybackProgress(session);
+  const position = useLivePlaybackPosition(session);
+  const progress = getPlaybackProgress(session, position);
   return (
     <div className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.6875rem]">
       {bar && progress !== null ? (
@@ -1431,7 +1445,9 @@ function ProgressLine({ session, bar = true }: { session: AdminSession; bar?: bo
           />
         </span>
       ) : null}
-      <span className="max-w-full shrink-0 tabular-nums">{formatPlaybackPosition(session)}</span>
+      <span className="max-w-full shrink-0 tabular-nums">
+        {formatPlaybackPosition(session, position)}
+      </span>
       {session.is_paused ? (
         <span className="text-warning inline-flex max-w-full shrink-0 flex-wrap items-center gap-1 font-medium">
           <Pause aria-hidden="true" className="h-3 w-3 shrink-0" />
@@ -1522,6 +1538,7 @@ function ViewerCell({
               type="button"
               onClick={() => onIPLookup(clientIP)}
               title={clientIPTitle}
+              dir="ltr"
               className={`${ROW_LINK_CLASS} min-w-0 tabular-nums`}
             >
               <RowLinkText>{clientIP}</RowLinkText>
@@ -1858,7 +1875,7 @@ function PlaybackExpandedPanel({
                   title={t("web.admin.activity.ipLookup.heading")}
                   className={`${ROW_LINK_CLASS} ms-1 tabular-nums`}
                 >
-                  {clientIP}
+                  <span dir="ltr">{clientIP}</span>
                 </button>
               ) : null}
             </dd>

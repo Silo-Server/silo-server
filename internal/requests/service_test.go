@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
+
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -161,23 +163,6 @@ func TestCreateRequestDoesNotTrustCallerIMDbIDForTVDBLookup(t *testing.T) {
 	if store.created[0].Input.IMDbID != "tt0000001" {
 		t.Fatalf("stored imdb_id = %q, want the caller's value kept", store.created[0].Input.IMDbID)
 	}
-}
-
-// refreshingTMDBClient layers RefreshExternalIDs onto fakeTMDBClient and
-// answers it with fresh data, standing in for an ID just added on TMDB.
-type refreshingTMDBClient struct {
-	*fakeTMDBClient
-	fresh        *tmdb.ExternalIDs
-	refreshErr   error
-	refreshCalls int
-}
-
-func (c *refreshingTMDBClient) RefreshExternalIDs(context.Context, string, int) (*tmdb.ExternalIDs, error) {
-	c.refreshCalls++
-	if c.refreshErr != nil {
-		return nil, c.refreshErr
-	}
-	return c.fresh, nil
 }
 
 func TestRetryKeepsFailedTargetWhenResolvedTVDBIDCannotBeSaved(t *testing.T) {
@@ -1001,6 +986,7 @@ func (f *fakeStore) CreateRequest(_ context.Context, input CreateRequestRecord) 
 		IsAnime:              input.IsAnime,
 		RoutingFacts:         input.Facts,
 		Seasons:              input.Input.Seasons,
+		SeasonDetails:        input.SeasonDetails,
 		RequestedByUserID:    input.Requester.UserID,
 		RequestedByProfileID: input.Requester.ProfileID,
 		Source:               requestSource(input.Input.Source),
@@ -1504,7 +1490,8 @@ func followKey(mediaType MediaType, tmdbID int, userID int, profileID, requestID
 	return fmt.Sprintf("%s/%d/%d/%s/%s", mediaType, tmdbID, userID, profileID, requestID)
 }
 
-func (f *fakeStore) FollowTitle(_ context.Context, mediaType MediaType, tmdbID int, viewer Viewer) error {
+func (f *fakeStore) FollowTitle(_ context.Context, target FollowTarget, viewer Viewer) error {
+	mediaType, tmdbID := target.MediaType, target.TMDBID
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if req := f.active[mediaType][tmdbID]; req == nil || req.Outcome != OutcomeActive || req.Status == StatusCompleted {
@@ -1550,7 +1537,8 @@ func (f *fakeStore) seedFollowForLocked(mediaType MediaType, tmdbID int, viewer 
 	f.followFor[key] = requestID
 }
 
-func (f *fakeStore) UnfollowTitle(_ context.Context, mediaType MediaType, tmdbID int, viewer Viewer) error {
+func (f *fakeStore) UnfollowTitle(_ context.Context, target FollowTarget, viewer Viewer) error {
+	mediaType, tmdbID := target.MediaType, target.TMDBID
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	prefix := fmt.Sprintf("%s/%d/%d/%s/", mediaType, tmdbID, viewer.UserID, viewer.ProfileID)
@@ -1624,7 +1612,7 @@ func (f *fakeStore) ListRoutes(context.Context) ([]Route, error) {
 	return slices.Clone(f.routes), nil
 }
 
-func (f *fakeStore) SetRoutingFacts(_ context.Context, id string, facts RoutingFacts) (*Request, error) {
+func (f *fakeStore) SetRoutingFacts(_ context.Context, id string, facts RoutingFacts, details []SeasonDetail) (*Request, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	req := f.lookupLocked(id)
@@ -1641,6 +1629,9 @@ func (f *fakeStore) SetRoutingFacts(_ context.Context, id string, facts RoutingF
 	f.factsSet[id] = facts
 	req.RoutingFacts = facts
 	req.IsAnime = facts.Anime
+	if len(req.SeasonDetails) == 0 {
+		req.SeasonDetails = details
+	}
 	copy := *req
 	return &copy, nil
 }
@@ -2146,8 +2137,8 @@ type fakeRouterProvider struct {
 
 	gotRequesterEmail    string
 	gotRequesterUsername string
-	// gotSeasons records the seasons of each Fulfill call's request.
-	gotSeasons [][]int
+	// gotDescriptors records the descriptor each Fulfill call sends.
+	gotDescriptors []*pluginv1.RequestDescriptor
 
 	// seasonCapable marks the installations whose router declares
 	// supports_seasons; RouterFeatures answers from it.
@@ -2215,11 +2206,7 @@ func (f *fakeRouterProvider) Fulfill(_ context.Context, installationID int, _ st
 	defer f.mu.Unlock()
 	f.gotRequesterEmail = req.RequesterEmail
 	f.gotRequesterUsername = req.RequesterUsername
-	var seasons []int
-	for _, season := range routerDescriptor(req).GetSeasons() {
-		seasons = append(seasons, int(season))
-	}
-	f.gotSeasons = append(f.gotSeasons, seasons)
+	f.gotDescriptors = append(f.gotDescriptors, routerDescriptor(req))
 	f.gotTVDBID = req.TVDBID
 	f.fulfillCalls++
 	f.fulfillLog = append(f.fulfillLog, fulfillCall{installationID: installationID, qualities: slices.Clone(qualities), conns: slices.Clone(conns)})
@@ -2422,13 +2409,22 @@ func TestSubmitApprovedDedupesDuplicateQualityTargets(t *testing.T) {
 	}
 }
 
-type fakeRequesterIdentity struct {
-	email, username string
-	err             error
-	gotUserID       int
-}
-
-func (f *fakeRequesterIdentity) ResolveRequester(_ context.Context, userID int) (string, string, error) {
-	f.gotUserID = userID
-	return f.email, f.username, f.err
+func TestGrantedAppCancelsOnlyItsOwnRequests(t *testing.T) {
+	for _, tc := range []struct {
+		account      int
+		profile, key string
+		want         error
+	}{
+		{7, "one", "first", nil}, {7, "one", "second", ErrForbidden}, {7, "one", "", ErrForbidden},
+		{7, "two", "first", ErrForbidden}, {8, "one", "first", ErrForbidden},
+	} {
+		store := newFakeStore()
+		store.requests["req"] = &Request{ID: "req", MediaType: MediaTypeMovie, TMDBID: 550, Status: StatusPending, Outcome: OutcomeActive,
+			RequestedByUserID: tc.account, RequestedByProfileID: tc.profile, GrantedAppKeyID: tc.key}
+		viewer := Viewer{UserID: 7, ProfileID: "one", GrantedAppKeyID: "first"}
+		_, err := newTestService(store).Cancel(t.Context(), viewer, "req", "")
+		if !errors.Is(err, tc.want) {
+			t.Errorf("owner %d/%s/%q: got %v, want %v", tc.account, tc.profile, tc.key, err, tc.want)
+		}
+	}
 }

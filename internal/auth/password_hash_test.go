@@ -8,9 +8,6 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-// Capture the production initializer before TestMain lowers the cost.
-var productionPasswordHashCost = passwordHashCost
-
 // Every fixture account has its own row; only the password hash is shared.
 var externalSignInPasswordHash string
 

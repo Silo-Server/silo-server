@@ -197,6 +197,12 @@
       "value": "Mēģināt vēlreiz"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt epizodes."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,
@@ -305,6 +311,12 @@
       "value": "Šī e-pasta adrese jau tiek izmantota."
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "Atļaut kopā ar visām turpmākajām izmaiņām var tikai jūsu izveidotu manuālo kolekciju. Tā vietā kopējiet tās vienumus."
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +381,24 @@
     {
       "type": 0,
       "value": "Šīs vērtības trūkst."
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "Šis profils neredz bibliotēku, kurā atrodas šis vienums."
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "Šim profilam nav satura vērtējuma vai vecuma ierobežojuma, kuram varētu noteikt izņēmumu."
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "Atļaut var tikai filmas un seriālus. Atļaujiet seriālu, lai iekļautu tā sezonas un epizodes."
     }
   ],
   "error.field.out_of_range": [
@@ -515,6 +545,12 @@
       "value": "Šo mezglu iestata servera izvietošanas konfigurācija. Noņemiet to tur un restartējiet API serverus, lai to pārvaldītu šeit."
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "Šīs savienošanas pārī derīguma termiņš ir beidzies, tā ir atcelta vai jau izmantota. Administrēšanas sadaļā vēlreiz savienojiet Mac datoru pārī."
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -639,6 +675,12 @@
     {
       "type": 0,
       "value": "Pārāk daudz pieprasījumu. Brīdi uzgaidiet un mēģiniet vēlreiz."
+    }
+  ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Pierakstieties no jauna un tūlīt pēc tam mēģiniet vēlreiz."
     }
   ],
   "error.request_timeout": [
@@ -1161,6 +1203,30 @@
     {
       "type": 0,
       "value": "Jaunumi"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "Jebkura lietotāja pieprasīti nosaukumi, kas tagad ir bibliotēkā."
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "Nesen pieprasītie"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "Jūsu pieprasītie nosaukumi, kas tagad ir bibliotēkā."
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "Jūsu pieprasījumi"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -2114,6 +2180,468 @@
       "pluralType": "cardinal"
     }
   ],
+  "profiles.farm.alpaca": [
+    {
+      "type": 0,
+      "value": "Alpaka"
+    }
+  ],
+  "profiles.farm.amina": [
+    {
+      "type": 0,
+      "value": "Amina oranžā hidžabā"
+    }
+  ],
+  "profiles.farm.animals": [
+    {
+      "type": 0,
+      "value": "Dzīvnieki"
+    }
+  ],
+  "profiles.farm.apple": [
+    {
+      "type": 0,
+      "value": "Ābols"
+    }
+  ],
+  "profiles.farm.arun": [
+    {
+      "type": 0,
+      "value": "Arun zilā cepurē ar nagu"
+    }
+  ],
+  "profiles.farm.barn": [
+    {
+      "type": 0,
+      "value": "Šķūnis"
+    }
+  ],
+  "profiles.farm.bea": [
+    {
+      "type": 0,
+      "value": "Bea ar sarkanu galvas lenti"
+    }
+  ],
+  "profiles.farm.buildings": [
+    {
+      "type": 0,
+      "value": "Ēkas"
+    }
+  ],
+  "profiles.farm.carrot": [
+    {
+      "type": 0,
+      "value": "Burkāns"
+    }
+  ],
+  "profiles.farm.cat": [
+    {
+      "type": 0,
+      "value": "Kūts kaķis"
+    }
+  ],
+  "profiles.farm.corn": [
+    {
+      "type": 0,
+      "value": "Kukurūza"
+    }
+  ],
+  "profiles.farm.cow": [
+    {
+      "type": 0,
+      "value": "Govs"
+    }
+  ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "Lauku miglošanas lidmašīna"
+    }
+  ],
+  "profiles.farm.dev": [
+    {
+      "type": 0,
+      "value": "Dev purpursarkanā turbānā"
+    }
+  ],
+  "profiles.farm.donkey": [
+    {
+      "type": 0,
+      "value": "Ēzelis"
+    }
+  ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "Šaubīgs zemnieks"
+    }
+  ],
+  "profiles.farm.duck": [
+    {
+      "type": 0,
+      "value": "Pīle"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "Sajūsmināts kucēns"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "Lauku saimniecības kvadricikls"
+    }
+  ],
+  "profiles.farm.farmers": [
+    {
+      "type": 0,
+      "value": "Zemnieki"
+    }
+  ],
+  "profiles.farm.farmhouse": [
+    {
+      "type": 0,
+      "value": "Lauku māja"
+    }
+  ],
+  "profiles.farm.goat": [
+    {
+      "type": 0,
+      "value": "Kaza"
+    }
+  ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "Siltumnīca"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "Zemnieks ar platu smaidu"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "Īgna lama"
+    }
+  ],
+  "profiles.farm.hana": [
+    {
+      "type": 0,
+      "value": "Hana ar dzeltenu saulessarga nagu"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "Priecīga varde"
+    }
+  ],
+  "profiles.farm.harvest": [
+    {
+      "type": 0,
+      "value": "Raža"
+    }
+  ],
+  "profiles.farm.harvester": [
+    {
+      "type": 0,
+      "value": "Graudu kombains"
+    }
+  ],
+  "profiles.farm.hen": [
+    {
+      "type": 0,
+      "value": "Vista"
+    }
+  ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "Hailandes šķirnes teļš"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "Gāginoša zoss"
+    }
+  ],
+  "profiles.farm.horse": [
+    {
+      "type": 0,
+      "value": "Zirgs"
+    }
+  ],
+  "profiles.farm.june": [
+    {
+      "type": 0,
+      "value": "June salmu cepurē"
+    }
+  ],
+  "profiles.farm.kit": [
+    {
+      "type": 0,
+      "value": "Kit zilganzaļā adītā cepurē"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "Smejoša govs"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "Smejošs zemnieks"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "Smejošs zirgs"
+    }
+  ],
+  "profiles.farm.loader": [
+    {
+      "type": 0,
+      "value": "Kompaktiekrāvējs"
+    }
+  ],
+  "profiles.farm.lou": [
+    {
+      "type": 0,
+      "value": "Lou ar zaļām brillēm"
+    }
+  ],
+  "profiles.farm.luis": [
+    {
+      "type": 0,
+      "value": "Luis kovboja cepurē"
+    }
+  ],
+  "profiles.farm.machines": [
+    {
+      "type": 0,
+      "value": "Tehnika"
+    }
+  ],
+  "profiles.farm.malik": [
+    {
+      "type": 0,
+      "value": "Malik ar dredlokiem"
+    }
+  ],
+  "profiles.farm.max": [
+    {
+      "type": 0,
+      "value": "Max ar sarkanām cirtām"
+    }
+  ],
+  "profiles.farm.mei": [
+    {
+      "type": 0,
+      "value": "Mei ar sudrabainiem matiem"
+    }
+  ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "Piena autocisterna"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "Nervozs jenots"
+    }
+  ],
+  "profiles.farm.otis": [
+    {
+      "type": 0,
+      "value": "Otis ar baltām ūsām"
+    }
+  ],
+  "profiles.farm.pickup": [
+    {
+      "type": 0,
+      "value": "Pikaps"
+    }
+  ],
+  "profiles.farm.pig": [
+    {
+      "type": 0,
+      "value": "Cūka"
+    }
+  ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "Augļu un dārzeņu stends"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "Lepns tītars"
+    }
+  ],
+  "profiles.farm.pumpkin": [
+    {
+      "type": 0,
+      "value": "Ķirbis"
+    }
+  ],
+  "profiles.farm.rabbit": [
+    {
+      "type": 0,
+      "value": "Trusis"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "Sarkans traktors"
+    }
+  ],
+  "profiles.farm.rosa": [
+    {
+      "type": 0,
+      "value": "Rosa ar sarkanām brillēm"
+    }
+  ],
+  "profiles.farm.samir": [
+    {
+      "type": 0,
+      "value": "Samir ar sirmu bārdu"
+    }
+  ],
+  "profiles.farm.sheep": [
+    {
+      "type": 0,
+      "value": "Aita"
+    }
+  ],
+  "profiles.farm.sheepdog": [
+    {
+      "type": 0,
+      "value": "Aitu suns"
+    }
+  ],
+  "profiles.farm.silo": [
+    {
+      "type": 0,
+      "value": "Graudu tvertne"
+    }
+  ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "Skeptisks zemnieks"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "Skeptiska pūce"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "Guloša aita"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "Miegains pīlēns"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "Smaidīgs zemnieks"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "Lapsa ar smīnu"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "Iztrūkusies vista"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "Iztrūcies trusis"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "Pārsteigts zemnieks"
+    }
+  ],
+  "profiles.farm.tala": [
+    {
+      "type": 0,
+      "value": "Tala ar bizi"
+    }
+  ],
+  "profiles.farm.tractor": [
+    {
+      "type": 0,
+      "value": "Traktors"
+    }
+  ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "Ūdenstornis"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "Ūdensdzirnavas"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "Svilpojošs zemnieks"
+    }
+  ],
+  "profiles.farm.windmill": [
+    {
+      "type": 0,
+      "value": "Vējdzirnavas"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "Zemnieks, kas piemiedz ar aci"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "Cūka, kas piemiedz ar aci"
+    }
+  ],
   "requests.error.create": [
     {
       "type": 0,
@@ -2240,6 +2768,12 @@
     {
       "type": 0,
       "value": "Izslēgts"
+    }
+  ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "Spilgtums tiek saglabāts tikai šajā ierīcē. Citās ierīcēs tiek izmantoti profila iestatījumi."
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
@@ -2431,7 +2965,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Izvēlieties, kurai runātajai valodai Silo jādod priekšroka vispirms."
+      "value": "Izvēlieties, kuru runāto valodu Silo atskaņo vispirms. Opcija „Oriģinālvaloda” izvēlas valodu, kurā katrs nosaukums ir veidots."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2443,7 +2977,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Bez preferences"
+      "value": "Oriģinālvaloda"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -2656,6 +3190,18 @@
       "value": "Maksimālais bitu ātrums"
     }
   ],
+  "settingsManifest.playback.next_up_enabled.description": [
+    {
+      "type": 0,
+      "value": "Tuvu epizodes beigām rāda kartīti „Nākamās epizodes”."
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.label": [
+    {
+      "type": 0,
+      "value": "Rādīt kartīti „Nākamās epizodes”"
+    }
+  ],
   "settingsManifest.playback.next_up_prompt_seconds.description": [
     {
       "type": 0,
@@ -2762,6 +3308,18 @@
     {
       "type": 0,
       "value": "Subtitru izskats"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "Iestatiet atsevišķu subtitru spilgtumu SDR, HDR un Dolby Vision atskaņošanai."
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "Subtitru spilgtums"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -3376,6 +3934,18 @@
       "value": "Kartīšu ātrās darbības ieslēgtas"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "Rāda seriāla vai sezonas epizožu skaitu uz tā plakāta, pirms sākat to skatīties."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "Epizožu skaits neiesāktiem seriāliem"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -3798,6 +4368,80 @@
       "value": "Pārtraukt jaukšanu"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " pievienojās Watch Party"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " izgāja no Watch Party"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " pauzēja atskaņošanu"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " turpināja atskaņošanu"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " pārtina uz "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " izlaida ievadu"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " izlaida atskatu"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -3820,6 +4464,168 @@
     {
       "type": 0,
       "value": "Beigt Watch Party"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "Pēc epizodes"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Automātiski atskaņot nākamo epizodi"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Atcelt"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Atskaņošanas vadīklas"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "Atskaņošana pēc "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " s"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Visi"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Paslēpts no jūsu Watch Party piedāvājumiem"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Paslēpt man"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Tikai rīkotājs"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Viesi var atskaņot un pauzēt"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Pārtīt var tikai rīkotājs"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Turpināt skatīties"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Atskaņot tūlīt"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "Notiek nākamās epizodes sagatavošana…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 0,
+      "value": "Gatavi: "
+    },
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": " no "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Sākt no sākuma"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Turpināt no "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Visi var atskaņot, pauzēt, pārtīt un izlaist ievadus"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "Notiek sākšana…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "Nākamais visiem"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Turpināt kopā"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Atsaukt"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Gaidīt rīkotāju"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -9981,7 +10787,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "Bibliotēkas ignorēšanas faili izslēdz šo failu, tāpēc tas netika skenēts."
+      "value": "Skenēšanas izlaiž šo ceļu, jo fails vai mape ir slēpta vai to izslēdz bibliotēkas ignorēšanas kārtula."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -26003,7 +26809,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "Šajā kontā nevar pierakstīties ar paroli, tāpēc tas nevar būt ārkārtas piekļuves konts. Iestatiet tam paroli."
+      "value": "Šajā kontā nevar pierakstīties ar paroli, tāpēc tas nevar būt ārkārtas piekļuves konts."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -26482,6 +27288,12 @@
     {
       "type": 0,
       "value": " var pierakstīties ar Silo paroli."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "Lūdziet servera īpašniekam iestatīt jūsu kontam Silo paroli."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -29537,6 +30349,12 @@
     {
       "type": 0,
       "value": "Mēģināt vēlreiz tagad"
+    }
+  ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "Filmas ilgums pārāk atšķiras no video faila ilguma."
     }
   ],
   "web.admin.common.libraryEditor.matcher.score": [
@@ -33565,6 +34383,12 @@
       "value": "Atzīmju vēsture"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "Metadatu pārvaldnieks"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -33767,6 +34591,12 @@
     {
       "type": 0,
       "value": "Administratora atzīmju vēsture"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "Administrēšana: metadatu pārvaldnieks"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -41054,6 +41884,12 @@
     {
       "type": 0,
       "value": ", lai pārietu uz citu administrēšanas lapu."
+    }
+  ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "Subtitru spilgtums"
     }
   ],
   "web.admin.devices.title": [
@@ -51917,6 +52753,12 @@
       "value": "Lai tos pārnestu, katrs lietotājs importē datus no sava Plex konta sadaļā „Iestatījumi → Vēstures importēšana”."
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "Vērtējumi"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -52275,6 +53117,12 @@
     {
       "type": 0,
       "value": "Saskaņoti"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "Vērtējumi"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -54503,6 +55351,302 @@
       "value": "” ir jūsu informācijas panelī. Atvērt informācijas paneli."
     }
   ],
+  "web.admin.insights.ai.chart.byFeature": [
+    {
+      "type": 0,
+      "value": "Pēc funkcijas"
+    }
+  ],
+  "web.admin.insights.ai.chart.byModel": [
+    {
+      "type": 0,
+      "value": "Pēc modeļa"
+    }
+  ],
+  "web.admin.insights.ai.chart.empty": [
+    {
+      "type": 0,
+      "value": "Šajā periodā nav marķieru"
+    }
+  ],
+  "web.admin.insights.ai.chart.input": [
+    {
+      "type": 0,
+      "value": "Ievade"
+    }
+  ],
+  "web.admin.insights.ai.chart.label": [
+    {
+      "type": 0,
+      "value": "AI marķieri dienā"
+    }
+  ],
+  "web.admin.insights.ai.chart.output": [
+    {
+      "type": 0,
+      "value": "Izvade"
+    }
+  ],
+  "web.admin.insights.ai.chart.subtitle": [
+    {
+      "type": 0,
+      "value": "Visu AI nodrošinātāju ievades un izvades marķieri"
+    }
+  ],
+  "web.admin.insights.ai.chart.title": [
+    {
+      "type": 0,
+      "value": "Marķieri dienā"
+    }
+  ],
+  "web.admin.insights.ai.chart.total": [
+    {
+      "type": 0,
+      "value": "Kopā"
+    }
+  ],
+  "web.admin.insights.ai.column.cached": [
+    {
+      "type": 0,
+      "value": "Kešatmiņā"
+    }
+  ],
+  "web.admin.insights.ai.column.feature": [
+    {
+      "type": 0,
+      "value": "Funkcija"
+    }
+  ],
+  "web.admin.insights.ai.column.input": [
+    {
+      "type": 0,
+      "value": "Ievade"
+    }
+  ],
+  "web.admin.insights.ai.column.model": [
+    {
+      "type": 0,
+      "value": "Modelis"
+    }
+  ],
+  "web.admin.insights.ai.column.models": [
+    {
+      "type": 0,
+      "value": "Modeļi"
+    }
+  ],
+  "web.admin.insights.ai.column.output": [
+    {
+      "type": 0,
+      "value": "Izvade"
+    }
+  ],
+  "web.admin.insights.ai.column.requests": [
+    {
+      "type": 0,
+      "value": "Pieprasījumi"
+    }
+  ],
+  "web.admin.insights.ai.column.share": [
+    {
+      "type": 0,
+      "value": "Daļa"
+    }
+  ],
+  "web.admin.insights.ai.column.total": [
+    {
+      "type": 0,
+      "value": "Kopā"
+    }
+  ],
+  "web.admin.insights.ai.column.usage": [
+    {
+      "type": 0,
+      "value": "Lietojums"
+    }
+  ],
+  "web.admin.insights.ai.empty": [
+    {
+      "type": 0,
+      "value": "Šajā periodā nav AI lietojuma."
+    }
+  ],
+  "web.admin.insights.ai.feature.embeddings": [
+    {
+      "type": 0,
+      "value": "Ieteikumi un meklēšana"
+    }
+  ],
+  "web.admin.insights.ai.feature.metadataTranslation": [
+    {
+      "type": 0,
+      "value": "Metadatu tulkošana"
+    }
+  ],
+  "web.admin.insights.ai.feature.subtitleTranslation": [
+    {
+      "type": 0,
+      "value": "Subtitru tulkošana"
+    }
+  ],
+  "web.admin.insights.ai.feature.transcription": [
+    {
+      "type": 0,
+      "value": "Subtitru transkribēšana"
+    }
+  ],
+  "web.admin.insights.ai.feature.unattributed": [
+    {
+      "type": 0,
+      "value": "Citi"
+    }
+  ],
+  "web.admin.insights.ai.features.audio": [
+    {
+      "type": 0,
+      "value": "Audio: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.admin.insights.ai.features.title": [
+    {
+      "type": 0,
+      "value": "Pēc funkcijas"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audio": [
+    {
+      "type": 0,
+      "value": "Transkribētais audio"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audioDetail": [
+    {
+      "type": 0,
+      "value": "Runas modeļi uzskaita audio, nevis marķierus"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requests": [
+    {
+      "type": 0,
+      "value": "Pieprasījumi"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requestsPerDay": [
+    {
+      "type": 0,
+      "value": "Vidēji dienā: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.insights.ai.kpi.tokenSplit": [
+    {
+      "type": 0,
+      "value": "Ievade: "
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " · izvade: "
+    },
+    {
+      "type": 1,
+      "value": "output"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModel": [
+    {
+      "type": 0,
+      "value": "Visvairāk izmantotais modelis"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModelDetail": [
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": " marķieru · "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.admin.insights.ai.kpi.totalTokens": [
+    {
+      "type": 0,
+      "value": "Marķieri kopā"
+    }
+  ],
+  "web.admin.insights.ai.models.audio": [
+    {
+      "type": 0,
+      "value": "Audio: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.admin.insights.ai.models.local": [
+    {
+      "type": 0,
+      "value": "Lokāls"
+    }
+  ],
+  "web.admin.insights.ai.models.note": [
+    {
+      "type": 0,
+      "value": "Kešatmiņā saglabātā ievade ir daļa no ievades. Spriešanas marķieri ir daļa no izvades."
+    }
+  ],
+  "web.admin.insights.ai.models.removedProvider": [
+    {
+      "type": 0,
+      "value": "Noņemts nodrošinātājs"
+    }
+  ],
+  "web.admin.insights.ai.models.title": [
+    {
+      "type": 0,
+      "value": "Pēc modeļa"
+    }
+  ],
+  "web.admin.insights.ai.tokens": [
+    {
+      "type": 0,
+      "value": "Marķieri: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.insights.ai.trackingSince": [
+    {
+      "type": 0,
+      "value": "AI lietojuma uzskaites sākums: "
+    },
+    {
+      "type": 1,
+      "value": "since"
+    },
+    {
+      "type": 0,
+      "value": ". Agrākie pieprasījumi netika reģistrēti."
+    }
+  ],
   "web.admin.insights.bandwidth.chart.apiServer": [
     {
       "type": 0,
@@ -56635,6 +57779,952 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.insights.problems.card.failedStarts": [
+    {
+      "type": 0,
+      "value": "Neizdevušies sākumi"
+    }
+  ],
+  "web.admin.insights.problems.card.inSessions": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " no "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " sesijas"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " no "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " sesijām"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " no "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " sesijām"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.card.inSessionsOnly": [
+    {
+      "type": 0,
+      "value": "Sesijās: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.insights.problems.card.notCounted": [
+    {
+      "type": 0,
+      "value": "Netiek uzskaitīti kā problēmas"
+    }
+  ],
+  "web.admin.insights.problems.card.problems": [
+    {
+      "type": 0,
+      "value": "Problēmas"
+    }
+  ],
+  "web.admin.insights.problems.card.refusedByServer": [
+    {
+      "type": 0,
+      "value": "Serveris atteica: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.insights.problems.card.refusedStarts": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Atteikts sākums: "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Atteikti sākumi: "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Atteikti sākumi: "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.card.webUnverified": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Nepārbaudīta tīmekļa sesija: "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Nepārbaudītas tīmekļa sesijas: "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Nepārbaudītas tīmekļa sesijas: "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.chip.device": [
+    {
+      "type": 0,
+      "value": "Ierīce: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.insights.problems.column.clientDevice": [
+    {
+      "type": 0,
+      "value": "Klients / ierīce"
+    }
+  ],
+  "web.admin.insights.problems.column.evidence": [
+    {
+      "type": 0,
+      "value": "Pierādījumi"
+    }
+  ],
+  "web.admin.insights.problems.column.kind": [
+    {
+      "type": 0,
+      "value": "Veids"
+    }
+  ],
+  "web.admin.insights.problems.column.last": [
+    {
+      "type": 0,
+      "value": "Pēdējais"
+    }
+  ],
+  "web.admin.insights.problems.column.problem": [
+    {
+      "type": 0,
+      "value": "Problēma"
+    }
+  ],
+  "web.admin.insights.problems.column.reason": [
+    {
+      "type": 0,
+      "value": "Iemesls"
+    }
+  ],
+  "web.admin.insights.problems.column.times": [
+    {
+      "type": 0,
+      "value": "Reizes"
+    }
+  ],
+  "web.admin.insights.problems.column.title": [
+    {
+      "type": 0,
+      "value": "Nosaukums"
+    }
+  ],
+  "web.admin.insights.problems.column.when": [
+    {
+      "type": 0,
+      "value": "Kad"
+    }
+  ],
+  "web.admin.insights.problems.column.who": [
+    {
+      "type": 0,
+      "value": "Kas"
+    }
+  ],
+  "web.admin.insights.problems.column.withPicture": [
+    {
+      "type": 0,
+      "value": "Ar attēlu"
+    }
+  ],
+  "web.admin.insights.problems.coverage": [
+    {
+      "type": 5,
+      "value": "sessions_amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Attēls ziņots "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": " no "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " sesijas."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Attēls ziņots "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": " no "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " sesijām."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Attēls ziņots "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": " no "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " sesijām."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 5,
+      "value": "unreported_amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sesija bez ziņojumiem: "
+            },
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sesijas bez ziņojumiem: "
+            },
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sesijas bez ziņojumiem: "
+            },
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " Ziņojumi kopš "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.insights.problems.empty.noProblems": [
+    {
+      "type": 0,
+      "value": "Šajā diapazonā nav problēmu."
+    }
+  ],
+  "web.admin.insights.problems.empty.noReports": [
+    {
+      "type": 0,
+      "value": "Šīm sesijām nav pieejamu atskaņošanas ziņojumu. Ziņojumi tiek sūtīti, sākot ar šo atjauninājumu, un dažas lietotnes, piemēram, Jellyfin atskaņotāji, tos nekad nesūta."
+    }
+  ],
+  "web.admin.insights.problems.empty.noSessions": [
+    {
+      "type": 0,
+      "value": "Šajā diapazonā nav sesiju."
+    }
+  ],
+  "web.admin.insights.problems.evidence.noPicture": [
+    {
+      "type": 0,
+      "value": "Apstājās "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " pēc sākuma, neparādot attēlu"
+    }
+  ],
+  "web.admin.insights.problems.evidence.playerError": [
+    {
+      "type": 0,
+      "value": "Atskaņotāja kļūda: "
+    },
+    {
+      "type": 1,
+      "value": "classification"
+    }
+  ],
+  "web.admin.insights.problems.evidence.serverEnded": [
+    {
+      "type": 0,
+      "value": "Serveris beidza sesiju"
+    }
+  ],
+  "web.admin.insights.problems.evidence.stalled": [
+    {
+      "type": 0,
+      "value": "Aizture: "
+    },
+    {
+      "type": 1,
+      "value": "stall"
+    },
+    {
+      "type": 0,
+      "value": " no "
+    },
+    {
+      "type": 1,
+      "value": "played"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": "%)"
+    }
+  ],
+  "web.admin.insights.problems.filter.allReasons": [
+    {
+      "type": 0,
+      "value": "Visi iemesli"
+    }
+  ],
+  "web.admin.insights.problems.group.noConversion": [
+    {
+      "type": 0,
+      "value": "Bez pārveidošanas"
+    }
+  ],
+  "web.admin.insights.problems.group.unknown": [
+    {
+      "type": 0,
+      "value": "Nezināms"
+    }
+  ],
+  "web.admin.insights.problems.group.unverified": [
+    {
+      "type": 0,
+      "value": "(nepārbaudītas: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.adaptationReason": [
+    {
+      "type": 0,
+      "value": "Pārveidošanas iemesls"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.client": [
+    {
+      "type": 0,
+      "value": "Klients"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.device": [
+    {
+      "type": 0,
+      "value": "Ierīce"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.hint": [
+    {
+      "type": 0,
+      "value": "Noklikšķiniet uz rindas, lai filtrētu pēc tās"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.label": [
+    {
+      "type": 0,
+      "value": "Grupēt pēc"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.playMethod": [
+    {
+      "type": 0,
+      "value": "Atskaņošanas metode"
+    }
+  ],
+  "web.admin.insights.problems.kind.endedBeforePicture": [
+    {
+      "type": 0,
+      "value": "Beidzās pirms attēla"
+    }
+  ],
+  "web.admin.insights.problems.kind.failedStart": [
+    {
+      "type": 0,
+      "value": "Neizdevies sākums"
+    }
+  ],
+  "web.admin.insights.problems.kind.fault": [
+    {
+      "type": 0,
+      "value": "Kļūme"
+    }
+  ],
+  "web.admin.insights.problems.kind.heavyBuffering": [
+    {
+      "type": 0,
+      "value": "Intensīva buferizācija"
+    }
+  ],
+  "web.admin.insights.problems.kind.notSupported": [
+    {
+      "type": 0,
+      "value": "Netiek atbalstīts"
+    }
+  ],
+  "web.admin.insights.problems.kind.policy": [
+    {
+      "type": 0,
+      "value": "Politika"
+    }
+  ],
+  "web.admin.insights.problems.policyRefusals": [
+    {
+      "type": 0,
+      "value": "Politikas dēļ atteiktie: "
+    },
+    {
+      "type": 1,
+      "value": "policy"
+    },
+    {
+      "type": 0,
+      "value": ". Netiek uzskaitīti kā problēmas."
+    }
+  ],
+  "web.admin.insights.problems.reason.adaptation_exhausted": [
+    {
+      "type": 0,
+      "value": "Visi maršruti jau izmēģināti"
+    }
+  ],
+  "web.admin.insights.problems.reason.adaptation_unavailable": [
+    {
+      "type": 0,
+      "value": "Nav maršruta, ko klients var atskaņot"
+    }
+  ],
+  "web.admin.insights.problems.reason.audio_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "Audio nevar pārveidot"
+    }
+  ],
+  "web.admin.insights.problems.reason.audio_transcoding_disabled": [
+    {
+      "type": 0,
+      "value": "Audio pārkodēšana izslēgta"
+    }
+  ],
+  "web.admin.insights.problems.reason.bitrate_policy_unavailable": [
+    {
+      "type": 0,
+      "value": "Nav maršruta bitu pārraides ātruma ierobežojuma robežās"
+    }
+  ],
+  "web.admin.insights.problems.reason.capacity_unavailable": [
+    {
+      "type": 0,
+      "value": "Nav pieejamas jaudas"
+    }
+  ],
+  "web.admin.insights.problems.reason.client_hls_unsupported": [
+    {
+      "type": 0,
+      "value": "Klients neatbalsta HLS"
+    }
+  ],
+  "web.admin.insights.problems.reason.conversion_tool_unavailable": [
+    {
+      "type": 0,
+      "value": "Trūkst pārveidošanas rīka"
+    }
+  ],
+  "web.admin.insights.problems.reason.dv_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "Dolby Vision nevar pārveidot"
+    }
+  ],
+  "web.admin.insights.problems.reason.hdr_transcode_unsupported": [
+    {
+      "type": 0,
+      "value": "HDR nevar pārkodēt"
+    }
+  ],
+  "web.admin.insights.problems.reason.internal_error": [
+    {
+      "type": 0,
+      "value": "Servera kļūda"
+    }
+  ],
+  "web.admin.insights.problems.reason.local_transcode_disabled": [
+    {
+      "type": 0,
+      "value": "Pārkodēšana šajā serverī izslēgta"
+    }
+  ],
+  "web.admin.insights.problems.reason.no_alternate_version": [
+    {
+      "type": 0,
+      "value": "Nav citas versijas, ko atskaņot"
+    }
+  ],
+  "web.admin.insights.problems.reason.policy_denied": [
+    {
+      "type": 0,
+      "value": "Liegts servera politikas dēļ"
+    }
+  ],
+  "web.admin.insights.problems.reason.route_capacity_unavailable": [
+    {
+      "type": 0,
+      "value": "Maršrutā nav jaudas"
+    }
+  ],
+  "web.admin.insights.problems.reason.routing_policy_unsatisfied": [
+    {
+      "type": 0,
+      "value": "Nav maršruta, ko atļauj maršrutēšanas politika"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_metadata_incomplete": [
+    {
+      "type": 0,
+      "value": "Fails vēl nav analizēts"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_unavailable": [
+    {
+      "type": 0,
+      "value": "Fails nav pieejams"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_unreadable": [
+    {
+      "type": 0,
+      "value": "Failu nevar nolasīt"
+    }
+  ],
+  "web.admin.insights.problems.reason.stream_limit_reached": [
+    {
+      "type": 0,
+      "value": "Sasniegts straumju ierobežojums"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_burn_in_source_unsupported": [
+    {
+      "type": 0,
+      "value": "Subtitrus nevar iededzināt no to avota"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_codec_unsupported": [
+    {
+      "type": 0,
+      "value": "Subtitru formāts netiek atbalstīts"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "Subtitrus nevar iededzināt"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_track_invalid": [
+    {
+      "type": 0,
+      "value": "Subtitru celiņš nav derīgs"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_track_unavailable": [
+    {
+      "type": 0,
+      "value": "Subtitru celiņš nav pieejams"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_unavailable_in_version": [
+    {
+      "type": 0,
+      "value": "Subtitri nav šajā versijā"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_limit_reached": [
+    {
+      "type": 0,
+      "value": "Sasniegts pārkodēšanas ierobežojums"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_node_unavailable": [
+    {
+      "type": 0,
+      "value": "Nav pieejama pārkodēšanas mezgla"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_start_failed": [
+    {
+      "type": 0,
+      "value": "Pārkodēšanu neizdevās sākt"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcoding_disabled": [
+    {
+      "type": 0,
+      "value": "Pārkodēšana izslēgta"
+    }
+  ],
+  "web.admin.insights.problems.reason.video_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "Video nevar pārveidot"
+    }
+  ],
+  "web.admin.insights.problems.recentProblems": [
+    {
+      "type": 0,
+      "value": "Nesenās problēmas"
+    }
+  ],
+  "web.admin.insights.problems.refusalRetention": [
+    {
+      "type": 0,
+      "value": "Atteiktie sākumi tiek glabāti 90 dienas."
+    }
+  ],
+  "web.admin.insights.problems.refusedStarts": [
+    {
+      "type": 0,
+      "value": "Atteiktie sākumi"
+    }
+  ],
+  "web.admin.insights.problems.truncated.groups": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rādītā grupa ar visvairāk sesijām: "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rādītās grupas ar visvairāk sesijām: "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rādītās grupas ar visvairāk sesijām: "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " Sašauriniet diapazonu vai filtrus, lai redzētu vairāk."
+    }
+  ],
+  "web.admin.insights.problems.truncated.newest": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rādītā jaunākā rinda: "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rādītās jaunākās rindas: "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rādītās jaunākās rindas: "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " Sašauriniet diapazonu vai filtrus, lai redzētu vairāk."
+    }
+  ],
+  "web.admin.insights.problems.unverifiedTooltip": [
+    {
+      "type": 0,
+      "value": "Silo Web atskaņotāji, kas ielādēti pirms šī atjauninājuma, bloķētu automātisko atskaņošanu var uzskaitīt kā buferizāciju. To buferizācijas dati netiek ņemti vērā, līdz lapa tiek ielādēta vēlreiz."
+    }
+  ],
   "web.admin.insights.range.1y": [
     {
       "type": 0,
@@ -56735,6 +58825,12 @@
       "value": "Atskaņošana"
     }
   ],
+  "web.admin.insights.tabs.ai": [
+    {
+      "type": 0,
+      "value": "AI lietojums"
+    }
+  ],
   "web.admin.insights.tabs.bandwidth": [
     {
       "type": 0,
@@ -56757,6 +58853,12 @@
     {
       "type": 0,
       "value": "Cilvēki"
+    }
+  ],
+  "web.admin.insights.tabs.problems": [
+    {
+      "type": 0,
+      "value": "Problēmas"
     }
   ],
   "web.admin.insights.tabs.titles": [
@@ -57482,6 +59584,30 @@
       "value": "Filtrēts pēc viena vienuma"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "Nav nosūtīts uz izsekotāju"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "Izsekotājs neapstiprināja"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "Notiek sūtīšana uz izsekotāju…"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "Nosūtīts uz izsekotāju"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -57612,6 +59738,156 @@
       "value": "Problēmas"
     }
   ],
+  "web.admin.issues.sheet.allCurrentVersions": [
+    {
+      "type": 0,
+      "value": "Tiek rādītas visas pašreizējās versijas diskā."
+    }
+  ],
+  "web.admin.issues.sheet.copiedIssueLink": [
+    {
+      "type": 0,
+      "value": "Problēmas saite nokopēta"
+    }
+  ],
+  "web.admin.issues.sheet.copiedItemLink": [
+    {
+      "type": 0,
+      "value": "Vienuma saite nokopēta"
+    }
+  ],
+  "web.admin.issues.sheet.copiedPath": [
+    {
+      "type": 0,
+      "value": "Ceļš nokopēts"
+    }
+  ],
+  "web.admin.issues.sheet.copiedPaths": [
+    {
+      "type": 0,
+      "value": "Ceļi nokopēti"
+    }
+  ],
+  "web.admin.issues.sheet.copiedSummary": [
+    {
+      "type": 0,
+      "value": "Kopsavilkums nokopēts"
+    }
+  ],
+  "web.admin.issues.sheet.copyFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās kopēt starpliktuvē."
+    }
+  ],
+  "web.admin.issues.sheet.copyFilePaths": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kopēt failu ceļus"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kopēt faila ceļu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kopēt failu ceļus"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.copyFolderPaths": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kopēt mapju ceļus"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kopēt mapes ceļu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kopēt mapju ceļus"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.copyIssueLink": [
+    {
+      "type": 0,
+      "value": "Kopēt problēmas saiti"
+    }
+  ],
+  "web.admin.issues.sheet.copyItemLink": [
+    {
+      "type": 0,
+      "value": "Kopēt vienuma saiti"
+    }
+  ],
+  "web.admin.issues.sheet.copyMore": [
+    {
+      "type": 0,
+      "value": "Citas kopēšanas opcijas"
+    }
+  ],
+  "web.admin.issues.sheet.copyPath": [
+    {
+      "type": 0,
+      "value": "Kopēt ceļu"
+    }
+  ],
+  "web.admin.issues.sheet.copyPathFor": [
+    {
+      "type": 0,
+      "value": "Kopēt ceļu: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.issues.sheet.copySummary": [
+    {
+      "type": 0,
+      "value": "Kopēt kopsavilkumu"
+    }
+  ],
   "web.admin.issues.sheet.created": [
     {
       "type": 0,
@@ -57640,6 +59916,80 @@
     {
       "type": 0,
       "value": "Noraidīt"
+    }
+  ],
+  "web.admin.issues.sheet.fileMissing": [
+    {
+      "type": 0,
+      "value": "Trūkst"
+    }
+  ],
+  "web.admin.issues.sheet.filesHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Faili"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Fails"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Faili"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.foldersHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mapes"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mape"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mapes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.issues.sheet.forward": [
@@ -57688,6 +60038,28 @@
     {
       "type": 0,
       "value": "Klienta informācija"
+    }
+  ],
+  "web.admin.issues.sheet.openExternal": [
+    {
+      "type": 0,
+      "value": "Atvērt "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "id"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "web.admin.issues.sheet.playback": [
@@ -57750,6 +60122,24 @@
     {
       "type": 0,
       "value": "Laika skala"
+    }
+  ],
+  "web.admin.issues.sheet.titleWithYear": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "web.admin.issues.sheet.tracker": [
@@ -57820,6 +60210,241 @@
     {
       "type": 0,
       "value": "Vai atrisināt šo problēmu?"
+    }
+  ],
+  "web.admin.issues.summary.commentEntry": [
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "): "
+    },
+    {
+      "type": 1,
+      "value": "body"
+    }
+  ],
+  "web.admin.issues.summary.commentsHeading": [
+    {
+      "type": 0,
+      "value": "Komentāri:"
+    }
+  ],
+  "web.admin.issues.summary.file": [
+    {
+      "type": 0,
+      "value": "Fails: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.fileListEntry": [
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.fileWithMeta": [
+    {
+      "type": 0,
+      "value": "Fails: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.issues.summary.filesHeading": [
+    {
+      "type": 0,
+      "value": "Faili:"
+    }
+  ],
+  "web.admin.issues.summary.folder": [
+    {
+      "type": 0,
+      "value": "Mape: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.foldersHeading": [
+    {
+      "type": 0,
+      "value": "Mapes:"
+    }
+  ],
+  "web.admin.issues.summary.heading": [
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "category"
+    }
+  ],
+  "web.admin.issues.summary.ids": [
+    {
+      "type": 0,
+      "value": "ID: "
+    },
+    {
+      "type": 1,
+      "value": "ids"
+    }
+  ],
+  "web.admin.issues.summary.note": [
+    {
+      "type": 0,
+      "value": "Atrisināšanas piezīme: "
+    },
+    {
+      "type": 1,
+      "value": "note"
+    }
+  ],
+  "web.admin.issues.summary.observations": [
+    {
+      "type": 0,
+      "value": "Klients: "
+    },
+    {
+      "type": 1,
+      "value": "details"
+    }
+  ],
+  "web.admin.issues.summary.playback": [
+    {
+      "type": 0,
+      "value": "Atskaņošana: "
+    },
+    {
+      "type": 1,
+      "value": "details"
+    }
+  ],
+  "web.admin.issues.summary.reportsHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ziņojumi ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "):"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ziņojums ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "):"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ziņojumi ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "):"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.summary.status": [
+    {
+      "type": 0,
+      "value": "Statuss: "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "web.admin.issues.summary.tracker": [
+    {
+      "type": 0,
+      "value": "Izsekotājs: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.issues.summary.version": [
+    {
+      "type": 0,
+      "value": "Versija: "
+    },
+    {
+      "type": 1,
+      "value": "version"
     }
   ],
   "web.admin.issues.toast.deleteFailed": [
@@ -57984,6 +60609,20 @@
       "value": "Saglabāta"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "Šis izsekotājs pieņem šo kategoriju problēmas: "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": ". Citas problēmas paliek šajā serverī."
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -58052,6 +60691,18 @@
       "value": "Nosaukums"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "Kopīgot komentārus ar izsekotāju"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "Sūtīt izsekotājam arī ziņotāju komentārus, to ziņojumu tekstu, kas pievienojas izsekotājā jau esošai problēmai, un jūsu atbildes visiem ziņotājiem. Atbildes vienam ziņotājam paliek šeit. Ziņotāji tiek informēti, kur nonāk viņu rakstītais."
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -58086,6 +60737,18 @@
     {
       "type": 0,
       "value": "Notiek saglabāšana…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "Rādīt ziņotājiem izsekotāja ziņas"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "Ziņotāji redz izsekotāja viņiem rakstītās ziņas kā administratoru atbildi. Jūs vienmēr redzat visas ziņas."
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -61444,6 +64107,668 @@
       "value": "Savienojums ar marķieru nodrošinātāju ir veiksmīgs"
     }
   ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "Visas bibliotēkas"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "Visi attēli ir bloķēti."
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "Visi attēli ir bloķēti, ieskaitot sezonas un epizodes."
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "Fona attēls"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "Mainīt"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "Bloķējiet attēlu, lai tas tiktu saglabāts, atsvaidzinot metadatus. Izvēloties vai augšupielādējot attēlu, tas tiek bloķēts."
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "Bloķēt visus attēlus"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "Logotips"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "Filmas attēli"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "Nav"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "Plakāts"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "Sezonu fona attēli"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "Sezonu plakāti"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "Seriāla attēli"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "Atbloķēt visus attēlus"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "Visi vienumi"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "Mainīt attēlus"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "Mainīt kadru"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "Vienumi: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "Vienumi: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "Rediģēt epizodi"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "Rediģēt sezonu"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "Rediģējiet tā tekstu un attēlus un bloķējiet izmaiņas, lai metadatu atsvaidzināšana tās saglabātu."
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "Izvēlieties filmu vai seriālu"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "Epizodes: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": ". epizode"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "Epizodes"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "Visi"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "Ar bloķējumiem"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "Trūkst attēlu"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "Filmas"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "Seriāli"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "Bibliotēka"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt vienumus."
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt šo vienumu."
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "Notiek ielāde…"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "Bloķēts ar pogu „Bloķēt visus attēlus”"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "Bloķēts"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "Bloķēts: atsvaidzināšana saglabā šo attēlu. Noklikšķiniet, lai atbloķētu."
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 0,
+      "value": "Bloķēt: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "Bloķēt kadru"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "Bloķēts: atsvaidzināšana saglabā šo kadru. Noklikšķiniet, lai atbloķētu."
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "Atbloķēts: atsvaidzināšana var aizstāt šo kadru. Noklikšķiniet, lai bloķētu."
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "Atbloķēts: atsvaidzināšana var aizstāt šo attēlu. Noklikšķiniet, lai bloķētu."
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "Bloķēti: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "Bloķētie lauki: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "Nav bloķētu lauku"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "Šiem filtriem neatbilst neviens vienums."
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "Nav apraksta."
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "Šim seriālam vēl nav sezonu."
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "Atvērt vienuma lapu"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Rediģējiet visu filmu un seriālu informāciju un attēlus un bloķējiet to, kas jāsaglabā atsvaidzināšanas laikā."
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "Metadatu pārvaldnieks"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "Atsvaidzināt metadatus"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "Mēģināt vēlreiz"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "Meklēt vienumus"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "Attēli"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "Informācija"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "Sezonas un epizodes"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "Filma"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "Seriāls"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "Nav atbilstības"
+    }
+  ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Atveriet Mac datorā lietotni Silo Node un ielīmējiet tajā šo tekstu. Tas darbojas vienu reizi, stundas laikā."
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Lietotne Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "Atcelt savienošanu pārī"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "Pielāgotas adreses"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "Ievadiet abas adreses paši, piemēram, ja izmantojat reverso starpniekserveri."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "Lokālais tīkls"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "Serveris un Mac dators ir vienā tīklā."
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "Abi ir vienā tailnet tīklā. Tailscale ir jādarbojas pašā servera datorā, ne tikai Silo Tailscale spraudnī."
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "Kā serveris un Mac dators sasniedz viens otru"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt šī servera adreses, tāpēc savienošanu pārī vēl nevar izveidot."
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "Nokopēts"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "Kopēt"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "Izveidot savienošanu pārī"
+    }
+  ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Lejupielādēt lietotni Silo Node"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac dators norādīja adresi ārpus jūsu tīkla vai Tailscale tīkla. Izmantojiet pielāgotas adreses."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Mac datora adresi jau izmanto cits mezgls."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "Serveris sasniedza Mac datoru, taču neizdevās nolasīt tā iespējas."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "Mac datora FFmpeg neizturēja VideoToolbox pārbaudi. Skatiet mezgla žurnālu Mac datorā."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Mac datora adresē atbild kas cits. Pārbaudiet portu vai izmantojiet pielāgotas adreses."
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "Serveris nevar sasniegt Mac datoru. Ja Mac datorā ir ieslēgts ugunsmūris, atļaujiet ienākošos savienojumus Silo mezglam vai izmantojiet pielāgotas adreses."
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Adrese, ko serveris izmanto Mac datoram"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "Nosaukums"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "Šī, šķiet, ir publiska adrese, tāpēc mezgla video atstātu jūsu tīklu. Ja iespējams, izmantojiet lokālo vai Tailscale adresi."
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Mac datoram ir nepieciešams Apple silicon procesors un lietotājs, kura sesija paliek aktīva. Mac mini datorā bez displeja ieslēdziet automātisko pierakstīšanos un neļaujiet tam pāriet miega režīmā."
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "Adrese, ko Mac dators izmanto šim serverim"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Notiek instalēšana Mac datorā. Serveris pārbauda, vai var to sasniegt…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 0,
+      "value": "Mezgls "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ir gatavs un pārveido video, izmantojot VideoToolbox."
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "Šīs savienošanas pārī derīguma termiņš ir beidzies. Sāciet no jauna."
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Mac dators turpinās mēģināt, līdz beigsies šīs savienošanas pārī derīguma termiņš."
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "Šī savienošana pārī tika atcelta."
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Gaida Mac datoru…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Atveriet Mac datorā lietotni Terminal, ielīmējiet šo komandu un nospiediet Return. Tā darbojas vienu reizi, stundas laikā."
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "Šis savienojums nav šifrēts. Izmantojiet to tikai uzticamā tīklā."
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo konteiners"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "Cits dators darbina Silo Docker attēlu kā pārkodēšanas mezglu. Jūs ievadāt tā adresi."
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "Kā darbojas mezgls"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Mac dators ar Apple silicon"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Lietotne Silo Node savieno Mac datoru pārī ar šo serveri, un Mac dators pārveido video, izmantojot savu aparatūru."
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -61926,6 +65251,55 @@
     {
       "type": 0,
       "value": "Dzēst mezglu"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotēkas mapes, kuras šis mezgls nedrīkst lasīt:"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotēkas mape, kuru šis mezgls nedrīkst lasīt:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotēkas mapes, kuras šis mezgls nedrīkst lasīt:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Mezgls redz šīs mapes, taču nedrīkst tās lasīt. Izlabojiet mapju atļaujas vai Mac datorā atļaujiet mezglam piekļuvi sadaļā Sistēmas iestatījumi › Privātums un drošība › Faili un mapes. Līdz tam darbi ar failiem šajās mapēs tiek veikti citā mezglā vai serverī."
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -62464,6 +65838,64 @@
     {
       "type": 0,
       "value": "Pārkodēšanas mezgls 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "Pievienot mapi"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "Mezgls nedrīkst lasīt šo mapi. Izlabojiet tās atļaujas vai Mac datorā atļaujiet mezglam piekļuvi sadaļā Sistēmas iestatījumi › Privātums un drošība › Faili un mapes."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "Bibliotēkas mapes šajā mezglā"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "Nepieciešams tikai tad, ja šis mezgls bibliotēku montē citos ceļos nekā serveris, piemēram, Mac dators, kas montē SMB koplietojumu mapē /Volumes. Mapes, kuras nenorādāt, tiek lasītas servera ceļā."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "Aizpildiet abas mapes kā pilnus ceļus, kas sākas ar /."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "Mezgls neredz šo mapi. Pārbaudiet, vai koplietojums tajā ir montēts."
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "Tā pati mape šajā mezglā"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "Noņemt mapi "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "Mape serverī"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -63492,6 +66924,67 @@
     {
       "type": 0,
       "value": "Tīkls"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šajā mezglā trūkst "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotēkas mapju:"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šajā mezglā trūkst "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotēkas mapes:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šajā mezglā trūkst "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " bibliotēkas mapju:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "Darbi ar failiem trūkstošā mapē tiek veikti citā mezglā vai serverī, līdz mape atkal ir pieejama šajā mezglā."
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -65844,6 +69337,18 @@
       "value": "Repozitorijs ir noņemts"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās pārbaudīt savienojumu ar repozitoriju."
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "Pirms repozitorija pārbaudes atlasiet administratora profilu."
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -66376,16 +69881,138 @@
       "value": "Pievienot repozitoriju"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "Pievienot spraudņu repozitoriju"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "Autentificēts"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "Tiek nosūtīts repozitorija resursdatoram kā galvene Authorization: Bearer."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "Izmantojiet Forgejo vai Gitea piekļuves pilnvaru ar tvērumu read:repository."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Izmantojiet GitHub detalizēto personisko piekļuves pilnvaru (fine-grained) ar piekļuvi Contents: Read-only."
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Izmantojiet GitLab projekta, grupas vai personisko piekļuves pilnvaru ar lomu Reporter un tvērumu read_api (izvietošanas pilnvaras (Deploy Tokens) neatbalsta Releases API)."
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Parole vai pilnvara"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "Repozitorija resursdators ir mainīts. Lai saglabātu, ievadiet akreditācijas datus vēlreiz."
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "Atstājiet tukšu, lai paturētu saglabātos akreditācijas datus"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "Piekļuves pilnvara"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "Autentifikācija"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "Nav (publisks)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "Piekļuves pilnvara"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "Lietotājvārds"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Vietas, kur Silo meklē spraudņus."
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "Pievienojiet Silo kataloga indeksa URL vai tiešu GitHub, GitLab, Forgejo vai Gitea spraudņa repozitoriju automātiskiem atjauninājumiem."
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "Atspējot"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "Rediģēt"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 0,
+      "value": "Rediģēt repozitoriju „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "Rediģēt spraudņu repozitoriju"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -66398,6 +70025,12 @@
     {
       "type": 0,
       "value": "Iespējot"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo nolasa laidienus, kuros ir platformu binārie faili (piemēram, plugin-linux-amd64), checksums.txt un manifest.json (pievienots laidienam vai atrodams repozitorijā pie laidiena taga)."
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -66438,10 +70071,58 @@
       "value": "”"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "Kataloga indekss (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Forgejo repozitorijs"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Gitea repozitorijs"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "GitHub repozitorijs"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "GitLab repozitorijs"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "Avota veids"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "Pievienot"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "Pārbaudīt savienojumu"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "Notiek pārbaude…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -72881,6 +76562,12 @@
       "value": "Savienojiet katru AI nodrošinātāju vienreiz un pēc tam tālāk piešķiriet nodrošinātājus un modeļus tekstam, runas pārveidei tekstā un iegulumiem."
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt AI iestatījumus. Pirms rediģēšanas mēģiniet vēlreiz."
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,
@@ -74213,7 +77900,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "Šajā intervālā ignorē atkārtotus ziņojumus par nemainītu failu. Mainīti vai dzēsti faili joprojām tiek skenēti."
+      "value": "Šajā laika intervālā ignorē atkārtotus ziņojumus par failu, kura lielums un modificēšanas laiks nav mainījušies. Dzēsti faili un faili ar jaunu lielumu vai modificēšanas laiku joprojām tiek skenēti."
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [
@@ -76794,6 +80481,18 @@
       "value": "Vispārīgi"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
+    {
+      "type": 0,
+      "value": "Vienumu lapās tiek rādītas epizodes un sezonas, kas ir pārraidītas, bet nav bibliotēkā, kā arī tās, kas vēl nav pārraidītas."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.label": [
+    {
+      "type": 0,
+      "value": "Rādīt trūkstošās un gaidāmās epizodes"
+    }
+  ],
   "web.admin.settings.libraryMetadata.maturity.description": [
     {
       "type": 0,
@@ -77312,6 +81011,12 @@
       "value": "Iestatīt"
     }
   ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "Tikai koplietošana"
+    }
+  ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
     {
       "type": 0,
@@ -77662,6 +81367,90 @@
       "value": "Sinhronizēt tiešsaistes atzīmes"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", ieraksts "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "Noņemt"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "Katra adrese ir norādīta pie avota, kas to atrada pirmais, tāpēc kāds no jūsu ierakstiem var tikt parādīts citā grupā, un mainīta adrese aptuveni piecas minūtes var tikt parādīta divreiz."
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "Jūsu paziņotie galapunkti"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "Iegūtas no UDP porta "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "Noteiktas šajā serverī"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "Jūsu ieraksts"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "Resursdatora adrese"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "Maršrutētāja portu kartēšana"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "Publiskā adrese, izmantojot STUN"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "Uzminēta no STUN un porta"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "Adreses, ko šis serveris piedāvā ierīcēm"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -77700,6 +81489,24 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "Pievienot adresi"
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "Līdz 8 papildu adresēm, kuras ierīces var izmēģināt; katra ir IP adrese vai DNS nosaukums ar ārējo portu, ko pāradresē jūsu maršrutētājs vai ugunsmūris un kas var atšķirties no servera UDP porta."
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "Paziņotie galapunkti"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -77728,22 +81535,118 @@
       "value": "Ierīce"
     }
   ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "Neviena ierīce nav savienota tieši."
-    }
-  ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
     {
       "type": 0,
       "value": "Ar šo serveri nav tieši savienota neviena ierīce."
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "Neviena ierīce neatbilst vaicājumam „"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”."
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "Attālā adrese"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "Meklēt pēc ierīces vai konta"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tiek rādītas "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " no "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ierīcēm"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tiek rādītas "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " no "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ierīces"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tiek rādītas "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " no "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ierīcēm"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -77842,10 +81745,28 @@
       "value": "Ligzdas sūtīšanas buferis"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "Tīkls"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "Šis serveris"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "Resursdatora noskaņošana"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "Resursdatora pielāgošana un klausītāji"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -77928,6 +81849,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "Pēdējais tiešais savienojums no ārpuses: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -77938,6 +81869,16 @@
     {
       "type": 0,
       "value": "Portu kartēšana"
+    }
+  ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "Publiskā IP adrese: "
+    },
+    {
+      "type": 1,
+      "value": "address"
     }
   ],
   "web.admin.settings.network.direct.range": [
@@ -77961,7 +81902,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "Ieslēdzot šo iestatījumu, tiek atvērts UDP ports tiešajiem savienojumiem, un, ja ir ieslēgts iestatījums „Portu kartēšana”, maršrutētājam tiek pieprasīta tā pāradresācija. Poga „Palaist pārbaudi” tikai nolasa pašreizējo statusu."
+      "value": "Poga „Palaist pārbaudi” vaicā STUN serveriem šī servera publisko adresi un, ja ir ieslēgts iestatījums „Portu kartēšana”, meklē maršrutētāju, kas var kartēt portus, neko nemainot."
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -78094,6 +82035,12 @@
     {
       "type": 0,
       "value": "Trūkst NET_ADMIN spējas"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "Pēdējās 7 dienās nav bijis nevienas ārējas ierīces"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -78278,16 +82225,68 @@
       "value": "Nezināms"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "Pievienot serveri"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "Līdz 8 ar komatiem atdalītiem host:port ierakstiem. Atstājiet tukšu, lai izmantotu noklusējuma vērtības."
+      "value": "Līdz 8 serveriem, kas paziņo Silo tā publisko adresi; ja to nav, Silo izmanto noklusējuma serverus."
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "STUN serveri"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " ierīces savienotas tieši"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " ierīce savienota tieši"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " ierīces savienotas tieši"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -79732,6 +83731,12 @@
       "value": "Pievienot servera kanālu"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "E-pasta iestatījumi"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -79806,6 +83811,12 @@
       "value": "Publicē visa servera notikumus kopīgā kanālā bez filtrēšanas pēc konta vai piekļuves bibliotēkai. Uz Discord webhook URL tie tiek publicēti kā iegultas ziņas; citi HTTPS URL saņem parakstītu JSON."
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "Nosūta brīdinājumus par multivides problēmām uz vienu e-pasta adresi, izmantojot servera SMTP iestatījumus."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -79846,16 +83857,64 @@
       "value": "”"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "E-pasta adrese"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "E-pasta kanāli piegādā tikai brīdinājumus par multivides problēmām."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "Nepieciešama e-pasta adrese"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "Vēl nav servera kanālu. Izveidojiet kanālu, lai paziņotu par jaunu saturu un pieprasījumu darbībām."
+      "value": "Vēl nav servera kanālu. Izveidojiet kanālu, lai paziņotu par jaunu saturu, pieprasījumu darbībām vai multivides problēmām."
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "Iespējots"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "Ziņots par problēmu"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "Problēma noraidīta"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "Problēma atkārtoti atvērta"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "Problēma atrisināta"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "Multivides problēmas"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -79934,6 +83993,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "Iekļaut ziņotāja vārdu un piezīmi"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "Iekļauj ziņotāja informāciju"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "Pēc noklusējuma izslēgts. Ja tas nav ieslēgts, tiek nosūtīts tikai nosaukums, kategorija un statuss. Kamēr tas ir ieslēgts, ziņotājiem tiek paziņots, ka viņu ziņojums var tikt kopīgots ar paziņojumu kanāliem."
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -79946,6 +84023,42 @@
     {
       "type": 0,
       "value": ". Pārbaudiet webhook URL."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "Pēdējā kļūme: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Pārbaudiet e-pasta iestatījumus un adresāta adresi."
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "Pēdējā kļūme "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": ". Pārbaudiet e-pasta iestatījumus un adresāta adresi."
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -80014,6 +84127,12 @@
     {
       "type": 0,
       "value": "Notiek saglabāšana…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP nav konfigurēts. E-pasta brīdinājumi gaidīs, līdz tiks iestatīta e-pasta piegāde."
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -80258,6 +84377,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "Galamērķa tips"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "E-pasts"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "Webhook (Discord vai vispārīgs)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -80936,6 +85073,18 @@
       "value": "Saglabāt bibliotēkā"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Izvēlieties, kā subtitri izskatās un kad tie tiek rādīti. Esošie profili saglabā savus iestatījumus."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Subtitri jauniem profiliem"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -81438,6 +85587,36 @@
     {
       "type": 0,
       "value": "Pārkodēt no 1080p versijas, nevis 4K faila, ja ir pieejami abi."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "Pārkodēšanas sākotnējais iestatījums"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "Līdzsvarots"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "Pārkodētai atskaņošanai līdzsvaro kodēšanas ātrumu un straumju jaudu pret attēla kvalitāti."
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "Kvalitāte"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "Ātrums"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -85465,6 +89644,18 @@
       "value": "Neizdevās dzēst."
     }
   ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "Šajā serverī joprojām tiek apstrādāti pieprasījumi. Ļaujiet tiem pabeigties vai vispirms atspējojiet serveri: dzēšot atspējotu serveri, pieprasījumi tiek atzīmēti kā neizdevušies, lai tos varētu mēģināt vēlreiz."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "Maršrutēšanas kārtulas joprojām sūta pieprasījumus uz šo serveri. Pirms servera dzēšanas novirziet tos citur. Režīmā „Standarta maršrutēšana” šīs kārtulas ir pauzētas: lai tās mainītu, pārslēdzieties uz režīmu „Papildu maršrutēšana”."
+    }
+  ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [
     {
       "type": 0,
@@ -88849,6 +93040,18 @@
       "value": "Plakātu pieprasījumi"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Silo lietotnes pierakstīšanās: izaicinājums"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Silo lietotnes pierakstīšanās: pierakstīšanās un ierīču pievienošana"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -88865,6 +93068,12 @@
     {
       "type": 0,
       "value": "Paroles maiņa"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Silo lietotne: profilu izmaiņas"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -89059,6 +93268,411 @@
       "value": "Drošība"
     }
   ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "Izveidot pierakstīšanās saiti lietotājam "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "Lietotāji pierakstās ar Silo lietotni savās pievienotajās ierīcēs bez paroles, un šeit veiktās izmaiņas stājas spēkā, tiklīdz tās apstiprināt."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Silo lietotne"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Pierakstīšanās ar Silo lietotni"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Pirms pierakstīšanās saites izveides iestatiet publisku servera URL."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Pierakstīšanās saite derīga līdz "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "Šim kontam nevarat izveidot pierakstīšanās saiti. Pārskatiet tā pierakstīšanās iestatījumus."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "Pierakstīšanās ar paroli ir izslēgta, tāpēc šis konts nevar izmantot pierakstīšanās saiti. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Piesaistiet tam pierakstīšanās nodrošinātāja kontu"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " vai atkal ieslēdziet pierakstīšanos ar paroli un iestatiet tam paroli."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās pārbaudīt, kuriem lietotājiem joprojām nepieciešams veids, kā pierakstīties."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "Notiek pārbaude, kuriem lietotājiem joprojām nepieciešams veids, kā pierakstīties…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Izveidot citu saiti"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "Izveidot citu pierakstīšanās saiti lietotājam "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Nav derīgas pierakstīšanās saites"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Nav paroles vai pierakstīšanās nodrošinātāja konta"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "Saiti var izmantot vienu reizi 24 stundu laikā. Ja lietotājs neiestata paroli, pirms saites derīgums beidzas, jums jāizveido jauna saite."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "Pa to laiku mainījās kāda lietotāja pierakstīšanās: saite tika izmantota vai tās derīgums beidzās, vai kāds jauns lietotājs tagad pierakstās tikai ar Silo lietotni. Saraksts atkal ir atjaunināts: izveidojiet saiti, kur tās trūkst."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Izslēgt"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Izslēdzot šo opciju, tiks izrakstītas visas ierīces, kurās pierakstīšanās veikta ar Silo lietotni."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "Poga „Izslēgt” kļūst pieejama, tiklīdz katram iepriekš norādītajam kontam ir pierakstīšanās saite."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Poga „Izslēgt” kļūst pieejama, tiklīdz katram iepriekš norādītajam kontam ir pierakstīšanās saite vai pierakstīšanās nodrošinātāja konts."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās pārbaudīt, kuri konti pierakstās tikai ar Silo lietotni, tāpēc šo iestatījumu vēl nevar izslēgt."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Notiek pārbaude, kuri konti pierakstās tikai ar Silo lietotni…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "Katram kontam ir cits pierakstīšanās veids."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Ierīces, ko šie lietotāji apstiprināja no Silo lietotnes ierīces, saglabā savas sesijas: televizors, Jellyfin lietotne, kas savienota pārī ar Quick Connect, vai attālās atskaņošanas nodošana. Lai tās izrakstītu, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "beidziet šī konta sesijas"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " sadaļā „Lietotāji”."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "Jūs šeit pierakstījāties ar Silo lietotni, tāpēc, to izslēdzot, tiks beigta arī jūsu sesija šajā lapā. Lai pierakstītos vēlreiz, būs nepieciešama parole vai pierakstīšanās nodrošinātājs."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "Servera īpašnieks pašlaik izmanto sesiju, kas atvērta ar Silo lietotni. Izslēgšana beigtu šo sesiju, tāpēc, kamēr tā ir aktīva, šo iestatījumu var izslēgt tikai īpašnieks."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konti pierakstās tikai ar Silo lietotni."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konts pierakstās tikai ar Silo lietotni."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konti pierakstās tikai ar Silo lietotni."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Izveidojiet pierakstīšanās saiti katram no tiem, lai varētu iestatīt paroli."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konti pierakstās tikai ar Silo lietotni."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konts pierakstās tikai ar Silo lietotni."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konti pierakstās tikai ar Silo lietotni."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Pierakstīšanās ar paroli ir izslēgta, tāpēc pierakstīšanās saiti var izmantot tikai ārkārtas piekļuves administrators. Visiem pārējiem nepieciešams pierakstīšanās nodrošinātāja konts."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Vai izslēgt pierakstīšanos ar Silo lietotni?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "Notiek izslēgšana…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Ieslēgt"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Ierīces ar Silo lietotnes atslēgu atkal pierakstīsies automātiski. Nevienam nekas nav jādara."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Vai ieslēgt pierakstīšanos ar Silo lietotni?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "Notiek ieslēgšana…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās mainīt šo iestatījumu. Mēģiniet vēlreiz."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "Kopš šīs lapas ielādes iestatījumi tika mainīti citur. Lapā tagad ir jaunākie iestatījumi. Ja šajā lapā ir nesaglabātas izmaiņas, vispirms atmetiet tās un pēc tam mēģiniet vēlreiz."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "Šie konti pierakstījās tikai ar Silo lietotni. Katram ir nepieciešama parole, ko lietotājs var iestatīt ar pierakstīšanās saiti, vai pierakstīšanās nodrošinātāja konts."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Šie konti pierakstījās tikai ar Silo lietotni. Pierakstīšanās ar paroli ir izslēgta, tāpēc katram ir nepieciešams pierakstīšanās nodrošinātāja konts; tikai ārkārtas piekļuves administrators var izmantot pierakstīšanās saiti, lai iestatītu paroli."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " lietotājiem vēl nav piekļuves"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " lietotājam vēl nav piekļuves"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " lietotājiem vēl nav piekļuves"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Pierakstīšanās ar Silo lietotni ir izslēgta. Ierīces, kas to izmantoja, ir izrakstītas."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Pierakstīšanās ar Silo lietotni ir ieslēgta."
+    }
+  ],
   "web.admin.settings.signIn.configField.clear": [
     {
       "type": 0,
@@ -89113,6 +93727,589 @@
     {
       "type": 0,
       "value": "Neizdevās saglabāt izmaiņas."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.accountsLabel": [
+    {
+      "type": 0,
+      "value": "Konti"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.accountsManaged": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konti ievēro šos noteikumus."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konts ievēro šos noteikumus."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konti ievēro šos noteikumus."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.accountsPinned": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " saistītie konti saglabā administratora iestatīto grupu."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " saistītais konts saglabā administratora iestatīto grupu."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " saistītie konti saglabā administratora iestatīto grupu."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.addRule": [
+    {
+      "type": 0,
+      "value": "Pievienot noteikumu"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptAccountLine": [
+    {
+      "type": 0,
+      "value": "Pašlaik: "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": " · pēc noteikumiem: "
+    },
+    {
+      "type": 1,
+      "value": "expected"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptAction": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Nodot "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kontus"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Nodot "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kontu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Nodot "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kontus"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptDescription": [
+    {
+      "type": 0,
+      "value": "Šie saistītie konti saglabā administratora iestatīto piekļuves grupu. Jūsu izvēlētie konti turpmāk ievēros noteikumus."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās nodot kontus."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptNone": [
+    {
+      "type": 0,
+      "value": "Visi saistītie konti jau ievēro noteikumus."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptTitle": [
+    {
+      "type": 0,
+      "value": "Nodot kontus grupu noteikumiem"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.chooseAccounts": [
+    {
+      "type": 0,
+      "value": "Izvēlēties kontus…"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.chooseGroup": [
+    {
+      "type": 0,
+      "value": "Izvēlēties grupu"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.description": [
+    {
+      "type": 0,
+      "value": "Iekļaujiet lietotājus piekļuves grupā, pamatojoties uz grupām, ko par viņiem ziņo nodrošinātājs "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.discard": [
+    {
+      "type": 0,
+      "value": "Atmest"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Katrā pierakstīšanās reizē un ieplānotajā pārbaudē nodrošinātāja "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " grupas nosaka piekļuves grupu kontiem, kurus tas pārvalda. Izslēdzot šo opciju, šie konti nekavējoties tiek pārvietoti uz rezerves grupu."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.enabledLabel": [
+    {
+      "type": 0,
+      "value": "Iestatīt piekļuves grupas pēc grupām"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.fallbackDescription": [
+    {
+      "type": 0,
+      "value": "Lietotājiem, kas nav nevienā no tālāk norādītajām grupām, un ikvienam, kura grupas Silo nevarēja apstiprināt atsvaidzināšanas marķiera derīguma laikā."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.fallbackLabel": [
+    {
+      "type": 0,
+      "value": "Rezerves grupa"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.inNoGroups": [
+    {
+      "type": 0,
+      "value": "Nav nevienā grupā"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.loadFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt grupu noteikumus. Atkārtoti ielādējiet lapu, lai mēģinātu vēlreiz."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.loadMore": [
+    {
+      "type": 0,
+      "value": "Ielādēt vairāk"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.moveDown": [
+    {
+      "type": 0,
+      "value": "Pārvietot "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": ". noteikumu uz leju"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.moveUp": [
+    {
+      "type": 0,
+      "value": "Pārvietot "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": ". noteikumu uz augšu"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noAccessGroup": [
+    {
+      "type": 0,
+      "value": "nav grupas"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noGroupsYet": [
+    {
+      "type": 0,
+      "value": "Grupas vēl nav ziņotas"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noRules": [
+    {
+      "type": 0,
+      "value": "Vēl nav noteikumu, tāpēc visi konti, ko pārvalda noteikumi, saņem rezerves grupu."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmAction": [
+    {
+      "type": 0,
+      "value": "Izslēgt"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmDescription": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konti tagad tiks pārvietoti uz grupu „"
+            },
+            {
+              "type": 1,
+              "value": "group"
+            },
+            {
+              "type": 0,
+              "value": "”. Administratora izvietotie konti saglabā savu grupu."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konts tagad tiks pārvietots uz grupu „"
+            },
+            {
+              "type": 1,
+              "value": "group"
+            },
+            {
+              "type": 0,
+              "value": "”. Administratora izvietotie konti saglabā savu grupu."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konti tagad tiks pārvietoti uz grupu „"
+            },
+            {
+              "type": 1,
+              "value": "group"
+            },
+            {
+              "type": 0,
+              "value": "”. Administratora izvietotie konti saglabā savu grupu."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmTitle": [
+    {
+      "type": 0,
+      "value": "Vai izslēgt grupu noteikumus?"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerGroupLabel": [
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": ". noteikuma nodrošinātāja grupa"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerGroupPlaceholder": [
+    {
+      "type": 0,
+      "value": "Nodrošinātāja grupa"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerOff": [
+    {
+      "type": 0,
+      "value": "Vispirms augstāk ieslēdziet nodrošinātāju "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.releasing": [
+    {
+      "type": 0,
+      "value": "Notiek kontu pārvietošana uz rezerves grupu…"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.removeRule": [
+    {
+      "type": 0,
+      "value": "Noņemt "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": ". noteikumu"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.ruleGroupLabel": [
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": ". noteikuma piekļuves grupa"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.rulesDescription": [
+    {
+      "type": 0,
+      "value": "Lietotāja piekļuves grupu nosaka pirmais noteikums, kura grupā lietotājs ir. Grupu ID jāsakrīt precīzi."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.rulesLabel": [
+    {
+      "type": 0,
+      "value": "Noteikumi"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.saveFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās saglabāt grupu noteikumus."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.saved": [
+    {
+      "type": 0,
+      "value": "Saglabāts."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.seenGroupOption": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konti"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konts"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " konti"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.sourceChanged": [
+    {
+      "type": 0,
+      "value": "Nodrošinātājs "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " tagad ziņo grupas no cita avota nekā tā, kuram tika izveidoti šie noteikumi, tāpēc konti saglabā savu piekļuves grupu. Pārbaudiet noteikumus, pēc tam izmantojiet jauno avotu un saglabājiet."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.title": [
+    {
+      "type": 0,
+      "value": "Piekļuves grupas no nodrošinātāja grupām"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.unchanged": [
+    {
+      "type": 0,
+      "value": "vēl nav zināms"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.unsupported": [
+    {
+      "type": 0,
+      "value": "Nodrošinātājs "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " neziņo, kurās grupās ir lietotāji. Atjauniniet tā spraudni uz versiju, kas to dara, lai pēc šīm grupām iestatītu piekļuves grupas."
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.useNewSource": [
+    {
+      "type": 0,
+      "value": "Izmantot jauno avotu"
     }
   ],
   "web.admin.settings.signIn.network.autoProvisionDescription": [
@@ -89697,6 +94894,63 @@
       "value": "Atļaut lietotājiem izveidot API atslēgas"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "Pierakstīšanos ar paroli nevar izslēgt, kamēr šie konti ir sarakstā. Piesaistiet katram kontam "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " kontu tā lapā sadaļā „Lietotāji” vai iestatiet paroli ārkārtas piekļuves administratoram."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kontiem paliktu tikai Silo lietotnes atslēgas vai nebūtu nekādas piekļuves"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kontam paliktu tikai Silo lietotnes atslēgas vai nebūtu nekādas piekļuves"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kontiem paliktu tikai Silo lietotnes atslēgas vai nebūtu nekādas piekļuves"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -89715,6 +94969,20 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Kamēr pierakstīšanās ar paroli ir izslēgta, ar paroli var pierakstīties tikai ārkārtas piekļuves administratori. Citiem kontiem joprojām varat iestatīt paroli, taču tie to varēs izmantot tikai pēc tam, kad atkal ieslēgsiet pierakstīšanos ar paroli. Pirms turpināt, piesaistiet katru kontu "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " kontam. Atsaucot tā lietotņu atslēgas, kontam nepaliktu neviena pierakstīšanās veida."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -89786,6 +95054,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Piesaistīt nodrošinātāja kontu"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "Piesaistīt nodrošinātāja kontu lietotājam "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -89912,6 +95196,40 @@
       "value": "Pēc šīs izmaiņas visi konti joprojām varēs pierakstīties."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kamēr pierakstīšanās ar paroli ir izslēgta, ar paroli varēs pierakstīties tikai ārkārtas piekļuves administratori."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ja vien šis lietotājs nav ārkārtas piekļuves administrators, kamēr pierakstīšanās ar paroli ir izslēgta, viņš nevarēs pierakstīties ar paroli."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kamēr pierakstīšanās ar paroli ir izslēgta, ar paroli varēs pierakstīties tikai ārkārtas piekļuves administratori."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -89924,10 +95242,22 @@
       "value": "E-pasta saskaņošana ir izslēgta"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Pierakstīties varētu tikai ar lietotņu atslēgām"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "Nav e-pasta adreses"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "Nekādi nevarētu pierakstīties"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -92195,6 +97525,18 @@
       "value": "Marķieri"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "Rediģēt visu filmu un seriālu informāciju un attēlus un bloķēt tos pret atsvaidzināšanu"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "Metadatu pārvaldnieks"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -92773,6 +98115,154 @@
     {
       "type": 0,
       "value": "Lietotāja ID"
+    }
+  ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "Automātiski"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "Transkripcija un tulkošana"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "Atcelt subtitru darbu vienumam „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "Neizdevās atcelt subtitru darbu."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "Pabeigti"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "Pēdējās 24 stundas"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "Šajā periodā nav pabeigtu vai neizdevušos darbu."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "Neizdevušies"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "Fails "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt subtitru darbu vēsturi."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "Populārākās valodas pēc pabeigtajiem darbiem"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt subtitru darbus."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "Pēdējās 30 dienas"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "Rādīt vairāk darbu"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "Laika periods"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "Nesenie darbi"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "Pieprasīja: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "MI subtitru darbi"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "Transkripcija"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "Tulkošana"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "Nezināms pieprasītājs"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "Pēdējās 7 dienas"
     }
   ],
   "web.admin.subtitles.page.loadFailed": [
@@ -94152,7 +99642,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "Nosūta piemērotos šajā serverī noteiktos ievadus un titrus nodrošinātājiem, kuriem ir ieslēgta automātiskā kopīgošana, kā arī manuālos labojumus, kurus saglabāšanas laikā neizdevās nosūtīt nodrošinātājiem, kas pieņem labojumus."
+      "value": "Nosūta piemērotos šajā serverī noteiktos ievadus un titrus nodrošinātājiem, kuriem ir ieslēgta automātiskā kopīgošana, un atkārtoti nosūta manuālās atzīmes, kuras saglabāšanas laikā neizdevās nosūtīt."
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -94411,6 +99901,18 @@
     {
       "type": 0,
       "value": "Seriālu pārraides datumu atsvaidzināšana"
+    }
+  ],
+  "web.admin.tasks.task.refresh_taste_seed_engagement.description": [
+    {
+      "type": 0,
+      "value": "Saskaita, cik profilu pēdējās 180 dienās skatījās katru nosaukumu, un pēc tā nosaka secību, kādā nosaukumi tiek piedāvāti sadaļā „Izvēlieties, kas jums patīk”"
+    }
+  ],
+  "web.admin.tasks.task.refresh_taste_seed_engagement.name": [
+    {
+      "type": 0,
+      "value": "Gaumes izvēles kārtojuma atsvaidzināšana"
     }
   ],
   "web.admin.tasks.task.refresh_trending_discover.description": [
@@ -95787,6 +101289,136 @@
     {
       "type": 0,
       "value": "Serveris lejupielādei konvertē mazāku kopiju"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.failed": [
+    {
+      "type": 0,
+      "value": "Neizdevās mainīt, kas iestata šo grupu."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt, kas iestata šo piekļuves grupu."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.managedByRule": [
+    {
+      "type": 0,
+      "value": "Iestatīts pēc nodrošinātāja "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " grupu noteikumiem: "
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.managedFallback": [
+    {
+      "type": 0,
+      "value": "Nodrošinātāja "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " grupu noteikumi piešķir rezerves grupu: "
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.mappingOff": [
+    {
+      "type": 0,
+      "value": "Nodrošinātāja "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " grupu noteikumi ir izslēgti."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pending": [
+    {
+      "type": 0,
+      "value": "Neizdevās piemērot grupu noteikumu izmaiņas; tiks mēģināts vēlreiz."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pin": [
+    {
+      "type": 0,
+      "value": "Paturēt šo grupu"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pinned": [
+    {
+      "type": 0,
+      "value": "Šo grupu iestatīja administrators, tāpēc nodrošinātāja "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " grupu noteikumi to nemaina."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "Mēģināt vēlreiz"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.sourceChanged": [
+    {
+      "type": 0,
+      "value": "Nodrošinātājs "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " tagad ziņo grupas no cita avota, tāpēc šī grupa paliek, līdz administrators pārbauda noteikumus."
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.unpin": [
+    {
+      "type": 0,
+      "value": "Ļaut lemt nodrošinātāja "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " grupām"
     }
   ],
   "web.admin.users.detail.access.inherited.default": [
@@ -102198,7 +107830,7 @@
     },
     {
       "type": 0,
-      "value": " tālrunim ir nosūtīts sinhronizācijas pieprasījums."
+      "value": " ierīcei ir nosūtīts sinhronizācijas pieprasījums."
     }
   ],
   "web.admin.users.detail.profiles.setEdits.noticeNextSync": [
@@ -102226,7 +107858,7 @@
     },
     {
       "type": 0,
-      "value": " tālrunim ir nosūtīts sinhronizācijas pieprasījums."
+      "value": " ierīcei ir nosūtīts sinhronizācijas pieprasījums."
     }
   ],
   "web.admin.users.detail.profiles.setEdits.removedBy": [
@@ -105847,6 +111479,20 @@
       "value": "Apstiprināt pierakstīšanos"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " serverī "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -105889,6 +111535,12 @@
       "value": "Nospiediet pogu „Atvērt Silo”, lai turpinātu Silo lietotnē šajā ierīcē. Ja lietotne nav instalēta, instalējiet to, atgriezieties šajā cilnē un vēlreiz nospiediet pogu „Atvērt Silo”."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Ievadīt kodu manuāli"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -105899,6 +111551,12 @@
     {
       "type": 0,
       "value": "Atvērt Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Skenēt vai ievadīt kodu"
     }
   ],
   "web.auth.appCode.renew": [
@@ -105923,6 +111581,18 @@
     {
       "type": 0,
       "value": "Noskenējiet šo ar Silo lietotnes skeneri vai tālāk ievadiet vai nokopējiet servera adresi un kodu."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Skenējiet ar Silo lietotni, lai izveidotu kontu. Ikviens, kam ir šis kods, var pievienoties jūsu vietā. Neizpaudiet to."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Skenējiet ar Silo lietotni, lai pierakstītos. Ikviens, kam ir šis kods, var pierakstīties šajā kontā. Neizpaudiet to."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -110056,6 +115726,12 @@
     {
       "type": 0,
       "value": "Skatīšanās sarakstā"
+    }
+  ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "Atslēgvārds"
     }
   ],
   "web.collections.builder.fieldLastAirDate": [
@@ -120782,6 +126458,30 @@
       "value": "Seko"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBList secība"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "Pielāgota secība"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "Opcija „Pielāgota secība” ievēro secību, kas manuāli iestatīta ar Custom Order saraksta MDBList lapā. Sarakstiem, kurus neviens nav pārkārtojis, saglabājiet MDBList ranžējumu. Privātie saraksti vienmēr tiek iegūti MDBList ranžējumā. Lai vienumus rādītu šādā secībā, laukā „Secība” atstājiet opciju „Saraksta secība”."
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBList ranžējums"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -125456,6 +131156,12 @@
       "value": "Noņemt no skatīšanās saraksta"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "Ziņot par problēmu"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -126377,6 +132083,32 @@
       "value": "episode"
     }
   ],
+  "web.detail.episodeRangeCode": [
+    {
+      "type": 0,
+      "value": "S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–E"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.heading": [
     {
       "type": 0,
@@ -126401,6 +132133,20 @@
       "value": "Pašlaik skatāt"
     }
   ],
+  "web.detail.episodes.numberRange": [
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.numbered": [
     {
       "type": 1,
@@ -126409,6 +132155,104 @@
     {
       "type": 0,
       "value": ". epizode"
+    }
+  ],
+  "web.detail.episodes.numberedRange": [
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": ".–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": ". epizode"
+    }
+  ],
+  "web.detail.episodes.partCode": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.episodes.partOf": [
+    {
+      "type": 0,
+      "value": "Daļa no video "
+    },
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.detail.episodes.partsHeading": [
+    {
+      "type": 0,
+      "value": "Šajā video"
+    }
+  ],
+  "web.detail.episodes.rangeBadge": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " epizodes"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " epizode"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " epizodes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.detail.episodes.runtimeMinutes": [
@@ -126437,6 +132281,62 @@
     {
       "type": 0,
       "value": ". epizode"
+    }
+  ],
+  "web.detail.episodes.spokenRange": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ". sezona, "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": ". līdz "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": ". epizode"
+    }
+  ],
+  "web.detail.episodes.spokenRangeTitled": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ". sezona, "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": ". līdz "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": ". epizode, "
+    },
+    {
+      "type": 1,
+      "value": "title"
     }
   ],
   "web.detail.episodes.spokenSpecial": [
@@ -127227,6 +133127,309 @@
       "value": "Jā"
     }
   ],
+  "web.detail.missing.aired": [
+    {
+      "type": 0,
+      "value": "Pārraidīta "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", trūkst, pārraidīta "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.fold": [
+    {
+      "type": 0,
+      "value": "Sakļaut"
+    }
+  ],
+  "web.detail.missing.notifyHint": [
+    {
+      "type": 0,
+      "value": "Pieprasījums jau ietver: "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ". Saņemiet paziņojumu, kad pieprasījums būs izpildīts"
+    }
+  ],
+  "web.detail.missing.notifyMe": [
+    {
+      "type": 0,
+      "value": "Paziņot man"
+    }
+  ],
+  "web.detail.missing.notifying": [
+    {
+      "type": 0,
+      "value": "Tiks paziņots"
+    }
+  ],
+  "web.detail.missing.request": [
+    {
+      "type": 0,
+      "value": "Pieprasīt"
+    }
+  ],
+  "web.detail.missing.requestHint": [
+    {
+      "type": 0,
+      "value": "Trūkstošo epizožu pieprasījums: "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    }
+  ],
+  "web.detail.missing.requested": [
+    {
+      "type": 0,
+      "value": "Pieprasīts"
+    }
+  ],
+  "web.detail.missing.requesting": [
+    {
+      "type": 0,
+      "value": "Notiek pieprasīšana…"
+    }
+  ],
+  "web.detail.missing.showAll": [
+    {
+      "type": 0,
+      "value": "Rādīt visas"
+    }
+  ],
+  "web.detail.missing.stackAired": [
+    {
+      "type": 0,
+      "value": "Pārraidītas "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trūkstošas epizodes"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trūkstoša epizode"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trūkstošas epizodes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trūkstošas epizodes"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trūkstoša epizode"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trūkstošas epizodes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", no "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " līdz "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ". Rādīt visas."
+    }
+  ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trūkstošas epizodes"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trūkstoša epizode"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " trūkstošas epizodes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ". Rādīt visas."
+    }
+  ],
+  "web.detail.missing.stopNotifyHint": [
+    {
+      "type": 0,
+      "value": "Pieprasījums jau ietver: "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ". Izslēgt paziņojumus par visu pieprasījumu"
+    }
+  ],
+  "web.detail.missing.tag": [
+    {
+      "type": 0,
+      "value": "Trūkst"
+    }
+  ],
   "web.detail.overview.byAuthors": [
     {
       "type": 0,
@@ -127793,6 +133996,286 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.seasons.missingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", trūkst. "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pārraidītas "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodes"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pārraidīta "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizode"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pārraidītas "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.missingMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pārraidītas "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodes"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pārraidīta "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizode"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pārraidītas "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRun": [
+    {
+      "type": 0,
+      "value": "Trūkst sezonu "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.seasons.missingRunCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezonas"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezona"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezonas"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRunFold": [
+    {
+      "type": 0,
+      "value": "Sakļaut"
+    }
+  ],
+  "web.detail.seasons.missingRunLabel": [
+    {
+      "type": 0,
+      "value": "Trūkst sezonu no "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " līdz "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezonas"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezona"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sezonas"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". Rādīt visas."
+    }
+  ],
+  "web.detail.seasons.missingRunTitle": [
+    {
+      "type": 0,
+      "value": "Sezonas "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.seasons.missingTag": [
+    {
+      "type": 0,
+      "value": "Trūkst"
+    }
+  ],
   "web.detail.seasons.navigationRegion": [
     {
       "type": 0,
@@ -127847,6 +134330,30 @@
     {
       "type": 1,
       "value": "count"
+    }
+  ],
+  "web.detail.seasons.upcomingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", gaidāma. Pirmizrāde: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.upcomingTag": [
+    {
+      "type": 0,
+      "value": "Gaidāma"
     }
   ],
   "web.detail.seasons.watchedCount": [
@@ -128345,6 +134852,103 @@
     {
       "type": 0,
       "value": "Notiek tulkošana…"
+    }
+  ],
+  "web.detail.upcoming.airs": [
+    {
+      "type": 0,
+      "value": "Pārraide – "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.airsToday": [
+    {
+      "type": 0,
+      "value": "Pārraide šodien"
+    }
+  ],
+  "web.detail.upcoming.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", tiks pārraidīta "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.inDays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "pēc "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dienām"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "pēc "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dienas"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "pēc "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dienām"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.upcoming.tag": [
+    {
+      "type": 0,
+      "value": "Gaidāma"
+    }
+  ],
+  "web.detail.upcoming.tomorrow": [
+    {
+      "type": 0,
+      "value": "rīt"
     }
   ],
   "web.detail.versions.editionButton": [
@@ -133316,6 +139920,12 @@
       "value": "Atlasīts pēc jūsu skatīšanās vēstures"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "Jūsu pieprasītais, kas tagad ir bibliotēkā"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -133485,6 +140095,12 @@
       "value": "Jaunākie pēc iznākšanas datuma"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Visu lietotāju pieprasījumi, kas tagad ir bibliotēkā"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -133499,6 +140115,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Katra skatītāja paša pieprasījumi, kas tagad ir bibliotēkā"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -134904,10 +141526,22 @@
       "value": "Nosaukumi pēc iznākšanas datuma, jaunākie vispirms."
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Visu lietotāju pieprasījumi, kas tagad ir bibliotēkā."
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "Atlasīts pēc katra skatītāja skatīšanās vēstures."
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Katra skatītāja paša pieprasījumi, kas tagad ir bibliotēkā."
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -135114,10 +141748,22 @@
       "value": "Jaunizdevumi"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "Nesen pieprasītie"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "Ieteikts jums"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "Jūsu pieprasījumi"
     }
   ],
   "web.home.rows.kinds.retiredAward": [
@@ -137910,6 +144556,12 @@
       "value": "Nosūtīt komentāru"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "Komentāri tiek nosūtīti arī uz problēmu izsekotāju, ko izmanto jūsu servera administratori."
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -138251,13 +144903,25 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "Pastāstiet administratoriem, kas nav kārtībā. Citi šī servera lietotāji to neredz."
+      "value": "Jūsu ziņojumu var redzēt tikai jūs un administratori."
+    }
+  ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "Pastāstiet administratoriem, kas nav kārtībā. Citi šī servera lietotāji to neredz Silo lietotnē, taču ziņojums kopā ar jūsu vārdu tiek nosūtīts arī uz paziņojumu kanāliem, ko izmanto administratori."
     }
   ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "Pastāstiet administratoriem, kas nav kārtībā. Citi šī servera lietotāji to neredz. Ziņojums kopā ar jūsu vārdu tiek nosūtīts arī problēmu izsekošanas sistēmai, ko izmanto administratori."
+      "value": "Jūsu ziņojumu Silo lietotnē var redzēt tikai jūs un administratori. Tas kopā ar jūsu vārdu tiek nosūtīts arī problēmu izsekošanas sistēmai, ko izmanto administratori."
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "Pastāstiet administratoriem, kas nav kārtībā. Citi šī servera lietotāji to neredz Silo lietotnē, taču ziņojums kopā ar jūsu vārdu tiek nosūtīts arī problēmu izsekošanas sistēmai un uz paziņojumu kanāliem, ko izmanto administratori."
     }
   ],
   "web.issues.report.error.disabled": [
@@ -138331,7 +144995,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "Administratoriem tiek pievienota informācija par atskaņošanu (versija un laika atzīme)."
+      "value": "Tiek pievienota informācija par atskaņošanu (versija un laika atzīme)."
     }
   ],
   "web.issues.report.send": [
@@ -138382,6 +145046,12 @@
     {
       "type": 0,
       "value": "Ziņot par problēmu"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "Tiek pievienota informācija par šo vienumu."
     }
   ],
   "web.issues.report.versionLabel": [
@@ -139759,6 +146429,28 @@
       "value": "Ilgums (min)"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 0,
+      "value": "Nesaglabātas izmaiņas: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "Saglabāt"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "Nesaglabātas izmaiņas"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -140839,6 +147531,12 @@
       "value": "Lietot plakātu"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "Lietot kadru"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -140909,6 +147607,12 @@
       "value": "Redzat tikai vienu plakātu? Pārbaudiet, vai ir pieejami spraudņu atjauninājumi, un atjauniniet TMDB un TVDB, lai ielādētu pilnas sezonu attēlu galerijas."
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "Kadri"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -140943,6 +147647,12 @@
     {
       "type": 0,
       "value": "Augšupielādēt plakātu"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "Augšupielādēt kadru"
     }
   ],
   "web.item.images.uploading": [
@@ -143511,6 +150221,18 @@
       "value": "Neizdevās saglabāt atzīmes"
     }
   ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "Rediģējiet informāciju par filmām un seriāliem jūsu bibliotēkās un bloķējiet to, kas jāsaglabā atsvaidzināšanas laikā."
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "Metadatu pārvaldnieks"
+    }
+  ],
   "web.notifications.inbox.dayOlder": [
     {
       "type": 0,
@@ -145226,6 +151948,36 @@
       "value": "Neizdevās ielādēt šo personu"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "Nav nosaukumu, ko rādīt ārpus bibliotēkas."
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt nosaukumus ārpus bibliotēkas."
+    }
+  ],
+  "web.person.missingRequestStatusFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās pārbaudīt, vai pieprasījumi ir ieslēgti, tāpēc šos nosaukumus pašlaik nevar pieprasīt."
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "Šajā serverī pieprasījumi ir izslēgti, tāpēc šos nosaukumus nevar pieprasīt."
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "Šī persona nav piesaistīta TMDB, tāpēc nosaukumus ārpus bibliotēkas nevar parādīt."
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -145284,6 +152036,18 @@
     {
       "type": 0,
       "value": "Šī persona nav pieejama"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "Bibliotēkā"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "Nav bibliotēkā"
     }
   ],
   "web.player.audioMenu.defaultBadge": [
@@ -147690,6 +154454,12 @@
       "value": "Administrators beidza šo atskaņošanas sesiju."
     }
   ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "Atskaņošana tika apturēta, jo tā pārāk ilgi neturpinājās."
+    }
+  ],
   "web.player.session.endedPausedTimeout": [
     {
       "type": 0,
@@ -148515,6 +155285,12 @@
       "value": "Nevienam citam profilam nav vērtējuma vai ieteicamā vecuma ierobežojuma."
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "Atzīmētie profili var skatīties visus šīs kolekcijas nosaukumus, pat ja tie pārsniedz profila ierobežojumu. Arī nosaukumi, kas tiek pievienoti, kolekcijai atjauninoties, tiek atļauti."
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -148705,6 +155481,122 @@
     {
       "type": 0,
       "value": "Notiek meklēšana…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Servera kolekcija · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nosaukumi"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Servera kolekcija · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nosaukums"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Servera kolekcija · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nosaukumi"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Servera kolekcija · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nosaukumi · Apturēts: šī servera kolekcija ir paslēpta"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Servera kolekcija · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nosaukums · Apturēts: šī servera kolekcija ir paslēpta"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Servera kolekcija · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nosaukumi · Apturēts: šī servera kolekcija ir paslēpta"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -149104,7 +155996,7 @@
   "web.profiles.editor.presetsHint": [
     {
       "type": 0,
-      "value": "Atlasiet DiceBear stilu, izvēlieties nejaušus jautrus variantus vai atstājiet tukšu, lai paturētu iniciāļus. Augšupielādēts attēls aizstāj gatavos avatārus."
+      "value": "Atlasiet avatāru vai atstājiet tukšu, lai rādītu iniciāļus."
     }
   ],
   "web.profiles.editor.presetsShowing": [
@@ -149235,6 +156127,12 @@
     {
       "type": 0,
       "value": "Notiek saglabāšana…"
+    }
+  ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Iestatiet avataru, vārdu un piekļuves noteikumus. Sinhronizētu PIN var mainīt tikai konta īpašnieks."
     }
   ],
   "web.profiles.editor.titleEdit": [
@@ -153159,6 +160057,30 @@
       "value": "Pieejamība"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Iestatīt paroli"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "Šim kontam vēl nav paroles. Iestatiet to, lai pierakstītos šī servera vietnē un lietotnēs, kas pieprasa paroli."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Parole ir iestatīta. Tagad varat ar to pierakstīties."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "Notiek iestatīšana…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -153199,6 +160121,18 @@
     {
       "type": 0,
       "value": "Kopīgo konta paroli var mainīt tikai galvenais profils. Ir jāievada pašreizējā parole."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās iestatīt paroli."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "Šim kontam jau ir parole. To varat mainīt šajā lapā."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -154395,6 +161329,20 @@
       "value": "Noņemt ierīci"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "Noņemot lietotni „"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "”, tā tiek izrakstīta un turpmākās lejupielādes tiek apturētas. Jau saglabātie faili var palikt ierīcē. Lai šo lietotni izmantotu vēlreiz, atļaujiet to sadaļā Silo Sync."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -154658,7 +161606,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "Cita lietotne"
+      "value": "Trešās puses"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -154921,6 +161869,12 @@
       "value": "Neizdevās atiestatīt īsinājumus"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās saglabāt šo iestatījumu"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -155011,6 +161965,12 @@
     {
       "type": 0,
       "value": "”."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt šo iestatījumu. Atsvaidziniet lapu, lai mēģinātu vēlreiz."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
@@ -155621,6 +162581,12 @@
     {
       "type": 0,
       "value": "Neizdevās pārbaudīt iestatījumu saderību"
+    }
+  ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "Mainīt spilgtumu"
     }
   ],
   "web.settings.device.changedCount": [
@@ -157119,6 +164085,12 @@
       "value": "Progress"
     }
   ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "Vērtējumi"
+    }
+  ],
   "web.settings.historyImport.metric.skipped": [
     {
       "type": 0,
@@ -158604,7 +165576,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Vienreiz kopējiet skatīšanās vēsturi, skatīšanās sarakstu un izlasi no Emby, Plex vai Jellyfin."
+      "value": "Vienreiz kopējiet skatīšanās vēsturi no Emby, Plex vai Jellyfin kopā ar skatīšanās sarakstu, izlasi un vērtējumiem, ko glabā avots."
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -159440,13 +166412,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "Galvenais slēdzis šim profilam"
+      "value": "Galvenais slēdzis šim profilam, ieskaitot atjauninājumus par ziņotajām problēmām"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "Saņemiet paziņojumu, kad pienāk jauna epizode seriālam, kura visas epizodes jau noskatījāties, vai kad pienāk nosaukums, kuru pievienojāt skatīšanās sarakstam vai pieprasījāt."
+      "value": "Saņemiet paziņojumu, kad pienāk jauna epizode seriālam, kura visas epizodes jau noskatījāties, kad pienāk nosaukums, kuru pievienojāt skatīšanās sarakstam vai pieprasījāt, vai kad administrators atjaunina jūsu ziņoto multivides problēmu."
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -159727,6 +166699,12 @@
     {
       "type": 0,
       "value": "Izlase"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "Ziņotās problēmas"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -160203,6 +167181,12 @@
     {
       "type": 0,
       "value": "Ievadiet galvenā profila PIN, lai saņemtu kodu Silo lietotnei."
+    }
+  ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Pierakstieties šajā vietnē ar savu nodrošinātāju, pēc tam vēlreiz izmantojiet opciju „Atvērt Silo”."
     }
   ],
   "web.settings.openInSilo.title": [
@@ -163469,7 +170453,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Pierakstieties vēlreiz, lai pārvaldītu savas ierīces"
+      "value": "Lai turpinātu skatīties šeit, pārvaldiet savas ierīces Silo lietotnē vai pierakstieties šajā serverī privātā pārlūkprogrammas logā."
     }
   ],
   "web.settings.signInAgain.useApp": [
@@ -163536,6 +170520,60 @@
     {
       "type": 0,
       "value": "Fons un novietojums"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "Iestatiet atsevišķu subtitru spilgtumu SDR, HDR un Dolby Vision atskaņošanai. Aptumšo teksta, ASS un PGS subtitrus bez caurspīdīguma."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Spilgtums Dolby Vision atskaņošanai."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Dolby Vision spilgtums"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "Spilgtums HDR10, HDR10+ un HLG atskaņošanai."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "HDR spilgtums"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "Priekšskatījuma diapazons"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "Spilgtums standarta dinamiskā diapazona atskaņošanai."
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "SDR spilgtums"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "Spilgtums"
     }
   ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
@@ -164018,6 +171056,46 @@
     {
       "type": 0,
       "value": "Fona necaurredzamība"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "Spilgtums"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 0,
+      "value": "Tiek atskaņots formātā "
+    },
+    {
+      "type": 1,
+      "value": "range"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "Aptumšo teksta, ASS un PGS subtitrus, nepadarot tos caurspīdīgus."
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [
@@ -168416,6 +175494,12 @@
     {
       "type": 0,
       "value": "Galvenā navigācija"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "Metadatu pārvaldnieks"
     }
   ],
   "web.shell.sidebar.notifications": [

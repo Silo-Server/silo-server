@@ -19,6 +19,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/auth"
 	mediacatalog "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/plugins"
 	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -35,6 +36,21 @@ type fakeAccounts struct {
 	err             error
 	// signOuts records each accepted ChangePassword's signOutOtherSessions.
 	signOuts *[]bool
+	// noPassword is the capability's account-state answer for adding a
+	// password (AddPasswordAccount).
+	noPassword bool
+	// addErr answers AddPassword; added records the profile each call
+	// carried.
+	addErr error
+	added  *[]auth.ActingProfile
+}
+
+// AddPassword records the checked profile it was handed and answers addErr.
+func (f fakeAccounts) AddPassword(_ context.Context, _ *auth.Claims, acting auth.ActingProfile, _ string) error {
+	if f.added != nil {
+		*f.added = append(*f.added, acting)
+	}
+	return f.addErr
 }
 
 func (f fakeAccounts) NeedsSetup(context.Context) (bool, error) { return f.needsSetup, f.err }
@@ -80,7 +96,7 @@ func (f fakeAccounts) AccountPasswordCapability(_ context.Context, claims *auth.
 	return handlers.AccountPasswordCapabilityView{
 		Configured: true, ChangePassword: passwordChangeAllowed(claims, profileID) && f.users[claims.UserID].Username != "off",
 		RequiresCurrentPassword: true, MinimumPasswordLength: auth.MinimumPasswordLength, MaximumPasswordBytes: auth.MaximumPasswordBytes,
-		SignOutOtherSessions: true,
+		SignOutOtherSessions: true, AddPasswordAccount: f.noPassword,
 	}, nil
 }
 
@@ -232,6 +248,9 @@ type fakeProfiles struct {
 	lockedPrimary string
 }
 
+// AvatarUploadEnabled matches UploadAvatar: only noAvatarStore refuses.
+func (f *fakeProfiles) AvatarUploadEnabled() bool { return !f.noAvatarStore }
+
 func (f *fakeProfiles) ListProfiles(_ context.Context, _ int) (handlers.ProfileListView, error) {
 	if f.err != nil {
 		return handlers.ProfileListView{}, f.err
@@ -331,7 +350,7 @@ func (f *fakeProfiles) VerifyPIN(_ context.Context, cmd handlers.ProfileVerifyPI
 
 func (f *fakeProfiles) UploadAvatar(_ context.Context, up handlers.ProfileAvatarUpload) (handlers.ProfileView, error) {
 	data, _ := io.ReadAll(up.File)
-	f.lastUpload = &fakeUpload{ProfileID: up.ProfileID, ContentType: up.ContentType, Size: len(data)}
+	f.lastUpload = &fakeUpload{ProfileID: up.ProfileID, ContentType: up.ContentType, Size: len(data), SourceSHA256: up.SourceSHA256}
 	if f.err != nil {
 		return handlers.ProfileView{}, f.err
 	}
@@ -352,21 +371,22 @@ func (f *fakeProfiles) UploadAvatar(_ context.Context, up handlers.ProfileAvatar
 	return view, nil
 }
 
-func (f *fakeProfiles) DeleteAvatar(_ context.Context, _ int, profileID string) (handlers.ProfileView, error) {
-	f.lastAvatarDelete = profileID
+func (f *fakeProfiles) DeleteAvatar(_ context.Context, cmd handlers.ProfileAvatarDeleteCommand) (handlers.ProfileView, error) {
+	f.lastAvatarDelete = cmd.ProfileID
 	if f.err != nil {
 		return handlers.ProfileView{}, f.err
 	}
-	if profileID != f.view.ID {
+	if cmd.ProfileID != f.view.ID {
 		return handlers.ProfileView{}, &handlers.APIError{Status: http.StatusNotFound, Code: TypeNotFound.ID, Message: "Profile not found"}
 	}
 	return f.view, nil
 }
 
 type fakeUpload struct {
-	ProfileID   string
-	ContentType string
-	Size        int
+	ProfileID    string
+	ContentType  string
+	Size         int
+	SourceSHA256 string
 }
 
 // fixtureProfilelessSession is a live session the reporting node attributed to
@@ -457,11 +477,16 @@ func (f fakeAdminUsers) ListAdminUsersPage(_ context.Context, afterID, limit int
 
 var errStore = errors.New("store unavailable")
 
+// fixtureAccountCreatedAt is the fake account's creation time, at the
+// stored microsecond precision: account_created_at must keep all six
+// digits, which Instant would cut to three.
+var fixtureAccountCreatedAt = time.Date(2025, 3, 14, 9, 26, 53, 589793000, time.UTC)
+
 func fixedTime() time.Time { return time.Date(2026, 1, 2, 3, 4, 5, 678_000_000, time.UTC) }
 
 func fixtureProfileView() handlers.ProfileView {
 	return handlers.ProfileView{
-		ID: "p-owner", Name: "Laura", Avatar: "preset:fox", AvatarURL: "/avatars/presets/fox.png", AvatarSource: "preset",
+		ID: "p-owner", Name: "Laura", Avatar: "preset:farm-cow", AvatarURL: "/profile-avatars/farm-cow.png", AvatarSource: "preset",
 		IsPrimary: true, QualityPreference: "auto", Language: "en", SubtitleMode: "auto",
 		AutoSkipIntro: true, AllowedLibraryIDs: []int{3}, MaxPlaybackQuality: "1080p",
 		CreatedAt: "2026-01-02T03:04:05Z", UpdatedAt: "2026-01-02T03:04:05Z",
@@ -473,7 +498,7 @@ func pilotDeps(progress *fakeProgress, profiles *fakeProfiles) Dependencies {
 	deps := parityDeps(false)
 	deps.Accounts = fakeAccounts{
 		users: map[int]handlers.UserView{
-			1: {ID: 1, Username: "laura", Email: "laura@example.test", Role: "user", PolicyPermissions: []string{"marker_edit"}, DownloadAllowed: true},
+			1: {ID: 1, Username: "laura", Email: "laura@example.test", Role: "user", PolicyPermissions: []string{"marker_edit"}, DownloadAllowed: true, CreatedAt: fixtureAccountCreatedAt},
 			2: {ID: 2, Username: "ada", Email: "ada@example.test", Role: "admin", PolicyPermissions: []string{"marker_edit", "metadata_curation"}},
 		},
 	}
@@ -970,7 +995,7 @@ func (f *fakeProfileSections) ListProfileOverrides(_ context.Context, q handlers
 	return f.rows, nil
 }
 
-func (f *fakeProfileSections) SaveProfileOverrides(_ context.Context, q handlers.SectionOverridesQuery, writes []handlers.SectionOverrideWrite) error {
+func (f *fakeProfileSections) SaveProfileOverrides(_ context.Context, q handlers.SectionOverridesQuery, _ []string, writes []handlers.SectionOverrideWrite) error {
 	f.lastQuery, f.lastWrites = q, writes
 	return f.err
 }
@@ -1027,6 +1052,8 @@ type fakeDevices struct {
 	// requests maps a device, browser, or user code to its request.
 	requests map[string]*fakeDeviceRequest
 	err      error
+	// manageErr answers SessionMayManageKeys.
+	manageErr error
 }
 
 type fakeDeviceRequest struct {
@@ -1042,6 +1069,9 @@ type fakeDeviceRequest struct {
 	// binding is the session binding it was started with; a poll must then
 	// carry fakeBindingSecret.
 	binding string
+	// locked marks a pre-approved request whose device code has spent its
+	// wrong-secret budget.
+	locked bool
 }
 
 // fakeBindingSecret is the binding secret of fakeBinding: 32 zero bytes, and
@@ -1112,6 +1142,11 @@ func (f fakeDevices) PollDeviceLogin(_ context.Context, deviceCode, bindingSecre
 		return nil, &handlers.APIError{Status: 404, Code: "not_found", Message: "Device login request not found"}
 	}
 	if r.binding != "" && bindingSecret != fakeBindingSecret {
+		// As the service does: the budget answers a wrong secret only, and
+		// never refuses the right one.
+		if r.locked {
+			return nil, &handlers.APIError{Status: 429, Code: "rate_limited", Message: "Too many wrong binding secrets for this sign-in. Try again later.", RetryAfter: 900}
+		}
 		return nil, &handlers.APIError{Status: 403, Code: handlers.DeviceBindingMismatchCode, Message: "The binding secret does not match the binding this request was started with"}
 	}
 	view := &handlers.DeviceLoginPollView{Status: r.Status, PollAfter: 5, Opened: r.opened && r.Status == auth.DeviceLoginStatusPending}
@@ -1120,7 +1155,7 @@ func (f fakeDevices) PollDeviceLogin(_ context.Context, deviceCode, bindingSecre
 	}
 	if r.Status == auth.DeviceLoginStatusApproved {
 		view.Tokens = &handlers.TokenPairView{AccessToken: "acc", RefreshToken: "ref", ExpiresIn: 3600,
-			User: handlers.UserView{ID: r.approvedBy, Username: "laura", Email: "laura@example.test", Role: "user", PolicyPermissions: []string{}, DownloadAllowed: true}}
+			User: handlers.UserView{ID: r.approvedBy, Username: "laura", Email: "laura@example.test", Role: "user", PolicyPermissions: []string{}, DownloadAllowed: true, CreatedAt: fixtureAccountCreatedAt}}
 		if r.Temporary {
 			view.Temporary = true
 			view.ProfileID = r.profileID
@@ -1193,6 +1228,62 @@ func (f fakeDevices) DenyDeviceLogin(_ context.Context, in auth.DeviceLoginLooku
 	return f.decide(in, auth.DeviceLoginStatusDenied)
 }
 
+// fakePreapprovalID is the one waiting pre-approved sign-in the fake lists.
+const fakePreapprovalID = "6f1c2a1e-8d3b-4f0e-9a7c-2b5d8e1f3a4c"
+
+// fakePreapprovalLimitName is a device name the fake refuses as over the
+// per-account cap.
+const fakePreapprovalLimitName = "Twenty-first TV"
+
+// fakePreapprovalChangedName is a device name the fake refuses as approved
+// by a main profile that changed, once the route handed it that profile.
+const fakePreapprovalChangedName = "Changed profile TV"
+
+func (f fakeDevices) SessionMayManageKeys(context.Context, *auth.Claims) error { return f.manageErr }
+
+// ActsAsVerifiedMainProfile runs the real main-profile rule over the fake
+// households.
+func (f fakeDevices) ActsAsVerifiedMainProfile(ctx context.Context, userID int, profileID string, verify func(*userstore.Profile) error) (bool, auth.ActingProfile, error) {
+	rule := handlers.NewAuthHandler(nil, nil, nil)
+	rule.SetHouseholdStores(fakeHouseholds{}, false)
+	return rule.ActsAsVerifiedMainProfile(ctx, userID, profileID, verify)
+}
+
+func (f fakeDevices) PreapproveDeviceLogin(_ context.Context, in auth.DevicePreapprovalInput, _ int) (*auth.DevicePreapprovalResult, error) {
+	if in.DeviceName == fakePreapprovalChangedName {
+		if in.Acting.ID == "" {
+			return nil, errors.New("the route handed over no profile")
+		}
+		return nil, auth.ErrActingProfileChanged
+	}
+	if in.DeviceName == fakePreapprovalLimitName {
+		return nil, &handlers.APIError{Status: 409, Code: "preapproval_limit", Message: "This account already has the most waiting sign-ins approved in advance; revoke one first"}
+	}
+	return &auth.DevicePreapprovalResult{ID: fakePreapprovalID, DeviceCode: "dev-preapproved", ExpiresAt: fixedTime().Add(auth.DevicePreapprovalTTL)}, nil
+}
+
+func (f fakeDevices) ListDevicePreapprovals(context.Context, int) ([]auth.DevicePreapproval, error) {
+	return []auth.DevicePreapproval{{ID: fakePreapprovalID, Binding: fakeBinding, DeviceName: "Living room TV", DevicePlatform: "tvos", CreatedAt: fixedTime(), ExpiresAt: fixedTime().Add(auth.DevicePreapprovalTTL)}}, nil
+}
+
+func (f fakeDevices) RevokeDevicePreapproval(_ context.Context, _ int, id string) error {
+	if id != fakePreapprovalID {
+		return &handlers.APIError{Status: 404, Code: "not_found", Message: "Device login request not found"}
+	}
+	return nil
+}
+
+func (f fakeDevices) AdminListDevicePreapprovals(ctx context.Context, userID int) ([]auth.DevicePreapproval, error) {
+	if userID != 1 {
+		return nil, &handlers.APIError{Status: 404, Code: "not_found", Message: "Account not found"}
+	}
+	return f.ListDevicePreapprovals(ctx, userID)
+}
+
+func (f fakeDevices) AdminRevokeDevicePreapproval(ctx context.Context, userID int, id string) error {
+	return f.RevokeDevicePreapproval(ctx, userID, id)
+}
+
 // fixtureDevices is the device-pairing fake every device test starts from.
 func fixtureDevices() fakeDevices {
 	exp := fixedTime().Add(10 * time.Minute)
@@ -1209,6 +1300,7 @@ func fixtureDevices() fakeDevices {
 		"dev-canceled": canceled, "br-canceled": canceled,
 		"dev-approved": approved,
 		"dev-bound":    bound,
+		"dev-locked":   {Status: auth.DeviceLoginStatusApproved, Purpose: auth.DeviceLoginPurposeLogin, ExpiresAt: exp, approvedBy: 1, binding: fakeBinding, locked: true},
 		"1357-2468":    bound,
 		"dev-handoff":  handoff,
 		"br-remote":    remotePending,
@@ -1242,7 +1334,7 @@ type fakeSessionService struct {
 	lastLogin       handlers.LoginInput
 	lastLoginDevice auth.ClientDevice
 	// networkPeer makes discovery list the network provider (installation
-	// 5), as for a request that came through that provider's overlay.
+	// 5) to a request that came through a provider's overlay.
 	// NetworkSignIn signs laura in at installation 5 and answers installation
 	// 7 as a request from off the overlay; lastNetwork is its last input.
 	networkPeer  bool
@@ -1266,7 +1358,7 @@ func (f *fakeSessionService) Login(ctx context.Context, in handlers.LoginInput) 
 	switch {
 	case in.Username == "laura" && in.Password == "pw":
 		return handlers.TokenPairView{AccessToken: "acc", RefreshToken: "ref", ExpiresIn: 3600,
-			User: handlers.UserView{ID: 1, Username: "laura", Email: "laura@example.test", Role: "user", PolicyPermissions: []string{"marker_edit"}, DownloadAllowed: true}}, nil
+			User: handlers.UserView{ID: 1, Username: "laura", Email: "laura@example.test", Role: "user", PolicyPermissions: []string{"marker_edit"}, DownloadAllowed: true, CreatedAt: fixtureAccountCreatedAt}}, nil
 	case in.Username == "off":
 		return handlers.TokenPairView{}, &handlers.APIError{Status: 403, Code: "user_disabled", Message: "User account is disabled"}
 	case in.Username == "newcomer":
@@ -1296,7 +1388,7 @@ func (f *fakeSessionService) EndImpersonation(_ context.Context, claims *auth.Cl
 	return nil
 }
 
-func (f *fakeSessionService) DiscoverProviders(context.Context) (auth.ProviderDiscovery, error) {
+func (f *fakeSessionService) DiscoverProviders(ctx context.Context) (auth.ProviderDiscovery, error) {
 	sso := auth.LoginProviderInfo{ID: "plugin-3", DisplayName: "Example SSO", Mode: auth.ProviderModeOAuth, IconURL: "https://plugins.example.test/icon.svg", InstallationID: 3}
 	var discovery auth.ProviderDiscovery
 	if f.localLoginOff {
@@ -1307,7 +1399,7 @@ func (f *fakeSessionService) DiscoverProviders(context.Context) (auth.ProviderDi
 			{ID: "local", DisplayName: "Silo account", Mode: auth.ProviderModeCredentials, Default: true}, sso,
 		}, PasswordLogin: true}
 	}
-	if f.networkPeer {
+	if f.networkPeer && !netaccess.PathFromContext(ctx).IsDefault() {
 		discovery.Providers = append(discovery.Providers, auth.LoginProviderInfo{
 			ID: "plugin:5:tailscale", DisplayName: "Tailscale", Mode: auth.ProviderModeNetwork, InstallationID: 5,
 			NetworkIdentity: &auth.NetworkIdentityPreview{DisplayName: "Laura Example", Username: "laura@example.test"},
@@ -1326,7 +1418,7 @@ func (f *fakeSessionService) NetworkSignIn(_ context.Context, in handlers.Networ
 		return handlers.TokenPairView{}, &handlers.APIError{Status: 404, Code: "not_found", Message: "No enabled network sign-in provider has this installation"}
 	}
 	return handlers.TokenPairView{AccessToken: "acc", RefreshToken: "ref", ExpiresIn: 3600,
-		User: handlers.UserView{ID: 1, Username: "laura", Email: "laura@example.test", Role: "user", PolicyPermissions: []string{"marker_edit"}, DownloadAllowed: true}}, nil
+		User: handlers.UserView{ID: 1, Username: "laura", Email: "laura@example.test", Role: "user", PolicyPermissions: []string{"marker_edit"}, DownloadAllowed: true, CreatedAt: fixtureAccountCreatedAt}}, nil
 }
 
 func (f *fakeSessionService) DemoLogin(_ context.Context, _ handlers.DemoLoginInput) (handlers.TokenPairView, error) {
@@ -1340,7 +1432,7 @@ func (f *fakeSessionService) DemoLogin(_ context.Context, _ handlers.DemoLoginIn
 func (f *fakeSessionService) Refresh(_ context.Context, token string) (handlers.RefreshedTokensView, error) {
 	switch token {
 	case "ref":
-		return handlers.RefreshedTokensView{AccessToken: "acc2", RefreshToken: "ref2", ExpiresIn: 3600}, nil
+		return handlers.RefreshedTokensView{AccessToken: "acc2", RefreshToken: "ref2", ExpiresIn: 3600, AccountCreatedAt: fixtureAccountCreatedAt}, nil
 	case "revoked":
 		return handlers.RefreshedTokensView{}, &handlers.APIError{Status: 401, Code: "session_revoked", Message: "Session has been revoked"}
 	case "provider-down":
@@ -1372,7 +1464,7 @@ func (f *fakeSessionService) liveSessions(userID int) []*models.AuthSession {
 	}
 	expires := fixedTime().Add(30 * 24 * time.Hour)
 	return []*models.AuthSession{
-		{ID: "s3", UserID: userID, DeviceName: "Living Room Apple TV", DeviceID: "8d2f6a4e-3c1b-4e5f-9a7d-0b1c2d3e4f50", DevicePlatform: "tvOS", IPAddress: "127.0.0.1", CreatedAt: fixedTime().Add(time.Hour), ExpiresAt: expires},
+		{ID: "s3", UserID: userID, VerifiedLoginBinding: fakeBinding, DeviceName: "Living Room Apple TV", DeviceID: "8d2f6a4e-3c1b-4e5f-9a7d-0b1c2d3e4f50", DevicePlatform: "tvOS", IPAddress: "127.0.0.1", CreatedAt: fixedTime().Add(time.Hour), ExpiresAt: expires},
 		{ID: "s2", UserID: userID, DeviceName: "Silo/1.0 (iOS)", IPAddress: "127.0.0.2", CreatedAt: fixedTime().Add(time.Hour), ExpiresAt: expires},
 		{ID: "s1", UserID: userID, DeviceName: "", IPAddress: "", CreatedAt: fixedTime(), ExpiresAt: expires},
 	}

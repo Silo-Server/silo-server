@@ -143,10 +143,17 @@ func (g Gates) enabled(ctx context.Context, gate string) bool {
 // that may not request: a child profile, or one the household manager
 // blocked from requests.
 func FlowFor(ctx context.Context, gates Gates, surface string, noRequests bool) Flow {
+	// Steps behind the same gate must see the same setting for this flow.
+	enabled := make(map[string]bool)
 	steps := make([]Step, 0, len(tourSteps))
 	for _, step := range tourSteps {
-		if step.gate != "" && !gates.enabled(ctx, step.gate) {
-			continue
+		if step.gate != "" {
+			if _, checked := enabled[step.gate]; !checked {
+				enabled[step.gate] = gates.enabled(ctx, step.gate)
+			}
+			if !enabled[step.gate] {
+				continue
+			}
 		}
 		if surface == SurfaceTV && step.needsInput {
 			continue

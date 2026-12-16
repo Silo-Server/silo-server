@@ -146,14 +146,6 @@ func TestQueueSamplerOmitsNilOldestTimestamp(t *testing.T) {
 	}
 }
 
-func BenchmarkWorkAttempt(b *testing.B) {
-	ctx := context.Background()
-	for b.Loop() {
-		_, run := Start(ctx, "scan", time.Time{})
-		run.Finish("success")
-	}
-}
-
 func TestProfileAppliesAndRestoresGoroutineLabels(t *testing.T) {
 	pprof.Do(t.Context(), pprof.Labels("workload", "outer"), func(parent context.Context) {
 		ctx, run := Start(parent, "scan", time.Time{})

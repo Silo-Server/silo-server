@@ -393,11 +393,7 @@ func refineAndValidateIntro(seg Segment, conf int, quality float64, input finger
 		seg.Start = 0
 	}
 	if profile.SnapToChapters {
-		for _, chapter := range input.Candidate.Chapters {
-			seg.Start = snapBoundary(seg.Start, chapter.StartSeconds)
-			seg.End = snapBoundary(seg.End, chapter.StartSeconds)
-			seg.End = snapBoundary(seg.End, chapter.EndSeconds)
-		}
+		seg = snapIntroToChapter(seg, input.Candidate.Chapters, profile)
 	}
 	if seg.Start < 0 {
 		seg.Start = 0

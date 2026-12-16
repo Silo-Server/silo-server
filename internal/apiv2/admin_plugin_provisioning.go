@@ -8,6 +8,7 @@ import (
 type AdminPluginCapabilities struct {
 	Capability
 	EnvDeclarations bool `json:"env_declarations" doc:"Installation and binding reads can report env_managed ownership, mutations refuse changes to owned fields, and provisioning status is available."`
+	GroupMapping    bool `json:"group_mapping" doc:"A sign-in provider's groups can set access groups: getAdminPluginGroupMapping, updateAdminPluginGroupMapping, listAdminPluginGroupMappingAccounts, adoptAdminPluginGroupMappingAccounts, and an account's getAdminUserAccessGroupManagement. Each installation's mapping read says whether its plugin reports groups."`
 }
 
 type AdminPluginCapabilitiesOutput struct {
@@ -34,6 +35,7 @@ func registerAdminPluginProvisioning(reg *Registry) {
 		return &AdminPluginCapabilitiesOutput{Body: AdminPluginCapabilities{
 			Capability:      Capability{State: configuredCapabilityState(configured)},
 			EnvDeclarations: configured,
+			GroupMapping:    reg.deps.AdminAuthGroupMappings != nil,
 		}}, nil
 	})
 	Register(reg, Operation{Operation: humaOp(http.MethodGet, Prefix+"/admin/plugins/provisioning-status", "listAdminPluginProvisioningStatus", "admin-plugins", "Read recorded environment provisioning status, including declarations with no installation."), Class: ClassActingAdmin, ServiceBacked: true}, func(ctx context.Context, _ *struct{}) (*AdminPluginProvisionStatusOutput, error) {

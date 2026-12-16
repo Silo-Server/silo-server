@@ -5,7 +5,22 @@ import type { components } from "@/api/v2/schema";
 import { v2, v2ErrorText, type V2Body, type V2Result } from "@/api/v2/request";
 import { profileKeys } from "./keys";
 import { toast } from "sonner";
-import { t } from "@/i18n";
+import { t, useAppLanguage } from "@/i18n";
+import { avatarCategories, legacyAvatarCategories } from "@/lib/profile-avatars";
+
+export function useAvatarCategories(enabled: boolean) {
+  const locale = useAppLanguage();
+  const { data } = useQuery({
+    queryKey: profileKeys.avatarCatalog(locale),
+    queryFn: ({ signal }) =>
+      v2("GET /api/v2/profiles/avatar-catalog", { query: { locale }, signal }),
+    enabled,
+    retry: false,
+    staleTime: 5 * 60_000,
+    select: avatarCategories,
+  });
+  return data ?? legacyAvatarCategories;
+}
 
 function replaceProfileInList(profiles: Profile[] | undefined, updatedProfile: Profile) {
   if (!profiles || profiles.length === 0) {
@@ -49,6 +64,7 @@ export interface ProfileList {
    * separately because it arrived after the limit itself.
    */
   require_advisory_age_supported: boolean;
+  farm_avatars_supported: boolean;
   /** Whether the server accepts and enforces `requests_allowed`. */
   requests_allowed_supported: boolean;
   /**
@@ -66,6 +82,7 @@ export interface ProfileList {
 export function profileFromV2(profile: components["schemas"]["Profile"]): Profile {
   return {
     id: profile.id,
+    sync_id: profile.sync_id,
     name: profile.name,
     avatar: profile.avatar,
     avatar_url: profile.avatar_url,
@@ -129,6 +146,7 @@ export async function listProfiles(): Promise<ProfileList> {
     max_advisory_age_supported: list.max_advisory_age_supported === true,
     // Absent on a server that predates the require-advisory-age option.
     require_advisory_age_supported: list.require_advisory_age_supported === true,
+    farm_avatars_supported: list.farm_avatars_supported === true,
     // Absent on a server that predates the per-profile requests switch.
     requests_allowed_supported: list.requests_allowed_supported === true,
     // Absent on a server that predates reporting the profile limit.
@@ -195,6 +213,7 @@ export function useProfiles(options?: { enabled?: boolean; refetchOnWindowFocus?
     avatarUploadEnabled: query.data?.avatar_upload_enabled ?? false,
     maxAdvisoryAgeSupported: query.data?.max_advisory_age_supported ?? false,
     requireAdvisoryAgeSupported: query.data?.require_advisory_age_supported ?? false,
+    farmAvatarsSupported: query.data?.farm_avatars_supported ?? false,
     requestsAllowedSupported: query.data?.requests_allowed_supported ?? false,
     maxProfiles: query.data?.max_profiles ?? null,
   };
@@ -235,6 +254,7 @@ export function useUpdateProfile() {
           avatar_upload_enabled: current?.avatar_upload_enabled ?? false,
           max_advisory_age_supported: current?.max_advisory_age_supported ?? false,
           require_advisory_age_supported: current?.require_advisory_age_supported ?? false,
+          farm_avatars_supported: current?.farm_avatars_supported ?? false,
           requests_allowed_supported: current?.requests_allowed_supported ?? false,
           max_profiles: current?.max_profiles ?? null,
         };
@@ -260,6 +280,7 @@ export function useUploadProfileAvatar(profileContext?: ProfileRequestContextSna
         avatar_upload_enabled: current?.avatar_upload_enabled ?? false,
         max_advisory_age_supported: current?.max_advisory_age_supported ?? false,
         require_advisory_age_supported: current?.require_advisory_age_supported ?? false,
+        farm_avatars_supported: current?.farm_avatars_supported ?? false,
         requests_allowed_supported: current?.requests_allowed_supported ?? false,
         max_profiles: current?.max_profiles ?? null,
       }));

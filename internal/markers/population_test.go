@@ -19,17 +19,6 @@ type populationSettings map[string]string
 
 func (s populationSettings) Get(_ context.Context, key string) (string, error) { return s[key], nil }
 
-// contextSettings reads settings the way the database does: not at all once
-// the request context is done.
-type contextSettings struct{ populationSettings }
-
-func (s contextSettings) Get(ctx context.Context, key string) (string, error) {
-	if err := ctx.Err(); err != nil {
-		return "", err
-	}
-	return s.populationSettings.Get(ctx, key)
-}
-
 type populationResolver struct{ ids ExternalIDs }
 
 func (r populationResolver) ResolveForFile(context.Context, *models.MediaFile) (ExternalIDs, error) {

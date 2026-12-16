@@ -2,7 +2,11 @@ package scanner
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // FFmpeg derives a Matroska file's bit_rate from its size and duration, so
@@ -83,4 +87,71 @@ func TestConvertProbeDataReadsSubtitleDispositions(t *testing.T) {
 				got.Index, got.HearingImpaired, got.Forced, got.Default, w.hearingImpaired, w.forced, w.isDefault)
 		}
 	}
+}
+
+// An audiobook container carrying an unflagged video stream (such as a chapter
+// image track lacking disposition.attached_pic=1) must still populate
+// AudioDetails and PreciseDuration so audiobookFolderUnchanged stays true on
+// subsequent scans instead of re-probing indefinitely.
+func TestProbeAudiobookWithUnflaggedVideoTrackRecordsAudioDetails(t *testing.T) {
+	t.Parallel()
+
+	const probeJSON = `{"format":{"duration":"123.45","bit_rate":"128000","format_name":"mov,mp4,m4a,3gp,3g2,mj2"},"streams":[
+		{"index":0,"codec_type":"audio","codec_name":"aac","channels":2,"bit_rate":"128000","time_base":"1/44100"},
+		{"index":1,"codec_type":"video","codec_name":"mjpeg","disposition":{"attached_pic":0}}]}`
+	ffprobe := writeFakeFFprobeJSON(t, probeJSON)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "book.m4b")
+	if err := os.WriteFile(path, []byte("stub"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	book := &parsedAudiobook{}
+	parts, err := probeAudiobookParts(t.Context(), ffprobe, dir, []string{path}, book)
+	if err != nil {
+		t.Fatalf("probeAudiobookParts: %v", err)
+	}
+	if len(parts) != 1 {
+		t.Fatalf("got %d parts, want 1", len(parts))
+	}
+	got := parts[0].file
+	if got.AudioDetails == nil || got.AudioDetails.Version < models.AudioFileDetailsVersion {
+		t.Fatalf("AudioDetails = %+v, want version >= %d", got.AudioDetails, models.AudioFileDetailsVersion)
+	}
+	if got.PreciseDuration != 123.45 {
+		t.Fatalf("PreciseDuration = %v, want 123.45", got.PreciseDuration)
+	}
+	probed, err := ProbeAudioFile(t.Context(), ffprobe, path)
+	if err != nil {
+		t.Fatalf("ProbeAudioFile: %v", err)
+	}
+	mf := &models.MediaFile{
+		BaseType:       "audiobook",
+		FilePath:       path,
+		FileSize:       info.Size(),
+		FileModifiedAt: &got.ModifiedAt,
+	}
+	applyProbeData(mf, probed, "local")
+	if mf.HasLegacyAttachedPictureVideo() {
+		t.Fatalf("HasLegacyAttachedPictureVideo() = true (codec_video=%q, video_tracks=%d), want false", mf.CodecVideo, len(mf.VideoTracks))
+	}
+	if got.AudioDetails.EmbeddedCoverArt != "mjpeg" {
+		t.Fatalf("AudioDetails.EmbeddedCoverArt = %q, want mjpeg", got.AudioDetails.EmbeddedCoverArt)
+	}
+	if !audiobookFolderUnchanged([]*models.MediaFile{mf}, []audiobookDiskFile{{Path: path, Size: info.Size(), ModTime: got.ModifiedAt}}) {
+		t.Fatal("audiobookFolderUnchanged = false, want true so the file is not re-probed on every scan")
+	}
+}
+
+func writeFakeFFprobeJSON(t *testing.T, payload string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "ffprobe")
+	script := "#!/bin/sh\ncat <<'EOF'\n" + payload + "\nEOF\n"
+	if err := os.WriteFile(p, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return p
 }

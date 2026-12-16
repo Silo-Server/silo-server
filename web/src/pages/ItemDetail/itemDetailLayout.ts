@@ -13,11 +13,6 @@ export interface LeafPrimaryAction {
   progress?: number;
 }
 
-export interface EpisodeNavigationState {
-  parentSeasonHref?: string;
-  parentSeasonLabel?: string;
-}
-
 /**
  * The library an episode card links to the episode with. An episode with no
  * file in the list keeps none: with catalog.scope_versions_to_library on, the
@@ -71,36 +66,6 @@ export function resolveLeafPrimaryAction(
   };
 }
 
-export function getSeasonDisplayTitle(season: Season): string {
-  if (season.is_specials || season.season_number === 0) {
-    return t("web.detail.seasons.specials");
-  }
-  return seasonDisplayName(season.season_number, season.title);
-}
-
-/**
- * A season's name in the interface language: its own title, or the translated
- * default when it has none or only the English default the server stores
- * ("Season N", or "Specials" for season 0).
- */
-export function seasonDisplayName(seasonNumber: number, title?: string): string {
-  const storedDefault = seasonNumber === 0 ? "Specials" : `Season ${seasonNumber}`;
-  if (title && title !== storedDefault) {
-    return title;
-  }
-  return seasonNumber === 0
-    ? t("web.detail.seasons.specials")
-    : t("web.detail.seasons.numbered", { season: seasonNumber });
-}
-
-export function formatEpisodeCount(count: number): string {
-  return t("web.detail.seasons.episodeCount", { count, count_text: count });
-}
-
-export function formatSeasonMeta(season: Season): string {
-  return formatEpisodeCount(season.episode_count);
-}
-
 /** Watched progress for a season card, e.g. "1 of 2 episodes". */
 export function formatSeasonProgress(season: Season, watchedCount: number): string {
   return t("web.detail.seasons.watchedProgress", {
@@ -108,19 +73,6 @@ export function formatSeasonProgress(season: Season, watchedCount: number): stri
     watched: watchedCount,
     count_text: season.episode_count,
   });
-}
-
-export function resolveEpisodeSiblingSeason(
-  item: Pick<ItemDetail, "series_id" | "season_number">,
-): { seriesId: string; seasonNumber: number } | null {
-  if (!item.series_id || item.season_number == null) {
-    return null;
-  }
-
-  return {
-    seriesId: item.series_id,
-    seasonNumber: item.season_number,
-  };
 }
 
 /**
@@ -132,6 +84,7 @@ export function resolveEpisodeSiblingSeason(
  */
 export function resolveSeriesPrimaryAction(
   item: Pick<ItemDetail, "play_content_id" | "user_data">,
+  playCode?: string,
 ): SeriesPrimaryAction {
   if (!item.play_content_id) {
     return { label: t("web.detail.actions.browseSeries") };
@@ -139,12 +92,18 @@ export function resolveSeriesPrimaryAction(
 
   const href = `/watch/${item.play_content_id}`;
   const rollup = item.user_data && "in_progress_count" in item.user_data ? item.user_data : null;
+  const withTarget = (label: string) => (playCode ? [label, playCode].join(" ") : label);
   if (rollup && rollup.in_progress_count > 0) {
-    return { label: t("web.detail.actions.resume"), href };
+    return { label: withTarget(t("web.detail.actions.resume")), href };
   }
   if (rollup && rollup.watched_count > 0 && !rollup.played) {
-    return { label: t("web.detail.actions.playNext"), href };
+    return { label: withTarget(t("web.detail.actions.playNext")), href };
   }
   // Unstarted and fully watched series both resolve to the first episode.
-  return { label: t("web.detail.actions.startFromFirstEpisode", { episode: 1 }), href };
+  return {
+    label: playCode
+      ? withTarget(t("web.detail.actions.play"))
+      : t("web.detail.actions.startFromFirstEpisode", { episode: 1 }),
+    href,
+  };
 }

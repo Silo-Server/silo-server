@@ -120,6 +120,14 @@ func (s *Service) DeleteSubscriptionMonitor(ctx context.Context, userID int, pro
 	return err
 }
 
+// Both edits and sync can reach a trigger that checks the grant. Acquire
+// the key before FOR UPDATE locks the monitor, in revocation order.
+const lockSubscriptionSQL = `SELECT ` + subscriptionColumns + `
+	FROM download_subscriptions
+	WHERE id=$1 AND user_id=$2 AND profile_id=$3 AND device_id=$4
+	  AND (SELECT public.lock_download_app_key($2, $4))
+	FOR UPDATE`
+
 // Mutate holds the identity-authorized monitor lock across validation and write.
 // Deletion only stops monitoring; already-registered downloads are untouched.
 func (r *SubscriptionRepository) Mutate(ctx context.Context, userID int, profileID, deviceID, id string, remove bool, change func(*Subscription) error) (*Subscription, error) {
@@ -128,7 +136,7 @@ func (r *SubscriptionRepository) Mutate(ctx context.Context, userID int, profile
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	row, err := scanSubscription(tx.QueryRow(ctx, `SELECT `+subscriptionColumns+` FROM download_subscriptions WHERE id=$1 AND user_id=$2 AND profile_id=$3 AND device_id=$4 FOR UPDATE`, id, userID, profileID, deviceID))
+	row, err := scanSubscription(tx.QueryRow(ctx, lockSubscriptionSQL, id, userID, profileID, deviceID))
 	if err != nil {
 		return nil, err
 	}
@@ -157,7 +165,7 @@ func (r *SubscriptionRepository) WithLocked(ctx context.Context, userID int, pro
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	row, err := scanSubscription(tx.QueryRow(ctx, `SELECT `+subscriptionColumns+` FROM download_subscriptions WHERE id=$1 AND user_id=$2 AND profile_id=$3 AND device_id=$4 FOR UPDATE`, id, userID, profileID, deviceID))
+	row, err := scanSubscription(tx.QueryRow(ctx, lockSubscriptionSQL, id, userID, profileID, deviceID))
 	if err != nil {
 		return err
 	}

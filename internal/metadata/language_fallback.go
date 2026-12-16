@@ -613,7 +613,7 @@ func (s *MetadataService) fillTargetChildText(
 		}
 	}
 	if len(episodeSeasons) > 0 {
-		found, _, err := s.fetchTargetEpisodeResults(fetchCtx, providerIDs, folderID, fallback, seasonNumber, episodeNumber, childCtx, true, reset != nil)
+		found, _, _, err := s.fetchTargetEpisodeResults(fetchCtx, providerIDs, folderID, fallback, seasonNumber, episodeNumber, childCtx, true, reset != nil)
 		switch {
 		case err == nil:
 			fetched.episodes = make(map[episodeResultKey]EpisodeResult)

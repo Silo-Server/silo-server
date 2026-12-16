@@ -1,10 +1,8 @@
 package backup
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -156,36 +154,4 @@ func TestManifestsOfEarlierBuildsStillVerify(t *testing.T) {
 			t.Errorf("%s = %v, %v; want authenticated", name, ok, err)
 		}
 	}
-}
-
-// failingManifests is a destination whose manifest reads fail, as a
-// timeout or a destination error does.
-type failingManifests struct {
-	Destination
-	fail map[string]bool
-}
-
-func (d failingManifests) Open(ctx context.Context, key string) (io.ReadCloser, int64, error) {
-	if d.fail[key] {
-		return nil, 0, errors.New("the destination timed out")
-	}
-	return d.Destination.Open(ctx, key)
-}
-
-// countingManifests counts the manifest reads through it, and fails those
-// fail names.
-type countingManifests struct {
-	Destination
-	fail   map[string]bool
-	opened *[]string
-}
-
-func (d countingManifests) Open(ctx context.Context, key string) (io.ReadCloser, int64, error) {
-	if strings.HasSuffix(key, "/"+ManifestName) {
-		*d.opened = append(*d.opened, key)
-	}
-	if d.fail[key] {
-		return nil, 0, errors.New("the destination timed out")
-	}
-	return d.Destination.Open(ctx, key)
 }

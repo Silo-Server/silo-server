@@ -197,6 +197,12 @@
       "value": "फिर से कोशिश करें"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "एपिसोड लोड नहीं किए जा सके।"
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,
@@ -305,6 +311,12 @@
       "value": "यह ईमेल पता पहले से इस्तेमाल में है।"
     }
   ],
+  "error.field.collection_not_live": [
+    {
+      "type": 0,
+      "value": "सिर्फ़ आपके बनाए मैन्युअल कलेक्शन को ही ऐसी अनुमति दी जा सकती है जो उसके बदलने पर भी लागू रहे। इसके बजाय इसके टाइटल कॉपी करें।"
+    }
+  ],
   "error.field.duplicate": [
     {
       "type": 0,
@@ -369,6 +381,24 @@
     {
       "type": 0,
       "value": "यह वैल्यू मौजूद नहीं है।"
+    }
+  ],
+  "error.field.no_library_access": [
+    {
+      "type": 0,
+      "value": "इस प्रोफ़ाइल को वह लाइब्रेरी नहीं दिखती जिसमें यह टाइटल है।"
+    }
+  ],
+  "error.field.no_maturity_limits": [
+    {
+      "type": 0,
+      "value": "इस प्रोफ़ाइल के लिए कोई आयु रेटिंग या उम्र की सीमा तय नहीं है, जिसमें छूट दी जा सके।"
+    }
+  ],
+  "error.field.not_a_title": [
+    {
+      "type": 0,
+      "value": "सिर्फ़ फ़िल्मों और सीरीज़ को अनुमति दी जा सकती है। किसी सीरीज़ के सीज़न और एपिसोड शामिल करने के लिए उस सीरीज़ को अनुमति दें।"
     }
   ],
   "error.field.out_of_range": [
@@ -515,6 +545,12 @@
       "value": "यह नोड सर्वर के डिप्लॉयमेंट कॉन्फ़िगरेशन में सेट है। इसे यहाँ मैनेज करने के लिए इसे वहाँ से हटाएँ और API सर्वर रीस्टार्ट करें।"
     }
   ],
+  "error.node_pairing_closed": [
+    {
+      "type": 0,
+      "value": "इस पेयरिंग की समय-सीमा खत्म हो गई है, इसे रद्द कर दिया गया है या इसका पहले ही इस्तेमाल हो चुका है। एडमिन से Mac को फिर से पेयर करें।"
+    }
+  ],
   "error.not_acceptable": [
     {
       "type": 0,
@@ -639,6 +675,12 @@
     {
       "type": 0,
       "value": "बहुत ज़्यादा अनुरोध। थोड़ी देर रुकें और फिर से कोशिश करें।"
+    }
+  ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "फिर से साइन इन करें और उसके तुरंत बाद फिर से कोशिश करें।"
     }
   ],
   "error.request_timeout": [
@@ -1161,6 +1203,30 @@
     {
       "type": 0,
       "value": "नई रिलीज़"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.description": [
+    {
+      "type": 0,
+      "value": "ऐसे टाइटल जिनका किसी ने भी अनुरोध किया था और जो अब लाइब्रेरी में हैं।"
+    }
+  ],
+  "home.recipe.recentlyRequestedDefault.name": [
+    {
+      "type": 0,
+      "value": "हाल ही में अनुरोध किए गए"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.description": [
+    {
+      "type": 0,
+      "value": "ऐसे टाइटल जिनका आपने अनुरोध किया था और जो अब लाइब्रेरी में हैं।"
+    }
+  ],
+  "home.recipe.requestedByYouDefault.name": [
+    {
+      "type": 0,
+      "value": "आपके अनुरोध"
     }
   ],
   "home.recipe.returningShowsDefault.description": [
@@ -2091,6 +2157,468 @@
       "pluralType": "cardinal"
     }
   ],
+  "profiles.farm.alpaca": [
+    {
+      "type": 0,
+      "value": "अल्पाका"
+    }
+  ],
+  "profiles.farm.amina": [
+    {
+      "type": 0,
+      "value": "नारंगी हिजाब में अमीना"
+    }
+  ],
+  "profiles.farm.animals": [
+    {
+      "type": 0,
+      "value": "जानवर"
+    }
+  ],
+  "profiles.farm.apple": [
+    {
+      "type": 0,
+      "value": "सेब"
+    }
+  ],
+  "profiles.farm.arun": [
+    {
+      "type": 0,
+      "value": "नीली कैप में अरुण"
+    }
+  ],
+  "profiles.farm.barn": [
+    {
+      "type": 0,
+      "value": "खलिहान"
+    }
+  ],
+  "profiles.farm.bea": [
+    {
+      "type": 0,
+      "value": "लाल हेडबैंड पहने बी"
+    }
+  ],
+  "profiles.farm.buildings": [
+    {
+      "type": 0,
+      "value": "इमारतें"
+    }
+  ],
+  "profiles.farm.carrot": [
+    {
+      "type": 0,
+      "value": "गाजर"
+    }
+  ],
+  "profiles.farm.cat": [
+    {
+      "type": 0,
+      "value": "खलिहान की बिल्ली"
+    }
+  ],
+  "profiles.farm.corn": [
+    {
+      "type": 0,
+      "value": "मक्का"
+    }
+  ],
+  "profiles.farm.cow": [
+    {
+      "type": 0,
+      "value": "गाय"
+    }
+  ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "फ़सलों पर छिड़काव करने वाला विमान"
+    }
+  ],
+  "profiles.farm.dev": [
+    {
+      "type": 0,
+      "value": "बैंगनी पगड़ी में देव"
+    }
+  ],
+  "profiles.farm.donkey": [
+    {
+      "type": 0,
+      "value": "गधा"
+    }
+  ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "दुविधा में किसान"
+    }
+  ],
+  "profiles.farm.duck": [
+    {
+      "type": 0,
+      "value": "बत्तख"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "उत्साहित पिल्ला"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "खेत की क्वाड बाइक"
+    }
+  ],
+  "profiles.farm.farmers": [
+    {
+      "type": 0,
+      "value": "किसान"
+    }
+  ],
+  "profiles.farm.farmhouse": [
+    {
+      "type": 0,
+      "value": "फ़ार्महाउस"
+    }
+  ],
+  "profiles.farm.goat": [
+    {
+      "type": 0,
+      "value": "बकरी"
+    }
+  ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "ग्रीनहाउस"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "दाँत दिखाकर मुस्कुराता किसान"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "चिड़चिड़ा लामा"
+    }
+  ],
+  "profiles.farm.hana": [
+    {
+      "type": 0,
+      "value": "पीले वाइज़र में हाना"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "खुश मेंढक"
+    }
+  ],
+  "profiles.farm.harvest": [
+    {
+      "type": 0,
+      "value": "फ़सल"
+    }
+  ],
+  "profiles.farm.harvester": [
+    {
+      "type": 0,
+      "value": "कंबाइन हार्वेस्टर"
+    }
+  ],
+  "profiles.farm.hen": [
+    {
+      "type": 0,
+      "value": "मुर्गी"
+    }
+  ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "हाइलैंड नस्ल का बछड़ा"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "आवाज़ लगाता हंस"
+    }
+  ],
+  "profiles.farm.horse": [
+    {
+      "type": 0,
+      "value": "घोड़ा"
+    }
+  ],
+  "profiles.farm.june": [
+    {
+      "type": 0,
+      "value": "पुआल की टोपी में जून"
+    }
+  ],
+  "profiles.farm.kit": [
+    {
+      "type": 0,
+      "value": "टील रंग की बीनी में किट"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "हँसती गाय"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "हँसता किसान"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "हँसता घोड़ा"
+    }
+  ],
+  "profiles.farm.loader": [
+    {
+      "type": 0,
+      "value": "स्किड-स्टीयर लोडर"
+    }
+  ],
+  "profiles.farm.lou": [
+    {
+      "type": 0,
+      "value": "हरा चश्मा पहने लू"
+    }
+  ],
+  "profiles.farm.luis": [
+    {
+      "type": 0,
+      "value": "काउबॉय हैट में लुइस"
+    }
+  ],
+  "profiles.farm.machines": [
+    {
+      "type": 0,
+      "value": "मशीनें"
+    }
+  ],
+  "profiles.farm.malik": [
+    {
+      "type": 0,
+      "value": "लॉक्स हेयरस्टाइल के साथ मलिक"
+    }
+  ],
+  "profiles.farm.max": [
+    {
+      "type": 0,
+      "value": "लाल घुँघराले बालों के साथ मैक्स"
+    }
+  ],
+  "profiles.farm.mei": [
+    {
+      "type": 0,
+      "value": "रुपहले बालों के साथ मेई"
+    }
+  ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "दूध का टैंकर"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "घबराया हुआ रैकून"
+    }
+  ],
+  "profiles.farm.otis": [
+    {
+      "type": 0,
+      "value": "सफ़ेद मूँछों के साथ ओटिस"
+    }
+  ],
+  "profiles.farm.pickup": [
+    {
+      "type": 0,
+      "value": "पिकअप ट्रक"
+    }
+  ],
+  "profiles.farm.pig": [
+    {
+      "type": 0,
+      "value": "सूअर"
+    }
+  ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "फल और सब्ज़ियों का स्टॉल"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "अकड़ता हुआ टर्की"
+    }
+  ],
+  "profiles.farm.pumpkin": [
+    {
+      "type": 0,
+      "value": "कद्दू"
+    }
+  ],
+  "profiles.farm.rabbit": [
+    {
+      "type": 0,
+      "value": "खरगोश"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "लाल ट्रैक्टर"
+    }
+  ],
+  "profiles.farm.rosa": [
+    {
+      "type": 0,
+      "value": "लाल चश्मा पहने रोज़ा"
+    }
+  ],
+  "profiles.farm.samir": [
+    {
+      "type": 0,
+      "value": "सलेटी दाढ़ी के साथ समीर"
+    }
+  ],
+  "profiles.farm.sheep": [
+    {
+      "type": 0,
+      "value": "भेड़"
+    }
+  ],
+  "profiles.farm.sheepdog": [
+    {
+      "type": 0,
+      "value": "शीपडॉग"
+    }
+  ],
+  "profiles.farm.silo": [
+    {
+      "type": 0,
+      "value": "अनाज का साइलो"
+    }
+  ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "शक भरी नज़रों से देखता किसान"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "शक भरी नज़रों से देखता उल्लू"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "सोती हुई भेड़"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "बत्तख का उनींदा बच्चा"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "मुस्कुराता किसान"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "टेढ़ी मुस्कान वाली लोमड़ी"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "चौंकी हुई मुर्गी"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "चौंका हुआ खरगोश"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "हैरान किसान"
+    }
+  ],
+  "profiles.farm.tala": [
+    {
+      "type": 0,
+      "value": "चोटी के साथ ताला"
+    }
+  ],
+  "profiles.farm.tractor": [
+    {
+      "type": 0,
+      "value": "ट्रैक्टर"
+    }
+  ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "पानी की ऊँची टंकी"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "पनचक्की"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "सीटी बजाता किसान"
+    }
+  ],
+  "profiles.farm.windmill": [
+    {
+      "type": 0,
+      "value": "पवनचक्की"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "आँख मारता किसान"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "आँख मारता सूअर"
+    }
+  ],
   "requests.error.create": [
     {
       "type": 0,
@@ -2211,6 +2739,12 @@
     {
       "type": 0,
       "value": "बंद"
+    }
+  ],
+  "settings.subtitles.brightnessScopeDeviceOnly": [
+    {
+      "type": 0,
+      "value": "ब्राइटनेस सिर्फ़ इस डिवाइस पर सेव की जाती है। दूसरे डिवाइस प्रोफ़ाइल की सेटिंग इस्तेमाल करते हैं।"
     }
   ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
@@ -2402,7 +2936,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "चुनें कि Silo सबसे पहले किस बोली जाने वाली भाषा को प्राथमिकता दे।"
+      "value": "चुनें कि Silo सबसे पहले कौन-सी बोली जाने वाली भाषा चलाए। “मूल भाषा” चुनने पर हर टाइटल के लिए वह भाषा चुनी जाती है, जिसमें उसे बनाया गया था।"
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2414,7 +2948,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "कोई प्राथमिकता नहीं"
+      "value": "मूल भाषा"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -2627,6 +3161,18 @@
       "value": "अधिकतम बिटरेट"
     }
   ],
+  "settingsManifest.playback.next_up_enabled.description": [
+    {
+      "type": 0,
+      "value": "एपिसोड खत्म होने के करीब “अगले एपिसोड” कार्ड दिखाएँ।"
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.label": [
+    {
+      "type": 0,
+      "value": "अगले एपिसोड दिखाएँ"
+    }
+  ],
   "settingsManifest.playback.next_up_prompt_seconds.description": [
     {
       "type": 0,
@@ -2733,6 +3279,18 @@
     {
       "type": 0,
       "value": "सबटाइटल का रूप"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.description": [
+    {
+      "type": 0,
+      "value": "SDR, HDR और Dolby Vision प्लेबैक के लिए सबटाइटल की ब्राइटनेस अलग-अलग सेट करें।"
+    }
+  ],
+  "settingsManifest.playback.subtitle_brightness.label": [
+    {
+      "type": 0,
+      "value": "सबटाइटल की ब्राइटनेस"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -3347,6 +3905,18 @@
       "value": "कार्ड के क्विक ऐक्शन चालू"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "किसी सीरीज़ या सीज़न को देखना शुरू करने से पहले, उसके पोस्टर पर दिखाएँ कि उसमें कितने एपिसोड हैं।"
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "शुरू न की गई सीरीज़ पर एपिसोड की संख्या"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -3769,6 +4339,84 @@
       "value": "शफ़ल बंद करें"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " अब पार्टी में हैं"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ने पार्टी छोड़ दी"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ने प्लेबैक रोक दिया"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ने प्लेबैक फिर से शुरू किया"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ने पोज़िशन बदलकर "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " कर दी"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ने इंट्रो स्किप किया"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ने रीकैप स्किप किया"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -3791,6 +4439,164 @@
     {
       "type": 0,
       "value": "पार्टी खत्म करें"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "एपिसोड खत्म होने पर"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "अगले एपिसोड का ऑटोप्ले"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "रद्द करें"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "प्लेबैक कंट्रोल"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " से॰ में चलेगा"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "सभी"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "आपके Watch Party विकल्पों से छिपाया गया"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "मेरे लिए छिपाएँ"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "सिर्फ़ होस्ट"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "मेहमान चला और रोक सकते हैं"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "सिर्फ़ होस्ट आगे-पीछे कर सकते हैं"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "देखना जारी रखें"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "अभी चलाएँ"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "अगला एपिसोड तैयार हो रहा है…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " में से "
+    },
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": " तैयार"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "शुरू से चलाएँ"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " से जारी रखें"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "सभी लोग चला, रोक, आगे-पीछे और इंट्रो स्किप कर सकते हैं"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "शुरू हो रहा है…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "सभी के लिए इसके बाद"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "साथ में देखना जारी रखें"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "पहले जैसा करें"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "होस्ट का इंतज़ार करें"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -9520,7 +10326,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "लाइब्रेरी की ignore फ़ाइलें इस फ़ाइल को बाहर रखती हैं, इसलिए इसे स्कैन नहीं किया गया।"
+      "value": "स्कैन इस पाथ को छोड़ देते हैं, क्योंकि फ़ाइल या कोई फ़ोल्डर छिपा हुआ है, या लाइब्रेरी का कोई अनदेखा करने वाला नियम इसे बाहर रखता है।"
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -23074,7 +23880,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "इस खाते से पासवर्ड से साइन इन नहीं किया जा सकता, इसलिए यह ब्रेक-ग्लास खाते का काम नहीं कर सकता। इसके लिए पासवर्ड सेट करें।"
+      "value": "इस खाते से पासवर्ड से साइन इन नहीं किया जा सकता, इसलिए यह ब्रेक-ग्लास खाते का काम नहीं कर सकता।"
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -23513,6 +24319,12 @@
     {
       "type": 0,
       "value": " के लिए Silo पासवर्ड से साइन इन किया जा सकता है।"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "अपने खाते के लिए Silo पासवर्ड सेट करने को सर्वर के मालिक से कहें।"
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -26326,6 +27138,12 @@
     {
       "type": 0,
       "value": "अभी फिर से कोशिश करें"
+    }
+  ],
+  "web.admin.common.libraryEditor.matcher.runtimeMismatch": [
+    {
+      "type": 0,
+      "value": "फ़िल्म का रनटाइम वीडियो फ़ाइल की लंबाई से बहुत ज़्यादा अलग है।"
     }
   ],
   "web.admin.common.libraryEditor.matcher.score": [
@@ -29768,6 +30586,12 @@
       "value": "मार्कर इतिहास"
     }
   ],
+  "web.admin.common.title.header.metadata": [
+    {
+      "type": 0,
+      "value": "मेटाडेटा मैनेजर"
+    }
+  ],
   "web.admin.common.title.header.nodes": [
     {
       "type": 0,
@@ -29970,6 +30794,12 @@
     {
       "type": 0,
       "value": "एडमिन मार्कर इतिहास"
+    }
+  ],
+  "web.admin.common.title.tab.metadata": [
+    {
+      "type": 0,
+      "value": "एडमिन मेटाडेटा मैनेजर"
     }
   ],
   "web.admin.common.title.tab.nodes": [
@@ -36334,6 +37164,12 @@
     {
       "type": 0,
       "value": " दबाएँ।"
+    }
+  ],
+  "web.admin.devices.subtitleBrightnessTitle": [
+    {
+      "type": 0,
+      "value": "सबटाइटल की ब्राइटनेस"
     }
   ],
   "web.admin.devices.title": [
@@ -45441,6 +46277,12 @@
       "value": "इन्हें लाने के लिए, हर व्यक्ति को सेटिंग → इतिहास इंपोर्ट में अपने Plex खाते से इंपोर्ट करना होगा।"
     }
   ],
+  "web.admin.historyImport.plexLimits.ratings": [
+    {
+      "type": 0,
+      "value": "रेटिंग"
+    }
+  ],
   "web.admin.historyImport.plexLimits.resumePoints": [
     {
       "type": 0,
@@ -45763,6 +46605,12 @@
     {
       "type": 0,
       "value": "मैच हुए"
+    }
+  ],
+  "web.admin.historyImport.runs.stat.ratings": [
+    {
+      "type": 0,
+      "value": "रेटिंग"
     }
   ],
   "web.admin.historyImport.runs.stat.skipped": [
@@ -47599,6 +48447,306 @@
     {
       "type": 0,
       "value": " आपके डैशबोर्ड पर है। डैशबोर्ड खोलें।"
+    }
+  ],
+  "web.admin.insights.ai.chart.byFeature": [
+    {
+      "type": 0,
+      "value": "फ़ीचर के अनुसार"
+    }
+  ],
+  "web.admin.insights.ai.chart.byModel": [
+    {
+      "type": 0,
+      "value": "मॉडल के अनुसार"
+    }
+  ],
+  "web.admin.insights.ai.chart.empty": [
+    {
+      "type": 0,
+      "value": "इस अवधि में कोई टोकन नहीं"
+    }
+  ],
+  "web.admin.insights.ai.chart.input": [
+    {
+      "type": 0,
+      "value": "इनपुट"
+    }
+  ],
+  "web.admin.insights.ai.chart.label": [
+    {
+      "type": 0,
+      "value": "हर दिन AI टोकन"
+    }
+  ],
+  "web.admin.insights.ai.chart.output": [
+    {
+      "type": 0,
+      "value": "आउटपुट"
+    }
+  ],
+  "web.admin.insights.ai.chart.subtitle": [
+    {
+      "type": 0,
+      "value": "सभी AI प्रोवाइडर के इनपुट और आउटपुट टोकन"
+    }
+  ],
+  "web.admin.insights.ai.chart.title": [
+    {
+      "type": 0,
+      "value": "हर दिन टोकन"
+    }
+  ],
+  "web.admin.insights.ai.chart.total": [
+    {
+      "type": 0,
+      "value": "कुल"
+    }
+  ],
+  "web.admin.insights.ai.column.cached": [
+    {
+      "type": 0,
+      "value": "कैश किया गया"
+    }
+  ],
+  "web.admin.insights.ai.column.feature": [
+    {
+      "type": 0,
+      "value": "फ़ीचर"
+    }
+  ],
+  "web.admin.insights.ai.column.input": [
+    {
+      "type": 0,
+      "value": "इनपुट"
+    }
+  ],
+  "web.admin.insights.ai.column.model": [
+    {
+      "type": 0,
+      "value": "मॉडल"
+    }
+  ],
+  "web.admin.insights.ai.column.models": [
+    {
+      "type": 0,
+      "value": "मॉडल"
+    }
+  ],
+  "web.admin.insights.ai.column.output": [
+    {
+      "type": 0,
+      "value": "आउटपुट"
+    }
+  ],
+  "web.admin.insights.ai.column.requests": [
+    {
+      "type": 0,
+      "value": "अनुरोध"
+    }
+  ],
+  "web.admin.insights.ai.column.share": [
+    {
+      "type": 0,
+      "value": "हिस्सा"
+    }
+  ],
+  "web.admin.insights.ai.column.total": [
+    {
+      "type": 0,
+      "value": "कुल"
+    }
+  ],
+  "web.admin.insights.ai.column.usage": [
+    {
+      "type": 0,
+      "value": "इस्तेमाल"
+    }
+  ],
+  "web.admin.insights.ai.empty": [
+    {
+      "type": 0,
+      "value": "इस अवधि में AI का कोई इस्तेमाल नहीं हुआ।"
+    }
+  ],
+  "web.admin.insights.ai.feature.embeddings": [
+    {
+      "type": 0,
+      "value": "सुझाव और खोज"
+    }
+  ],
+  "web.admin.insights.ai.feature.metadataTranslation": [
+    {
+      "type": 0,
+      "value": "मेटाडेटा अनुवाद"
+    }
+  ],
+  "web.admin.insights.ai.feature.subtitleTranslation": [
+    {
+      "type": 0,
+      "value": "सबटाइटल अनुवाद"
+    }
+  ],
+  "web.admin.insights.ai.feature.transcription": [
+    {
+      "type": 0,
+      "value": "सबटाइटल ट्रांसक्रिप्शन"
+    }
+  ],
+  "web.admin.insights.ai.feature.unattributed": [
+    {
+      "type": 0,
+      "value": "अन्य"
+    }
+  ],
+  "web.admin.insights.ai.features.audio": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " ऑडियो"
+    }
+  ],
+  "web.admin.insights.ai.features.title": [
+    {
+      "type": 0,
+      "value": "फ़ीचर के अनुसार"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audio": [
+    {
+      "type": 0,
+      "value": "ट्रांसक्राइब किया गया ऑडियो"
+    }
+  ],
+  "web.admin.insights.ai.kpi.audioDetail": [
+    {
+      "type": 0,
+      "value": "स्पीच मॉडल टोकन नहीं, ऑडियो गिनते हैं"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requests": [
+    {
+      "type": 0,
+      "value": "अनुरोध"
+    }
+  ],
+  "web.admin.insights.ai.kpi.requestsPerDay": [
+    {
+      "type": 0,
+      "value": "औसतन हर दिन "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.insights.ai.kpi.tokenSplit": [
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " इनपुट · "
+    },
+    {
+      "type": 1,
+      "value": "output"
+    },
+    {
+      "type": 0,
+      "value": " आउटपुट"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModel": [
+    {
+      "type": 0,
+      "value": "सबसे ज़्यादा इस्तेमाल किया गया मॉडल"
+    }
+  ],
+  "web.admin.insights.ai.kpi.topModelDetail": [
+    {
+      "type": 0,
+      "value": "टोकन का "
+    },
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.admin.insights.ai.kpi.totalTokens": [
+    {
+      "type": 0,
+      "value": "कुल टोकन"
+    }
+  ],
+  "web.admin.insights.ai.models.audio": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " ऑडियो"
+    }
+  ],
+  "web.admin.insights.ai.models.local": [
+    {
+      "type": 0,
+      "value": "लोकल"
+    }
+  ],
+  "web.admin.insights.ai.models.note": [
+    {
+      "type": 0,
+      "value": "कैश किया गया इनपुट, इनपुट में शामिल है। रीज़निंग टोकन, आउटपुट में शामिल हैं।"
+    }
+  ],
+  "web.admin.insights.ai.models.removedProvider": [
+    {
+      "type": 0,
+      "value": "हटाया गया प्रोवाइडर"
+    }
+  ],
+  "web.admin.insights.ai.models.title": [
+    {
+      "type": 0,
+      "value": "मॉडल के अनुसार"
+    }
+  ],
+  "web.admin.insights.ai.tokens": [
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": " टोकन"
+    }
+  ],
+  "web.admin.insights.ai.trackingSince": [
+    {
+      "type": 0,
+      "value": "AI का इस्तेमाल "
+    },
+    {
+      "type": 1,
+      "value": "since"
+    },
+    {
+      "type": 0,
+      "value": " से गिना जा रहा है। इससे पहले के अनुरोध दर्ज नहीं किए गए।"
     }
   ],
   "web.admin.insights.bandwidth.chart.apiServer": [
@@ -49443,6 +50591,916 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.insights.problems.card.failedStarts": [
+    {
+      "type": 0,
+      "value": "विफल शुरुआतें"
+    }
+  ],
+  "web.admin.insights.problems.card.inSessions": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " सेशन में से "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " सेशन में से "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " सेशन में से "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.card.inSessionsOnly": [
+    {
+      "type": 0,
+      "value": "सेशन में "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.insights.problems.card.notCounted": [
+    {
+      "type": 0,
+      "value": "समस्याओं में नहीं गिने गए"
+    }
+  ],
+  "web.admin.insights.problems.card.problems": [
+    {
+      "type": 0,
+      "value": "समस्याएँ"
+    }
+  ],
+  "web.admin.insights.problems.card.refusedByServer": [
+    {
+      "type": 0,
+      "value": "सर्वर ने "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " अस्वीकार कीं"
+    }
+  ],
+  "web.admin.insights.problems.card.refusedStarts": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " अस्वीकार की गई शुरुआत"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " अस्वीकार की गई शुरुआतें"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " अस्वीकार की गई शुरुआतें"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.card.webUnverified": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " वेब सेशन असत्यापित"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " वेब सेशन असत्यापित"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " वेब सेशन असत्यापित"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.chip.device": [
+    {
+      "type": 0,
+      "value": "डिवाइस: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.insights.problems.column.clientDevice": [
+    {
+      "type": 0,
+      "value": "क्लाइंट / डिवाइस"
+    }
+  ],
+  "web.admin.insights.problems.column.evidence": [
+    {
+      "type": 0,
+      "value": "सबूत"
+    }
+  ],
+  "web.admin.insights.problems.column.kind": [
+    {
+      "type": 0,
+      "value": "प्रकार"
+    }
+  ],
+  "web.admin.insights.problems.column.last": [
+    {
+      "type": 0,
+      "value": "आखिरी"
+    }
+  ],
+  "web.admin.insights.problems.column.problem": [
+    {
+      "type": 0,
+      "value": "समस्या"
+    }
+  ],
+  "web.admin.insights.problems.column.reason": [
+    {
+      "type": 0,
+      "value": "वजह"
+    }
+  ],
+  "web.admin.insights.problems.column.times": [
+    {
+      "type": 0,
+      "value": "बार"
+    }
+  ],
+  "web.admin.insights.problems.column.title": [
+    {
+      "type": 0,
+      "value": "टाइटल"
+    }
+  ],
+  "web.admin.insights.problems.column.when": [
+    {
+      "type": 0,
+      "value": "कब"
+    }
+  ],
+  "web.admin.insights.problems.column.who": [
+    {
+      "type": 0,
+      "value": "कौन"
+    }
+  ],
+  "web.admin.insights.problems.column.withPicture": [
+    {
+      "type": 0,
+      "value": "तस्वीर के साथ"
+    }
+  ],
+  "web.admin.insights.problems.coverage": [
+    {
+      "type": 5,
+      "value": "sessions_amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " में से "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": " सेशन में तस्वीर दिखने की रिपोर्ट मिली।"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " में से "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": " सेशन में तस्वीर दिखने की रिपोर्ट मिली।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " में से "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": " सेशन में तस्वीर दिखने की रिपोर्ट मिली।"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 5,
+      "value": "unreported_amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": " सेशन ने कोई रिपोर्ट नहीं भेजी।"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": " सेशन ने कोई रिपोर्ट नहीं भेजी।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": " सेशन ने कोई रिपोर्ट नहीं भेजी।"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " रिपोर्ट "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " से उपलब्ध हैं।"
+    }
+  ],
+  "web.admin.insights.problems.empty.noProblems": [
+    {
+      "type": 0,
+      "value": "इस अवधि में कोई समस्या नहीं।"
+    }
+  ],
+  "web.admin.insights.problems.empty.noReports": [
+    {
+      "type": 0,
+      "value": "इन सेशन के लिए प्लेबैक की कोई रिपोर्ट उपलब्ध नहीं है। रिपोर्ट इस अपडेट से शुरू होती हैं, और कुछ ऐप, जैसे Jellyfin प्लेयर, इन्हें कभी नहीं भेजते।"
+    }
+  ],
+  "web.admin.insights.problems.empty.noSessions": [
+    {
+      "type": 0,
+      "value": "इस अवधि में कोई सेशन नहीं।"
+    }
+  ],
+  "web.admin.insights.problems.evidence.noPicture": [
+    {
+      "type": 0,
+      "value": "शुरू होने के "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " बाद बिना तस्वीर के रुक गया"
+    }
+  ],
+  "web.admin.insights.problems.evidence.playerError": [
+    {
+      "type": 0,
+      "value": "प्लेयर की गड़बड़ी: "
+    },
+    {
+      "type": 1,
+      "value": "classification"
+    }
+  ],
+  "web.admin.insights.problems.evidence.serverEnded": [
+    {
+      "type": 0,
+      "value": "सर्वर ने सेशन खत्म कर दिया"
+    }
+  ],
+  "web.admin.insights.problems.evidence.stalled": [
+    {
+      "type": 1,
+      "value": "played"
+    },
+    {
+      "type": 0,
+      "value": " में से "
+    },
+    {
+      "type": 1,
+      "value": "stall"
+    },
+    {
+      "type": 0,
+      "value": " अटका रहा ("
+    },
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": "%)"
+    }
+  ],
+  "web.admin.insights.problems.filter.allReasons": [
+    {
+      "type": 0,
+      "value": "सभी वजहें"
+    }
+  ],
+  "web.admin.insights.problems.group.noConversion": [
+    {
+      "type": 0,
+      "value": "कोई कन्वर्ज़न नहीं"
+    }
+  ],
+  "web.admin.insights.problems.group.unknown": [
+    {
+      "type": 0,
+      "value": "अज्ञात"
+    }
+  ],
+  "web.admin.insights.problems.group.unverified": [
+    {
+      "type": 0,
+      "value": "("
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " असत्यापित)"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.adaptationReason": [
+    {
+      "type": 0,
+      "value": "कन्वर्ज़न की वजह"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.client": [
+    {
+      "type": 0,
+      "value": "क्लाइंट"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.device": [
+    {
+      "type": 0,
+      "value": "डिवाइस"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.hint": [
+    {
+      "type": 0,
+      "value": "फ़िल्टर करने के लिए किसी पंक्ति पर क्लिक करें"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.label": [
+    {
+      "type": 0,
+      "value": "इसके अनुसार ग्रुप करें"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.playMethod": [
+    {
+      "type": 0,
+      "value": "प्ले का तरीका"
+    }
+  ],
+  "web.admin.insights.problems.kind.endedBeforePicture": [
+    {
+      "type": 0,
+      "value": "तस्वीर से पहले खत्म"
+    }
+  ],
+  "web.admin.insights.problems.kind.failedStart": [
+    {
+      "type": 0,
+      "value": "विफल शुरुआत"
+    }
+  ],
+  "web.admin.insights.problems.kind.fault": [
+    {
+      "type": 0,
+      "value": "खराबी"
+    }
+  ],
+  "web.admin.insights.problems.kind.heavyBuffering": [
+    {
+      "type": 0,
+      "value": "ज़्यादा बफ़रिंग"
+    }
+  ],
+  "web.admin.insights.problems.kind.notSupported": [
+    {
+      "type": 0,
+      "value": "समर्थित नहीं"
+    }
+  ],
+  "web.admin.insights.problems.kind.policy": [
+    {
+      "type": 0,
+      "value": "नीति"
+    }
+  ],
+  "web.admin.insights.problems.policyRefusals": [
+    {
+      "type": 0,
+      "value": "नीति के कारण अस्वीकार: "
+    },
+    {
+      "type": 1,
+      "value": "policy"
+    },
+    {
+      "type": 0,
+      "value": "। समस्याओं में नहीं गिने गए।"
+    }
+  ],
+  "web.admin.insights.problems.reason.adaptation_exhausted": [
+    {
+      "type": 0,
+      "value": "हर रूट पहले ही आज़माया जा चुका है"
+    }
+  ],
+  "web.admin.insights.problems.reason.adaptation_unavailable": [
+    {
+      "type": 0,
+      "value": "ऐसा कोई रूट नहीं जिसे क्लाइंट चला सके"
+    }
+  ],
+  "web.admin.insights.problems.reason.audio_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "ऑडियो कन्वर्ट नहीं किया जा सकता"
+    }
+  ],
+  "web.admin.insights.problems.reason.audio_transcoding_disabled": [
+    {
+      "type": 0,
+      "value": "ऑडियो ट्रांसकोडिंग बंद है"
+    }
+  ],
+  "web.admin.insights.problems.reason.bitrate_policy_unavailable": [
+    {
+      "type": 0,
+      "value": "बिटरेट सीमा के भीतर कोई रूट नहीं"
+    }
+  ],
+  "web.admin.insights.problems.reason.capacity_unavailable": [
+    {
+      "type": 0,
+      "value": "कोई क्षमता उपलब्ध नहीं"
+    }
+  ],
+  "web.admin.insights.problems.reason.client_hls_unsupported": [
+    {
+      "type": 0,
+      "value": "क्लाइंट HLS का समर्थन नहीं करता"
+    }
+  ],
+  "web.admin.insights.problems.reason.conversion_tool_unavailable": [
+    {
+      "type": 0,
+      "value": "कन्वर्ज़न टूल मौजूद नहीं"
+    }
+  ],
+  "web.admin.insights.problems.reason.dv_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "Dolby Vision कन्वर्ट नहीं किया जा सकता"
+    }
+  ],
+  "web.admin.insights.problems.reason.hdr_transcode_unsupported": [
+    {
+      "type": 0,
+      "value": "HDR ट्रांसकोड नहीं किया जा सकता"
+    }
+  ],
+  "web.admin.insights.problems.reason.internal_error": [
+    {
+      "type": 0,
+      "value": "सर्वर की गड़बड़ी"
+    }
+  ],
+  "web.admin.insights.problems.reason.local_transcode_disabled": [
+    {
+      "type": 0,
+      "value": "इस सर्वर पर ट्रांसकोडिंग बंद है"
+    }
+  ],
+  "web.admin.insights.problems.reason.no_alternate_version": [
+    {
+      "type": 0,
+      "value": "चलाने के लिए कोई दूसरा वर्शन नहीं"
+    }
+  ],
+  "web.admin.insights.problems.reason.policy_denied": [
+    {
+      "type": 0,
+      "value": "सर्वर नीति ने अस्वीकार किया"
+    }
+  ],
+  "web.admin.insights.problems.reason.route_capacity_unavailable": [
+    {
+      "type": 0,
+      "value": "रूट पर कोई क्षमता नहीं"
+    }
+  ],
+  "web.admin.insights.problems.reason.routing_policy_unsatisfied": [
+    {
+      "type": 0,
+      "value": "ऐसा कोई रूट नहीं जिसकी रूटिंग नीति अनुमति दे"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_metadata_incomplete": [
+    {
+      "type": 0,
+      "value": "फ़ाइल की अभी जाँच नहीं हुई"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_unavailable": [
+    {
+      "type": 0,
+      "value": "फ़ाइल उपलब्ध नहीं"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_unreadable": [
+    {
+      "type": 0,
+      "value": "फ़ाइल पढ़ी नहीं जा सकती"
+    }
+  ],
+  "web.admin.insights.problems.reason.stream_limit_reached": [
+    {
+      "type": 0,
+      "value": "स्ट्रीम की सीमा पूरी हो गई"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_burn_in_source_unsupported": [
+    {
+      "type": 0,
+      "value": "सबटाइटल को उसके सोर्स से बर्न-इन नहीं किया जा सकता"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_codec_unsupported": [
+    {
+      "type": 0,
+      "value": "सबटाइटल फ़ॉर्मैट समर्थित नहीं"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "सबटाइटल बर्न-इन नहीं किया जा सकता"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_track_invalid": [
+    {
+      "type": 0,
+      "value": "सबटाइटल ट्रैक मान्य नहीं"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_track_unavailable": [
+    {
+      "type": 0,
+      "value": "सबटाइटल ट्रैक उपलब्ध नहीं"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_unavailable_in_version": [
+    {
+      "type": 0,
+      "value": "इस वर्शन में सबटाइटल नहीं"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_limit_reached": [
+    {
+      "type": 0,
+      "value": "ट्रांसकोड की सीमा पूरी हो गई"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_node_unavailable": [
+    {
+      "type": 0,
+      "value": "कोई ट्रांसकोड नोड उपलब्ध नहीं"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_start_failed": [
+    {
+      "type": 0,
+      "value": "ट्रांसकोड शुरू नहीं हो सका"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcoding_disabled": [
+    {
+      "type": 0,
+      "value": "ट्रांसकोडिंग बंद है"
+    }
+  ],
+  "web.admin.insights.problems.reason.video_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "वीडियो कन्वर्ट नहीं किया जा सकता"
+    }
+  ],
+  "web.admin.insights.problems.recentProblems": [
+    {
+      "type": 0,
+      "value": "हाल की समस्याएँ"
+    }
+  ],
+  "web.admin.insights.problems.refusalRetention": [
+    {
+      "type": 0,
+      "value": "अस्वीकार की गई शुरुआतें 90 दिनों तक रखी जाती हैं।"
+    }
+  ],
+  "web.admin.insights.problems.refusedStarts": [
+    {
+      "type": 0,
+      "value": "अस्वीकार की गई शुरुआतें"
+    }
+  ],
+  "web.admin.insights.problems.truncated.groups": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "सबसे ज़्यादा सेशन वाला "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " ग्रुप दिखाया जा रहा है।"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "सबसे ज़्यादा सेशन वाले "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " ग्रुप दिखाए जा रहे हैं।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "सबसे ज़्यादा सेशन वाले "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " ग्रुप दिखाए जा रहे हैं।"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " और देखने के लिए अवधि या फ़िल्टर सीमित करें।"
+    }
+  ],
+  "web.admin.insights.problems.truncated.newest": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "सबसे नई "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " पंक्ति दिखाई जा रही है।"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "सबसे नई "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " पंक्तियाँ दिखाई जा रही हैं।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "सबसे नई "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " पंक्तियाँ दिखाई जा रही हैं।"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " और देखने के लिए अवधि या फ़िल्टर सीमित करें।"
+    }
+  ],
+  "web.admin.insights.problems.unverifiedTooltip": [
+    {
+      "type": 0,
+      "value": "इस अपडेट से पहले लोड हुए Silo Web प्लेयर, ब्लॉक किए गए ऑटोप्ले को बफ़रिंग के रूप में गिन सकते हैं। पेज फिर से लोड होने तक उनके बफ़रिंग के आँकड़े शामिल नहीं किए जाते।"
+    }
+  ],
   "web.admin.insights.range.1y": [
     {
       "type": 0,
@@ -49531,6 +51589,12 @@
       "value": "प्लेबैक"
     }
   ],
+  "web.admin.insights.tabs.ai": [
+    {
+      "type": 0,
+      "value": "AI इस्तेमाल"
+    }
+  ],
   "web.admin.insights.tabs.bandwidth": [
     {
       "type": 0,
@@ -49553,6 +51617,12 @@
     {
       "type": 0,
       "value": "लोग"
+    }
+  ],
+  "web.admin.insights.tabs.problems": [
+    {
+      "type": 0,
+      "value": "समस्याएँ"
     }
   ],
   "web.admin.insights.tabs.titles": [
@@ -50231,6 +52301,30 @@
       "value": "एक टाइटल पर फ़िल्टर किया गया"
     }
   ],
+  "web.admin.issues.relay.canceled": [
+    {
+      "type": 0,
+      "value": "ट्रैकर को नहीं भेजा गया"
+    }
+  ],
+  "web.admin.issues.relay.failed": [
+    {
+      "type": 0,
+      "value": "ट्रैकर ने पुष्टि नहीं की"
+    }
+  ],
+  "web.admin.issues.relay.pending": [
+    {
+      "type": 0,
+      "value": "ट्रैकर को भेजा जा रहा है"
+    }
+  ],
+  "web.admin.issues.relay.sent": [
+    {
+      "type": 0,
+      "value": "ट्रैकर को भेजा गया"
+    }
+  ],
   "web.admin.issues.reply.everyone": [
     {
       "type": 0,
@@ -50361,6 +52455,140 @@
       "value": "समस्याएँ"
     }
   ],
+  "web.admin.issues.sheet.allCurrentVersions": [
+    {
+      "type": 0,
+      "value": "डिस्क पर मौजूद सभी मौजूदा वर्शन दिखाए जा रहे हैं।"
+    }
+  ],
+  "web.admin.issues.sheet.copiedIssueLink": [
+    {
+      "type": 0,
+      "value": "समस्या का लिंक कॉपी किया गया"
+    }
+  ],
+  "web.admin.issues.sheet.copiedItemLink": [
+    {
+      "type": 0,
+      "value": "आइटम का लिंक कॉपी किया गया"
+    }
+  ],
+  "web.admin.issues.sheet.copiedPath": [
+    {
+      "type": 0,
+      "value": "पाथ कॉपी किया गया"
+    }
+  ],
+  "web.admin.issues.sheet.copiedPaths": [
+    {
+      "type": 0,
+      "value": "पाथ कॉपी किए गए"
+    }
+  ],
+  "web.admin.issues.sheet.copiedSummary": [
+    {
+      "type": 0,
+      "value": "सारांश कॉपी किया गया"
+    }
+  ],
+  "web.admin.issues.sheet.copyFailed": [
+    {
+      "type": 0,
+      "value": "क्लिपबोर्ड पर कॉपी नहीं किया जा सका।"
+    }
+  ],
+  "web.admin.issues.sheet.copyFilePaths": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "फ़ाइल पाथ कॉपी करें"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "फ़ाइलों के पाथ कॉपी करें"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.copyFolderPaths": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "फ़ोल्डर पाथ कॉपी करें"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "फ़ोल्डरों के पाथ कॉपी करें"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.copyIssueLink": [
+    {
+      "type": 0,
+      "value": "समस्या का लिंक कॉपी करें"
+    }
+  ],
+  "web.admin.issues.sheet.copyItemLink": [
+    {
+      "type": 0,
+      "value": "आइटम का लिंक कॉपी करें"
+    }
+  ],
+  "web.admin.issues.sheet.copyMore": [
+    {
+      "type": 0,
+      "value": "कॉपी करने के और विकल्प"
+    }
+  ],
+  "web.admin.issues.sheet.copyPath": [
+    {
+      "type": 0,
+      "value": "पाथ कॉपी करें"
+    }
+  ],
+  "web.admin.issues.sheet.copyPathFor": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " का पाथ कॉपी करें"
+    }
+  ],
+  "web.admin.issues.sheet.copySummary": [
+    {
+      "type": 0,
+      "value": "सारांश कॉपी करें"
+    }
+  ],
   "web.admin.issues.sheet.created": [
     {
       "type": 0,
@@ -50389,6 +52617,64 @@
     {
       "type": 0,
       "value": "खारिज करें"
+    }
+  ],
+  "web.admin.issues.sheet.fileMissing": [
+    {
+      "type": 0,
+      "value": "मौजूद नहीं"
+    }
+  ],
+  "web.admin.issues.sheet.filesHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "फ़ाइल"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "फ़ाइलें"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.sheet.foldersHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "फ़ोल्डर"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "फ़ोल्डर"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.issues.sheet.forward": [
@@ -50437,6 +52723,24 @@
     {
       "type": 0,
       "value": "क्लाइंट की जानकारी"
+    }
+  ],
+  "web.admin.issues.sheet.openExternal": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "id"
+    },
+    {
+      "type": 0,
+      "value": ") खोलें"
     }
   ],
   "web.admin.issues.sheet.playback": [
@@ -50503,6 +52807,24 @@
     {
       "type": 0,
       "value": "टाइमलाइन"
+    }
+  ],
+  "web.admin.issues.sheet.titleWithYear": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": ")"
     }
   ],
   "web.admin.issues.sheet.tracker": [
@@ -50573,6 +52895,226 @@
     {
       "type": 0,
       "value": "यह समस्या हल करें?"
+    }
+  ],
+  "web.admin.issues.summary.commentEntry": [
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "): "
+    },
+    {
+      "type": 1,
+      "value": "body"
+    }
+  ],
+  "web.admin.issues.summary.commentsHeading": [
+    {
+      "type": 0,
+      "value": "टिप्पणियाँ:"
+    }
+  ],
+  "web.admin.issues.summary.file": [
+    {
+      "type": 0,
+      "value": "फ़ाइल: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.fileListEntry": [
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.fileWithMeta": [
+    {
+      "type": 0,
+      "value": "फ़ाइल: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.issues.summary.filesHeading": [
+    {
+      "type": 0,
+      "value": "फ़ाइलें:"
+    }
+  ],
+  "web.admin.issues.summary.folder": [
+    {
+      "type": 0,
+      "value": "फ़ोल्डर: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.admin.issues.summary.foldersHeading": [
+    {
+      "type": 0,
+      "value": "फ़ोल्डर:"
+    }
+  ],
+  "web.admin.issues.summary.heading": [
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": " — "
+    },
+    {
+      "type": 1,
+      "value": "category"
+    }
+  ],
+  "web.admin.issues.summary.ids": [
+    {
+      "type": 0,
+      "value": "ID: "
+    },
+    {
+      "type": 1,
+      "value": "ids"
+    }
+  ],
+  "web.admin.issues.summary.note": [
+    {
+      "type": 0,
+      "value": "समाधान का नोट: "
+    },
+    {
+      "type": 1,
+      "value": "note"
+    }
+  ],
+  "web.admin.issues.summary.observations": [
+    {
+      "type": 0,
+      "value": "क्लाइंट: "
+    },
+    {
+      "type": 1,
+      "value": "details"
+    }
+  ],
+  "web.admin.issues.summary.playback": [
+    {
+      "type": 0,
+      "value": "प्लेबैक: "
+    },
+    {
+      "type": 1,
+      "value": "details"
+    }
+  ],
+  "web.admin.issues.summary.reportsHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "रिपोर्ट ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "):"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "रिपोर्ट ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "):"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.issues.summary.status": [
+    {
+      "type": 0,
+      "value": "स्टेटस: "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "web.admin.issues.summary.tracker": [
+    {
+      "type": 0,
+      "value": "ट्रैकर: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.issues.summary.version": [
+    {
+      "type": 0,
+      "value": "वर्शन: "
+    },
+    {
+      "type": 1,
+      "value": "version"
     }
   ],
   "web.admin.issues.toast.deleteFailed": [
@@ -50737,6 +53279,20 @@
       "value": "सेव की गई"
     }
   ],
+  "web.admin.issues.trackers.editor.categoriesNote": [
+    {
+      "type": 0,
+      "value": "यह ट्रैकर "
+    },
+    {
+      "type": 1,
+      "value": "categories"
+    },
+    {
+      "type": 0,
+      "value": " से जुड़ी समस्याएँ लेता है। बाकी समस्याएँ इसी सर्वर पर रहती हैं।"
+    }
+  ],
   "web.admin.issues.trackers.editor.description": [
     {
       "type": 0,
@@ -50805,6 +53361,18 @@
       "value": "नाम"
     }
   ],
+  "web.admin.issues.trackers.editor.relayComments": [
+    {
+      "type": 0,
+      "value": "टिप्पणियाँ ट्रैकर के साथ शेयर करें"
+    }
+  ],
+  "web.admin.issues.trackers.editor.relayCommentsDescription": [
+    {
+      "type": 0,
+      "value": "ट्रैकर को रिपोर्टरों की टिप्पणियाँ, उन रिपोर्टों का टेक्स्ट जो ट्रैकर में पहले से मौजूद किसी समस्या से जुड़ती हैं, और सभी रिपोर्टरों को दिए गए आपके जवाब भी भेजें। किसी एक रिपोर्टर को दिए गए जवाब यहीं रहते हैं। रिपोर्टरों को बताया जाता है कि उनका लिखा हुआ कहाँ जाता है।"
+    }
+  ],
   "web.admin.issues.trackers.editor.requestServer": [
     {
       "type": 0,
@@ -50839,6 +53407,18 @@
     {
       "type": 0,
       "value": "सेव हो रहा है…"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessages": [
+    {
+      "type": 0,
+      "value": "रिपोर्टरों को ट्रैकर के मैसेज दिखाएँ"
+    }
+  ],
+  "web.admin.issues.trackers.editor.showTrackerMessagesDescription": [
+    {
+      "type": 0,
+      "value": "ट्रैकर ने रिपोर्टरों के लिए जो मैसेज लिखे हैं, वे उन्हें एडमिन के जवाब के रूप में दिखते हैं। आपको हमेशा हर मैसेज दिखता है।"
     }
   ],
   "web.admin.issues.trackers.editor.url": [
@@ -53909,6 +56489,668 @@
       "value": "मार्कर प्रोवाइडर से कनेक्शन सफल रहा"
     }
   ],
+  "web.admin.metadata.allLibraries": [
+    {
+      "type": 0,
+      "value": "सभी लाइब्रेरी"
+    }
+  ],
+  "web.admin.metadata.artwork.allLocked": [
+    {
+      "type": 0,
+      "value": "सारा आर्टवर्क लॉक है।"
+    }
+  ],
+  "web.admin.metadata.artwork.allLockedShow": [
+    {
+      "type": 0,
+      "value": "सीज़न और एपिसोड समेत सारा आर्टवर्क लॉक है।"
+    }
+  ],
+  "web.admin.metadata.artwork.backdrop": [
+    {
+      "type": 0,
+      "value": "बैकड्रॉप"
+    }
+  ],
+  "web.admin.metadata.artwork.change": [
+    {
+      "type": 0,
+      "value": "बदलें"
+    }
+  ],
+  "web.admin.metadata.artwork.intro": [
+    {
+      "type": 0,
+      "value": "मेटाडेटा रीफ़्रेश होने पर भी किसी इमेज को बनाए रखने के लिए उसे लॉक करें। इमेज चुनने या अपलोड करने पर वह लॉक हो जाती है।"
+    }
+  ],
+  "web.admin.metadata.artwork.lockAll": [
+    {
+      "type": 0,
+      "value": "सारा आर्टवर्क लॉक करें"
+    }
+  ],
+  "web.admin.metadata.artwork.logo": [
+    {
+      "type": 0,
+      "value": "लोगो"
+    }
+  ],
+  "web.admin.metadata.artwork.movie": [
+    {
+      "type": 0,
+      "value": "फ़िल्म का आर्टवर्क"
+    }
+  ],
+  "web.admin.metadata.artwork.none": [
+    {
+      "type": 0,
+      "value": "कोई नहीं"
+    }
+  ],
+  "web.admin.metadata.artwork.poster": [
+    {
+      "type": 0,
+      "value": "पोस्टर"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonBackdrops": [
+    {
+      "type": 0,
+      "value": "सीज़न के बैकड्रॉप"
+    }
+  ],
+  "web.admin.metadata.artwork.seasonPosters": [
+    {
+      "type": 0,
+      "value": "सीज़न के पोस्टर"
+    }
+  ],
+  "web.admin.metadata.artwork.show": [
+    {
+      "type": 0,
+      "value": "सीरीज़ का आर्टवर्क"
+    }
+  ],
+  "web.admin.metadata.artwork.unlockAll": [
+    {
+      "type": 0,
+      "value": "सारा आर्टवर्क अनलॉक करें"
+    }
+  ],
+  "web.admin.metadata.back": [
+    {
+      "type": 0,
+      "value": "सभी टाइटल"
+    }
+  ],
+  "web.admin.metadata.changeArtwork": [
+    {
+      "type": 0,
+      "value": "आर्टवर्क बदलें"
+    }
+  ],
+  "web.admin.metadata.changeStill": [
+    {
+      "type": 0,
+      "value": "स्टिल बदलें"
+    }
+  ],
+  "web.admin.metadata.count": [
+    {
+      "type": 0,
+      "value": "टाइटल: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.countMore": [
+    {
+      "type": 0,
+      "value": "टाइटल: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "web.admin.metadata.editEpisode": [
+    {
+      "type": 0,
+      "value": "एपिसोड एडिट करें"
+    }
+  ],
+  "web.admin.metadata.editSeason": [
+    {
+      "type": 0,
+      "value": "सीज़न एडिट करें"
+    }
+  ],
+  "web.admin.metadata.empty.body": [
+    {
+      "type": 0,
+      "value": "इसका टेक्स्ट और आर्टवर्क एडिट करें, और जो बदलें उसे लॉक करें ताकि मेटाडेटा रीफ़्रेश होने पर भी वह बना रहे।"
+    }
+  ],
+  "web.admin.metadata.empty.title": [
+    {
+      "type": 0,
+      "value": "कोई फ़िल्म या सीरीज़ चुनें"
+    }
+  ],
+  "web.admin.metadata.episodeCount": [
+    {
+      "type": 0,
+      "value": "एपिसोड: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.episodeFallback": [
+    {
+      "type": 0,
+      "value": "एपिसोड "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodeNumber": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.metadata.episodes": [
+    {
+      "type": 0,
+      "value": "एपिसोड"
+    }
+  ],
+  "web.admin.metadata.filter.all": [
+    {
+      "type": 0,
+      "value": "सभी"
+    }
+  ],
+  "web.admin.metadata.filter.locked": [
+    {
+      "type": 0,
+      "value": "लॉक वाले"
+    }
+  ],
+  "web.admin.metadata.filter.missingArtwork": [
+    {
+      "type": 0,
+      "value": "आर्टवर्क गायब"
+    }
+  ],
+  "web.admin.metadata.filter.movies": [
+    {
+      "type": 0,
+      "value": "फ़िल्में"
+    }
+  ],
+  "web.admin.metadata.filter.shows": [
+    {
+      "type": 0,
+      "value": "सीरीज़"
+    }
+  ],
+  "web.admin.metadata.library": [
+    {
+      "type": 0,
+      "value": "लाइब्रेरी"
+    }
+  ],
+  "web.admin.metadata.listFailed": [
+    {
+      "type": 0,
+      "value": "टाइटल लोड नहीं किए जा सके।"
+    }
+  ],
+  "web.admin.metadata.loadFailed": [
+    {
+      "type": 0,
+      "value": "यह टाइटल लोड नहीं किया जा सका।"
+    }
+  ],
+  "web.admin.metadata.loading": [
+    {
+      "type": 0,
+      "value": "लोड हो रहा है…"
+    }
+  ],
+  "web.admin.metadata.lock.inheritedHint": [
+    {
+      "type": 0,
+      "value": "“सारा आर्टवर्क लॉक करें” से लॉक है"
+    }
+  ],
+  "web.admin.metadata.lock.locked": [
+    {
+      "type": 0,
+      "value": "लॉक है"
+    }
+  ],
+  "web.admin.metadata.lock.lockedHint": [
+    {
+      "type": 0,
+      "value": "लॉक है: रीफ़्रेश होने पर भी यह इमेज बनी रहती है। अनलॉक करने के लिए क्लिक करें।"
+    }
+  ],
+  "web.admin.metadata.lock.slot": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " लॉक करें"
+    }
+  ],
+  "web.admin.metadata.lock.still": [
+    {
+      "type": 0,
+      "value": "स्टिल लॉक करें"
+    }
+  ],
+  "web.admin.metadata.lock.stillLockedHint": [
+    {
+      "type": 0,
+      "value": "लॉक है: रीफ़्रेश होने पर भी यह स्टिल बना रहता है। अनलॉक करने के लिए क्लिक करें।"
+    }
+  ],
+  "web.admin.metadata.lock.stillUnlockedHint": [
+    {
+      "type": 0,
+      "value": "अनलॉक है: रीफ़्रेश होने पर यह स्टिल बदल सकता है। लॉक करने के लिए क्लिक करें।"
+    }
+  ],
+  "web.admin.metadata.lock.unlockedHint": [
+    {
+      "type": 0,
+      "value": "अनलॉक है: रीफ़्रेश होने पर यह इमेज बदल सकती है। लॉक करने के लिए क्लिक करें।"
+    }
+  ],
+  "web.admin.metadata.lockCount": [
+    {
+      "type": 0,
+      "value": "लॉक: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.lockedFields": [
+    {
+      "type": 0,
+      "value": "लॉक किए गए फ़ील्ड: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.metadata.noLocks": [
+    {
+      "type": 0,
+      "value": "कोई फ़ील्ड लॉक नहीं है"
+    }
+  ],
+  "web.admin.metadata.noMatches": [
+    {
+      "type": 0,
+      "value": "इन फ़िल्टर से कोई टाइटल मेल नहीं खाता।"
+    }
+  ],
+  "web.admin.metadata.noOverview": [
+    {
+      "type": 0,
+      "value": "कोई विवरण नहीं।"
+    }
+  ],
+  "web.admin.metadata.noSeasons": [
+    {
+      "type": 0,
+      "value": "इस सीरीज़ में अभी कोई सीज़न नहीं है।"
+    }
+  ],
+  "web.admin.metadata.openTitle": [
+    {
+      "type": 0,
+      "value": "टाइटल पेज खोलें"
+    }
+  ],
+  "web.admin.metadata.page.subtitle": [
+    {
+      "type": 0,
+      "value": "हर फ़िल्म और सीरीज़ की जानकारी और आर्टवर्क एडिट करें, और रीफ़्रेश होने पर जो बना रहना चाहिए उसे लॉक करें।"
+    }
+  ],
+  "web.admin.metadata.page.title": [
+    {
+      "type": 0,
+      "value": "मेटाडेटा मैनेजर"
+    }
+  ],
+  "web.admin.metadata.refresh": [
+    {
+      "type": 0,
+      "value": "मेटाडेटा रीफ़्रेश करें"
+    }
+  ],
+  "web.admin.metadata.retry": [
+    {
+      "type": 0,
+      "value": "फिर से कोशिश करें"
+    }
+  ],
+  "web.admin.metadata.search": [
+    {
+      "type": 0,
+      "value": "टाइटल खोजें"
+    }
+  ],
+  "web.admin.metadata.tab.artwork": [
+    {
+      "type": 0,
+      "value": "आर्टवर्क"
+    }
+  ],
+  "web.admin.metadata.tab.details": [
+    {
+      "type": 0,
+      "value": "जानकारी"
+    }
+  ],
+  "web.admin.metadata.tab.seasons": [
+    {
+      "type": 0,
+      "value": "सीज़न और एपिसोड"
+    }
+  ],
+  "web.admin.metadata.type.movie": [
+    {
+      "type": 0,
+      "value": "फ़िल्म"
+    }
+  ],
+  "web.admin.metadata.type.show": [
+    {
+      "type": 0,
+      "value": "सीरीज़"
+    }
+  ],
+  "web.admin.metadata.unmatched": [
+    {
+      "type": 0,
+      "value": "मैच नहीं हुआ"
+    }
+  ],
+  "web.admin.nodes.addMac.appHelp": [
+    {
+      "type": 0,
+      "value": "Mac पर Silo Node ऐप खोलें और यह टेक्स्ट उसमें पेस्ट करें। यह एक घंटे के भीतर, सिर्फ़ एक बार काम करता है।"
+    }
+  ],
+  "web.admin.nodes.addMac.appTab": [
+    {
+      "type": 0,
+      "value": "Silo Node ऐप"
+    }
+  ],
+  "web.admin.nodes.addMac.cancelPairing": [
+    {
+      "type": 0,
+      "value": "पेयरिंग रद्द करें"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.custom": [
+    {
+      "type": 0,
+      "value": "कस्टम पते"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.customHint": [
+    {
+      "type": 0,
+      "value": "दोनों पते खुद टाइप करें, जैसे रिवर्स प्रॉक्सी के पीछे होने पर।"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.local": [
+    {
+      "type": 0,
+      "value": "लोकल नेटवर्क"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.localHint": [
+    {
+      "type": 0,
+      "value": "सर्वर और Mac एक ही नेटवर्क पर हैं।"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscale": [
+    {
+      "type": 0,
+      "value": "Tailscale"
+    }
+  ],
+  "web.admin.nodes.addMac.connection.tailscaleHint": [
+    {
+      "type": 0,
+      "value": "दोनों एक ही tailnet पर हैं। Tailscale को सर्वर की मशीन पर ही चलना होगा, सिर्फ़ Silo के Tailscale प्लगइन में नहीं।"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionLabel": [
+    {
+      "type": 0,
+      "value": "सर्वर और Mac एक-दूसरे तक कैसे पहुँचते हैं"
+    }
+  ],
+  "web.admin.nodes.addMac.connectionsFailed": [
+    {
+      "type": 0,
+      "value": "इस सर्वर के पते लोड नहीं किए जा सके, इसलिए अभी पेयरिंग नहीं बनाई जा सकती।"
+    }
+  ],
+  "web.admin.nodes.addMac.copied": [
+    {
+      "type": 0,
+      "value": "कॉपी हो गया"
+    }
+  ],
+  "web.admin.nodes.addMac.copy": [
+    {
+      "type": 0,
+      "value": "कॉपी करें"
+    }
+  ],
+  "web.admin.nodes.addMac.create": [
+    {
+      "type": 0,
+      "value": "पेयरिंग बनाएँ"
+    }
+  ],
+  "web.admin.nodes.addMac.downloadApp": [
+    {
+      "type": 0,
+      "value": "Silo Node डाउनलोड करें"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressNotAllowed": [
+    {
+      "type": 0,
+      "value": "Mac ने ऐसा पता रिपोर्ट किया जो आपके नेटवर्क या Tailscale से बाहर है। कस्टम पते इस्तेमाल करें।"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.addressTaken": [
+    {
+      "type": 0,
+      "value": "Mac का पता पहले से कोई दूसरा नोड इस्तेमाल कर रहा है।"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.capabilitiesUnreadable": [
+    {
+      "type": 0,
+      "value": "सर्वर Mac तक पहुँच गया, लेकिन यह नहीं पढ़ सका कि Mac क्या-क्या कर सकता है।"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.noVideoToolbox": [
+    {
+      "type": 0,
+      "value": "Mac का FFmpeg, VideoToolbox जाँच में पास नहीं हुआ। Mac पर नोड का लॉग देखें।"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.notThisNode": [
+    {
+      "type": 0,
+      "value": "Mac के पते पर कोई और चीज़ जवाब दे रही है। पोर्ट जाँचें या कस्टम पते इस्तेमाल करें।"
+    }
+  ],
+  "web.admin.nodes.addMac.failure.unreachable": [
+    {
+      "type": 0,
+      "value": "सर्वर Mac तक नहीं पहुँच पा रहा है। अगर Mac का फ़ायरवॉल चालू है, तो Silo नोड के लिए इनकमिंग कनेक्शन की अनुमति दें, या कस्टम पते इस्तेमाल करें।"
+    }
+  ],
+  "web.admin.nodes.addMac.macAddressLabel": [
+    {
+      "type": 0,
+      "value": "Mac के लिए सर्वर जो पता इस्तेमाल करता है"
+    }
+  ],
+  "web.admin.nodes.addMac.nameLabel": [
+    {
+      "type": 0,
+      "value": "नाम"
+    }
+  ],
+  "web.admin.nodes.addMac.publicWarning": [
+    {
+      "type": 0,
+      "value": "यह सार्वजनिक पता लगता है, इसलिए नोड का वीडियो आपके नेटवर्क से बाहर जाएगा। हो सके तो लोकल या Tailscale पता इस्तेमाल करें।"
+    }
+  ],
+  "web.admin.nodes.addMac.requirements": [
+    {
+      "type": 0,
+      "value": "Mac में Apple silicon और ऐसा उपयोगकर्ता होना ज़रूरी है जो साइन इन रहे। बिना डिस्प्ले वाले Mac mini पर ऑटोमैटिक लॉगिन चालू करें और उसे स्लीप में जाने से रोकें।"
+    }
+  ],
+  "web.admin.nodes.addMac.serverAddressLabel": [
+    {
+      "type": 0,
+      "value": "इस सर्वर के लिए Mac जो पता इस्तेमाल करता है"
+    }
+  ],
+  "web.admin.nodes.addMac.status.checking": [
+    {
+      "type": 0,
+      "value": "Mac पर इंस्टॉल हो रहा है। सर्वर जाँच रहा है कि वह Mac तक पहुँच सकता है या नहीं…"
+    }
+  ],
+  "web.admin.nodes.addMac.status.confirmed": [
+    {
+      "type": 0,
+      "value": "नोड "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " तैयार है और VideoToolbox से वीडियो कन्वर्ट करता है।"
+    }
+  ],
+  "web.admin.nodes.addMac.status.expired": [
+    {
+      "type": 0,
+      "value": "इस पेयरिंग की समय-सीमा खत्म हो गई है। फिर से शुरू करें।"
+    }
+  ],
+  "web.admin.nodes.addMac.status.retrying": [
+    {
+      "type": 0,
+      "value": "Mac तब तक कोशिश करता रहता है, जब तक इस पेयरिंग की समय-सीमा खत्म नहीं हो जाती।"
+    }
+  ],
+  "web.admin.nodes.addMac.status.revoked": [
+    {
+      "type": 0,
+      "value": "यह पेयरिंग रद्द कर दी गई।"
+    }
+  ],
+  "web.admin.nodes.addMac.status.waiting": [
+    {
+      "type": 0,
+      "value": "Mac का इंतज़ार हो रहा है…"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalHelp": [
+    {
+      "type": 0,
+      "value": "Mac पर टर्मिनल खोलें, यह कमांड पेस्ट करें और Return दबाएँ। यह एक घंटे के भीतर, सिर्फ़ एक बार काम करती है।"
+    }
+  ],
+  "web.admin.nodes.addMac.terminalTab": [
+    {
+      "type": 0,
+      "value": "टर्मिनल"
+    }
+  ],
+  "web.admin.nodes.addMac.unencryptedWarning": [
+    {
+      "type": 0,
+      "value": "यह कनेक्शन एन्क्रिप्ट नहीं किया गया है। इसका इस्तेमाल सिर्फ़ भरोसेमंद नेटवर्क पर करें।"
+    }
+  ],
+  "web.admin.nodes.addTranscode.container": [
+    {
+      "type": 0,
+      "value": "Silo कंटेनर"
+    }
+  ],
+  "web.admin.nodes.addTranscode.containerHint": [
+    {
+      "type": 0,
+      "value": "कोई दूसरी मशीन Silo Docker इमेज को ट्रांसकोड नोड के रूप में चलाती है। उसका पता आपको डालना होगा।"
+    }
+  ],
+  "web.admin.nodes.addTranscode.kindLabel": [
+    {
+      "type": 0,
+      "value": "नोड कैसे चलता है"
+    }
+  ],
+  "web.admin.nodes.addTranscode.mac": [
+    {
+      "type": 0,
+      "value": "Apple silicon वाला Mac"
+    }
+  ],
+  "web.admin.nodes.addTranscode.macHint": [
+    {
+      "type": 0,
+      "value": "Silo Node ऐप Mac को इस सर्वर के साथ पेयर करता है, और Mac अपने हार्डवेयर से वीडियो कन्वर्ट करता है।"
+    }
+  ],
   "web.admin.nodes.backend.devicesInaccessible": [
     {
       "type": 0,
@@ -54291,6 +57533,41 @@
     {
       "type": 0,
       "value": "नोड मिटाएँ"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "लाइब्रेरी फ़ोल्डर, जिसे पढ़ने की इस नोड को अनुमति नहीं है:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " लाइब्रेरी फ़ोल्डर, जिन्हें पढ़ने की इस नोड को अनुमति नहीं है:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.deniedFolders.meaning": [
+    {
+      "type": 0,
+      "value": "नोड को ये फ़ोल्डर दिखते हैं, लेकिन उसे इन्हें पढ़ने की अनुमति नहीं है। फ़ोल्डर की अनुमतियाँ ठीक करें, या Mac पर सिस्टम सेटिंग्ज़ › गोपनीयता और सुरक्षा › फ़ाइलें और फ़ोल्डर में नोड को अनुमति दें। तब तक, इनमें मौजूद फ़ाइलों के जॉब किसी दूसरे नोड या सर्वर पर चलते हैं।"
     }
   ],
   "web.admin.nodes.devicePicker.balanced": [
@@ -54817,6 +58094,68 @@
     {
       "type": 0,
       "value": "ट्रांसकोड नोड 1"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.add": [
+    {
+      "type": 0,
+      "value": "फ़ोल्डर जोड़ें"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.denied": [
+    {
+      "type": 0,
+      "value": "नोड को यह फ़ोल्डर पढ़ने की अनुमति नहीं है। इसकी अनुमतियाँ ठीक करें, या Mac पर सिस्टम सेटिंग्ज़ › गोपनीयता और सुरक्षा › फ़ाइलें और फ़ोल्डर में नोड को अनुमति दें।"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.heading": [
+    {
+      "type": 0,
+      "value": "इस नोड पर लाइब्रेरी फ़ोल्डर"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.help": [
+    {
+      "type": 0,
+      "value": "सिर्फ़ तब ज़रूरी है जब यह नोड लाइब्रेरी को सर्वर से अलग पाथ पर माउंट करता हो, जैसे कोई Mac जो SMB शेयर को /Volumes के अंदर माउंट करता है। जो फ़ोल्डर आप सूची में नहीं जोड़ते, उन्हें सर्वर के पाथ पर पढ़ा जाता है।"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.incomplete": [
+    {
+      "type": 0,
+      "value": "दोनों फ़ोल्डर / से शुरू होने वाले पूरे पाथ के रूप में भरें।"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.missing": [
+    {
+      "type": 0,
+      "value": "नोड को यह फ़ोल्डर नहीं दिखता। जाँचें कि शेयर उस पर माउंट है या नहीं।"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.nodeLabel": [
+    {
+      "type": 0,
+      "value": "इस नोड पर वही फ़ोल्डर"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.removeAria": [
+    {
+      "type": 0,
+      "value": "फ़ोल्डर "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " हटाएँ"
+    }
+  ],
+  "web.admin.nodes.form.pathMappings.serverLabel": [
+    {
+      "type": 0,
+      "value": "सर्वर पर फ़ोल्डर"
     }
   ],
   "web.admin.nodes.form.publicUrl": [
@@ -55755,6 +59094,45 @@
     {
       "type": 0,
       "value": "नेट"
+    }
+  ],
+  "web.admin.nodes.missingFolders.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "इस नोड पर लाइब्रेरी फ़ोल्डर मौजूद नहीं है:"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "इस नोड पर "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " लाइब्रेरी फ़ोल्डर मौजूद नहीं हैं:"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.nodes.missingFolders.meaning": [
+    {
+      "type": 0,
+      "value": "जब तक फ़ोल्डर इस नोड पर वापस नहीं आ जाता, तब तक उसमें मौजूद फ़ाइलों के जॉब किसी दूसरे नोड या सर्वर पर चलते हैं।"
     }
   ],
   "web.admin.nodes.network.detail": [
@@ -57938,6 +61316,18 @@
       "value": "रिपॉज़िटरी हटाई गई"
     }
   ],
+  "web.admin.plugins.hooks.plugins.repository.testFailed": [
+    {
+      "type": 0,
+      "value": "रिपॉज़िटरी कनेक्शन की जाँच नहीं की जा सकी।"
+    }
+  ],
+  "web.admin.plugins.hooks.plugins.repository.testSelectProfile": [
+    {
+      "type": 0,
+      "value": "रिपॉज़िटरी की जाँच करने से पहले कोई एडमिनिस्ट्रेटर प्रोफ़ाइल चुनें।"
+    }
+  ],
   "web.admin.plugins.hooks.plugins.repository.updateSelectProfile": [
     {
       "type": 0,
@@ -58438,16 +61828,134 @@
       "value": "रिपॉज़िटरी जोड़ें"
     }
   ],
+  "web.admin.plugins.repositories.addTitle": [
+    {
+      "type": 0,
+      "value": "प्लगइन रिपॉज़िटरी जोड़ें"
+    }
+  ],
+  "web.admin.plugins.repositories.authConfiguredBadge": [
+    {
+      "type": 0,
+      "value": "प्रमाणित"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintCatalog": [
+    {
+      "type": 0,
+      "value": "रिपॉज़िटरी होस्ट को Authorization: Bearer हेडर के रूप में भेजा जाता है।"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintForgejoGitea": [
+    {
+      "type": 0,
+      "value": "read:repository स्कोप वाले Forgejo या Gitea ऐक्सेस टोकन का इस्तेमाल करें।"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGithub": [
+    {
+      "type": 0,
+      "value": "Contents: Read-only ऐक्सेस वाले GitHub fine-grained personal access token का इस्तेमाल करें।"
+    }
+  ],
+  "web.admin.plugins.repositories.authHintGitlab": [
+    {
+      "type": 0,
+      "value": "Reporter रोल और read_api स्कोप वाले GitLab Project, Group या Personal Access Token का इस्तेमाल करें (Deploy Tokens, Releases API को सपोर्ट नहीं करते)।"
+    }
+  ],
+  "web.admin.plugins.repositories.authPasswordLabel": [
+    {
+      "type": 0,
+      "value": "पासवर्ड या टोकन"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenHostChangedHint": [
+    {
+      "type": 0,
+      "value": "रिपॉज़िटरी होस्ट बदल गया है। सेव करने के लिए क्रेडेंशियल फिर से डालें।"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenKeepPlaceholder": [
+    {
+      "type": 0,
+      "value": "सेव किया गया क्रेडेंशियल रखने के लिए खाली छोड़ें"
+    }
+  ],
+  "web.admin.plugins.repositories.authTokenLabel": [
+    {
+      "type": 0,
+      "value": "ऐक्सेस टोकन"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeBasic": [
+    {
+      "type": 0,
+      "value": "HTTP Basic"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeLabel": [
+    {
+      "type": 0,
+      "value": "ऑथेंटिकेशन"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeNone": [
+    {
+      "type": 0,
+      "value": "कोई नहीं (सार्वजनिक)"
+    }
+  ],
+  "web.admin.plugins.repositories.authTypeToken": [
+    {
+      "type": 0,
+      "value": "ऐक्सेस टोकन"
+    }
+  ],
+  "web.admin.plugins.repositories.authUsernameLabel": [
+    {
+      "type": 0,
+      "value": "उपयोगकर्ता नाम"
+    }
+  ],
   "web.admin.plugins.repositories.description": [
     {
       "type": 0,
       "value": "Silo यहाँ से प्लगइन ढूँढता है।"
     }
   ],
+  "web.admin.plugins.repositories.dialogDescription": [
+    {
+      "type": 0,
+      "value": "अपने-आप अपडेट के लिए Silo कैटलॉग इंडेक्स URL या कोई सीधी GitHub, GitLab, Forgejo या Gitea प्लगइन रिपॉज़िटरी जोड़ें।"
+    }
+  ],
   "web.admin.plugins.repositories.disable": [
     {
       "type": 0,
       "value": "बंद करें"
+    }
+  ],
+  "web.admin.plugins.repositories.edit": [
+    {
+      "type": 0,
+      "value": "बदलाव करें"
+    }
+  ],
+  "web.admin.plugins.repositories.editNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " में बदलाव करें"
+    }
+  ],
+  "web.admin.plugins.repositories.editTitle": [
+    {
+      "type": 0,
+      "value": "प्लगइन रिपॉज़िटरी में बदलाव करें"
     }
   ],
   "web.admin.plugins.repositories.empty": [
@@ -58460,6 +61968,12 @@
     {
       "type": 0,
       "value": "चालू करें"
+    }
+  ],
+  "web.admin.plugins.repositories.forgeHint": [
+    {
+      "type": 0,
+      "value": "Silo ऐसी रिलीज़ पढ़ता है जिनमें प्लैटफ़ॉर्म बाइनरी (जैसे plugin-linux-amd64), checksums.txt और manifest.json (रिलीज़ के साथ अटैच की गई या रिलीज़ टैग पर रिपॉज़िटरी में मौजूद) हों।"
     }
   ],
   "web.admin.plugins.repositories.heading": [
@@ -58496,10 +62010,58 @@
       "value": " हटाएँ"
     }
   ],
+  "web.admin.plugins.repositories.sourceTypeCatalog": [
+    {
+      "type": 0,
+      "value": "कैटलॉग इंडेक्स (JSON)"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeForgejo": [
+    {
+      "type": 0,
+      "value": "Forgejo रिपॉज़िटरी"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitea": [
+    {
+      "type": 0,
+      "value": "Gitea रिपॉज़िटरी"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGithub": [
+    {
+      "type": 0,
+      "value": "GitHub रिपॉज़िटरी"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeGitlab": [
+    {
+      "type": 0,
+      "value": "GitLab रिपॉज़िटरी"
+    }
+  ],
+  "web.admin.plugins.repositories.sourceTypeLabel": [
+    {
+      "type": 0,
+      "value": "सोर्स का प्रकार"
+    }
+  ],
   "web.admin.plugins.repositories.submit": [
     {
       "type": 0,
       "value": "जोड़ें"
+    }
+  ],
+  "web.admin.plugins.repositories.testConnection": [
+    {
+      "type": 0,
+      "value": "कनेक्शन की जाँच करें"
+    }
+  ],
+  "web.admin.plugins.repositories.testingConnection": [
+    {
+      "type": 0,
+      "value": "जाँच हो रही है…"
     }
   ],
   "web.admin.plugins.repositories.url": [
@@ -64282,6 +67844,12 @@
       "value": "हर AI प्रोवाइडर को एक बार कनेक्ट करें, फिर नीचे टेक्स्ट, स्पीच-टू-टेक्स्ट और एम्बेडिंग के लिए प्रोवाइडर और मॉडल चुनें।"
     }
   ],
+  "web.admin.settings.ai.page.loadError": [
+    {
+      "type": 0,
+      "value": "AI सेटिंग लोड नहीं की जा सकी। बदलाव करने से पहले फिर से कोशिश करें।"
+    }
+  ],
   "web.admin.settings.ai.page.loading": [
     {
       "type": 0,
@@ -65531,7 +69099,7 @@
   "web.admin.settings.autoscan.polling.debounce.description": [
     {
       "type": 0,
-      "value": "इस अवधि में बिना बदली फ़ाइल की दोबारा आने वाली रिपोर्ट को अनदेखा करता है। बदली गई या मिटाई गई फ़ाइलें फिर भी स्कैन होती हैं।"
+      "value": "अगर किसी फ़ाइल का साइज़ और बदलाव का समय नहीं बदला है, तो इस अवधि के अंदर उसकी दोबारा आने वाली रिपोर्ट को अनदेखा करता है। मिटाई गई फ़ाइलें, और नए साइज़ या बदलाव के समय वाली फ़ाइलें, फिर भी स्कैन होती हैं।"
     }
   ],
   "web.admin.settings.autoscan.polling.debounce.label": [
@@ -68096,6 +71664,18 @@
       "value": "सामान्य"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
+    {
+      "type": 0,
+      "value": "टाइटल पेजों पर वे एपिसोड और सीज़न दिखते हैं जो प्रसारित हो चुके हैं लेकिन लाइब्रेरी में नहीं हैं, और वे भी जो अभी प्रसारित नहीं हुए हैं।"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.label": [
+    {
+      "type": 0,
+      "value": "गायब और आगामी एपिसोड दिखाएँ"
+    }
+  ],
   "web.admin.settings.libraryMetadata.maturity.description": [
     {
       "type": 0,
@@ -68614,6 +72194,12 @@
       "value": "सेट अप करें"
     }
   ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "सिर्फ़ शेयरिंग"
+    }
+  ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
     {
       "type": 0,
@@ -68916,6 +72502,94 @@
       "value": "ऑनलाइन मार्कर सिंक करें"
     }
   ],
+  "web.admin.settings.network.direct.addressList.entryLabel": [
+    {
+      "type": 1,
+      "value": "list"
+    },
+    {
+      "type": 0,
+      "value": ", एंट्री "
+    },
+    {
+      "type": 1,
+      "value": "index"
+    }
+  ],
+  "web.admin.settings.network.direct.addressList.remove": [
+    {
+      "type": 0,
+      "value": "हटाएँ"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.description": [
+    {
+      "type": 0,
+      "value": "हर पता उस सोर्स के नीचे दिखता है जिसने उसे सबसे पहले ढूँढा, इसलिए आपकी कोई एंट्री किसी दूसरे ग्रुप में दिख सकती है, और बदला हुआ पता लगभग पाँच मिनट तक दो बार दिख सकता है।"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.announced": [
+    {
+      "type": 0,
+      "value": "आपके घोषित एंडपॉइंट"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.derived": [
+    {
+      "type": 0,
+      "value": "UDP पोर्ट "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": " से निकाले गए"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.group.detected": [
+    {
+      "type": 0,
+      "value": "इस सर्वर पर पहचाने गए"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.announced": [
+    {
+      "type": 0,
+      "value": "आपकी एंट्री"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.local": [
+    {
+      "type": 0,
+      "value": "होस्ट पता"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.portMapping": [
+    {
+      "type": 0,
+      "value": "राउटर पोर्ट मैपिंग"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stun": [
+    {
+      "type": 0,
+      "value": "STUN से मिला सार्वजनिक पता"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.source.stunLocalPort": [
+    {
+      "type": 0,
+      "value": "STUN और पोर्ट से अनुमानित"
+    }
+  ],
+  "web.admin.settings.network.direct.addresses.title": [
+    {
+      "type": 0,
+      "value": "इस सर्वर द्वारा डिवाइसों को दिए जाने वाले पते"
+    }
+  ],
   "web.admin.settings.network.direct.algorithm": [
     {
       "type": 0,
@@ -68954,6 +72628,24 @@
       "value": "values"
     }
   ],
+  "web.admin.settings.network.direct.announcedEndpoints.add": [
+    {
+      "type": 0,
+      "value": "पता जोड़ें"
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.description": [
+    {
+      "type": 0,
+      "value": "ज़्यादा से ज़्यादा 8 अतिरिक्त पते जिन पर डिवाइस कोशिश कर सकते हैं, हर एक IP पता या DNS नाम, साथ में वह बाहरी पोर्ट जिसे आपका राउटर या फ़ायरवॉल फ़ॉरवर्ड करता है; यह पोर्ट सर्वर के UDP पोर्ट से अलग हो सकता है।"
+    }
+  ],
+  "web.admin.settings.network.direct.announcedEndpoints.label": [
+    {
+      "type": 0,
+      "value": "घोषित एंडपॉइंट"
+    }
+  ],
   "web.admin.settings.network.direct.congestionControl": [
     {
       "type": 0,
@@ -68982,22 +72674,86 @@
       "value": "डिवाइस"
     }
   ],
-  "web.admin.settings.network.direct.connected.empty": [
-    {
-      "type": 0,
-      "value": "कोई डिवाइस सीधे कनेक्ट नहीं है।"
-    }
-  ],
   "web.admin.settings.network.direct.connected.emptyOnThisServer": [
     {
       "type": 0,
       "value": "इस सर्वर से कोई डिवाइस सीधे कनेक्ट नहीं है।"
     }
   ],
+  "web.admin.settings.network.direct.connected.noMatch": [
+    {
+      "type": 0,
+      "value": "कोई भी डिवाइस “"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "” से मेल नहीं खाता।"
+    }
+  ],
   "web.admin.settings.network.direct.connected.peerEndpoint": [
     {
       "type": 0,
       "value": "रिमोट पता"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.searchLabel": [
+    {
+      "type": 0,
+      "value": "डिवाइस या खाते से खोजें"
+    }
+  ],
+  "web.admin.settings.network.direct.connected.showing": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " डिवाइस में से "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " दिखाया जा रहा है"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " डिवाइस में से "
+            },
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " दिखाए जा रहे हैं"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.connected.title": [
@@ -69100,10 +72856,28 @@
       "value": "सॉकेट सेंड बफ़र"
     }
   ],
+  "web.admin.settings.network.direct.group.network": [
+    {
+      "type": 0,
+      "value": "नेटवर्क"
+    }
+  ],
+  "web.admin.settings.network.direct.group.thisServer": [
+    {
+      "type": 0,
+      "value": "यह सर्वर"
+    }
+  ],
   "web.admin.settings.network.direct.hostTuning": [
     {
       "type": 0,
       "value": "होस्ट ट्यूनिंग"
+    }
+  ],
+  "web.admin.settings.network.direct.hostTuningAndListeners": [
+    {
+      "type": 0,
+      "value": "होस्ट ट्यूनिंग और लिसनर"
     }
   ],
   "web.admin.settings.network.direct.knob.directAckDecimation": [
@@ -69186,6 +72960,16 @@
       "value": "address"
     }
   ],
+  "web.admin.settings.network.direct.outsideObservedAt": [
+    {
+      "type": 0,
+      "value": "बाहर से आखिरी डायरेक्ट कनेक्शन: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.admin.settings.network.direct.portMapping.description": [
     {
       "type": 0,
@@ -69196,6 +72980,16 @@
     {
       "type": 0,
       "value": "पोर्ट मैपिंग"
+    }
+  ],
+  "web.admin.settings.network.direct.publicIp": [
+    {
+      "type": 0,
+      "value": "सार्वजनिक IP: "
+    },
+    {
+      "type": 1,
+      "value": "address"
     }
   ],
   "web.admin.settings.network.direct.range": [
@@ -69223,7 +73017,7 @@
   "web.admin.settings.network.direct.readinessNote": [
     {
       "type": 0,
-      "value": "इसे चालू करने पर डायरेक्ट कनेक्शन के लिए एक UDP पोर्ट खुलता है और “पोर्ट मैपिंग” चालू होने पर आपके राउटर से उसे फ़ॉरवर्ड करने का अनुरोध किया जाता है। “जाँच चलाएँ” से सिर्फ़ मौजूदा स्थिति की जाँच होती है।"
+      "value": "“जाँच चलाएँ” बिना कुछ बदले STUN सर्वरों से इस सर्वर का सार्वजनिक पता पूछता है और, “पोर्ट मैपिंग” चालू होने पर, ऐसा राउटर ढूँढता है जो पोर्ट मैप कर सके।"
     }
   ],
   "web.admin.settings.network.direct.reason.admin_off": [
@@ -69356,6 +73150,12 @@
     {
       "type": 0,
       "value": "NET_ADMIN क्षमता मौजूद नहीं है"
+    }
+  ],
+  "web.admin.settings.network.direct.reason.no_outside_peer": [
+    {
+      "type": 0,
+      "value": "पिछले 7 दिनों में बाहर का कोई डिवाइस नहीं"
     }
   ],
   "web.admin.settings.network.direct.reason.not_allowed": [
@@ -69540,16 +73340,56 @@
       "value": "अज्ञात"
     }
   ],
+  "web.admin.settings.network.direct.stunServers.add": [
+    {
+      "type": 0,
+      "value": "सर्वर जोड़ें"
+    }
+  ],
   "web.admin.settings.network.direct.stunServers.description": [
     {
       "type": 0,
-      "value": "कॉमा से अलग की गई ज़्यादा से ज़्यादा 8 host:port एंट्री। डिफ़ॉल्ट इस्तेमाल करने के लिए इसे खाली छोड़ें।"
+      "value": "ज़्यादा से ज़्यादा 8 सर्वर, जो Silo को उसका सार्वजनिक पता बताते हैं; कोई सर्वर न होने पर Silo अपने डिफ़ॉल्ट इस्तेमाल करता है।"
     }
   ],
   "web.admin.settings.network.direct.stunServers.label": [
     {
       "type": 0,
       "value": "STUN सर्वर"
+    }
+  ],
+  "web.admin.settings.network.direct.summary.devicesConnected": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " डिवाइस सीधे कनेक्ट है"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "shown"
+            },
+            {
+              "type": 0,
+              "value": " डिवाइस सीधे कनेक्ट हैं"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.admin.settings.network.direct.title": [
@@ -70982,6 +74822,12 @@
       "value": "सर्वर चैनल जोड़ें"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.configureEmail": [
+    {
+      "type": 0,
+      "value": "ईमेल सेटिंग"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.create": [
     {
       "type": 0,
@@ -71056,6 +74902,12 @@
       "value": "खाते या लाइब्रेरी ऐक्सेस के आधार पर फ़िल्टर किए बिना, पूरे सर्वर के इवेंट एक साझा चैनल पर पोस्ट करता है। Discord वेबहुक URL एम्बेड के रूप में पोस्ट होते हैं; दूसरे HTTPS URL को साइन किया हुआ JSON मिलता है।"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
+    {
+      "type": 0,
+      "value": "सर्वर की SMTP सेटिंग का इस्तेमाल करके, मीडिया से जुड़ी समस्याओं के अलर्ट एक ईमेल पते पर भेजता है।"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.disabled": [
     {
       "type": 0,
@@ -71096,16 +74948,64 @@
       "value": "” में बदलाव करें"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.emailAddress": [
+    {
+      "type": 0,
+      "value": "ईमेल पता"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailIssuesOnlyHint": [
+    {
+      "type": 0,
+      "value": "ईमेल चैनल सिर्फ़ मीडिया से जुड़ी समस्याओं के अलर्ट भेजते हैं।"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.emailRequired": [
+    {
+      "type": 0,
+      "value": "ईमेल पता ज़रूरी है"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.empty": [
     {
       "type": 0,
-      "value": "अभी कोई सर्वर चैनल नहीं है। नया कंटेंट और अनुरोधों की गतिविधि ब्रॉडकास्ट करने के लिए एक चैनल बनाएँ।"
+      "value": "अभी कोई सर्वर चैनल नहीं है। नया कंटेंट, अनुरोधों की गतिविधि या मीडिया से जुड़ी समस्याएँ ब्रॉडकास्ट करने के लिए एक चैनल बनाएँ।"
     }
   ],
   "web.admin.settings.notifications.serverChannels.enabled": [
     {
       "type": 0,
       "value": "चालू"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueCreated": [
+    {
+      "type": 0,
+      "value": "समस्या रिपोर्ट की गई"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueDismissed": [
+    {
+      "type": 0,
+      "value": "समस्या खारिज की गई"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueReopened": [
+    {
+      "type": 0,
+      "value": "समस्या फिर से खोली गई"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.issueResolved": [
+    {
+      "type": 0,
+      "value": "समस्या हल की गई"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.events.mediaIssues": [
+    {
+      "type": 0,
+      "value": "मीडिया से जुड़ी समस्याएँ"
     }
   ],
   "web.admin.settings.notifications.serverChannels.events.mediaRequests": [
@@ -71184,6 +75084,24 @@
       "value": "status"
     }
   ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetails": [
+    {
+      "type": 0,
+      "value": "रिपोर्ट करने वाले व्यक्ति का नाम और नोट शामिल करें"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsBadge": [
+    {
+      "type": 0,
+      "value": "रिपोर्ट करने वाले व्यक्ति की जानकारी शामिल है"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.includeIssueDetailsHint": [
+    {
+      "type": 0,
+      "value": "डिफ़ॉल्ट रूप से बंद। चालू न होने पर सिर्फ़ टाइटल, कैटेगरी और स्टेटस भेजे जाते हैं। चालू रहने पर, रिपोर्ट करने वालों को बताया जाता है कि उनकी रिपोर्ट सूचना चैनलों के साथ शेयर की जा सकती है।"
+    }
+  ],
   "web.admin.settings.notifications.serverChannels.lastFailure": [
     {
       "type": 0,
@@ -71196,6 +75114,42 @@
     {
       "type": 0,
       "value": "। वेबहुक URL जाँचें।"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmail": [
+    {
+      "type": 0,
+      "value": "पिछली विफलता: "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": "। ईमेल सेटिंग और प्राप्तकर्ता का पता जाँचें।"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.lastFailureEmailWhen": [
+    {
+      "type": 0,
+      "value": "पिछली विफलता "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 0,
+      "value": "। ईमेल सेटिंग और प्राप्तकर्ता का पता जाँचें।"
     }
   ],
   "web.admin.settings.notifications.serverChannels.lastFailureWhen": [
@@ -71264,6 +75218,12 @@
     {
       "type": 0,
       "value": "सेव हो रहा है…"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.smtpNotConfigured": [
+    {
+      "type": 0,
+      "value": "SMTP कॉन्फ़िगर नहीं है। ईमेल डिलीवरी सेट अप होने तक ईमेल अलर्ट रुके रहेंगे।"
     }
   ],
   "web.admin.settings.notifications.serverChannels.test": [
@@ -71508,6 +75468,24 @@
           ]
         }
       }
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.type": [
+    {
+      "type": 0,
+      "value": "डेस्टिनेशन का प्रकार"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeEmail": [
+    {
+      "type": 0,
+      "value": "ईमेल"
+    }
+  ],
+  "web.admin.settings.notifications.serverChannels.typeWebhook": [
+    {
+      "type": 0,
+      "value": "वेबहुक (Discord या सामान्य)"
     }
   ],
   "web.admin.settings.notifications.serverChannels.url": [
@@ -72158,6 +76136,18 @@
       "value": "लाइब्रेरी में सेव करें"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "चुनें कि सबटाइटल कैसे दिखें और कब दिखाई दें। मौजूदा प्रोफ़ाइलों की सेटिंग नहीं बदलेगी।"
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "नई प्रोफ़ाइलों के लिए सबटाइटल"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -72620,6 +76610,36 @@
     {
       "type": 0,
       "value": "दोनों मौजूद होने पर 4K फ़ाइल की जगह 1080p वर्शन से ट्रांसकोड करें।"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.preset": [
+    {
+      "type": 0,
+      "value": "ट्रांसकोड प्रीसेट"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetBalanced": [
+    {
+      "type": 0,
+      "value": "संतुलित"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetDescription": [
+    {
+      "type": 0,
+      "value": "ट्रांसकोड किए गए प्लेबैक के लिए, एन्कोडिंग की स्पीड और स्ट्रीम क्षमता को तस्वीर की क्वालिटी के मुकाबले संतुलित करता है।"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetQuality": [
+    {
+      "type": 0,
+      "value": "क्वालिटी"
+    }
+  ],
+  "web.admin.settings.playback.transcoding.presetSpeed": [
+    {
+      "type": 0,
+      "value": "स्पीड"
     }
   ],
   "web.admin.settings.playback.transcoding.softwareToneMap": [
@@ -76624,6 +80644,18 @@
       "value": "मिटाया नहीं जा सका।"
     }
   ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "इस सर्वर पर अनुरोध अभी भी जारी हैं। उन्हें पूरा होने दें, या पहले सर्वर बंद करें: बंद किए गए सर्वर को मिटाने पर उन अनुरोधों को विफल मार्क कर दिया जाता है, ताकि उन पर फिर से कोशिश की जा सके।"
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "राउटिंग नियम अभी भी इस सर्वर पर अनुरोध भेज रहे हैं। इसे मिटाने से पहले उन अनुरोधों को कहीं और भेजें। स्टैंडर्ड राउटिंग में ये नियम रुके हुए हैं: इन्हें बदलने के लिए एडवांस्ड राउटिंग पर स्विच करें।"
+    }
+  ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [
     {
       "type": 1,
@@ -79952,6 +83984,18 @@
       "value": "पोस्टर के अनुरोध"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Silo ऐप साइन इन: चैलेंज"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Silo ऐप साइन इन: साइन इन करना और डिवाइस जोड़ना"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -79968,6 +84012,12 @@
     {
       "type": 0,
       "value": "पासवर्ड बदलें"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Silo ऐप: प्रोफ़ाइल में बदलाव"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -80162,6 +84212,382 @@
       "value": "सुरक्षा"
     }
   ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " के लिए साइन इन लिंक बनाएँ"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "लोग अपने जोड़े गए डिवाइसों पर Silo ऐप से बिना पासवर्ड के साइन इन करते हैं, और यहाँ किया गया बदलाव आपके पुष्टि करते ही लागू हो जाता है।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Silo ऐप"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Silo ऐप से साइन इन"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "साइन इन लिंक बनाने से पहले सर्वर का सार्वजनिक URL सेट करें।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "साइन इन लिंक "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " तक तैयार है"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "इस खाते के लिए साइन इन लिंक नहीं बनाया जा सकता। इसकी साइन इन सेटिंग की समीक्षा करें।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "पासवर्ड से साइन इन बंद है, इसलिए यह खाता साइन इन लिंक इस्तेमाल नहीं कर सकता। इसके लिए "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "कोई साइन इन प्रोवाइडर खाता लिंक करें"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", या पासवर्ड से साइन इन फिर से चालू करें और इसे पासवर्ड दें।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "यह जाँचा नहीं जा सका कि अभी भी किसे साइन इन करने का तरीका चाहिए।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "यह जाँच हो रही है कि अभी भी किसे साइन इन करने का तरीका चाहिए…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "दूसरा लिंक बनाएँ"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " के लिए दूसरा साइन इन लिंक बनाएँ"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "कोई मान्य साइन इन लिंक नहीं"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "न पासवर्ड, न साइन इन प्रोवाइडर खाता"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "लिंक सिर्फ़ एक बार, 24 घंटे के लिए काम करता है। जिसने भी इसकी समय-सीमा खत्म होने से पहले पासवर्ड सेट नहीं किया, उसे आपसे दूसरा लिंक लेना होगा।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "इस बीच किसी का साइन इन बदल गया: कोई लिंक इस्तेमाल हुआ या उसकी समय-सीमा खत्म हो गई, या अब कोई नया खाता सिर्फ़ Silo ऐप से साइन इन करता है। सूची फिर से अप-टू-डेट है: जहाँ लिंक नहीं है, वहाँ लिंक बनाएँ।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "बंद करें"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "इसे बंद करने पर, Silo ऐप से साइन इन किया गया हर डिवाइस साइन आउट हो जाएगा।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "ऊपर दिए गए हर खाते के पास साइन इन लिंक होने के बाद “बंद करें” उपलब्ध होगा।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "ऊपर दिए गए हर खाते के पास साइन इन लिंक या साइन इन प्रोवाइडर खाता होने के बाद “बंद करें” उपलब्ध होगा।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "यह जाँचा नहीं जा सका कि कौन-से खाते सिर्फ़ Silo ऐप से साइन इन करते हैं, इसलिए इसे अभी बंद नहीं किया जा सकता।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "यह जाँच हो रही है कि कौन-से खाते सिर्फ़ Silo ऐप से साइन इन करते हैं…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "हर खाते के पास साइन इन करने का कोई दूसरा तरीका है।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "उन लोगों ने Silo ऐप वाले डिवाइस से जिन डिवाइसों को मंज़ूरी दी, उनके अपने सेशन बने रहते हैं: कोई टीवी, Quick Connect से पेयर किया गया Jellyfin ऐप, या रिमोट प्लेबैक हैंडऑफ़। उन्हें साइन आउट करने के लिए, उपयोगकर्ता में "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "उस खाते के सेशन खत्म करें"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "आपने यहाँ Silo ऐप से साइन इन किया है, इसलिए इसे बंद करने पर इस पेज से भी आपका साइन आउट हो जाएगा। फिर से साइन इन करने के लिए आपको पासवर्ड या साइन इन प्रोवाइडर की ज़रूरत होगी।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "सर्वर के मालिक ने अभी Silo ऐप से साइन इन किया हुआ है। इसे बंद करने पर उनका साइन आउट हो जाएगा, इसलिए जब तक उनका साइन इन बना है, सिर्फ़ मालिक ही इसे बंद कर सकते हैं।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " खाता सिर्फ़ Silo ऐप से साइन इन करता है।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " खाते सिर्फ़ Silo ऐप से साइन इन करते हैं।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " हर खाते के लिए साइन इन लिंक बनाएँ, ताकि वे पासवर्ड सेट कर सकें।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " खाता सिर्फ़ Silo ऐप से साइन इन करता है।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " खाते सिर्फ़ Silo ऐप से साइन इन करते हैं।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " पासवर्ड से साइन इन बंद है, इसलिए सिर्फ़ ब्रेक-ग्लास एडमिन ही साइन इन लिंक इस्तेमाल कर सकते हैं। बाकी सभी को साइन इन प्रोवाइडर खाते की ज़रूरत है।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Silo ऐप से साइन इन बंद करें?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "बंद हो रहा है…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "चालू करें"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "जिन डिवाइसों पर Silo ऐप कुंजी है, वे अपने-आप फिर से साइन इन हो जाएँगे। किसी को कुछ करने की ज़रूरत नहीं है।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Silo ऐप से साइन इन चालू करें?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "चालू हो रहा है…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "यह सेटिंग बदली नहीं जा सकी। फिर से कोशिश करें।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "इस पेज के लोड होने के बाद सेटिंग कहीं और बदली गई हैं। अब पेज पर नई सेटिंग हैं। अगर इस पेज पर आपके कुछ बदलाव सेव नहीं हुए हैं, तो पहले उन्हें रद्द करें, फिर दोबारा कोशिश करें।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "ये खाते सिर्फ़ Silo ऐप से साइन इन करते थे। हर खाते को या तो पासवर्ड चाहिए, जिसे व्यक्ति साइन इन लिंक से सेट कर सकता है, या साइन इन प्रोवाइडर खाता।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "ये खाते सिर्फ़ Silo ऐप से साइन इन करते थे। पासवर्ड से साइन इन बंद है, इसलिए हर खाते को साइन इन प्रोवाइडर खाता चाहिए; सिर्फ़ ब्रेक-ग्लास एडमिन ही पासवर्ड सेट करने के लिए साइन इन लिंक इस्तेमाल कर सकते हैं।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " व्यक्ति का वापस साइन इन करना अभी बाकी है"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " लोगों का वापस साइन इन करना अभी बाकी है"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Silo ऐप से साइन इन बंद है। जिन डिवाइसों पर इसका इस्तेमाल हुआ था, उन्हें साइन आउट कर दिया गया है।"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Silo ऐप से साइन इन चालू है।"
+    }
+  ],
   "web.admin.settings.signIn.configField.clear": [
     {
       "type": 0,
@@ -80216,6 +84642,518 @@
     {
       "type": 0,
       "value": "बदलाव सेव नहीं किए जा सके।"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.accountsLabel": [
+    {
+      "type": 0,
+      "value": "खाते"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.accountsManaged": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " खाता इन नियमों के अनुसार चलता है।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " खाते इन नियमों के अनुसार चलते हैं।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.accountsPinned": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " लिंक किया गया खाता वही ग्रुप रखता है जो किसी एडमिन ने सेट किया था।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " लिंक किए गए खाते वही ग्रुप रखते हैं जो किसी एडमिन ने सेट किया था।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.addRule": [
+    {
+      "type": 0,
+      "value": "नियम जोड़ें"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptAccountLine": [
+    {
+      "type": 0,
+      "value": "अभी "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": " · नियमों के अनुसार "
+    },
+    {
+      "type": 1,
+      "value": "expected"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptAction": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " खाता सौंपें"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " खाते सौंपें"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptDescription": [
+    {
+      "type": 0,
+      "value": "ये लिंक किए गए खाते वही ऐक्सेस ग्रुप रखते हैं जो किसी एडमिन ने सेट किया था। चुने गए खाते अब से नियमों के अनुसार चलेंगे।"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptFailed": [
+    {
+      "type": 0,
+      "value": "खाते सौंपे नहीं जा सके।"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptNone": [
+    {
+      "type": 0,
+      "value": "हर लिंक किया गया खाता पहले से नियमों के अनुसार चलता है।"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.adoptTitle": [
+    {
+      "type": 0,
+      "value": "खाते ग्रुप नियमों को सौंपें"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.chooseAccounts": [
+    {
+      "type": 0,
+      "value": "खाते चुनें…"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.chooseGroup": [
+    {
+      "type": 0,
+      "value": "कोई ग्रुप चुनें"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.description": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " द्वारा बताए गए ग्रुप के आधार पर लोगों को किसी ऐक्सेस ग्रुप में रखें।"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.discard": [
+    {
+      "type": 0,
+      "value": "छोड़ें"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.enabledDescription": [
+    {
+      "type": 0,
+      "value": "हर साइन इन और शेड्यूल की गई जाँच पर, "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " के ग्रुप तय करते हैं कि "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " द्वारा मैनेज किए जाने वाले खातों का ऐक्सेस ग्रुप क्या होगा। इसे बंद करने पर वे खाते तुरंत फ़ॉलबैक ग्रुप में चले जाते हैं।"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.enabledLabel": [
+    {
+      "type": 0,
+      "value": "ग्रुप के आधार पर ऐक्सेस ग्रुप सेट करना"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.fallbackDescription": [
+    {
+      "type": 0,
+      "value": "उन लोगों के लिए जो नीचे दिए किसी भी ग्रुप में नहीं हैं, और उन सभी के लिए जिनके ग्रुप की पुष्टि Silo रीफ़्रेश टोकन की अवधि के अंदर नहीं कर सका।"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.fallbackLabel": [
+    {
+      "type": 0,
+      "value": "फ़ॉलबैक ग्रुप"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.inNoGroups": [
+    {
+      "type": 0,
+      "value": "किसी ग्रुप में नहीं"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.loadFailed": [
+    {
+      "type": 0,
+      "value": "ग्रुप नियम लोड नहीं किए जा सके। फिर से कोशिश करने के लिए पेज फिर से लोड करें।"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.loadMore": [
+    {
+      "type": 0,
+      "value": "और लोड करें"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.moveDown": [
+    {
+      "type": 0,
+      "value": "नियम "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": " को नीचे ले जाएँ"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.moveUp": [
+    {
+      "type": 0,
+      "value": "नियम "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": " को ऊपर ले जाएँ"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noAccessGroup": [
+    {
+      "type": 0,
+      "value": "कोई ग्रुप नहीं"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noGroupsYet": [
+    {
+      "type": 0,
+      "value": "अभी तक कोई ग्रुप नहीं बताया गया"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.noRules": [
+    {
+      "type": 0,
+      "value": "अभी तक कोई नियम नहीं है, इसलिए नियमों से मैनेज होने वाले हर खाते को फ़ॉलबैक ग्रुप मिलता है।"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmAction": [
+    {
+      "type": 0,
+      "value": "बंद करें"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmDescription": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " खाता अभी ग्रुप "
+            },
+            {
+              "type": 1,
+              "value": "group"
+            },
+            {
+              "type": 0,
+              "value": " में चला जाएगा। जिन खातों को किसी एडमिन ने किसी ग्रुप में रखा था, उनका ग्रुप नहीं बदलेगा।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " खाते अभी ग्रुप "
+            },
+            {
+              "type": 1,
+              "value": "group"
+            },
+            {
+              "type": 0,
+              "value": " में चले जाएँगे। जिन खातों को किसी एडमिन ने किसी ग्रुप में रखा था, उनका ग्रुप नहीं बदलेगा।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.offConfirmTitle": [
+    {
+      "type": 0,
+      "value": "ग्रुप नियम बंद करें?"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerGroupLabel": [
+    {
+      "type": 0,
+      "value": "नियम "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": " का प्रोवाइडर ग्रुप"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerGroupPlaceholder": [
+    {
+      "type": 0,
+      "value": "प्रोवाइडर ग्रुप"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.providerOff": [
+    {
+      "type": 0,
+      "value": "पहले ऊपर "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " चालू करें।"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.releasing": [
+    {
+      "type": 0,
+      "value": "खाते फ़ॉलबैक ग्रुप में ले जाए जा रहे हैं…"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.removeRule": [
+    {
+      "type": 0,
+      "value": "नियम "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": " हटाएँ"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.ruleGroupLabel": [
+    {
+      "type": 0,
+      "value": "नियम "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": " का ऐक्सेस ग्रुप"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.rulesDescription": [
+    {
+      "type": 0,
+      "value": "जिस पहले नियम के ग्रुप में कोई व्यक्ति है, वही उस व्यक्ति का ऐक्सेस ग्रुप तय करता है। ग्रुप ID बिल्कुल मेल खाने चाहिए।"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.rulesLabel": [
+    {
+      "type": 0,
+      "value": "नियम"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.saveFailed": [
+    {
+      "type": 0,
+      "value": "ग्रुप नियम सेव नहीं किए जा सके।"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.saved": [
+    {
+      "type": 0,
+      "value": "सेव हो गया।"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.seenGroupOption": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " खाता"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " खाते"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.sourceChanged": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " से अब ग्रुप उस सोर्स से अलग सोर्स से मिल रहे हैं जिसके लिए ये नियम लिखे गए थे, इसलिए खातों का ऐक्सेस ग्रुप नहीं बदलेगा। नियम जाँचें, फिर “नया सोर्स इस्तेमाल करें” चुनें और सेव करें।"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.title": [
+    {
+      "type": 0,
+      "value": "प्रोवाइडर ग्रुप से ऐक्सेस ग्रुप"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.unchanged": [
+    {
+      "type": 0,
+      "value": "अभी पता नहीं"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.unsupported": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " से यह जानकारी नहीं मिलती कि लोग किन ग्रुप में हैं। इनके आधार पर ऐक्सेस ग्रुप सेट करने के लिए, इसका प्लगइन ऐसे वर्ज़न पर अपडेट करें जो यह जानकारी देता हो।"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.useNewSource": [
+    {
+      "type": 0,
+      "value": "नया सोर्स इस्तेमाल करें"
     }
   ],
   "web.admin.settings.signIn.network.autoProvisionDescription": [
@@ -80772,6 +85710,52 @@
       "value": "उपयोगकर्ताओं को API कुंजियाँ बनाने दें"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "इन खातों के सूची में रहते हुए पासवर्ड से साइन इन बंद नहीं किया जा सकता। उपयोगकर्ता में हर खाते के पेज से उसे किसी "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " खाते से लिंक करें, या किसी ब्रेक-ग्लास एडमिन को पासवर्ड दें।"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " खाते के पास सिर्फ़ Silo ऐप कुंजियाँ बचेंगी, या साइन इन का कोई तरीका नहीं"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " खातों के पास सिर्फ़ Silo ऐप कुंजियाँ बचेंगी, या साइन इन का कोई तरीका नहीं"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -80790,6 +85774,20 @@
     {
       "type": 0,
       "value": " से साइन इन करेंगे।"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "जब तक पासवर्ड से साइन इन बंद है, सिर्फ़ ब्रेक-ग्लास एडमिनिस्ट्रेटर ही पासवर्ड से साइन इन कर सकते हैं। दूसरे खातों के लिए अब भी पासवर्ड सेट किया जा सकता है, लेकिन उससे साइन इन तभी हो पाएगा जब पासवर्ड से साइन इन फिर से चालू किया जाए। जारी रखने से पहले हर खाते को किसी "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " खाते से लिंक करें। किसी खाते की ऐप कुंजियाँ रद्द करने पर उसके पास साइन इन का कोई तरीका नहीं बचेगा।"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -80858,6 +85856,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "प्रोवाइडर खाता लिंक करें"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " के लिए प्रोवाइडर खाता लिंक करें"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -80962,6 +85976,32 @@
       "value": "इसके बाद भी हर खाते से साइन इन किया जा सकेगा।"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "अगर यह व्यक्ति ब्रेक-ग्लास एडमिनिस्ट्रेटर नहीं है, तो जब तक पासवर्ड से साइन इन बंद है, उनका पासवर्ड से साइन इन नहीं हो पाएगा।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "जब तक पासवर्ड से साइन इन बंद है, सिर्फ़ ब्रेक-ग्लास एडमिनिस्ट्रेटर ही पासवर्ड से साइन इन कर पाएँगे।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -80974,10 +86014,22 @@
       "value": "ईमेल मैचिंग बंद है"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "सिर्फ़ ऐप कुंजियों से साइन इन होगा"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "कोई ईमेल नहीं"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "बिल्कुल साइन इन नहीं हो सकेगा"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -83158,6 +88210,18 @@
       "value": "मार्कर"
     }
   ],
+  "web.admin.shell.nav.page.metadataManager.description": [
+    {
+      "type": 0,
+      "value": "हर फ़िल्म और सीरीज़ की जानकारी और आर्टवर्क एडिट करें, और उन्हें रीफ़्रेश से बचाने के लिए लॉक करें"
+    }
+  ],
+  "web.admin.shell.nav.page.metadataManager.label": [
+    {
+      "type": 0,
+      "value": "मेटाडेटा मैनेजर"
+    }
+  ],
   "web.admin.shell.nav.page.nodes.description": [
     {
       "type": 0,
@@ -83704,6 +88768,150 @@
     {
       "type": 0,
       "value": "उपयोगकर्ता ID"
+    }
+  ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "ऑटोमैटिक"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "ट्रांसक्रिप्शन और अनुवाद"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " के लिए सबटाइटल जॉब रद्द करें"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "सबटाइटल जॉब रद्द नहीं की जा सकी।"
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "पूरी हुईं"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "पिछले 24 घंटे"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "इस अवधि में कोई पूरी हुई या विफल जॉब नहीं है।"
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "विफल"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "फ़ाइल "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "सबटाइटल जॉब का इतिहास लोड नहीं किया जा सका।"
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "पूरी हुई जॉब के हिसाब से प्रमुख भाषाएँ"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "सबटाइटल जॉब लोड नहीं की जा सकीं।"
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "पिछले 30 दिन"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "और जॉब दिखाएँ"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "समय अवधि"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "हाल की जॉब"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "अनुरोधकर्ता: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "AI सबटाइटल जॉब"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "ट्रांसक्रिप्शन"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "अनुवाद"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "अज्ञात अनुरोधकर्ता"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "पिछले 7 दिन"
     }
   ],
   "web.admin.subtitles.page.loadFailed": [
@@ -85033,7 +90241,7 @@
   "web.admin.tasks.task.contribute_markers.description": [
     {
       "type": 0,
-      "value": "इस सर्वर पर पहचाने गए योग्य इंट्रो और क्रेडिट उन प्रोवाइडर को भेजता है जिनके लिए ऑटोमैटिक शेयरिंग चालू है, और वे मैन्युअल सुधार भी जिन्हें सेव करते समय सुधार स्वीकार करने वाले प्रोवाइडर तक नहीं पहुँचाया जा सका।"
+      "value": "इस सर्वर पर पहचाने गए योग्य इंट्रो और क्रेडिट उन प्रोवाइडर को भेजता है जिनके लिए ऑटोमैटिक शेयरिंग चालू है, और वे मैन्युअल मार्कर फिर से भेजता है जिन्हें सेव करते समय नहीं भेजा जा सका।"
     }
   ],
   "web.admin.tasks.task.contribute_markers.name": [
@@ -85292,6 +90500,18 @@
     {
       "type": 0,
       "value": "सीरीज़ की प्रसारण तारीखें रीफ़्रेश करना"
+    }
+  ],
+  "web.admin.tasks.task.refresh_taste_seed_engagement.description": [
+    {
+      "type": 0,
+      "value": "गिनता है कि पिछले 180 दिनों में हर टाइटल को कितनी प्रोफ़ाइलों ने देखा, जिससे “अपनी पसंद चुनें” में दिखाए जाने वाले टाइटल का क्रम तय होता है"
+    }
+  ],
+  "web.admin.tasks.task.refresh_taste_seed_engagement.name": [
+    {
+      "type": 0,
+      "value": "पसंद पिकर की रैंकिंग रीफ़्रेश करना"
     }
   ],
   "web.admin.tasks.task.refresh_trending_discover.description": [
@@ -86478,6 +91698,116 @@
     {
       "type": 0,
       "value": "सर्वर डाउनलोड के लिए एक छोटी कॉपी बनाता है"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.failed": [
+    {
+      "type": 0,
+      "value": "यह ग्रुप कौन सेट करता है, यह बदला नहीं जा सका।"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.loadFailed": [
+    {
+      "type": 0,
+      "value": "यह ऐक्सेस ग्रुप कौन सेट करता है, यह लोड नहीं किया जा सका।"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.managedByRule": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " के ग्रुप नियमों द्वारा सेट: "
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": "।"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.managedFallback": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " के ग्रुप नियमों से फ़ॉलबैक ग्रुप मिलता है: "
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": "।"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.mappingOff": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " के ग्रुप नियम बंद हैं।"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pending": [
+    {
+      "type": 0,
+      "value": "ग्रुप नियमों का एक बदलाव लागू नहीं हो सका, उसे फिर से लागू करने की कोशिश की जाएगी।"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pin": [
+    {
+      "type": 0,
+      "value": "यही ग्रुप रखें"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.pinned": [
+    {
+      "type": 0,
+      "value": "यह ग्रुप किसी एडमिन ने सेट किया है, इसलिए "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " के ग्रुप नियम इसे नहीं बदलते।"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.retry": [
+    {
+      "type": 0,
+      "value": "फिर से कोशिश करें"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.sourceChanged": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " से अब ग्रुप किसी अलग सोर्स से मिल रहे हैं, इसलिए जब तक किसी एडमिन द्वारा नियमों की जाँच नहीं की जाती, यह ग्रुप नहीं बदलेगा।"
+    }
+  ],
+  "web.admin.users.detail.access.groupManagement.unpin": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " के ग्रुप को तय करने दें"
     }
   ],
   "web.admin.users.detail.access.inherited.default": [
@@ -92318,7 +97648,7 @@
     },
     {
       "type": 0,
-      "value": " के फ़ोन से सिंक करने का अनुरोध किया गया है।"
+      "value": " के डिवाइस से सिंक करने का अनुरोध किया गया है।"
     }
   ],
   "web.admin.users.detail.profiles.setEdits.noticeNextSync": [
@@ -92346,7 +97676,7 @@
     },
     {
       "type": 0,
-      "value": " के फ़ोन से सिंक करने का अनुरोध किया गया है।"
+      "value": " के डिवाइस से सिंक करने का अनुरोध किया गया है।"
     }
   ],
   "web.admin.users.detail.profiles.setEdits.removedBy": [
@@ -93811,7 +99141,7 @@
   "web.admin.users.signInLinkDialog.failed": [
     {
       "type": 0,
-      "value": "साइन-इन लिंक नहीं बनाया जा सका।"
+      "value": "साइन इन लिंक नहीं बनाया जा सका।"
     }
   ],
   "web.admin.users.signInLinkDialog.linkShare": [
@@ -93839,7 +99169,7 @@
   "web.admin.users.signInLinkDialog.providerRequired": [
     {
       "type": 0,
-      "value": "इस सर्वर पर लोकल पासवर्ड से साइन इन बंद है, इसलिए साइन-इन लिंक इसके साइन-इन प्रोवाइडर को बायपास कर देगा। "
+      "value": "इस सर्वर पर लोकल पासवर्ड से साइन इन बंद है, इसलिए साइन इन लिंक इसके साइन इन प्रोवाइडर को बायपास कर देगा। "
     },
     {
       "type": 1,
@@ -95638,6 +100968,20 @@
       "value": "साइन-इन को मंज़ूरी दें"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": " पर "
+    },
+    {
+      "type": 1,
+      "value": "account"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -95680,6 +101024,12 @@
       "value": "इस डिवाइस पर Silo ऐप में जारी रखने के लिए “Silo खोलें” दबाएँ। अगर ऐप इंस्टॉल नहीं है, तो उसे इंस्टॉल करें, इस टैब पर वापस आएँ और फिर से “Silo खोलें” दबाएँ।"
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "कोड मैन्युअल रूप से डालें"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -95690,6 +101040,12 @@
     {
       "type": 0,
       "value": "Silo खोलें"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "इसके बजाय कोड स्कैन करें या डालें"
     }
   ],
   "web.auth.appCode.renew": [
@@ -95714,6 +101070,18 @@
     {
       "type": 0,
       "value": "इसे Silo ऐप के स्कैनर से स्कैन करें, या नीचे दिया गया सर्वर का पता और कोड टाइप या कॉपी करें।"
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "अपना खाता बनाने के लिए Silo ऐप से स्कैन करें। यह कोड जिसके पास भी है, वह आपकी जगह जुड़ सकता है। इसे निजी रखें।"
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "साइन इन करने के लिए Silo ऐप से स्कैन करें। यह कोड जिसके पास भी है, वह इस खाते में साइन इन कर सकता है। इसे निजी रखें।"
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -99615,6 +104983,12 @@
     {
       "type": 0,
       "value": "वॉचलिस्ट में"
+    }
+  ],
+  "web.collections.builder.fieldKeyword": [
+    {
+      "type": 0,
+      "value": "कीवर्ड"
     }
   ],
   "web.collections.builder.fieldLastAirDate": [
@@ -108573,6 +113947,30 @@
       "value": "फ़ॉलो करती है"
     }
   ],
+  "web.collections.syncedList.listOrder": [
+    {
+      "type": 0,
+      "value": "MDBList क्रम"
+    }
+  ],
+  "web.collections.syncedList.listOrderCustom": [
+    {
+      "type": 0,
+      "value": "कस्टम क्रम"
+    }
+  ],
+  "web.collections.syncedList.listOrderHelp": [
+    {
+      "type": 0,
+      "value": "कस्टम क्रम वही क्रम अपनाता है जो सूची के MDBList पेज पर Custom Order से हाथ से सेट किया गया है। जिन सूचियों का क्रम किसी ने नहीं बदला, उनके लिए MDBList रैंकिंग रखें। निजी सूचियाँ हमेशा MDBList रैंकिंग में आती हैं। टाइटल इस क्रम में दिखाने के लिए “क्रम” को “सूची का क्रम” पर ही रहने दें।"
+    }
+  ],
+  "web.collections.syncedList.listOrderRank": [
+    {
+      "type": 0,
+      "value": "MDBList रैंकिंग"
+    }
+  ],
   "web.collections.syncedList.matchInto": [
     {
       "type": 0,
@@ -112825,6 +118223,12 @@
       "value": "वॉचलिस्ट से हटाएँ"
     }
   ],
+  "web.detail.actions.reportIssue": [
+    {
+      "type": 0,
+      "value": "समस्या की रिपोर्ट करें"
+    }
+  ],
   "web.detail.actions.requestSeasons": [
     {
       "type": 0,
@@ -113651,6 +119055,32 @@
       "value": "episode"
     }
   ],
+  "web.detail.episodeRangeCode": [
+    {
+      "type": 0,
+      "value": "S"
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–E"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.heading": [
     {
       "type": 0,
@@ -113675,6 +119105,20 @@
       "value": "अभी देखा जा रहा है"
     }
   ],
+  "web.detail.episodes.numberRange": [
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
   "web.detail.episodes.numbered": [
     {
       "type": 0,
@@ -113683,6 +119127,92 @@
     {
       "type": 1,
       "value": "episode"
+    }
+  ],
+  "web.detail.episodes.numberedRange": [
+    {
+      "type": 0,
+      "value": "एपिसोड "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
+  "web.detail.episodes.partCode": [
+    {
+      "type": 0,
+      "value": "E"
+    },
+    {
+      "type": 1,
+      "value": "episode"
+    }
+  ],
+  "web.detail.episodes.partOf": [
+    {
+      "type": 1,
+      "value": "code"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " का हिस्सा"
+    }
+  ],
+  "web.detail.episodes.partsHeading": [
+    {
+      "type": 0,
+      "value": "इस वीडियो में"
+    }
+  ],
+  "web.detail.episodes.rangeBadge": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.detail.episodes.runtimeMinutes": [
@@ -113711,6 +119241,70 @@
     {
       "type": 1,
       "value": "episode"
+    }
+  ],
+  "web.detail.episodes.spokenRange": [
+    {
+      "type": 0,
+      "value": "सीज़न "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", एपिसोड "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " से "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": " तक"
+    }
+  ],
+  "web.detail.episodes.spokenRangeTitled": [
+    {
+      "type": 0,
+      "value": "सीज़न "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", एपिसोड "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " से "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    },
+    {
+      "type": 0,
+      "value": " तक, "
+    },
+    {
+      "type": 1,
+      "value": "title"
     }
   ],
   "web.detail.episodes.spokenSpecial": [
@@ -114485,6 +120079,272 @@
       "value": "हाँ"
     }
   ],
+  "web.detail.missing.aired": [
+    {
+      "type": 0,
+      "value": "प्रसारण: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", गायब, प्रसारण: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.fold": [
+    {
+      "type": 0,
+      "value": "समेटें"
+    }
+  ],
+  "web.detail.missing.notifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " का अनुरोध पहले ही किया जा चुका है। अनुरोध पूरा होने पर सूचना पाएँ"
+    }
+  ],
+  "web.detail.missing.notifyMe": [
+    {
+      "type": 0,
+      "value": "मुझे सूचना दें"
+    }
+  ],
+  "web.detail.missing.notifying": [
+    {
+      "type": 0,
+      "value": "सूचना चालू"
+    }
+  ],
+  "web.detail.missing.request": [
+    {
+      "type": 0,
+      "value": "अनुरोध करें"
+    }
+  ],
+  "web.detail.missing.requestHint": [
+    {
+      "type": 0,
+      "value": "गायब एपिसोड के लिए "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " का अनुरोध किया जाएगा"
+    }
+  ],
+  "web.detail.missing.requested": [
+    {
+      "type": 0,
+      "value": "अनुरोध किया गया"
+    }
+  ],
+  "web.detail.missing.requesting": [
+    {
+      "type": 0,
+      "value": "अनुरोध भेजा जा रहा है…"
+    }
+  ],
+  "web.detail.missing.showAll": [
+    {
+      "type": 0,
+      "value": "सभी दिखाएँ"
+    }
+  ],
+  "web.detail.missing.stackAired": [
+    {
+      "type": 0,
+      "value": "प्रसारण: "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " गायब एपिसोड"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " गायब एपिसोड"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " गायब एपिसोड"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " गायब एपिसोड"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " से "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " तक। सभी दिखाएँ।"
+    }
+  ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " गायब एपिसोड"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " गायब एपिसोड"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "। सभी दिखाएँ।"
+    }
+  ],
+  "web.detail.missing.stopNotifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " का अनुरोध पहले ही किया जा चुका है। पूरे अनुरोध की सूचनाएँ बंद करें"
+    }
+  ],
+  "web.detail.missing.tag": [
+    {
+      "type": 0,
+      "value": "गायब"
+    }
+  ],
   "web.detail.overview.byAuthors": [
     {
       "type": 0,
@@ -114983,6 +120843,222 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.seasons.missingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", गायब। "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड प्रसारित हुआ"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड प्रसारित हुए"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "।"
+    }
+  ],
+  "web.detail.seasons.missingMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड प्रसारित हुआ"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड प्रसारित हुए"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRun": [
+    {
+      "type": 0,
+      "value": "सीज़न "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " गायब"
+    }
+  ],
+  "web.detail.seasons.missingRunCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " सीज़न"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " सीज़न"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRunFold": [
+    {
+      "type": 0,
+      "value": "समेटें"
+    }
+  ],
+  "web.detail.seasons.missingRunLabel": [
+    {
+      "type": 0,
+      "value": "सीज़न "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " से "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " तक गायब, "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " सीज़न"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " सीज़न"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "। सभी दिखाएँ।"
+    }
+  ],
+  "web.detail.seasons.missingRunTitle": [
+    {
+      "type": 0,
+      "value": "सीज़न "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.seasons.missingTag": [
+    {
+      "type": 0,
+      "value": "गायब"
+    }
+  ],
   "web.detail.seasons.navigationRegion": [
     {
       "type": 0,
@@ -115037,6 +121113,30 @@
     {
       "type": 1,
       "value": "count"
+    }
+  ],
+  "web.detail.seasons.upcomingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": ", आगामी। "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " को प्रीमियर।"
+    }
+  ],
+  "web.detail.seasons.upcomingTag": [
+    {
+      "type": 0,
+      "value": "आगामी"
     }
   ],
   "web.detail.seasons.watchedCount": [
@@ -115457,6 +121557,80 @@
     {
       "type": 0,
       "value": "अनुवाद हो रहा है…"
+    }
+  ],
+  "web.detail.upcoming.airs": [
+    {
+      "type": 0,
+      "value": "प्रसारण – "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.airsToday": [
+    {
+      "type": 0,
+      "value": "आज प्रसारण"
+    }
+  ],
+  "web.detail.upcoming.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", प्रसारण: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.inDays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " दिन में"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " दिन में"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.upcoming.tag": [
+    {
+      "type": 0,
+      "value": "आगामी"
+    }
+  ],
+  "web.detail.upcoming.tomorrow": [
+    {
+      "type": 0,
+      "value": "कल"
     }
   ],
   "web.detail.versions.editionButton": [
@@ -119926,6 +126100,12 @@
       "value": "आपके देखने के इतिहास से चुने गए"
     }
   ],
+  "web.home.rows.describe.ownRequestedByYou": [
+    {
+      "type": 0,
+      "value": "आपने जिनका अनुरोध किया था, वे टाइटल जो अब लाइब्रेरी में हैं"
+    }
+  ],
   "web.home.rows.describe.ownReturningShows": [
     {
       "type": 0,
@@ -120080,6 +126260,12 @@
       "value": "रिलीज़ की तारीख के हिसाब से सबसे नए"
     }
   ],
+  "web.home.rows.describe.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "सभी के अनुरोध, जो अब लाइब्रेरी में हैं"
+    }
+  ],
   "web.home.rows.describe.recommended": [
     {
       "type": 0,
@@ -120094,6 +126280,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.home.rows.describe.requestedByYou": [
+    {
+      "type": 0,
+      "value": "हर दर्शक के अपने अनुरोध, जो अब लाइब्रेरी में हैं"
     }
   ],
   "web.home.rows.describe.returningShows": [
@@ -121448,10 +127640,22 @@
       "value": "रिलीज़ की तारीख के हिसाब से टाइटल, सबसे नए पहले।"
     }
   ],
+  "web.home.rows.kindSentences.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "सभी के अनुरोध, जो अब लाइब्रेरी में हैं।"
+    }
+  ],
   "web.home.rows.kindSentences.recommendedForYou": [
     {
       "type": 0,
       "value": "हर दर्शक के अपने देखने के इतिहास से चुने गए।"
+    }
+  ],
+  "web.home.rows.kindSentences.requestedByYou": [
+    {
+      "type": 0,
+      "value": "हर दर्शक के अपने अनुरोध, जो अब लाइब्रेरी में हैं।"
     }
   ],
   "web.home.rows.kindSentences.returningShows": [
@@ -121658,10 +127862,22 @@
       "value": "नई रिलीज़"
     }
   ],
+  "web.home.rows.kinds.recentlyRequested": [
+    {
+      "type": 0,
+      "value": "हाल ही में अनुरोध किए गए"
+    }
+  ],
   "web.home.rows.kinds.recommendedForYou": [
     {
       "type": 0,
       "value": "आपके लिए सुझाए गए"
+    }
+  ],
+  "web.home.rows.kinds.requestedByYou": [
+    {
+      "type": 0,
+      "value": "आपके अनुरोध"
     }
   ],
   "web.home.rows.kinds.retiredAward": [
@@ -124204,6 +130420,12 @@
       "value": "टिप्पणी भेजें"
     }
   ],
+  "web.issues.detail.commentSharedWithTracker": [
+    {
+      "type": 0,
+      "value": "टिप्पणियाँ उस समस्या ट्रैकर को भी जाती हैं जिसका इस्तेमाल आपके सर्वर के एडमिन करते हैं।"
+    }
+  ],
   "web.issues.detail.dismissedAt": [
     {
       "type": 0,
@@ -124541,13 +130763,25 @@
   "web.issues.report.description": [
     {
       "type": 0,
-      "value": "एडमिन को बताएँ कि क्या गड़बड़ है। इस सर्वर पर दूसरे लोग इसे नहीं देखते।"
+      "value": "आपकी रिपोर्ट सिर्फ़ आपको और एडमिन को दिखती है।"
+    }
+  ],
+  "web.issues.report.descriptionChannels": [
+    {
+      "type": 0,
+      "value": "एडमिन को बताएँ कि क्या गड़बड़ है। इस सर्वर पर दूसरे लोग इसे Silo में नहीं देखते, लेकिन इसे आपके नाम के साथ उन सूचना चैनलों पर भी भेजा जाता है जिनका इस्तेमाल एडमिन करते हैं।"
     }
   ],
   "web.issues.report.descriptionTracker": [
     {
       "type": 0,
-      "value": "एडमिन को बताएँ कि क्या गड़बड़ है। इस सर्वर पर दूसरे लोग इसे नहीं देखते। इसे आपके नाम के साथ उस इश्यू ट्रैकर पर भी भेजा जाता है, जिसका इस्तेमाल एडमिन करते हैं।"
+      "value": "Silo में आपकी रिपोर्ट सिर्फ़ आपको और एडमिन को दिखती है। इसे आपके नाम के साथ उस इश्यू ट्रैकर पर भी भेजा जाता है जिसका इस्तेमाल एडमिन करते हैं।"
+    }
+  ],
+  "web.issues.report.descriptionTrackerAndChannels": [
+    {
+      "type": 0,
+      "value": "एडमिन को बताएँ कि क्या गड़बड़ है। इस सर्वर पर दूसरे लोग इसे Silo में नहीं देखते, लेकिन इसे आपके नाम के साथ उस इश्यू ट्रैकर और उन सूचना चैनलों पर भी भेजा जाता है जिनका इस्तेमाल एडमिन करते हैं।"
     }
   ],
   "web.issues.report.error.disabled": [
@@ -124621,7 +130855,7 @@
   "web.issues.report.playbackIncluded": [
     {
       "type": 0,
-      "value": "एडमिन के लिए प्लेबैक की जानकारी (वर्शन और टाइमस्टैम्प) शामिल की गई है।"
+      "value": "प्लेबैक की जानकारी (वर्शन और टाइमस्टैम्प) शामिल की गई है।"
     }
   ],
   "web.issues.report.send": [
@@ -124676,6 +130910,12 @@
     {
       "type": 0,
       "value": "समस्या की रिपोर्ट करें"
+    }
+  ],
+  "web.issues.report.titleIncluded": [
+    {
+      "type": 0,
+      "value": "इस टाइटल की जानकारी शामिल की गई है।"
     }
   ],
   "web.issues.report.versionLabel": [
@@ -125915,6 +132155,28 @@
       "value": "अवधि (मिनट)"
     }
   ],
+  "web.item.editMetadata.saveBar.label": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " में बिना सेव किए बदलाव"
+    }
+  ],
+  "web.item.editMetadata.saveBar.saveShort": [
+    {
+      "type": 0,
+      "value": "सेव करें"
+    }
+  ],
+  "web.item.editMetadata.saveBar.title": [
+    {
+      "type": 0,
+      "value": "बिना सेव किए बदलाव"
+    }
+  ],
   "web.item.editMetadata.saveChanges": [
     {
       "type": 0,
@@ -126907,6 +133169,12 @@
       "value": "पोस्टर लागू करें"
     }
   ],
+  "web.item.images.applyStill": [
+    {
+      "type": 0,
+      "value": "स्टिल लागू करें"
+    }
+  ],
   "web.item.images.backdrops": [
     {
       "type": 0,
@@ -126977,6 +133245,12 @@
       "value": "क्या सिर्फ़ एक पोस्टर दिख रहा है? सीज़न की पूरी आर्टवर्क गैलरी लोड करने के लिए प्लगइन अपडेट देखें और TMDB और TVDB को अपडेट करें।"
     }
   ],
+  "web.item.images.stills": [
+    {
+      "type": 0,
+      "value": "स्टिल"
+    }
+  ],
   "web.item.images.textless": [
     {
       "type": 0,
@@ -127011,6 +133285,12 @@
     {
       "type": 0,
       "value": "पोस्टर अपलोड करें"
+    }
+  ],
+  "web.item.images.uploadStill": [
+    {
+      "type": 0,
+      "value": "स्टिल अपलोड करें"
     }
   ],
   "web.item.images.uploading": [
@@ -129391,6 +135671,18 @@
       "value": "मार्कर सेव नहीं किए जा सके"
     }
   ],
+  "web.metadataManager.page.subtitle": [
+    {
+      "type": 0,
+      "value": "अपनी लाइब्रेरियों की फ़िल्मों और सीरीज़ की जानकारी एडिट करें, और रीफ़्रेश होने पर जो बना रहना चाहिए उसे लॉक करें।"
+    }
+  ],
+  "web.metadataManager.page.title": [
+    {
+      "type": 0,
+      "value": "मेटाडेटा मैनेजर"
+    }
+  ],
   "web.notifications.inbox.dayOlder": [
     {
       "type": 0,
@@ -130947,6 +137239,36 @@
       "value": "इस व्यक्ति की जानकारी लोड नहीं की जा सकी"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "लाइब्रेरी के बाहर दिखाने के लिए कोई टाइटल नहीं है।"
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "लाइब्रेरी के बाहर के टाइटल लोड नहीं किए जा सके।"
+    }
+  ],
+  "web.person.missingRequestStatusFailed": [
+    {
+      "type": 0,
+      "value": "यह पता नहीं चल सका कि अनुरोध चालू हैं या नहीं, इसलिए अभी इन टाइटल का अनुरोध नहीं किया जा सकता।"
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "इस सर्वर पर अनुरोध बंद हैं, इसलिए इन टाइटल का अनुरोध नहीं किया जा सकता।"
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "इस व्यक्ति को TMDB से लिंक नहीं किया गया है, इसलिए लाइब्रेरी के बाहर के टाइटल की सूची नहीं दिखाई जा सकती।"
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -131005,6 +137327,18 @@
     {
       "type": 0,
       "value": "यह व्यक्ति उपलब्ध नहीं है"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "लाइब्रेरी में"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "लाइब्रेरी में नहीं"
     }
   ],
   "web.player.audioMenu.defaultBadge": [
@@ -133225,6 +139559,12 @@
       "value": "एडमिनिस्ट्रेटर ने यह प्लेबैक सेशन खत्म कर दिया।"
     }
   ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "प्लेबैक बहुत देर तक अटका रहा, इसलिए उसे बंद कर दिया गया।"
+    }
+  ],
   "web.player.session.endedPausedTimeout": [
     {
       "type": 0,
@@ -133953,6 +140293,12 @@
       "value": "किसी दूसरी प्रोफ़ाइल पर रेटिंग या आयु की कोई सीमा नहीं है।"
     }
   ],
+  "web.profiles.allow.serverCollectionLive": [
+    {
+      "type": 0,
+      "value": "चुनी गई प्रोफ़ाइलें इस कलेक्शन का हर टाइटल देख सकती हैं, भले ही वह उनकी सीमा से ऊपर हो। कलेक्शन के अपडेट होने पर जोड़े गए टाइटल की भी अनुमति होगी।"
+    }
+  ],
   "web.profiles.allow.title": [
     {
       "type": 0,
@@ -134143,6 +140489,90 @@
     {
       "type": 0,
       "value": "खोज हो रही है…"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "सर्वर कलेक्शन · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " टाइटल"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "सर्वर कलेक्शन · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " टाइटल"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.allowedTitles.serverTitleCountPaused": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "सर्वर कलेक्शन · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " टाइटल · रुका हुआ: यह सर्वर कलेक्शन छिपा हुआ है"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "सर्वर कलेक्शन · "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " टाइटल · रुका हुआ: यह सर्वर कलेक्शन छिपा हुआ है"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "web.profiles.allowedTitles.showMore": [
@@ -134518,7 +140948,7 @@
   "web.profiles.editor.presetsHint": [
     {
       "type": 0,
-      "value": "कोई DiceBear स्टाइल चुनें, मज़ेदार विकल्प शफ़ल करें, या नाम के पहले अक्षर रखने के लिए इसे खाली छोड़ें। कस्टम अपलोड प्रीसेट की जगह लागू होता है।"
+      "value": "कोई अवतार चुनें या नाम के पहले अक्षर दिखाने के लिए इसे खाली छोड़ें।"
     }
   ],
   "web.profiles.editor.presetsShowing": [
@@ -134629,6 +141059,12 @@
     {
       "type": 0,
       "value": "सेव हो रहा है…"
+    }
+  ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "अवतार, नाम और ऐक्सेस के नियम सेट करें। सिंक किया गया PIN सिर्फ़ खाताधारक ही बदल सकता है।"
     }
   ],
   "web.profiles.editor.titleEdit": [
@@ -138281,6 +144717,30 @@
       "value": "सुलभता"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "पासवर्ड सेट करें"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "इस खाते का अभी कोई पासवर्ड नहीं है। इस सर्वर की साइट पर और पासवर्ड माँगने वाले ऐप में साइन इन करने के लिए पासवर्ड सेट करें।"
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "पासवर्ड सेट हो गया। अब इससे साइन इन किया जा सकता है।"
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "सेट हो रहा है…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -138321,6 +144781,18 @@
     {
       "type": 0,
       "value": "खाते का साझा पासवर्ड सिर्फ़ मुख्य प्रोफ़ाइल बदल सकती है। आपका मौजूदा पासवर्ड ज़रूरी है।"
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "पासवर्ड सेट नहीं किया जा सका।"
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "इस खाते का पहले से एक पासवर्ड है। इसे इस पेज पर बदला जा सकता है।"
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -139417,6 +145889,16 @@
       "value": "डिवाइस हटाएँ"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " को हटाने पर उसका साइन आउट हो जाता है और आगे के डाउनलोड रुक जाते हैं। पहले से सेव की गई फ़ाइलें डिवाइस पर रह सकती हैं। इस ऐप को फिर से इस्तेमाल करने के लिए, Silo Sync में इसे अनुमति दें।"
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -139664,7 +146146,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "दूसरा ऐप"
+      "value": "थर्ड-पार्टी"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -139915,6 +146397,12 @@
       "value": "शॉर्टकट रीसेट नहीं किए जा सके"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "यह सेटिंग सेव नहीं की जा सकी"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -140005,6 +146493,12 @@
     {
       "type": 0,
       "value": " चालू होने तक छिपा है।"
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "यह सेटिंग लोड नहीं की जा सकी। फिर से कोशिश करने के लिए पेज रीफ़्रेश करें।"
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
@@ -140599,6 +147093,12 @@
     {
       "type": 0,
       "value": "सेटिंग की संगतता जाँची नहीं जा सकी"
+    }
+  ],
+  "web.settings.device.changeBrightness": [
+    {
+      "type": 0,
+      "value": "ब्राइटनेस बदलें"
     }
   ],
   "web.settings.device.changedCount": [
@@ -141847,6 +148347,12 @@
     {
       "type": 0,
       "value": "प्रोग्रेस"
+    }
+  ],
+  "web.settings.historyImport.metric.ratings": [
+    {
+      "type": 0,
+      "value": "रेटिंग"
     }
   ],
   "web.settings.historyImport.metric.skipped": [
@@ -143292,7 +149798,7 @@
   "web.settings.nav.historyImport.description": [
     {
       "type": 0,
-      "value": "Emby, Plex या Jellyfin से देखने का इतिहास, वॉचलिस्ट और पसंदीदा एक बार कॉपी करें।"
+      "value": "Emby, Plex या Jellyfin से देखने का इतिहास एक बार कॉपी करें, साथ ही सोर्स में मौजूद वॉचलिस्ट, पसंदीदा और रेटिंग भी।"
     }
   ],
   "web.settings.nav.homeScreen.description": [
@@ -144100,13 +150606,13 @@
   "web.settings.notifications.episodes.enableHint": [
     {
       "type": 0,
-      "value": "इस प्रोफ़ाइल का मुख्य स्विच"
+      "value": "इस प्रोफ़ाइल का मुख्य स्विच, रिपोर्ट की गई समस्याओं के अपडेट समेत"
     }
   ],
   "web.settings.notifications.episodes.nextUpDescription": [
     {
       "type": 0,
-      "value": "जिस सीरीज़ के सभी एपिसोड देखे जा चुके हैं, उसका नया एपिसोड आने पर, या वॉचलिस्ट में जोड़ा गया या अनुरोध किया गया कोई टाइटल आने पर सूचना पाएँ।"
+      "value": "जिस सीरीज़ के सभी एपिसोड देखे जा चुके हैं, उसका नया एपिसोड आने पर, वॉचलिस्ट में जोड़ा गया या अनुरोध किया गया कोई टाइटल आने पर, या किसी एडमिन के आपकी रिपोर्ट की गई मीडिया से जुड़ी समस्या अपडेट करने पर सूचना पाएँ।"
     }
   ],
   "web.settings.notifications.episodes.seriesLink": [
@@ -144387,6 +150893,12 @@
     {
       "type": 0,
       "value": "पसंदीदा"
+    }
+  ],
+  "web.settings.notifications.reason.issues": [
+    {
+      "type": 0,
+      "value": "रिपोर्ट की गई समस्याएँ"
     }
   ],
   "web.settings.notifications.reason.nextUp": [
@@ -144855,6 +151367,12 @@
     {
       "type": 0,
       "value": "Silo ऐप के लिए कोड पाने के लिए मुख्य प्रोफ़ाइल का PIN डालें।"
+    }
+  ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "इस साइट पर अपने प्रोवाइडर से साइन इन करें, फिर “Silo में खोलें” को फिर से आज़माएँ।"
     }
   ],
   "web.settings.openInSilo.title": [
@@ -147866,7 +154384,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "अपने डिवाइस मैनेज करने के लिए फिर से साइन इन करें"
+      "value": "यहाँ देखना जारी रखने के लिए, Silo ऐप में अपने डिवाइस मैनेज करें या किसी प्राइवेट ब्राउज़र विंडो में इस सर्वर पर साइन इन करें।"
     }
   ],
   "web.settings.signInAgain.useApp": [
@@ -147933,6 +154451,60 @@
     {
       "type": 0,
       "value": "बैकग्राउंड और जगह"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.description": [
+    {
+      "type": 0,
+      "value": "SDR, HDR और Dolby Vision प्लेबैक के लिए सबटाइटल की ब्राइटनेस अलग-अलग सेट करें। टेक्स्ट, ASS और PGS सबटाइटल को पारदर्शी बनाए बिना उनकी ब्राइटनेस कम करता है।"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionDescription": [
+    {
+      "type": 0,
+      "value": "Dolby Vision प्लेबैक के लिए ब्राइटनेस।"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.dolbyVisionLabel": [
+    {
+      "type": 0,
+      "value": "Dolby Vision ब्राइटनेस"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrDescription": [
+    {
+      "type": 0,
+      "value": "HDR10, HDR10+ और HLG प्लेबैक के लिए ब्राइटनेस।"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.hdrLabel": [
+    {
+      "type": 0,
+      "value": "HDR ब्राइटनेस"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.previewRange": [
+    {
+      "type": 0,
+      "value": "प्रीव्यू रेंज"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrDescription": [
+    {
+      "type": 0,
+      "value": "स्टैंडर्ड डायनैमिक रेंज प्लेबैक के लिए ब्राइटनेस।"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.sdrLabel": [
+    {
+      "type": 0,
+      "value": "SDR ब्राइटनेस"
+    }
+  ],
+  "web.settings.subtitleAppearance.brightness.title": [
+    {
+      "type": 0,
+      "value": "ब्राइटनेस"
     }
   ],
   "web.settings.subtitleAppearance.language.spokenDescription": [
@@ -148415,6 +154987,46 @@
     {
       "type": 0,
       "value": "बैकग्राउंड की अपारदर्शिता"
+    }
+  ],
+  "web.settings.subtitlePanel.brightness": [
+    {
+      "type": 0,
+      "value": "ब्राइटनेस"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessActiveRange": [
+    {
+      "type": 1,
+      "value": "range"
+    },
+    {
+      "type": 0,
+      "value": " में चल रहा है"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDescription": [
+    {
+      "type": 0,
+      "value": "टेक्स्ट, ASS और PGS सबटाइटल को पारदर्शी बनाए बिना उनकी ब्राइटनेस कम करता है।"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessDolbyVision": [
+    {
+      "type": 0,
+      "value": "Dolby Vision"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessHdr": [
+    {
+      "type": 0,
+      "value": "HDR"
+    }
+  ],
+  "web.settings.subtitlePanel.brightnessSdr": [
+    {
+      "type": 0,
+      "value": "SDR"
     }
   ],
   "web.settings.subtitlePanel.close": [
@@ -152633,6 +159245,12 @@
     {
       "type": 0,
       "value": "मुख्य नेविगेशन"
+    }
+  ],
+  "web.shell.sidebar.metadataManager": [
+    {
+      "type": 0,
+      "value": "मेटाडेटा मैनेजर"
     }
   ],
   "web.shell.sidebar.notifications": [

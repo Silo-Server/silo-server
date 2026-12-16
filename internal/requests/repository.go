@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/secret"
 )
 
@@ -326,6 +327,12 @@ func (r *Repository) CreateRequest(ctx context.Context, input CreateRequestRecor
 		approvedAt = now
 	}
 
+	if input.Input.CatalogSeason != nil {
+		if err := lockCatalogSeason(ctx, tx, input.Input); err != nil {
+			return nil, err
+		}
+	}
+
 	req, err := r.insertRequest(ctx, tx, input, status, outcome, now, approvedAt)
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -349,7 +356,8 @@ func (r *Repository) CreateRequest(ctx context.Context, input CreateRequestRecor
 			  AND provider = 'tmdb'
 			  AND tmdb_id = $3
 			  AND outcome = 'failed'
-		`, input.Requester.UserID, input.Input.MediaType, input.Input.TMDBID); err != nil {
+			  AND ($4 = '' OR (granted_app_key_id = $4 AND requested_by_profile_id = $5))
+		`, input.Requester.UserID, input.Input.MediaType, input.Input.TMDBID, input.Requester.GrantedAppKeyID, input.Requester.ProfileID); err != nil {
 			return nil, fmt.Errorf("replace failed requests: %w", err)
 		}
 	}
@@ -373,6 +381,104 @@ type requestExecutor interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }
 
+// Provider lookups can outlast a catalog correction. Lock the mapping until
+// commit, after all network calls, so a rematch or renumber cannot race the insert.
+func lockCatalogSeason(ctx context.Context, tx pgx.Tx, input CreateRequestInput) error {
+	target := input.CatalogSeason
+	changed := &InvalidStateError{Detail: "The season request has changed. Refresh the season and try again."}
+	// Do not wait behind a refresh that may need another pool connection.
+	var locked bool
+	if err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock_shared(hashtextextended($1, 0))`,
+		catalog.EpisodeOrderWritesLock(target.SeriesContentID)).Scan(&locked); err != nil {
+		return err
+	}
+	if !locked {
+		return changed
+	}
+	var tmdb, tvdb, imdb string
+	err := tx.QueryRow(ctx, `SELECT COALESCE(tmdb_id, ''), COALESCE(tvdb_id, ''), COALESCE(imdb_id, '') FROM media_items
+		WHERE content_id = $1 AND type = 'series' FOR SHARE`, target.SeriesContentID).Scan(&tmdb, &tvdb, &imdb)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return changed
+	}
+	if err != nil {
+		return err
+	}
+	var current SeasonRequestTitle
+	current.SetProviderIDs(tmdb, tvdb, imdb)
+	// Compare secondary IDs with the original catalog values, before enrichment.
+	if current.TMDBID != input.TMDBID || current.IMDbID != target.IMDbID ||
+		(current.TVDBID == nil) != (target.TVDBID == nil) ||
+		(current.TVDBID != nil && *current.TVDBID != *target.TVDBID) ||
+		len(input.Seasons) != 1 || input.Seasons[0] != target.Season {
+		return changed
+	}
+	if err := lockSeasonOrderSources(ctx, tx, target); err != nil {
+		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "55P03" {
+			return changed
+		}
+		return err
+	}
+	order, err := catalog.ReadSeasonRequestOrder(ctx, tx, target.SeriesContentID)
+	if err != nil {
+		return err
+	}
+	if order.Renumbered || order != target.Order {
+		return changed
+	}
+	var exists bool
+	if target.SeasonContentID != "" {
+		err = tx.QueryRow(ctx, `SELECT true FROM seasons
+			WHERE content_id = $1 AND series_id = $2 AND season_number = $3 FOR SHARE`,
+			target.SeasonContentID, target.SeriesContentID, target.Season).Scan(&exists)
+	} else {
+		// A synthetic season exists only while a library holds an episode.
+		err = tx.QueryRow(ctx, `SELECT true FROM episodes e JOIN episode_libraries el ON el.episode_id = e.content_id
+			WHERE e.series_id = $1 AND e.season_number = $2 LIMIT 1 FOR SHARE`,
+			target.SeriesContentID, target.Season).Scan(&exists)
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return changed
+	}
+	return err
+}
+
+func lockSeasonOrderSources(ctx context.Context, tx pgx.Tx, target *SeasonRequestTitle) error {
+	// A library can change its order or replace its chain independently of
+	// the series. Lock all memberships, including disabled libraries that
+	// could become the first enabled one, before reading the final order.
+	if _, err := tx.Exec(ctx, `
+		SELECT f.id FROM media_item_libraries mil
+		JOIN media_folders f ON f.id = mil.media_folder_id
+		WHERE mil.content_id = $1 ORDER BY f.id FOR SHARE OF f, mil NOWAIT`, target.SeriesContentID); err != nil {
+		return err
+	}
+	if target.Order.Provider != "" {
+		return nil
+	}
+	// A new capability can join the fallback, or plugin placement can add
+	// the first enabled chain entry. Neither insert has a row to lock yet.
+	// Hold these tables only for the final write and never wait on an edit.
+	if target.Order.UsesFallback {
+		if _, err := tx.Exec(ctx, `LOCK TABLE plugin_capabilities, library_provider_chains IN SHARE MODE NOWAIT`); err != nil {
+			return err
+		}
+	}
+	// Include disabled installations: enabling one can change the first provider.
+	_, err := tx.Exec(ctx, `
+		SELECT pi.id FROM plugin_installations pi
+		WHERE EXISTS (
+			SELECT 1 FROM media_item_libraries mil
+			JOIN library_provider_chains c ON c.media_folder_id = mil.media_folder_id
+			WHERE mil.content_id = $1 AND c.plugin_installation_id = pi.id
+			  AND c.capability_type = 'metadata_provider.v1' AND c.content_level IN ('', 'episode'))
+		OR ($2 AND EXISTS (
+			SELECT 1 FROM plugin_capabilities pc
+			WHERE pc.plugin_installation_id = pi.id AND pc.capability_type = 'metadata_provider.v1'))
+		ORDER BY pi.id FOR SHARE NOWAIT`, target.SeriesContentID, target.Order.UsesFallback)
+	return err
+}
+
 func (r *Repository) insertRequest(
 	ctx context.Context,
 	exec requestExecutor,
@@ -394,25 +500,27 @@ func (r *Repository) insertRequest(
 	if err != nil {
 		return nil, err
 	}
+	details := encodeSeasonDetails(input.SeasonDetails)
 	row := exec.QueryRow(ctx, `
 		INSERT INTO media_requests (
 			id, provider, media_type, tmdb_id, tvdb_id, imdb_id, title, year,
 			overview, poster_path, backdrop_path, status, outcome,
 			requested_by_user_id, requested_by_profile_id, is_anime, created_at, updated_at, approved_at,
-			routing_facts, seasons, source
+			routing_facts, seasons, source, season_details, granted_app_key_id, granted_app_name
 		)
 		VALUES (
 			$1, 'tmdb', $2, $3, $4, $5, $6, $7,
 			$8, $9, $10, $11, $12,
 			$13, $14, $15, $16, $16, $17,
-			$18, $19, $20
+			$18, $19, $20, $21, $22, $23
 		)
 		RETURNING `+requestColumns(), input.ID, input.Input.MediaType, input.Input.TMDBID, tvdbID,
 		strings.TrimSpace(input.Input.IMDbID), strings.TrimSpace(input.Input.Title), year,
 		strings.TrimSpace(input.Input.Overview), strings.TrimSpace(input.Input.PosterPath),
 		strings.TrimSpace(input.Input.BackdropPath), status, outcome,
 		input.Requester.UserID, input.Requester.ProfileID, input.IsAnime, now, approvedAt,
-		facts, nonNilSeasons(input.Input.Seasons), requestSource(input.Input.Source))
+		facts, nonNilSeasons(input.Input.Seasons), requestSource(input.Input.Source), details,
+		input.Requester.GrantedAppKeyID, input.Requester.GrantedAppName)
 	req, err := scanRequest(row)
 	if err != nil {
 		return nil, fmt.Errorf("insert request: %w", err)
@@ -1472,6 +1580,9 @@ func buildRequestListSQL(baseCondition string, baseArgs []any, filter ListFilter
 		args = append(args, filter.RequestedByProfileID)
 		conditions = append(conditions, "requested_by_profile_id = $"+strconv.Itoa(len(args)))
 	}
+	if filter.AvailableCandidates {
+		conditions = append(conditions, "(status = 'completed' OR (status <> 'pending' AND cardinality(seasons) > 0))")
+	}
 	if q := strings.TrimSpace(filter.Query); q != "" {
 		args = append(args, "%"+likeEscaper.Replace(q)+"%")
 		cond := "title ILIKE $" + strconv.Itoa(len(args))
@@ -1559,6 +1670,15 @@ func (r *Repository) ListEvents(ctx context.Context, requestID string, limit int
 	return out, rows.Err()
 }
 
+// encodeSeasonDetails stores no details as an empty array, not NULL.
+func encodeSeasonDetails(details []SeasonDetail) []byte {
+	if details == nil {
+		details = []SeasonDetail{}
+	}
+	raw, _ := json.Marshal(details) // plain ints and strings cannot fail
+	return raw
+}
+
 // nonNilSeasons stores no seasons as an empty array, not NULL.
 func nonNilSeasons(seasons []int) []int {
 	if seasons == nil {
@@ -1584,7 +1704,7 @@ func requestColumns() string {
 	        overview, poster_path, backdrop_path, status, outcome,
 	        requested_by_user_id, requested_by_profile_id, is_anime,
 	        last_error, created_at, updated_at, approved_at, completed_at,
-	        submit_attempts, submit_lease_until, next_submit_at, outcome_reason, routing_facts, seasons, source`
+	        submit_attempts, submit_lease_until, next_submit_at, outcome_reason, routing_facts, seasons, source, season_details, granted_app_key_id, granted_app_name`
 }
 
 type requestScanner interface {
@@ -1595,7 +1715,7 @@ func scanRequest(row requestScanner) (*Request, error) {
 	var req Request
 	var tvdbID, year sql.NullInt64
 	var approvedAt, completedAt, submitLeaseUntil, nextSubmitAt sql.NullTime
-	var rawFacts []byte
+	var rawFacts, rawDetails []byte
 	if err := row.Scan(
 		&req.ID,
 		&req.Provider,
@@ -1625,8 +1745,14 @@ func scanRequest(row requestScanner) (*Request, error) {
 		&rawFacts,
 		&req.Seasons,
 		&req.Source,
+		&rawDetails,
+		&req.GrantedAppKeyID,
+		&req.GrantedAppName,
 	); err != nil {
 		return nil, err
+	}
+	if err := json.Unmarshal(rawDetails, &req.SeasonDetails); err != nil {
+		return nil, fmt.Errorf("decode season details: %w", err)
 	}
 	facts, err := decodeRoutingFacts(rawFacts)
 	if err != nil {

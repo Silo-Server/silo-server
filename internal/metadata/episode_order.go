@@ -250,7 +250,7 @@ var errEpisodeOrderProviderUnavailable = errors.New("metadata: episode order pro
 // writes are done (lockEpisodeOrderWrites), so a save waits for those writes
 // instead of landing between the check and them.
 func episodeOrderWritesLock(seriesID string) string {
-	return "silo:episode-order-writes:" + seriesID
+	return catalog.EpisodeOrderWritesLock(seriesID)
 }
 
 // lockEpisodeOrderWritesTx takes the series' episode order writes lock for

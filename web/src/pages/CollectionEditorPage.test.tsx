@@ -86,7 +86,7 @@ let members: string[];
 let searchable: Record<string, Title[]>;
 
 function catalogItem(title: Title) {
-  return { ...title, type: "movie", genres: [], keywords: [], status: "matched" };
+  return { ...title, type: "movie", genres: [], status: "matched" };
 }
 
 function itemsAnswer() {

@@ -56,7 +56,7 @@ export const itemKeys = {
   watchTrickplay: (id: string, fileId: number) => ["items", "watchTrickplay", id, fileId] as const,
   markers: (id: string) => ["items", "markers", id] as const,
   // Under the item's key, so a media refresh narrows it by item like markers().
-  fileMarkers: (id: string, fileId: number) => ["items", "markers", id, "file", fileId] as const,
+  fileMarkers: (id: string, fileId: string) => ["items", "markers", id, "file", fileId] as const,
   browse: (params: BrowseParams) => ["items", "browse", params] as const,
   infiniteBrowse: (params: InfiniteBrowseParams) => ["items", "infiniteBrowse", params] as const,
   filters: () => ["items", "filters"] as const,
@@ -77,6 +77,11 @@ export const catalogKeys = {
   itemVersions: (id: string) => ["catalog", "items", id, "versions"] as const,
   audiobookGroups: (libraryId: number, groupBy: string, sort: string, search: string) =>
     ["catalog", "audiobookGroups", libraryId, groupBy, sort, search] as const,
+  itemUnavailableEpisodes: (id: string, libraryId?: number) =>
+    ["catalog", "items", id, "unavailable-episodes", libraryId ?? "default"] as const,
+  // Outside the catalog prefix: media-surface refreshes invalidate catalogKeys.all
+  // on every watch or favorite, and the capability does not change with them.
+  unavailableEpisodesCapability: () => ["unavailable-episodes", "capability"] as const,
   itemEpisodes: (id: string, libraryId?: number) =>
     ["catalog", "items", id, "episodes", libraryId ?? "default"] as const,
   seriesSeasons: (seriesId: string, libraryId?: number) =>
@@ -106,7 +111,6 @@ export const catalogKeys = {
 export const favoriteKeys = {
   all: ["favorites"] as const,
   list: () => ["favorites", "list"] as const,
-  exists: () => ["favorites", "exists"] as const,
   check: (itemId: string) => ["favorites", "check", itemId] as const,
 };
 
@@ -173,6 +177,11 @@ export const requestKeys = {
   detail: (mediaType: string, tmdbID: number) => ["requests", "detail", mediaType, tmdbID] as const,
   mine: (params: Record<string, unknown>) => ["requests", "mine", params] as const,
   one: (id: string) => ["requests", "one", id] as const,
+  /** A season's request state (getCatalogItemRequestState), grouped by series so one request re-reads the title's seasons. */
+  seasonState: (seriesId: string, seasonId: string, libraryId?: number) =>
+    ["requests", "season-state", seriesId, seasonId, libraryId ?? "default"] as const,
+  seasonStateTitle: (seriesId: string) => ["requests", "season-state", seriesId] as const,
+  seasonStateAll: () => ["requests", "season-state"] as const,
   // Prefixes for refreshing every params variant at once.
   discoverBrowseAll: () => ["requests", "discover", "browse"] as const,
   detailAll: () => ["requests", "detail"] as const,
@@ -209,6 +218,7 @@ export const libraryCollectionTitleKeys = {
 export const profileKeys = {
   all: ["profiles"] as const,
   list: () => ["profiles", "list"] as const,
+  avatarCatalog: (locale: string) => ["profiles", "avatar-catalog", locale] as const,
   householdSessions: () => ["profiles", "household", "sessions"] as const,
 };
 
@@ -392,6 +402,9 @@ export const themeKeys = {
   branding: () => ["theme", "branding"] as const,
 };
 
+export const appKeyCapabilityKey = (serverOrigin: string) =>
+  ["app-key-capability", serverOrigin] as const;
+
 export const adminKeys = {
   users: () => ["admin", "users"] as const,
   // Outside users(): saving an account does not change the server defaults.
@@ -444,6 +457,7 @@ export const adminKeys = {
   nodes: () => ["admin", "nodes"] as const,
   // Outside "nodes": every node write refreshes the list, not what the build supports.
   nodeCapabilities: () => ["admin", "nodeCapabilities"] as const,
+  nodePairing: (id: string) => ["admin", "nodePairing", id] as const,
   stats: () => ["admin", "stats"] as const,
   sessions: () => ["admin", "sessions"] as const,
   downloadPreparations: () => ["admin", "downloadPreparations"] as const,
@@ -541,6 +555,7 @@ export const adminKeys = {
     ["admin", "insights", "devices", params] as const,
   insightsBandwidth: (params: Record<string, unknown>) =>
     ["admin", "insights", "bandwidth", params] as const,
+  insightsAI: (params: Record<string, unknown>) => ["admin", "insights", "ai", params] as const,
   insightsTitles: (params: Record<string, unknown>) =>
     ["admin", "insights", "titles", params] as const,
   insightsLibrary: (params: Record<string, unknown>) =>
@@ -634,3 +649,22 @@ export const adminKeys = {
   autoscanEvents: (params?: Record<string, unknown>) =>
     ["admin", "autoscan", "events", params ?? {}] as const,
 };
+
+/** Matches every cached catalogKeys.itemUnavailableEpisodes list, whatever season it belongs to. */
+export function isItemUnavailableEpisodesKey(queryKey: readonly unknown[]): boolean {
+  return (
+    queryKey[0] === "catalog" && queryKey[1] === "items" && queryKey[3] === "unavailable-episodes"
+  );
+}
+
+/**
+ * Matches every cached catalogKeys.itemEpisodes and itemUnavailableEpisodes
+ * list: a season grid merges the two by episode number.
+ */
+export function isItemEpisodeListKey(queryKey: readonly unknown[]): boolean {
+  return (
+    queryKey[0] === "catalog" &&
+    queryKey[1] === "items" &&
+    (queryKey[3] === "episodes" || queryKey[3] === "unavailable-episodes")
+  );
+}

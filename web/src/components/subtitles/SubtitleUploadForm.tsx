@@ -15,7 +15,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { languageOptions, getLanguageName } from "@/player/utils/languageNames";
+import { getLanguageName, subtitleLanguageOptions } from "@/player/utils/languageNames";
 
 function isCanceledSubtitleRequest(err: unknown): boolean {
   return (
@@ -329,7 +329,7 @@ export function SubtitleUploadForm({
               onChange={(event) => handleLanguageChange(event.target.value)}
               disabled={detectingLanguage}
             >
-              {languageOptions().map((lang) => (
+              {subtitleLanguageOptions().map((lang) => (
                 <option key={lang.code} value={lang.code}>
                   {lang.label}
                 </option>
@@ -345,7 +345,7 @@ export function SubtitleUploadForm({
                 <SelectValue placeholder={t("web.subtitles.upload.languagePlaceholder")} />
               </SelectTrigger>
               <SelectContent>
-                {languageOptions().map((lang) => (
+                {subtitleLanguageOptions().map((lang) => (
                   <SelectItem key={lang.code} value={lang.code}>
                     {lang.label}
                   </SelectItem>

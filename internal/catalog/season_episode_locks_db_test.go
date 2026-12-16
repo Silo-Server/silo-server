@@ -194,3 +194,176 @@ func TestSeasonEpisodeEditsKeepTitleDetailsDB(t *testing.T) {
 		}
 	}
 }
+
+// episodeRowVersion is the xmin of the episode row: it changes when the row is written.
+func (f *artworkLockFixture) episodeRowVersion(t *testing.T, contentID string) string {
+	t.Helper()
+	var xmin string
+	if err := f.pool.QueryRow(context.Background(), `SELECT xmin::text FROM episodes WHERE content_id = $1`, contentID).Scan(&xmin); err != nil {
+		t.Fatal(err)
+	}
+	return xmin
+}
+
+func (f *artworkLockFixture) storedEpisode(t *testing.T, episodeNumber int) *models.Episode {
+	t.Helper()
+	ep, err := f.episodes.GetBySeriesAndNumber(context.Background(), f.seriesID, 1, episodeNumber)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ep
+}
+
+// storeEpisodeProviderIDs stores the IDs on episode 1 through the single upsert.
+func (f *artworkLockFixture) storeEpisodeProviderIDs(t *testing.T, imdbID, tmdbID, tvdbID string) {
+	t.Helper()
+	ep := *f.storedEpisode(t, 1)
+	ep.ImdbID, ep.TmdbID, ep.TvdbID = imdbID, tmdbID, tvdbID
+	if err := f.episodes.Upsert(context.Background(), &ep); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// episodeWriteKindCase is one way the conflict update assigns a column: change
+// alters one input of a stored episode and returns the value that must be stored.
+type episodeWriteKindCase struct {
+	name   string
+	change func(t *testing.T, f *artworkLockFixture, ep *models.Episode) (want string)
+	got    func(ep *models.Episode) string
+}
+
+func episodeWriteKindCases() []episodeWriteKindCase {
+	return []episodeWriteKindCase{
+		{"plain assignment", func(_ *testing.T, _ *artworkLockFixture, ep *models.Episode) string {
+			ep.MetadataEtag = "etag-2"
+			return ep.MetadataEtag
+		}, func(ep *models.Episode) string { return ep.MetadataEtag }},
+		{"keeps the stored value when the input is null", func(t *testing.T, f *artworkLockFixture, ep *models.Episode) string {
+			season := &models.Season{ContentID: f.seriesID + "-s2", SeriesID: f.seriesID, SeasonNumber: 2}
+			if err := f.seasons.Upsert(context.Background(), season); err != nil {
+				t.Fatal(err)
+			}
+			ep.SeasonID = season.ContentID
+			return season.ContentID
+		}, func(ep *models.Episode) string { return ep.SeasonID }},
+		{"keeps the stored value when the input is empty", func(_ *testing.T, _ *artworkLockFixture, ep *models.Episode) string {
+			ep.DefaultMetadataLanguage = "fr"
+			return ep.DefaultMetadataLanguage
+		}, func(ep *models.Episode) string { return ep.DefaultMetadataLanguage }},
+		{"field-locked column, unlocked", func(_ *testing.T, _ *artworkLockFixture, ep *models.Episode) string {
+			ep.Title = "Changed title"
+			return ep.Title
+		}, func(ep *models.Episode) string { return ep.Title }},
+		{"artwork-locked still, series images unlocked", func(_ *testing.T, f *artworkLockFixture, ep *models.Episode) string {
+			ep.StillPath = f.path("new-still")
+			return ep.StillPath
+		}, func(ep *models.Episode) string { return ep.StillPath }},
+	}
+}
+
+// A refresh rewrites a series' episodes with the values they already hold. Such
+// a rewrite must leave the row as it is: a new row version costs write-ahead log
+// and vacuum work for nothing. A write that changes a value, whichever way the
+// column's assignment takes it, still writes the row.
+func TestEpisodeUpsertsWriteOnlyChangedRowsDB(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("identical bulk rewrite", func(t *testing.T) {
+		f := newArtworkLockFixture(t, "write-bulk")
+		before := f.episodeRowVersion(t, f.episode.ContentID)
+		incoming := *f.storedEpisode(t, 1)
+		incoming.ContentID = f.seriesID + "-not-the-stored-id"
+		if err := f.episodes.BulkUpsert(ctx, f.seriesID, []*models.Episode{&incoming}); err != nil {
+			t.Fatal(err)
+		}
+		if after := f.episodeRowVersion(t, f.episode.ContentID); after != before {
+			t.Errorf("row version = %s after rewriting the stored values, want %s", after, before)
+		}
+		if incoming.ContentID != f.episode.ContentID {
+			t.Errorf("content ID written back = %q, want the stored %q", incoming.ContentID, f.episode.ContentID)
+		}
+	})
+
+	t.Run("identical single upsert", func(t *testing.T) {
+		f := newArtworkLockFixture(t, "write-single")
+		before := f.episodeRowVersion(t, f.episode.ContentID)
+		incoming := *f.storedEpisode(t, 1)
+		incoming.ContentID = f.seriesID + "-not-the-stored-id"
+		if err := f.episodes.Upsert(ctx, &incoming); err != nil {
+			t.Fatal(err)
+		}
+		if after := f.episodeRowVersion(t, f.episode.ContentID); after != before {
+			t.Errorf("row version = %s after rewriting the stored values, want %s", after, before)
+		}
+		if incoming.ContentID != f.episode.ContentID {
+			t.Errorf("content ID written back = %q, want the stored %q", incoming.ContentID, f.episode.ContentID)
+		}
+	})
+
+	// The stale-ID clear matches every row that holds an incoming ID, the
+	// row that owns it included, and used to write that row back unchanged.
+	t.Run("owning row keeps its version", func(t *testing.T) {
+		f := newArtworkLockFixture(t, "write-owner")
+		f.storeEpisodeProviderIDs(t, f.seriesID+"-imdb", f.seriesID+"-tmdb", f.seriesID+"-tvdb")
+		before := f.episodeRowVersion(t, f.episode.ContentID)
+		incoming := *f.storedEpisode(t, 1)
+		if incoming.ImdbID == "" || incoming.TmdbID == "" || incoming.TvdbID == "" {
+			t.Fatalf("stored IDs = %q, %q, %q, want all three set", incoming.ImdbID, incoming.TmdbID, incoming.TvdbID)
+		}
+		if err := f.episodes.BulkUpsert(ctx, f.seriesID, []*models.Episode{&incoming}); err != nil {
+			t.Fatal(err)
+		}
+		if after := f.episodeRowVersion(t, f.episode.ContentID); after != before {
+			t.Errorf("row version = %s after rewriting the stored IDs, want %s", after, before)
+		}
+	})
+
+	// One batch moves an ID to another episode and keeps the first one's
+	// other ID: the first loses only the moved one. Losing an ID changes the
+	// first episode's identity, so its updated_at advances even though its
+	// own upsert then writes nothing: marker polling re-checks episodes by it.
+	t.Run("mixed ownership", func(t *testing.T) {
+		f := newArtworkLockFixture(t, "write-mixed")
+		imdbID, tmdbID := f.seriesID+"-imdb1", f.seriesID+"-tmdb2"
+		f.storeEpisodeProviderIDs(t, imdbID, tmdbID, "")
+		second := &models.Episode{ContentID: f.seriesID + "-s1e2", SeriesID: f.seriesID, SeasonNumber: 1, EpisodeNumber: 2}
+		if err := f.episodes.Upsert(ctx, second); err != nil {
+			t.Fatal(err)
+		}
+		first := *f.storedEpisode(t, 1)
+		first.TmdbID = ""
+		moved := *f.storedEpisode(t, 2)
+		moved.TmdbID = tmdbID
+		if err := f.episodes.BulkUpsert(ctx, f.seriesID, []*models.Episode{&first, &moved}); err != nil {
+			t.Fatal(err)
+		}
+		if got := f.storedEpisode(t, 1); got.ImdbID != imdbID || got.TmdbID != "" {
+			t.Errorf("episode 1 IDs = %q, %q, want %q and none", got.ImdbID, got.TmdbID, imdbID)
+		} else if !got.UpdatedAt.After(first.UpdatedAt) {
+			t.Errorf("episode 1 updated_at = %v after losing its TMDB ID, want later than %v", got.UpdatedAt, first.UpdatedAt)
+		}
+		if got := f.storedEpisode(t, 2); got.TmdbID != tmdbID {
+			t.Errorf("episode 2 TMDB ID = %q, want %q", got.TmdbID, tmdbID)
+		}
+	})
+
+	// One case per way the conflict update assigns a column; each changes one
+	// input and must write the row and store the new value.
+	for _, tc := range episodeWriteKindCases() {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newArtworkLockFixture(t, "write-kind")
+			before := f.episodeRowVersion(t, f.episode.ContentID)
+			incoming := *f.storedEpisode(t, 1)
+			want := tc.change(t, f, &incoming)
+			if err := f.episodes.BulkUpsert(ctx, f.seriesID, []*models.Episode{&incoming}); err != nil {
+				t.Fatal(err)
+			}
+			if after := f.episodeRowVersion(t, f.episode.ContentID); after == before {
+				t.Errorf("row version = %s after changing one input, want a new version", after)
+			}
+			if got := tc.got(f.storedEpisode(t, 1)); got != want {
+				t.Errorf("stored value = %q, want %q", got, want)
+			}
+		})
+	}
+}

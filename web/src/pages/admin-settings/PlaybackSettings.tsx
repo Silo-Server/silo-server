@@ -29,12 +29,14 @@ import { PathText } from "@/components/PathText";
 import { useT } from "@/i18n";
 import { FieldGroup } from "./FieldGroup";
 import { MarkerSettingsGroup } from "./MarkerSettingsGroup";
+import { NewProfileSubtitles } from "./NewProfileSubtitles";
 import { PausedPlaybackGroup } from "./PausedPlaybackGroup";
 import { TrickplayNodeCapacityField } from "./TrickplayNodeCapacityField";
 import { DEFAULT_FFMPEG_PATH, DEFAULT_TRANSCODE_DIR } from "./settingsPathDefaults";
 import {
   IMAGE_EXECUTION_DEFAULT,
   HW_ACCEL_OPTIONS,
+  TRANSCODE_PRESET_OPTIONS,
   buildHWDeviceRows,
   imageExecutionOptions,
   describeDetection,
@@ -267,6 +269,8 @@ export default function PlaybackSettings() {
           />
         </FieldGroup>
 
+        <NewProfileSubtitles form={form} />
+
         <PausedPlaybackGroup form={form} />
 
         <FieldGroup
@@ -292,6 +296,15 @@ export default function PlaybackSettings() {
             onChange={(v) => form.setValue("playback.hw_accel", v)}
             restartRequired={restartKeys.has("playback.hw_accel")}
             managedByEnv={form.envVar("playback.hw_accel")}
+          />
+          <SettingField
+            label={t("web.admin.settings.playback.transcoding.preset")}
+            type="select"
+            options={TRANSCODE_PRESET_OPTIONS}
+            description={t("web.admin.settings.playback.transcoding.presetDescription")}
+            value={form.getValue("playback.transcode_preset") || "balanced"}
+            onChange={(v) => form.setValue("playback.transcode_preset", v)}
+            restartRequired={restartKeys.has("playback.transcode_preset")}
           />
           <SettingField
             label={t("web.admin.settings.playback.transcoding.allow4k")}

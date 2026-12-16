@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -16,8 +17,8 @@ import (
 	"sync"
 	"testing"
 	"testing/synctest"
+	"time"
 
-	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/netguard"
 )
@@ -154,32 +155,6 @@ func (m *mockS3) keys() []string {
 	return keys
 }
 
-func (m *mockS3) objectData(key string) []byte {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	for _, c := range m.calls {
-		if c.key == key {
-			return c.data
-		}
-	}
-	return nil
-}
-
-func (m *mockS3) checkedKeys() []string {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	keys := make([]string, len(m.existsCalls))
-	copy(keys, m.existsCalls)
-	return keys
-}
-
-func (m *mockS3) resetCalls() {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.calls = nil
-	m.existsCalls = nil
-}
-
 func TestCacheBytesTracksPendingThenExactRevision(t *testing.T) {
 	s3 := &mockS3{bucket: "artwork"}
 	tracker := &recordingRevisionTracker{}
@@ -262,17 +237,6 @@ func TestCacheBytesDoesNotUploadWhenRevisionTrackingFails(t *testing.T) {
 	}
 	if got := len(s3.keys()); got != 0 {
 		t.Fatalf("uploaded objects = %d, want 0", got)
-	}
-}
-
-func (m *mockS3) setExisting(keys ...string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.existing == nil {
-		m.existing = make(map[string]bool)
-	}
-	for _, key := range keys {
-		m.existing[key] = true
 	}
 }
 
@@ -445,30 +409,108 @@ func TestCache_LocalizedPosterUsesLanguageScopedPath(t *testing.T) {
 	}
 }
 
-type stubResolver struct {
-	httpURL string
-}
-
-func (s stubResolver) ResolveImageURL(_ context.Context, _ string, _ string) string {
-	return s.httpURL
-}
-
-type countingArtworkStore struct {
-	*blobstore.Filesystem
-	mu     sync.Mutex
-	writes int
-}
-
-func (s *countingArtworkStore) Put(ctx context.Context, key string, data []byte) error {
-	s.mu.Lock()
-	s.writes++
-	s.mu.Unlock()
-	return s.Filesystem.Put(ctx, key, data)
-}
-
 func newWithHTTPClient(s3 ObjectPutter, client *http.Client) *Cacher {
 	if client == nil {
 		client = http.DefaultClient
 	}
 	return &Cacher{s3: s3, httpClient: client}
+}
+
+// The processor's two steps, EncodeImageBytes then StoreEncodedImage, store
+// what CacheImageBytes stores, and the encode writes nothing.
+func TestEncodeThenStoreMatchesCacheImageBytes(t *testing.T) {
+	data := makeTestJPEG(t)
+	req := metadata.CacheImageRequest{
+		SourceURL:        "file:///library/show/season01/still.jpg",
+		ProviderID:       "local",
+		ContentType:      "series",
+		ContentID:        "1396",
+		ImageType:        metadata.ImageStill,
+		SeasonNumber:     new(1),
+		EpisodeNumber:    new(2),
+		Language:         "en",
+		KeyDiscriminator: "deadbeef",
+	}
+
+	direct := &mockS3{bucket: "artwork"}
+	want, err := newWithHTTPClient(direct, nil).CacheImageBytes(context.Background(), data, req)
+	if err != nil {
+		t.Fatalf("CacheImageBytes: %v", err)
+	}
+
+	split := &mockS3{bucket: "artwork"}
+	tracker := &recordingRevisionTracker{}
+	cacher := newWithHTTPClient(split, nil)
+	cacher.SetArtworkRevisionTracker(tracker)
+	encoded, err := cacher.EncodeImageBytes(data, req)
+	if err != nil {
+		t.Fatalf("EncodeImageBytes: %v", err)
+	}
+	if len(split.keys()) != 0 || len(tracker.recorded()) != 0 {
+		t.Fatalf("encode wrote %v and tracked %d revisions, want nothing before the store", split.keys(), len(tracker.recorded()))
+	}
+	got, err := cacher.StoreEncodedImage(context.Background(), encoded)
+	if err != nil {
+		t.Fatalf("StoreEncodedImage: %v", err)
+	}
+	if *got != *want {
+		t.Fatalf("encode then store = %+v, want %+v", got, want)
+	}
+	gotKeys, wantKeys := split.keys(), direct.keys()
+	sort.Strings(gotKeys)
+	sort.Strings(wantKeys)
+	if !slices.Equal(gotKeys, wantKeys) {
+		t.Fatalf("stored keys = %v, want %v", gotKeys, wantKeys)
+	}
+	if len(tracker.recorded()) != 2 {
+		t.Fatalf("tracked %d revisions, want pending and complete", len(tracker.recorded()))
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) {
+	return f(r)
+}
+
+func TestDownloadExcludesBudgetWaitFromNetworkTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		payload := bytes.Repeat([]byte("x"), 2<<20)
+		fastClient := &http.Client{Transport: roundTripFunc(func(_ *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode:    http.StatusOK,
+				ContentLength: int64(len(payload)),
+				Body:          io.NopCloser(bytes.NewReader(payload)),
+			}, nil
+		})}
+
+		// Blocking inside the budget callback longer than downloadTimeout must
+		// not fail a healthy response.
+		ctx := metadata.WithArtworkByteReservation(t.Context(), func(waitCtx context.Context, _ int64) error {
+			timer := time.NewTimer(2 * downloadTimeout)
+			defer timer.Stop()
+			select {
+			case <-timer.C:
+				return nil
+			case <-waitCtx.Done():
+				return waitCtx.Err()
+			}
+		})
+		got, err := downloadWithTimeout(ctx, fastClient, "https://example.test/poster.jpg", false, maxDownloadBytes, downloadTimeout)
+		if err != nil {
+			t.Fatalf("download paused for budget failed: %v", err)
+		}
+		if len(got) != len(payload) {
+			t.Fatalf("got %d bytes, want %d", len(got), len(payload))
+		}
+
+		// A genuinely stalled remote server still hits the network timeout.
+		stalledClient := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			<-r.Context().Done()
+			return nil, r.Context().Err()
+		})}
+		if _, err := downloadWithTimeout(t.Context(), stalledClient, "https://example.test/slow.jpg", false, maxDownloadBytes, downloadTimeout); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("stalled download error = %v, want context.DeadlineExceeded", err)
+		}
+	})
 }

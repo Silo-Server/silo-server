@@ -25,7 +25,7 @@ func hasDegradationWarningV3(warnings []DegradationWarningV3, code string) bool 
 // /api/v2-only features extend the shared list and never reach /api/v1.
 func TestNativeServerFeaturesV3ExtendTheSharedList(t *testing.T) {
 	shared, native := ServerFeaturesV3(), NativeServerFeaturesV3()
-	for _, feature := range []string{FeatureSubripSidecarV3, FeatureHLSCopyMPEGTSV3, FeatureHLSVariableSubstitutionV3, FeaturePausedTimeoutV3} {
+	for _, feature := range []string{FeatureSubripSidecarV3, FeatureHLSCopyMPEGTSV3, FeatureHLSVariableSubstitutionV3, FeaturePausedTimeoutV3, FeatureConnectionRecoveryV1} {
 		if HasFeatureV3(shared, feature) || !HasFeatureV3(native, feature) {
 			t.Fatalf("%s must be advertised on /api/v2 only: shared=%v native=%v", feature, shared, native)
 		}
@@ -1067,6 +1067,16 @@ func TestStartRequestV3ValidationBoundsInnerLists(t *testing.T) {
 		}},
 		{"duplicate_dolby_vision_bl_compatibility_id", func(r *StartRequestV3) {
 			r.Capabilities.HDRDetails = &HDRCapabilitiesV3{DolbyVisionProfileLevels: []DolbyVisionProfileCapabilityV3{{Profile: 8, MaxLevel: 6, BLCompatibilityIDs: []int{1, 1}}}}
+		}},
+		{"invalid_dv8_base_layer_compatibility_id", func(r *StartRequestV3) {
+			delivery := r.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3]
+			delivery.DV8BaseLayerCompatibilityIDs = []int{16}
+			r.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3] = delivery
+		}},
+		{"duplicate_dv8_base_layer_compatibility_id", func(r *StartRequestV3) {
+			delivery := r.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3]
+			delivery.DV8BaseLayerCompatibilityIDs = []int{1, 1}
+			r.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3] = delivery
 		}},
 		{"delivery_container_length", func(r *StartRequestV3) {
 			delivery := r.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3]

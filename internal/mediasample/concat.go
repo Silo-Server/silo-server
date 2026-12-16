@@ -8,6 +8,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/mediacontainer"
+	"github.com/Silo-Server/silo-server/internal/nodesource"
 )
 
 // A Samples request reads the input through ffmpeg's concat demuxer: an
@@ -54,24 +55,52 @@ const sampleMetadataKey = "sample"
 // skipFrameOption sets which video frames the decoder skips.
 const skipFrameOption = "-skip_frame:v"
 
+// skipFrameArgs make the video decoder skip frames as skip says. A software
+// attempt also lifts ffmpeg's decode error limit: ffmpeg 8.1 and later exit
+// 69 when a decoder's errors exceed two thirds of its errors and returned
+// frames together, but a frame the decoder skips counts as neither, so a
+// keyframes-only read of a window whose non-keyframes are damaged sees a rate
+// a full decode of the same window stays far under, and fails although every
+// keyframe decodes. The limit is global, so audio decode errors in the same
+// run no longer stop it either, as they did not before FFmpeg 8.1 enforced
+// it; the parsed outputs still hold only what decoded. A hardware attempt
+// keeps the limit: a GPU that fails frame after frame must fail its attempt
+// so the software attempt runs, and a damaged file takes the same path.
+func skipFrameArgs(skip string, attempt Attempt) []string {
+	if attempt.Hardware {
+		return []string{skipFrameOption, skip}
+	}
+	return []string{"-max_error_rate", "1", skipFrameOption, skip}
+}
+
+const concatDemuxerName = "concat"
+
 // concatDemuxerArgs open a list input; concatInputArgs are the input options
 // of a Samples request, before -i.
 var (
-	concatDemuxerArgs = []string{"-protocol_whitelist", "file,pipe", "-f", "concat", "-safe", "0"}
+	concatDemuxerArgs = []string{"-protocol_whitelist", "file,pipe", "-format_whitelist", concatDemuxerName, "-f", concatDemuxerName, "-safe", "0"}
 	concatInputArgs   = append([]string{skipFrameOption, keyframeSkipFrame}, concatDemuxerArgs...)
 )
 
 // relayedConcatDemuxerArgs open a list input whose entries are a relayed
 // input.
-var relayedConcatDemuxerArgs = []string{"-protocol_whitelist", "http,tcp,pipe", "-format_whitelist", "concat", "-f", "concat", "-safe", "0"}
+var relayedConcatDemuxerArgs = []string{"-protocol_whitelist", "http,tcp,pipe", "-format_whitelist", concatDemuxerName, "-f", concatDemuxerName, "-safe", "0"}
+
+// passPacketsArgs keep the concat demuxer from converting the packets of an
+// H.264 input with avcC extradata (MP4, Matroska) to Annex B, which it does
+// by default. Only the repair of missing Sheets cells passes them; see
+// sheetsList.passPackets.
+var passPacketsArgs = []string{"-auto_convert", "0"}
+
+// localEntryOptions hold each entry of a local list to the file protocol and
+// the cataloged container demuxers (mediacontainer.LocalConcatEntryOptions),
+// replacing what it inherits from the list.
+var localEntryOptions = mediacontainer.LocalConcatEntryOptions()
 
 // relayedEntryOptions hold each entry of a relayed list to the relay's
 // protocols and the admitted demuxers, and make it bypass the proxy in the
-// http_proxy environment variable, which FFmpeg otherwise uses for loopback
-// URLs too (see nodesource's inputRestrictions). FFmpeg uses a proxy only
-// when the value starts with http://, and an ffconcat option cannot be empty,
-// so the value is "direct".
-var relayedEntryOptions = "option protocol_whitelist http,tcp\noption http_proxy direct\noption format_whitelist " + strings.Join(mediacontainer.Demuxers(), ",") + "\n"
+// http_proxy environment variable (nodesource.ConcatEntryOptions).
+var relayedEntryOptions = nodesource.ConcatEntryOptions
 
 // listDemuxerArgs are the options that open input's list: the relayed form
 // for a relayed input.
@@ -82,9 +111,9 @@ func listDemuxerArgs(input string) []string {
 	return concatDemuxerArgs
 }
 
-// listInputArgs are the input options of input's Samples list.
-func listInputArgs(input string) []string {
-	return append([]string{skipFrameOption, keyframeSkipFrame}, listDemuxerArgs(input)...)
+// listInputArgs are the input options of input's Samples list under attempt.
+func listInputArgs(input string, attempt Attempt) []string {
+	return append(skipFrameArgs(keyframeSkipFrame, attempt), listDemuxerArgs(input)...)
 }
 
 // concatListInput is the input a Samples request reads its list from.
@@ -132,7 +161,7 @@ func buildConcatListSpan(input string, entries []listEntry, span float64) ([]byt
 	if err != nil {
 		return nil, err
 	}
-	options := ""
+	options := localEntryOptions
 	if fspath.IsRelayed(input) {
 		options = relayedEntryOptions
 	}

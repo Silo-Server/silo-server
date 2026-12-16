@@ -1,0 +1,18 @@
+{
+  "format": "WAV / WAVE (Waveform Audio)",
+  "bitRate": 1536000,
+  "codec": "pcm_s16le",
+  "timeBase": "1/48000",
+  "channels": 2,
+  "channelLayout": null,
+  "language": null,
+  "embeddedCoverArt": null,
+  "trackNumFromMeta": null,
+  "discNumFromMeta": null,
+  "trackNumFromFilename": null,
+  "discNumFromFilename": null,
+  "metaTags": {
+    "tagTitle": "The WAV Book",
+    "tagEncoder": "Lavf60.16.100"
+  }
+}

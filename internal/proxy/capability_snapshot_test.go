@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
@@ -186,5 +187,28 @@ func TestProxyAdvertisesReceiptsOnlyWhenItKnowsItsNodeID(t *testing.T) {
 				t.Fatalf("features %v lost bandwidth_probe_v1", info.TransportFeatures)
 			}
 		})
+	}
+}
+
+// A build that reads the node identity before it is registered describes the
+// proxy without it. Caching that report under the identity registered while
+// the build ran would serve it as current until the next scheduled refresh.
+func TestProxyCapabilitiesNotCachedUnderIdentityLearnedMidBuild(t *testing.T) {
+	const secret = "capability-secret"
+	server := newCapabilityProxyServer(t, secret)
+	var reads atomic.Int32
+	server.nodeRowID = func() (int, bool) {
+		// The pre-build key and the build itself see no row; registration
+		// lands before the build finishes.
+		if reads.Add(1) <= 2 {
+			return 0, false
+		}
+		return 11, true
+	}
+	fetchProxyCapabilities(t, server, secret)
+	second := fetchProxyCapabilities(t, server, secret)
+	if !slices.Contains(second.TransportFeatures, playback.TransportFeatureConnectionReceiptV1) {
+		t.Fatalf("node row 11 is registered but the served report still lacks %s: %v",
+			playback.TransportFeatureConnectionReceiptV1, second.TransportFeatures)
 	}
 }

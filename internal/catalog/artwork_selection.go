@@ -10,10 +10,15 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/artworkkey"
 )
 
 const (
-	defaultArtworkGCGracePeriod = 24 * time.Hour
+	// defaultArtworkGCGracePeriod is how long displaced artwork waits before the
+	// collector may delete it: every link issued before the replacement has
+	// expired by then.
+	defaultArtworkGCGracePeriod = artworkkey.ReplacedRetention
 	artworkTargetSeason         = "season"
 	artworkTargetEpisode        = "episode"
 	artworkImagePoster          = "poster"
@@ -287,10 +292,16 @@ func upsertArtworkRevision(
 func lockedArtworkAssignments(table, lockedSQL string, columns ...string) string {
 	assignments := make([]string, len(columns))
 	for i, column := range columns {
-		assignments[i] = fmt.Sprintf("%[3]s = CASE WHEN %[2]s AND COALESCE(%[1]s.%[4]s, '') <> '' THEN %[1]s.%[3]s ELSE EXCLUDED.%[3]s END",
-			table, lockedSQL, column, columns[0])
+		assignments[i] = column + " = " + lockedArtworkExpression(table, lockedSQL, column, columns[0])
 	}
 	return strings.Join(assignments, ",\n\t\t\t")
+}
+
+// lockedArtworkExpression is the value the conflict update gives column of the
+// slot whose path column is pathColumn; see lockedArtworkAssignments.
+func lockedArtworkExpression(table, lockedSQL, column, pathColumn string) string {
+	return fmt.Sprintf("CASE WHEN %[2]s AND COALESCE(%[1]s.%[4]s, '') <> '' THEN %[1]s.%[3]s ELSE EXCLUDED.%[3]s END",
+		table, lockedSQL, column, pathColumn)
 }
 
 // imagesLockedSQL holds when the locked_fields column named by lockedFields

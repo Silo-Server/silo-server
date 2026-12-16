@@ -2,6 +2,7 @@ package abs
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"math"
@@ -12,141 +13,123 @@ import (
 )
 
 // bookmarkBody is the JSON body for POST and PATCH
-// /me/item/{itemId}/bookmark. Time is a pointer so we can distinguish
-// missing (→ 400) from the literal 0.0.
+// /me/item/{itemId}/bookmark. Pointers tell a missing field from 0 or "".
 type bookmarkBody struct {
-	Title string   `json:"title"`
+	Title *string  `json:"title"`
 	Time  *float64 `json:"time"`
 }
 
-// handleUpsertBookmark backs both POST (reason="bookmark_created") and
-// PATCH (reason="bookmark_updated") /me/item/{itemId}/bookmark. Both
-// share the exact same upsert semantics — only the realtime event
-// reason differs.
+// handleUpsertBookmark backs POST (reason "bookmark_created") and PATCH
+// (reason "bookmark_updated") /me/item/{itemId}/bookmark, as real ABS
+// MeController.createBookmark and updateBookmark: both answer the one
+// bookmark they wrote. POST creates the bookmark, or retitles the one already
+// at that time; PATCH only retitles an existing bookmark and answers 404 when
+// there is none. reason is also the realtime event reason.
 func (h *Handler) handleUpsertBookmark(reason string) http.HandlerFunc {
+	update := reason == "bookmark_updated"
 	return func(w http.ResponseWriter, r *http.Request) {
 		a, ok := absAuthFrom(r)
 		if !ok || a.UserID == "" {
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			unauthorized(w)
 			return
 		}
 		if h.deps.BookmarkStore == nil {
-			http.Error(w, "bookmark store unavailable", http.StatusServiceUnavailable)
+			writeABSStatus(w, http.StatusServiceUnavailable)
 			return
 		}
 
 		itemID := chi.URLParam(r, "itemId")
-		if itemID == "" {
-			http.Error(w, "itemId required", http.StatusBadRequest)
-			return
-		}
-
-		// 1 MiB body cap — matches handleStandaloneLogin.
-		var body bookmarkBody
-		dec := json.NewDecoder(io.LimitReader(r.Body, 1<<20))
-		if err := dec.Decode(&body); err != nil {
-			http.Error(w, "invalid body", http.StatusBadRequest)
-			return
-		}
-		if body.Time == nil || math.IsNaN(*body.Time) {
-			http.Error(w, "time required", http.StatusBadRequest)
-			return
-		}
-
-		// Item validation: avoid orphan bookmark rows whose item no
-		// longer exists. Skipped on DELETE (see handleDeleteBookmark).
-		access, err := h.accessFilterForAuth(r.Context(), a)
-		if err != nil {
-			http.Error(w, "resolve access: "+err.Error(), http.StatusForbidden)
+		access, ok := h.requireAccess(w, r, a)
+		if !ok {
 			return
 		}
 		item, err := h.deps.MediaStore.GetAudiobookByID(r.Context(), itemID, access)
 		if err != nil {
 			slog.ErrorContext(r.Context(), "abs bookmark item lookup failed", "component", "audiobooks", "err", err, "user", a.UserID, "item", itemID)
-			http.Error(w, "item lookup failed", http.StatusInternalServerError)
+			writeABSStatus(w, http.StatusInternalServerError)
 			return
 		}
 		if item == nil {
-			http.Error(w, "item not found", http.StatusNotFound)
+			writeABSStatus(w, http.StatusNotFound)
 			return
 		}
 
-		bm, err := h.deps.BookmarkStore.Upsert(r.Context(), a.UserID, a.ProfileID, itemID, *body.Time, body.Title)
+		// 1 MiB body cap — matches handleStandaloneLogin.
+		var body bookmarkBody
+		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
+			writeABSStatus(w, http.StatusBadRequest)
+			return
+		}
+		if body.Time == nil || math.IsNaN(*body.Time) {
+			writeABSText(w, http.StatusBadRequest, "Invalid time")
+			return
+		}
+		if body.Title == nil || *body.Title == "" {
+			writeABSText(w, http.StatusBadRequest, "Invalid title")
+			return
+		}
+
+		write := h.deps.BookmarkStore.Upsert
+		if update {
+			write = h.deps.BookmarkStore.Update
+		}
+		bm, err := write(r.Context(), a.UserID, a.ProfileID, itemID, *body.Time, *body.Title)
+		if update && errors.Is(err, ErrNotFound) {
+			writeABSStatus(w, http.StatusNotFound)
+			return
+		}
 		if err != nil {
-			slog.ErrorContext(r.Context(), "abs bookmark upsert failed", "component", "audiobooks", "err", err, "user", a.UserID, "item", itemID)
-			http.Error(w, "bookmark persist failed", http.StatusInternalServerError)
+			slog.ErrorContext(r.Context(), "abs bookmark write failed", "component", "audiobooks", "err", err, "user", a.UserID, "item", itemID)
+			writeABSStatus(w, http.StatusInternalServerError)
 			return
 		}
 
-		h.publish(a.UserID, "user_updated", map[string]any{
-			"reason":   reason,
-			"bookmark": bookmarkToABS(bm),
-		})
+		h.emitUserUpdated(r.Context(), a)
 
-		writeBookmarkList(w, r, h, a.UserID, a.ProfileID, itemID)
+		writeJSON(w, http.StatusOK, bookmarkToABS(bm))
 	}
 }
 
-// handleDeleteBookmark — DELETE /me/item/{itemId}/bookmark/{time}.
+// handleDeleteBookmark — DELETE /me/item/{itemId}/bookmark/{time}, as real
+// ABS MeController.removeBookmark: 200 "OK" when the bookmark existed, 404
+// when the caller has none at that time. Another user's bookmark is never
+// matched, so it answers 404 like a missing one.
 //
-// Idempotent: returns 200 with the caller's current bookmark list,
-// whether or not the (item, time) row existed. Crucially, this means
-// a DELETE against another user's bookmark returns the caller's own
-// (empty-or-other) list — no enumeration vector.
-//
-// Item validation is intentionally skipped: a bookmark whose item was
-// just deleted should still be removable. (Upsert keeps validation
-// because it would create a new orphan row.)
+// Unlike real ABS, which answers 404 for an item that no longer exists, the
+// item is not looked up: a bookmark on a book removed from the library must
+// stay removable.
 func (h *Handler) handleDeleteBookmark(w http.ResponseWriter, r *http.Request) {
 	a, ok := absAuthFrom(r)
 	if !ok || a.UserID == "" {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		unauthorized(w)
 		return
 	}
 	if h.deps.BookmarkStore == nil {
-		http.Error(w, "bookmark store unavailable", http.StatusServiceUnavailable)
+		writeABSStatus(w, http.StatusServiceUnavailable)
 		return
 	}
 
 	itemID := chi.URLParam(r, "itemId")
-	if itemID == "" {
-		http.Error(w, "itemId required", http.StatusBadRequest)
-		return
-	}
 	t, ok := parseBookmarkTime(chi.URLParam(r, "time"))
 	if !ok {
-		http.Error(w, "time required", http.StatusBadRequest)
+		writeABSText(w, http.StatusBadRequest, "Invalid time")
 		return
 	}
 
-	// Snapshot the pre-delete row so the realtime payload carries the
-	// title that just got removed (clients prefer this over a bare ID).
-	var pre Bookmark
-	if rows, err := h.deps.BookmarkStore.List(r.Context(), a.UserID, a.ProfileID, itemID); err == nil {
-		for _, b := range rows {
-			if b.Time == t {
-				pre = b
-				break
-			}
-		}
+	_, err := h.deps.BookmarkStore.Delete(r.Context(), a.UserID, a.ProfileID, itemID, t)
+	if errors.Is(err, ErrNotFound) {
+		writeABSStatus(w, http.StatusNotFound)
+		return
 	}
-
-	if err := h.deps.BookmarkStore.Delete(r.Context(), a.UserID, a.ProfileID, itemID, t); err != nil {
+	if err != nil {
 		slog.ErrorContext(r.Context(), "abs bookmark delete failed", "component", "audiobooks", "err", err, "user", a.UserID, "item", itemID)
-		http.Error(w, "bookmark delete failed", http.StatusInternalServerError)
+		writeABSStatus(w, http.StatusInternalServerError)
 		return
 	}
 
-	// Only publish when the row actually existed (pre.ID is empty
-	// otherwise). Avoids notifying other devices about a phantom delete.
-	if pre.ID != "" {
-		h.publish(a.UserID, "user_updated", map[string]any{
-			"reason":   "bookmark_deleted",
-			"bookmark": bookmarkToABS(pre),
-		})
-	}
+	h.emitUserUpdated(r.Context(), a)
 
-	writeBookmarkList(w, r, h, a.UserID, a.ProfileID, itemID)
+	writeABSStatus(w, http.StatusOK)
 }
 
 // parseBookmarkTime parses the {time} URL parameter on DELETE
@@ -163,20 +146,69 @@ func parseBookmarkTime(s string) (float64, bool) {
 	return v, true
 }
 
-// writeBookmarkList re-fetches the item's bookmarks and writes them as
-// the JSON response. On list-fetch failure after a successful mutation,
-// degrade to 200 + empty list + slog.Warn (the mutation already
-// committed; failing the response would mis-report the state).
-func writeBookmarkList(w http.ResponseWriter, r *http.Request, h *Handler, userID, profileID, itemID string) {
-	rows, err := h.deps.BookmarkStore.List(r.Context(), userID, profileID, itemID)
-	if err != nil {
-		slog.WarnContext(r.Context(), "abs bookmark list after mutation failed", "component", "audiobooks", "err", err, "user", userID, "item", itemID)
-		writeJSON(w, http.StatusOK, []any{})
+// bookmarksBody is the {bookmarks} answer of the /me/bookmarks routes.
+type bookmarksBody struct {
+	Bookmarks []absBookmark `json:"bookmarks"`
+}
+
+// keyBookmarks is the user object member holding bookmarks.
+const keyBookmarks = "bookmarks"
+
+// handleMyBookmarks — GET /api/me/bookmarks
+// MeController.getAllBookmarks.
+func (h *Handler) handleMyBookmarks(w http.ResponseWriter, r *http.Request) {
+	a, ok := absAuthFrom(r)
+	if !ok || a.UserID == "" {
+		unauthorized(w)
 		return
 	}
-	out := make([]map[string]any, 0, len(rows))
-	for _, b := range rows {
-		out = append(out, bookmarkToABS(b))
+	access, ok := h.requireAccess(w, r, a)
+	if !ok {
+		return
 	}
-	writeJSON(w, http.StatusOK, out)
+	bookmarks, err := h.accessibleBookmarks(r.Context(), a, access)
+	if err != nil {
+		absError(w, r, http.StatusInternalServerError, "list bookmarks", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, bookmarksBody{Bookmarks: bookmarks})
+}
+
+// handleMyItemBookmarks — GET /api/me/bookmarks/{libraryItemId}
+// MeController.getBookmarksForLibraryItem: 404 when the book is unknown or
+// outside the caller's access (avoiding an existence oracle on hidden books).
+func (h *Handler) handleMyItemBookmarks(w http.ResponseWriter, r *http.Request) {
+	a, ok := absAuthFrom(r)
+	if !ok || a.UserID == "" {
+		unauthorized(w)
+		return
+	}
+	access, ok := h.requireAccess(w, r, a)
+	if !ok {
+		return
+	}
+	id := chi.URLParam(r, "libraryItemId")
+	item, err := h.deps.MediaStore.GetAudiobookByID(r.Context(), id, access)
+	if err != nil {
+		absError(w, r, http.StatusInternalServerError, "item lookup", err)
+		return
+	}
+	if item == nil {
+		writeABSStatus(w, http.StatusNotFound)
+		return
+	}
+	out := []absBookmark{}
+	if h.deps.BookmarkStore != nil {
+		rows, err := h.deps.BookmarkStore.ListForUser(r.Context(), a.UserID, a.ProfileID)
+		if err != nil {
+			absError(w, r, http.StatusInternalServerError, "list bookmarks", err)
+			return
+		}
+		for _, b := range rows {
+			if b.LibraryItemID == id {
+				out = append(out, bookmarkToABS(b))
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, bookmarksBody{Bookmarks: out})
 }

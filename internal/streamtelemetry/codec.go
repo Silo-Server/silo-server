@@ -23,123 +23,123 @@ func (e errUnsupportedCodecVersion) Error() string {
 }
 
 type wireSubject struct {
-	Kind SubjectKind `json:"k"`
-	ID   string      `json:"id"`
+	Kind SubjectKind `json:"k,omitempty"`
+	ID   string      `json:"id,omitempty"`
 }
 
 type wireClientVariant struct {
-	Name    string `json:"n"`
-	Version string `json:"v"`
-	Build   string `json:"b"`
-	Channel string `json:"c"`
+	Name    string `json:"n,omitempty"`
+	Version string `json:"v,omitempty"`
+	Build   string `json:"b,omitempty"`
+	Channel string `json:"c,omitempty"`
 }
 
 type wireTransport struct {
-	PathKind       PathKind `json:"k"`
-	Class          string   `json:"c"`
-	HostID         string   `json:"h"`
-	AddressFamily  string   `json:"f"`
-	LocalPort      int      `json:"lp"`
-	PeerPort       int      `json:"pp"`
-	PathGeneration uint64   `json:"g"`
+	PathKind       PathKind `json:"k,omitempty"`
+	Class          string   `json:"c,omitempty"`
+	HostID         string   `json:"h,omitempty"`
+	AddressFamily  string   `json:"f,omitempty"`
+	LocalPort      int      `json:"lp,omitempty"`
+	PeerPort       int      `json:"pp,omitempty"`
+	PathGeneration uint64   `json:"g,omitempty"`
 }
 
 type wireRouteActivity struct {
-	Method             string `json:"m"`
-	Pattern            string `json:"p"`
-	Role               Role   `json:"r"`
-	Class              Class  `json:"c"`
-	CapRelevant        bool   `json:"cr"`
-	Open               int    `json:"o"`
-	Requests           int64  `json:"rq"`
-	BytesAccepted      int64  `json:"b"`
-	LastByteAccepted   int64  `json:"lb"`
-	LastObservationEnd int64  `json:"le"`
+	Method             string `json:"m,omitempty"`
+	Pattern            string `json:"p,omitempty"`
+	Role               Role   `json:"r,omitempty"`
+	Class              Class  `json:"c,omitempty"`
+	CapRelevant        bool   `json:"cr,omitempty"`
+	Open               int    `json:"o,omitempty"`
+	Requests           int64  `json:"rq,omitempty"`
+	BytesAccepted      int64  `json:"b,omitempty"`
+	LastByteAccepted   int64  `json:"lb,omitempty"`
+	LastObservationEnd int64  `json:"le,omitempty"`
 }
 
 type wireIdentityConflict struct {
-	Field      string `json:"f"`
-	Existing   string `json:"e"`
-	Offered    string `json:"o"`
-	ObservedAt int64  `json:"at"`
+	Field      string `json:"f,omitempty"`
+	Existing   string `json:"e,omitempty"`
+	Offered    string `json:"o,omitempty"`
+	ObservedAt int64  `json:"at,omitempty"`
 }
 
 type wireSession struct {
 	V                           int                                `json:"v"`
-	Subject                     wireSubject                        `json:"sub"`
-	ProfileID                   string                             `json:"pid"`
-	SessionID                   string                             `json:"sid"`
-	MediaFileID                 int                                `json:"mfid"`
-	PlayMethod                  string                             `json:"pm"`
-	MediaFileIDs                []int                              `json:"mfids"`
-	MediaFileIDsOverflowed      bool                               `json:"mfido"`
-	PlayMethods                 []string                           `json:"pms"`
-	PlayMethodsOverflowed       bool                               `json:"pmo"`
-	StartedAt                   int64                              `json:"st"`
-	StartedAtSource             StartedAtSource                    `json:"sts"`
-	StartedAtDegraded           bool                               `json:"std"`
-	BytesAccepted               int64                              `json:"ba"`
-	LastByteAccepted            int64                              `json:"lb"`
-	LastObservationEnd          int64                              `json:"le"`
-	OpenObservations            int                                `json:"oo"`
-	RealtimeConnectionAlive     bool                               `json:"rt"`
-	RequestCount                int64                              `json:"rc"`
-	Routes                      []wireRouteActivity                `json:"routes"`
-	RoutesOverflowed            bool                               `json:"ro"`
-	ViewerIPs                   []string                           `json:"ips"`
-	ViewerIPsOverflowed         bool                               `json:"ipso"`
-	DeviceIDs                   []string                           `json:"dids"`
-	DeviceIDsOverflowed         bool                               `json:"didso"`
-	ClientVariants              []wireClientVariant                `json:"clients"`
-	ClientVariantsOverflowed    bool                               `json:"clientso"`
-	Transports                  []wireTransport                    `json:"tps"`
-	TransportsOverflowed        bool                               `json:"tpso"`
-	UserAgents                  []string                           `json:"uas"`
-	UserAgentsOverflowed        bool                               `json:"uaso"`
-	TokenIssuedAts              []int64                            `json:"tiats"`
-	TokenIssuedAtsOverflowed    bool                               `json:"tiatso"`
-	TokenIssuedAtSources        map[TokenIssuedAtSource]int64      `json:"tis"`
-	Outcomes                    map[httpstream.StreamOutcome]int64 `json:"out"`
-	HasIdentityConflict         bool                               `json:"hic"`
-	IdentityConflicts           []wireIdentityConflict             `json:"ics"`
-	IdentityConflictsOverflowed bool                               `json:"icso"`
+	Subject                     wireSubject                        `json:"sub,omitzero"`
+	ProfileID                   string                             `json:"pid,omitempty"`
+	SessionID                   string                             `json:"sid,omitempty"`
+	MediaFileID                 int                                `json:"mfid,omitempty"`
+	PlayMethod                  string                             `json:"pm,omitempty"`
+	MediaFileIDs                []int                              `json:"mfids,omitempty"`
+	MediaFileIDsOverflowed      bool                               `json:"mfido,omitempty"`
+	PlayMethods                 []string                           `json:"pms,omitempty"`
+	PlayMethodsOverflowed       bool                               `json:"pmo,omitempty"`
+	StartedAt                   int64                              `json:"st,omitempty"`
+	StartedAtSource             StartedAtSource                    `json:"sts,omitempty"`
+	StartedAtDegraded           bool                               `json:"std,omitempty"`
+	BytesAccepted               int64                              `json:"ba,omitempty"`
+	LastByteAccepted            int64                              `json:"lb,omitempty"`
+	LastObservationEnd          int64                              `json:"le,omitempty"`
+	OpenObservations            int                                `json:"oo,omitempty"`
+	RealtimeConnectionAlive     bool                               `json:"rt,omitempty"`
+	RequestCount                int64                              `json:"rc,omitempty"`
+	Routes                      []wireRouteActivity                `json:"routes,omitempty"`
+	RoutesOverflowed            bool                               `json:"ro,omitempty"`
+	ViewerIPs                   []string                           `json:"ips,omitempty"`
+	ViewerIPsOverflowed         bool                               `json:"ipso,omitempty"`
+	DeviceIDs                   []string                           `json:"dids,omitempty"`
+	DeviceIDsOverflowed         bool                               `json:"didso,omitempty"`
+	ClientVariants              []wireClientVariant                `json:"clients,omitempty"`
+	ClientVariantsOverflowed    bool                               `json:"clientso,omitempty"`
+	Transports                  []wireTransport                    `json:"tps,omitempty"`
+	TransportsOverflowed        bool                               `json:"tpso,omitempty"`
+	UserAgents                  []string                           `json:"uas,omitempty"`
+	UserAgentsOverflowed        bool                               `json:"uaso,omitempty"`
+	TokenIssuedAts              []int64                            `json:"tiats,omitempty"`
+	TokenIssuedAtsOverflowed    bool                               `json:"tiatso,omitempty"`
+	TokenIssuedAtSources        map[TokenIssuedAtSource]int64      `json:"tis,omitempty"`
+	Outcomes                    map[httpstream.StreamOutcome]int64 `json:"out,omitempty"`
+	HasIdentityConflict         bool                               `json:"hic,omitempty"`
+	IdentityConflicts           []wireIdentityConflict             `json:"ics,omitempty"`
+	IdentityConflictsOverflowed bool                               `json:"icso,omitempty"`
 }
 
 type wireTransfer struct {
 	V                  int                                `json:"v"`
-	ID                 string                             `json:"id"`
-	Subject            wireSubject                        `json:"sub"`
-	ProfileID          string                             `json:"pid"`
-	MediaFileID        int                                `json:"mfid"`
-	Method             string                             `json:"m"`
-	Pattern            string                             `json:"p"`
-	Role               Role                               `json:"r"`
-	BytesAccepted      int64                              `json:"ba"`
-	LastByteAccepted   int64                              `json:"lb"`
-	LastObservationEnd int64                              `json:"le"`
-	OpenObservations   int                                `json:"oo"`
-	RequestCount       int64                              `json:"rc"`
-	ViewerIP           string                             `json:"ip"`
-	DeviceID           string                             `json:"did"`
-	Client             wireClientVariant                  `json:"client"`
-	UserAgent          string                             `json:"ua"`
-	Outcomes           map[httpstream.StreamOutcome]int64 `json:"out"`
+	ID                 string                             `json:"id,omitempty"`
+	Subject            wireSubject                        `json:"sub,omitzero"`
+	ProfileID          string                             `json:"pid,omitempty"`
+	MediaFileID        int                                `json:"mfid,omitempty"`
+	Method             string                             `json:"m,omitempty"`
+	Pattern            string                             `json:"p,omitempty"`
+	Role               Role                               `json:"r,omitempty"`
+	BytesAccepted      int64                              `json:"ba,omitempty"`
+	LastByteAccepted   int64                              `json:"lb,omitempty"`
+	LastObservationEnd int64                              `json:"le,omitempty"`
+	OpenObservations   int                                `json:"oo,omitempty"`
+	RequestCount       int64                              `json:"rc,omitempty"`
+	ViewerIP           string                             `json:"ip,omitempty"`
+	DeviceID           string                             `json:"did,omitempty"`
+	Client             wireClientVariant                  `json:"client,omitzero"`
+	UserAgent          string                             `json:"ua,omitempty"`
+	Outcomes           map[httpstream.StreamOutcome]int64 `json:"out,omitempty"`
 }
 
 type publisherMeta struct {
 	V                        int    `json:"v"`
-	PublisherID              string `json:"pid"`
-	NodeID                   string `json:"nid"`
-	Epoch                    int64  `json:"ep"`
-	Sequence                 uint64 `json:"sq"`
-	CapturedAtUnixNano       int64  `json:"cap"`
-	Truncated                bool   `json:"tr"`
-	DroppedObservations      int64  `json:"do"`
-	DroppedBytes             int64  `json:"db"`
-	UnattributedObservations int64  `json:"uo"`
-	UnattributedBytes        int64  `json:"ub"`
-	SessionCount             int    `json:"sc"`
-	TransferCount            int    `json:"tc"`
+	PublisherID              string `json:"pid,omitempty"`
+	NodeID                   string `json:"nid,omitempty"`
+	Epoch                    int64  `json:"ep,omitempty"`
+	Sequence                 uint64 `json:"sq,omitempty"`
+	CapturedAtUnixNano       int64  `json:"cap,omitempty"`
+	Truncated                bool   `json:"tr,omitempty"`
+	DroppedObservations      int64  `json:"do,omitempty"`
+	DroppedBytes             int64  `json:"db,omitempty"`
+	UnattributedObservations int64  `json:"uo,omitempty"`
+	UnattributedBytes        int64  `json:"ub,omitempty"`
+	SessionCount             int    `json:"sc,omitempty"`
+	TransferCount            int    `json:"tc,omitempty"`
 }
 
 func timeToUnixNano(value time.Time) int64 {
@@ -227,6 +227,12 @@ func decodeSessionBounded(data []byte, encodedLimit, stringLimit int) (SessionVi
 	}
 	if err := validateSessionWire(w, stringLimit); err != nil {
 		return SessionView{}, err
+	}
+	if w.TokenIssuedAtSources == nil {
+		w.TokenIssuedAtSources = make(map[TokenIssuedAtSource]int64)
+	}
+	if w.Outcomes == nil {
+		w.Outcomes = make(map[httpstream.StreamOutcome]int64)
 	}
 	v := SessionView{Subject: Subject{Kind: w.Subject.Kind, ID: w.Subject.ID}, ProfileID: w.ProfileID, SessionID: w.SessionID,
 		MediaFileID: w.MediaFileID, PlayMethod: w.PlayMethod, MediaFileIDs: w.MediaFileIDs, MediaFileIDsOverflowed: w.MediaFileIDsOverflowed,
@@ -322,6 +328,9 @@ func decodeTransfer(data []byte) (TransferView, error) {
 	}
 	if err := validateTransferWire(w); err != nil {
 		return TransferView{}, err
+	}
+	if w.Outcomes == nil {
+		w.Outcomes = make(map[httpstream.StreamOutcome]int64)
 	}
 	return TransferView{ID: w.ID, Subject: Subject{Kind: w.Subject.Kind, ID: w.Subject.ID}, ProfileID: w.ProfileID, MediaFileID: w.MediaFileID, Method: w.Method, Pattern: w.Pattern, Role: w.Role,
 		BytesAccepted: w.BytesAccepted, LastByteAccepted: timeFromUnixNano(w.LastByteAccepted), LastObservationEnd: timeFromUnixNano(w.LastObservationEnd), OpenObservations: w.OpenObservations,

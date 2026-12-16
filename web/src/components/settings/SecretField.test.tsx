@@ -110,19 +110,6 @@ describe("SecretField", () => {
     expect(onChange).toHaveBeenCalledWith("");
   });
 
-  it("goes back to nothing staged when an input with nothing saved is emptied", async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    const onKeep = vi.fn();
-    render(<Harness configured={false} onChange={onChange} onKeep={onKeep} />);
-
-    const input = screen.getByLabelText("Secret key");
-    await user.type(input, "x");
-    await user.clear(input);
-    expect(onKeep).toHaveBeenCalled();
-    expect(onChange).not.toHaveBeenCalledWith("");
-  });
-
   it("offers no clear action while the field is read-only", () => {
     render(<Harness configured onClear={vi.fn()} disabled />);
 

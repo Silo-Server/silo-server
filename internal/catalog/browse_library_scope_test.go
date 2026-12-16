@@ -1,8 +1,10 @@
 package catalog
 
 import (
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestBuildBrowsePlanSingleLibraryKeepsFastPathWithDisabledLibraries(t *testing.T) {
@@ -65,6 +67,54 @@ func TestBuildBrowsePlanSingleLibraryWithAllowedLibraries(t *testing.T) {
 	}
 	if !earlyEmpty {
 		t.Fatal("a library outside the allowed list must return nothing")
+	}
+}
+
+// A library allowance is a membership EXISTS, not a join that a GROUP BY over
+// every item column then has to fold back together; only recently_added,
+// which orders by the allowed libraries' earliest sighting, joins them.
+func TestBuildBrowsePlanLibraryAllowanceChecksMembership(t *testing.T) {
+	snapshot := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name        string
+		filters     BrowseFilters
+		wantJoin    bool
+		wantGroupBy bool
+	}{
+		{"newest", BrowseFilters{LibraryIDs: []int{3, 7}}, false, false},
+		{"random page", BrowseFilters{LibraryIDs: []int{3, 7}, Sort: "random", SnapshotAt: &snapshot}, false, false},
+		{"person", BrowseFilters{LibraryIDs: []int{3, 7}, PersonID: 5}, false, true},
+		{"recently added", BrowseFilters{LibraryIDs: []int{3, 7}, Sort: browseSortRecentlyAdded}, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			filters := tc.filters
+			filters.Limit = 20
+			plan, earlyEmpty, err := (&BrowseRepository{}).buildBrowsePlan(filters)
+			if err != nil || earlyEmpty {
+				t.Fatalf("buildBrowsePlan: empty %v, %v", earlyEmpty, err)
+			}
+			sql, args := plan.pagedSQL(false)
+			if got := strings.Contains(sql, "JOIN media_item_libraries mil"); got != tc.wantJoin {
+				t.Fatalf("membership join = %v, want %v:\n%s", got, tc.wantJoin, sql)
+			}
+			if got := plan.groupByClause != ""; got != tc.wantGroupBy {
+				t.Fatalf("GROUP BY = %v, want %v:\n%s", got, tc.wantGroupBy, sql)
+			}
+			countSQL, countArgs := plan.countSQL()
+			for _, stmt := range []struct {
+				sql  string
+				args []any
+			}{{sql, args}, {countSQL, countArgs}} {
+				highest := 0
+				for _, m := range placeholderRE.FindAllStringSubmatch(stmt.sql, -1) {
+					n, _ := strconv.Atoi(m[1])
+					highest = max(highest, n)
+				}
+				if highest != len(stmt.args) {
+					t.Fatalf("highest placeholder $%d for %d args:\n%s", highest, len(stmt.args), stmt.sql)
+				}
+			}
+		})
 	}
 }
 

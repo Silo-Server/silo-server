@@ -109,8 +109,9 @@ export interface ProfileHomeRows {
 
 /**
  * Settings > Home Screen: one page's rows for this profile, and every write to
- * them. A save replaces the page's whole override set and the server checks no
- * version, so saves go out one at a time: changes made while one is in flight
+ * them. A save replaces the saved overrides of the rows it lists (the rows the
+ * page showed and the ones the draft touched) and keeps every other saved one.
+ * The server checks no version, so saves go out one at a time: changes made while one is in flight
  * merge into a single next save that carries every row they touched, and the
  * newest state wins, naming the rows of the saves before it. A failed save
  * puts the last saved state back unless a newer change is still to be sent,
@@ -167,6 +168,11 @@ export function useProfileHomeRows(): ProfileHomeRows {
         });
         return;
       }
+      // The rows this save covers: the page the draft started from plus every
+      // row it touched, so a row it created and deleted is dropped too. The
+      // server keeps the saved override of every other row, such as an admin
+      // row that is off or a row of a library this profile cannot see.
+      const listed = new Set([...entry.baseline.map((s) => s.id), ...entry.changedIds]);
       // Built when sent, against the overrides as last read, so it keeps the
       // override IDs the save before it stored; and against the page the draft
       // started from, so it stores only what this profile changed.
@@ -176,11 +182,13 @@ export function useProfileHomeRows(): ProfileHomeRows {
         )?.overrides,
         baseline: entry.baseline,
         newId: newOverrideId.current,
+        listed,
       });
       await replaceProfileSectionOverrides({
         scope,
         library_id: libraryKey,
         overrides,
+        listed_ids: [...listed],
         profileContext: entry.profile,
       });
       const now = Date.now();

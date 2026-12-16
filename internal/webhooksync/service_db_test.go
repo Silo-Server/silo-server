@@ -197,32 +197,50 @@ func TestWebhookSyncStoresTextPostgresRefusesDB(t *testing.T) {
 		t.Errorf("last webhook error = %q, want %q", conn.LastWebhookErrorMessage, want)
 	}
 
-	// A user name keeps the delivery and is stored with U+FFFD. A user or
-	// item ID is a lookup key, so a delivery carrying one Postgres refuses is
-	// rejected as malformed rather than rewritten or failed with a 500.
-	deliver := func(userID, userName, itemID string) (*ProcessWebhookResult, error) {
+	// A user name keeps the delivery and is stored with U+FFFD. A user, item
+	// or catalog provider ID is a lookup key, so a delivery carrying one
+	// Postgres refuses is rejected as malformed rather than rewritten or
+	// failed with a 500.
+	deliver := func(userID, userName, itemID string, providerIDs map[string]string) (*ProcessWebhookResult, error) {
 		payload, _ := json.Marshal(map[string]any{
 			"notification_type": "UserDataSaved",
 			"timestamp":         "2026-04-07T12:00:00Z",
 			"user":              map[string]string{"id": userID, "name": userName},
-			"item":              map[string]any{"id": itemID, "type": "Movie", "name": "Movie"},
+			"item":              map[string]any{"id": itemID, "type": "Movie", "name": "Movie", "provider_ids": providerIDs},
 			"user_data":         map[string]any{"save_reason": "TogglePlayed", "played": true},
 		})
 		req := httptest.NewRequest("POST", "/webhook", bytes.NewReader(payload))
 		req.Header.Set("Content-Type", "application/json")
 		return svc.ProcessWebhookBounded(ctx, suffix, req, 1<<20)
 	}
-	if _, err := deliver("guest", "guest\x00two", "item"); err != nil {
+	if _, err := deliver("guest", "guest\x00two", "item", nil); err != nil {
 		t.Fatalf("delivery with unstorable user name: %v", err)
 	}
 	mapping, err := repo.GetMappingByUser(ctx, connectionID, "guest")
 	if err != nil || mapping == nil || mapping.ExternalUserName != "guest�two" {
 		t.Errorf("seen user mapping = %+v, err %v; want name %q", mapping, err, "guest�two")
 	}
-	for _, ids := range [][2]string{{"gu\x00est", "item"}, {"guest", "it\x00em"}} {
-		result, err := deliver(ids[0], "guest", ids[1])
+	// Link guest to a profile so a provider ID would reach the catalog lookup.
+	profileID := uuid.NewString()
+	if _, err := pool.Exec(ctx, `INSERT INTO user_profiles(id,user_id,name) VALUES($1,$2,'Guest')`, profileID, userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE webhook_sync_profile_mappings SET silo_profile_id = $1 WHERE connection_id = $2 AND external_user_id = 'guest'`, profileID, connectionID); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		userID, itemID string
+		providerIDs    map[string]string
+	}{
+		{userID: "gu\x00est", itemID: "item"},
+		{userID: "guest", itemID: "it\x00em"},
+		{userID: "guest", itemID: "item", providerIDs: map[string]string{"Tmdb": "3333\x0071", "Imdb": "tt1179933"}},
+		{userID: "guest", itemID: "item", providerIDs: map[string]string{"Imdb": "tt11\x0079933"}},
+		{userID: "guest", itemID: "item", providerIDs: map[string]string{"Tvdb": "81\x00189"}},
+	} {
+		result, err := deliver(tc.userID, "guest", tc.itemID, tc.providerIDs)
 		if !errors.Is(err, ErrWebhookBody) || result == nil || result.Outcome != OutcomeRejected {
-			t.Errorf("delivery with user ID %q and item ID %q: result %+v, err %v; want rejected with ErrWebhookBody", ids[0], ids[1], result, err)
+			t.Errorf("delivery with user ID %q, item ID %q, provider IDs %q: result %+v, err %v; want rejected with ErrWebhookBody", tc.userID, tc.itemID, tc.providerIDs, result, err)
 		}
 	}
 }

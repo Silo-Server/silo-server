@@ -92,7 +92,7 @@ func convertRemuxAudioV3(plan *PlanV3, channels int, reason, message string) {
 
 func (p *candidatePlannerV3) progressiveCandidate(c candidateV3) *PlannerResultV3 {
 	f, a, request, source := &p.video, &p.video.remuxAudio, p.input.Request, p.source
-	if !f.remuxSubtitleOK || c.video == candidateServerStripV3 && !f.stripProgressive {
+	if !f.remuxActive || !f.remuxSubtitleOK || c.video == candidateServerStripV3 && !f.stripProgressive {
 		return nil
 	}
 	channels := 0
@@ -123,7 +123,7 @@ func (p *candidatePlannerV3) progressiveCandidate(c candidateV3) *PlannerResultV
 
 func (p *candidatePlannerV3) hlsRemuxCandidate(c candidateV3) *PlannerResultV3 {
 	f, a, request, source := &p.video, &p.video.remuxAudio, p.input.Request, p.source
-	if !deliveryAvailableV3(request, DeliveryClassHLSV3) || !f.hlsSubtitleOK || c.video == candidateServerStripV3 && !f.stripHLS ||
+	if !f.remuxActive || !deliveryAvailableV3(request, DeliveryClassHLSV3) || !f.hlsSubtitleOK || c.video == candidateServerStripV3 && !f.stripHLS ||
 		a.hlsConverts && !audioRemuxFitsServerCapV3(p.input, p.file, a.hlsAACChannels) {
 		return nil
 	}

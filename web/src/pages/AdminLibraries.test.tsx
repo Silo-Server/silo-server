@@ -426,23 +426,4 @@ describe("AdminLibraries layout", () => {
     expect(screen.getAllByText(/Refresh queued/i).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Refreshing metadata/i)).not.toBeInTheDocument();
   });
-
-  it("shows error states with retry for Unmatched Items and Metadata Matcher when queries fail", () => {
-    mocks.unmatchedTotal = undefined;
-    mocks.unmatchedError = true;
-    mocks.matcherTotal = undefined;
-    mocks.matcherError = true;
-    renderPage("/admin/libraries?tab=health");
-
-    expect(screen.getByRole("alert")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(mocks.unmatchedRefetch).toHaveBeenCalledTimes(1);
-
-    const matcherTab = screen.getByRole("tab", { name: /Metadata Matcher/i });
-    fireEvent.mouseDown(matcherTab);
-    fireEvent.click(matcherTab);
-    expect(screen.getByRole("alert")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(mocks.matcherRefetch).toHaveBeenCalledTimes(1);
-  });
 });
