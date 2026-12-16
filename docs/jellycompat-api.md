@@ -316,6 +316,11 @@ A recursive browse with either folder filter can list episodes without
 an explicit type. A non-recursive library browse still needs an explicit
 `IncludeItemTypes` naming `Episode` to return episodes.
 
+For a lookup by `Ids`, excluding only `BoxSet` or `Folder` leaves named
+movies, series and episodes eligible. Other filters still apply. For
+example, `MediaTypes=Audio&IsFolder=false` returns no named videos and
+counts none toward `TotalRecordCount`, even with `Limit=0`.
+
 A recursive lookup that asks for the collection's playable leaves (an
 `IncludeItemTypes` that names `Episode` but no `Series` or `Season`, or
 `Filters=IsNotFolder` or `IsFolder=false`) keeps only the members that listing
