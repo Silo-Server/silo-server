@@ -82,6 +82,56 @@ it("ends the session when a pause report learns it stayed paused too long", asyn
   expect(onSessionEnded).toHaveBeenCalledExactlyOnceWith("paused_timeout");
 });
 
+// The server ended a play that made no playback progress: playback_session_ended
+// with reason no_progress, which the player names apart from an administrator.
+it("ends the session when a report learns the play made no progress", async () => {
+  const { video } = loadedVideo();
+  mocks.send.mockRejectedValue(
+    new PlayerFetchError(
+      410,
+      "Gone",
+      "playback_session_ended",
+      '{"type":"https://siloserver.org/docs/api/v2/problems/playback_session_ended","status":410,"reason":"no_progress"}',
+    ),
+  );
+  const onSessionEnded = vi.fn();
+  renderHook(() => useWatchProgress("session", { current: video }, undefined, onSessionEnded), {
+    wrapper,
+  });
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(10_000);
+  });
+  expect(onSessionEnded).toHaveBeenCalledExactlyOnceWith("no_progress");
+});
+
+// A session that expired while the player could not reach the server answers
+// 404 once sign-in is renewed. The player starts over instead of reporting
+// into the dead session forever (#5570); it does not leave.
+it("asks for a new session when a report learns the server no longer has it", async () => {
+  const { video } = loadedVideo();
+  mocks.send.mockRejectedValue(
+    new PlayerFetchError(
+      404,
+      "Not found",
+      undefined,
+      '{"type":"https://siloserver.org/docs/api/v2/problems/not_found","status":404}',
+    ),
+  );
+  const onSessionEnded = vi.fn();
+  const onSessionLost = vi.fn();
+  renderHook(
+    () => useWatchProgress("session", { current: video }, undefined, onSessionEnded, onSessionLost),
+    { wrapper },
+  );
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(10_000);
+  });
+  expect(onSessionLost).toHaveBeenCalledExactlyOnceWith("session");
+  expect(onSessionEnded).not.toHaveBeenCalled();
+});
+
 // Leaving flushes progress first; a flush the server refuses because it
 // already ended the session must say so, or a minimized player keeps it.
 it("ends the session when the leave's flush learns an administrator ended it", async () => {

@@ -6,6 +6,8 @@ import (
 	"fmt"
 )
 
+// LatestHistoryIDs mirrors the Postgres witness: among plays at the same
+// watched_at, a completed play beats a partial one.
 func (s *SQLiteUserStore) LatestHistoryIDs(ctx context.Context, profileID string, groups map[string][]string) (map[string]string, error) {
 	result := make(map[string]string, len(groups))
 	if len(groups) == 0 {
@@ -18,7 +20,7 @@ func (s *SQLiteUserStore) LatestHistoryIDs(ctx context.Context, profileID string
 	rows, err := s.db.QueryContext(ctx, `
  SELECT display_id, id FROM (
   SELECT g.key AS display_id, h.id,
-   ROW_NUMBER() OVER (PARTITION BY g.key ORDER BY h.watched_at DESC, h.id DESC) AS rank
+   ROW_NUMBER() OVER (PARTITION BY g.key ORDER BY h.watched_at DESC, h.completed DESC, h.id DESC) AS rank
   FROM json_each(?) g
   JOIN json_each(g.value) member
   JOIN watch_history h ON h.id = (
@@ -28,7 +30,7 @@ func (s *SQLiteUserStore) LatestHistoryIDs(ctx context.Context, profileID string
      SELECT COALESCE(hidden.removed_before, hidden.hidden_before) FROM hidden_history_items hidden
      WHERE hidden.profile_id = candidate.profile_id AND hidden.media_item_id = candidate.media_item_id
     ), '')
-   ORDER BY candidate.watched_at DESC, candidate.id DESC
+   ORDER BY candidate.watched_at DESC, candidate.completed DESC, candidate.id DESC
    LIMIT 1
   )
  ) WHERE rank = 1`, string(payload), profileID)

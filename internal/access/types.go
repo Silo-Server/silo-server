@@ -164,6 +164,22 @@ type ResolveInput struct {
 	// Reading another profile's shared personal collection uses it: the
 	// owner's browsing preference does not limit what the collection shows.
 	ContentAccessOnly bool
+	// SkipViewerPreferences omits browsing-only viewer preferences (Next Up,
+	// card availability, metadata language, disabled library filters) on
+	// routes that only serve bytes for an already-authorized playback session.
+	SkipViewerPreferences bool
+	// EffectivePolicyOut, when non-nil, receives the resolved EffectiveUserPolicy
+	// so downstream request handlers (e.g. playback admission limits) can reuse
+	// it without repeating the user and access-group DB queries.
+	EffectivePolicyOut *ResolvedUserPolicy
+}
+
+// ResolvedUserPolicy carries the account-level EffectiveUserPolicy computed
+// during viewer access resolution for reuse within the same request.
+type ResolvedUserPolicy struct {
+	UserID   int
+	Policy   EffectiveUserPolicy
+	Resolved bool
 }
 
 // ProfileTokenClaims are the claims embedded in a verified profile token.

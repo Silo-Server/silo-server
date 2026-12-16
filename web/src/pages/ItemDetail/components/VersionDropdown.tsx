@@ -7,8 +7,8 @@ import { Button } from "@/components/ui/button";
 import { videoRangeLabel } from "@/lib/videoRange";
 import { useT, type Translate } from "@/i18n";
 import DetailPopover from "./DetailPopover";
-import { playbackEditions } from "./versionRankingUtils";
 import { buildDetailLine, buildQualitySummary, sortByResolution } from "./VersionFlyout";
+import { buildEditionOptions, type EditionOption } from "./versionOptions";
 
 interface VersionDropdownProps {
   versions: FileVersion[];
@@ -17,14 +17,6 @@ interface VersionDropdownProps {
   onSelectVersion: (version: FileVersion | null) => void;
   onSelectEdition?: (key: string) => void;
   versionPicked?: boolean;
-}
-
-interface EditionOption {
-  id: string;
-  label: string;
-  defaultVersion: FileVersion;
-  versions: FileVersion[];
-  allVersions: FileVersion[];
 }
 
 function VersionDropdown({
@@ -199,37 +191,6 @@ function buildVersionTriggerSummary(t: Translate, version: FileVersion, picked: 
   return picked ? summary : [t("web.player.quality.auto"), summary].join(" · ");
 }
 
-function buildEditionOptions(
-  t: Translate,
-  playbackVariants: PlaybackVariant[] | undefined,
-  versions: FileVersion[],
-): EditionOption[] {
-  const editions = playbackEditions(versions, playbackVariants);
-  const hasNamedEditions = editions.some((edition) => edition.key);
-  return editions.flatMap((edition) => {
-    const sorted = sortByResolution(edition.versions);
-    const defaultVersion = sorted[0];
-    if (!defaultVersion) return [];
-    return [
-      {
-        id: edition.key,
-        label:
-          edition.raw?.trim() ||
-          (edition.key
-            ? humanizeEditionKey(edition.key)
-            : t(
-                hasNamedEditions
-                  ? "web.detail.versions.standardEdition"
-                  : "web.detail.versions.editionFallback",
-              )),
-        defaultVersion,
-        versions: sorted,
-        allVersions: edition.allVersions,
-      },
-    ];
-  });
-}
-
 function resolveSelectedEditionOption(
   editionOptions: EditionOption[],
   selectedVersion: FileVersion | null,
@@ -241,19 +202,6 @@ function resolveSelectedEditionOption(
     editionOptions[0] ??
     null
   );
-}
-
-function humanizeEditionKey(value: string): string {
-  return value
-    .split(/[_-]+/)
-    .filter(Boolean)
-    .map((part) => {
-      if (part.toLowerCase() === "imax") {
-        return "IMAX";
-      }
-      return `${part.charAt(0).toUpperCase()}${part.slice(1)}`;
-    })
-    .join(" ");
 }
 
 function buildEditionDetail(t: Translate, option: EditionOption): string {

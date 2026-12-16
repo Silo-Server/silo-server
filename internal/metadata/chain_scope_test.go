@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"sync"
@@ -247,5 +248,20 @@ func TestResolveLibrariesChainMergesInLibraryOrder(t *testing.T) {
 				t.Fatalf("merged chain = %v, want %v", slugs, tc.want)
 			}
 		})
+	}
+}
+
+// A canceled request starts no provider calls and fails with ctx's error,
+// rather than answering structures whose providers all look failed.
+func TestFetchRemoteStructuresStopsWhenCanceled(t *testing.T) {
+	h, plugin, other := seedChainScopeHarness(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	structures, err := h.service.fetchRemoteStructures(ctx, map[string]string{"tmdb": "100"}, "en", episodeOrderSettings{})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("fetchRemoteStructures err = %v (structures %v), want context.Canceled", err, structures)
+	}
+	if n := plugin.called() + other.called(); n != 0 {
+		t.Fatalf("a canceled fetch made %d provider calls, want none", n)
 	}
 }

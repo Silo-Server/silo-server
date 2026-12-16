@@ -13,6 +13,12 @@ const FIELD_CONTENT_RATING = 9;
 export const FIELD_IMAGES = 10;
 const FIELD_AIR_SCHEDULE = 11;
 export const FIELD_RELEASE_DATES = 13;
+// One lock per image, on the row that shows it (see metadata.FieldPoster).
+// Picking or uploading an image sets the one it fills.
+export const FIELD_POSTER = 14;
+export const FIELD_BACKDROP = 15;
+export const FIELD_LOGO = 16;
+export const FIELD_STILL = 17;
 
 export const AIR_TIMEZONES = [
   "America/New_York",
@@ -53,13 +59,11 @@ export const SECTIONS: { key: Section; label: MessageKey; types: ItemDetail["typ
     label: "web.item.editMetadata.sectionIds",
     types: ["movie", "series", "season", "episode"],
   },
-  // Episodes are excluded: the image search endpoint only returns series-level
-  // posters/backdrops/logos, and episodes store stills — there is nothing an
-  // episode apply could legitimately show or persist from this dialog.
+  // An episode's images are its still.
   {
     key: "images",
     label: "web.item.editMetadata.sectionImages",
-    types: ["movie", "series", "season"],
+    types: ["movie", "series", "season", "episode"],
   },
 ];
 
@@ -119,4 +123,15 @@ export function initFormState(item: ItemDetail) {
     season_number: item.season_number ?? undefined,
     episode_number: item.episode_number ?? undefined,
   };
+}
+
+export function toggleLockedField(
+  fields: number[] | undefined,
+  field: number,
+  on: boolean,
+): number[] {
+  const set = new Set(fields ?? []);
+  if (on) set.add(field);
+  else set.delete(field);
+  return [...set].sort((a, b) => a - b);
 }

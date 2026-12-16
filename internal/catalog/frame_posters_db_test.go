@@ -149,6 +149,10 @@ func TestFramePostersListOnlyEmptySlotsAndSaveOnlyOverThemDB(t *testing.T) {
 	} {
 		f.file(f.item(excluded.name, excluded.itemType, excluded.status, excluded.source, excluded.locked), excluded.name, excluded.missing)
 	}
+	// The poster's own lock keeps the frame out as the images lock does.
+	posterLocked := f.item("poster-locked", "movie", "matched", "", false)
+	f.exec(`UPDATE media_items SET locked_fields = $2 WHERE content_id = $1`, posterLocked, []int{fieldPosterLocked})
+	f.file(posterLocked, "poster-locked", false)
 	// A file with no known duration would give a frame at 0 s.
 	f.exec(`UPDATE media_files SET duration = 0 WHERE id = $1`, f.file(f.item("silent", "movie", "matched", "", false), "silent", false))
 	key := mediaartifact.Key{Kind: "frame_poster_test", AlgorithmVersion: 1, ConfigHash: mediaartifact.ConfigHash("frame_poster_test", f.prefix)}

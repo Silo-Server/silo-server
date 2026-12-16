@@ -1,7 +1,6 @@
 package proxy
 
 import (
-	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,19 +14,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
-
-type recordingArtifactMissReporter struct {
-	artifactID       string
-	originNodeURL    string
-	originArtifactID string
-}
-
-func (r *recordingArtifactMissReporter) ReportRemoteArtifactMissing(_ context.Context, artifactID, originNodeURL, originArtifactID string) error {
-	r.artifactID = artifactID
-	r.originNodeURL = originNodeURL
-	r.originArtifactID = originArtifactID
-	return nil
-}
 
 func newDownloadProxyServer(t *testing.T, secret string) *Server {
 	t.Helper()

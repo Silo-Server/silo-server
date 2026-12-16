@@ -493,7 +493,8 @@ JSON
 				return data
 			},
 			scan: func(ctx context.Context, s *Scanner, f *models.MediaFolder) error {
-				return s.ScanEbookFolder(ctx, f)
+				_, err := s.ScanEbookFolder(ctx, f)
+				return err
 			},
 		},
 	} {

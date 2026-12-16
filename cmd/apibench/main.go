@@ -9,7 +9,8 @@
 //
 //	go run ./cmd/apibench -plan plan.json -out report.json \
 //	    [-db postgres://...] [-metrics http://127.0.0.1:8080/metrics] \
-//	    [-concurrency 8] [-duration 30s] [-label v1-baseline]
+//	    [-concurrency 8] [-duration 30s] [-label v1-baseline] \
+//	    [-request-log requests.ndjson]
 //
 // The database DSN for query-count deltas comes from -db or, when the flag
 // is empty, from SILO_BENCH_DATABASE_URL. The variable is read after flag
@@ -20,11 +21,17 @@
 // truncates.
 //
 // The plan holds no credentials; ${ENV_VAR} references inside it are
-// expanded at run time. body_file paths resolve relative to the plan file.
-// See internal/apibench/testdata/plan.example.json.
+// expanded when the run starts, and per-request variables (${seq}, ${uuid},
+// captures, identity vars) for every request. body_file paths resolve
+// relative to the plan file. See internal/apibench/README.md and
+// internal/apibench/testdata/plan.example.json.
+//
+// SIGINT or SIGTERM stops the measured window, runs the path's teardown
+// (bounded to 30 s), writes the partial report, and exits 130.
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -33,6 +40,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -53,6 +61,7 @@ func main() {
 	concurrency := flag.Int("concurrency", 0, "override plan concurrency")
 	duration := flag.Duration("duration", 0, "override plan duration per path")
 	label := flag.String("label", "", "override plan label")
+	requestLog := flag.String("request-log", "", "write one NDJSON line per timed request to this file (empty disables)")
 	flag.Parse()
 	if *dbDSN == "" {
 		*dbDSN = os.Getenv(databaseEnv)
@@ -81,21 +90,56 @@ func main() {
 		plan.Label = *label
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	interrupted, err := execute(plan, options{
+		outPath: *outPath, dbDSN: *dbDSN, metricsURL: *metricsURL, requestLog: *requestLog,
+	})
+	if err != nil {
+		fail(err)
+	}
+	if interrupted {
+		fmt.Fprintln(os.Stderr, "apibench: interrupted; the report is partial")
+		os.Exit(130)
+	}
+}
+
+type options struct {
+	outPath, dbDSN, metricsURL, requestLog string
+}
+
+// execute runs the plan and writes the report. It reports whether a signal
+// interrupted the run; the partial report is written either way.
+func execute(plan apibench.Plan, o options) (interrupted bool, err error) {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	runner := &apibench.Runner{Plan: plan, Log: os.Stderr}
-	if *metricsURL != "" {
-		runner.Metrics = &apibench.PrometheusSampler{URL: *metricsURL}
-	}
-	if *dbDSN != "" {
-		name, err := databaseName(*dbDSN)
-		if err != nil {
-			fail(fmt.Errorf("parse database dsn: %w", err))
+	if o.requestLog != "" {
+		f, openErr := os.Create(o.requestLog)
+		if openErr != nil {
+			return false, fmt.Errorf("open request log: %w", openErr)
 		}
-		pool, err := pgxpool.New(ctx, *dbDSN)
+		// Buffered, so workers hand lines to memory under the log's lock
+		// rather than waiting on a file write per request. A short run's
+		// first write happens at the flush, so its error is the run's.
+		buf := bufio.NewWriterSize(f, 1<<16)
+		defer func() {
+			if closeErr := errors.Join(buf.Flush(), f.Close()); closeErr != nil && err == nil {
+				err = fmt.Errorf("write request log: %w", closeErr)
+			}
+		}()
+		runner.RequestLog = buf
+	}
+	if o.metricsURL != "" {
+		runner.Metrics = &apibench.PrometheusSampler{URL: o.metricsURL}
+	}
+	if o.dbDSN != "" {
+		name, err := databaseName(o.dbDSN)
 		if err != nil {
-			fail(fmt.Errorf("connect database: %w", err))
+			return false, fmt.Errorf("parse database dsn: %w", err)
+		}
+		pool, err := pgxpool.New(ctx, o.dbDSN)
+		if err != nil {
+			return false, fmt.Errorf("connect database: %w", err)
 		}
 		defer pool.Close()
 		runner.Database = &apibench.PostgresSampler{Pool: pool, Database: name}
@@ -103,20 +147,26 @@ func main() {
 
 	report, err := runner.Run(ctx)
 	if err != nil {
-		fail(err)
+		return false, err
 	}
 	out, err := json.MarshalIndent(report, "", "  ")
 	if err != nil {
-		fail(err)
+		return false, err
 	}
-	if *outPath == "" {
+	if o.outPath == "" {
 		fmt.Println(string(out))
-		return
+		return report.Interrupted, nil
 	}
-	if err := os.WriteFile(*outPath, out, 0o644); err != nil {
-		fail(err)
+	if err := os.WriteFile(o.outPath, out, 0o600); err != nil {
+		return false, err
 	}
-	fmt.Fprintf(os.Stderr, "wrote %s (%d paths, %s)\n", *outPath, len(report.Paths), report.FinishedAt.Sub(report.StartedAt).Round(time.Millisecond))
+	// WriteFile keeps an existing file's mode; the report holds response
+	// excerpts, so it is private either way.
+	if err := os.Chmod(o.outPath, 0o600); err != nil {
+		return false, err
+	}
+	fmt.Fprintf(os.Stderr, "wrote %s (%d results, %s)\n", o.outPath, len(report.Paths), report.FinishedAt.Sub(report.StartedAt).Round(time.Millisecond))
+	return report.Interrupted, nil
 }
 
 // databaseName is the database the DSN targets, in URL form

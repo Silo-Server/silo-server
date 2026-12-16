@@ -9,38 +9,25 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+
+	"github.com/Silo-Server/silo-server/internal/httpetag"
 )
 
 // Optimistic concurrency on the wire (docs/architecture/api-contract.md,
-// "Optimistic concurrency"): RFC 9110 entity tags, the If-Match /
-// If-None-Match list grammar, strong and weak comparison, and the mapping of
-// each precondition outcome onto the problem catalog. Silo renders only
-// strong tags; the parser accepts weak ones because clients may send them.
+// "Optimistic concurrency"): the mapping of each RFC 9110 precondition
+// outcome onto the problem catalog. The entity-tag grammar and comparisons
+// are httpetag's. Silo renders only strong tags here; the parser accepts weak
+// ones because clients may send them.
 //
 // A guarded handler loads the resource first (a missing or hidden resource is
 // 404 before any precondition), evaluates If-Match with EvaluateIfMatch, then
 // performs the storage compare-and-update; a version mismatch there surfaces
 // as ErrStaleVersion and maps to the same 412 through StaleVersionProblem.
 
-// EntityTag is a parsed RFC 9110 entity-tag: the opaque text between the
-// quotes and whether the W/ weakness prefix was present.
-type EntityTag struct {
-	Opaque string
-	Weak   bool
-}
-
-// IsZero reports whether the tag is the zero value (no tag at all). An empty
-// opaque-tag ("") is a valid, non-zero tag only when it was parsed; Silo never
-// renders one.
-func (t EntityTag) IsZero() bool { return t.Opaque == "" && !t.Weak }
-
-// String renders the tag in wire form: `"opaque"` or `W/"opaque"`.
-func (t EntityTag) String() string {
-	if t.Weak {
-		return `W/"` + t.Opaque + `"`
-	}
-	return `"` + t.Opaque + `"`
-}
+// EntityTag is the shared RFC 9110 entity-tag type. The grammar and the
+// strong and weak comparisons live in httpetag; this file maps their outcomes
+// onto the problem catalog.
+type EntityTag = httpetag.EntityTag
 
 // RenderETag produces the strong, quoted validator for one row version of one
 // resource in one representation scope. The scope keeps differently redacted
@@ -71,125 +58,12 @@ func RenderETag(scope, id string, version int64) EntityTag {
 	return EntityTag{Opaque: binding + "." + strconv.FormatUint(uint64(version)^mask, 36)}
 }
 
-// ErrMalformedEntityTag is the parse failure ParseEntityTag and ParseETagList
-// return; callers map it to 400 malformed_request without echoing the value.
-var ErrMalformedEntityTag = errors.New("apiv2: malformed entity-tag")
-
-// ParseEntityTag parses one entity-tag (RFC 9110 8.8.3):
-//
-//	entity-tag = [ weak ] opaque-tag
-//	weak       = %s"W/"
-//	opaque-tag = DQUOTE *etagc DQUOTE
-//	etagc      = %x21 / %x23-7E / obs-text
-//
-// It accepts no surrounding whitespace; the list parser strips OWS.
-func ParseEntityTag(s string) (EntityTag, error) {
-	var t EntityTag
-	if strings.HasPrefix(s, "W/") {
-		t.Weak = true
-		s = s[2:]
-	}
-	if len(s) < 2 || s[0] != '"' || s[len(s)-1] != '"' {
-		return EntityTag{}, ErrMalformedEntityTag
-	}
-	inner := s[1 : len(s)-1]
-	for i := 0; i < len(inner); i++ {
-		if !isETagChar(inner[i]) {
-			return EntityTag{}, ErrMalformedEntityTag
-		}
-	}
-	t.Opaque = inner
-	return t, nil
-}
-
-// isETagChar reports whether b is etagc: 0x21, 0x23-0x7E, or obs-text
-// (0x80-0xFF). It excludes DQUOTE, controls, SP and HTAB. The comma is etagc,
-// so a list cannot be split on commas; ParseETagList scans quoted elements.
-func isETagChar(b byte) bool {
-	return b == 0x21 || (b >= 0x23 && b <= 0x7E) || b >= 0x80
-}
-
-// ParseETagList parses an If-Match or If-None-Match field value:
-//
-//	If-Match = "*" / #entity-tag
-//
-// following the #-list rule of RFC 9110 5.6.1: elements separated by commas
-// with optional whitespace, empty elements tolerated. It returns star=true
-// for the bare wildcard; "*" among other elements is malformed. A field
-// whose elements are all empty yields an empty list and no error. Multiple
-// header lines must already be joined with commas: net/http keeps them as
-// separate values and Huma binds the input from Header.Get (first line
-// only), so the v2 router's joinPreconditionFields middleware folds repeated
-// If-Match / If-None-Match lines into one value before the input is bound.
-func ParseETagList(field string) (tags []EntityTag, star bool, err error) {
-	if strings.Trim(field, " \t") == "*" {
-		return nil, true, nil
-	}
-	i := 0
-	for i < len(field) {
-		// OWS, then either a separator (an empty element) or an entity-tag.
-		for i < len(field) && (field[i] == ' ' || field[i] == '\t') {
-			i++
-		}
-		if i == len(field) {
-			break
-		}
-		if field[i] == ',' {
-			i++
-			continue
-		}
-		start := i
-		if strings.HasPrefix(field[i:], "W/") {
-			i += 2
-		}
-		if i == len(field) || field[i] != '"' {
-			return nil, false, ErrMalformedEntityTag
-		}
-		i++
-		for i < len(field) && field[i] != '"' {
-			i++
-		}
-		if i == len(field) {
-			return nil, false, ErrMalformedEntityTag
-		}
-		i++ // closing DQUOTE
-		t, perr := ParseEntityTag(field[start:i])
-		if perr != nil {
-			return nil, false, perr
-		}
-		tags = append(tags, t)
-		// After an element: OWS, then a comma or the end of the field.
-		for i < len(field) && (field[i] == ' ' || field[i] == '\t') {
-			i++
-		}
-		if i < len(field) {
-			if field[i] != ',' {
-				return nil, false, ErrMalformedEntityTag
-			}
-			i++
-		}
-	}
-	return tags, false, nil
-}
-
-// StrongMatch is RFC 9110 8.8.3.2 strong comparison: both tags are strong
-// and their opaque text is byte-equal.
-func StrongMatch(a, b EntityTag) bool {
-	return !a.Weak && !b.Weak && a.Opaque == b.Opaque
-}
-
-// WeakMatch is RFC 9110 8.8.3.2 weak comparison: the opaque text is
-// byte-equal regardless of weakness.
-func WeakMatch(a, b EntityTag) bool {
-	return a.Opaque == b.Opaque
-}
-
 const (
 	ifMatchField     = "If-Match"
 	ifNoneMatchField = "If-None-Match"
 	// emptyETagList is the spelling joinPreconditionFields gives a present
 	// but empty precondition field: one empty list element, which the
-	// RFC 9110 5.6.1 #-rule tolerates and ParseETagList reads as no tags.
+	// RFC 9110 5.6.1 #-rule tolerates and httpetag.ParseList reads as no tags.
 	emptyETagList = ","
 	etagField     = "ETag"
 )
@@ -205,7 +79,7 @@ func EvaluateIfMatch(ifMatch string, current EntityTag) *Problem {
 		return NewProblem(TypePreconditionRequired,
 			"This operation requires the If-Match header field carrying the resource's current ETag.")
 	}
-	tags, star, err := ParseETagList(ifMatch)
+	tags, star, err := httpetag.ParseList(ifMatch)
 	if err != nil {
 		return malformedETagList(ifMatchField)
 	}
@@ -213,7 +87,7 @@ func EvaluateIfMatch(ifMatch string, current EntityTag) *Problem {
 		return nil
 	}
 	for _, t := range tags {
-		if StrongMatch(t, current) {
+		if httpetag.StrongMatch(t, current) {
 			return nil
 		}
 	}
@@ -225,22 +99,11 @@ func EvaluateIfMatch(ifMatch string, current EntityTag) *Problem {
 // case the handler answers 304 (see NotModified). A field that does not
 // parse is 400 malformed_request; an absent field matches nothing.
 func EvaluateIfNoneMatch(ifNoneMatch string, current EntityTag) (matched bool, p *Problem) {
-	if ifNoneMatch == "" {
-		return false, nil
-	}
-	tags, star, err := ParseETagList(ifNoneMatch)
+	matched, err := httpetag.IfNoneMatch(ifNoneMatch, current)
 	if err != nil {
 		return false, malformedETagList(ifNoneMatchField)
 	}
-	if star {
-		return true, nil
-	}
-	for _, t := range tags {
-		if WeakMatch(t, current) {
-			return true, nil
-		}
-	}
-	return false, nil
+	return matched, nil
 }
 
 // EvaluateCreateOnly evaluates If-None-Match on a write with a
@@ -252,7 +115,7 @@ func EvaluateCreateOnly(ifNoneMatch string, existing *EntityTag) *Problem {
 	if ifNoneMatch == "" {
 		return nil
 	}
-	tags, star, err := ParseETagList(ifNoneMatch)
+	tags, star, err := httpetag.ParseList(ifNoneMatch)
 	if err != nil {
 		return malformedETagList(ifNoneMatchField)
 	}
@@ -264,7 +127,7 @@ func EvaluateCreateOnly(ifNoneMatch string, existing *EntityTag) *Problem {
 			WithHeader(etagField, existing.String())
 	}
 	for _, t := range tags {
-		if WeakMatch(t, *existing) {
+		if httpetag.WeakMatch(t, *existing) {
 			return NewProblem(TypePreconditionFailed, "A resource already exists at this identifier.").
 				WithHeader(etagField, existing.String())
 		}
@@ -296,7 +159,7 @@ func EvaluateGuardedPreconditions(ifMatch, ifNoneMatch string, current EntityTag
 	if ifNoneMatch == "" {
 		return nil
 	}
-	tags, star, err := ParseETagList(ifNoneMatch)
+	tags, star, err := httpetag.ParseList(ifNoneMatch)
 	if err != nil {
 		return malformedETagList(ifNoneMatchField)
 	}
@@ -306,7 +169,7 @@ func EvaluateGuardedPreconditions(ifMatch, ifNoneMatch string, current EntityTag
 			WithHeader(etagField, current.String())
 	}
 	for _, t := range tags {
-		if WeakMatch(t, current) {
+		if httpetag.WeakMatch(t, current) {
 			return NewProblem(TypePreconditionFailed,
 				"A tag named by If-None-Match matches the current representation; the mutation was not applied.").
 				WithHeader(etagField, current.String())
@@ -338,7 +201,7 @@ func EvaluateReadPreconditions(ifMatch, ifNoneMatch string, current EntityTag) (
 func EvaluateCreateOnlyPreconditions(ifMatch, ifNoneMatch string, existing *EntityTag) *Problem {
 	if ifMatch != "" {
 		if existing == nil {
-			if _, _, err := ParseETagList(ifMatch); err != nil {
+			if _, _, err := httpetag.ParseList(ifMatch); err != nil {
 				return malformedETagList(ifMatchField)
 			}
 			return NewProblem(TypePreconditionFailed, "If-Match names a resource, but none exists at this identifier.")
@@ -356,7 +219,7 @@ func EvaluateCreateOnlyPreconditions(ifMatch, ifNoneMatch string, existing *Enti
 // latest version rather than answered 412. A field that does not parse is
 // not an overwrite; EvaluateIfMatch has already rejected it.
 func IsOverwrite(ifMatch string) bool {
-	_, star, err := ParseETagList(ifMatch)
+	_, star, err := httpetag.ParseList(ifMatch)
 	return err == nil && star
 }
 

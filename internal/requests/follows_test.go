@@ -33,7 +33,7 @@ func TestFollowSameProfileIDOnAnotherAccount(t *testing.T) {
 	svc := newTestService(store)
 	viewer := Viewer{UserID: 1, ProfileID: "default"}
 
-	state, err := svc.Follow(context.Background(), viewer, MediaTypeMovie, 949)
+	state, err := svc.Follow(context.Background(), viewer, FollowTarget{MediaType: MediaTypeMovie, TMDBID: 949})
 	if err != nil {
 		t.Fatalf("Follow: %v", err)
 	}
@@ -54,10 +54,10 @@ func TestFollowNeedsAnOpenRequestNotAnEmptyLibrary(t *testing.T) {
 	activeRequestFor(store, 949)
 	svc := NewService(store, &fakeTMDBClient{}, presentMovie(949))
 	svc.SetUserRepository(requestUserRepo{})
-	if _, err := svc.Follow(context.Background(), testViewer(1), MediaTypeMovie, 949); err != nil {
+	if _, err := svc.Follow(context.Background(), testViewer(1), FollowTarget{MediaType: MediaTypeMovie, TMDBID: 949}); err != nil {
 		t.Fatalf("follow an open request for a title partly in the library: %v", err)
 	}
-	if _, err := svc.Follow(context.Background(), testViewer(1), MediaTypeMovie, 950); !errors.Is(err, ErrNotRequested) {
+	if _, err := svc.Follow(context.Background(), testViewer(1), FollowTarget{MediaType: MediaTypeMovie, TMDBID: 950}); !errors.Is(err, ErrNotRequested) {
 		t.Fatalf("follow a title with no open request: err = %v, want ErrNotRequested", err)
 	}
 }
@@ -66,7 +66,7 @@ func TestFollowRefusesBlockedAccount(t *testing.T) {
 	store := newFakeStore()
 	activeRequestFor(store, 949)
 	store.limit = &UserLimit{UserID: 1, LimitMode: LimitModeBlocked, ApprovalMode: ApprovalModeInherit}
-	if _, err := newTestService(store).Follow(context.Background(), testViewer(1), MediaTypeMovie, 949); !errors.Is(err, ErrUserBlocked) {
+	if _, err := newTestService(store).Follow(context.Background(), testViewer(1), FollowTarget{MediaType: MediaTypeMovie, TMDBID: 949}); !errors.Is(err, ErrUserBlocked) {
 		t.Fatalf("err = %v, want ErrUserBlocked", err)
 	}
 }
@@ -156,7 +156,7 @@ func TestClosingRequestForgetsFollowsDatabase(t *testing.T) {
 		{"withdrawn", 972, OutcomeCancelled},
 	} {
 		insertLifecycleRequest(t, repo, tc.id, 5, tc.tmdbID, StatusPending)
-		if err := repo.FollowTitle(ctx, MediaTypeMovie, tc.tmdbID, follower); err != nil {
+		if err := repo.FollowTitle(ctx, FollowTarget{MediaType: MediaTypeMovie, TMDBID: tc.tmdbID}, follower); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := repo.SetOutcome(ctx, tc.id, guardWithdrawable, tc.outcome, Viewer{}, ""); err != nil {
@@ -174,7 +174,7 @@ func TestClosingRequestForgetsFollowsDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	insertLifecycleRequest(t, repo, "open", 6, 973, StatusPending)
-	if err := repo.FollowTitle(ctx, MediaTypeMovie, 973, follower); err != nil {
+	if err := repo.FollowTitle(ctx, FollowTarget{MediaType: MediaTypeMovie, TMDBID: 973}, follower); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := repo.SetOutcome(ctx, "failed", StateGuard{Outcomes: []Outcome{OutcomeFailed}}, OutcomeCancelled, Viewer{}, ""); err != nil {

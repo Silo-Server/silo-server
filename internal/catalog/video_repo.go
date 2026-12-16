@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -27,26 +28,12 @@ func NewVideoRepository(pool *pgxpool.Pool) *VideoRepository {
 
 const itemVideoColumns = `content_id, provider, provider_key, kind, site, site_key, name, language, is_official, size_hint, published_at, sort_order`
 
-// ReplaceByContentID transactionally replaces every stored video for the item
-// with the given set. An empty set clears the item's videos.
+// ReplaceByContentID replaces every stored video for the item with the given
+// set in one statement. An empty set clears the item's videos.
 func (r *VideoRepository) ReplaceByContentID(ctx context.Context, contentID string, videos []models.ItemVideo) error {
 	contentID = strings.TrimSpace(contentID)
 	if contentID == "" {
 		return fmt.Errorf("content_id is required")
-	}
-
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin replace videos transaction: %w", err)
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck
-
-	if _, err := tx.Exec(ctx, "DELETE FROM item_videos WHERE content_id = $1", contentID); err != nil {
-		return fmt.Errorf("delete existing videos: %w", err)
-	}
-
-	if len(videos) == 0 {
-		return tx.Commit(ctx)
 	}
 
 	// Deduplicate by (provider, provider_key) — ON CONFLICT cannot handle the
@@ -56,47 +43,83 @@ func (r *VideoRepository) ReplaceByContentID(ctx context.Context, contentID stri
 		ProviderKey string
 	}
 	seen := make(map[dedupKey]struct{}, len(videos))
-	deduped := make([]models.ItemVideo, 0, len(videos))
+	n := len(videos)
+	var (
+		ids          = make([]int64, 0, n)
+		providers    = make([]string, 0, n)
+		providerKeys = make([]string, 0, n)
+		kinds        = make([]string, 0, n)
+		sites        = make([]string, 0, n)
+		siteKeys     = make([]string, 0, n)
+		names        = make([]string, 0, n)
+		languages    = make([]string, 0, n)
+		official     = make([]bool, 0, n)
+		sizeHints    = make([]int, 0, n)
+		publishedAt  = make([]*time.Time, 0, n)
+		sortOrders   = make([]int, 0, n)
+	)
 	for _, v := range videos {
 		key := dedupKey{v.Provider, v.ProviderKey}
 		if _, exists := seen[key]; exists {
 			continue
 		}
 		seen[key] = struct{}{}
-		deduped = append(deduped, v)
-	}
-
-	var sb strings.Builder
-	sb.WriteString("INSERT INTO item_videos (id, " + itemVideoColumns + ") VALUES ")
-	args := make([]interface{}, 0, len(deduped)*13)
-	for i, v := range deduped {
-		if i > 0 {
-			sb.WriteString(", ")
-		}
-		base := i * 13
-		fmt.Fprintf(&sb, "($%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d)",
-			base+1, base+2, base+3, base+4, base+5, base+6, base+7, base+8, base+9, base+10, base+11, base+12, base+13)
-
 		rowIDStr, err := idgen.NextID()
 		if err != nil {
 			return fmt.Errorf("generate item video id: %w", err)
 		}
 		rowID, _ := strconv.ParseInt(rowIDStr, 10, 64)
-		args = append(args, rowID, contentID, v.Provider, v.ProviderKey, string(v.Kind), v.Site, v.SiteKey,
-			v.Name, v.Language, v.IsOfficial, v.SizeHint, v.PublishedAt, i)
+		ids = append(ids, rowID)
+		providers = append(providers, v.Provider)
+		providerKeys = append(providerKeys, v.ProviderKey)
+		kinds = append(kinds, string(v.Kind))
+		sites = append(sites, v.Site)
+		siteKeys = append(siteKeys, v.SiteKey)
+		names = append(names, v.Name)
+		languages = append(languages, v.Language)
+		official = append(official, v.IsOfficial)
+		sizeHints = append(sizeHints, v.SizeHint)
+		publishedAt = append(publishedAt, v.PublishedAt)
+		sortOrders = append(sortOrders, len(sortOrders))
 	}
-	sb.WriteString(` ON CONFLICT (content_id, provider, provider_key) DO UPDATE SET
+
+	if _, err := r.pool.Exec(ctx, replaceItemVideosSQL, contentID, ids, providers, providerKeys, kinds, sites, siteKeys,
+		names, languages, official, sizeHints, publishedAt, sortOrders); err != nil {
+		return fmt.Errorf("replace videos: %w", err)
+	}
+	return nil
+}
+
+// replaceItemVideosSQL replaces an item's videos in one statement: removed
+// deletes the videos the new set does not name, and a video it still names
+// keeps its row and is rewritten only when a stored value changed. The deleted
+// and upserted keys are disjoint, so the two never touch the same row.
+const replaceItemVideosSQL = `
+	WITH incoming AS (
+		SELECT * FROM unnest($2::bigint[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[],
+			$8::text[], $9::text[], $10::bool[], $11::int[], $12::timestamptz[], $13::int[])
+			AS t(id, provider, provider_key, kind, site, site_key, name, language, is_official, size_hint, published_at, sort_order)
+	), removed AS (
+		DELETE FROM item_videos v
+		WHERE v.content_id = $1
+		  AND NOT EXISTS (
+				SELECT 1 FROM incoming i WHERE i.provider = v.provider AND i.provider_key = v.provider_key
+		  )
+	)
+	INSERT INTO item_videos (id, ` + itemVideoColumns + `)
+	SELECT i.id, $1, i.provider, i.provider_key, i.kind, i.site, i.site_key, i.name, i.language,
+		i.is_official, i.size_hint, i.published_at, i.sort_order
+	FROM incoming i
+	ON CONFLICT (content_id, provider, provider_key) DO UPDATE SET
 		kind = EXCLUDED.kind, site = EXCLUDED.site, site_key = EXCLUDED.site_key,
 		name = EXCLUDED.name, language = EXCLUDED.language, is_official = EXCLUDED.is_official,
 		size_hint = EXCLUDED.size_hint, published_at = EXCLUDED.published_at,
-		sort_order = EXCLUDED.sort_order, updated_at = now()`)
-
-	if _, err := tx.Exec(ctx, sb.String(), args...); err != nil {
-		return fmt.Errorf("insert videos: %w", err)
-	}
-
-	return tx.Commit(ctx)
-}
+		sort_order = EXCLUDED.sort_order, updated_at = now()
+	WHERE (item_videos.kind, item_videos.site, item_videos.site_key, item_videos.name, item_videos.language,
+		item_videos.is_official, item_videos.size_hint, item_videos.published_at, item_videos.sort_order)
+		IS DISTINCT FROM
+		(EXCLUDED.kind, EXCLUDED.site, EXCLUDED.site_key, EXCLUDED.name, EXCLUDED.language,
+		EXCLUDED.is_official, EXCLUDED.size_hint, EXCLUDED.published_at, EXCLUDED.sort_order)`
 
 // GetByContentID returns the item's videos ordered for display: official
 // entries before unofficial within the stored sort order.

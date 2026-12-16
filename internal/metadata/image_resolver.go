@@ -26,6 +26,15 @@ import (
 const (
 	resolvedURLCacheSafetyMargin = 5 * time.Minute
 	maxResolvedURLCacheTTL       = 24 * time.Hour
+	// defaultResolvedURLCacheTTL is how long a resolved URL is reused when
+	// nothing shortens it: stored artwork URLs, and plugin URLs, which carry
+	// no expiry. The plugin protocol has no expiry field, and the first-party
+	// resolvers (TMDB, TVDB) build fixed public URLs from the path, so a short
+	// reuse only delays a plugin reconfiguration by this long on each node.
+	defaultResolvedURLCacheTTL = 5 * time.Minute
+	// maxResolvedURLCacheEntries bounds the per-node cache to tens of MB
+	// (a few hundred bytes an entry).
+	maxResolvedURLCacheEntries = 100_000
 	// storedArtworkTimeout bounds the stored artwork lookup in a shared batch,
 	// which no longer ends with the caller that started it.
 	storedArtworkTimeout = 30 * time.Second
@@ -73,6 +82,7 @@ type pluginImageResolverSourceEntry struct {
 // It implements catalog.ImageResolver and the catalog expiry-aware resolver extension.
 type PluginImageResolver struct {
 	mu                  sync.RWMutex
+	generation          uint64
 	sources             map[string][]pluginImageResolverSourceEntry
 	artworkResolver     artworkurl.Resolver
 	urlCache            *cache.TTLCache[catalog.ResolvedImageURL]
@@ -84,7 +94,7 @@ type PluginImageResolver struct {
 func NewPluginImageResolver() *PluginImageResolver {
 	return &PluginImageResolver{
 		sources:  make(map[string][]pluginImageResolverSourceEntry),
-		urlCache: cache.NewTTLCache[catalog.ResolvedImageURL](),
+		urlCache: cache.NewBoundedTTLCache[catalog.ResolvedImageURL](maxResolvedURLCacheEntries),
 	}
 }
 
@@ -101,6 +111,7 @@ func (r *PluginImageResolver) RegisterSource(pluginID string, source PluginImage
 		kind:   PluginImageResolverSourceLegacy,
 	})
 	sortImageResolverSources(r.sources[pluginID])
+	r.generation++
 	r.urlCache.InvalidatePrefix("")
 }
 
@@ -129,6 +140,7 @@ func (r *PluginImageResolver) ReplaceSources(registrations []PluginImageResolver
 
 	r.mu.Lock()
 	r.sources = sources
+	r.generation++
 	r.mu.Unlock()
 	r.urlCache.InvalidatePrefix("")
 }
@@ -145,6 +157,7 @@ func ValidImageResolverScheme(scheme string) bool {
 func (r *PluginImageResolver) SetArtworkResolver(resolver artworkurl.Resolver) {
 	r.mu.Lock()
 	r.artworkResolver = resolver
+	r.generation++
 	r.mu.Unlock()
 	r.urlCache.InvalidatePrefix("")
 }
@@ -158,6 +171,7 @@ func (r *PluginImageResolver) SetArtworkResolver(resolver artworkurl.Resolver) {
 func (r *PluginImageResolver) SetArtworkAvailabilityReader(reader ArtworkAvailabilityReader) {
 	r.mu.Lock()
 	r.artworkAvailability = reader
+	r.generation++
 	r.mu.Unlock()
 	r.urlCache.InvalidatePrefix("")
 }
@@ -193,8 +207,11 @@ func (r *PluginImageResolver) ResolveImageURLs(ctx context.Context, paths []stri
 	return resolved
 }
 
-// ResolveImageURLsWithExpiry resolves multiple image paths, caches only URLs
-// with known expiry, and coalesces concurrent identical batch misses.
+// ResolveImageURLsWithExpiry resolves multiple image paths and coalesces
+// concurrent identical batch misses. It caches each resolved URL until shortly
+// before its expiry, or for defaultResolvedURLCacheTTL when it has none.
+// Failed and empty resolutions are not cached, nor are URLs found after a
+// source failed.
 func (r *PluginImageResolver) ResolveImageURLsWithExpiry(ctx context.Context, paths []string, variant string) map[string]catalog.ResolvedImageURL {
 	if len(paths) == 0 {
 		return map[string]catalog.ResolvedImageURL{}
@@ -227,6 +244,7 @@ func (r *PluginImageResolver) ResolveImageURLsWithExpiry(ctx context.Context, pa
 	}
 
 	r.mu.RLock()
+	generation := r.generation
 	artworkResolver := r.artworkResolver
 	sourcesSnapshot := make(map[string][]pluginImageResolverSourceEntry, len(grouped))
 	for pluginID := range grouped {
@@ -244,12 +262,12 @@ func (r *PluginImageResolver) ResolveImageURLsWithExpiry(ctx context.Context, pa
 			return result
 		}
 		entries := sortedResolveEntries(groupedEntries)
-		flightKey := resolvedImageBatchFlightKey(pluginID, variant, entries)
-		// Every caller asking for this batch shares the flight, so it runs
+		flightKey := fmt.Sprintf("%d|%s", generation, resolvedImageBatchFlightKey(pluginID, variant, entries))
+		// Callers asking for this batch in the same generation share a flight
 		// detached from the caller that started it: that caller leaving must
 		// not empty the batch for the rest. Each caller still stops waiting
-		// when its own context ends. Results with a known expiry are cached
-		// inside the flight, so they are kept even when every caller has gone.
+		// when its own context ends. Results are cached inside the flight only
+		// if its generation is still current, even when every caller has gone.
 		flight := r.group.DoChan(flightKey, func() (value any, err error) {
 			defer func() {
 				// The flight runs on its own goroutine, out of reach of the
@@ -260,11 +278,18 @@ func (r *PluginImageResolver) ResolveImageURLsWithExpiry(ctx context.Context, pa
 					value, err = map[string]catalog.ResolvedImageURL{}, nil
 				}
 			}()
-			resolved := r.resolveBatch(context.WithoutCancel(ctx), pluginID, entries, variant, artworkResolver, sourcesSnapshot[pluginID])
-			now := time.Now()
-			for path, resolvedURL := range resolved {
-				if ttl := cacheTTLForResolvedURL(resolvedURL, now); ttl > 0 {
-					r.urlCache.Set(resolvedImageCacheKey(variant, path), resolvedURL, ttl)
+			resolved, uncached := r.resolveBatch(context.WithoutCancel(ctx), pluginID, entries, variant, artworkResolver, sourcesSnapshot[pluginID])
+			r.mu.RLock()
+			defer r.mu.RUnlock()
+			if r.generation == generation {
+				now := time.Now()
+				for path, resolvedURL := range resolved {
+					if _, skip := uncached[path]; skip {
+						continue
+					}
+					if ttl := cacheTTLForResolvedURL(resolvedURL, now); ttl > 0 {
+						r.urlCache.Set(resolvedImageCacheKey(variant, path), resolvedURL, ttl)
+					}
 				}
 			}
 			return resolved, nil
@@ -299,18 +324,18 @@ func (r *PluginImageResolver) resolveBatch(
 	variant string,
 	artworkResolver artworkurl.Resolver,
 	sources []pluginImageResolverSourceEntry,
-) map[string]catalog.ResolvedImageURL {
+) (resolved map[string]catalog.ResolvedImageURL, uncached map[string]struct{}) {
 	if pluginID == "" {
 		if artworkResolver == nil {
-			return map[string]catalog.ResolvedImageURL{}
+			return map[string]catalog.ResolvedImageURL{}, nil
 		}
 		storedCtx, cancel := context.WithTimeout(ctx, storedArtworkTimeout)
 		defer cancel()
-		return r.resolveStoredBatch(storedCtx, artworkResolver, entries)
+		return r.resolveStoredBatch(storedCtx, artworkResolver, entries), nil
 	}
 	if len(sources) == 0 {
 		slog.WarnContext(ctx, "no image resolver registered for scheme", "component", "metadata", "scheme", pluginID)
-		return map[string]catalog.ResolvedImageURL{}
+		return map[string]catalog.ResolvedImageURL{}, nil
 	}
 	return r.resolvePluginBatchWithFallback(ctx, pluginID, sources, entries, variant)
 }
@@ -321,9 +346,14 @@ func (r *PluginImageResolver) resolvePluginBatchWithFallback(
 	sources []pluginImageResolverSourceEntry,
 	entries []resolveEntry,
 	variant string,
-) map[string]catalog.ResolvedImageURL {
-	resolved := make(map[string]catalog.ResolvedImageURL, len(entries))
+) (resolved map[string]catalog.ResolvedImageURL, uncached map[string]struct{}) {
+	resolved = make(map[string]catalog.ResolvedImageURL, len(entries))
 	remaining := append([]resolveEntry(nil), entries...)
+	// A URL found after a source failed is returned but not cached: it would
+	// otherwise stay in use after the failed, higher-priority source recovers.
+	// URLs found before the failure came from the preferred source that
+	// answered, so they are cached as usual.
+	failed := false
 
 	for _, source := range sources {
 		if len(remaining) == 0 {
@@ -344,6 +374,7 @@ func (r *PluginImageResolver) resolvePluginBatchWithFallback(
 					"capability_id", source.capabilityID)
 				continue
 			}
+			failed = true
 			slog.ErrorContext(ctx, "plugin batch image resolution failed", "component", "metadata",
 				"scheme", pluginID,
 				"source_kind", source.kind,
@@ -357,6 +388,12 @@ func (r *PluginImageResolver) resolvePluginBatchWithFallback(
 		for _, entry := range remaining {
 			if value, ok := resolvedBatch[entry.originalPath]; ok && value.URL != "" {
 				resolved[entry.originalPath] = value
+				if failed {
+					if uncached == nil {
+						uncached = make(map[string]struct{})
+					}
+					uncached[entry.originalPath] = struct{}{}
+				}
 				continue
 			}
 			nextRemaining = append(nextRemaining, entry)
@@ -364,7 +401,7 @@ func (r *PluginImageResolver) resolvePluginBatchWithFallback(
 		remaining = nextRemaining
 	}
 
-	return resolved
+	return resolved, uncached
 }
 
 func (r *PluginImageResolver) resolveStoredBatch(ctx context.Context, resolver artworkurl.Resolver, entries []resolveEntry) map[string]catalog.ResolvedImageURL {
@@ -383,11 +420,16 @@ func (r *PluginImageResolver) resolveStoredBatch(ctx context.Context, resolver a
 	for _, entry := range entries {
 		if key := ladder[entry.originalPath]; key != "" {
 			if value, ok := resolved[key]; ok {
-				expiry := time.Now().Add(5*time.Minute + resolvedURLCacheSafetyMargin)
+				expiry := time.Now().Add(defaultResolvedURLCacheTTL + resolvedURLCacheSafetyMargin)
 				if value.ExpiresAt != nil {
 					expiry = minURLExpiry(expiry, *value.ExpiresAt)
 				}
+				// The cache bound goes on ExpiresAt only; the issuer's own
+				// LinkExpiresAt stays as given. The result names the key it
+				// served, and is exact only when that is the requested rung.
 				value.ExpiresAt = &expiry
+				value.Key = key
+				value.Exact = key == entry.originalPath
 				out[entry.originalPath] = value
 			}
 		}
@@ -485,9 +527,15 @@ func resolvedImageBatchFlightKey(pluginID, variant string, entries []resolveEntr
 	return pluginID + "|" + variant + "|" + hex.EncodeToString(sum[:])
 }
 
+// cacheTTLForResolvedURL returns how long to reuse value, or 0 to not cache
+// it. A URL without an expiry is reused for defaultResolvedURLCacheTTL; one
+// with an expiry is reused until resolvedURLCacheSafetyMargin before it.
 func cacheTTLForResolvedURL(value catalog.ResolvedImageURL, now time.Time) time.Duration {
-	if value.URL == "" || value.ExpiresAt == nil {
+	if value.URL == "" {
 		return 0
+	}
+	if value.ExpiresAt == nil {
+		return defaultResolvedURLCacheTTL
 	}
 	ttl := value.ExpiresAt.Sub(now) - resolvedURLCacheSafetyMargin
 	if ttl <= 0 {

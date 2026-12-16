@@ -14,7 +14,7 @@ import {
   listAllAdminUserDownloads,
   type AdminUserPlay,
 } from "@/api/v2/adminUserActivity";
-import { adminUsersKey } from "./users";
+import { ACCOUNT_DEVICES_QUERY, adminUsersKey } from "./users";
 import { t } from "@/i18n";
 
 const ACTIVITY_STALE_TIME = 30_000;
@@ -71,7 +71,7 @@ export function useAdminUserProfileActivity(userId: number) {
 
 export function useAdminUserDevices(userId: number, enabled = true) {
   return useAccountQuery(
-    ["account-devices", userId],
+    [ACCOUNT_DEVICES_QUERY, userId],
     (ctx, signal) => listAdminUserDevices(userId, ctx, signal),
     enabled,
   );

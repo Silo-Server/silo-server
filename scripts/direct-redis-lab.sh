@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Run the live-Redis direct-connection store tests against a disposable Redis.
+# Run the live-Redis direct-connection tests against a disposable Redis: the
+# store tests, then the API restart test.
 #
 # Usage: SILO_DIRECT_TEST_REDIS_URL=redis://HOST:PORT/DB scripts/direct-redis-lab.sh DB
 #
@@ -35,6 +36,11 @@ url_db=${url_db%%/*}
 repo_root=$(git rev-parse --show-toplevel)
 cd "$repo_root"
 export SILO_DIRECT_TEST_REDIS_URL
-exec go test -tags redislab -count=1 -v \
+go test -tags redislab -count=1 -v \
 	-run '^(TestRedisEnrollmentLimitAndConflict|TestRedisFlushForcesReenrollment|TestRedisLabConditionalStoreConformance)$' \
 	./internal/directconn/
+# The API-level restart test takes about two minutes: the first start waits out
+# the engine lease hold.
+exec go test -tags redislab -count=1 -json \
+	-run '^TestDirectSignalingRedisRestart$' \
+	./internal/apiv2/

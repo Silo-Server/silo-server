@@ -132,8 +132,8 @@ func TestMarkerUpdateNotifierDeliversAcrossReplicasOnce(t *testing.T) {
 		if !reflect.DeepEqual(payload.MarkerSegments, segments) {
 			t.Fatalf("%s marker segments = %#v, want %#v", name, payload.MarkerSegments, segments)
 		}
-		if payload.Credits == nil || payload.Credits.Start != 100 || payload.Credits.End != 120 {
-			t.Fatalf("%s credits = %#v, want first occurrence", name, payload.Credits)
+		if payload.Credits == nil || payload.Credits.Start != 150 || payload.Credits.End != 180 {
+			t.Fatalf("%s credits = %#v, want the end credits", name, payload.Credits)
 		}
 	}
 	var snapshot map[string]json.RawMessage

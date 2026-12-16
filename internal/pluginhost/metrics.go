@@ -28,7 +28,7 @@ var pluginOperations = func() map[string]string {
 		&pluginv1.WatchSyncProvider_ServiceDesc, &pluginv1.WatchSyncDeviceAuthorizationService_ServiceDesc,
 		&pluginv1.WatchSyncCustomListService_ServiceDesc,
 		&pluginv1.NetworkAccessProvider_ServiceDesc, &pluginv1.NotificationChannel_ServiceDesc,
-		&pluginv1.ConfigurationChecks_ServiceDesc,
+		&pluginv1.ConfigurationChecks_ServiceDesc, &pluginv1.IssueTracker_ServiceDesc,
 	} {
 		for _, method := range service.Methods {
 			ops["/"+service.ServiceName+"/"+method.MethodName] = strings.TrimPrefix(service.ServiceName, "silo.plugin.v1.") + "." + method.MethodName

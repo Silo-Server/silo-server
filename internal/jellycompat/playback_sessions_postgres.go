@@ -1940,7 +1940,12 @@ func (d *DurableCompatPlaybackStore) findUnidentifiedPlayback(ctx context.Contex
 	}
 	rows, err := d.pool.Query(ctx, `
  SELECT id, data->>'RouteItemID',
+ COALESCE(data->>'StaticSourceID', ''),
+ COALESCE((data->>'UpstreamMediaFileID')::int, 0),
  ARRAY(SELECT source->>'ID' FROM jsonb_array_elements(
+ CASE WHEN jsonb_typeof(data->'MediaSources') = 'array' THEN data->'MediaSources' ELSE '[]'::jsonb END
+ ) source),
+ ARRAY(SELECT COALESCE((source->>'FileID')::int, 0) FROM jsonb_array_elements(
  CASE WHEN jsonb_typeof(data->'MediaSources') = 'array' THEN data->'MediaSources' ELSE '[]'::jsonb END
  ) source)
  FROM jellycompat_playback_sessions
@@ -1955,11 +1960,16 @@ func (d *DurableCompatPlaybackStore) findUnidentifiedPlayback(ctx context.Contex
 	for rows.Next() {
 		var candidate PlaybackSession
 		var sourceIDs []string
-		if err := rows.Scan(&candidate.ID, &candidate.RouteItemID, &sourceIDs); err != nil {
+		var sourceFileIDs []int
+		if err := rows.Scan(&candidate.ID, &candidate.RouteItemID, &candidate.StaticSourceID, &candidate.UpstreamMediaFileID, &sourceIDs, &sourceFileIDs); err != nil {
 			return nil, err
 		}
-		for _, id := range sourceIDs {
-			candidate.MediaSources = append(candidate.MediaSources, PlaybackMediaSource{ID: id})
+		for i, id := range sourceIDs {
+			fileID := 0
+			if i < len(sourceFileIDs) {
+				fileID = sourceFileIDs[i]
+			}
+			candidate.MediaSources = append(candidate.MediaSources, PlaybackMediaSource{ID: id, FileID: fileID})
 		}
 		if !reportMatchesPlaySession(&candidate, report) {
 			continue

@@ -154,6 +154,11 @@ type Claims struct {
 	SourceVideoCodec           string  `json:"svc,omitempty"`
 	SourceVideoProfile         string  `json:"svp,omitempty"`
 	SourceVideoBitDepth        int     `json:"svb,omitempty"`
+	SourceVideoProgressive     bool    `json:"svpr,omitempty"`
+	SourceVideoWidth           int     `json:"svw,omitempty"`
+	SourceVideoHeight          int     `json:"svh,omitempty"`
+	SourceFrameRate            float64 `json:"sfr,omitempty"`
+	TranscodePreset            string  `json:"tpr,omitempty"`
 	SourceAudioChannels        int     `json:"sach,omitempty"`
 	SoftwareVideoDecode        bool    `json:"svd,omitempty"`
 	ToneMapPolicy              string  `json:"tmp,omitempty"`
@@ -192,6 +197,12 @@ type Claims struct {
 	TargetCodecAudio       string  `json:"tca,omitempty"`
 	TargetAudioChannels    int     `json:"tac,omitempty"`
 	TargetAudioBitrateKbps int     `json:"tabr,omitempty"`
+
+	// KeyframePlanned and KeyframePlanTimeline record that a node serves the
+	// keyframe plan, and on which timeline, so a move of the transport to
+	// another node can require the plan and keep the timeline.
+	KeyframePlanned      bool     `json:"kfpd,omitempty"`
+	KeyframePlanTimeline *float64 `json:"kfpt,omitempty"`
 
 	// SubtitleRenditionTracks lists the on-demand subtitle renditions by
 	// container track number, in order, SubtitleRenditionDefault names the

@@ -18,6 +18,7 @@ import (
 
 type testFileRepo struct {
 	file           *models.MediaFile
+	updateErr      error
 	updateCalls    int
 	failureUpdates []struct {
 		retryAfter   time.Time
@@ -61,11 +62,15 @@ func (r *testFileRepo) ChapterThumbnailLibraryKey(context.Context) (string, erro
 func (r *testFileRepo) UpdateChapterThumbnailState(
 	_ context.Context,
 	fileID int,
+	_ scanner.FileRevision,
 	chapters []models.MediaChapter,
 	fileFailure *scanner.ChapterThumbnailFailureState,
 ) (*models.MediaFile, error) {
 	if r.file == nil || r.file.ID != fileID {
 		return nil, nil
+	}
+	if r.updateErr != nil {
+		return nil, r.updateErr
 	}
 
 	cp := *r.file
@@ -83,6 +88,7 @@ func (r *testFileRepo) UpdateChapterThumbnailState(
 func (r *testFileRepo) SetChapterThumbnailFailure(
 	_ context.Context,
 	fileID int,
+	_ scanner.FileRevision,
 	retryAfter time.Time,
 	failureCount int,
 	lastError string,
@@ -114,23 +120,6 @@ func (r *testFolderRepo) GetByID(context.Context, int) (*models.MediaFolder, err
 		return nil, nil
 	}
 	cp := *r.folder
-	return &cp, nil
-}
-
-type testProbeEnsurer struct {
-	file *models.MediaFile
-	err  error
-}
-
-func (e testProbeEnsurer) EnsureProbeOnly(context.Context, *models.MediaFile) (*models.MediaFile, error) {
-	if e.err != nil {
-		return nil, e.err
-	}
-	if e.file == nil {
-		return nil, nil
-	}
-	cp := *e.file
-	cp.Chapters = append([]models.MediaChapter(nil), e.file.Chapters...)
 	return &cp, nil
 }
 
@@ -252,6 +241,39 @@ func TestProcessPriorityRequestSelectsNearestChaptersAndRequeuesRemainder(t *tes
 	}
 }
 
+// A result dropped because a rescan changed the file runs the file again, so
+// the new bytes get thumbnails without waiting for the backfill.
+func TestProcessRequestRunsAgainWhenTheFileChangedDuringExtraction(t *testing.T) {
+	fileRepo := &testFileRepo{
+		file: &models.MediaFile{
+			ID: 42, MediaFolderID: 9, FilePath: "/media/movie.mkv",
+			Chapters: []models.MediaChapter{{Index: 0, StartSeconds: 0, EndSeconds: 10}},
+		},
+		updateErr: scanner.ErrFileChanged,
+	}
+	notifier := &testThumbnailNotifier{}
+	service := &Service{
+		fileRepo:   fileRepo,
+		folderRepo: &testFolderRepo{folder: &models.MediaFolder{ID: 9, Enabled: true, ChapterThumbnailsEnabled: true}},
+		notifier:   notifier,
+		clock:      func() time.Time { return time.Unix(1_700_000_000, 0).UTC() },
+		extractFrameFunc: func(context.Context, *models.MediaFile, float64, string) ([]byte, string, error) {
+			return []byte("frame"), "", nil
+		},
+		uploadChapterThumbnailFunc: func(context.Context, int, int, []byte) (string, string, error) {
+			return "chapter-images/42/0/w300.webp", "thumbhash", nil
+		},
+	}
+
+	requeue, err := service.processRequest(context.Background(), ChapterThumbnailRequest{FileID: 42}, false)
+	if err != nil || !requeue {
+		t.Fatalf("processRequest() = %v, %v; want true, nil", requeue, err)
+	}
+	if len(notifier.events) != 0 {
+		t.Fatalf("notified %d thumbnails made from the old bytes, want none", len(notifier.events))
+	}
+}
+
 func TestReserveRemoteNodeAccountsForReservations(t *testing.T) {
 	service := &Service{
 		settings: testSettingsReader{values: map[string]string{
@@ -269,7 +291,7 @@ func TestReserveRemoteNodeAccountsForReservations(t *testing.T) {
 		{URL: "http://node-2", Enabled: true, Healthy: true, ActiveJobs: 0},
 	})
 
-	node, release, reason := service.reserveRemoteNode(context.Background())
+	node, release, reason := service.reserveRemoteNode(context.Background(), "/media/movie.mkv", true)
 	defer release()
 
 	if reason != "" {

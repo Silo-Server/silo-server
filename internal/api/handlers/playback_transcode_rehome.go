@@ -132,6 +132,17 @@ func (h *PlaybackHandler) moveDeniedV3(ctx context.Context, sessionID, transport
 	return h.StreamDeny.Denied(ctx, sessionID) || (transportID != sessionID && h.StreamDeny.Denied(ctx, transportID))
 }
 
+// writeMoveDenied answers a move the deny marker stopped: as a denied session
+// when the playback session's own marker is set, and with transportDenied's
+// 410 when only the transport it rebuilds is denied.
+func (h *PlaybackHandler) writeMoveDenied(w http.ResponseWriter, r *http.Request, sessionID string) {
+	if h.StreamDeny.Denied(r.Context(), sessionID) {
+		writeDeniedPlaybackSession(w, r, h.PlanStoreV3, sessionID)
+		return
+	}
+	writePlaybackSessionEnded(w)
+}
+
 // remoteTransportDenied answers 410 when the deny marker revokes the remote
 // transport a relay is about to sign a node request for. The serve lookup
 // already checked the playback session id; a plan-scoped transport has an id
@@ -274,19 +285,23 @@ func (h *PlaybackHandler) relayOrRehomeTranscode(
 	if card == nil {
 		// A live session is served without decoding its token, so the recipe the
 		// client carries has not been read yet.
-		card, _ = verifiedStreamCardFromToken(r.URL.Query().Get(streamTokenParam), session.ID, h.JWTSecret)
+		card, _ = verifiedStreamCardFromToken(streamTokenFromRequest(r), session.ID, h.JWTSecret)
 	}
 	moveErr := h.tm.RehomeTranscode(r.Context(), session.ID, func(ctx context.Context) error {
 		return h.moveTranscodeOffNodeV3(ctx, session.ID, dead, card, requestedSegment)
 	})
 	if errors.Is(moveErr, errPlaybackSessionEnded) {
-		writePlaybackSessionEnded(w)
+		h.writeMoveDenied(w, r, session.ID)
 		return nil, true
 	}
 	if moveErr != nil {
 		slog.WarnContext(r.Context(), "could not move the transcode off an unreachable node",
 			"component", "api", "node", logredact.SanitizeURL(dead.NodeURL), "playback_session_id", session.ID, "error", logredact.SanitizeText(moveErr.Error()))
-		if !writePlaybackToneMapExecutionError(w, moveErr) {
+		if errors.Is(moveErr, playback.ErrKeyframePlanChanged) {
+			// No executor serves the keyframe playlist the player holds, so a
+			// retry can't either: end the session, as a rebuild does.
+			writePlaybackSessionEnded(w)
+		} else if !writePlaybackToneMapExecutionError(w, moveErr) {
 			writeTranscodeNodeUnavailable(w)
 		}
 		return nil, true
@@ -296,7 +311,7 @@ func (h *PlaybackHandler) relayOrRehomeTranscode(
 	// a move another request led, or found the session already moved. The
 	// session's deny check ran before the move, which can take a while.
 	if h.moveDeniedV3(r.Context(), session.ID, remoteTransportID(session)) {
-		writePlaybackSessionEnded(w)
+		h.writeMoveDenied(w, r, session.ID)
 		return nil, true
 	}
 	if runtime := h.tm.GetTranscodeSession(session.ID); runtime != nil {
@@ -368,8 +383,21 @@ func (h *PlaybackHandler) moveTranscodeOffNodeV3(
 		}
 		return capable == nil || capable(node)
 	}
+	// A transient failure leaves a possible executor on retry, regardless
+	// of the order in which the other nodes refused the plan.
 	var lastErr error
-	for range maxRehomeAttemptsV3 {
+	recordFailure := func(err error) {
+		if lastErr == nil || !errors.Is(err, playback.ErrKeyframePlanChanged) {
+			lastErr = err
+		}
+	}
+	for attempt := 0; ; attempt++ {
+		// Only a plan refusal can turn exhaustion into a session end.
+		// For other failures no extra route lookup is needed.
+		atLimit := attempt == maxRehomeAttemptsV3
+		if atLimit && !errors.Is(lastErr, playback.ErrKeyframePlanChanged) {
+			return fmt.Errorf("transcode move attempt limit reached: %w", lastErr)
+		}
 		// An expired move must not count as one executor's refusal: return it
 		// without excluding or stopping anything.
 		if err := ctx.Err(); err != nil {
@@ -397,6 +425,14 @@ func (h *PlaybackHandler) moveTranscodeOffNodeV3(
 			}
 			return fmt.Errorf("no executor for the transcode: %s", decision.Outcome)
 		}
+		if atLimit {
+			// Resolve found another candidate. Give back its slot without
+			// starting it and let the player retry on the same playlist.
+			if decision.Plan.TranscodeNode != nil {
+				h.releaseMoveReservationV3(sessionID, decision.Plan.Reservation)
+			}
+			return errors.New("transcode move attempt limit reached with an untried executor")
+		}
 		if decision.Shape.Execution == noderouting.ExecutionAPI {
 			moveErr := h.moveTranscodeToLocalV3(ctx, mover, session, dead, *card, plan, fromStore, requestedSegment)
 			if moveErr == nil {
@@ -405,7 +441,7 @@ func (h *PlaybackHandler) moveTranscodeOffNodeV3(
 			if ctx.Err() != nil || isTerminalMoveError(moveErr) {
 				return moveErr
 			}
-			lastErr = moveErr
+			recordFailure(moveErr)
 			excludedShapes[decision.Shape.ID] = struct{}{}
 			continue
 		}
@@ -428,9 +464,8 @@ func (h *PlaybackHandler) moveTranscodeOffNodeV3(
 			}
 		}
 		excludedNodes[nodepool.NormalizeNodeURL(node.URL)] = struct{}{}
-		lastErr = moveErr
+		recordFailure(moveErr)
 	}
-	return fmt.Errorf("every executor refused the transcode: %w", lastErr)
 }
 
 // rehomePlanV3 is the planner result whose capability requirements the moved
@@ -466,6 +501,7 @@ func (h *PlaybackHandler) rehomeRecipeCardV3(
 	if tokenCard != nil && rehomeRecipeServesV3(*tokenCard, session, transportID) {
 		card := *tokenCard
 		h.withRecordedRenditionTracksV3(ctx, &card)
+		h.withStoredKeyframePlanV3(ctx, &card, session, transportID)
 		return &card, false
 	}
 	if h.NodeRecipeStore != nil && h.NodeRecipeStore.Enabled() {
@@ -641,7 +677,18 @@ func (h *PlaybackHandler) moveTranscodeToNodeV3(
 	if err == nil && req.ToneMapMode != "" && response.ToneMapMode != req.ToneMapMode {
 		err = errors.New("transcode node did not confirm the tone-map recipe")
 	}
+	if err == nil {
+		err = validateMovedKeyframePlanV3(card, response)
+	}
 	if err != nil {
+		// A node that cannot rebuild a planned resume returns 410. An
+		// older node may accept the start but omit the playlist echo.
+		// Try the next executor in both cases. Only a player already
+		// holding a plan needs a fresh session if none can serve it.
+		if (card.KeyframePlanned || card.KeyframePlanResume) &&
+			(status == http.StatusGone || errors.Is(err, transcodenode.ErrKeyframePlaylistAttestationMismatch)) {
+			err = fmt.Errorf("%w: %w", playback.ErrKeyframePlanChanged, err)
+		}
 		// A start that timed out may still have begun; stopping is harmless when
 		// it did not.
 		h.rollBackMovedStartV3(ctx, transportID, node.URL, req.StartID)
@@ -691,6 +738,12 @@ func (h *PlaybackHandler) moveTranscodeToNodeV3(
 	next.EncoderHWAccel = strings.TrimSpace(response.EncoderHWAccel)
 	next.SoftwareVideoDecode = req.SoftwareVideoDecode || response.SoftwareVideoDecode
 	next.ToneMapFilter = toneMapFilter
+	// The card names what the new node serves: a card recorded before nodes
+	// reported the plan or its timeline learns them now.
+	next.KeyframePlanned = response.KeyframePlanned
+	if next.KeyframePlanned && next.KeyframePlanTimeline == nil {
+		next.KeyframePlanTimeline = response.KeyframePlanTimeline
+	}
 	// The card is written as soon as the move commits, so a session whose
 	// URLs carry a token can rebuild on the new node if it restarts while the
 	// old node's retire is still waiting on a hung host. Nodes never touch the
@@ -747,6 +800,8 @@ func (h *PlaybackHandler) rehomeSourceFileV3(ctx context.Context, card playback.
 }
 
 func rehomeStartRequestV3(card playback.RecipeCard, transportID, hwAccel string, requestedSegment int) transcodenode.TranscodeStartRequest {
+	resume := card.CopySeekAnchorResolved && card.StreamOriginSeconds > 0
+	plannedResume := card.KeyframePlanResume || (resume && card.KeyframePlanned)
 	req := transcodenode.TranscodeStartRequest{
 		SessionID:                  transportID,
 		PlaybackSessionID:          card.SessionID,
@@ -757,6 +812,10 @@ func rehomeStartRequestV3(card playback.RecipeCard, transportID, hwAccel string,
 		SourceVideoCodec:           card.SourceVideoCodec,
 		SourceVideoProfile:         card.SourceVideoProfile,
 		SourceVideoBitDepth:        card.SourceVideoBitDepth,
+		SourceVideoProgressive:     card.SourceVideoProgressive,
+		SourceVideoWidth:           card.SourceVideoWidth,
+		SourceVideoHeight:          card.SourceVideoHeight,
+		SourceFrameRate:            card.SourceFrameRate,
 		SourceAudioChannels:        card.SourceAudioChannels,
 		CopyFMP4RecipeVersion:      card.CopyFMP4RecipeVersion,
 		SoftwareVideoDecode:        card.SoftwareVideoDecode,
@@ -774,8 +833,9 @@ func rehomeStartRequestV3(card playback.RecipeCard, transportID, hwAccel string,
 		VideoSampleEntry:           card.VideoSampleEntry,
 		VideoRange:                 card.VideoRange,
 		CopyVideoMPEGTS:            card.CopyVideoMPEGTS,
-		KeyframePlaylist:           card.KeyframePlaylist && (!(card.CopySeekAnchorResolved && card.StreamOriginSeconds > 0) || card.KeyframePlanResume),
-		KeyframePlanResume:         card.KeyframePlanResume,
+		KeyframePlaylist:           card.KeyframePlaylist && (!resume || plannedResume),
+		KeyframePlanResume:         plannedResume,
+		KeyframePlanTimeline:       card.KeyframePlanTimeline,
 		SeekSeconds:                card.SeekSeconds,
 		StreamOriginSeconds:        card.StreamOriginSeconds,
 		CopySeekAnchorResolved:     card.CopySeekAnchorResolved,
@@ -789,6 +849,7 @@ func rehomeStartRequestV3(card playback.RecipeCard, transportID, hwAccel string,
 		TargetBitrateKbps:          card.TargetBitrateKbps,
 		SegmentDuration:            card.SegmentDuration,
 		HWAccel:                    hwAccel,
+		TranscodePreset:            card.TranscodePreset,
 		AudioTrackIndex:            card.AudioTrackIndex,
 		RequireAudioTrack:          card.RequireAudioTrack,
 		SubtitleTrackIndex:         card.SubtitleTrackIndex,

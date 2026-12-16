@@ -151,15 +151,17 @@ func (m *TaskManager) claimFiring(ctx context.Context, w *taskWorker, fired Trig
 // already holds when that one is newer. Startup loads the last result with it,
 // and it runs again after another server took w's firing: only local runs
 // update lastResult, so without this a server that keeps losing claims shows
-// the run it loaded at startup as the task's last execution.
-func (m *TaskManager) reloadLastResult(ctx context.Context, w *taskWorker) {
+// the run it loaded at startup as the task's last execution. It returns the
+// history read's error.
+func (m *TaskManager) reloadLastResult(ctx context.Context, w *taskWorker) error {
 	latest, err := m.historyRepo.GetLatest(ctx, w.task.Key())
 	if err != nil || latest == nil {
-		return
+		return err
 	}
 	w.mu.Lock()
 	if w.lastResult == nil || latest.CompletedAt.After(w.lastResult.CompletedAt) {
 		w.lastResult = latest
 	}
 	w.mu.Unlock()
+	return nil
 }

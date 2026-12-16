@@ -152,8 +152,45 @@ carries those changes, `item_match_hints`, true when
 when items carry the stored metadata above and the listing accepts
 `include_people`, `item_file_paths`, true when this caller may send
 `include_file_paths`, `item_posters`, true when items carry `poster_url` under
-that rule, and `item_metadata_reset`, true when
-`POST /api/v2/admin/items/{id}/refresh-metadata` accepts `mode: "reset"`.
+that rule, `item_metadata_reset`, true when
+`POST /api/v2/admin/items/{id}/refresh-metadata` accepts `mode: "reset"`,
+`metadata_listing`, true when `GET /api/v2/admin/metadata/items` is served,
+`image_slot_locks`, true when `locked_fields` takes one lock per image and an
+image pick locks only that image, and `episode_stills`, true when an episode's
+image list offers stills and an upload accepts `type: "still"`.
+
+## Metadata item listing
+
+`GET /api/v2/admin/metadata/items` (`listAdminMetadataItems`) feeds the
+Metadata Manager. It lists movies and series that have a membership row in an
+enabled library, in title order: the catalog's default sort key
+(`LOWER(COALESCE(NULLIF(BTRIM(sort_title), ''), title))`), then `content_id`,
+with `limit` 1–200 (default 50) and an opaque cursor bound to the caller,
+`limit` and every filter.
+
+| Filter | Effect |
+| --- | --- |
+| `library_id` | Items present in that enabled library |
+| `q` | Case-insensitive substring of `title`, `sort_title` or `original_title`; `%` and `_` match literally |
+| `type` | `movie` or `series` |
+| `filter=locked` | The item, or one of a series' seasons or episodes, has a non-empty `locked_fields` |
+| `filter=missing_artwork` | The item has no `poster_path` or `backdrop_path`, or a series has a season without a `poster_path` or an episode without a `still_path`, counting only seasons and episodes served by a present file in an enabled library (a multi-episode file serves every episode it spans), and with `library_id`, a file in that library |
+
+`filter` repeats; an item must match each one. An empty path and the `-`
+placeholder both count as missing artwork.
+
+Each row carries `content_id`, `type`, `title`, `year`, `status`,
+`library_ids` (every enabled library the item is in), `poster_url` (the same
+server-path poster URL `listAdminCatalogItems` returns), `lock_count` (locked
+fields on the item plus its seasons and episodes) and `missing_artwork`, by the
+same rule as the filter, `library_id` included.
+
+The operation requires `metadata_curation`. It runs that permission's library
+gate (`Operation.LibraryScoped`) rather than its item gate, since a listing has
+no single item to check. An acting administrator lists every library. A
+delegated curator lists only titles whose every library membership, enabled or
+not, is one of their assigned libraries: the rule the item gate applies before
+an edit, so every listed title is one they may open and change.
 
 ## Export and import
 
@@ -326,7 +363,11 @@ is checked by the item-scoped permission middleware.
 | `POST /api/v2/admin/items/{id}/metadata-translation/jobs/{job_id}/cancel` | Empty `204` after a cancellation request |
 
 Enqueue accepts `target_language`, optional `include_children`, and optional
-`force`. A job fills only fields with no localized text; `force` also replaces
+`force`. Here and on the library prewarm below, `target_language` must be a
+registered `language[-script][-region]` tag whose region is a country or a
+numeric UN M.49 region (`es-419`, `ar-001`); private-use, extension, variant and
+extlang forms, and `und`, `mul`, `zxx` and `mis`, are refused with a `422`
+`validation_failed` Problem. A job fills only fields with no localized text; `force` also replaces
 text an earlier AI translation wrote. Provider and manual text is never
 replaced, and the repository enforces the same rule on every AI write.
 Children default to included for item targets; season and episode targets
@@ -383,15 +424,24 @@ library deleted while it ran can still be stopped.
 ## Item metadata edits and refresh
 
 `POST /api/v2/admin/items/{id}/refresh-metadata` accepts `mode: "quick"` (the
-default), `mode: "complete"` or `mode: "reset"`. The existing resolver chooses
-the refresh scope, then a job is persisted with the requesting account ID.
+default), `mode: "complete"` or `mode: "reset"`. Supply `library_id` as a string to
+choose a present file from that library for the scan. If none is available
+in that scope the request fails before it queues a job. Omitting it lets
+the resolver choose across libraries. The job records the resolved folder,
+path and requesting account ID.
 Success is `202` with the typed administrator job, a job `Location`, and
 `Retry-After: 5`. Delegated curators receive the permitted job projection and
 can poll their own item jobs. The web waits on that job; it does not equate
 submission with completion.
 
 `complete` clears the file links in the refresh scope and rescans it, so the
-files are matched again. A podcast library keeps its links: the podcast scanner
+files are matched again. For a series, season or episode, the worker checks
+that the files still belong to the requested series before clearing links
+and claims. If a correction has moved them, the old job fails without
+changing the new series. A job interrupted after clearing its own links
+can resume the scan while the series still belongs to the library and
+every cleared file still names that job. Another job cannot take over
+the cleared scope. A podcast library keeps its links: the podcast scanner
 finds a show through them and rewrites the show and its episodes from their tags
 on every scan, so clearing them would replace the show and episode IDs that
 favorites and progress refer to. An audiobook or ebook runs `complete` as
@@ -431,7 +481,11 @@ any refresh does, and keeps the base row's title, overview and tagline. When
 the refresh adopts that language as the item's own, because every library
 holding the item uses it, the base row is rewritten in it instead. Clients
 that can't read the capability document, such as delegated curators, can send
-`reset` and treat a `422` as a server without it. A
+`reset` and treat a `422` as a server without it, unless its field error at
+`body.mode` has the code `reordered_series`: a reset of one season or episode
+of a series that uses its own episode order
+([architecture/episode-ordering.md](architecture/episode-ordering.md)) answers
+that before any job is queued, and resetting the series works. A
 series reset leaves its seasons' and episodes' locks alone, and artwork follows
 the ordinary refresh rules.
 
@@ -478,10 +532,18 @@ that a reset in another language than the series' own keeps the sort title,
 original title and tagline, as it keeps the title and overview.
 
 `locked_fields` holds the `MetadataField` numbers a refresh, library scan or
-seed import must keep. A season accepts the name, overview and release-date
-locks, which cover its title, overview and air date; an episode also accepts the
-runtime lock. Any other number on those targets is dropped without an error:
-their artwork locks on the parent series, and their numbers can't lock because
+seed import must keep. Artwork locks one image at a time: `14` the poster,
+`15` the backdrop, `16` the logo and `17` an episode's still, each on the row
+that shows it, so a movie or series takes `14`-`16`, a season `14` and `15`, and
+an episode `17`. Applying or uploading an image sets the lock of the slot it
+fills on that row and nothing else. `18` locks an audiobook's series and its
+position in it, which a scan otherwise reads from the tags. `10` (Images) on a movie or series still
+locks every image it shows, including its banner, thumb, clear art and disc
+art, which have no lock of their own, and on a series every season and episode
+image too. A season also accepts the name, overview and release-date
+locks, which cover its title, overview and air date; an episode also accepts
+those and the runtime lock. Any other number on those targets is dropped without an error:
+`10` locks on the parent series, and their numbers can't lock because
 refreshes find the rows by them. Each row's locks are its own, so clearing a
 series' locks leaves its seasons' and episodes' in place. A correction that
 replaces the show, by an Identify or a corrected NFO, clears the season and
@@ -494,6 +556,65 @@ non-retryable. Web actions disable both mutation retries and authentication
 replay. No additional optimistic concurrency or request replay receipt is
 introduced. Existing native viewers and Jellyfin reads remain separate from
 these curation actions.
+
+## Episode order
+
+Admins and profiles with metadata curation choose how a series orders its
+episodes ([architecture/episode-ordering.md](architecture/episode-ordering.md)).
+
+- `GET /api/v2/admin/items/{id}/episode-order` (`getAdminEpisodeOrder`) answers
+  the series' `choice` (`provider`, `order_id`, `file_order`, `layout`),
+  `inherited` while it follows its library, `library_provider`, the stored
+  `order_name`, and each remote episode provider's `orders`, with the order's
+  `ETag`. `?orders=false` skips asking the providers.
+- `file_order` is empty for the files named in the series' provider's default
+  order, `tvdb` or `tmdb` for that provider's default order, or `order` for the
+  chosen `order_id` itself, before the layout renumbers it. Without an
+  `order_id`, `order` is stored as empty.
+- `PUT …/episode-order` (`setAdminEpisodeOrder`) requires `If-Match` with the
+  order's `ETag` (`428` without it, `412` with the current tag when stale),
+  stores the choice and answers `202` with the metadata refresh job that applies
+  it. Default values (empty provider, order and file order, layout `seasons`)
+  return the series to its library's order; an arrangement stays stored. Layout
+  `custom` needs an arrangement saved first, else `422`. Its episodes belong to
+  the provider the seasons were arranged from: an empty provider takes that one,
+  and another provider is a `422`.
+- `GET /api/v2/admin/items/{id}/custom-seasons` (`getAdminCustomSeasons`)
+  answers the arranged seasons, each with its admin `title` and `overview`, the
+  base order's `provider_title` and `provider_overview` for its number, and its
+  episodes in order (`key`, provider numbers, linked `file`,
+  `placed_automatically`, the provider's `still_url`), and each season's uploaded
+  `poster` with its `poster_url` and the base order's `provider_poster_url`. A
+  stored arrangement opens on the order it was made from. Without one
+  (`saved: false`), or with `start_over=true` and a base order in `provider`,
+  `order_id` and `file_order`, it starts from that order's seasons; when the
+  chosen provider has no episodes for the series, the base names the provider
+  that numbered it. The seasons and episodes are the remote providers'
+  structure, so an episode only a local NFO describes is not among them. It
+  also reports how the series' files fit the base order (`file_count`,
+  `matched_files`, `unmatched_files`) and `file_order_fits`: how many files each
+  file order would place. `titled_files` and `title_matches` in each fit count
+  the placed files whose name carries a title and those whose title agrees with
+  the episode's, which tells apart file orders that place the same number of
+  files. It carries the order's `ETag`.
+- `POST …/custom-seasons/posters` (`uploadAdminCustomSeasonPoster`) stores an
+  uploaded poster (JPEG, PNG or WebP, at most 10 MiB) for the series' arranged
+  seasons without publishing it, and answers its `poster` reference and
+  `poster_url`. A season save names it in the season's `poster`; a reference
+  this series has no upload for answers `422`. The poster stays with that
+  season wherever it moves; a season that drops it gets the provider's poster
+  back.
+- `PUT …/custom-seasons` (`setAdminCustomSeasons`) stores the arrangement, with
+  regular seasons numbered 1…N and season 0 for specials, switches the series
+  to the `custom` layout and to the provider its episode keys belong to, and
+  queues the refresh, guarded and answered like `setAdminEpisodeOrder`.
+
+Series detail carries `episode_order` (provider, order and its name, layout,
+file order, and `custom_arrangement` when arranged seasons place an episode
+elsewhere than the provider's default order) while the series has its own
+order, and `getLibraryCapabilities` reports `episode_ordering`. Reset to
+Provider (`refreshAdminItemMetadata` with `mode: reset`) of one season or
+episode of a series in its own order fails; reset the series instead.
 
 ## Episode and movie marker analysis
 
@@ -569,7 +690,8 @@ These operations require acting-administrator authorization: an administrator
 account and, when `X-Profile-Id` is present, its primary household profile.
 Discover the feature through `GET /api/v2/libraries/capabilities`
 (`getLibraryCapabilities`), whose `trickplay: true` covers the library setting
-and these administration operations. Library `trickplay_supported` separately
+and these administration operations, and whose `trickplay_sidecars: true` covers
+the sidecar members below. Library `trickplay_supported` separately
 reports whether public asset storage is configured.
 
 | Endpoint | Result |
@@ -585,7 +707,12 @@ The arrays are complete lists, never null, without pagination.
 
 Each file reports `state`, `servable`, and `failures`, with optional
 `last_error`, `generated_at`, `thumbnail_count`, `thumbnail_width`, `interval_ms`,
-and `sheet_bytes`. `state` is `off` for a disabled library, a library with an
+`sheet_bytes`, `source`, and `sidecar_status`. `source` says where the published
+sheets came from: `generated` (FFmpeg), `sidecar_trickplay`, or `sidecar_bif`.
+`sidecar_status` says why the file has no sidecar previews: `awaiting_sidecar`
+(its library only imports sidecars and none is there yet; the file stays
+`pending`), `sidecar_stale` (the sidecar's journal names another version of the
+video), or `sidecar_invalid` (the sidecar cannot be used). `state` is `off` for a disabled library, a library with an
 unsupported type, or one with previews turned off; `unusable` for an ineligible
 file or one whose sampling failed on the file's data several times in a
 row; otherwise it reflects `pending`,
@@ -598,7 +725,8 @@ timestamps are canonical UTC instants; widths are pixels, intervals are
 milliseconds, and storage sizes are bytes.
 
 Regeneration queues eligible video files in enabled, opted-in libraries and
-clears their failure backoff. Missing, unprobed, zero-duration, and audio-only
+clears their failure backoff and sidecar verdict, so a refused sidecar is read
+again. Missing, unprobed, zero-duration, and audio-only
 files are skipped. Running files finish their current attempt. A successful
 response may report `requeued: 0` when no eligible file needs queuing; `202`
 acknowledges persisted queue changes rather than completed extraction. Previous
@@ -609,7 +737,8 @@ automatic mutation retries and authentication replay.
 
 The library listing includes enabled video libraries with previews turned on.
 Each entry contains `library_id`, `name`, `pending`, `running`, `ready`, `unusable`,
-and `sheet_bytes`. Pending counts include failure backoff and eligible files
+`sheet_bytes`, `trickplay_generate`, and `awaiting_sidecar`, the pending files
+of a library that only imports sidecars that wait for a usable one to appear. Pending counts include failure backoff and eligible files
 not yet reconciled into the queue. A tracked file that becomes missing,
 unprobed, zero-duration, or audio-only counts as `unusable` regardless of its
 persisted queue state. Ineligible files that have never entered the queue do
@@ -763,8 +892,42 @@ returned `content_id` differs from the path ID when the item moved: a `local-`
 item takes its provider-anchored ID, and an item whose match the choice
 corrects moves to the ID its new identity derives (see
 [deterministic content IDs](architecture/deterministic-content-id.md#re-anchor-on-a-corrected-match)).
-Callers holding the old ID should switch to the returned one. Apply records the
-choice on the item: later refreshes keep it when a local `.nfo` names another
+For a shared series, applying a new identity with `library_id` moves that
+library's files to a separate series. This applies to a first match and
+to a different TV provider match. Confirming the same identity keeps the
+series shared. A specialist result without a TV provider ID can separate
+the files when only the selected library uses that provider in place of
+the TV providers. If the provider cannot establish a separate identity
+or confirm the current one, Apply returns `409` and leaves the shared
+series unchanged. The split also returns `409` if the selected library or
+the remaining series has no playable file, the file selection changes,
+the destination conflicts with the selected provider ID, or a provider
+edit prevents Silo from confirming that only this library uses the specialist.
+If another library has an outstanding match on the destination, the split
+returns `409` and leaves the files in place. Retry after that match finishes.
+
+The files, group and root claims, and attributable history move together.
+Episode state follows an episode when no other present file still serves
+it on the original series. The original series ID still serves the other
+libraries. Follow the returned ID in the selected library and invalidate
+cached details for both IDs. If the split commits and a later metadata
+write is refused, Apply returns the saved ID only if the caller can still
+curate the destination in the requested library. Otherwise it returns
+`403`. Silo does not retry the refused write.
+
+For other enrichment failures Silo retries in the selected library with
+the caller's authority. An administrator's split also records a recovery
+request in the transaction that moves the files. A worker picking up
+the request uses the selected library's providers even when the new
+series belongs to other libraries. An earlier refresh cannot clear that
+request when it finishes. If the selected library no longer
+holds the series or is disabled, the worker discards the match request
+and keeps any independent work for the remaining libraries. Delegated
+curators get one retry in the running server because automatic refresh
+work cannot carry their library permissions. If the server stops before returning the
+result, reopen the selected library to find the saved series.
+
+Apply records the choice on the item. Later refreshes keep it when a local `.nfo` names another
 title, instead of re-matching to the file's `<uniqueid>`. Neither web mutation automatically retries or refreshes
 and replays authentication.
 
@@ -793,6 +956,19 @@ the provider list again; pagination bounds response size, not provider work or
 memory, and stores no server-side snapshot. Provider failures expose generic
 messages. The web drains all pages under one captured authority and refuses
 repeated or invalid continuation rather than publishing a partial list.
+
+The picker reads the title fields, stored provider IDs and rejected IDs
+together so a concurrent Identify cannot mix IDs from two shows. It excludes
+rejected IDs from both sources. Populated TMDB, TVDB and IMDb fields take
+precedence over other stored values. Season and episode lookups use the
+series IDs. The picker uses the episode's own IDs to match stills. The same
+read checks that the season or episode still belongs to the series and that
+its numbers and episode IDs still match. If the check fails, the picker
+skips the provider request.
+
+On lookup failure the picker omits unverified title IDs and reports a generic
+error under `chain` in `provider_errors`. It can still offer local artwork and
+uploads. A successful lookup with no eligible IDs adds no error.
 
 For a movie or series the list also offers its local sidecar artwork (the
 `poster.jpg`, `fanart.jpg` and similar files a refresh would use), found by
@@ -825,15 +1001,16 @@ for that type again; any other upload returns `422`, since an upload is
 stored nowhere else.
 The operation preserves target validation before remote work,
 episode-to-still coercion, parent/season/episode cache identity, immutable upload,
-transactional catalog publication and orphan-GC scheduling after publication
-failure. Success returns the stored path, thumbhash and available revision/display
+transactional catalog publication with the slot's lock (see `locked_fields`
+above) and orphan-GC scheduling after publication failure. Success returns the stored path, thumbhash and available revision/display
 URL. This is synchronous and may fail after upload; it is not a persisted job
 or replay-safe operation. Both web retry layers are disabled.
 
 `POST /api/v2/admin/items/{id}/images/upload` takes a multipart form with
-`type` (`poster`, `backdrop` or `logo`) and `image`, a JPEG, PNG or WebP file
-of at most 10 MiB. Movies and series take all three types and seasons take a
-poster; episodes and other item types return `422`. The bytes decide the
+`type` (`poster`, `backdrop`, `logo` or `still`) and `image`, a JPEG, PNG or
+WebP file of at most 10 MiB. Movies and series take `poster`, `backdrop` and
+`logo`, seasons take `poster` and `backdrop`, and episodes take `still` (when
+`episode_stills` is advertised); any other type or item type returns `422`. The bytes decide the
 format, not the part's declared type, so a part sent as
 `application/octet-stream` is accepted when the image is. Anything else
 returns `422`, except that a JPEG or PNG over 4 megapixels whose header reads
@@ -841,7 +1018,7 @@ but whose pixel data is damaged returns `500`, as collection artwork uploads
 do. A larger file returns `413`, and a server without artwork storage `503`.
 The image is stored as the item's local artwork and published like an applied
 image, with the same
-images lock, source record (`upload://` and the image's SHA-256), orphan
+slot lock, source record (`upload://` and the image's SHA-256), orphan
 cleanup and response. The upload replaces the current image of its type, and
 the replaced revision is collected after the usual grace period. It is
 synchronous and non-retryable. The web metadata editor is

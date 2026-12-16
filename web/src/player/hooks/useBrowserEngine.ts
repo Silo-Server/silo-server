@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
-import { probeEngineCapabilities, type EngineCapabilities } from "../engine/capabilities";
+import {
+  getCachedEngineCapabilities,
+  probeEngineCapabilities,
+  type EngineCapabilities,
+} from "../engine/capabilities";
 import { isBrowserDecodingEnabled } from "../engine/settings";
 
 export interface BrowserEngineState {
@@ -15,10 +19,15 @@ export interface BrowserEngineState {
  * change applies from the next playback.
  */
 export function useBrowserEngineCapabilities(): BrowserEngineState {
-  const [state, setState] = useState<BrowserEngineState>(() => ({
-    settled: !isBrowserDecodingEnabled(),
-    capabilities: null,
-  }));
+  const [state, setState] = useState<BrowserEngineState>(() => {
+    if (!isBrowserDecodingEnabled()) {
+      return { settled: true, capabilities: null };
+    }
+    const cached = getCachedEngineCapabilities();
+    return cached.settled
+      ? { settled: true, capabilities: cached.capabilities }
+      : { settled: false, capabilities: null };
+  });
 
   useEffect(() => {
     if (state.settled) return;

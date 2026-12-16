@@ -15,6 +15,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   type LucideIcon,
   Heart,
@@ -23,6 +24,7 @@ import {
   ChevronRight,
   Download,
   ExternalLink,
+  Flag,
   FolderPlus,
   GalleryHorizontal,
   Inbox,
@@ -31,6 +33,7 @@ import {
   MoreVertical,
   Play,
   RefreshCw,
+  ListOrdered,
   Scissors,
   RotateCcw,
   Shuffle,
@@ -54,8 +57,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { buildPlaybackHistoryHref } from "@/lib/mediaNavigation";
 import type { FileVersion, PlaybackVariant } from "@/api/types";
-import type { RedetectMarkersKind, RefreshItemMetadataMode } from "@/hooks/queries/items";
+import { canReportIssues, type IssueTarget, type IssueTargetKind } from "@/api/v2/issues";
+import { ReportProblemDialog } from "@/components/issues/ReportProblemDialog";
+import { useIssueStatus } from "@/hooks/queries/issues";
+import {
+  fetchWatchDetail,
+  type RedetectMarkersKind,
+  type RefreshItemMetadataMode,
+} from "@/hooks/queries/items";
+import { itemKeys } from "@/hooks/queries/keys";
+import { useIntentPrefetch } from "@/hooks/useIntentPrefetch";
 import type {
   PlayerSubtitleTrackSignature,
   PrePlaySubtitleSelection,
@@ -70,6 +83,7 @@ import { MediaActionIcon } from "@/components/mediaActionIcons";
 import { useWatchPlaybackController } from "@/playback/watchPlaybackContext";
 import { parseWatchHref } from "@/pages/watchRouteHelpers";
 import VersionDropdown from "./VersionDropdown";
+import { reportProblemVersions } from "./reportProblemVersions";
 import AudioTracksPopover from "./AudioTracksPopover";
 import SubtitlesPopover from "./SubtitlesPopover";
 import { isRightToLeft, readingArrowKey } from "@/lib/direction";
@@ -167,7 +181,7 @@ function PrimaryActionButton({ action }: { action: ActionBarPrimaryAction }) {
 export interface ActionBarWatchTogether {
   onStartParty: () => void;
   /** Present when this browser is in a live room. */
-  liveRoom?: { code: string; onSuggest: () => void; onPlay?: () => void };
+  liveRoom?: { code: string; stage?: boolean; onSuggest: () => void; onPlay?: () => void };
 }
 
 /**
@@ -255,7 +269,15 @@ export interface ActionBarProps {
   onEditMetadata?: () => void;
   onMatchItem?: () => void;
   onSplitItem?: () => void;
+  onArrangeSeries?: () => void;
   onShowMediaInfo?: () => void;
+  /**
+   * Library item type for playback history and issue reports. Set it even
+   * when the viewer cannot report issues.
+   */
+  reportKind?: IssueTargetKind;
+  /** What the report dialog names as being reported. */
+  reportSubject?: IssueTarget;
   isAdmin?: boolean;
   canCurateMetadata?: boolean;
   /** Enables the "Edit Markers" action (playable items only: movies/episodes). */
@@ -354,7 +376,10 @@ export default function ActionBar({
   onEditMetadata,
   onMatchItem,
   onSplitItem,
+  onArrangeSeries,
   onShowMediaInfo,
+  reportKind,
+  reportSubject,
   isAdmin = false,
   canCurateMetadata = false,
   canEditMarkers = false,
@@ -393,6 +418,7 @@ export default function ActionBar({
   const navigate = useNavigate();
   const location = useLocation();
   const playbackController = useWatchPlaybackController();
+  const queryClient = useQueryClient();
   const [playChoiceOpen, setPlayChoiceOpen] = useState(false);
   const [overflowOpen, setOverflowOpen] = useState(false);
   // The admin and curation actions open in a second menu beside this one.
@@ -418,19 +444,24 @@ export default function ActionBar({
   const showTrickplay = isAdmin && canManageTrickplay && !!contentId;
   const showMarkerEditor = canEditMarkers && !!contentId;
   const hasMultipleVersions = (playbackVariants?.length ?? 0) > 1 || (versions?.length ?? 0) > 1;
+  const reportable = Boolean(reportKind && contentId);
+  const issueStatus = useIssueStatus({ enabled: reportable });
+  const canReport = reportable && canReportIssues(issueStatus.data);
+  const [reportOpen, setReportOpen] = useState(false);
   const showPlayChoiceDialog =
     !hasMultipleVersions && playLabel === resumeLabel && !!playHref && !!restartHref;
   const displayedPlayLabel = showPlayChoiceDialog ? t("web.detail.actions.play") : playLabel;
-  const playText = compactMobile ? (
-    <>
-      <span className="detail-full-label">{displayedPlayLabel}</span>
-      <span className="detail-short-label">
-        {displayedPlayLabel === resumeLabel ? resumeLabel : t("web.detail.actions.play")}
-      </span>
-    </>
-  ) : (
-    displayedPlayLabel
-  );
+  const playText =
+    compactMobile && reportKind !== "series" ? (
+      <>
+        <span className="detail-full-label">{displayedPlayLabel}</span>
+        <span className="detail-short-label">
+          {displayedPlayLabel === resumeLabel ? resumeLabel : t("web.detail.actions.play")}
+        </span>
+      </>
+    ) : (
+      displayedPlayLabel
+    );
 
   // A thin bar in the pill's bottom padding, under the label, so the label
   // stays on the solid accent. The fill is the label color (it reads wherever
@@ -519,6 +550,26 @@ export default function ActionBar({
       selectedVersion,
     ],
   );
+  // Prefetch the watch detail payload and player chunk when the viewer reaches
+  // for Play, so the click can open the player and dispatch
+  // POST /api/v2/playback/start without waiting on either round trip. Doing it
+  // on intent keeps browsing and cold Home from downloading player code
+  // speculatively; under Save-Data or on 2G only a press prefetches.
+  const prefetchPlayback = useCallback(() => {
+    const parsed = playHref ? parseWatchHref(playHref) : null;
+    if (!parsed) return Promise.resolve();
+    const targetFileId = selectedVersion?.file_id ?? parsed.fileId;
+    return Promise.all([
+      import("@/player/components/WatchPage").catch(() => undefined),
+      queryClient.prefetchQuery({
+        queryKey: itemKeys.watchDetail(parsed.contentId, targetFileId, parsed.libraryId),
+        queryFn: () => fetchWatchDetail(parsed.contentId, targetFileId, parsed.libraryId),
+        staleTime: 15_000,
+      }),
+    ]);
+  }, [playHref, queryClient, selectedVersion?.file_id]);
+  const playIntentHandlers = useIntentPrefetch(playHref ?? null, prefetchPlayback, "intent");
+
   const handleResumePlayback = () => {
     if (!playHref) return;
     setPlayChoiceOpen(false);
@@ -898,7 +949,9 @@ export default function ActionBar({
             onAction={watchTogether.liveRoom.onPlay}
           >
             <Zap className="size-4" />
-            {t("web.detail.actions.playInRoom", { code: watchTogether.liveRoom.code })}
+            {watchTogether.liveRoom.stage
+              ? t("web.watchTogether.candidate.stageForRoom")
+              : t("web.detail.actions.playInRoom", { code: watchTogether.liveRoom.code })}
           </DetailOverflowMenuItem>
         ),
       ]
@@ -977,16 +1030,36 @@ export default function ActionBar({
           {t("web.detail.actions.splitVersions")}
         </DetailOverflowMenuItem>
       ),
+      canCurateMetadata && onArrangeSeries && (
+        <DetailOverflowMenuItem
+          key="arrange-series"
+          closeMenu={closeOverflowMenu}
+          onAction={onArrangeSeries}
+        >
+          <ListOrdered className="size-4" />
+          {t("web.detail.actions.episodeOrder")}
+        </DetailOverflowMenuItem>
+      ),
     ],
     [
       isAdmin && contentId && (
         <DetailOverflowMenuItem
           key="play-history"
           closeMenu={closeOverflowMenu}
-          onAction={() => navigate(`/admin/history?media_item_id=${encodeURIComponent(contentId)}`)}
+          onAction={() => navigate(buildPlaybackHistoryHref({ contentId, type: reportKind }))}
         >
           <MediaActionIcon action="viewPlayHistory" />
           {t("web.detail.actions.viewPlayHistory")}
+        </DetailOverflowMenuItem>
+      ),
+      isAdmin && reportable && contentId && (
+        <DetailOverflowMenuItem
+          key="problem-reports"
+          closeMenu={closeOverflowMenu}
+          onAction={() => navigate(`/admin/issues?content_id=${encodeURIComponent(contentId)}`)}
+        >
+          <Flag className="size-4" />
+          {t("web.issues.actions.viewProblemReports")}
         </DetailOverflowMenuItem>
       ),
     ],
@@ -1000,6 +1073,16 @@ export default function ActionBar({
       >
         <Info className="size-4" />
         {t("web.detail.mediaInfo.title")}
+      </DetailOverflowMenuItem>
+    ),
+    canReport && (
+      <DetailOverflowMenuItem
+        key="report-problem"
+        closeMenu={closeOverflowMenu}
+        onAction={() => setReportOpen(true)}
+      >
+        <Flag className="size-4" />
+        {t("web.detail.actions.reportIssue")}
       </DetailOverflowMenuItem>
     ),
   ];
@@ -1087,6 +1170,7 @@ export default function ActionBar({
         ) : playHref ? (
           showPlayChoiceDialog ? (
             <Button
+              {...playIntentHandlers}
               onClick={openPlayChoiceDialog}
               className={`${responsivePlayActionClass} relative ${playSizeClass} cursor-pointer gap-2.5 overflow-hidden rounded-full px-8 text-[0.9375rem] font-bold tracking-wide shadow-md`}
             >
@@ -1096,6 +1180,7 @@ export default function ActionBar({
             </Button>
           ) : selectedVersion ? (
             <Button
+              {...playIntentHandlers}
               onClick={() => handleSelectedVersionPlay(false)}
               className={`${responsivePlayActionClass} relative ${playSizeClass} cursor-pointer gap-2.5 overflow-hidden rounded-full px-8 text-[0.9375rem] font-bold tracking-wide shadow-md`}
             >
@@ -1105,6 +1190,7 @@ export default function ActionBar({
             </Button>
           ) : (
             <Button
+              {...playIntentHandlers}
               onClick={() => startPlaybackFromHref(playHref)}
               className={`${responsivePlayActionClass} relative ${playSizeClass} cursor-pointer gap-2.5 overflow-hidden rounded-full px-8 text-[0.9375rem] font-bold tracking-wide shadow-md`}
             >
@@ -1166,7 +1252,7 @@ export default function ActionBar({
             variant="glass"
             onClick={onToggleWatched}
             disabled={isUpdatingWatched}
-            className={`${responsivePrimaryActionClass} h-11 min-w-[161px] rounded-full px-5 text-[0.875rem] font-semibold enabled:cursor-pointer`}
+            className={`${responsivePrimaryActionClass} detail-watched-action h-11 min-w-[161px] rounded-full px-5 text-[0.875rem] font-semibold enabled:cursor-pointer`}
           >
             <Check className="size-[18px]" />
             {compactMobile ? (
@@ -1340,6 +1426,9 @@ export default function ActionBar({
             itemId={contentId}
             open={markerEditorOpen}
             onOpenChange={setMarkerEditorOpen}
+            versions={versions}
+            playbackVariants={playbackVariants}
+            defaultFileId={selectedVersion?.file_id}
           />
         )}
         <RefreshMetadataDialog
@@ -1362,6 +1451,19 @@ export default function ActionBar({
             onOpenChange={setRedetectDialogOpen}
             onConfirm={handleRedetectConfirm}
             isPending={isRedetectingMarkers}
+          />
+        )}
+        {canReport && contentId && reportKind && (
+          <ReportProblemDialog
+            open={reportOpen}
+            onOpenChange={setReportOpen}
+            target={{ kind: reportKind, contentId }}
+            subject={reportSubject}
+            categories={issueStatus.data?.categories ?? []}
+            versions={reportOpen ? reportProblemVersions(versions) : undefined}
+            defaultFileId={
+              versionPicked && selectedVersion ? String(selectedVersion.file_id) : undefined
+            }
           />
         )}
         {contentId && canAddToCollection && (

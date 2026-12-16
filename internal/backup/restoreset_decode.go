@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Silo-Server/silo-server/internal/branding"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 func (p *restoreSetParser) document(name string, into any) (bool, error) {
@@ -197,6 +198,12 @@ func (p *restoreSetParser) validateLibraries() error {
 			return fmt.Errorf("library %d is listed twice", l.ID)
 		}
 		seen[l.ID] = true
+		if l.EpisodeOrderProvider != "" && p.index.Version < restoreSetEpisodeOrder {
+			return errors.New("a library episode order is not part of this format version")
+		}
+		if l.TrickplayGenerate != nil && p.index.Version < restoreSetTrickplayGenerate {
+			return errors.New("a library's trickplay_generate is not part of this format version")
+		}
 		if err := p.requireReferenced(SectionLibraries, l.Poster); err != nil {
 			return err
 		}
@@ -220,6 +227,9 @@ func libraryProblem(l LibraryEntry) string {
 	}
 	if len(l.Paths) > maxLibraryFolders {
 		return fmt.Sprintf("It has more than %d folders.", maxLibraryFolders)
+	}
+	if !models.ValidEpisodeOrderProvider(l.EpisodeOrderProvider) {
+		return "Its episode order is not one this server knows."
 	}
 	seen := make(map[string]bool, len(l.Paths))
 	for _, folder := range l.Paths {

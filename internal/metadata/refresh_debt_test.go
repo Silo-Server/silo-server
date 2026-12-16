@@ -178,3 +178,23 @@ func TestEffectiveRefreshDebtPriorityDemotesTerminalEpisodeDebt(t *testing.T) {
 		t.Fatalf("core metadata priority = %d, want 150", got)
 	}
 }
+
+// A provider outage before the split destination has any metadata must
+// not remove the only reason to try again.
+func TestPendingMatchKeepsRecoveryAfterFailure(t *testing.T) {
+	h := newTestHarness()
+	debts := newFakeRefreshDebtRepo()
+	h.service.refreshDebtRepo = debts
+	h.itemRepo.items["saved"] = &models.MediaItem{ContentID: "saved", Type: "series", Status: "pending"}
+	ctx := WithNewMatchRefresh(t.Context())
+	if err := debts.UpsertDebt(ctx, "saved", 300, refreshDebtReasonSavedMatch, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.service.syncRefreshDebtFailure(ctx, "saved", ErrMetadataNotFound, false); err != nil {
+		t.Fatal(err)
+	}
+	got, err := debts.Get(ctx, "saved")
+	if err != nil || !hasRefreshDebtReason(got.ReasonMask, refreshDebtReasonSavedMatch) {
+		t.Fatalf("pending series lost its retry: %+v, %v", got, err)
+	}
+}

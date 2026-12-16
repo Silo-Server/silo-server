@@ -108,7 +108,7 @@ func (s *lockedRecipeCardStoreV3) Delete(ctx context.Context, key string) error 
 	return s.inner.Delete(ctx, key)
 }
 
-// An FFmpeg exit or a copy-safety stop tears the session down without ending
+// A copy-safety stop tears the session down without ending
 // the attempt, so the client's next request rebuilds it, as a stream token
 // would. A user's stop retires the recovery card, and so does any teardown of
 // a remote transcode, whose node job and node recipe go with it.

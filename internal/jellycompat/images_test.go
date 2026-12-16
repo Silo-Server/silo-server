@@ -9,11 +9,11 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/jackc/pgx/v5"
 )
 
 func TestHandleItemImageServesCurrentImageForTagSignedWithOldSecret(t *testing.T) {
@@ -34,12 +34,9 @@ func TestHandleItemImageServesCurrentImageForTagSignedWithOldSecret(t *testing.T
 		PosterThumbhash: "poster-thumbhash",
 		UpdatedAt:       updatedAt,
 	}
-	cache := NewImageCache(time.Hour, func() time.Time { return updatedAt })
-	cache.RememberSized(routeID, "Primary", "https://cdn.example.test/previous-poster.jpg", compatCardImageSize)
 	tag := movieListPrimaryImageTag(codec, "old-secret", item)
 	h := &ImagesHandler{
 		codec:     codec,
-		images:    cache,
 		itemRepo:  fakeImageItemRepo{item: item},
 		imageTags: newImageTagSigner("new-secret"),
 	}
@@ -51,7 +48,7 @@ func TestHandleItemImageServesCurrentImageForTagSignedWithOldSecret(t *testing.T
 	h.HandleItemImage(rec, req)
 
 	// A tag signed with an old secret is only a stale cache hint. The item's
-	// current image is served, not the older URL this node's route cache holds.
+	// current image is served.
 	assertImageRedirect(t, rec, upstream.URL)
 	if called {
 		t.Fatal("compat image route proxied the upstream image instead of redirecting")
@@ -71,25 +68,6 @@ func TestRedirectImageURLRejectsNonHTTPURL(t *testing.T) {
 	if got := rec.Header().Get("Location"); got != "" {
 		t.Fatalf("Location = %q, want empty", got)
 	}
-}
-
-type recordingImageResolver struct {
-	path    string
-	variant string
-}
-
-func (r *recordingImageResolver) ResolveImageURL(_ context.Context, path string, variant string) string {
-	r.path = path
-	r.variant = variant
-	return "https://cdn.example.test/" + path
-}
-
-func (r *recordingImageResolver) ResolveImageURLs(ctx context.Context, paths []string, variant string) map[string]string {
-	out := make(map[string]string, len(paths))
-	for _, path := range paths {
-		out[path] = r.ResolveImageURL(ctx, path, variant)
-	}
-	return out
 }
 
 type fakeImagePersonRepo struct {
@@ -120,7 +98,7 @@ type fakeImageItemRepo struct {
 	item *models.MediaItem
 }
 
-func (r fakeImageItemRepo) GetByID(_ context.Context, contentID string) (*models.MediaItem, error) {
+func (r fakeImageItemRepo) GetArtworkByID(_ context.Context, contentID string) (*models.MediaItem, error) {
 	if r.item != nil && r.item.ContentID == contentID {
 		return r.item, nil
 	}
@@ -142,29 +120,26 @@ func (r fakeImageFolderRepo) GetByID(_ context.Context, id int) (*models.MediaFo
 	return nil, catalog.ErrFolderNotFound
 }
 
-type fakeLibraryPosterPresigner struct {
+// fakeLibraryArtwork resolves every key to one URL, as the artwork resolver
+// does for a stored key.
+type fakeLibraryArtwork struct {
 	url string
 }
 
-func (p fakeLibraryPosterPresigner) PresignGetURL(context.Context, string, string, time.Duration) (string, error) {
-	return p.url, nil
-}
-
-func (p fakeLibraryPosterPresigner) Bucket() string {
-	return "test-bucket"
+func (p fakeLibraryArtwork) ResolveLibraryArtwork(_ context.Context, key string) catalog.ResolvedImageURL {
+	return catalog.ResolvedImageURL{URL: p.url, Key: key, Exact: true}
 }
 
 // movieListPrimaryImageTag is the Primary image tag a list response advertises
 // for the movie item, with image tags signed by secret.
 func movieListPrimaryImageTag(codec *ResourceIDCodec, secret string, item *models.MediaItem) string {
 	return newMapper(codec, &config.Config{Auth: config.AuthConfig{JWTSecret: secret}}).itemFromList(upstreamListItem{
-		ContentID:       item.ContentID,
-		Type:            "movie",
-		Title:           "Movie",
-		PosterURL:       item.PosterPath,
-		PosterPath:      item.PosterPath,
-		PosterThumbhash: item.PosterThumbhash,
-		UpdatedAt:       item.UpdatedAt,
+		ContentID:  item.ContentID,
+		Type:       "movie",
+		Title:      "Movie",
+		PosterURL:  item.PosterPath,
+		PosterPath: item.PosterPath,
+		UpdatedAt:  item.UpdatedAt,
 	}, false, nil, nil).ImageTags["Primary"]
 }
 

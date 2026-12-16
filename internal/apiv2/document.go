@@ -26,6 +26,9 @@ const (
 	extPermission     = "x-silo-permission"
 	extDemoRestricted = "x-silo-demo-restricted"
 	extServiceBacked  = "x-silo-service-backed"
+	// extCapabilityFor lists the operations whose action a capability
+	// read's permission answer describes (Operation.CapabilityFor).
+	extCapabilityFor = "x-silo-capability-for"
 	// extGuarded, extConditional and extCreateOnly record the
 	// optimistic-concurrency declarations so a reader of the document can
 	// enumerate the operations that require If-Match, honor If-None-Match on
@@ -95,6 +98,9 @@ func documentDeclaration(op *Operation, input reflect.Type) {
 	if op.ServiceBacked {
 		op.Extensions[extServiceBacked] = true
 	}
+	if len(op.CapabilityFor) > 0 {
+		op.Extensions[extCapabilityFor] = op.CapabilityFor
+	}
 	if op.Guarded {
 		op.Extensions[extGuarded] = true
 		op.Parameters = append(op.Parameters, ifMatchParam())
@@ -129,13 +135,16 @@ func documentDeclaration(op *Operation, input reflect.Type) {
 	}
 	hasBody := declaresBody(input)
 	hasPath := strings.Contains(op.Path, "{")
-	for _, status := range ImpliedStatuses(op.Class, op.DemoRestricted, op.ServiceBacked, hasBody, hasPath, op.Guarded, op.Conditional, op.CreateOnly, op.RateLimitBucket != "") {
+	for _, status := range ImpliedStatuses(op.Class, op.DemoRestricted || op.Origins.mayRefuse(), op.ServiceBacked, hasBody, hasPath, op.Guarded, op.Conditional, op.CreateOnly, op.RateLimitBucket != "") {
 		if status < http.StatusBadRequest {
 			// 304 is a success shape, documented with its headers by
 			// documentConcurrencyResponses, not a problem.
 			continue
 		}
 		op.Errors = appendUnique(op.Errors, status)
+	}
+	if op.SameOrigin {
+		op.Errors = appendUnique(op.Errors, http.StatusForbidden)
 	}
 	if op.Class == ClassPublic {
 		return
@@ -276,8 +285,12 @@ func documentConcurrencyResponses(oapi *huma.OpenAPI, op Operation) {
 		return
 	}
 	etag := func() *huma.Header {
+		desc := "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read."
+		if op.WeakValidator {
+			desc = "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes."
+		}
 		return &huma.Header{
-			Description: "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+			Description: desc,
 			Schema:      &huma.Schema{Type: "string"},
 		}
 	}
@@ -575,6 +588,9 @@ func registerAll(reg *Registry) {
 	registerOAuthHandshakes(reg)
 	registerAuthSessions(reg)
 	registerDeviceLogin(reg)
+	registerDevicePreapprovals(reg)
+	registerAppKeys(reg)
+	registerAdminAppKeys(reg)
 	registerAdminUsers(reg)
 	registerAdminPlaybackHistory(reg)
 	registerAdminAccounts(reg)
@@ -590,6 +606,9 @@ func registerAll(reg *Registry) {
 	registerNotificationDiscordLinks(reg)
 	registerNotificationDestinations(reg)
 	registerNotificationPluginDestinations(reg)
+	registerIssues(reg)
+	registerAdminIssues(reg)
+	registerAdminIssueTrackers(reg)
 	registerNotificationDestinationTests(reg)
 	registerNotificationDestinationCreate(reg)
 	registerAdminUserAPIKeys(reg)
@@ -600,12 +619,16 @@ func registerAll(reg *Registry) {
 	registerAdminAccountSettings(reg)
 	registerAdminProfileSections(reg)
 	registerAdminProfiles(reg)
+	registerAdminProfileSetEdits(reg)
+	registerAdminProfileCatalog(reg)
 	registerAdminAccessGroups(reg)
 	registerPreferences(reg)
 	registerHome(reg)
+	registerAdminHomeDismissals(reg)
 	registerFavorites(reg)
 	registerNotInterested(reg)
 	registerTitleAllowances(reg)
+	registerAdminTitleAllowances(reg)
 	registerHistory(reg)
 	registerDeviceSettings(reg)
 	registerLibraries(reg)
@@ -613,10 +636,12 @@ func registerAll(reg *Registry) {
 	registerLibraryJobs(reg)
 	registerLibraryViews(reg)
 	registerPersonalCollections(reg)
+	registerAdminProfileCollections(reg)
 	registerAdminCollections(reg)
 	registerAdminSections(reg)
 	registerAdminPolicy(reg)
 	registerAdminTasks(reg)
+	registerAdminSubtitleJobs(reg)
 	registerAdminSystem(reg)
 	registerAdminHardwareAcceleration(reg)
 	registerAdminPluginRepositories(reg)
@@ -626,11 +651,13 @@ func registerAll(reg *Registry) {
 	registerAdminPluginInventory(reg)
 	registerAdminPluginProvisioning(reg)
 	registerAdminPluginConfiguration(reg)
+	registerAdminPluginGroupMapping(reg)
 	registerAdminPluginLifecycle(reg)
 	registerAdminPluginUploads(reg)
 	registerAdminTelemetryParity(reg)
 	registerAdminSettingsInspection(reg)
 	registerAdminSettingsWrite(reg)
+	registerAdminSignInRisk(reg)
 	registerAdminSettingsChecks(reg)
 	registerChatGPT(reg)
 	registerAdminAIProviders(reg)
@@ -658,6 +685,7 @@ func registerAll(reg *Registry) {
 	registerAdminNodeDrain(reg)
 	registerAdminNodeReload(reg)
 	registerAdminNodeKey(reg)
+	registerNodePairings(reg)
 	registerAdminNodeConfiguration(reg)
 	registerAdminServerStatus(reg)
 	registerAdminBrandingAssets(reg)
@@ -697,6 +725,8 @@ func registerAll(reg *Registry) {
 	registerAdminCatalogPeople(reg)
 	registerAdminCatalogTranslation(reg)
 	registerAdminCatalogItemMetadata(reg)
+	registerAdminEpisodeOrder(reg)
+	registerAdminCustomSeasons(reg)
 	registerAdminCatalogIntro(reg)
 	registerAdminCatalogMarkerHistory(reg)
 	registerAdminCatalogMarkerProviders(reg)
@@ -705,6 +735,7 @@ func registerAll(reg *Registry) {
 	registerAdminCatalogMatch(reg)
 	registerAdminCatalogUnmatched(reg)
 	registerAdminCatalogItems(reg)
+	registerAdminMetadataItems(reg)
 	registerAdminCatalogImages(reg)
 	registerProfileSections(reg)
 	registerCatalogItems(reg)
@@ -725,6 +756,7 @@ func registerAll(reg *Registry) {
 	registerPlaybackDelivery(reg)
 	registerPlaybackBandwidthProbe(reg)
 	registerProfiles(reg)
+	registerProfileSet(reg)
 	registerEbookAnnotations(reg)
 	registerDownloadRegistry(reg)
 	registerDownloadDelivery(reg)
@@ -774,6 +806,7 @@ func registerAll(reg *Registry) {
 	registerAdminInviteCodes(reg)
 	registerInvitations(reg)
 	registerPasswordResets(reg)
+	registerSignInLinks(reg)
 	registerWebhookSync(reg)
 	registerWebhookReceiver(reg)
 	registerOnboarding(reg)

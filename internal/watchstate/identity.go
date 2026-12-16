@@ -16,7 +16,9 @@ type itemLookup interface {
 
 type episodeLookup interface {
 	GetByID(ctx context.Context, contentID string) (*models.Episode, error)
-	GetBySeriesAndNumber(ctx context.Context, seriesID string, season, episode int) (*models.Episode, error)
+	// GetBySeriesAndProviderNumber finds an episode by the numbers its provider
+	// gives it in its default order (catalog.EpisodeRepository).
+	GetBySeriesAndProviderNumber(ctx context.Context, seriesID string, season, episode int) (*models.Episode, error)
 }
 
 type providerIDLookup interface {
@@ -56,8 +58,7 @@ func (r *StableIdentityResolver) ResolveHistoryIdentity(ctx context.Context, med
 			if len(episodeIDs) == 0 && len(seriesIDs) == 0 {
 				return userstore.WatchIdentity{}
 			}
-			seasonNumber := episode.SeasonNumber
-			episodeNumber := episode.EpisodeNumber
+			seasonNumber, episodeNumber := episode.ProviderNumbers()
 			return userstore.WatchIdentity{
 				StableType:        "episode",
 				ProviderIDs:       episodeIDs,
@@ -164,8 +165,7 @@ func (r *StableIdentityResolver) ResolveHistoryIdentities(ctx context.Context, m
 			if len(episodeIDs) == 0 && len(seriesProviderIDs) == 0 {
 				continue
 			}
-			seasonNumber := episode.SeasonNumber
-			episodeNumber := episode.EpisodeNumber
+			seasonNumber, episodeNumber := episode.ProviderNumbers()
 			result[mediaItemID] = userstore.WatchIdentity{
 				StableType:        "episode",
 				ProviderIDs:       episodeIDs,
@@ -264,7 +264,9 @@ func (r *StableIdentityResolver) ResolveEpisodeContentID(
 	if err != nil || strings.TrimSpace(seriesID) == "" {
 		return "", err
 	}
-	episode, err := r.episodes.GetBySeriesAndNumber(ctx, seriesID, seasonNumber, episodeNumber)
+	// Watch services send the provider's default numbers (ProviderNumbers),
+	// which a series shown in another order does not show.
+	episode, err := r.episodes.GetBySeriesAndProviderNumber(ctx, seriesID, seasonNumber, episodeNumber)
 	if err != nil {
 		if errors.Is(err, catalog.ErrEpisodeNotFound) {
 			return "", nil

@@ -84,3 +84,25 @@ func TestStoreRejectsInvalidKeysWithoutWrites(t *testing.T) {
 		}
 	}
 }
+
+// A local backend on a case-insensitive volume opens "Backups/x" as the
+// backups directory, so the reserved namespaces match in any letter case.
+func TestUnservedMatchesNamespacesInAnyCase(t *testing.T) {
+	for key, want := range map[string]bool{
+		"backups/2026/dump.sql":                  true,
+		"Backups/2026/dump.sql":                  true,
+		"BACKUPS/2026/dump.sql":                  true,
+		"/Diagnostics/bundle.zip":                true,
+		"Catalog-Seeds/seed.json":                true,
+		"catalog-seeds":                          true,
+		"backupsx/2026/dump.sql":                 false,
+		"tmdb/movie/603/poster/original.webp":    false,
+		"collection-images/c1/poster/original.x": false,
+		"movies/Backups/poster/original.webp":    false,
+		"":                                       false,
+	} {
+		if got := Unserved(key); got != want {
+			t.Errorf("Unserved(%q) = %v, want %v", key, got, want)
+		}
+	}
+}

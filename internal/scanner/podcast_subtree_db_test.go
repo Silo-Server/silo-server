@@ -104,11 +104,16 @@ func (f *podcastSubtreeFixture) addEpisode(t *testing.T, show, file, album, titl
 	return path
 }
 
-func (f *podcastSubtreeFixture) scanFolder(t *testing.T) {
+func (f *podcastSubtreeFixture) scanFolder(t *testing.T) *ScanResult {
 	t.Helper()
-	if _, err := f.scanner.ScanFolder(context.Background(), f.folder); err != nil {
+	result, err := f.scanner.ScanFolder(context.Background(), f.folder)
+	if err != nil {
 		t.Fatalf("ScanFolder: %v", err)
 	}
+	if result == nil {
+		t.Fatal("ScanFolder returned no result")
+	}
+	return result
 }
 
 func (f *podcastSubtreeFixture) scanSubtree(t *testing.T, path string) *ScanResult {
@@ -729,6 +734,32 @@ func TestScanSubtreeCountsOnlyTheEpisodesItIndexed(t *testing.T) {
 	requireCounts(t, show, f.scanSubtree(t, show), 1, 1, 1, 0)
 	f.requireEpisodeOf(t, returning, show, "Show A")
 	f.requireEpisodeOf(t, downloading, show, "Show A")
+}
+
+// TestScanFolderCountsPodcastEpisodes covers issue #5526: a podcast library
+// scan returned an empty ScanResult, so library ingest never announced the
+// change and Home rows kept the old shows until their cache expired. Like a
+// show folder scan, a library scan counts new, retagged and newly missing
+// episode files, and a scan that changes nothing reports no change.
+func TestScanFolderCountsPodcastEpisodes(t *testing.T) {
+	f := newPodcastSubtreeFixture(t)
+	f.addEpisode(t, "Show A", "01.mp3", "Show A", "One", "1")
+	removed := f.addEpisode(t, "Show A", "02.mp3", "Show A", "Two", "2")
+	requireCounts(t, "library", f.scanFolder(t), 2, 0, 0, 0)
+	requireCounts(t, "library", f.scanFolder(t), 0, 0, 2, 0)
+
+	f.addEpisode(t, "Show A", "01.mp3", "Show A", "One, retagged", "1")
+	requireCounts(t, "library", f.scanFolder(t), 0, 1, 1, 0)
+
+	if err := os.Remove(removed); err != nil {
+		t.Fatalf("remove episode: %v", err)
+	}
+	requireCounts(t, "library", f.scanFolder(t), 0, 0, 1, 1)
+	requireCounts(t, "library", f.scanFolder(t), 0, 0, 1, 0)
+
+	// A scan of the library root is a library scan.
+	f.addEpisode(t, "Show B", "01.mp3", "Show B", "Pilot", "1")
+	requireCounts(t, f.root, f.scanSubtree(t, f.root), 1, 0, 1, 0)
 }
 
 // probeGate holds one ffprobe run of the fixture's fake tool: the run for the

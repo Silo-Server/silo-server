@@ -178,8 +178,11 @@ func openPlayableTargetPlanDB(t *testing.T) (*pgxpool.Pool, *playableTargetSQLCa
 	t.Cleanup(pool.Close)
 	_, err = pool.Exec(t.Context(), `
 		CREATE TEMP TABLE media_folders (id integer PRIMARY KEY, enabled boolean);
-		CREATE TEMP TABLE episodes (content_id text PRIMARY KEY, series_id text, season_number integer, episode_number integer);
+		CREATE TEMP TABLE episodes (content_id text PRIMARY KEY, series_id text, season_number integer, episode_number integer,
+			file_season_number integer, file_episode_number integer,
+			unlisted boolean NOT NULL DEFAULT false, metadata_source text NOT NULL DEFAULT 'provider');
 		CREATE INDEX ON episodes (series_id, season_number, episode_number);
+		CREATE INDEX ON episodes (series_id, (COALESCE(file_season_number, season_number)), (COALESCE(file_episode_number, episode_number)));
 		CREATE TEMP TABLE seasons (content_id text, series_id text, season_number integer);
 		CREATE TEMP TABLE media_files (id integer PRIMARY KEY, content_id text, episode_id text, media_folder_id integer, resolution text, missing_since timestamptz,
 			multi_episode_start integer, multi_episode_end integer);

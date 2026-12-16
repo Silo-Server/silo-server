@@ -20,6 +20,7 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"github.com/Silo-Server/silo-server/internal/clientip"
+	"github.com/Silo-Server/silo-server/internal/clientmetadata"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
@@ -36,6 +37,7 @@ type TranscodeRuntimeConfig struct {
 	HWAccel                 string
 	HWDevice                string
 	SegmentRetentionSeconds int
+	TranscodePreset         string
 }
 
 // sessionReconstructor is the SessionManager capability used to re-register a
@@ -81,13 +83,6 @@ type TranscodeManager struct {
 	// unless the recipe names another node. Nil, or a nil result, deletes
 	// nothing.
 	NodeRecipesFn func() NodeRecipeDeleter
-	// OnFFmpegCrash is invoked when a reconstructed/local ffmpeg exits with an
-	// error so the embedding handler can tear down the playback session (keeping
-	// the card, so a resume can respawn). dead is the exact session that crashed;
-	// the handler passes it back through CloseTranscodeSessionIf so a successor
-	// reconstructed under the same id between the exit and teardown is not killed.
-	// No-op when nil.
-	OnFFmpegCrash func(ctx context.Context, sessionID string, dead *TranscodeSession)
 	// StartThrottler optionally starts the segment throttler for a (re)started
 	// transcode, reading the embedding handler's settings. No-op when nil.
 	StartThrottler func(ctx context.Context, ts *TranscodeSession)
@@ -96,6 +91,9 @@ type TranscodeManager struct {
 	// handler stored for the session, so a session rebuilt after a restart
 	// keeps its client. No-op when nil.
 	RestoreReconstructedClient func(ctx context.Context, card *RecipeCard)
+	// TrackPartyPreparation makes a recovered stream follow the same durable
+	// first frame or cancellation as the node which admitted it.
+	TrackPartyPreparation func(sessionID string)
 	// RestoreReconstructedWatch returns the watch-time measurement the
 	// embedding handler saved for a session, so a session rebuilt after a
 	// restart or on another server keeps measuring the same play. ok is false
@@ -849,6 +847,8 @@ func (m *TranscodeManager) reconstructSession(ctx context.Context, sessionID str
 		m.RestoreReconstructedClient(ctx, &card)
 	}
 	s := &Session{
+		PreparingParty:                card.PreparingParty,
+		IsPaused:                      card.PreparingParty,
 		ID:                            card.SessionID,
 		UserID:                        card.UserID,
 		ProfileID:                     card.ProfileID,
@@ -882,7 +882,7 @@ func (m *TranscodeManager) reconstructSession(ctx context.Context, sessionID str
 		ToneMapMode:                   toneMapMode,
 		// Client metadata survives the restart so the admin views keep the
 		// client label and Jellyfin identification for the session's lifetime.
-		ClientName:       normalizeClientMetadataValue(card.ClientName, 128),
+		ClientName:       clientmetadata.NormalizeName(card.ClientName),
 		ClientVersion:    normalizeClientMetadataValue(card.ClientVersion, 64),
 		ClientBuild:      normalizeClientMetadataValue(card.ClientBuild, 64),
 		ClientChannel:    normalizeClientMetadataValue(card.ClientChannel, 32),
@@ -923,6 +923,11 @@ func (m *TranscodeManager) reconstructSession(ctx context.Context, sessionID str
 			s.Watch = watch
 		}
 	}
+	if shared, ok := m.Sessions.(interface {
+		SharedProgressAt(ctx context.Context, sessionID string) time.Time
+	}); ok {
+		s.LastPlaybackAt = shared.SharedProgressAt(ctx, sessionID)
+	}
 	session, err := m.registerReconstructedSession(ctx, s)
 	if err != nil {
 		return nil, nil, err
@@ -932,6 +937,9 @@ func (m *TranscodeManager) reconstructSession(ctx context.Context, sessionID str
 	var inserted *Session
 	if session == s {
 		inserted = s
+		if card.PreparingParty && m.TrackPartyPreparation != nil {
+			m.TrackPartyPreparation(sessionID)
+		}
 	}
 	return session, inserted, nil
 }
@@ -1106,6 +1114,7 @@ func (m *TranscodeManager) doReconstructTranscode(ctx context.Context, sessionID
 	opts.HWAccel = cfg.HWAccel
 	opts.HWDevice = cfg.HWDevice
 	opts.SegmentRetentionSeconds = cfg.SegmentRetentionSeconds
+	opts.TranscodePreset = NormalizeTranscodePreset(opts.TranscodePreset)
 
 	// Serialize before taking a global pacing slot. A reconstruct stalled behind
 	// another start for this session must not consume capacity needed by unrelated
@@ -1239,7 +1248,9 @@ func reconstructionOutputDir(root, sessionID, signedSubdir string) string {
 }
 
 // MonitorLocalTranscodeExit watches a local ffmpeg process and, on an error exit,
-// invokes OnFFmpegCrash so the embedding handler tears down the playback session.
+// drops the dead transcode (see closeCrashedTranscode). The playback session
+// stays: the client's next segment request or replan rebuilds the transcode at
+// its position, and a client that never returns lets the session expire.
 // A clean exit (no error) leaves the segments servable until the client stops.
 // A failure the session answers by restarting on CPU decode is restarted here
 // instead (see restartCrashedOnCPUDecode).
@@ -1266,11 +1277,11 @@ func (m *TranscodeManager) MonitorLocalTranscodeExit(sessionID string, session *
 		// When ffmpeg exits cleanly (no error), the segments are fully written and
 		// should remain servable until the client stops the session. This is
 		// critical for copy-mode where ffmpeg finishes writing all content much
-		// faster than real-time playback. Only tear down the session on error exits.
+		// faster than real-time playback. Only drop the transcode on error exits.
 		//
 		// Both facts come from one read: a segment request can restart the
-		// session between separate reads, and its replacement must not be torn
-		// down for the crash it recovered from.
+		// transcode between separate reads, and its replacement must not be
+		// dropped for the crash it recovered from.
 		crashed, restartsOnCPU := session.crashState()
 		if !crashed {
 			return
@@ -1279,14 +1290,29 @@ func (m *TranscodeManager) MonitorLocalTranscodeExit(sessionID string, session *
 			return
 		}
 
-		// ffmpeg crash — tear the session down; a client holding a valid token can
-		// reconstruct it on the next request. Pass the dead session so teardown is a
-		// compare-and-delete: a reconstruct that registered a successor under this id
-		// between the current!=session check above and teardown must not be killed.
-		if m.OnFFmpegCrash != nil {
-			m.OnFFmpegCrash(context.Background(), sessionID, session)
-		}
+		m.closeCrashedTranscode(sessionID, session, restartsOnCPU)
 	}()
+}
+
+// closeCrashedTranscode frees what a crashed local transcode holds (its output
+// directory, device reservation and transcode map entry) and leaves its
+// playback session to the client (#5336). It runs under the session lifecycle
+// lock that restarts and rebuilds hold, and only while session is still the
+// registered transcode and still crashed (a failed restart counts): a segment
+// request that restarted it, even one whose FFmpeg has since finished cleanly,
+// or registered a successor in the meantime keeps what it started.
+// sawCPUFallback reports whether the crash this monitor saw qualified for the
+// CPU-decode fallback. When it did not and the session's crash now does, a
+// restart crashed in the meantime; its own monitor answers that crash with
+// the fallback, so this cleanup leaves it.
+func (m *TranscodeManager) closeCrashedTranscode(sessionID string, session *TranscodeSession, sawCPUFallback bool) {
+	unlock := m.LockSessionLifecycle(sessionID)
+	defer unlock()
+	crashed, restartsOnCPU := session.crashState()
+	if !crashed || (restartsOnCPU && !sawCPUFallback) {
+		return
+	}
+	m.CloseTranscodeSessionIf(sessionID, session, "")
 }
 
 // restartCrashedOnCPUDecode restarts a crashed session whose restart moves it
@@ -1391,8 +1417,8 @@ func (m *TranscodeManager) StartShutdownCleanup(ctx context.Context) <-chan stru
 // Returns true iff the live entry still matched expected and was torn down;
 // false iff a different (successor) or nil session held the slot and was left
 // untouched. Callers MUST treat this return as the authoritative gate for any
-// further teardown (e.g. stopping the upstream playback session): when it is
-// false, a successor owns the id and must not be disturbed.
+// further teardown of what the expected transcode served: when it is false, a
+// successor owns the id and must not be disturbed.
 func (m *TranscodeManager) CloseTranscodeSessionIf(sessionID string, expected *TranscodeSession, transcodeNodeURL string) bool {
 	m.transcodeMu.Lock()
 	current := m.transcodes[sessionID]
@@ -1469,6 +1495,7 @@ var remoteTranscodeControlClient = func() *http.Client {
 	}
 	transport := base.Clone()
 	transport.DialContext = nodepool.NodeDialContext()
+	transport.MaxIdleConnsPerHost = 32
 	return &http.Client{Transport: transport, CheckRedirect: nodepool.RefuseRedirects}
 }()
 

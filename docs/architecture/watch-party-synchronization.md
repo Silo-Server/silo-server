@@ -163,6 +163,35 @@ A paused member that stays where its last correction found it cannot apply
 one in place (a transcode lands on segment boundaries) and is not corrected
 again until it moves.
 
+## Episode preparation
+
+The coordinator checks the next file against every viewer outside the row
+lock. It then verifies the selection revision, file and roster under the
+lock before changing the selection. A changed roster requires a new check.
+The same transaction persists a new revision, a ten second deadline, the
+transition ID and the previous playback participants including the host.
+The room stays in the playing phase with a waiting clock. Every new attempt
+must match the transition and selection. Earlier readiness expires.
+
+A timer wakes the coordinator one command lead before the deadline. Another
+server can reconcile the persisted deadline if the first goes away. Once
+the host and the participating viewers are ready, the coordinator schedules
+one Play using the usual lead. Play now shortens the deadline. Pending guests
+can delay the start for three extra seconds, then join at the live position.
+A missing host, a host who misses that deadline or a cancellation leaves
+the next selection staged. The normal buffering timeout applies outside
+this transition. Preparation defers viewing effects until actual playback.
+
+### Rollback controls
+
+Both switches default to on. Set them consistently on all API processes and
+restart together. `SILO_WATCH_PARTY_PREPARATION=false` keeps successor lookup
+and staging but requires a manual start. `SILO_WATCH_PARTY_ADVANCE=false`
+restores the old end behavior, leaving the finished selection in the lobby.
+Reconciliation cancels pending preparations when either switch is off. The
+saved profile preferences survive a rollback. Debug logs for scheduled starts
+include the ready and participant counts and the delay from the deadline.
+
 ## Buffering policy
 
 The room waits for a viewer once, then lets them catch up. One slow connection
@@ -290,8 +319,51 @@ cannot safely write alongside the new coordinator. Before enabling the new fleet
    complete stop/start; never mix coordinator generations during rollback.
 
 A single API instance follows the same stop-before-start order. A rolling update
-from the old coordinator is unsupported. Later deployments between versions of
-this shared coordinator can retain the normal rolling strategy.
+from the old coordinator is unsupported. Use this order for the first deployment
+that persists episode transitions too. Drain or cancel pending preparations
+before rollback. Check `party_upgrades` on every API instance before reopening
+rooms.
+
+### Rolling back with Watch Sync
+
+Draining preparations leaves provider records from sessions that already
+activated. A startup worker runs even with ingress closed. An older worker
+can read an abandoned Stop as an open session and send the previous viewer’s
+episode and progress to the account now linked to that connection.
+
+To roll back episode continuation, turn off both switches on the current
+build. To roll back the binary while keeping the current PostgreSQL database,
+use a build that checks `party_provider_account_id`, honors pending Start and
+Stop leases and skips abandoned Stops in its startup sweep. Verify this on
+every API process before starting any of them. Keep the binding columns.
+
+If the target predates those checks, restore a consistent backup from before
+the upgrade while all workers are stopped. Reconcile later changes, including
+account links and privacy settings, before allowing provider calls. Apply the
+profile storage requirements below as well.
+
+### Rolling back with SQLite profile storage
+
+Before deploying, take a consistent backup of the profile databases and
+PostgreSQL. SQLite schema 40 queues profile deletions and personal history
+removals in each account database until PostgreSQL confirms the matching
+Watch Party cleanup. Earlier binaries reject schema 40 and cannot process
+that queue.
+
+1. Quiesce profile and history writes as well as room traffic. Keep one
+   current API process with access to the SQLite stores and PostgreSQL
+   running behind closed ingress. It scans account databases at startup
+   and retries failed cleanup every minute.
+2. Check each existing account database in read-only mode. For every database
+   with `PRAGMA user_version` equal to 40, verify that
+   `SELECT count(*) FROM watch_party_cleanup` returns zero. Investigate
+   unreadable stores or deferred cleanup warnings and retry with a compatible
+   worker. Preserve the databases until every pending removal has drained.
+3. Stop that process before changing versions. Use a rollback build that
+   supports the stored schema. If an older binary is required, restore a
+   compatible, consistent backup of both stores and account for changes
+   since the backup, including replaying removals, before restoring access.
+   Never lower the SQLite version marker by hand.
 
 Existing clients may omit readiness command IDs, but their seek position must
 still reach the destination. Updated clients send the command ID so the server

@@ -105,9 +105,6 @@ func (erroringSubtitleRepository) ListDownloadedSubtitles(context.Context, int) 
 	return nil, errors.New("subtitle store unavailable")
 }
 
-// noRoute marks a case PlaybackInfo answers with Jellyfin's NoCompatibleStream.
-const noRoute = -1
-
 // A server cap above the file's bitrate isn't why a sidecar the profile takes
 // only embedded has no route, so the answer is NoCompatibleStream, not the
 // bitrate-limit error: the check without the cap applies subtitle delivery too.
@@ -147,6 +144,34 @@ func TestPlaybackInfoDownloadedLookupFailureIsRetryable(t *testing.T) {
 				if _, _, ok := h.playbackStore.FindByRoute("token-1", item); ok {
 					t.Fatal("stored negotiation without required subtitle metadata")
 				}
+			}
+		})
+	}
+}
+
+// A source that direct plays with an embedded image subtitle selected also
+// direct streams, as in Jellyfin 10.11: the original file carries the track.
+// Clients such as Jellyfin MPV Shim open only a DirectStream or TranscodingUrl
+// route and found neither (#5871). A request that refuses direct stream keeps
+// that refusal.
+func TestPlaybackInfoImageSubtitleKeepsDirectStreamWithDirectPlay(t *testing.T) {
+	const embedImage = `"SubtitleProfiles":[{"Format":"dvdsub","Method":"Embed"},{"Format":"pgssub","Method":"Embed"}]`
+	for _, tc := range []struct {
+		name                     string
+		body                     string
+		directPlay, directStream bool
+	}{
+		{"embedded image subtitle", `{"SubtitleStreamIndex":4,"DeviceProfile":{` + embedImage + `}}`, true, true},
+		{"direct stream refused", `{"SubtitleStreamIndex":4,"EnableDirectStream":false,"DeviceProfile":{` + embedImage + `}}`, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, item := newSubtitleSelectionHandler(t)
+			source := postPlaybackInfo(t, h, item, tc.body).MediaSources[0]
+			if source.SupportsDirectPlay != tc.directPlay || source.SupportsDirectStream != tc.directStream {
+				t.Fatalf("DirectPlay=%v DirectStream=%v, want %v %v", source.SupportsDirectPlay, source.SupportsDirectStream, tc.directPlay, tc.directStream)
+			}
+			if tc.directPlay && (!strings.Contains(source.DirectStreamURL, "static=true") || source.TranscodingURL != "") {
+				t.Fatalf("DirectStreamUrl=%q TranscodingUrl=%q", source.DirectStreamURL, source.TranscodingURL)
 			}
 		})
 	}

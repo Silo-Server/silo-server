@@ -123,12 +123,17 @@ function AdminLayoutContent() {
         {/* Mobile header. Pinned while the page scrolls, below the
             impersonation banner when one shows, so an in-page jump target
             needs `scroll-mt-24` below lg to land clear of it (the root's
-            scroll padding adds the banner). */}
+            scroll padding adds the banner).
+            The buttons grow with Text Size, so the title gets less of the row;
+            under 16.75rem (a 320 px phone at Large or Extra large) the logo tile
+            goes and the gap beside the menu button tightens to give it back.
+            The row's gap keeps a cut-off title's "…" off the search button; the
+            menu gap is that much smaller so the title loses no room to it. */}
         <div
           data-sticky-header
-          className="glass-dark border-border/70 sticky top-(--impersonation-banner-height) z-30 mx-3 mt-3 flex items-center justify-between rounded-2xl border px-3 py-2.5 lg:hidden"
+          className="glass-dark border-border/70 @container sticky top-(--impersonation-banner-height) z-30 mx-3 mt-3 flex items-center justify-between gap-1 rounded-2xl border px-3 py-2.5 lg:hidden"
         >
-          <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex min-w-0 items-center gap-1.5 @max-[16.75rem]:gap-1">
             <SheetTrigger asChild>
               <button
                 className="text-muted-foreground hover:text-foreground hover:bg-accent/60 focus-visible:ring-ring/60 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-all focus-visible:ring-[3px] focus-visible:outline-none"
@@ -138,7 +143,7 @@ function AdminLayoutContent() {
               </button>
             </SheetTrigger>
             <div className="flex min-w-0 items-center gap-2">
-              <div className="text-primary border-border/70 bg-surface flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border text-sm font-bold">
+              <div className="text-primary border-border/70 bg-surface flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border text-sm font-bold @max-[16.75rem]:hidden">
                 {LOGO_GLYPH}
               </div>
               <div className="min-w-0">

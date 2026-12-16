@@ -1,43 +1,13 @@
 package scanner
 
 import (
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/markers"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
-
-func TestRecomputeSharedMarkerAttributionPreservesHigherPrioritySegment(t *testing.T) {
-	manual := models.MarkerSourceManual
-	scannerSource := models.MarkerSourceScanner
-	manualConfidence := 1.0
-	scannerConfidence := 0.5
-
-	nextSource, nextConfidence := recomputeSharedMarkerAttribution(
-		nil,
-		nil,
-		segmentState{
-			start:      floatPtr(0),
-			end:        floatPtr(10),
-			source:     &manual,
-			confidence: &manualConfidence,
-		},
-		segmentState{
-			start:      floatPtr(20),
-			end:        floatPtr(30),
-			source:     &scannerSource,
-			confidence: &scannerConfidence,
-		},
-	)
-
-	if nextSource == nil || *nextSource != models.MarkerSourceManual {
-		t.Fatalf("next source = %v, want manual", nextSource)
-	}
-	if nextConfidence == nil || *nextConfidence != manualConfidence {
-		t.Fatalf("next confidence = %v, want %v", nextConfidence, manualConfidence)
-	}
-}
 
 func TestRecomputeSharedMarkerAttributionUpdatesSamePriorityConfidence(t *testing.T) {
 	scannerSource := models.MarkerSourceScanner
@@ -183,10 +153,15 @@ func TestMarkerUpdateDropsCreditsOutsideCreditsWindow(t *testing.T) {
 					{Kind: models.MarkerSegmentCredits, StartSeconds: 94, EndSeconds: 112},
 					{Kind: models.MarkerSegmentCredits, StartSeconds: 1300, EndSeconds: 1400},
 					{Kind: models.MarkerSegmentCredits, StartSeconds: 2300, EndSeconds: 2400},
+					// Credits before a mid-credits scene, out of order.
+					{Kind: models.MarkerSegmentCredits, StartSeconds: 2000, EndSeconds: 2100},
 				},
 				MarkersSource: models.MarkerSourceOnline,
 			},
-			wantCredits: []models.MarkerSegment{{Kind: models.MarkerSegmentCredits, StartSeconds: 2300, EndSeconds: 2400}},
+			wantCredits: []models.MarkerSegment{
+				{Kind: models.MarkerSegmentCredits, StartSeconds: 2000, EndSeconds: 2100},
+				{Kind: models.MarkerSegmentCredits, StartSeconds: 2300, EndSeconds: 2400},
+			},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -206,11 +181,13 @@ func TestMarkerUpdateDropsCreditsOutsideCreditsWindow(t *testing.T) {
 				}
 				return
 			}
-			if !applied.credits || len(state.credits.ranges) != len(tc.wantCredits) || state.credits.ranges[0] != tc.wantCredits[0] {
+			if !applied.credits || !slices.Equal(state.credits.ranges, tc.wantCredits) {
 				t.Fatalf("credits ranges = %v, want %v", state.credits.ranges, tc.wantCredits)
 			}
-			if state.credits.start == nil || *state.credits.start != tc.wantCredits[0].StartSeconds {
-				t.Fatalf("credits start = %v, want %v", state.credits.start, tc.wantCredits[0].StartSeconds)
+			// The singular credits name the end credits, the last occurrence.
+			endCredits := tc.wantCredits[len(tc.wantCredits)-1]
+			if state.credits.start == nil || *state.credits.start != endCredits.StartSeconds {
+				t.Fatalf("credits start = %v, want the end credits at %v", state.credits.start, endCredits.StartSeconds)
 			}
 		})
 	}

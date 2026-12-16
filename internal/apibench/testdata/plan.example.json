@@ -9,14 +9,91 @@
   "duration": "20s",
   "warmup": 20,
   "cache_state": "warm",
-  "label": "v1-baseline",
+  "label": "v2-baseline",
   "paths": [
-    { "name": "catalog_list", "surface": "native", "method": "GET", "url": "/api/v1/catalog?limit=40&offset=0" },
-    { "name": "catalog_search", "surface": "native", "method": "GET", "url": "/api/v1/catalog?q=${SILO_BENCH_SEARCH_TERM}&limit=40" },
-    { "name": "home_sections", "surface": "native", "method": "GET", "url": "/api/v1/home/sections" },
-    { "name": "playback_start", "surface": "native", "method": "POST", "url": "/api/v1/playback/start", "body_file": "playback-start.json", "capture_session_id": true, "once": true },
-    { "name": "playback_replan", "surface": "native", "method": "POST", "url": "/api/v1/playback/${session_id}/replan", "body_file": "playback-replan.json", "once": true },
-    { "name": "progress_write", "surface": "native", "method": "POST", "url": "/api/v1/sync/progress", "body": { "items": [ { "media_item_id": "${SILO_BENCH_MEDIA_ITEM_ID}", "position": 120, "duration": 5400 } ] } },
-    { "name": "jellycompat_browse", "surface": "jellycompat", "method": "GET", "url": "/Items?Recursive=true&IncludeItemTypes=Movie&Limit=40&StartIndex=0" }
+    {
+      "name": "catalog_list", "surface": "native", "method": "GET", "url": "/api/v2/catalog?limit=40",
+      "expect": { "status": [200], "json": [{ "path": "items", "min_len": 1 }] }
+    },
+    {
+      "name": "catalog_search", "surface": "native", "method": "GET", "url": "/api/v2/catalog?q=${SILO_BENCH_SEARCH_TERM}&limit=40",
+      "expect": { "status": [200] }
+    },
+    {
+      "name": "home_sections", "surface": "native", "method": "GET", "url": "/api/v2/home/sections",
+      "expect": { "status": [200], "json": [{ "path": "sections", "min_len": 1 }] }
+    },
+    {
+      "name": "playback_start", "surface": "native", "method": "POST", "url": "/api/v2/playback/start",
+      "body_file": "playback-start.json",
+      "warmup": 0, "max_requests": 5,
+      "expect": { "status": [201], "json": [{ "path": "outcome", "equals": "playable" }] },
+      "setup": [
+        {
+          "method": "GET", "url": "/api/v2/playback/capabilities",
+          "capture": [{ "name": "installation_id", "json": "installation_id" }]
+        }
+      ],
+      "capture": [{ "name": "session_id", "json": "session_id" }],
+      "after_each": {
+        "name": "playback_stop", "method": "DELETE", "url": "/api/v2/playback/${session_id}",
+        "body_file": "playback-stop.json",
+        "expect": { "status": [200], "json": [{ "path": "outcome", "equals": "stopped" }] }
+      }
+    },
+    {
+      "name": "playback_replan", "surface": "native", "method": "POST", "url": "/api/v2/playback/${session_id}/replan",
+      "body_file": "playback-replan.json",
+      "once": true,
+      "expect": { "status": [200], "json": [{ "path": "outcome", "equals": "playable" }] },
+      "setup": [
+        {
+          "method": "GET", "url": "/api/v2/playback/capabilities",
+          "capture": [{ "name": "installation_id", "json": "installation_id" }]
+        },
+        {
+          "method": "POST", "url": "/api/v2/playback/start", "body_file": "playback-replan-start.json",
+          "expect": { "status": [201], "json": [{ "path": "outcome", "equals": "playable" }] },
+          "capture": [
+            { "name": "session_id", "json": "session_id" },
+            { "name": "plan_id", "json": "playback_plan.plan_id" },
+            { "name": "plan_attempt_key", "json": "playback_plan.plan_attempt_key" },
+            { "name": "selected_tracks", "json": "playback_plan.selected_tracks" }
+          ]
+        }
+      ],
+      "teardown": [
+        { "method": "DELETE", "url": "/api/v2/playback/${session_id}", "body_file": "playback-stop.json" }
+      ]
+    },
+    {
+      "name": "playback_progress", "surface": "native", "method": "POST", "url": "/api/v2/playback/${session_id}/progress",
+      "body_file": "playback-progress.json",
+      "warmup": 0,
+      "expect": { "status": [200], "json": [{ "path": "outcome", "equals": "applied" }] },
+      "setup": [
+        {
+          "method": "GET", "url": "/api/v2/playback/capabilities",
+          "capture": [{ "name": "installation_id", "json": "installation_id" }]
+        },
+        {
+          "method": "POST", "url": "/api/v2/playback/start", "body_file": "playback-start.json",
+          "expect": { "status": [201], "json": [{ "path": "outcome", "equals": "playable" }] },
+          "capture": [{ "name": "session_id", "json": "session_id" }]
+        }
+      ],
+      "teardown": [
+        { "method": "DELETE", "url": "/api/v2/playback/${session_id}", "body_file": "playback-stop.json" }
+      ]
+    },
+    {
+      "name": "progress_write", "surface": "native", "method": "POST", "url": "/api/v2/sync/progress",
+      "body": { "items": [ { "media_item_id": "${SILO_BENCH_MEDIA_ITEM_ID}", "position_ms": 120000, "duration_ms": 5400000 } ] },
+      "expect": { "status": [200] }
+    },
+    {
+      "name": "jellycompat_browse", "surface": "jellycompat", "method": "GET", "url": "/Items?Recursive=true&IncludeItemTypes=Movie&Limit=40&StartIndex=0",
+      "expect": { "status": [200], "json": [{ "path": "Items", "min_len": 1 }] }
+    }
   ]
 }

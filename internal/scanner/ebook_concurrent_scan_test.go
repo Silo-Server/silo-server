@@ -44,14 +44,16 @@ func TestScanBookFolderKeepsBookIndexedByConcurrentScanDB(t *testing.T) {
 				return data
 			},
 			scan: func(ctx context.Context, s *Scanner, f *models.MediaFolder) error {
-				return s.ScanEbookFolder(ctx, f)
+				_, err := s.ScanEbookFolder(ctx, f)
+				return err
 			},
 		},
 		{
 			kind: "manga", first: "Series/Series 001.cbz", second: "Series/Series 002.cbz",
 			content: func(t *testing.T, _ int) []byte { return testCBZ(t) },
 			scan: func(ctx context.Context, s *Scanner, f *models.MediaFolder) error {
-				return s.ScanMangaFolder(ctx, f)
+				_, err := s.ScanMangaFolder(ctx, f)
+				return err
 			},
 		},
 	}

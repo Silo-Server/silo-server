@@ -72,6 +72,41 @@ func RunHistoryWitness(t *testing.T, newStore func(*testing.T) userstore.UserSto
 	}
 }
 
+// RunHistoryWitnessPrefersCompleted records a partial and a completed play
+// in one second, for a movie and across two episodes of a series, with the
+// partial row's ID sorting last. The completed play must be the witness both
+// within one item and across a group's members.
+func RunHistoryWitnessPrefersCompleted(t *testing.T, newStore func(*testing.T) userstore.UserStore) {
+	ctx := t.Context()
+	store := newStore(t)
+	if err := store.CreateProfile(ctx, userstore.Profile{ID: "p1", Name: "p1"}); err != nil {
+		t.Fatal(err)
+	}
+	const (
+		film, show, showE1, showE2 = "film", "show", "show-e1", "show-e2"
+		second                     = "2026-01-05T00:00:00Z"
+	)
+	for _, e := range []userstore.WatchHistoryEntry{
+		{ID: "film-completed", MediaItemID: film, Completed: true},
+		{ID: "film-partial", MediaItemID: film},
+		{ID: "show-completed", MediaItemID: showE1, Completed: true},
+		{ID: "show-partial", MediaItemID: showE2},
+	} {
+		e.ProfileID, e.WatchedAt = "p1", second
+		if err := store.AddHistory(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := store.LatestHistoryIDs(ctx, "p1", map[string][]string{film: {film}, show: {show, showE1, showE2}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{film: "film-completed", show: "show-completed"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("witnesses = %v, want %v", got, want)
+	}
+}
+
 // RunCompletedHistoryPage walks ListCompletedHistory by key in pages that
 // split a watched_at tie and two sub-second neighbors. Every completed play
 // comes back exactly once; a whole-second key would repeat or skip one.

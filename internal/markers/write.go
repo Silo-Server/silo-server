@@ -3,7 +3,6 @@ package markers
 import (
 	"math"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -34,11 +33,10 @@ func (s SegmentPayload) Absent() bool { return !s.Present() && s.Source != "" }
 // CanWriteMarkerUpdate applies source precedence and local detector refinement.
 // Online provider selection has already happened in the registry; a refreshed
 // selection is authoritative even when a provider's confidence has not risen.
-// A marker placed from the file's own chapters and a provider marker are
-// weighed by confidence instead: the chapters were authored for this file,
-// while a provider answers from other copies, so a provider marker rated
-// below the chapter's does not replace it, and the chapter replaces one.
-func CanWriteMarkerUpdate(existing, incoming SegmentPayload) bool {
+// Local evidence can resolve conflicting intro timings. Otherwise a
+// chapter and an online marker compete by confidence. The file's chapters
+// identify intro timings that still need audio verification.
+func CanWriteMarkerUpdate(existing, incoming SegmentPayload, chapters []models.MediaChapter) bool {
 	// Manual provenance also represents a deliberate absence: clearing a kind
 	// keeps it suppressed until another manual write supplies a range.
 	if existing.Source == models.MarkerSourceManual && incoming.Source != models.MarkerSourceManual {
@@ -48,12 +46,12 @@ func CanWriteMarkerUpdate(existing, incoming SegmentPayload) bool {
 	if !existing.Present() && !existing.Absent() {
 		return true
 	}
-	// A tie goes to the provider, as source priority would have it.
-	if fromFileChapters(existing) && isProviderMarker(incoming) {
-		return !confidenceGreater(existing.Confidence, incoming.Confidence)
+	// Compare both ways so a later refresh cannot restore a displaced intro.
+	if existing.Source == models.MarkerSourceScanner && isProviderMarker(incoming) {
+		return !scannerBeatsProvider(existing, incoming, chapters)
 	}
-	if fromFileChapters(incoming) && isProviderMarker(existing) {
-		return confidenceGreater(incoming.Confidence, existing.Confidence)
+	if incoming.Source == models.MarkerSourceScanner && isProviderMarker(existing) {
+		return scannerBeatsProvider(incoming, existing, chapters)
 	}
 	existingPriority := models.MarkerSourcePriority(existing.Source)
 	incomingPriority := models.MarkerSourcePriority(incoming.Source)
@@ -75,6 +73,10 @@ func CanWriteMarkerUpdate(existing, incoming SegmentPayload) bool {
 		// same detector, so a file that loses its subtitle or video evidence
 		// also loses the refined score.
 		if sameSeasonScoredVersion(existing.Algorithm, incoming.Algorithm) {
+			// A short recurring cue cannot disprove a verified theme.
+			if existing.Algorithm == ChromaprintRecapAlgorithm && (incoming.Confidence == nil || *incoming.Confidence < minIntroEvidence) {
+				return false
+			}
 			return incoming.Algorithm != existing.Algorithm ||
 				confidenceGreater(incoming.Confidence, existing.Confidence) ||
 				confidenceGreater(existing.Confidence, incoming.Confidence) ||
@@ -103,6 +105,80 @@ func CanWriteMarkerUpdate(existing, incoming SegmentPayload) bool {
 		}
 		return !sameMarkerRanges(existing, incoming)
 	}
+}
+
+// AmbiguousIntroPair reports two separate intro ranges that could be the
+// same opening shifted by a recap. Other kinds may occur alongside them.
+// The pair alone is insufficient to decide which intro belongs to the file.
+func AmbiguousIntroPair(segments []models.MarkerSegment) bool {
+	var first, second *models.MarkerSegment
+	for i := range segments {
+		s := &segments[i]
+		if s.Kind != models.MarkerSegmentIntro {
+			continue
+		}
+		if second != nil || !s.Valid() {
+			return false
+		}
+		if first == nil {
+			first = s
+		} else {
+			second = s
+		}
+	}
+	if second == nil {
+		return false
+	}
+	if first.StartSeconds > second.StartSeconds {
+		first, second = second, first
+	}
+	shift := second.StartSeconds - first.StartSeconds
+	firstLength := first.EndSeconds - first.StartSeconds
+	secondLength := second.EndSeconds - second.StartSeconds
+	return first.EndSeconds < second.StartSeconds && shift >= 30 && shift <= maxLeadingRecapEnd && math.Abs(firstLength-secondLength) <= 1
+}
+
+// A chapter after a recap may be the source of the provider's late timing.
+// Neither its confidence nor agreement with that timing verifies it.
+func scannerBeatsProvider(local, provider SegmentPayload, chapters []models.MediaChapter) bool {
+	if fromFileChapters(local) {
+		if local.Algorithm != creditsChapterAlgorithm && local.Start != nil && LeadingRecapEnd(chapters, *local.Start) > 0 {
+			return false
+		}
+		if confidenceGreater(local.Confidence, provider.Confidence) {
+			return true
+		}
+	}
+	if local.Start == nil || local.End == nil || local.Confidence == nil || *local.Confidence < minIntroEvidence {
+		return false
+	}
+	if len(local.Ranges) != 0 && (len(local.Ranges) != 1 || local.Ranges[0].Kind != models.MarkerSegmentIntro) {
+		return false
+	}
+	switch local.Algorithm {
+	case ChromaprintRecapAlgorithm:
+		// A provider may still report just the displaced chapter.
+		if provider.Start != nil && provider.End != nil && len(provider.Ranges) <= 1 {
+			shift := *provider.Start - *local.Start
+			return shift >= 30 && shift <= maxLeadingRecapEnd && math.Abs((*provider.End-*local.End)-shift) <= 5
+		}
+	case "chromaprint:v5", "chromaprint:anchor:v5", ChromaprintDisplacedAlgorithm, ChromaprintDisplacedCopyAlgorithm, chapterAlgorithm, chapterSilenceAlgorithm:
+	default:
+		return false
+	}
+	if !AmbiguousIntroPair(provider.Ranges) {
+		return false
+	}
+	for _, r := range provider.Ranges {
+		if r.Kind != models.MarkerSegmentIntro {
+			continue
+		}
+		overlap := min(*local.End, r.EndSeconds) - max(*local.Start, r.StartSeconds)
+		if overlap >= 0.8*max(*local.End-*local.Start, r.EndSeconds-r.StartSeconds) {
+			return true
+		}
+	}
+	return false
 }
 
 // markerRangeTolerance is the largest bound difference that still counts as the
@@ -164,16 +240,21 @@ func markerRanges(payload SegmentPayload) []models.MarkerSegment {
 }
 
 // seasonScoredFamilies are the scanner detectors whose results are rated
-// against a whole season, each with the infix its refined results carry:
-// Chromaprint intros refined by subtitles, and credits audio refined by video.
-var seasonScoredFamilies = []struct{ family, refined string }{
-	{"chromaprint:", "dialogue:"}, //nolint:misspell // Persisted algorithm identifier.
-	{"credits-audio:", "video:"},
+// against a whole season, each with the infixes its other results carry:
+// Chromaprint intros refined by subtitles, placed from an anchor or corrected
+// for a missing recap, and credits audio refined by video.
+var seasonScoredFamilies = []struct {
+	family string
+	infix  []string
+}{
+	{"chromaprint:", []string{"dialogue:", "anchor:", "recap:", "displaced:", "displaced-copy:"}}, //nolint:misspell // Persisted algorithm identifier.
+	{"credits-audio:", []string{"video:"}},
 }
 
-// sameSeasonScoredVersion reports whether two scanner algorithms are the
-// plain or refined result of one version of a season-scored detector, whose
-// confidence is recomputed from the whole season each time it is analyzed.
+// sameSeasonScoredVersion reports whether two scanner algorithms are results
+// of one version of a season-scored detector, plain, refined, or placed from
+// an anchor, whose result is recomputed from the whole season each time it is
+// analyzed.
 func sameSeasonScoredVersion(a, b string) bool {
 	for _, f := range seasonScoredFamilies {
 		version := func(algorithm string) (string, bool) {
@@ -181,7 +262,10 @@ func sameSeasonScoredVersion(a, b string) bool {
 			if !ok {
 				return "", false
 			}
-			return strings.TrimPrefix(rest, f.refined), true
+			for _, infix := range f.infix {
+				rest = strings.TrimPrefix(rest, infix)
+			}
+			return rest, true
 		}
 		va, okA := version(a)
 		vb, okB := version(b)
@@ -206,8 +290,21 @@ func fromFileChapters(p SegmentPayload) bool {
 	}
 }
 
+// The scanner needs to distinguish a removed chapter from a corrected
+// copy on a file that never had an intro chapter of its own.
+const (
+	ChromaprintDisplacedAlgorithm     = "chromaprint:displaced:v5"
+	ChromaprintDisplacedCopyAlgorithm = "chromaprint:displaced-copy:v5"
+)
+
+// IsDisplacedIntro reports whether direct audio disproved a chapter or copy.
+func IsDisplacedIntro(algorithm string) bool {
+	return algorithm == ChromaprintDisplacedAlgorithm || algorithm == ChromaprintDisplacedCopyAlgorithm
+}
+
 // Intro chapter detector identifiers, as local analysis persists them.
 const (
+	minIntroEvidence              = 0.65
 	chapterAlgorithm              = "chapter:v1"
 	chapterSilenceAlgorithm       = "chapter:silence:v2"
 	legacyChapterSilenceAlgorithm = "chapter:silence:v1"
@@ -229,15 +326,18 @@ const (
 // ranks below its replacement so re-analysis can overwrite what it wrote.
 func scannerAlgorithmPriority(algorithm string) int {
 	switch algorithm {
+	case ChromaprintRecapAlgorithm:
+		// The season found the theme at the offset of a missing recap.
+		return 45
 	case chapterSilenceAlgorithm:
 		return 40
 	case chapterAlgorithm:
 		return 30
 	case legacyChapterSilenceAlgorithm: // Extended chapter ends too far; below chapter:v1.
 		return 25
-	case "episode-version-copy:v1":
+	case copiedIntroAlgorithm:
 		return 24
-	case "chromaprint:v5":
+	case "chromaprint:v5", "chromaprint:anchor:v5", ChromaprintDisplacedAlgorithm, ChromaprintDisplacedCopyAlgorithm:
 		return 23
 	case "chromaprint:dialogue:v4": //nolint:misspell // Persisted algorithm identifier.
 		return 22
@@ -396,11 +496,13 @@ func BuildUpdatePayload(result Result) MarkerUpdatePayload {
 			target.Ranges = append(target.Ranges, rangeValue)
 		}
 	}
-	for _, segment := range []*SegmentPayload{&payload.Intro, &payload.Credits, &payload.Recap, &payload.Preview} {
-		sort.SliceStable(segment.Ranges, func(i, j int) bool { return segment.Ranges[i].StartSeconds < segment.Ranges[j].StartSeconds })
-		if len(segment.Ranges) > 0 {
-			segment.Start = &segment.Ranges[0].StartSeconds
-			segment.End = &segment.Ranges[0].EndSeconds
+	for kind, segment := range map[string]*SegmentPayload{
+		models.MarkerSegmentIntro: &payload.Intro, models.MarkerSegmentCredits: &payload.Credits,
+		models.MarkerSegmentRecap: &payload.Recap, models.MarkerSegmentPreview: &payload.Preview,
+	} {
+		models.SortMarkerSegments(segment.Ranges)
+		if singular := models.SingularMarkerSegment(kind, segment.Ranges); singular != nil {
+			segment.Start, segment.End = &singular.StartSeconds, &singular.EndSeconds
 		}
 	}
 	return payload
@@ -444,7 +546,7 @@ func ApplyResult(file *models.MediaFile, result Result) *models.MediaFile {
 				valid = false
 			}
 		}
-		if !valid || !CanWriteMarkerUpdate(existing, incoming) {
+		if !valid || !CanWriteMarkerUpdate(existing, incoming, file.Chapters) {
 			continue
 		}
 		if incoming.Absent() {
@@ -464,7 +566,8 @@ func ApplyResult(file *models.MediaFile, result Result) *models.MediaFile {
 // placedCredits drops the credits in incoming that fail
 // CheckCreditsPlacement for file. Dropping them before precedence lets a
 // refresh that returns only misplaced credits clear the provider's stored ones
-// like any other withdrawn range.
+// like any other withdrawn range. KeepPlaced keeps BuildUpdatePayload's
+// sorted order, so the singular bounds name the end credits among those kept.
 func placedCredits(incoming SegmentPayload, file *models.MediaFile) SegmentPayload {
 	if incoming.Absent() {
 		return incoming
@@ -474,7 +577,8 @@ func placedCredits(incoming SegmentPayload, file *models.MediaFile) SegmentPaylo
 		return SegmentPayload{}
 	}
 	incoming.Ranges = kept
-	incoming.Start, incoming.End = &kept[0].StartSeconds, &kept[0].EndSeconds
+	end := models.SingularMarkerSegment(models.MarkerSegmentCredits, kept)
+	incoming.Start, incoming.End = &end.StartSeconds, &end.EndSeconds
 	return incoming
 }
 

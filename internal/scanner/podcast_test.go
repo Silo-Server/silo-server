@@ -23,7 +23,7 @@ func TestScanPodcastFolderReturnsErrorWhenEveryReconcileFails(t *testing.T) {
 	}
 
 	s := &Scanner{ffprobePath: "definitely-missing-ffprobe"}
-	err := s.ScanPodcastFolder(context.Background(), &models.MediaFolder{ID: 43, Paths: []string{root}})
+	_, err := s.ScanPodcastFolder(context.Background(), &models.MediaFolder{ID: 43, Paths: []string{root}})
 	if err == nil {
 		t.Fatal("ScanPodcastFolder returned nil, want aggregate failure")
 	}

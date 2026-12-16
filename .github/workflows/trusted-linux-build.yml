@@ -14,6 +14,9 @@ on:
       image_version:
         required: true
         type: string
+      darwin_node_sha256:
+        required: true
+        type: string
 
 env:
   REGISTRY: ghcr.io
@@ -47,6 +50,15 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          # Automatic builds supply the validated frontend as a named context.
+          # Manual builds still need the frontend sources and schemas.
+          filter: blob:none
+          sparse-checkout: |
+            /*
+            !/web/assets-source/
+            ${{ github.event_name == 'workflow_run' && '!/web/' || '' }}
+            /web/embed.go
+          sparse-checkout-cone-mode: false
           persist-credentials: false
 
       - name: Prepare platform slug and lowercase image name
@@ -65,13 +77,51 @@ jobs:
           github-token: ${{ github.token }}
           run-id: ${{ github.event.workflow_run.id }}
 
+      - name: Download signed darwin node
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: darwin-node-${{ github.event.workflow_run.head_sha || github.sha }}
+          path: darwin-node
+
+      - name: Verify signed darwin node and prepare build contexts
+        id: contexts
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DARWIN_NODE_SHA256: ${{ inputs.darwin_node_sha256 }}
+        run: |
+          if [[ ! "$DARWIN_NODE_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::darwin_node_sha256 must be a 64-character lowercase hex SHA-256."
+            exit 1
+          fi
+          contexts=()
+          if [[ "$EVENT_NAME" == "workflow_run" ]]; then
+            contexts+=("frontend_dist=./web/dist")
+          fi
+          chmod 0755 darwin-node/silo-darwin-arm64
+          (
+            cd darwin-node
+            sha256sum -c silo-darwin-arm64.sha256
+          )
+          actual="$(sha256sum darwin-node/silo-darwin-arm64 | awk '{ print $1 }')"
+          if [[ "$actual" != "$DARWIN_NODE_SHA256" ]]; then
+            echo "::error::Signed darwin node SHA-256 mismatch: expected ${DARWIN_NODE_SHA256}, got ${actual}."
+            exit 1
+          fi
+          contexts+=("node_darwin_dist=./darwin-node")
+          {
+            echo "build_contexts<<EOF"
+            printf '%s\n' "${contexts[@]}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           cleanup: false
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -94,7 +144,7 @@ jobs:
           context: .
           platforms: ${{ inputs.platform }}
           labels: ${{ steps.meta.outputs.labels }}
-          build-contexts: ${{ github.event_name == 'workflow_run' && 'frontend_dist=./web/dist' || '' }}
+          build-contexts: ${{ steps.contexts.outputs.build_contexts }}
           build-args: |
             BUILD_REVISION=${{ github.event.workflow_run.head_sha || github.sha }}
             BUILD_DIRTY=false

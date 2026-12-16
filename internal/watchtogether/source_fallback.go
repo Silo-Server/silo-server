@@ -22,7 +22,7 @@ func (in SourceFallbackInput) Valid() bool {
 		return false
 	}
 	switch in.Reason {
-	case fallbackReasonLowerResolution, playback.TerminalHDRTranscodeUnsupportedV3, playback.TerminalSubtitleConversionUnsupportedV3, "transcoding_disabled":
+	case fallbackReasonLowerResolution, playback.TerminalHDRTranscodeUnsupportedV3, playback.TerminalSubtitleConversionUnsupportedV3, playback.TerminalTranscodingDisabledV3:
 		return true
 	default:
 		return false

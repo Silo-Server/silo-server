@@ -248,3 +248,21 @@ export function formatRuntimeMinutes(minutes: number): string {
     ? t("web.common.format.runtime.hoursMinutes", { hours: h, minutes: m })
     : t("web.common.format.runtime.minutes", { count: m, count_text: m });
 }
+
+/**
+ * A playback's subtitle as the admin views show it, such as "EN · SubRip ·
+ * VTT": language, source format, and the format the client receives.
+ */
+export function formatSessionSubtitle(subtitle: {
+  language?: string | null;
+  codec?: string | null;
+  format?: string | null;
+}): string {
+  return [
+    subtitle.language?.toUpperCase(),
+    subtitle.codec ? formatCodecLabel(subtitle.codec) : null,
+    subtitle.format ? subtitle.format.toUpperCase() : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}

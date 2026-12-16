@@ -7,29 +7,16 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
-func ResolveHistoryDisplayIDs(ctx context.Context, entries []userstore.WatchHistoryEntry, episodeRepo *EpisodeRepository) ([]string, error) {
-	display, err := ResolveHistoryDisplayEntries(ctx, entries, episodeRepo)
-	if err != nil {
-		return nil, err
-	}
-	ids := make([]string, 0, len(display))
-	for _, d := range display {
-		ids = append(ids, d.DisplayID)
-	}
-	return ids, nil
-}
-
-// HistoryDisplayEntry is one history card: the id the card is rendered
-// from and the most recent watch it stands for.
+// HistoryDisplayEntry is one history row mapped to the card it belongs to:
+// the display id the card is rendered from and that row's watch.
 type HistoryDisplayEntry struct {
 	DisplayID string
 	Entry     userstore.WatchHistoryEntry
 }
 
-// ResolveHistoryDisplayEntries is ResolveHistoryDisplayIDs keeping the
-// history row each display id was first seen on, so a listing can compose
-// the card with its watch record.
-func ResolveHistoryDisplayEntries(ctx context.Context, entries []userstore.WatchHistoryEntry, episodeRepo *EpisodeRepository) ([]HistoryDisplayEntry, error) {
+// ResolveHistoryDisplayRows maps every history row to the card it belongs
+// to, in input order, without collapsing repeats of a card.
+func ResolveHistoryDisplayRows(ctx context.Context, entries []userstore.WatchHistoryEntry, episodeRepo *EpisodeRepository) ([]HistoryDisplayEntry, error) {
 	episodeSeriesByID := make(map[string]string)
 	if episodeRepo != nil {
 		episodeIDs := make([]string, 0, len(entries))
@@ -60,8 +47,7 @@ func ResolveHistoryDisplayEntries(ctx context.Context, entries []userstore.Watch
 		}
 	}
 
-	display := make([]HistoryDisplayEntry, 0, len(entries))
-	seen := make(map[string]struct{}, len(entries))
+	rows := make([]HistoryDisplayEntry, 0, len(entries))
 	for _, entry := range entries {
 		displayID := strings.TrimSpace(entry.MediaItemID)
 		if seriesID, ok := episodeSeriesByID[displayID]; ok {
@@ -70,13 +56,9 @@ func ResolveHistoryDisplayEntries(ctx context.Context, entries []userstore.Watch
 		if displayID == "" {
 			continue
 		}
-		if _, ok := seen[displayID]; ok {
-			continue
-		}
-		seen[displayID] = struct{}{}
-		display = append(display, HistoryDisplayEntry{DisplayID: displayID, Entry: entry})
+		rows = append(rows, HistoryDisplayEntry{DisplayID: displayID, Entry: entry})
 	}
-	return display, nil
+	return rows, nil
 }
 
 // HistoryDisplayGroups expands candidate display IDs to their constituent

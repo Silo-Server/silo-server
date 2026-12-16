@@ -112,6 +112,9 @@ func groupProblem(ctx context.Context, err error) *Problem {
 	if conflict, ok := errors.AsType[*access.GroupRevisionConflict](err); ok && conflict.Current != nil {
 		return NewProblem(TypePreconditionFailed, "The access group changed; reload before saving.").WithHeader("ETag", groupTag(ctx, conflict.Current).String())
 	}
+	if used, ok := errors.AsType[*access.GroupUsedBySignInError](err); ok {
+		return NewProblem(TypeConflict, "A sign-in provider's group mapping assigns this group ("+strings.Join(used.PluginIDs, ", ")+"). Change its rules and fallback group first.")
+	}
 	switch {
 	case errors.Is(err, access.ErrGroupNotFound):
 		return NewProblem(TypeNotFound, "Access group not found.")

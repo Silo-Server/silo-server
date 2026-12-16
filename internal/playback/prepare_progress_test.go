@@ -1,7 +1,6 @@
 package playback
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -28,30 +27,6 @@ func (r *recordedPrepareProgress) all() []PrepareProgress {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return slices.Clone(r.readings)
-}
-
-type recordedFFmpegLog struct {
-	sessionID string
-	line      string
-	event     string
-	attrs     FFmpegLogAttrs
-}
-
-type recordingFFmpegLogSink struct {
-	mu      sync.Mutex
-	entries []recordedFFmpegLog
-}
-
-func (s *recordingFFmpegLogSink) WriteLine(_ context.Context, sessionID string, attrs FFmpegLogAttrs, line string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.entries = append(s.entries, recordedFFmpegLog{sessionID: sessionID, line: line, attrs: attrs})
-}
-
-func (s *recordingFFmpegLogSink) WriteEvent(_ context.Context, sessionID string, attrs FFmpegLogAttrs, message string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.entries = append(s.entries, recordedFFmpegLog{sessionID: sessionID, event: message, attrs: attrs})
 }
 
 // Issue #3495 with FFmpeg: a forced subtitle track whose only cue is near the

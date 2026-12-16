@@ -81,6 +81,9 @@ const candidateFileColumns = `
 	       mf.intro_markers_source,
 	       mf.intro_markers_confidence,
 	       mf.intro_markers_algorithm,
+	       mf.intro_markers_detected_at,
+	       CASE WHEN mf.intro_markers_source IN ('plugin', 'online') AND jsonb_array_length(mf.marker_segments) >= 2
+	            THEN mf.marker_segments END,
 	       mf.credits_start,
 	       mf.credits_end,
 	       mf.credits_markers_source,
@@ -482,6 +485,8 @@ func scanCandidates(rows pgx.Rows, extra ...any) ([]Candidate, error) {
 			&c.IntroMarkersSource,
 			&c.IntroMarkersConfidence,
 			&c.IntroMarkersAlgorithm,
+			&c.IntroMarkersDetectedAt,
+			&c.ProviderIntros,
 			&c.CreditsStart,
 			&c.CreditsEnd,
 			&c.CreditsMarkersSource,
@@ -606,6 +611,8 @@ func (patch MarkerPatch) markerUpdate() (scanner.MarkerUpdate, error) {
 		update.CreditsStart, update.CreditsEnd = &patch.Start, &patch.End
 	} else {
 		update.IntroStart, update.IntroEnd = &patch.Start, &patch.End
+		update.ReplaceScannerIntro = patch.ReplaceScannerIntro
+		update.IntroCopySource = patch.IntroCopySource
 	}
 	return update, nil
 }
@@ -797,6 +804,29 @@ func (r *Repository) UpsertSeasonState(ctx context.Context, state SeasonState, a
 	)
 	if err != nil {
 		return fmt.Errorf("upserting intro season state: %w", err)
+	}
+	return nil
+}
+
+// UnsettleSeasonState drops a season group's stored analysis under
+// analysisHash (see LoadSeasonState), so the next run analyzes the group again
+// whatever its input signature.
+func (r *Repository) UnsettleSeasonState(ctx context.Context, state SeasonState, analysisHash string) error {
+	_, err := r.pool.Exec(ctx, `
+		DELETE FROM intro_season_analysis_state
+		WHERE season_id = $1
+		  AND media_folder_id = $2
+		  AND analysis_group_key = $3
+		  AND algorithm_version = $4
+		  AND config_hash = $5`,
+		state.SeasonID,
+		state.MediaFolderID,
+		state.AnalysisGroupKey,
+		AlgorithmVersion,
+		analysisHash,
+	)
+	if err != nil {
+		return fmt.Errorf("unsettling intro season state: %w", err)
 	}
 	return nil
 }
