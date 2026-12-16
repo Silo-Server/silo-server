@@ -763,6 +763,46 @@ func (h *ingestHarness) checkSplitMembership(t *testing.T, folderID int, root st
 }
 
 func TestSplitMovieRescanLosesRootDB(t *testing.T) {
+	t.Run("yield to split versions", func(t *testing.T) {
+		h, folder, _, file, initial := provisionalSplitMovie(t)
+		writeFixtureFile(t, filepath.Join(filepath.Dir(file), "movie.nfo"), "<movie><title>Quiet Orbit</title></movie>")
+		req := metadata.ProcessRequest{ContentID: initial.contentID, FolderID: strconv.Itoa(folder.ID), Mode: metadata.ModeScheduledRefresh}
+
+		// Split Versions takes the file lock before it asks for the movie.
+		tx, err := h.pool.Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(t.Context()) //nolint:errcheck // Release the probe lock even after a failed assertion.
+		if _, err := tx.Exec(t.Context(), "SELECT id FROM media_files WHERE file_path=$1 FOR UPDATE", file); err != nil {
+			t.Fatal(err)
+		}
+		items := catalog.NewItemRepository(h.pool)
+		before, err := items.GetByID(t.Context(), initial.contentID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+		defer cancel()
+		result, err := h.service.Process(ctx, req)
+		if err != nil || !result.Pinned || result.Updated {
+			t.Fatalf("scan did not yield to Split Versions: %+v, %v", result, err)
+		}
+		if item, err := items.GetByID(t.Context(), initial.contentID); err != nil || item.Status != initial.status || item.Title != before.Title {
+			t.Fatalf("scan changed the locked movie: %+v, %v", item, err)
+		}
+		if err := tx.Rollback(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		result, err = h.service.Process(t.Context(), req)
+		if err != nil || !result.Updated {
+			t.Fatalf("retry after file release: %+v, %v", result, err)
+		}
+		if item, err := items.GetByID(t.Context(), initial.contentID); err != nil || item.Status != "matched" || item.Title != "Quiet Orbit" {
+			t.Fatalf("retry did not apply local metadata: %+v, %v", item, err)
+		}
+	})
+
 	h, folder, remote, file, initial := provisionalSplitMovie(t)
 	writeFixtureFile(t, filepath.Join(filepath.Dir(file), "movie.nfo"), "<movie><title>Moved Movie</title></movie>")
 	other := filepath.Join(folder.Paths[0], "Other")

@@ -83,7 +83,8 @@ func guardSplitMovie(ctx context.Context, tx pgx.Tx, id string, read *splitMovie
 	}
 	// The split can still own whole roots after losing the one that
 	// supplied the metadata. Hold the files through commit so a scanner
-	// cannot mark one missing after we validate its ownership.
+	// cannot mark one missing after we validate its ownership. Split Versions
+	// locks files before the movie, so never wait for files while holding it.
 	var ownsPaths bool
 	err = tx.QueryRow(ctx, `
 		SELECT COALESCE(array_agg(file_path::text) @> $3::text[]
@@ -92,11 +93,11 @@ func guardSplitMovie(ctx context.Context, tx pgx.Tx, id string, read *splitMovie
 			SELECT file_path, observed_root_path
 			FROM media_files
 			WHERE content_id = $1 AND ($2 = 0 OR media_folder_id = $2) AND missing_since IS NULL
-			ORDER BY id FOR SHARE
+			ORDER BY id FOR SHARE NOWAIT
 		) AS owned
 	`, id, read.folderID, read.files, read.roots).Scan(&ownsPaths)
 	if err != nil {
-		return err
+		return splitLockError(err)
 	}
 	if !ownsPaths {
 		return errSplitChanged
@@ -111,10 +112,7 @@ func guardSplitMovie(ctx context.Context, tx pgx.Tx, id string, read *splitMovie
 		WHERE mf.content_id = $1 AND mf.missing_since IS NULL AND o.scope = 'root'
 		ORDER BY o.id FOR UPDATE OF o NOWAIT
 	`, id); err != nil {
-		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "55P03" {
-			return errSplitChanged
-		}
-		return err
+		return splitLockError(err)
 	}
 	pinned, roots, err := splitPin(ctx, tx, id)
 	if err != nil {
@@ -124,6 +122,13 @@ func guardSplitMovie(ctx context.Context, tx pgx.Tx, id string, read *splitMovie
 		return errSplitChanged
 	}
 	return nil
+}
+
+func splitLockError(err error) error {
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "55P03" {
+		return errSplitChanged
+	}
+	return err
 }
 
 // processPinnedMovie applies local metadata to a whole-root movie split.
