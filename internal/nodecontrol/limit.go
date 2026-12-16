@@ -64,6 +64,20 @@ const (
 	nodeLogBytesBurst int        = 4 << 20
 )
 
+// Per-node budget of the delivery keys a proxy's reports may create on one
+// API replica. Each key lives up to nodesessions.DeliveryWindow (36 minutes),
+// so this budget, not the request budget, is what bounds the keys a node can
+// leave behind. A proxy creates keys only when a session it serves first gets
+// a media or contact record (three keys at most: media, its legacy mirror and
+// contact); extending a key that exists is free. The rate is far above a busy
+// proxy's new sessions, and the burst takes a full report's worth of sessions
+// at once, as after a Redis restart. A proxy pinned at the rate leaves at most
+// 50 x 36 x 60 = 108,000 keys on one replica's account.
+const (
+	nodeDeliveryKeyRate  rate.Limit = 50
+	nodeDeliveryKeyBurst int        = 3 * MaxReportSessions
+)
+
 // nodeLimiter holds one token bucket per authenticated node. Its keys are
 // verified node ids, so it grows only with the number of nodes.
 type nodeLimiter struct {
@@ -91,6 +105,18 @@ func (l *nodeLimiter) allowN(nodeID, n int) bool {
 	}
 	l.mu.Unlock()
 	return bucket.AllowN(l.now(), n)
+}
+
+// available is how many whole tokens nodeID's bucket holds now, taking none.
+func (l *nodeLimiter) available(nodeID int) int {
+	l.mu.Lock()
+	bucket, ok := l.buckets[nodeID]
+	if !ok {
+		bucket = rate.NewLimiter(l.limit, l.burst)
+		l.buckets[nodeID] = bucket
+	}
+	l.mu.Unlock()
+	return max(int(bucket.TokensAt(l.now())), 0)
 }
 
 // LimitNode answers 429 to a node that spends its background budget on this

@@ -341,6 +341,35 @@ a transcode node's is.
   reporter keeps the newest and marks the report truncated. Only a proxy's
   records are written: clients reach a transcode node's media through a relay,
   which accounts for the delivery itself, so a transcode node's are ignored.
+
+  Two limits keep a proxy from dating sessions it does not serve or filling
+  Redis (`nodecontrol.Server.ingestDeliveries`):
+
+  - **Scope.** Only records of sessions the same report lists are written
+    (`nodesessions.ScopeDeliveries`), the newest per session and kind, so a
+    report writes at most two records for each of its 2,000 sessions. The
+    proxy records a delivery only while its tracker holds, lingers or has
+    recently touched that session, and reports the session for as long, so a
+    legitimate record is listed with its session. A record made in the last
+    second before a plain hold's release (a remux ending) can miss its
+    session's last report; the session has ended then and its earlier records
+    stand.
+  - **New keys.** Extending a key that exists is free, but creating one draws
+    on a per-node budget on each API replica: 50 a second, bursts of 6,000
+    (`nodeDeliveryKeyRate`, `nodeDeliveryKeyBurst`), enforced inside the
+    ingest script (`nodesessions.IngestDeliveriesBudgeted`). A proxy creates
+    keys only for a session's first media or contact record, so a busy proxy
+    stays far below it, while a proxy that invents session ids leaves at most
+    about 108,000 keys per replica alive.
+
+  Dropped records are counted in
+  `silo_node_report_deliveries_dropped_total{node, reason}` (`unlisted_session`,
+  `over_budget`) and logged at most once a minute per node and reason. The
+  core does not yet check that a listed session's grant or token names the
+  reporting proxy, so a keyed proxy that lists another proxy's session can
+  still keep it from the idle sweep; that check needs the egress proxy recorded
+  per playback session, which later phases add with the authorize and sync
+  routes.
 - **Shadow reports** (`"shadow": true`): a proxy that still writes its own
   records to Redis can send what it would report. The core checks the report
   as it would a real one (bounds, session ids, telemetry, deliveries), fences

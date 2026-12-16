@@ -143,6 +143,8 @@ type Server struct {
 	registrationLimiter *nodeLimiter
 	// logBytes is the byte budget of log batches.
 	logBytes *nodeLimiter
+	// deliveryKeys is the budget of delivery keys proxies' reports create.
+	deliveryKeys *nodeLimiter
 	// warnings throttles the per-node report warnings: a node reports every
 	// second, and during a Redis outage each report would log, and this
 	// server's warnings are captured into the operational log.
@@ -172,6 +174,7 @@ func NewServer(opts Options) *Server {
 		playbackLimiter:     newNodeLimiter(nodePlaybackRate, nodePlaybackBurst),
 		registrationLimiter: newNodeLimiter(nodeRegistrationRate, nodeRegistrationBurst),
 		logBytes:            newNodeLimiter(nodeLogBytesRate, nodeLogBytesBurst),
+		deliveryKeys:        newNodeLimiter(nodeDeliveryKeyRate, nodeDeliveryKeyBurst),
 		warnings:            logthrottle.New[reportWarning](reportWarnInterval),
 		sourceStreamLimit:   maxSourceStreamsPerNode}
 	s.warnings.SetClock(func() time.Time { return s.now() })
@@ -179,6 +182,7 @@ func NewServer(opts Options) *Server {
 	s.playbackLimiter.now = func() time.Time { return s.now() }
 	s.registrationLimiter.now = func() time.Time { return s.now() }
 	s.logBytes.now = func() time.Time { return s.now() }
+	s.deliveryKeys.now = func() time.Time { return s.now() }
 	return s
 }
 
@@ -489,7 +493,7 @@ func (s *Server) HandleReport(w http.ResponseWriter, r *http.Request) {
 	// a proxy), which accounts for the delivery itself; only a proxy serves
 	// clients directly, so only its delivery records are written.
 	if node.Type == nodepool.NodeTypeProxy {
-		if err := nodesessions.IngestDeliveries(ctx, s.opts.Redis, report.Deliveries); err != nil {
+		if err := s.ingestDeliveries(ctx, id, report); err != nil {
 			s.reportFailed(w, r, id, err, errors.Is(err, nodesessions.ErrInvalidDelivery))
 			return
 		}

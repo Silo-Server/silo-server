@@ -430,6 +430,11 @@ func TestReportRefusesMoreThanItsBounds(t *testing.T) {
 	if got := f.sessions(); len(got) != 0 {
 		t.Fatalf("an over-bound report wrote %v", got)
 	}
+	tooMany := testReport("1800000000000000000", 2)
+	tooMany.Deliveries = make([]nodesessions.DeliveryRecord, MaxReportDeliveries+1)
+	if got := f.serve(7, key, http.MethodPost, PathReport, tooMany, nil); got.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("over the delivery bound: %d, want 413", got.Code)
+	}
 }
 
 // A core without Redis has nowhere to put a report and nothing to read one;
@@ -725,7 +730,46 @@ func TestProxyReportWritesSessionsAndDeliveries(t *testing.T) {
 		t.Fatalf("a transcode node's delivery record was written: %v %v", recent, err)
 	}
 
-	bad := testReport("1800000000000000000", 2)
+	// A proxy can date only the sessions its report lists, and creates new
+	// delivery keys only within its budget; extending its own keeps working.
+	dropped := func(reason string) float64 {
+		return testutil.ToFloat64(nodeDeliveriesDropped.WithLabelValues("3", reason))
+	}
+	unlistedBefore, overBefore := dropped(deliveryUnlistedSession), dropped(deliveryOverBudget)
+	f.server.deliveryKeys = newNodeLimiter(0, 1)
+	scoped := testReport("1800000000000000000", 2, "play-1", "play-2", "play-3")
+	scoped.Deliveries = []nodesessions.DeliveryRecord{
+		{SessionID: "someone-elses", Kind: nodesessions.DeliveryKindMedia},
+		{SessionID: "play-1", Kind: nodesessions.DeliveryKindMedia},
+		{SessionID: "play-2", Kind: nodesessions.DeliveryKindContact},
+		{SessionID: "play-3", Kind: nodesessions.DeliveryKindContact},
+	}
+	if got := f.serve(3, key, http.MethodPost, PathReport, scoped, nil); got.Code != http.StatusNoContent {
+		t.Fatalf("scoped report: %d %s", got.Code, got.Body.String())
+	}
+	recent, err = nodesessions.RecentDeliveries(t.Context(), f.redis, []string{"someone-elses", "play-1", "play-2", "play-3"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := recent["someone-elses"]; ok {
+		t.Error("a delivery record for a session the report does not list was written")
+	}
+	if age := time.Since(recent["play-1"].Media); age > time.Second {
+		t.Errorf("play-1's existing record was not extended: %v ago", age)
+	}
+	_, has2 := recent["play-2"]
+	_, has3 := recent["play-3"]
+	if has2 == has3 {
+		t.Errorf("new contact keys created: play-2 %v, play-3 %v; want exactly one within a budget of one", has2, has3)
+	}
+	if got := dropped(deliveryUnlistedSession) - unlistedBefore; got != 1 {
+		t.Errorf("counted %v unlisted records, want 1", got)
+	}
+	if got := dropped(deliveryOverBudget) - overBefore; got != 1 {
+		t.Errorf("counted %v over-budget records, want 1", got)
+	}
+
+	bad := testReport("1800000000000000000", 3)
 	bad.Deliveries = []nodesessions.DeliveryRecord{{SessionID: "play-1", Kind: "progress"}}
 	if got := f.serve(3, key, http.MethodPost, PathReport, bad, nil); got.Code != http.StatusBadRequest {
 		t.Fatalf("unknown delivery kind: %d, want 400", got.Code)
