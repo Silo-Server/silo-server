@@ -26,7 +26,7 @@ import {
   type FileFits,
   type FileOrder,
   type Provider,
-} from "@/lib/episodeOrder";
+} from "@/lib/seriesOrdering";
 import { cn } from "@/lib/utils";
 
 export type Source = "library" | Provider;

@@ -8,6 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
 // LinkedIdentity is one external identity linked to a Silo account: the
@@ -109,7 +111,8 @@ func listIdentitiesForUser(ctx context.Context, db dbQuerier, userID int) ([]Lin
 // rows locked here. Every transaction that writes an account's device sign-in
 // requests or login sessions and may meet a plugin uninstall locks the
 // account row, then calls this before touching those rows: revocation,
-// account delete, approving and collecting a device sign-in. An uninstall
+// account delete, approving and collecting a device sign-in. A profile
+// delete takes the same statement in pgstore (LockSignInIdentities). An uninstall
 // deletes the identities first, so it waits here, or this waits for it,
 // instead of the two deadlocking on requests and sessions. forDelete takes
 // the lock that deleting them needs. Otherwise the lock only stops an
@@ -118,15 +121,8 @@ func listIdentitiesForUser(ctx context.Context, db dbQuerier, userID int) ([]Lin
 // (lockOAuthIdentity) lock the identity FOR UPDATE and so wait for it, as
 // they already wait on the account row; account resolution's non-key update
 // of the identity after a sign-in does not.
-func lockIdentitiesBeforeSessions(ctx context.Context, db dbQuerier, userID int, forDelete bool) error {
-	lock := "FOR KEY SHARE"
-	if forDelete {
-		lock = "FOR UPDATE"
-	}
-	if _, err := db.Exec(ctx, `SELECT id FROM plugin_auth_identities WHERE user_id = $1 ORDER BY id `+lock, userID); err != nil {
-		return fmt.Errorf("locking provider identities: %w", err)
-	}
-	return nil
+func lockIdentitiesBeforeSessions(ctx context.Context, db sessionExecQuerier, userID int, forDelete bool) error {
+	return pgstore.LockSignInIdentities(ctx, db, userID, forDelete)
 }
 
 // usableIdentityCount counts links whose installation and sign-in binding
@@ -180,10 +176,26 @@ func recordIdentitySignIn(ctx context.Context, db dbQuerier, id int64, identity 
 	return nil
 }
 
-func deleteIdentity(ctx context.Context, db dbQuerier, userID int, identityID int64) (*LinkedIdentity, error) {
-	return scanIdentity(db.QueryRow(ctx, `
+// deleteIdentity deletes one of the account's identities. The caller holds
+// the account row lock. The identity row is locked first, then the app keys
+// bound to it are revoked and the sessions they opened end: a key bound to a
+// gone identity can never sign in again. Identity before keys and sessions
+// is the order every key path takes, and the order a plugin uninstall's
+// cascade takes the identity and the sessions it clears; revoking first
+// would deadlock with an uninstall. Nothing else that deletes an identity
+// (that cascade) touches key rows; those keys are revoked at their next use.
+func deleteIdentity(ctx context.Context, db dbQuerier, userID int, identityID int64) (*LinkedIdentity, []string, error) {
+	if _, err := identityForUser(ctx, db, userID, identityID); err != nil {
+		return nil, nil, err
+	}
+	ended, err := revokeIdentityKeysTx(ctx, db, userID, identityID)
+	if err != nil {
+		return nil, nil, err
+	}
+	removed, err := scanIdentity(db.QueryRow(ctx, `
 		DELETE FROM plugin_auth_identities WHERE id = $1 AND user_id = $2
 		RETURNING `+identityColumns, identityID, userID))
+	return removed, ended, err
 }
 
 func identityByID(ctx context.Context, db dbQuerier, id int64) (*LinkedIdentity, error) {

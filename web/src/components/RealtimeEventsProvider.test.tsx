@@ -27,6 +27,7 @@ import {
   itemKeys,
   libraryKeys,
   mediaSurfaceKeys,
+  recKeys,
   requestKeys,
   sectionKeys,
 } from "@/hooks/queries/keys";
@@ -1668,6 +1669,7 @@ describe("RealtimeEventsProvider", () => {
       requestKeys.discoverySection("trending_movies"),
       requestKeys.discoverBrowse("genre", "drama", "movie", "popularity"),
       requestKeys.search("all", "dune", 1, "profile-1"),
+      requestKeys.seasonState("series-1", "season-2"),
     ];
     const untouched = [requestKeys.status(), requestKeys.discoverStudios()];
     for (const key of [...refreshed, ...untouched]) queryClient.setQueryData(key, {});
@@ -1718,7 +1720,8 @@ describe("RealtimeEventsProvider", () => {
     const queryClient = new QueryClient();
     const mine = requestKeys.mine({ status: "all", outcome: "all", limit: 100, offset: 0 });
     const search = requestKeys.search("all", "dune", 1, "profile-1");
-    for (const key of [mine, search]) queryClient.setQueryData(key, {});
+    const season = requestKeys.seasonState("series-1", "season-2");
+    for (const key of [mine, search, season]) queryClient.setQueryData(key, {});
     const invalidations = invalidationCounter(queryClient);
     mockState.profile = { id: "profile-1", has_pin: false };
 
@@ -1746,6 +1749,28 @@ describe("RealtimeEventsProvider", () => {
     });
     expect(invalidations(mine)).toBe(1);
     expect(invalidations(search)).toBe(1);
+    expect(invalidations(season)).toBe(1);
+  });
+
+  it("invalidates a cached season request body when a catalog import completes", async () => {
+    const queryClient = new QueryClient();
+    await renderProvider(queryClient);
+    const key = requestKeys.seasonState("series-1", "season-2");
+    queryClient.setQueryData(key, { state: "requestable", request: { tmdb_id: 42 } });
+    await act(async () => {
+      FakeWebSocket.instances[0]!.emitMessage({
+        type: "event",
+        channel: "jobs",
+        event: "job.completed",
+        data: {
+          id: "import",
+          job_type: "catalog_import",
+          status: "completed",
+          requested_at: "2026-11-15T00:00:00Z",
+        },
+      });
+    });
+    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
   });
 
   describe("hidden page", () => {
@@ -2036,6 +2061,37 @@ describe("RealtimeEventsProvider", () => {
         (key) => queryClient.getQueryState(key)?.isInvalidated,
       );
     }
+
+    it("replaces mounted For You rows when the access stream opens", async () => {
+      const client = new QueryClient();
+      const key = [...recKeys.discover(), "family"];
+      client.setQueryData(key, "old");
+      const load = vi.fn(async () => "new");
+      await renderProvider(client, <Observe queryKey={key} queryFn={load} />);
+      await act(async () => FakeWebSocket.instances[0]!.onopen?.());
+      expect(client.getQueryData(key)).toBe("new");
+    });
+
+    it("shares the pending For You refresh with the immediate access reconnect", async () => {
+      const client = new QueryClient();
+      const key = [...recKeys.discover(), "family"];
+      client.setQueryData(key, "old");
+      const load = vi.fn(() => new Promise<never>(() => undefined));
+      await renderProvider(client, <Observe queryKey={key} queryFn={load} />);
+      const socket = FakeWebSocket.instances[0]!;
+      await act(async () => {
+        socket.emitMessage({ type: "access_changed" });
+        socket.emitClose(EVENTS_ACCESS_CHANGED_CLOSE_CODE);
+      });
+      expect(client.getQueryData(key)).toBeUndefined();
+      expect(load).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        vi.advanceTimersByTime(0);
+      });
+      await act(async () => FakeWebSocket.instances[1]!.onopen?.());
+      expect(load).toHaveBeenCalledTimes(1);
+      client.clear();
+    });
 
     it.each([
       ["the access_changed frame and close code", true],

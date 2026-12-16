@@ -196,6 +196,14 @@ type MarkerUpdate struct {
 	MarkersConfidence  *float64
 	MarkersAlgorithm   string
 
+	// ReplaceScannerIntro exchanges the scanner intro only if the stored
+	// marker and chapter evidence still match ExpectedFile under the row lock.
+	ReplaceScannerIntro bool
+
+	// IntroCopySource identifies the chapter marker the analyzer selected
+	// on another version. The copy must still match it at commit time.
+	IntroCopySource *models.MediaFile
+
 	// Optional per-segment provenance overrides. When set for a segment,
 	// UpsertMarkers writes these source/provider/confidence/algorithm values
 	// for that segment instead of the shared Markers* fields above. Used by

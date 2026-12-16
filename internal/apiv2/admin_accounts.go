@@ -69,7 +69,7 @@ type AdminAccountCapabilitiesOutputBody struct {
 	PolicyDefaults             bool `json:"policy_defaults" doc:"Whether getAdminUserPolicyDefaults reports the policy an admin or a regular account with no access group uses for fields it does not override"`
 	ProfileAvatars             bool `json:"profile_avatars" doc:"Whether listAdminUserProfiles returns each profile's avatar, avatar_url and avatar_source as listProfiles does"`
 	ProfileSections            bool `json:"profile_sections" doc:"Whether listAdminUserProfileSectionOverrides, getAdminUserProfileSectionSettings, replaceAdminUserProfileSectionOverrides and resetAdminUserProfileSectionOverrides can read and change one profile's page layout"`
-	ProfileManagement          bool `json:"profile_management" doc:"Whether getAdminUserProfile, createAdminUserProfile, updateAdminUserProfile and deleteAdminUserProfile can read and change an account's profiles, including setting or removing a profile's PIN, and whether listAdminUserProfiles reports has_pin, is_primary and is_child"`
+	ProfileManagement          bool `json:"profile_management" doc:"Whether getAdminUserProfile, createAdminUserProfile, updateAdminUserProfile and deleteAdminUserProfile can read and change an account's profiles, including setting or removing a local profile's PIN, and whether listAdminUserProfiles reports has_pin, is_primary and is_child"`
 	ProfileCollections         bool `json:"profile_collections" doc:"Whether the operations under /admin/users/{id}/profiles/{profile_id}/collections (listAdminUserProfileCollections and the rest) can read and change one profile's personal collections, their items, posters, imports and sort preferences, and list the server collections that profile can see"`
 	ProfileCatalog             bool `json:"profile_catalog" doc:"Whether listAdminUserProfileCatalogItems, queryAdminUserProfileCatalogItems, getAdminUserProfileCatalogFilters and getAdminUserProfileCatalogItem can search and read the catalog as one profile of an account sees it, with that profile's access and watch state. False without a pagination signing secret, which the catalog pages need; the filters and item reads work without one"`
 	ProfileLibraries           bool `json:"profile_libraries" doc:"Whether listAdminUserProfileLibraries lists the libraries one profile of an account sees, resolved by the server, with include_hidden and hidden_by_profile"`
@@ -86,6 +86,10 @@ type AdminAccountCapabilitiesOutputBody struct {
 	TitleAllowances            bool `json:"title_allowances" doc:"Whether the /admin/users/{id}/profiles/{profile_id}/allowed-titles and allowed-collections operations and listAdminUserTitleAllowanceProfiles read and change the titles and personal collections a profile is allowed above its limits. False on a server whose user store cannot keep allowances, where those operations answer 503"`
 	ServerCollectionAllowances bool `json:"server_collection_allowances" doc:"Whether the /admin/users/{id}/profiles/{profile_id}/allowed-server-collections operations read and change the server collections a profile is allowed live above its limits. False on a server whose user store cannot keep allowances, where those operations answer 503"`
 	HomeDismissals             bool `json:"home_dismissals" doc:"Whether listAdminUserProfileHomeDismissals, dismissAdminUserProfileHomeItem and undismissAdminUserProfileHomeItem list, dismiss and restore a profile's Continue Watching and Next Up cards"`
+	SignInLinks                bool `json:"sign_in_links" doc:"Whether createAdminUserSignInLink can make sign-in links: the server's public URL is set. For one account, read its local_password_allowed, which says whether the account passes the local-password rule a link needs; this member says whether the server has what every link needs besides"`
+	SignInLinkEmail            bool `json:"sign_in_link_email" doc:"Whether createAdminUserSignInLink can also email the link: sign_in_links, and a mail server is configured"`
+	AppKeys                    bool `json:"app_keys" doc:"Whether listAdminUserAppKeys, revokeAdminUserDeviceKey, revokeAdminUserPersonKey and denyAdminUserPendingKey are served. Read the app key capability (getAppKeyCapability) for whether keys sign in now"`
+	ProfileSetEdits            bool `json:"profile_set_edits" doc:"Whether listAdminUserProfileSetEdits, clearAdminUserProfileOverride, clearAdminUserHiddenProfile and dismissAdminUserSettledProfileEdit can show and clear the edits made on this server to profiles from an account's app"`
 }
 
 type AdminAccountPolicyInput struct {
@@ -123,7 +127,7 @@ type AdminAccountUpdateBody struct {
 	Role                  *string      `json:"role,omitempty" enum:"admin,user"`
 	Permissions           []Permission `json:"permissions,omitempty"`
 	Enabled               *bool        `json:"enabled,omitempty"`
-	BreakGlass            *bool        `json:"break_glass,omitempty" doc:"Make the admin account a break-glass account, which keeps local password sign-in while the server turns it off, or clear it. Clearing it also turns off local password sign-in for an account with a usable OIDC or LDAP link unless the account must replace a temporary password or the same update sets a password. Only admins may hold it, and only the server Owner may set or clear it (403 permission_denied otherwise); clearing the last usable one while local password sign-in is off is 409 break_glass_required"`
+	BreakGlass            *bool        `json:"break_glass,omitempty" doc:"Make the admin account a break-glass account, which keeps local password sign-in while the server turns it off, or clear it. Clearing it also turns off local password sign-in for an account with a usable OIDC or LDAP link unless the account must replace a temporary password or the same update sets a password. Only admins may hold it, and only the server Owner may set or clear it (403 permission_denied otherwise); clearing the last usable one while local password sign-in is off is 409 break_glass_required; setting it, while local password sign-in is off, on an account whose Silo app keys would then be its only way in (no usable password, no usable sign-in provider account) is 409 last_sign_in_method"`
 }
 type AdminAccountCreateInput struct {
 	Body    AdminAccountCreateBody
@@ -144,8 +148,9 @@ type AdminAccountImpersonateInput struct {
 	UserAgent string `header:"User-Agent"`
 }
 type AdminAccountProfile struct {
-	ID   ID     `json:"id"`
-	Name string `json:"name"`
+	ID     ID      `json:"id"`
+	SyncID *string `json:"sync_id" nullable:"true" format:"uuid" doc:"The profile's shared ID: a lower-case UUID that is the same for this profile on every server its person uses; null when the profile has none"`
+	Name   string  `json:"name"`
 	ProfileAvatar
 	HasPIN     bool            `json:"has_pin" doc:"Whether the profile is locked with a PIN"`
 	IsPrimary  bool            `json:"is_primary" doc:"The household parent (not the server admin role)"`
@@ -280,6 +285,7 @@ func registerAdminAccounts(reg *Registry) {
 		out.Body.ExactIdentityFilter = reg.deps.AdminUsers != nil
 		out.Body.AccountDevices = reg.deps.AdminAccountDevices != nil
 		out.Body.LoginSessions = reg.deps.AdminLoginSessions != nil && reg.deps.AdminLoginSessions.AdminLoginSessionsAvailable()
+		out.Body.AppKeys = reg.deps.AdminAppKeys != nil
 		out.Body.WatchSummary = reg.deps.AdminWatchSummary != nil
 		out.Body.AccountDownloads = reg.deps.AdminAccountDownloads != nil
 		out.Body.RequestUsage = reg.deps.AdminRequestUsage != nil
@@ -287,6 +293,15 @@ func registerAdminAccounts(reg *Registry) {
 		out.Body.ProfileAvatars = reg.deps.AdminAccounts != nil
 		out.Body.ProfileSections = reg.deps.AdminAccounts != nil && reg.deps.ViewerAccess != nil && reg.deps.AdminProfileSections != nil
 		out.Body.ProfileManagement = reg.deps.AdminAccounts != nil && reg.deps.Profiles != nil
+		out.Body.ProfileSetEdits = reg.deps.AdminAccounts != nil && reg.deps.ProfileSetEdits != nil &&
+			reg.deps.ProfileSet != nil && reg.deps.ProfileSet.ProfileSetSupported()
+		if links := reg.deps.SignInLinks; links != nil {
+			caps, err := links.SignInLinkCapabilities(ctx)
+			if err != nil {
+				return nil, serviceProblem(err)
+			}
+			out.Body.SignInLinks, out.Body.SignInLinkEmail = caps.Links, caps.Email
+		}
 		reg.adminProfileCapabilities(&out.Body)
 		if resets := reg.deps.PasswordResets; resets != nil {
 			caps := resets.PasswordResetCapabilities(ctx)
@@ -402,7 +417,7 @@ func registerAdminAccounts(reg *Registry) {
 		}
 		items := make([]AdminAccountProfile, 0, len(rows))
 		for _, row := range rows {
-			items = append(items, AdminAccountProfile{ID: ID(row.ID), Name: row.Name, ProfileAvatar: profileAvatarOf(row.Avatar, row.AvatarURL, row.AvatarSource), HasPIN: row.HasPIN, IsPrimary: row.IsPrimary, IsChild: row.IsChild, LastSeenAt: nullableInstantOf(row.LastSeenAt)})
+			items = append(items, AdminAccountProfile{ID: ID(row.ID), SyncID: syncIDOf(row.SyncID), Name: row.Name, ProfileAvatar: profileAvatarOf(row.Avatar, row.AvatarURL, row.AvatarSource), HasPIN: row.HasPIN, IsPrimary: row.IsPrimary, IsChild: row.IsChild, LastSeenAt: nullableInstantOf(row.LastSeenAt)})
 		}
 		return &AdminAccountProfilesOutput{Body: Paginated(items, "")}, nil
 	})

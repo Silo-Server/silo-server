@@ -22,7 +22,7 @@ func TestBandwidthProbePurposeAndBytes(t *testing.T) {
 		}
 		got := socketProxyRequest(t, server.Client(), http.MethodGet, server.URL+"/stream/bandwidth-probe/"+token+"?size=4096", nil)
 		if method == streamtoken.PlayMethodBandwidthProbe {
-			if got.status != 200 || len(got.body) != 4096 {
+			if got.status != 200 || len(got.body) != 4096 || got.header.Get("Silo-Probe-Group") != "supported" {
 				t.Fatalf("probe: status=%d bytes=%d", got.status, len(got.body))
 			}
 			if receipt := got.header.Get(streamtoken.ConnectionReceiptHeader); receipt != "" {

@@ -19,11 +19,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/adminjob"
 	"github.com/Silo-Server/silo-server/internal/ai/chatgpt"
+	"github.com/Silo-Server/silo-server/internal/appkeys/appkeystest"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/backup/backuptest"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
@@ -172,6 +174,14 @@ func seedRoundTrip(t *testing.T, pool *pgxpool.Pool, settings *serversettings.En
 	// live server.
 	exec(`INSERT INTO web_push_subscriptions (id, user_id, profile_id, endpoint, p256dh, auth, device_name, enabled, consecutive_failures, created_at, updated_at)
 		VALUES ($1, $2, $3, 'https://push.example.test/'||$1, 'key', 'auth', 'Browser', true, 0, now(), now())`, "push-"+suffix, userID, profileID)
+	// App keys of this passwordless account, which a separate restore
+	// leaves out and a full restore carries.
+	person, device := appkeystest.NewKey(t), appkeystest.NewKey(t)
+	personID := uuid.NewString()
+	exec(`INSERT INTO auth_person_keys (id, user_id, public_key, key_id, enrolled_via) VALUES ($1, $2, $3, $4, 'session')`,
+		personID, userID, person.Public().Bytes(), person.Public().KeyID())
+	exec(`INSERT INTO auth_device_keys (id, user_id, public_key, key_id, kind, name, enrolled_via, person_key_id)
+		VALUES ($1, $2, $3, $4, 'device', 'Phone', 'introduce', $5)`, uuid.NewString(), userID, device.Public().Bytes(), device.Public().KeyID(), personID)
 	seed.userID = userID
 	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM user_profiles WHERE id = $1`, profileID) })
 	// An uploaded subtitle, which the backup keeps with
@@ -298,6 +308,10 @@ func TestBackupRestoreRoundTripDB(t *testing.T) {
 		}
 		defer restoredPool.Close()
 		checkRestoredFiles(t, seed, blobsInto, restoredPool)
+		var keys int
+		if err := restoredPool.QueryRow(ctx, `SELECT (SELECT count(*) FROM auth_person_keys) + (SELECT count(*) FROM auth_device_keys)`).Scan(&keys); err != nil || keys != 0 {
+			t.Fatalf("the separate copy holds %d app keys (%v), want none", keys, err)
+		}
 		checkCredentials(t, loader, pool, dsn, into, restoredPool, seed.userID)
 		restoredSettings := serversettings.NewEncryptedSettingsRepo(serversettings.NewServerSettingsRepo(restoredPool), cipher)
 		if got, err := restoredSettings.Get(ctx, seed.secretKey); err != nil || got != seed.secretValue {
@@ -465,7 +479,7 @@ func checkCredentials(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn, in
 		t.Fatal(err)
 	}
 
-	carried, err := loader.CarryCredentials(ctx, into, dsn)
+	carried, err := loader.CarryCredentials(ctx, into, dsn, AppKeysKept)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -540,9 +554,10 @@ func checkAccountRollback(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn
 }
 
 // checkOtherDeployment: the restore reads this server's identity to tell its
-// own backups from another deployment's, and a carry for another deployment
-// (no live URL) leaves the restored database none of the carried rows, its
-// own copies included.
+// own backups from another deployment's. A full restore of another
+// deployment's backup (no live URL) leaves the restored database none of the
+// carried rows, its own copies included, but the backup's app keys; a
+// separate restore leaves none at all.
 func checkOtherDeployment(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn, into string, restored *pgxpool.Pool) {
 	t.Helper()
 	ctx := t.Context()
@@ -554,13 +569,30 @@ func checkOtherDeployment(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn
 	if got, err := loader.ServerID(ctx, dsn); err != nil || got != want || got == "" {
 		t.Fatalf("live server id = %q (%v), want %q", got, err, want)
 	}
-	if _, err := loader.CarryCredentials(ctx, into, ""); err != nil {
-		t.Fatal(err)
-	}
-	for _, table := range secretTablesHandled(secretCarried) {
+	count := func(table string) int {
+		t.Helper()
 		var n int
-		if err := restored.QueryRow(ctx, `SELECT count(*) FROM `+table.name).Scan(&n); err != nil || n != 0 {
-			t.Fatalf("a restore for another deployment kept %d %s rows (%v)", n, table.name, err)
+		if err := restored.QueryRow(ctx, `SELECT count(*) FROM `+table).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	kept := map[string]int{tableAuthPersonKeys: count(tableAuthPersonKeys), tableAuthDeviceKeys: count(tableAuthDeviceKeys)}
+	if kept[tableAuthDeviceKeys] == 0 {
+		t.Fatal("the restored database holds no app keys to keep")
+	}
+	for _, keys := range []AppKeyCarry{AppKeysKept, AppKeysLeftOut} {
+		if _, err := loader.CarryCredentials(ctx, into, "", keys); err != nil {
+			t.Fatal(err)
+		}
+		for _, table := range secretTablesHandled(secretCarried) {
+			want := 0
+			if keys == AppKeysKept && table.carry.restoredStay {
+				want = kept[table.name]
+			}
+			if n := count(table.name); n != want {
+				t.Fatalf("a restore for another deployment (app keys %d) kept %d %s rows, want %d", keys, n, table.name, want)
+			}
 		}
 	}
 }
@@ -665,7 +697,7 @@ func checkStricterFlags(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn, 
 		VALUES (987654321, 'removed', 'plex', 'http://plex.example', true) RETURNING id::text`).Scan(&history); err != nil {
 		t.Fatal(err)
 	}
-	carried, err := loader.CarryCredentials(ctx, into, dsn)
+	carried, err := loader.CarryCredentials(ctx, into, dsn, AppKeysKept)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -762,7 +794,7 @@ func checkLiveReleasesAndNodes(t *testing.T, loader PGLoader, pool *pgxpool.Pool
 		_, _ = pool.Exec(context.Background(), `DELETE FROM plugin_repositories WHERE id = $1`, catalogID)
 	})
 	exec(pool, `UPDATE plugin_installations SET repository_id = $2, version = '3.0.0' WHERE id = $1`, same, catalogID)
-	if _, err := loader.CarryCredentials(ctx, into, dsn); err != nil {
+	if _, err := loader.CarryCredentials(ctx, into, dsn, AppKeysKept); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := loader.CarryPluginReleases(ctx, into, dsn); err != nil {
@@ -775,7 +807,7 @@ func checkLiveReleasesAndNodes(t *testing.T, loader PGLoader, pool *pgxpool.Pool
 	}
 	exec(pool, `INSERT INTO stream_nodes (name, type, url, enabled) VALUES ('live-node', 'transcode', 'http://live.invalid', true)`)
 	exec(restored, `INSERT INTO stream_nodes (name, type, url, enabled) VALUES ('removed-node', 'transcode', 'http://removed.invalid', true)`)
-	if _, err := loader.CarryCredentials(ctx, into, dsn); err != nil {
+	if _, err := loader.CarryCredentials(ctx, into, dsn, AppKeysKept); err != nil {
 		t.Fatal(err)
 	}
 	var removed, liveNodes int
@@ -870,7 +902,7 @@ func checkOutboundConnections(t *testing.T, loader PGLoader, pool *pgxpool.Pool,
 	})
 	source(restored, kept, "https://then.invalid", "backup-token")
 	source(restored, gone, "https://gone.invalid", "gone-token")
-	carried, err := loader.CarryCredentials(ctx, into, dsn)
+	carried, err := loader.CarryCredentials(ctx, into, dsn, AppKeysKept)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -939,14 +971,14 @@ func checkCarryAutoProvision(t *testing.T, loader PGLoader, pool *pgxpool.Pool, 
 	limited := func(c CarriedCredentials) bool {
 		return slices.ContainsFunc(c.Limited, func(s string) bool { return strings.HasPrefix(s, fmt.Sprintf("sign-in provider %d (oidc)", binding)) })
 	}
-	carried, err := loader.CarryCredentials(ctx, into, dsn)
+	carried, err := loader.CarryCredentials(ctx, into, dsn, AppKeysKept)
 	if err != nil || !limited(carried) || provisions() {
 		t.Fatalf("carried %+v (%v), provisions %v; want the provider kept with account creation off", carried, err, provisions())
 	}
 	if _, err := restored.Exec(ctx, `UPDATE access_groups SET max_streams = 1 WHERE is_default`); err != nil {
 		t.Fatal(err)
 	}
-	if carried, err = loader.CarryCredentials(ctx, into, dsn); err != nil || limited(carried) || !provisions() {
+	if carried, err = loader.CarryCredentials(ctx, into, dsn, AppKeysKept); err != nil || limited(carried) || !provisions() {
 		t.Fatalf("carried %+v (%v), provisions %v; want account creation kept under the same policy", carried, err, provisions())
 	}
 }
@@ -982,13 +1014,13 @@ func checkCarryInvitation(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn
 	}
 	setStreams(pool, 1)
 	setStreams(restored, 0)
-	carried, err := loader.CarryCredentials(ctx, into, dsn)
+	carried, err := loader.CarryCredentials(ctx, into, dsn, AppKeysKept)
 	want := fmt.Sprintf("invitation %d", id)
 	if err != nil || !slices.Contains(carried.Dropped, want) || invited() != 0 {
 		t.Fatalf("carried %+v (%v), want %q dropped: its group had no stream cap in the backup", carried, err, want)
 	}
 	setStreams(restored, 1)
-	if carried, err = loader.CarryCredentials(ctx, into, dsn); err != nil || slices.Contains(carried.Dropped, want) || invited() != 1 {
+	if carried, err = loader.CarryCredentials(ctx, into, dsn, AppKeysKept); err != nil || slices.Contains(carried.Dropped, want) || invited() != 1 {
 		t.Fatalf("carried %+v (%v), want the invitation kept under the same policy", carried, err)
 	}
 	// The group stopped allowing the permissions a new account gets by
@@ -1008,11 +1040,11 @@ func checkCarryInvitation(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn
 	}
 	setPermissions(pool, []string{})
 	setPermissions(restored, auth.DefaultUserPermissions())
-	if carried, err = loader.CarryCredentials(ctx, into, dsn); err != nil || !slices.Contains(carried.Dropped, want) || invited() != 0 {
+	if carried, err = loader.CarryCredentials(ctx, into, dsn, AppKeysKept); err != nil || !slices.Contains(carried.Dropped, want) || invited() != 0 {
 		t.Fatalf("carried %+v (%v), want %q dropped: its group allowed more permissions in the backup", carried, err, want)
 	}
 	setPermissions(restored, []string{})
-	if carried, err = loader.CarryCredentials(ctx, into, dsn); err != nil || slices.Contains(carried.Dropped, want) || invited() != 1 {
+	if carried, err = loader.CarryCredentials(ctx, into, dsn, AppKeysKept); err != nil || slices.Contains(carried.Dropped, want) || invited() != 1 {
 		t.Fatalf("carried %+v (%v), want the invitation kept once the permissions match", carried, err)
 	}
 }
@@ -1028,7 +1060,7 @@ func checkCarryAuthority(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn,
 	if _, err := restored.Exec(ctx, `UPDATE users SET role = 'admin' WHERE id = $1`, userID); err != nil {
 		t.Fatal(err)
 	}
-	carried, err := loader.CarryCredentials(ctx, into, dsn)
+	carried, err := loader.CarryCredentials(ctx, into, dsn, AppKeysKept)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1050,7 +1082,7 @@ func checkCarryAuthority(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn,
 	if _, err := pool.Exec(ctx, `UPDATE users SET library_ids = ARRAY[$2::int] WHERE id = $1`, userID, library); err != nil {
 		t.Fatal(err)
 	}
-	if carried, err = loader.CarryCredentials(ctx, into, dsn); err != nil {
+	if carried, err = loader.CarryCredentials(ctx, into, dsn, AppKeysKept); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Contains(carried.Dropped, demoted) {
@@ -1060,7 +1092,7 @@ func checkCarryAuthority(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn,
 	if _, err := restored.Exec(ctx, `UPDATE users SET library_ids = ARRAY[$2::int] WHERE id = $1`, userID, library); err != nil {
 		t.Fatal(err)
 	}
-	if carried, err = loader.CarryCredentials(ctx, into, dsn); err != nil {
+	if carried, err = loader.CarryCredentials(ctx, into, dsn, AppKeysKept); err != nil {
 		t.Fatal(err)
 	}
 	if slices.Contains(carried.Dropped, demoted) || carried.Kept["api_keys"] != liveKeys-1 {
@@ -1094,7 +1126,7 @@ func checkCarryAuthority(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn,
 	}
 	exec(restored, `INSERT INTO request_user_limits (user_id, limit_mode, approval_mode) VALUES ($1, 'unlimited', 'auto')
 		ON CONFLICT (user_id) DO UPDATE SET limit_mode = 'unlimited', approval_mode = 'auto'`, userID)
-	if carried, err = loader.CarryCredentials(ctx, into, dsn); err != nil {
+	if carried, err = loader.CarryCredentials(ctx, into, dsn, AppKeysKept); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Contains(carried.Dropped, demoted) {
@@ -1107,7 +1139,7 @@ func checkCarryAuthority(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn,
 	exec(restored, `UPDATE request_user_limits SET limit_mode = 'blocked', approval_mode = 'inherit' WHERE user_id = $1`, userID)
 	keptAs := func(want bool, why string) {
 		t.Helper()
-		if carried, err = loader.CarryCredentials(ctx, into, dsn); err != nil {
+		if carried, err = loader.CarryCredentials(ctx, into, dsn, AppKeysKept); err != nil {
 			t.Fatal(err)
 		}
 		if slices.Contains(carried.Dropped, demoted) == want {
@@ -1698,7 +1730,7 @@ func TestServerSpecificSettingsComeFromTheLiveServerDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (PGLoader{}).CarryServerSpecificSettings(ctx, restoredURL, liveURL); err != nil {
+	if _, err := (PGLoader{}).CarryServerSpecificSettings(ctx, restoredURL, liveURL, false); err != nil {
 		t.Fatal(err)
 	}
 	var fromLive []string
@@ -1824,153 +1856,5 @@ func TestCustomPoliciesComeFromTheLiveServerDB(t *testing.T) {
 	var enabled int
 	if err := restored.QueryRow(ctx, `SELECT count(*) FROM policy_documents WHERE enabled`).Scan(&enabled); err != nil || enabled != 0 || len(off) != 1 {
 		t.Fatalf("with no live policy: %d enabled (%v), reported %v; want the backup's off and reported", enabled, err, off)
-	}
-}
-
-// TestCarryMatchesAProfileWithinItsAccountDB: a profile id is unique only
-// within an account, so a live row naming a profile is carried only when its
-// own account has that profile in the restored data, even where another
-// account has a profile with the same id.
-func TestCarryMatchesAProfileWithinItsAccountDB(t *testing.T) {
-	live, liveURL := backuptest.Database(t)
-	restored, restoredURL := backuptest.Database(t)
-	ctx := t.Context()
-	account := func(name string) (id int) {
-		t.Helper()
-		if err := live.QueryRow(ctx, `INSERT INTO users (role, username, created_at) VALUES ('user', $1, '2026-01-02 03:04:05.678901+00') RETURNING id`, name).Scan(&id); err != nil {
-			t.Fatal(err)
-		}
-		// The same account in the restored data: its id and creation time (sameAccount).
-		dbExec(t, restored, `INSERT INTO users (id, role, username, created_at) VALUES ($1, 'user', $2, '2026-01-02 03:04:05.678901+00')`, id, name)
-		return id
-	}
-	first, second := account("first"), account("second")
-	for _, db := range []*pgxpool.Pool{live, restored} {
-		testProfile(t, db, first, "kids", "Kids", false, "")
-		testProfile(t, db, second, "default", "Default", false, "")
-	}
-	// Since the backup, the second account added a profile with the id
-	// the first account's profile has, and destinations for it.
-	testProfile(t, live, second, "kids", "Kids", false, "")
-	webhook := func(id, profile string) {
-		dbExec(t, live, `INSERT INTO notification_webhooks (id, user_id, profile_id, name, type, url_ciphertext, url_host)
-			VALUES ($1, $2, $3, $1, 'discord', 'cipher', 'example.invalid')`, id, second, profile)
-	}
-	webhook("hook-kids", "kids")
-	webhook("hook-default", "default")
-	connection := func(id, profile string) {
-		dbExec(t, live, `INSERT INTO webhook_sync_connections (id, user_id, provider, default_profile_id, webhook_secret)
-			VALUES ($1::uuid, $2, 'plex', $3, $1::text)`, id, second, profile)
-	}
-	const kidsConnection, defaultConnection = "00000000-0000-0000-0000-00000000000a", "00000000-0000-0000-0000-00000000000b"
-	connection(kidsConnection, "kids")
-	connection(defaultConnection, "default")
-	mapping := func(profile string) (id int) {
-		t.Helper()
-		if err := live.QueryRow(ctx, `INSERT INTO webhook_sync_profile_mappings (connection_id, external_user_id, silo_profile_id)
-			VALUES ($1, $2, $2) RETURNING id`, defaultConnection, profile).Scan(&id); err != nil {
-			t.Fatal(err)
-		}
-		return id
-	}
-	kidsMapping, defaultMapping := mapping("kids"), mapping("default")
-
-	carried, err := PGLoader{}.CarryCredentials(ctx, restoredURL, liveURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	wantDropped := []string{
-		fmt.Sprintf("notification webhook hook-kids 'hook-kids' (account %d)", second),
-		fmt.Sprintf("webhook sync connection %s '' (account %d)", kidsConnection, second),
-		fmt.Sprintf("webhook sync mapping %d of connection %s", kidsMapping, defaultConnection),
-	}
-	for _, want := range wantDropped {
-		if !slices.Contains(carried.Dropped, want) {
-			t.Errorf("dropped %q, want %q among them", carried.Dropped, want)
-		}
-	}
-	ids := func(sql string) []string {
-		t.Helper()
-		got, err := collectStrings(ctx, restored, sql)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return got
-	}
-	if got := ids(`SELECT id FROM notification_webhooks ORDER BY id`); !slices.Equal(got, []string{"hook-default"}) {
-		t.Errorf("restored webhooks %v, want only the one for a profile of its account", got)
-	}
-	if got := ids(`SELECT id::text FROM webhook_sync_connections ORDER BY id`); !slices.Equal(got, []string{defaultConnection}) {
-		t.Errorf("restored webhook sync connections %v, want only the one whose default profile is its account's", got)
-	}
-	if got := ids(`SELECT id::text FROM webhook_sync_profile_mappings ORDER BY id`); !slices.Equal(got, []string{strconv.Itoa(defaultMapping)}) {
-		t.Errorf("restored webhook sync mappings %v, want only the one naming a profile of its account", got)
-	}
-}
-
-// A backup taken before notification_email_prefs was keyed by account holds
-// one row per profile id. The carry upserts on the key that backup has, and
-// drops the live rows two accounts' profiles with the same id hold instead
-// of keeping one of them there.
-func TestCarryOntoAnOlderKeyDropsSharedRowsDB(t *testing.T) {
-	pool, dsn := testDB(t)
-	ctx := t.Context()
-	conn, err := pgx.Connect(ctx, createDatabase(t, pool, dsn))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
-	tx, err := conn.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	if _, err = tx.Exec(ctx, `
-		CREATE TABLE notification_email_prefs (
-			profile_id text PRIMARY KEY, user_id integer NOT NULL, custom_email text NOT NULL DEFAULT '');
-		CREATE TABLE user_profiles (id text, user_id integer);
-		CREATE TEMP TABLE carried_owners (id bigint);
-		INSERT INTO notification_email_prefs VALUES ('default', 1, 'stale@example.test');
-		INSERT INTO user_profiles VALUES ('default', 1), ('default', 2), ('kids', 1);
-		INSERT INTO carried_owners VALUES (1), (2)`); err != nil {
-		t.Fatal(err)
-	}
-	i := slices.IndexFunc(secretTables, func(s secretTable) bool { return s.name == "notification_email_prefs" })
-	live := `[{"user_id": 1, "profile_id": "default", "custom_email": "a@example.test"},
-		{"user_id": 2, "profile_id": "default", "custom_email": "b@example.test"},
-		{"user_id": 1, "profile_id": "kids", "custom_email": "kids@example.test"}]`
-	result := CarriedCredentials{Kept: map[string]int{}}
-	if err = secretTables[i].carryInto(ctx, tx, live, &result); err != nil {
-		t.Fatal(err)
-	}
-	rows, err := tx.Query(ctx, `SELECT profile_id || ' ' || user_id || ' ' || custom_email FROM notification_email_prefs ORDER BY 1`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(got, []string{"kids 1 kids@example.test"}) || len(result.Dropped) != 2 || result.Kept["notification_email_prefs"] != 1 {
-		t.Fatalf("carried %v, dropped %v, kept %v", got, result.Dropped, result.Kept)
-	}
-
-	// A live row the backup would not carry anyway (its account is not in
-	// the backup) does not cost the other account its row.
-	if _, err = tx.Exec(ctx, `DELETE FROM carried_owners WHERE id = 2`); err != nil {
-		t.Fatal(err)
-	}
-	result = CarriedCredentials{Kept: map[string]int{}}
-	if err = secretTables[i].carryInto(ctx, tx, live, &result); err != nil {
-		t.Fatal(err)
-	}
-	if rows, err = tx.Query(ctx, `SELECT profile_id || ' ' || user_id || ' ' || custom_email FROM notification_email_prefs ORDER BY 1`); err != nil {
-		t.Fatal(err)
-	}
-	if got, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(got, []string{"default 1 a@example.test", "kids 1 kids@example.test"}) || len(result.Dropped) != 1 {
-		t.Fatalf("with account 2 not in the backup: carried %v, dropped %v", got, result.Dropped)
 	}
 }

@@ -308,6 +308,36 @@ func TestJellyfinPersonReadsMatchNativeVisibilityPostgres(t *testing.T) {
 			t.Fatalf("page %+v, total %d", page, total)
 		}
 	})
+	t.Run("search terms match literal punctuation", func(t *testing.T) {
+		literalName := `Actor %_ _ a_c A\B`
+		otherName := "Actor Garcia Aab AB"
+		exec("UPDATE people SET name = $1 WHERE id = $2", literalName, ids[movieCast])
+		exec("UPDATE people SET name = $1 WHERE id = $2", otherName, ids[visibleAndHidden])
+
+		for _, term := range []string{"%", "_", "%_", "a_c", `a\b`} {
+			for _, contentID := range []string{"", movie} {
+				page, total, err := repo.SearchVisibleWithOptions(ctx, PersonSearchOptions{
+					Term: term, LibraryID: movies, ContentID: contentID, Limit: 20, IncludeTotal: true,
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				names := make([]string, 0, len(page))
+				for _, person := range page {
+					names = append(names, person.Name)
+				}
+				scope := "library"
+				if contentID != "" {
+					scope = "item"
+				}
+				if total != 1 || !slices.Equal(names, []string{literalName}) {
+					t.Errorf("%s search %q returned %q (total %d), want [%q] (total 1)", scope, term, names, total, literalName)
+				} else {
+					t.Logf("%s search %q returned %q (total %d)", scope, term, names, total)
+				}
+			}
+		}
+	})
 }
 
 // TestPersonSearchRanksExactNamesFirstWithCustomPlansPostgres pins v2 people

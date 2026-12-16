@@ -1992,10 +1992,11 @@ func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts Pe
 		// a space does. A search inside one item checks only its few
 		// credits, so it keeps matching anywhere.
 		personConditions = append(personConditions, fmt.Sprintf("(p.name ILIKE $%d OR p.name ILIKE $%d)", argIdx, argIdx+1))
-		args = append(args, opts.Term+"%", "% "+opts.Term+"%")
+		term := escapeLikeLiteral(opts.Term)
+		args = append(args, term+"%", "% "+term+"%")
 		argIdx += 2
 	case opts.Term != "":
-		addName("p.name ILIKE '%%' || $%d || '%%'", opts.Term)
+		addName("p.name ILIKE '%%' || $%d || '%%'", escapeLikeLiteral(opts.Term))
 	}
 	if opts.NameStartsWith != "" {
 		addName("LOWER(p.name) LIKE $%d ESCAPE '\\'", likePrefixPattern(opts.NameStartsWith))

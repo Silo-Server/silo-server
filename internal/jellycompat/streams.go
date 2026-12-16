@@ -742,8 +742,11 @@ func (h *PlaybackHandler) HandleVideoStream(w http.ResponseWriter, r *http.Reque
 	// a long-lived direct-play range transfer emits no progress reports, and
 	// without the transport marker stale cleanup reaps the session mid-stream.
 	if h.sessionMgr != nil && playSession.UpstreamSessionID != "" {
-		if err := h.sessionMgr.BeginTransport(playSession.UpstreamSessionID); err == nil {
-			upstreamSessionID := playSession.UpstreamSessionID
+		upstreamSessionID := playSession.UpstreamSessionID
+		w = httpstream.NotifyDelivery(w, r, func() {
+			h.sessionMgr.TouchPlayback(upstreamSessionID, playback.WholeStream)
+		})
+		if err := h.sessionMgr.BeginTransport(upstreamSessionID); err == nil {
 			defer func() {
 				_ = h.sessionMgr.EndTransport(upstreamSessionID)
 			}()
@@ -1100,7 +1103,7 @@ func writeCompatTranscodeError(w http.ResponseWriter, err error) {
 		// No rebuild can serve the playlist the player holds, so the session
 		// is gone, as for one that has ended.
 		writeError(w, http.StatusNotFound, "NotFound", "Transcode session not found")
-	case errors.Is(err, playback.ErrManifestNotReady):
+	case errors.Is(err, playback.ErrManifestNotReady), errors.Is(err, playback.ErrKeyframePlanUnavailable):
 		writeError(w, http.StatusServiceUnavailable, "NotReady", "Transcode playlist not ready")
 	case errors.Is(err, playback.ErrTranscodeFailed):
 		writeError(w, http.StatusInternalServerError, "TranscodeFailed", "Transcode session failed")
@@ -1219,6 +1222,23 @@ func (h *PlaybackHandler) HandleHLSSegment(w http.ResponseWriter, r *http.Reques
 	}
 	segmentSourceFileID := source.FileID
 	attachCompatStream(r.Context(), session, playSession, segmentSourceFileID)
+	name := chiURLParam(r, "segmentId")
+	ext := chiURLParam(r, "segmentContainer")
+	requestedSegment := -1
+	if segNum, parseErr := playback.ParseSegmentNumber(name); parseErr == nil {
+		requestedSegment = segNum
+	}
+	// Whichever path below serves or relays the segment, it is playback
+	// progress once its bytes are out, unless it is one of the few segments
+	// just counted. A name without an index is an init segment, which a player
+	// that is playing follows with media. Like the rest of this handler it is
+	// not contact, which only reports and pings refresh.
+	if requestedSegment >= 0 {
+		upstreamSessionID := playSession.UpstreamSessionID
+		w = httpstream.NotifySegmentDelivery(w, r, func() {
+			h.sessionMgr.TouchPlayback(upstreamSessionID, requestedSegment)
+		})
+	}
 	playSession, err := h.prepareCompatSegmentRecipe(r.Context(), playSession, *source)
 	if err != nil {
 		writeCompatTranscodeError(w, err)
@@ -1229,7 +1249,7 @@ func (h *PlaybackHandler) HandleHLSSegment(w http.ResponseWriter, r *http.Reques
 			writeCompatSessionEnded(w)
 			return
 		}
-		segmentName := chiURLParam(r, "segmentId") + "." + chiURLParam(r, "segmentContainer")
+		segmentName := name + "." + ext
 		local, relayErr := h.relayRemoteCompat(r.Context(), playSession, func(nodeURL string) error {
 			return h.proxyRemoteCompatSegment(w, r, nodeURL, playSession.UpstreamSessionID, segmentName)
 		})
@@ -1249,13 +1269,6 @@ func (h *PlaybackHandler) HandleHLSSegment(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
-	name := chiURLParam(r, "segmentId")
-	ext := chiURLParam(r, "segmentContainer")
-
-	requestedSegment := -1
-	if segNum, parseErr := playback.ParseSegmentNumber(name); parseErr == nil {
-		requestedSegment = segNum
-	}
 	// Recover the playback session and local runtime as one transaction. If a
 	// frozen tone-map recipe cannot be rebuilt, the manager rolls back the exact
 	// provisional playback session before this handler returns an error.
@@ -3215,9 +3228,10 @@ func (h *PlaybackHandler) ensureTranscodeManifestWithToneMapMode(
 		// transcode. Either the play has already ended, or its session expired
 		// and the play can still resume, which a teardown here would prevent by
 		// deleting its row.
-		// A file lookup that failed without finding the file missing keeps the
-		// play too, so the client's retry finds it.
+		// Temporary file lookup and keyframe read failures need the same
+		// play and recipe when the client retries the manifest.
 		if !errors.Is(err, errCompatUpstreamSessionGone) && !errors.Is(err, errCompatFileLookupUnavailable) &&
+			!errors.Is(err, playback.ErrKeyframePlanUnavailable) &&
 			(requestErr == nil || !errors.Is(err, requestErr)) {
 			h.teardownPlaySession(ctx, playSession, nil, nil)
 		}
@@ -3291,9 +3305,10 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 			localRecipe.TranscodeNodeURL = ""
 			if requiredToneMapMode != "" && ps.Recipe.ToneMapMode != requiredToneMapMode {
 				// Fall through to build a newly validated recipe in the required mode.
-			} else if reconstructed, reconstructErr := h.tm.ReconstructTranscodeWithError(ctx, upstreamSessionID, -1, localRecipe); reconstructErr != nil && ps.Recipe.ToneMapMode != "" {
-				// A frozen tone-map recipe must not be bypassed by a fresh plan after
-				// execution-time source validation fails.
+			} else if reconstructed, reconstructErr := h.tm.ReconstructTranscodeWithError(ctx, upstreamSessionID, -1, localRecipe); reconstructErr != nil &&
+				(ps.Recipe.ToneMapMode != "" || localRecipe.KeyframePlanned || localRecipe.KeyframePlanResume || errors.Is(reconstructErr, playback.ErrKeyframePlanChanged)) {
+				// A fresh start could bypass tone-map validation or replace the
+				// player's planned playlist with different segment boundaries.
 				return nil, reconstructErr
 			} else if reconstructed != nil && compatTranscodeSessionUsesToneMapMode(reconstructed, requiredToneMapMode) {
 				// ReconstructTranscodeWithError may return a runtime that raced into

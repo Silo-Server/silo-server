@@ -27,6 +27,13 @@ func IsOriginalLanguagePreference(preference string) bool {
 	return mediatrack.IsOriginalLanguagePreference(preference)
 }
 
+// ResolveAudioLanguage returns the language SelectAudioTrack should prefer for
+// a resolved playback.audio_language: the item's original language when it is
+// unset or an original-language alias.
+func ResolveAudioLanguage(preference string, original func() string) (language string, usesOriginal bool) {
+	return mediatrack.ResolveAudioLanguage(preference, original)
+}
+
 // SelectAudioTrack determines which audio track to use based on preferences.
 func SelectAudioTrack(tracks []models.AudioTrack, preferredLang string, seriesPref *AudioTrackPreference) int {
 	return mediatrack.SelectAudioTrack(tracks, preferredLang, seriesPref)
