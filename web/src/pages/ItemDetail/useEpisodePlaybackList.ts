@@ -18,9 +18,13 @@ export function useEpisodePlaybackList(
 ) {
   const needsUnscopedFiles =
     libraryId !== undefined && episodes.some((episode) => (episode.files?.length ?? 0) === 0);
-  const { data } = useSeasonEpisodes(needsUnscopedFiles ? seriesId : undefined, seasonNumber);
+  const { data, isError, refetch } = useSeasonEpisodes(
+    needsUnscopedFiles ? seriesId : undefined,
+    seasonNumber,
+  );
   return {
     episodes: (needsUnscopedFiles ? data?.episodes : undefined) ?? episodes,
     pending: needsUnscopedFiles && !data,
+    retry: needsUnscopedFiles && !data && isError ? () => void refetch() : undefined,
   };
 }

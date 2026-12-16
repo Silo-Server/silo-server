@@ -10,7 +10,7 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useOverlayPrefs } from "@/hooks/useOverlayPrefs";
 import { useT } from "@/i18n";
 import { getSeasonDisplayTitle } from "@/lib/seasonLabels";
-import { formatEpisodeLabel } from "@/lib/episodeCardLabels";
+import { useEpisodeTargetLabel } from "../useEpisodeTargetLabel";
 import { EPISODES_PER_PAGE, episodePage, rangeLabel, rowForEpisode } from "../seriesNavigation";
 import { episodeLinkLibraryId, formatSeasonProgress } from "../itemDetailLayout";
 import EpisodeCard from "./EpisodeCard";
@@ -26,6 +26,7 @@ interface Props {
   episodes: EpisodeListItem[];
   playbackEpisodes: EpisodeListItem[];
   unscopedPending: boolean;
+  retryPlayback?: () => void;
   selectedId?: string;
   playId?: string;
   episodeLabels?: string;
@@ -42,6 +43,7 @@ export default function EpisodeCarousel({
   episodes,
   playbackEpisodes,
   unscopedPending,
+  retryPlayback,
   selectedId,
   playId,
   episodeLabels,
@@ -54,18 +56,23 @@ export default function EpisodeCarousel({
 }: Props) {
   const t = useT();
   const navigate = useNavigate();
-  const [showSeason, setShowSeason] = useState(false);
+  // Keep observing the overview after closing it so an accepted translation can finish.
+  const [panel, setPanel] = useState<"unopened" | "open" | "closed">("unopened");
+  const showSeason = panel === "open";
   const [browse, setBrowse] = useState<{ page: number; index: number }>();
   // Only reset season-specific controls. Keep the pill strip and its focus
   // mounted while the new episode list loads.
   const [previousSeason, setPreviousSeason] = useState(season.content_id);
   if (previousSeason !== season.content_id) {
     setPreviousSeason(season.content_id);
-    setShowSeason(false);
+    setPanel("unopened");
     setBrowse(undefined);
   }
   // One translation job covers the season overview and all its episodes.
-  const detail = useCatalogItemDetail(showSeason ? season.content_id : undefined, libraryId);
+  const detail = useCatalogItemDetail(
+    panel === "unopened" || previousSeason !== season.content_id ? undefined : season.content_id,
+    libraryId,
+  );
   const pendingLanguage = episodes.find(
     (e) => e.pending_translation_language,
   )?.pending_translation_language;
@@ -76,6 +83,7 @@ export default function EpisodeCarousel({
     pending_translation_language: pendingLanguage ?? detail.data?.pending_translation_language,
   });
   const target = rowForEpisode(episodes, playId);
+  const targetLabel = useEpisodeTargetLabel(target, playId, episodeLabels, libraryId);
   const currentId = selectedId ?? target?.content_id;
   const wide = useMediaQuery("(min-width: 48rem)");
   const lastPage = Math.max(0, Math.ceil(episodes.length / EPISODES_PER_PAGE) - 1);
@@ -121,6 +129,7 @@ export default function EpisodeCarousel({
     }
     navigate(buildItemHref({ contentId: id, libraryId: episodeLinkLibraryId(row, libraryId) }), {
       replace: true,
+      state: { preserveScroll: !!selectedId },
     });
   }
   function goTarget() {
@@ -168,7 +177,7 @@ export default function EpisodeCarousel({
             page={page}
             onSelect={openEpisode}
             episodeLabels={episodeLabels}
-            target={target}
+            targetLabel={targetLabel}
             onTarget={goTarget}
             onPage={go}
           />
@@ -187,7 +196,7 @@ export default function EpisodeCarousel({
             aria-label={[getSeasonDisplayTitle(season), t("web.detail.actions.more")].join(
               t("web.detail.separator.dot"),
             )}
-            onClick={() => setShowSeason((v) => !v)}
+            onClick={() => setPanel(showSeason ? "closed" : "open")}
           >
             <Ellipsis aria-hidden="true" />
           </Button>
@@ -199,6 +208,14 @@ export default function EpisodeCarousel({
           )}
         </div>
       </div>
+      {showSeason && retryPlayback && (
+        <div role="alert" className="flex items-center gap-3 text-sm">
+          {t("web.detail.page.itemLoadFailed")}
+          <Button variant="outline" size="sm" onClick={retryPlayback}>
+            {t("common.retry")}
+          </Button>
+        </div>
+      )}
       {showSeason && (
         <SeasonDetails
           query={detail}
@@ -239,6 +256,7 @@ export default function EpisodeCarousel({
                   episode={episode}
                   playbackEpisode={playback?.get(episode.content_id) ?? episode}
                   current={episode === selected}
+                  preserveScroll={!!selectedId}
                   libraryId={libraryId}
                   episodeLabels={episodeLabels}
                   overlayPrefs={prefs}
@@ -263,10 +281,10 @@ export default function EpisodeCarousel({
             <ChevronLeft aria-hidden="true" className="rtl:rotate-180" />
             {page > 0 && rangeLabel(episodes, page - 1, episodeLabels)}
           </Button>
-          {target && (
+          {targetLabel && (
             <Button variant="ghost" size="sm" onClick={goTarget}>
               <RotateCcw aria-hidden="true" />
-              {formatEpisodeLabel({ ...target, episode_labels: episodeLabels })}
+              {targetLabel}
             </Button>
           )}
           <Button

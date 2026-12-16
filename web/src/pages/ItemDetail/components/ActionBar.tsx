@@ -1251,7 +1251,6 @@ export default function ActionBar({
           <Button
             variant="glass"
             onClick={onToggleWatched}
-            aria-label={watchedLabel}
             disabled={isUpdatingWatched}
             className={`${responsivePrimaryActionClass} detail-watched-action h-11 min-w-[161px] rounded-full px-5 text-[0.875rem] font-semibold enabled:cursor-pointer`}
           >

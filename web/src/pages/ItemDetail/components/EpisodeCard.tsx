@@ -24,6 +24,7 @@ export default function EpisodeCard({
   episode,
   playbackEpisode,
   current,
+  preserveScroll,
   libraryId,
   episodeLabels,
   overlayPrefs,
@@ -33,6 +34,7 @@ export default function EpisodeCard({
   episode: EpisodeListItem;
   playbackEpisode: EpisodeListItem;
   current: boolean;
+  preserveScroll: boolean;
   libraryId?: number;
   episodeLabels?: string;
   overlayPrefs: CardOverlayPrefs | null;
@@ -66,6 +68,7 @@ export default function EpisodeCard({
       <div className="group/media relative">
         <ViewTransitionLink
           to={episodeHref}
+          state={{ preserveScroll }}
           replace
           aria-current={current ? "true" : undefined}
           prefetchOn="intent"
@@ -136,6 +139,7 @@ export default function EpisodeCard({
       </div>
       <ViewTransitionLink
         to={episodeHref}
+        state={{ preserveScroll }}
         replace
         aria-current={current ? "true" : undefined}
         itemType="episode"

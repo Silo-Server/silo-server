@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EpisodeListItem, Season } from "@/api/types";
+import { episodeAirDateLabel } from "@/lib/episodeCardLabels";
 import { episodePage, findEpisodes, rowForEpisode, selectSeason } from "./seriesNavigation";
 
 const season = (n: number): Season => ({
@@ -57,5 +58,14 @@ describe("series navigation", () => {
       expect(findEpisodes(rows, q).map((match) => match.content_id)).toEqual(["second"]);
     }
     expect(findEpisodes(rows, "750")).toHaveLength(0);
+  });
+
+  it("prefers the exact episode number while finding numbers in titles and displayed air dates", () => {
+    const dated = { ...row(5), air_date: "1984-06-12" };
+    const rows = [{ ...row(1), title: "1984" }, dated, row(1984)];
+    const ids = (term: string) => findEpisodes(rows, term, "air_date").map((m) => m.content_id);
+    expect(ids("1984")).toEqual(["e1984", "e1", "e5"]);
+    expect(ids("E1984")).toEqual(["e1984"]);
+    expect(ids(episodeAirDateLabel("air_date", dated.air_date)!)).toEqual(["e5"]);
   });
 });

@@ -49,21 +49,24 @@ export function rangeLabel(rows: EpisodeListItem[], page: number, episodeLabels?
   return from === to ? from : t("web.detail.episodes.numberRange", { start: from, end: to });
 }
 
-export function findEpisodes(rows: EpisodeListItem[], query: string) {
+export function findEpisodes(rows: EpisodeListItem[], query: string, episodeLabels?: string) {
   const term = query.trim().toLowerCase();
   const code = /^(?:s(\d+)\s*)?(?:e(?:p(?:isode)?)?\.?|#)?\s*(\d+)$/i.exec(term);
+  const searchText = !code || /^\d+$/.test(term);
   const matches: Array<
     Pick<SpannedEpisode, "content_id" | "title" | "episode_number"> & { row: EpisodeListItem }
   > = [];
+  const exact: typeof matches = [];
   for (const row of rows) {
     if (code?.[1] && Number(code[1]) !== row.season_number) continue;
+    const dateMatches =
+      searchText &&
+      (row.air_date?.includes(term) ||
+        episodeAirDateLabel(episodeLabels, row.air_date)?.toLowerCase().includes(term));
     for (const part of [row, ...(row.spanned_episodes ?? [])]) {
-      if (
-        code
-          ? part.episode_number === Number(code[2])
-          : part.title?.toLowerCase().includes(term) || row.air_date?.includes(term)
-      ) {
-        matches.push({
+      const byNumber = code && part.episode_number === Number(code[2]);
+      if (byNumber || dateMatches || (searchText && part.title?.toLowerCase().includes(term))) {
+        (byNumber ? exact : matches).push({
           row,
           content_id: part.content_id,
           episode_number: part.episode_number,
@@ -72,5 +75,6 @@ export function findEpisodes(rows: EpisodeListItem[], query: string) {
       }
     }
   }
-  return matches;
+  // Enter opens the first match. Prefer episode 12 over a title or date containing 12.
+  return exact.concat(matches);
 }

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { episodeSubtitle } from "@/lib/episodeCardLabels";
-import { useNavigate } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import type { EpisodeListItem, ItemDetail, Season } from "@/api/types";
 import { useStartShuffle } from "@/hooks/queries/shuffles";
 import { useRefreshItemMetadata } from "@/hooks/queries/items";
@@ -65,6 +65,7 @@ function SeasonInfo({
   const { prefs } = useOverlayPrefs();
   const t = useT();
   const navigate = useNavigate();
+  const { id } = useParams();
   const { startShuffle } = useStartShuffle();
 
   const { user } = useAuth();
@@ -108,7 +109,7 @@ function SeasonInfo({
     seriesId: item.series_id,
     initialSeasonNumber: item.season_number ?? undefined,
   });
-  const firstEpisode = playableEpisodes[0];
+  const firstEpisode = unscopedPending ? undefined : playableEpisodes[0];
   return (
     <div className="bg-surface border-border mb-5 space-y-5 rounded-xl border p-4">
       <div className="flex flex-wrap gap-4">
@@ -148,10 +149,13 @@ function SeasonInfo({
                     refreshMetadataMutation.mutate({
                       item: { ...item, library_id: libraryId },
                       mode,
-                      onReplaced: (contentID) =>
-                        navigate(buildItemHref({ contentId: contentID, libraryId }), {
-                          replace: true,
-                        }),
+                      onReplaced:
+                        id === item.content_id
+                          ? (contentID) =>
+                              navigate(buildItemHref({ contentId: contentID, libraryId }), {
+                                replace: true,
+                              })
+                          : undefined,
                     })
                 : undefined
             }

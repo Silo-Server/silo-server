@@ -16,7 +16,7 @@ interface Props {
   episodeLabels?: string;
   onPage: (page: number) => void;
   onTarget: () => void;
-  target?: EpisodeListItem;
+  targetLabel?: string;
 }
 
 export default function EpisodePicker({
@@ -26,7 +26,7 @@ export default function EpisodePicker({
   episodeLabels,
   onPage,
   onTarget,
-  target,
+  targetLabel,
 }: Props) {
   const t = useT();
   const [mode, setMode] = useState<"ranges" | "search" | null>(null);
@@ -56,10 +56,11 @@ export default function EpisodePicker({
       event.preventDefault();
       searchButton.current?.click();
     }
-    window.addEventListener("keydown", shortcut);
-    return () => window.removeEventListener("keydown", shortcut);
+    const section = searchButton.current?.closest("section");
+    section?.addEventListener("keydown", shortcut);
+    return () => section?.removeEventListener("keydown", shortcut);
   }, []);
-  const matches = mode && term.trim() ? findEpisodes(episodes, term) : null;
+  const matches = mode && term.trim() ? findEpisodes(episodes, term, episodeLabels) : null;
   const latest = episodes.at(-1)!;
   const name = (row: EpisodeListItem) =>
     formatEpisodeLabel({ ...row, episode_labels: episodeLabels });
@@ -139,7 +140,7 @@ export default function EpisodePicker({
           }}
         />
         <div className="flex flex-wrap justify-between gap-2 text-sm">
-          {target && (
+          {targetLabel && (
             <Button
               variant="ghost"
               size="sm"
@@ -148,7 +149,7 @@ export default function EpisodePicker({
                 onTarget();
               }}
             >
-              {t("web.home.rows.kinds.nextUp")} {name(target)}
+              {t("web.home.rows.kinds.nextUp")} {targetLabel}
             </Button>
           )}
           <Button

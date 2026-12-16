@@ -14,6 +14,7 @@ import (
 
 	"github.com/andybalholm/brotli"
 	"github.com/klauspost/compress/zstd"
+	"golang.org/x/time/rate"
 
 	"github.com/Silo-Server/silo-server/internal/branding"
 	"github.com/Silo-Server/silo-server/internal/httpstream"
@@ -299,6 +300,10 @@ func checkNegotiated(t *testing.T, serve serveFunc, tc negotiationCase, accept s
 }
 
 func TestFrontendAssetFailureLog(t *testing.T) {
+	previousLimit := assetFailureLimit
+	assetFailureLimit = rate.NewLimiter(previousLimit.Limit(), previousLimit.Burst())
+	t.Cleanup(func() { assetFailureLimit = previousLimit })
+
 	prev := WebDistFS
 	WebDistFS = fstest.MapFS{
 		"assets/index-abcdefgh.js":         {Data: []byte("another index module")},

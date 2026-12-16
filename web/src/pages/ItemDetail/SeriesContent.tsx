@@ -29,7 +29,7 @@ import EpisodeCarousel from "./components/EpisodeCarousel";
 import SeasonPicker, { type SeasonAnchor } from "./components/SeasonPicker";
 import { selectSeason, rowForEpisode } from "./seriesNavigation";
 import { Button } from "@/components/ui/button";
-import { formatEpisodeLabel } from "@/lib/episodeCardLabels";
+import { useEpisodeTargetLabel } from "./useEpisodeTargetLabel";
 import { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
 import { useEpisodePlaybackList } from "./useEpisodePlaybackList";
 import MetadataBadges from "./components/MetadataBadges";
@@ -170,18 +170,12 @@ export default function SeriesContent({
   const row = rowForEpisode(episodes, episode?.content_id);
   const playRow = rowForEpisode(episodes, item.play_content_id);
   const playTarget = playRow ?? cachedPlayRow ?? playDetail;
-  const playCode =
-    playTarget?.season_number != null && playTarget.episode_number != null
-      ? formatEpisodeLabel({
-          season_number: playTarget.season_number,
-          episode_number:
-            (playRow ?? cachedPlayRow)?.spanned_episodes?.find(
-              (part) => part.content_id === item.play_content_id,
-            )?.episode_number ?? playTarget.episode_number,
-          air_date: playTarget.air_date,
-          episode_labels: item.episode_labels,
-        })
-      : undefined;
+  const playCode = useEpisodeTargetLabel(
+    playTarget,
+    item.play_content_id,
+    item.episode_labels,
+    libraryId,
+  );
   const primaryAction = resolveSeriesPrimaryAction(item, playCode);
   const navigation = seasonsPending ? (
     <div className="page-shell">
@@ -202,6 +196,7 @@ export default function SeriesContent({
         episodes={episodes}
         playbackEpisodes={playback.episodes}
         unscopedPending={playback.pending}
+        retryPlayback={playback.retry}
         selectedId={episode?.content_id}
         playId={playRow ? item.play_content_id : season.play_content_id}
         libraryId={libraryId}
