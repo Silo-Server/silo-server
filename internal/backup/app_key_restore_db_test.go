@@ -634,3 +634,32 @@ func TestCarryOntoABackupWithoutAppKeysDB(t *testing.T) {
 		t.Fatalf("carried %+v, want no app keys and the key tables absent", carried)
 	}
 }
+
+// A pre-upgrade backup still constrains both public keys to 65 bytes when
+// the restore carries credentials. Startup migrations run only afterwards.
+func TestCarrySyncV2KeysIntoV1BackupDB(t *testing.T) {
+	live, liveURL := backuptest.Database(t)
+	holder := seedKeyHolder(t, live, "holder", "user")
+	revoked := insertDeviceKey(t, live, holder.userID, appkeystest.NewKey(t), deviceKeyRow{personID: holder.personID})
+	dbExec(t, live, "UPDATE auth_device_keys SET revoked_at = now() WHERE id = $1", revoked)
+	var created time.Time
+	if err := live.QueryRow(t.Context(), "SELECT created_at FROM users WHERE id = $1", holder.userID).Scan(&created); err != nil {
+		t.Fatal(err)
+	}
+	restored, restoredURL := backuptest.Database(t)
+	dbExec(t, restored, "INSERT INTO users (id, role, username, created_at) VALUES ($1, 'user', 'holder', $2)", holder.userID, created)
+	for _, table := range []string{"auth_person_keys", "auth_device_keys"} {
+		dbExec(t, restored, "ALTER TABLE "+table+" DROP CONSTRAINT "+table+"_public_key_check, ADD CHECK (octet_length(public_key) = 65)")
+	}
+	dbExec(t, restored, `INSERT INTO auth_person_keys (id, user_id, public_key, key_id, enrolled_via)
+		VALUES (gen_random_uuid(), $1, repeat('a', 65)::bytea, 'legacy', 'session')`, holder.userID)
+	if _, err := (PGLoader{}).CarryCredentials(t.Context(), restoredURL, liveURL, AppKeysKept); err != nil {
+		t.Fatal(err)
+	}
+	wantSignedIn(t, restored, holder.device, serverIDOf(t, restored))
+	var retired bool
+	if err := restored.QueryRow(t.Context(), `SELECT p.revoked_at IS NOT NULL AND d.revoked_at IS NOT NULL
+		FROM auth_person_keys p, auth_device_keys d WHERE p.key_id = 'legacy' AND d.id = $1`, revoked).Scan(&retired); err != nil || !retired {
+		t.Fatalf("legacy person and revoked device stayed retired = %v, %v", retired, err)
+	}
+}

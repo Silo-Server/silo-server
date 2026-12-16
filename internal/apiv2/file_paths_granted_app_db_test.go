@@ -78,7 +78,7 @@ func TestFilePathsHiddenFromAnotherAppDB(t *testing.T) {
 	mustExec(t, pool, `UPDATE users SET permissions = '{metadata_curation}' WHERE id = $1`, d.userID)
 
 	// The person's own device key opens a session too.
-	public := make([]byte, 65)
+	public := make([]byte, 32)
 	if _, err := rand.Read(public); err != nil {
 		t.Fatal(err)
 	}
