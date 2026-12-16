@@ -239,6 +239,8 @@ describe("useSeasonRequest", () => {
     expect(JSON.parse(server.calls.filter((c) => c.startsWith("POST"))[1]!.slice(5))).toEqual(
       body(2),
     );
+    act(() => server.settlePost("ok"));
+    await mutationsSettled(queryClient);
     queryClient.clear();
   });
 
@@ -531,6 +533,9 @@ describe("useSeasonRequest", () => {
       ).toBe("success"),
     );
     expect(result.current.kind).toBe("none");
+    await waitFor(() => expect(job.settle).toBeDefined());
+    act(() => job.settle!(true));
+    await mutationsSettled(queryClient);
     queryClient.clear();
   });
 
