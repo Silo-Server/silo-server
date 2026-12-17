@@ -103,25 +103,10 @@ func (k *streamSigningKeeper) maintain(ctx context.Context) error {
 		return err
 	}
 	if keys == nil {
-		if k.keyedProxy == nil || !k.keyedProxy() {
-			return nil
-		}
-		ready, older, err := k.replicas.ready(ctx)
-		if err != nil {
-			return err
-		}
-		if !ready {
-			if older > 0 && olderReplicaLog.Allow(0) {
-				slog.WarnContext(ctx, "not creating the stream signing keys a proxy's node key needs: an API server from before them is running; upgrade every API server first",
-					"component", "auth", "older_api_servers", older)
-			}
-			return nil
-		}
-		if keys, err = auth.EnsureStreamSigningKeys(ctx, k.store, k.now()); err != nil {
+		if keys, err = k.create(ctx); err != nil || keys == nil {
 			return err
 		}
 		changed = true
-		slog.InfoContext(ctx, "created the stream signing keys: a proxy holds a node key of its own", "component", "auth")
 	}
 	if changed {
 		kid, _, _ := keys.Signing()
@@ -131,6 +116,32 @@ func (k *streamSigningKeeper) maintain(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// create makes the first key set once a proxy holds a node key of its own
+// and every live API server protects the setting. It returns nil keys, and
+// no error, while either is not so.
+func (k *streamSigningKeeper) create(ctx context.Context) (*auth.StreamSigningKeys, error) {
+	if k.keyedProxy == nil || !k.keyedProxy() {
+		return nil, nil
+	}
+	ready, older, err := k.replicas.ready(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !ready {
+		if older > 0 && olderReplicaLog.Allow(0) {
+			slog.WarnContext(ctx, "not creating the stream signing keys a proxy's node key needs: an API server from before them is running; upgrade every API server first",
+				"component", "auth", "older_api_servers", older)
+		}
+		return nil, nil
+	}
+	keys, err := auth.EnsureStreamSigningKeys(ctx, k.store, k.now())
+	if err != nil {
+		return nil, err
+	}
+	slog.InfoContext(ctx, "created the stream signing keys: a proxy holds a node key of its own", "component", "auth")
+	return keys, nil
 }
 
 // run does a pass every streamSigningRefreshEvery, and shortly after each

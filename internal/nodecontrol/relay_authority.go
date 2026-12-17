@@ -396,6 +396,34 @@ func (t *relayTarget) classify(card playback.RecipeCard, tokenMethod string) boo
 	return true
 }
 
+// moveOffFailedNode moves a store-backed transport off its current node,
+// which the proxy reported it could not reach, when the core also finds that
+// node down; see executor. On success target names the new node.
+func (a *RelayPermits) moveOffFailedNode(ctx context.Context, failed []string, target *relayTarget) error {
+	if !target.storeBacked || a.opts.Moves == nil {
+		return errRelayNodeUnavailable
+	}
+	dead := target.nodeURL
+	if !a.opts.Nodes.Unreachable(ctx, dead) {
+		if a.warnings.Allow(-1) {
+			slog.InfoContext(ctx, "relay permit: not moving a transport off a node the core still reaches; a proxy reported it could not",
+				"component", "nodecontrol", "node", logredact.SanitizeURL(dead))
+		}
+		return errRelayNodeUnavailable
+	}
+	others := a.confirmedDown(ctx, slices.DeleteFunc(slices.Clone(failed), func(node string) bool {
+		return nodepool.NormalizeNodeURL(node) == nodepool.NormalizeNodeURL(dead)
+	}))
+	next, ok := a.opts.Moves.Follow(ctx, target.transport, target.tokenNode, dead, others)
+	if !ok || nodeFailed(failed, next) {
+		return errRelayNodeUnavailable
+	}
+	// The record was rewritten for the new node; its row id is the one the
+	// node's key names, checked by executor's lookup alone.
+	target.nodeURL, target.executionNodeID = next, 0
+	return nil
+}
+
 // executor finds the node target runs on and checks the core can issue a
 // permit for it. A store-backed transport runs where its record says; when
 // that is a node the proxy could not reach, it is moved first.
@@ -413,27 +441,9 @@ func (a *RelayPermits) executor(ctx context.Context, req RelayPermitRequest, tar
 		return RelayNode{}, err
 	}
 	if nodeFailed(req.FailedNodes, target.nodeURL) {
-		if !target.storeBacked || a.opts.Moves == nil {
-			return RelayNode{}, errRelayNodeUnavailable
+		if err := a.moveOffFailedNode(ctx, req.FailedNodes, target); err != nil {
+			return RelayNode{}, err
 		}
-		dead := target.nodeURL
-		if !a.opts.Nodes.Unreachable(ctx, dead) {
-			if a.warnings.Allow(-1) {
-				slog.InfoContext(ctx, "relay permit: not moving a transport off a node the core still reaches; a proxy reported it could not",
-					"component", "nodecontrol", "node", logredact.SanitizeURL(dead))
-			}
-			return RelayNode{}, errRelayNodeUnavailable
-		}
-		others := a.confirmedDown(ctx, slices.DeleteFunc(slices.Clone(req.FailedNodes), func(node string) bool {
-			return nodepool.NormalizeNodeURL(node) == nodepool.NormalizeNodeURL(dead)
-		}))
-		next, ok := a.opts.Moves.Follow(ctx, target.transport, target.tokenNode, dead, others)
-		if !ok || nodeFailed(req.FailedNodes, next) {
-			return RelayNode{}, errRelayNodeUnavailable
-		}
-		// The record was rewritten for the new node; its row id is the one
-		// the node's key names, checked below by the lookup alone.
-		target.nodeURL, target.executionNodeID = next, 0
 	}
 	node, ok := a.opts.Nodes.TranscodeNodeAt(ctx, target.nodeURL)
 	if !ok || node.ID <= 0 || node.Key == "" {
