@@ -127,6 +127,17 @@ type Keyring interface {
 	KeyFor(target Target, nodeURL string) (string, error)
 }
 
+// RequestSigner is a Keyring that signs a request itself instead of handing
+// out an input key: a sender that holds a credential scoped to one worker and
+// one operation, and not that worker's key. SignWith gives such a keyring the
+// request and never asks it for a key, so a request it refuses goes unsigned
+// and is never signed with a key instead.
+type RequestSigner interface {
+	// SignRequest authenticates req for the worker of kind target registered
+	// at nodeURL. Call it once the URL, body and headers are final.
+	SignRequest(req *http.Request, target Target, nodeURL string) error
+}
+
 // KeyReloader is a Keyring that can reload its keys without waiting. A relay
 // asks it to when a transcode node answers a request signed with one of them
 // with 401: the node may hold a key issued after the keyring last loaded.
@@ -157,10 +168,14 @@ func SignProxy(req *http.Request, nodeURL string, keys Keyring) error {
 // SignWith authenticates req for the worker of kind target registered at
 // nodeURL with the key keys returns for it (see sign). A nil keyring or an
 // empty key is ErrNoSecret, so a sender that was never given its keys fails
-// where it is.
+// where it is. A keyring that is a RequestSigner signs the request itself:
+// its answer is final, and KeyFor is not called.
 func SignWith(req *http.Request, target Target, nodeURL string, keys Keyring) error {
 	if keys == nil {
 		return ErrNoSecret
+	}
+	if signer, ok := keys.(RequestSigner); ok {
+		return signer.SignRequest(req, target, nodeURL)
 	}
 	key, err := keys.KeyFor(target, nodeURL)
 	if err != nil {
