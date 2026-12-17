@@ -38,6 +38,11 @@ const syncGrantReaders = 16
 // Every part is read from its store with the failure kept: a store that
 // cannot be read fails the whole call (503), so the proxy keeps what it has
 // rather than act on an answer that invents or misses revocations.
+//
+// One call reads a bounded amount, whatever a proxy lists: the deny markers
+// of at most 4,000 ids in batched reads, the login sessions in one query,
+// and one grant per distinct session listed, at most 2,000, syncGrantReaders
+// at a time.
 type Sync struct {
 	// Grants is the proxy grant store the authorize route reads.
 	Grants GrantLookup
@@ -53,6 +58,12 @@ var _ nodecontrol.ProxySyncAuthority = (*Sync)(nil)
 func (s *Sync) SyncProxy(ctx context.Context, proxyID int, req nodecontrol.ProxySyncRequest) (*nodecontrol.ProxySyncResponse, error) {
 	if s.Grants == nil || s.Logins == nil || s.Deny == nil {
 		return nil, errors.New("proxy sync: a store is not configured")
+	}
+	// The route refuses a longer list (413) before it calls; the bound is
+	// held here as well, because it is what bounds the reads below.
+	if len(req.Sessions) > nodecontrol.MaxProxySyncEntries || len(req.Transports) > nodecontrol.MaxProxySyncEntries ||
+		len(req.Logins) > nodecontrol.MaxProxySyncEntries || len(req.Grants) > nodecontrol.MaxProxySyncEntries {
+		return nil, errors.New("proxy sync: a list is over its bound")
 	}
 	var answer nodecontrol.ProxySyncResponse
 	group, groupCtx := errgroup.WithContext(ctx)
@@ -102,18 +113,22 @@ func (s *Sync) denied(ctx context.Context, sessions, transports []string) ([]str
 }
 
 // revokedLogins is the listed logins that are no longer signed in as the
-// account they are listed with. LiveSessions answers by session id alone,
-// so a session id the proxy lists under two accounts is asked about once
-// per account, in separate calls: a proxy cannot keep one account's
-// session alive by also listing it under the account that owns it. A login
-// with no account or no id is revoked as listed.
+// account they are listed with, read in one LiveSessions call however the
+// request is shaped. A login with no account or no id is revoked as listed.
+//
+// A login session belongs to one account, and a proxy learns both from the
+// core's own authorize answers, so a session id listed under more than one
+// account is not something a proxy that works can send. LiveSessions
+// answers by session id alone, so such an id could only be told apart per
+// account with one call per account, 2,000 calls for one request. It is
+// not asked about at all: every listing of it is answered revoked, which
+// costs the proxy that sent it its own responses and nobody else anything.
 func (s *Sync) revokedLogins(ctx context.Context, logins []nodecontrol.ProxyLogin) ([]nodecontrol.ProxyLogin, error) {
 	var revoked []nodecontrol.ProxyLogin
-	// rounds[k] holds the k-th distinct account each session id is listed
-	// with; an honest proxy needs one round.
-	var rounds [][]nodecontrol.ProxyLogin
 	listed := make(map[nodecontrol.ProxyLogin]struct{}, len(logins))
+	// accounts is how many accounts each session id is listed under.
 	accounts := make(map[string]int, len(logins))
+	var asked []nodecontrol.ProxyLogin
 	for _, login := range logins {
 		if _, dup := listed[login]; dup {
 			continue
@@ -123,27 +138,28 @@ func (s *Sync) revokedLogins(ctx context.Context, logins []nodecontrol.ProxyLogi
 			revoked = append(revoked, login)
 			continue
 		}
-		round := accounts[login.LoginSessionID]
-		accounts[login.LoginSessionID] = round + 1
-		if round == len(rounds) {
-			rounds = append(rounds, nil)
-		}
-		rounds[round] = append(rounds[round], login)
+		accounts[login.LoginSessionID]++
+		asked = append(asked, login)
 	}
-	for _, round := range rounds {
-		ids := make([]string, len(round))
-		users := make([]int, len(round))
-		for i, login := range round {
-			ids[i], users[i] = login.LoginSessionID, login.UserID
+	ids := make([]string, 0, len(asked))
+	users := make([]int, 0, len(asked))
+	for _, login := range asked {
+		if accounts[login.LoginSessionID] > 1 {
+			revoked = append(revoked, login)
+			continue
 		}
-		live, err := s.Logins.LiveSessions(ctx, ids, users)
-		if err != nil {
-			return nil, fmt.Errorf("proxy sync: check login sessions: %w", err)
-		}
-		for _, login := range round {
-			if !live[login.LoginSessionID] {
-				revoked = append(revoked, login)
-			}
+		ids, users = append(ids, login.LoginSessionID), append(users, login.UserID)
+	}
+	if len(ids) == 0 {
+		return revoked, nil
+	}
+	live, err := s.Logins.LiveSessions(ctx, ids, users)
+	if err != nil {
+		return nil, fmt.Errorf("proxy sync: check login sessions: %w", err)
+	}
+	for i, id := range ids {
+		if !live[id] {
+			revoked = append(revoked, nodecontrol.ProxyLogin{UserID: users[i], LoginSessionID: id})
 		}
 	}
 	return revoked, nil
