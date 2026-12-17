@@ -355,9 +355,11 @@ func queueFacetSnapshotChanges(ctx context.Context, conn *pgxpool.Conn) error {
 		if err != nil || len(dependents) == 0 {
 			return err
 		}
+		// FOR KEY SHARE waits out a library delete in progress and then skips
+		// the deleted library, whose insert would fail its foreign key.
 		_, err = tx.Exec(ctx, `
 			INSERT INTO catalog_facet_snapshots (media_folder_id, marked_at)
-			SELECT id, now() FROM media_folders WHERE id = ANY($1) ORDER BY id
+			SELECT id, now() FROM media_folders WHERE id = ANY($1) ORDER BY id FOR KEY SHARE
 			ON CONFLICT (media_folder_id) DO UPDATE SET marked_at = EXCLUDED.marked_at`, dependents)
 		return err
 	})

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -988,13 +989,14 @@ func (r *BrowseRepository) ListGenres(ctx context.Context, filters BrowseFilters
 }
 
 // FindGenres returns the trimmed genres of the titles filters cover that equal
-// name ignoring case, in byte order. It reads current library contents without
-// the filter list's cap, for callers that decide from it whether a genre
-// exists: an edit changes the answer at once, and a genre past the list's
-// first values is still found.
+// name under strings.EqualFold, in byte order. It reads current library
+// contents without the filter list's cap, for callers that decide from it
+// whether a genre exists: an edit changes the answer at once, and a genre past
+// the list's first values is still found.
 func (r *BrowseRepository) FindGenres(ctx context.Context, filters BrowseFilters, name string) ([]string, error) {
 	name = strings.TrimSpace(name)
-	if name == "" {
+	// No stored genre matches invalid UTF-8, which PostgreSQL would reject.
+	if name == "" || !utf8.ValidString(name) {
 		return []string{}, nil
 	}
 	fromClause, whereClause, args, empty := filterWhereClauseForSource(filters, mediaItemsBaseRelation, "")
@@ -1009,14 +1011,17 @@ func (r *BrowseRepository) FindGenres(ctx context.Context, filters BrowseFilters
 			FROM %[2]s
 			%[3]s
 		) vals
-		WHERE LOWER(BTRIM(val, %[1]s)) = LOWER($%[4]d)
+		WHERE char_length(BTRIM(val, %[1]s)) = char_length($%[4]d)
 		ORDER BY value
 	`, SQLTrimSpaceChars, fromClause, whereClause, len(args))
 	values, err := queryDistinctStrings(ctx, r.pool, query, args)
 	if err != nil {
 		return nil, fmt.Errorf("finding genre: %w", err)
 	}
-	return values, nil
+	// Fold case in Go rather than with the database's LOWER, which depends
+	// on its LC_CTYPE; equal strings under EqualFold have as many runes, so
+	// the length filter above keeps every match.
+	return slices.DeleteFunc(values, func(value string) bool { return !strings.EqualFold(value, name) }), nil
 }
 
 // ListStudios returns the distinct studios matching the supplied browse filters.

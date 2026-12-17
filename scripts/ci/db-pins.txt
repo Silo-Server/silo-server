@@ -444,5 +444,6 @@
 ./internal/catalog TestFacetSnapshotSchedulingDB
 ./internal/catalog TestFacetSnapshotFailedLibraryDB
 ./internal/catalog TestFacetSnapshotLibraryDeletionDB
+./internal/catalog TestFacetSnapshotDependentDeletedDuringQueueDB
 ./internal/catalog TestFacetSnapshotFlushDB
 ./internal/catalog TestFacetSnapshotRunDB

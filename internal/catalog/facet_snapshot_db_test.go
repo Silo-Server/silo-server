@@ -275,6 +275,55 @@ func TestFacetSnapshotLibraryDeletionDB(t *testing.T) {
 	}
 }
 
+// A library deleted while the queue waits for it, as a dependent of a changed
+// library, is skipped: the pass still builds the changed library.
+func TestFacetSnapshotDependentDeletedDuringQueueDB(t *testing.T) {
+	pool := newBatchEquivTestPool(t)
+	ctx := t.Context()
+	movies, movies2, _ := seedFacetSnapshotLibraries(t, pool)
+	snapshots := NewFacetSnapshots(pool)
+	buildFacetSnapshots(t, snapshots)
+
+	// Movies holds a file stored in Movies 2, so a change to Movies 2 queues it.
+	batchEquivExec(t, pool, `UPDATE catalog_facet_snapshots SET changed_at = now() - $2::interval WHERE media_folder_id = $1`,
+		movies2, facetSnapshotDelay)
+	deleter, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = deleter.Rollback(context.WithoutCancel(ctx)) }()
+	if _, err := deleter.Exec(ctx, `DELETE FROM media_folders WHERE id = $1`, movies); err != nil {
+		t.Fatal(err)
+	}
+	type result struct {
+		pass facetSnapshotPass
+		err  error
+	}
+	done := make(chan result, 1)
+	go func() {
+		pass, err := snapshots.buildDue(ctx)
+		done <- result{pass, err}
+	}()
+	// Commit the delete once the pass waits for its locks.
+	deadline := time.Now().Add(10 * time.Second)
+	for waiting := false; !waiting; {
+		if time.Now().After(deadline) {
+			t.Fatal("the build pass never waited for the deleted library")
+		}
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%catalog_facet_snapshots%')`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := deleter.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got := <-done
+	if got.err != nil || !slices.Contains(got.pass.built, movies2) {
+		t.Fatalf("built %v, failed %v, err %v; want Movies 2 built", got.pass.built, got.pass.failed, got.err)
+	}
+}
+
 // During shutdown there is no worker left to retry a buffered edit. Release
 // the builder's row lock as soon as PostgreSQL reports the first lock timeout.
 func TestFacetSnapshotFlushDB(t *testing.T) {
