@@ -302935,6 +302935,504 @@
             "description": "Service Unavailable"
           }
         }
+      },
+      {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyAuthorizeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "description": "Whether the viewer who presented access_token in an Authorization header may play playback_session_id on the calling proxy, and from which recipe. The answer is 200 for a viewer who is allowed and for one who is refused: allow false carries the status, error code and message the proxy answers that viewer with, and never an HTTP 401, which is only ever about the proxy's own key. cache_ms is how long the proxy may reuse an allowed decision; 0 is not at all. 400: no session id or token. 429: the proxy exceeded its viewer-path budget on this server. 501: this server mounts the route without serving it. 503 is transient: the core cannot decide right now, and the proxy answers its viewer 503.",
+        "retry_safety": "natural_idempotent",
+        "listener": "api",
+        "method": "POST",
+        "path": "/api/internal/nodes/self/proxy/authorize",
+        "handler": "(*internal/nodecontrol.Server).HandleProxyAuthorize",
+        "auth_class": "node_signed",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyAuthorizeResponse"
+                }
+              }
+            },
+            "description": "The decision, allowed or refused."
+          },
+          "400": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "429": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "501": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Not Implemented"
+          },
+          "503": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      },
+      {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxySyncRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "description": "What of the authority the calling proxy serves under no longer stands. The proxy lists the playback sessions and transports of its open responses and recent tokens, the logins of its header-authenticated responses, and the grants it has cached with their digests, at most 2,000 of each; the core answers with the ids that are denied, the logins that are revoked or gone, and the grants whose digest is no longer the session's. The request reads only and changes nothing, so any API server answers it. 413: a list over its bound. 429: the proxy exceeded its request budget on this server. 501: this server mounts the route without serving it. 503 is transient: the proxy keeps what it has and asks again.",
+        "retry_safety": "natural_idempotent",
+        "listener": "api",
+        "method": "POST",
+        "path": "/api/internal/nodes/self/proxy/sync",
+        "handler": "(*internal/nodecontrol.Server).HandleProxySync",
+        "auth_class": "node_signed",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxySyncResponse"
+                }
+              }
+            },
+            "description": "What no longer stands."
+          },
+          "400": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "413": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "429": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "501": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Not Implemented"
+          },
+          "503": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      },
+      {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_RelayPermitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "description": "A credential for the calling proxy to relay one transcode transport, or one prepared download artifact, from the transcode node that holds it. The request names exactly one of transport_id and artifact_id and carries the client's stream or download token, or the relay_proof of an authorized grant: the core never trusts a bare id. The answer names the node the core's own records give (token_node is only a hint), a permit for that node, and the key that signs requests under it, encrypted to the proxy's own node key. failed_nodes (at most 8) are nodes the proxy could not reach; a transport still on one of them is moved first. A refusal carries its reason as JSON: 404 not_found, 410 denied, 403 invalid_token or wrong_proxy, 409 node_unavailable. 400: a malformed request. 429: the proxy exceeded its viewer-path budget on this server. 501: this server mounts the route without serving it. 503 is transient.",
+        "retry_safety": "natural_idempotent",
+        "listener": "api",
+        "method": "POST",
+        "path": "/api/internal/nodes/self/proxy/relay-permits",
+        "handler": "(*internal/nodecontrol.Server).HandleProxyRelayPermit",
+        "auth_class": "node_signed",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_RelayPermitResponse"
+                }
+              }
+            },
+            "description": "The permit."
+          },
+          "400": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyRefusal"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyRefusal"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyRefusal"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyRefusal"
+                }
+              }
+            },
+            "description": "Gone"
+          },
+          "429": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "501": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Not Implemented"
+          },
+          "503": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      },
+      {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ArtifactMissingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "description": "The calling proxy reports that the transcode node a download token names no longer has the token's artifact, or has another one, so the core prepares it again. download_token is the client's token as presented: the core takes the artifact's row, origin node and origin artifact from it, and requires it to be bound to the calling proxy. Repeating a report changes nothing more. A refusal carries its reason as JSON: 403 invalid_token or wrong_proxy, 404 not_found. 400: no token. 429: the proxy exceeded its request budget on this server. 501: this server mounts the route without serving it. 503 is transient.",
+        "retry_safety": "natural_idempotent",
+        "listener": "api",
+        "method": "POST",
+        "path": "/api/internal/nodes/self/proxy/artifact-missing",
+        "handler": "(*internal/nodecontrol.Server).HandleProxyArtifactMissing",
+        "auth_class": "node_signed",
+        "responses": {
+          "204": {
+            "description": "Reported."
+          },
+          "400": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyRefusal"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyRefusal"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "429": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "501": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Not Implemented"
+          },
+          "503": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      },
+      {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_DownloadBudgetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "description": "Reserve download bytes for the calling proxy from the server-wide and per-account budgets every server shares. requests asks for bytes per account, at most 256 accounts; grants answers each in order with the bytes given (0 is a refusal) and retry_after_ms, the wait before they may be sent or asked for again. A grant not spent within valid_ms of the answer is lost. Each answer spends budget, so a repeated request reserves again. 400: a malformed request. 429: the proxy exceeded its viewer-path budget on this server. 501: this server mounts the route without serving it. 503 is transient: the proxy spends what it still holds and then paces downloads by its own caps.",
+        "retry_safety": "non_retryable",
+        "listener": "api",
+        "method": "POST",
+        "path": "/api/internal/nodes/self/proxy/download-budget",
+        "handler": "(*internal/nodecontrol.Server).HandleProxyDownloadBudget",
+        "auth_class": "node_signed",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_DownloadBudgetResponse"
+                }
+              }
+            },
+            "description": "The lease."
+          },
+          "400": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "429": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "501": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Not Implemented"
+          },
+          "503": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
       }
     ],
     "schemas": {
@@ -303921,6 +304419,93 @@
         ],
         "type": "object"
       },
+      "nodecontrol_ArtifactMissingRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "download_token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "download_token"
+        ],
+        "type": "object"
+      },
+      "nodecontrol_DownloadBudgetGrant": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "retry_after_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id",
+          "bytes"
+        ],
+        "type": "object"
+      },
+      "nodecontrol_DownloadBudgetItem": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id",
+          "bytes"
+        ],
+        "type": "object"
+      },
+      "nodecontrol_DownloadBudgetRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "requests": {
+            "items": {
+              "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_DownloadBudgetItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "requests"
+        ],
+        "type": "object"
+      },
+      "nodecontrol_DownloadBudgetResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "grants": {
+            "items": {
+              "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_DownloadBudgetGrant"
+            },
+            "type": "array"
+          },
+          "valid_ms": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "grants",
+          "valid_ms"
+        ],
+        "type": "object"
+      },
       "nodecontrol_DownloadConfig": {
         "additionalProperties": false,
         "properties": {
@@ -304084,6 +304669,65 @@
         ],
         "type": "object"
       },
+      "nodecontrol_ProxyAuthorizeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "access_token": {
+            "type": "string"
+          },
+          "playback_session_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "playback_session_id",
+          "access_token"
+        ],
+        "type": "object"
+      },
+      "nodecontrol_ProxyAuthorizeResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "allow": {
+            "type": "boolean"
+          },
+          "cache_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "delivery_proof": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "grant": {
+            "$ref": "#/x-silo-worker-protocols/schemas/playback_RecipeCard"
+          },
+          "login_session_id": {
+            "type": "string"
+          },
+          "refusal": {
+            "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyGrantRefusal"
+          },
+          "relay_proof": {
+            "type": "string"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "allow",
+          "cache_ms"
+        ],
+        "type": "object"
+      },
       "nodecontrol_ProxyConfig": {
         "additionalProperties": false,
         "properties": {
@@ -304116,6 +304760,130 @@
           "server_bandwidth_bps",
           "user_bandwidth_bps"
         ],
+        "type": "object"
+      },
+      "nodecontrol_ProxyGrantDigest": {
+        "additionalProperties": false,
+        "properties": {
+          "digest": {
+            "type": "string"
+          },
+          "session_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "digest"
+        ],
+        "type": "object"
+      },
+      "nodecontrol_ProxyGrantRefusal": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "retry_after": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "nodecontrol_ProxyLogin": {
+        "additionalProperties": false,
+        "properties": {
+          "login_session_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id",
+          "login_session_id"
+        ],
+        "type": "object"
+      },
+      "nodecontrol_ProxyRefusal": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
+      "nodecontrol_ProxySyncRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "grants": {
+            "items": {
+              "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyGrantDigest"
+            },
+            "type": "array"
+          },
+          "logins": {
+            "items": {
+              "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyLogin"
+            },
+            "type": "array"
+          },
+          "sessions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "transports": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "nodecontrol_ProxySyncResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "denied": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "revoked_logins": {
+            "items": {
+              "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyLogin"
+            },
+            "type": "array"
+          },
+          "stale_grants": {
+            "items": {
+              "$ref": "#/x-silo-worker-protocols/schemas/nodecontrol_ProxyGrantDigest"
+            },
+            "type": "array"
+          }
+        },
         "type": "object"
       },
       "nodecontrol_Registration": {
@@ -304210,6 +304978,74 @@
         "required": [
           "node",
           "env_managed"
+        ],
+        "type": "object"
+      },
+      "nodecontrol_RelayPermitRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact_id": {
+            "type": "string"
+          },
+          "failed_nodes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "playback_session_id": {
+            "type": "string"
+          },
+          "relay_proof": {
+            "type": "string"
+          },
+          "stream_token": {
+            "type": "string"
+          },
+          "token_node": {
+            "type": "string"
+          },
+          "transport_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "nodecontrol_RelayPermitResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "forward_token": {
+            "type": "string"
+          },
+          "node_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "node_url": {
+            "type": "string"
+          },
+          "permit": {
+            "type": "string"
+          },
+          "valid_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "wrapped_key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_id",
+          "node_url",
+          "permit",
+          "wrapped_key",
+          "expires_at",
+          "valid_ms"
         ],
         "type": "object"
       },
