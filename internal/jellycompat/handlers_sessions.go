@@ -125,6 +125,11 @@ func (h *PlaybackHandler) HandleSessions(w http.ResponseWriter, r *http.Request)
 					method = "DirectPlay"
 				case playback.PlayRemux:
 					method = "DirectStream"
+					// An HLS copy is admitted as a remux, but the client plays
+					// its TranscodingUrl, which Jellyfin reports as Transcode.
+					if play.UpstreamPlayMethod == string(playback.PlayTranscode) {
+						method = compatSessionTranscode
+					}
 				case playback.PlayTranscode:
 					method = compatSessionTranscode
 				}

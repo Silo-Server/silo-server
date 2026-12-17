@@ -69,6 +69,10 @@ const (
 )
 
 type playbackInfoRequest struct {
+	// accountTranscodingDisabled refuses video encodes but still allows an HLS
+	// copy of the video. accountAudioTranscodingDisabled also refuses audio
+	// conversion; like admission (transcodingDisabledError), it applies only
+	// while video transcoding is off too.
 	accountTranscodingDisabled      bool
 	accountAudioTranscodingDisabled bool
 	serverBitrateCapKbps            int
