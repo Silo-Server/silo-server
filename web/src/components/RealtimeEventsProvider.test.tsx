@@ -1669,6 +1669,7 @@ describe("RealtimeEventsProvider", () => {
       requestKeys.discoverySection("trending_movies"),
       requestKeys.discoverBrowse("genre", "drama", "movie", "popularity"),
       requestKeys.search("all", "dune", 1, "profile-1"),
+      requestKeys.seasonState("series-1", "season-2"),
     ];
     const untouched = [requestKeys.status(), requestKeys.discoverStudios()];
     for (const key of [...refreshed, ...untouched]) queryClient.setQueryData(key, {});
@@ -1719,7 +1720,8 @@ describe("RealtimeEventsProvider", () => {
     const queryClient = new QueryClient();
     const mine = requestKeys.mine({ status: "all", outcome: "all", limit: 100, offset: 0 });
     const search = requestKeys.search("all", "dune", 1, "profile-1");
-    for (const key of [mine, search]) queryClient.setQueryData(key, {});
+    const season = requestKeys.seasonState("series-1", "season-2");
+    for (const key of [mine, search, season]) queryClient.setQueryData(key, {});
     const invalidations = invalidationCounter(queryClient);
     mockState.profile = { id: "profile-1", has_pin: false };
 
@@ -1747,6 +1749,28 @@ describe("RealtimeEventsProvider", () => {
     });
     expect(invalidations(mine)).toBe(1);
     expect(invalidations(search)).toBe(1);
+    expect(invalidations(season)).toBe(1);
+  });
+
+  it("invalidates a cached season request body when a catalog import completes", async () => {
+    const queryClient = new QueryClient();
+    await renderProvider(queryClient);
+    const key = requestKeys.seasonState("series-1", "season-2");
+    queryClient.setQueryData(key, { state: "requestable", request: { tmdb_id: 42 } });
+    await act(async () => {
+      FakeWebSocket.instances[0]!.emitMessage({
+        type: "event",
+        channel: "jobs",
+        event: "job.completed",
+        data: {
+          id: "import",
+          job_type: "catalog_import",
+          status: "completed",
+          requested_at: "2026-11-15T00:00:00Z",
+        },
+      });
+    });
+    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
   });
 
   describe("hidden page", () => {

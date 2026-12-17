@@ -50,7 +50,7 @@ func TestActiveSessionKindDB(t *testing.T) {
 	})
 	key := func(enrolledVia string) string {
 		t.Helper()
-		publicKey := make([]byte, 65)
+		publicKey := make([]byte, 32)
 		if _, err := rand.Read(publicKey); err != nil {
 			t.Fatal(err)
 		}

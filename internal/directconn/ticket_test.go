@@ -87,7 +87,7 @@ func TestTicket(t *testing.T) {
 	signWith := func(signingKey []byte, mutate func(*ticketClaims)) string {
 		claims := ticketClaims{
 			Type: signalingTicketType, UserID: 7, ProfileID: "profile-1", SessionID: testSessionID, DeviceID: "device-a", NodeKey: key.String(),
-			RegisteredClaims: jwt.RegisteredClaims{IssuedAt: jwt.NewNumericDate(clock.Now()), ExpiresAt: jwt.NewNumericDate(clock.Now().Add(enrollmentLease))},
+			RegisteredClaims: jwt.RegisteredClaims{IssuedAt: jwt.NewNumericDate(clock.Now()), ExpiresAt: jwt.NewNumericDate(clock.Now().Add(EnrollmentLease))},
 		}
 		mutate(&claims)
 		signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(signingKey)
@@ -104,7 +104,7 @@ func TestTicket(t *testing.T) {
 		{name: "valid", ticket: func(c *Coordination) string { return enrollTestDevice(t, c, 7, "device-a", key).Ticket }},
 		{name: "expired", ticket: func(c *Coordination) string {
 			ticket := enrollTestDevice(t, c, 7, "device-a", key).Ticket
-			clock.Advance(enrollmentLease + time.Minute)
+			clock.Advance(EnrollmentLease + time.Minute)
 			return ticket
 		}, wantErr: true},
 		{name: "wrong typ", ticket: func(c *Coordination) string {
@@ -165,7 +165,7 @@ func TestTicket(t *testing.T) {
 			if principal.Ref != wantRef || principal.NodeKey != key || device.NodeKey != key {
 				t.Fatalf("principal = %+v, device key = %v", principal, device.NodeKey)
 			}
-			if want := clock.Now().Add(enrollmentLease).Truncate(time.Second); !principal.Expires.Equal(want) {
+			if want := clock.Now().Add(EnrollmentLease).Truncate(time.Second); !principal.Expires.Equal(want) {
 				t.Fatalf("principal expires %v, want the lease end %v", principal.Expires, want)
 			}
 		})

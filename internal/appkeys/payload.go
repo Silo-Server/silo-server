@@ -2,6 +2,7 @@ package appkeys
 
 import (
 	"bytes"
+	"crypto/mlkem"
 	"encoding/json"
 	"math"
 	"strconv"
@@ -20,7 +21,7 @@ type Payload struct {
 	Challenge []byte
 	// Origin is the canonical origin the device is talking to.
 	Origin   string
-	ReplyKey *PublicKey
+	ReplyKey *mlkem.EncapsulationKey768
 
 	// DeviceKey, DeviceName and DevicePlatform describe the device key an
 	// introduce, enroll or redeem enrolls (and, optionally, a grant-redeem).
@@ -151,8 +152,15 @@ func (p *Payload) parseExchange() error {
 	if p.Origin, err = p.originField("origin"); err != nil {
 		return err
 	}
-	p.ReplyKey, err = p.publicKeyField("reply_key")
-	return err
+	raw, err := p.bytesField("reply_key", mlkem.EncapsulationKeySize768)
+	if err != nil {
+		return err
+	}
+	p.ReplyKey, err = mlkem.NewEncapsulationKey768(raw)
+	if err != nil {
+		return fail(CodeFieldInvalid)
+	}
+	return nil
 }
 
 // parseDevice reads device_key, device_name and device_platform. On a

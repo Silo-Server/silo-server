@@ -107,6 +107,8 @@ func TestWithDatabase(t *testing.T) {
 		{name: "path", in: "postgres://silo@db/live?sslmode=disable", live: "live",
 			out: "postgres://silo@db/other?sslmode=disable"},
 		{name: "query", in: "postgres://silo@db?dbname=live", live: "live", out: "postgres://silo@db/other"},
+		{name: "options and literal plus", in: "postgres://silo@db?dbname=live+one&options=-c%20jit%3Don&application_name=a+b", live: "live+one",
+			out: "postgres://silo@db/other?application_name=a%2Bb&options=-c%20jit%3Don"},
 		{name: "query overrides path", in: "postgres://silo@db/path?dbname=live&host=db2", live: "live",
 			out: "postgres://silo@db/other?host=db2"},
 		{name: "key value", in: "host=db dbname=first dbname='live one'", live: "live one",
