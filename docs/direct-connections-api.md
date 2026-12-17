@@ -360,6 +360,20 @@ and `direct`. A missing field means `regular`.
   re-anchor keep the session's value.
 - When the plan says `direct`, the client sends the requests it would send to its
   saved base URL, and only those, through the engine to the API host.
+- A failure recovery (`failure_recovery` or `seek_failure_recovery`) that moves
+  the media from one path to the other is a path failure, not a recipe failure.
+  The failed plan's recipe stays eligible, even when the request lists its key as
+  attempted. A recovery moves the media when it asks for `regular` after a
+  `direct` plan (rule 9), or when it asks for `direct` after a `regular` plan the
+  API host served and the API host's direct path to the device is live when the
+  recovery arrives, for example after a client loses its local route. A recovery
+  that asks for `direct` while the path is not live, or after a plan a media proxy
+  served, may be served on the path that failed, so the failed recipe is excluded
+  as after any other failure. A plan moves onto the direct path this way once
+  in an attempt: when the attempt already served it over the direct path, under
+  any path generation, or the server cannot tell, its recipe is excluded, so a
+  recipe that fails on its own is not passed between the two paths at every
+  recovery.
 
 A device enrolled with `connection_path` `direct_only` never gets a proxy origin
 from start, replan, seek or the probe redirect: the API host serves its media. The
@@ -497,7 +511,8 @@ follows the wire rule.
    ready. An `automatic` client replans with `media_transport=regular`. A
    `direct_only` client stops as in rule 5. The client learns no bandwidth
    limit from it. The server treats that replan as a path failure, not a recipe
-   failure, so the plan that was playing stays eligible on the regular path.
+   failure, so the plan that was playing stays eligible on the regular path (see
+   [Media Transport](#media-transport)).
 
 ## Protocol Revision
 

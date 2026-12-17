@@ -1,8 +1,10 @@
 package handlers
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -258,47 +260,131 @@ func TestDirectStartKeepsTheFallbackWhenTheProxyGoesAfterThePinnedPreview(t *tes
 	}
 }
 
-// A failure on a direct plan replanned with media_transport=regular, as
-// client rule 9 in docs/direct-connections-api.md tells an Automatic client to
-// do, retries the same recipe on the regular path. The direct path failed, not
-// the recipe, so the recipe the fresh regular start would also pick stays
-// eligible, even when the client lists its key as attempted.
-func TestDirectPathFailureRecoveryOnRegularKeepsTheRecipe(t *testing.T) {
-	state := &directStateV3{enrolled: true, device: directconn.DeviceDirect{Policy: "automatic", APIReady: true, ConnectionKey: "direct:path-1", PathGeneration: 3}}
-	f := newDirectStartV3(t, state, 0)
-	started, err := f.handler.StartPlaybackV2(newAuthorizedPlaybackContext(), f.caller, f.request)
-	if err != nil || started.PlaybackPlan == nil {
-		t.Fatalf("start: err=%v", err)
+// rewriteStoredAttributionV3 rewrites the stored attempt of sessionID as an
+// older server would leave it: with no plan attribution when missing is set,
+// otherwise after a replan that moved the row's current replan request ID and
+// left the attribution behind it.
+func rewriteStoredAttributionV3(t *testing.T, handler *PlaybackHandler, sessionID string, missing bool) {
+	t.Helper()
+	store, ok := handler.PlanStoreV3.(*playback.MemoryPlanStoreV3)
+	if !ok {
+		t.Fatalf("fixture: plan store %T, want the memory store", handler.PlanStoreV3)
 	}
-	plan := started.PlaybackPlan
-	if plan.MediaTransport != playback.MediaTransportDirectV3 {
-		t.Fatalf("fixture: start media_transport %q, want direct", plan.MediaTransport)
+	record, err := store.GetAttempt(context.Background(), sessionID)
+	if err != nil || record.PlanAttribution == nil {
+		t.Fatalf("fixture: stored attempt err=%v, want one with a plan attribution", err)
 	}
-	output := f.request.ClientPlaybackContext.Output.OutputContextID
-	key := playback.PlanAttemptKeyV3(*plan, output, nil)
-	request := directReplanRequestV3(f, plan, playback.ReplanOperationFailureRecoveryV3, "direct-path-recovery", playback.MediaTransportRegularV3)
-	request.PositionSeconds = 30
-	request.PlanAttemptKey = key
-	request.AttemptedPlanKeys = []string{key}
-	request.Failure = playback.FailureV3{Classification: "network_error"}
-	replanned, err := f.handler.ReplanPlaybackV2(newAuthorizedPlaybackContext(), f.caller, started.SessionID, PlaybackReplanCommand{Request: request, Digest: "direct-path-recovery-digest"})
-	if err != nil {
-		t.Fatalf("recovery: %v", err)
+	if missing {
+		record.PlanAttribution = nil
+	} else {
+		record.CurrentReplanRequestID = "replan-by-an-older-server"
 	}
-	if replanned.PlaybackPlan == nil {
-		reason := ""
-		if replanned.Terminal != nil {
-			reason = replanned.Terminal.Reason
-		}
-		t.Fatalf("recovery after a direct-path failure ended with %q; want the %s recipe again on the regular path", reason, plan.Delivery)
-	}
-	got := replanned.PlaybackPlan
-	if playback.PlanAttemptKeyV3(*got, output, nil) != key || got.EffectiveMediaFileID != plan.EffectiveMediaFileID {
-		t.Fatalf("recovery after a direct-path failure planned %s of file %d, want the failed direct plan's %s of file %d on the regular path",
-			got.Delivery, got.EffectiveMediaFileID, plan.Delivery, plan.EffectiveMediaFileID)
-	}
-	if got.MediaTransport != playback.MediaTransportRegularV3 {
-		t.Fatalf("recovery media_transport %q, want regular", got.MediaTransport)
+	store.ReplaceAttempt(context.Background(), *record)
+}
+
+// A failure recovery that moves the media between the direct path and the
+// regular one retries the recipe that was playing: the path failed, not the
+// recipe (client rule 9 in docs/direct-connections-api.md). An Automatic
+// client leaves the direct path after a 421, and a client whose local route
+// went away moves a regular plan onto the direct path. The failed key stays
+// eligible even when the client lists it as attempted. A move onto the direct
+// path counts only when the replacement cannot run on the path that failed,
+// and once for a plan in an attempt: while the direct path is down, when a
+// proxy served the failed plan and may serve the next, or when the plan
+// already ran over the direct path, even one whose generation has since
+// changed, the recipe is excluded as after any failure, so a recipe that fails
+// on its own is not passed between the paths at every recovery. An attempt
+// whose plan attribution is missing or not current, as on a row an older
+// server wrote, cannot show where the plan ran, so its recipe is excluded too.
+func TestRecoveryAcrossTheDirectPath(t *testing.T) {
+	const direct, regular = playback.MediaTransportDirectV3, playback.MediaTransportRegularV3
+	for _, tc := range []struct {
+		name     string
+		policy   string
+		pathLive bool
+		proxies  int
+		// before, when set, is the transport the attempt starts on; a first
+		// recovery then moves the plan to from, and the device's direct path
+		// then gets a new generation, as when a path flaps.
+		before string
+		// attribution, when set, rewrites the stored attempt before the tested
+		// recovery: "missing" drops its plan attribution and "stale" leaves it
+		// behind the row's current replan request ID.
+		attribution string
+		from, to    string
+		wantKept    bool
+	}{
+		{name: "automatic client leaves the direct path", policy: "automatic", pathLive: true, from: direct, to: regular, wantKept: true},
+		{name: "direct_only client moves onto the direct path", policy: directPolicyDirectOnlyV3, pathLive: true, from: regular, to: direct, wantKept: true},
+		{name: "direct path down", policy: directPolicyDirectOnlyV3, from: regular, to: direct},
+		{name: "a proxy served the failed plan", policy: "automatic", pathLive: true, proxies: 1, from: regular, to: direct},
+		{name: "the plan already ran over the direct path", policy: "automatic", pathLive: true, before: direct, from: regular, to: direct},
+		{name: "plan attribution missing", policy: directPolicyDirectOnlyV3, pathLive: true, attribution: "missing", from: regular, to: direct},
+		{name: "plan attribution stale", policy: directPolicyDirectOnlyV3, pathLive: true, attribution: "stale", from: regular, to: direct},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := &directStateV3{enrolled: true, device: directconn.DeviceDirect{Policy: tc.policy, APIReady: tc.pathLive}}
+			if tc.pathLive {
+				state.device.ConnectionKey, state.device.PathGeneration = "direct:path-1", 3
+			}
+			f := newDirectStartV3(t, state, tc.proxies)
+			f.request.MediaTransport = cmp.Or(tc.before, tc.from)
+			// The proxy answers, so no recovery here is a node recovery.
+			f.handler.v3RouteNodeProbe = func(context.Context, string) bool { return true }
+			started, err := f.handler.StartPlaybackV2(newAuthorizedPlaybackContext(), f.caller, f.request)
+			if err != nil || started.PlaybackPlan == nil {
+				t.Fatalf("start: err=%v", err)
+			}
+			output := f.request.ClientPlaybackContext.Output.OutputContextID
+			recoverTo := func(plan *playback.PlanV3, id, transport string, attempt int) playback.DecisionResponseV3 {
+				t.Helper()
+				key := playback.PlanAttemptKeyV3(*plan, output, nil)
+				request := directReplanRequestV3(f, plan, playback.ReplanOperationFailureRecoveryV3, id, transport)
+				request.PositionSeconds = float64(30 * attempt)
+				request.AttemptCount = attempt
+				request.PlanAttemptKey = key
+				request.AttemptedPlanKeys = []string{key}
+				request.Failure = playback.FailureV3{Classification: "network_error"}
+				replanned, err := f.handler.ReplanPlaybackV2(newAuthorizedPlaybackContext(), f.caller, started.SessionID, PlaybackReplanCommand{Request: request, Digest: id + "-digest"})
+				if err != nil {
+					t.Fatalf("recovery %s: %v", id, err)
+				}
+				return replanned
+			}
+			plan, attempt := started.PlaybackPlan, 1
+			if tc.before != "" {
+				moved := recoverTo(plan, "path-move", tc.from, attempt)
+				if moved.PlaybackPlan == nil || playback.PlanAttemptKeyV3(*moved.PlaybackPlan, output, nil) != playback.PlanAttemptKeyV3(*plan, output, nil) {
+					t.Fatalf("fixture: the first recovery from %s to %s did not keep the recipe", tc.before, tc.from)
+				}
+				plan, attempt = moved.PlaybackPlan, attempt+1
+				state.mu.Lock()
+				state.device.ConnectionKey, state.device.PathGeneration = "direct:path-2", 4
+				state.mu.Unlock()
+			}
+			if tc.attribution != "" {
+				rewriteStoredAttributionV3(t, f.handler, started.SessionID, tc.attribution == "missing")
+			}
+			if onProxy := strings.HasPrefix(plan.Stream.URL, "http"); plan.MediaTransport != tc.from || onProxy != (tc.proxies > 0) {
+				t.Fatalf("fixture: plan on %q from origin %q, want %q from the proxy = %v", plan.MediaTransport, urlOriginV3(plan.Stream.URL), tc.from, tc.proxies > 0)
+			}
+			replanned := recoverTo(plan, "path-recovery", tc.to, attempt)
+			got := replanned.PlaybackPlan
+			kept := got != nil && playback.PlanAttemptKeyV3(*got, output, nil) == playback.PlanAttemptKeyV3(*plan, output, nil) && got.EffectiveMediaFileID == plan.EffectiveMediaFileID
+			if kept != tc.wantKept {
+				outcome := "a terminal"
+				if got != nil {
+					outcome = fmt.Sprintf("%s of file %d", got.Delivery, got.EffectiveMediaFileID)
+				} else if replanned.Terminal != nil {
+					outcome = replanned.Terminal.Reason
+				}
+				t.Fatalf("recovery from %s to %s planned %s; failed %s of file %d kept = %v, want %v",
+					tc.from, tc.to, outcome, plan.Delivery, plan.EffectiveMediaFileID, kept, tc.wantKept)
+			}
+			if kept && got.MediaTransport != tc.to {
+				t.Fatalf("recovery media_transport %q, want %q", got.MediaTransport, tc.to)
+			}
+		})
 	}
 }
 
