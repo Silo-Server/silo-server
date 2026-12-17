@@ -1,6 +1,7 @@
 package main
 
 import (
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -78,6 +79,17 @@ func TestProxyStartupControl(t *testing.T) {
 // core nothing. Only SILO_PROXY_CONTROL=shadow turns the shadow on.
 func TestDefaultDatabaseModeDoesNotImplicitlyEnableShadow(t *testing.T) {
 	c := newShadowCluster(t)
+	// A proxy that earlier builds would have run in shadow mode is warned.
+	logs := &syncBuffer{}
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	defer func() {
+		if output := logs.String(); strings.Count(output, "level=WARN msg=\"this proxy serves from the database and does not use its core URL") != 2 ||
+			!strings.Contains(output, envProxyControl+"=shadow") {
+			t.Errorf("want one warning per start naming %s=shadow:\n%s", envProxyControl, output)
+		}
+	}()
 	for name, env := range map[string]map[string]string{
 		"unset":    {envProxyControl: ""},
 		"database": {envProxyControl: proxy.ControlDatabase},

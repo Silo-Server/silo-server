@@ -33,11 +33,14 @@ configuration and its authority from (`cmd/silo/proxy_mode.go`):
 Any other value stops the proxy at startup, and so does `shadow` without a
 usable core URL and node key: a proxy never starts in another mode than the
 one it was asked for. Nothing but the variable picks the mode.
-`SILO_CORE_URL` and `SILO_NODE_KEY` on a proxy without it are logged as
-unused and change nothing, so an environment file shared with a transcode
-node cannot turn a control plane on (`TestProxyStartupControl`,
-`TestDefaultDatabaseModeDoesNotImplicitlyEnableShadow`). A process in another
-mode never reads the variable.
+`SILO_CORE_URL` and `SILO_NODE_KEY` on a proxy without it change nothing, so
+an environment file shared with a transcode node cannot turn a control plane
+on (`TestProxyStartupControl`,
+`TestDefaultDatabaseModeDoesNotImplicitlyEnableShadow`). Builds before the
+modes ran the shadow control plane whenever both were set; this one logs a
+warning at startup that names both variables and `SILO_PROXY_CONTROL=shadow`,
+so a proxy that ran in shadow before the upgrade is not silently left in
+database mode. A process in another mode never reads the variable.
 
 Health says which it is: `control` is `database`, `shadow` or `core`, and a
 proxy binary from before the modes, which is a database proxy, omits it. The
@@ -125,7 +128,12 @@ Each step depends on the one before it:
 
 1. **Every API server.** A key-only proxy calls routes only a current API
    server serves, and the signing keys are created, redacted from settings
-   reads and write-protected only by current ones.
+   reads and write-protected only by current ones. The primary does not
+   create the signing keys while any live API server does not advertise
+   that it protects them (see [signing keys](#signing-keys)), so issuing a
+   key before this step leaves the proxy without Ed25519 tokens rather than
+   exposing the row; but the protection must ship in the same release as
+   proxy keys, or before it.
 2. **Every transcode node a key-only proxy relays from.** A node must
    advertise `relay_permit_v1`, and the core must have stored that report, or
    `relay-permits` answers `409` and the relay fails with `502`
@@ -141,7 +149,17 @@ Each step depends on the one before it:
    variables.
 
 Going back is step 4 undone: restart the proxy with its database variables
-and `SILO_PROXY_CONTROL` unset. Database proxies stay the default, and the
+and `SILO_PROXY_CONTROL` unset.
+
+**Switching a proxy between `database` and `core` ends its outstanding
+tokens.** A core mints a proxy Ed25519 tokens only while the proxy's stored
+capability report advertises `stream_token_ed25519_v1`, which only a
+key-only proxy does, and HS256 tokens otherwise. A key-only proxy verifies
+only Ed25519 tokens, and a database proxy only HS256 ones, so the media URLs
+clients hold for that proxy stop working at the switch, in either direction,
+until the core's next capability probe and the clients' next playback plan.
+Switch a proxy while it carries little playback, or expect its viewers to
+restart playback once. Database proxies stay the default, and the
 two kinds run side by side under one core
 (`TestMixedFleetCompatibility`).
 
@@ -542,10 +560,22 @@ core's trust boundary until it runs on its key alone.
 when the node credential registry holds a proxy with a key of its own
 (`KeyRegistry.HasKeyedProxy`), with `SetIfAbsent` and a read of the winner, as
 `EnsureJWTSecret` does, so servers that start together converge on one set. A
-deployment whose proxies all work from the database never has the row. An API
-server from before this setting neither hides the row from administrators nor
-refuses to overwrite it, so every API server must run a build with this
-setting before a proxy is issued a key.
+deployment whose proxies all work from the database never has the row.
+
+An API server from before this setting neither hides the row from
+administrators (it would show the seeds in `GET /admin/settings`) nor refuses
+to overwrite it, and its backup restore does not treat it as a rotated
+secret. So the primary creates it only when every live API replica protects
+it: each current API host advertises `stream-signing-keys-v1` beside its
+replica presence marker (`cache.APIReplicaPresence.Advertise`, the
+`silo:api-replicas` census the direct-connection engine also uses, kept in
+`silo:api-replicas:feature:stream-signing-keys-v1` with the same members and
+expiry), and the keeper asks `AllAdvertise` first. While an older replica's
+marker lives (until 90 seconds after it stopped) the keys are not created and
+the primary warns once every 10 minutes how many API servers hold it back
+(`TestStreamSigningKeysWaitForEveryAPIServer`). A process without Redis is
+alone and is not held back. The guard covers creation only: once the row
+exists, an API server from before it must not join the deployment again.
 
 **Reading.** Every API server reads the row every 30 seconds, and two seconds
 after a `settings_changed` announcement that names it or a

@@ -101,8 +101,11 @@ func startProxyControl(ctx context.Context, getenv func(string) string, watcher 
 	}
 	srv.SetControlStatus(func() proxy.ControlStatus { return proxy.ControlStatus{Control: proxy.ControlDatabase} })
 	if _, enabled, _ := loadProxyShadowEnv(getenv); enabled {
-		slog.InfoContext(ctx, "this proxy serves from the database and does not use its core URL and node key: set "+envProxyControl+
-			"=shadow to also run the key-based control plane beside the database, or =core to run on the key alone",
+		// A warning, not a note: a build before the modes ran the shadow
+		// control plane whenever both were set, and this one does not.
+		slog.WarnContext(ctx, "this proxy serves from the database and does not use its core URL and node key; earlier builds ran the key-based "+
+			"control plane beside the database whenever both were set, this one only when asked: set "+envProxyControl+
+			"=shadow to run it beside the database, or =core to run on the key alone",
 			"component", "proxy", "variables", []string{transcodenode.EnvCoreURL, transcodenode.EnvNodeKey})
 	}
 	return func() {}, nil
