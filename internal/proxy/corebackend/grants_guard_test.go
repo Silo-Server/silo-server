@@ -90,12 +90,13 @@ func TestRefusalCacheYieldsToAnAllowAndToStrictMode(t *testing.T) {
 		t.Fatal("a refusal outlived the core allowing its key")
 	}
 
-	strict := NewGrants(&fakeCore{answer: refuse(http.StatusUnauthorized, "unauthorized")}, GrantsOptions{CacheMillis: func() int { return 0 }})
+	refusing := &fakeCore{answer: refuse(http.StatusUnauthorized, "unauthorized")}
+	strict := NewGrants(refusing, GrantsOptions{CacheMillis: func() int { return 0 }})
 	for range 3 {
 		mustRefuse(t, strict, t.Context(), "play-1", "junk", http.StatusUnauthorized)
 	}
-	if core := strict.core.(*fakeCore); core.calls.Load() != 3 || strict.refused.len() != 0 { //nolint:errcheck,forcetypeassert // the fake above
-		t.Fatalf("strict mode: %d calls, %d refusals kept; want 3 and none", core.calls.Load(), strict.refused.len())
+	if refusing.calls.Load() != 3 || strict.refused.len() != 0 {
+		t.Fatalf("strict mode: %d calls, %d refusals kept; want 3 and none", refusing.calls.Load(), strict.refused.len())
 	}
 }
 
