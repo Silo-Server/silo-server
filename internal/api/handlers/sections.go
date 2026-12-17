@@ -978,11 +978,11 @@ func (h *SectionHandler) saveProfileOverrides(ctx context.Context, q SectionOver
 		}
 	}
 
-	overrides, demotions, err := h.keepSingleProfileFeatured(ctx, q, existing, listed, overrides, pageAccess, loadBaseSection)
+	overrides, demotions, hero, err := h.keepSingleProfileFeatured(ctx, q, existing, listed, overrides, pageAccess, loadBaseSection)
 	if err != nil {
 		return err
 	}
-	if err := store.SaveSectionOverridesWithDemotions(ctx, q.ProfileID, q.Scope, q.LibraryID, listed, overrides, demotions); err != nil {
+	if err := store.SaveSectionOverridesWithDemotions(ctx, q.ProfileID, q.Scope, q.LibraryID, listed, overrides, demotions, hero); err != nil {
 		switch {
 		case errors.Is(err, userstore.ErrSectionOverrideIDInUse):
 			return apiError(http.StatusBadRequest, "override_id_in_use", "a section override id belongs to a saved row this save keeps")

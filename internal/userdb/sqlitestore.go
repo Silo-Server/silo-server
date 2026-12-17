@@ -472,18 +472,22 @@ func (s *SQLiteUserStore) ListSectionOverrides(_ context.Context, profileID, sco
 }
 
 func (s *SQLiteUserStore) SaveSectionOverrides(ctx context.Context, profileID, scope, libraryID string, listed []string, overrides []userstore.SectionOverride) error {
-	return s.SaveSectionOverridesWithDemotions(ctx, profileID, scope, libraryID, listed, overrides, nil)
+	return s.SaveSectionOverridesWithDemotions(ctx, profileID, scope, libraryID, listed, overrides, nil, nil)
 }
 
-func (s *SQLiteUserStore) SaveSectionOverridesWithDemotions(ctx context.Context, profileID, scope, libraryID string, listed []string, overrides []userstore.SectionOverride, demotions []userstore.SectionOverrideDemotion) error {
+func (s *SQLiteUserStore) SaveSectionOverridesWithDemotions(ctx context.Context, profileID, scope, libraryID string, listed []string, overrides []userstore.SectionOverride, demotions []userstore.SectionOverrideDemotion, hero *userstore.SectionOverrideHero) error {
 	if listed == nil {
-		result, err := userstore.ApplyFeaturedDemotions(overrides, demotions, profileID, scope, libraryID, nowUTC(), generateUUID)
+		now := nowUTC()
+		result, err := userstore.ApplyFeaturedDemotions(overrides, demotions, profileID, scope, libraryID, now, generateUUID)
 		if err != nil {
 			return err
 		}
+		if hero != nil {
+			userstore.DemoteCompetingHeroes(result, *hero, now)
+		}
 		return SaveSectionOverrides(s.db, profileID, scope, libraryID, result)
 	}
-	return s.saveScopedSectionOverrides(ctx, profileID, scope, libraryID, listed, overrides, demotions)
+	return s.saveScopedSectionOverrides(ctx, profileID, scope, libraryID, listed, overrides, demotions, hero)
 }
 
 func (s *SQLiteUserStore) RenameCollectionRows(ctx context.Context, kind, collectionID, oldTitle, newTitle string, visibleTo func(profileID string) bool) error {

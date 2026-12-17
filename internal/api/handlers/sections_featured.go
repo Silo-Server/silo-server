@@ -24,47 +24,54 @@ func (h *SectionHandler) keepSingleProfileFeatured(
 	writes []userstore.SectionOverride,
 	pageAccess pageAccessFunc,
 	loadBase func(sectionID string) (*sections.PageSection, bool, error),
-) ([]userstore.SectionOverride, []userstore.SectionOverrideDemotion, error) {
+) ([]userstore.SectionOverride, []userstore.SectionOverrideDemotion, *userstore.SectionOverrideHero, error) {
 	active, hasActive, err := h.profilePageActiveSections(ctx, q)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	var filter catalog.AccessFilter
 	if pageAccess != nil {
 		filter, err = pageAccess(ctx, q.UserID)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 	}
 	visibleActive := allowedPageSections(active, filter)
 	hero := currentProfileHero(active, existing, filter)
 	chosen, changedSelection, err := chooseFeaturedWrite(writes, existing, active, hasActive, hero, filter, loadBase)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	turningOff := hasActive && hero != "" && writeClearsHero(writes, hero)
 	if turningOff && !changedSelection {
 		chosen = -1
 	}
 	if chosen < 0 && !turningOff {
-		return writes, nil, nil
+		return writes, nil, nil, nil
 	}
 	writes, demotions, covered, remaining, err := clearFinalFeatured(existing, listed, writes, chosen, loadBase)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	chosenSectionID := ""
+	var heroChoice *userstore.SectionOverrideHero
 	if chosen >= 0 {
 		chosenSectionID = writes[chosen].SectionID
+		heroChoice = &userstore.SectionOverrideHero{
+			SectionID: writes[chosen].SectionID,
+			ID:        writes[chosen].ID,
+		}
+	} else {
+		heroChoice = &userstore.SectionOverrideHero{}
 	}
 	if !hasActive {
 		visibleActive = nil
 	}
 	demotions, err = h.clearUnwrittenAdminFeatured(ctx, q, demotions, chosenSectionID, visibleActive, hasActive, covered, remaining)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	return writes, demotions, nil
+	return writes, demotions, heroChoice, nil
 }
 
 // clearFinalFeatured applies the page's one-hero rule to the merged override

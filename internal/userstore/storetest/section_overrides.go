@@ -105,7 +105,7 @@ func RunScopedSectionOverrideSave(t *testing.T, newStore func(*testing.T) userst
 		{ID: "u1"},
 		{SectionID: "sec-new", Create: true},
 	}
-	if err := store.SaveSectionOverridesWithDemotions(ctx, demoteProfile, scope, libraryID, []string{}, nil, demotions); err != nil {
+	if err := store.SaveSectionOverridesWithDemotions(ctx, demoteProfile, scope, libraryID, []string{}, nil, demotions, nil); err != nil {
 		t.Fatalf("save with demotions: %v", err)
 	}
 	demoted := listPage(t, store, demoteProfile, scope, libraryID)
@@ -138,7 +138,7 @@ func RunScopedSectionOverrideSave(t *testing.T, newStore func(*testing.T) userst
 	const wholeProfile = "p-demoted-whole"
 	wholeWrite := userstore.SectionOverride{ID: "w1", SectionID: "sec-w", Title: "W", Featured: &featured}
 	if err := store.SaveSectionOverridesWithDemotions(ctx, wholeProfile, scope, libraryID, nil,
-		[]userstore.SectionOverride{wholeWrite}, []userstore.SectionOverrideDemotion{{SectionID: "sec-new2", Create: true}}); err != nil {
+		[]userstore.SectionOverride{wholeWrite}, []userstore.SectionOverrideDemotion{{SectionID: "sec-new2", Create: true}}, nil); err != nil {
 		t.Fatalf("whole-page save with demotion: %v", err)
 	}
 	whole := listPage(t, store, wholeProfile, scope, libraryID)
@@ -157,6 +157,29 @@ func RunScopedSectionOverrideSave(t *testing.T, newStore func(*testing.T) userst
 	}
 	if !foundNew || wholeNew.Featured == nil || *wholeNew.Featured {
 		t.Errorf("whole-page demotion override = %+v (found %v), want featured false", wholeNew, foundNew)
+	}
+
+	// A scoped hero selection clears every competing featured override under
+	// the store lock, preserving the fields of an entry another save added.
+	const competingProfile = "p-competing-heroes"
+	oldHero := userstore.SectionOverride{ID: "ch1", SectionID: "sec-ch1", Title: "Competing", Featured: &featured}
+	if err := store.SaveSectionOverrides(ctx, competingProfile, scope, libraryID, nil, []userstore.SectionOverride{oldHero}); err != nil {
+		t.Fatalf("seed competing hero: %v", err)
+	}
+	newHero := userstore.SectionOverride{ID: "ch2", SectionID: "sec-ch2", Title: "New", Featured: &featured}
+	heroChoice := &userstore.SectionOverrideHero{SectionID: "sec-ch2"}
+	if err := store.SaveSectionOverridesWithDemotions(ctx, competingProfile, scope, libraryID, []string{}, []userstore.SectionOverride{newHero}, nil, heroChoice); err != nil {
+		t.Fatalf("save competing hero: %v", err)
+	}
+	competing := listPage(t, store, competingProfile, scope, libraryID)
+	if len(competing) != 2 {
+		t.Fatalf("page after competing hero save has %d entries, want 2: %+v", len(competing), competing)
+	}
+	if gotOld, ok := findOverride(competing, "ch1"); !ok || gotOld.Title != "Competing" || gotOld.Featured == nil || *gotOld.Featured {
+		t.Errorf("competing hero = %+v (found %v), want fields kept and featured false", gotOld, ok)
+	}
+	if gotNew, ok := findOverride(competing, "ch2"); !ok || gotNew.Featured == nil || !*gotNew.Featured {
+		t.Errorf("chosen hero = %+v (found %v), want featured true", gotNew, ok)
 	}
 }
 

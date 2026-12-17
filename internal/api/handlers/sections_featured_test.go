@@ -424,3 +424,62 @@ func TestSaveProfileOverridesDemotesAConcurrentKeptOverrideInPlace(t *testing.T)
 		t.Fatalf("kept override a = %+v, want concurrent title New with featured false", kept)
 	}
 }
+
+func TestSaveProfileOverridesClearsAConcurrentCompetingHero(t *testing.T) {
+	store := newAccountProfileStore(t, "family", "p-kid")
+	admin := []*sections.PageSection{
+		{ID: "a", Scope: "home", Position: 0, SectionType: sections.SectionRecentlyAdded, Title: "A", Featured: true, Enabled: true, Config: json.RawMessage(`{}`)},
+		{ID: "b", Scope: "home", Position: 1, SectionType: sections.SectionRecentlyAdded, Title: "B", Enabled: true, Config: json.RawMessage(`{}`)},
+		{ID: "c", Scope: "home", Position: 2, SectionType: sections.SectionRecentlyAdded, Title: "C", Enabled: true, Config: json.RawMessage(`{}`)},
+	}
+	existing := userstore.SectionOverride{
+		ID: "o-a", ProfileID: "p-kid", Scope: "home", SectionID: "a",
+		Position: new(0), Title: "Old", Featured: new(true),
+	}
+	if err := store.SaveSectionOverrides(t.Context(), "p-kid", "home", "", nil, []userstore.SectionOverride{existing}); err != nil {
+		t.Fatal(err)
+	}
+	racing := &racingOverrideStore{UserStore: store}
+	racing.mutate = func() {
+		// Another session selects B while this save still holds the A snapshot.
+		concurrent := []userstore.SectionOverride{
+			{ID: "o-a", ProfileID: "p-kid", Scope: "home", SectionID: "a", Position: new(0), Title: "New A", Featured: new(false)},
+			{ID: "o-b", ProfileID: "p-kid", Scope: "home", SectionID: "b", Position: new(1), Title: "B saved", Featured: new(true)},
+		}
+		if err := store.SaveSectionOverrides(context.Background(), "p-kid", "home", "", nil, concurrent); err != nil {
+			t.Errorf("concurrent hero save: %v", err)
+		}
+	}
+	h := &SectionHandler{
+		StoreProvider: accountStores{1: racing},
+		sectionReader: stubSectionReader{"a": admin[0], "b": admin[1], "c": admin[2]},
+		sectionLister: &stubSectionScopeLister{all: admin},
+	}
+	q := SectionOverridesQuery{UserID: 1, ProfileID: "p-kid", Scope: "home"}
+	writes := []SectionOverrideWrite{
+		{ID: "o-c", SectionID: "c", Position: new(2), Featured: new(true)},
+	}
+	if err := h.SaveAccountProfileOverrides(adminContext(), q, access.Scope{}, []string{"c"}, writes); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	saved, err := store.ListSectionOverrides(t.Context(), "p-kid", "home", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bySection := map[string]userstore.SectionOverride{}
+	for _, o := range saved {
+		bySection[o.SectionID] = o
+	}
+	b, ok := bySection["b"]
+	if !ok || b.Title != "B saved" || b.Featured == nil || *b.Featured {
+		t.Fatalf("competing hero b = %+v (found %v), want its saved fields with featured false", b, ok)
+	}
+	c, ok := bySection["c"]
+	if !ok || c.Featured == nil || !*c.Featured {
+		t.Fatalf("selected hero c = %+v (found %v), want featured true", c, ok)
+	}
+	a, ok := bySection["a"]
+	if !ok || a.Title != "New A" || a.Featured == nil || *a.Featured {
+		t.Fatalf("concurrent kept override a = %+v (found %v), want title New A with featured false", a, ok)
+	}
+}

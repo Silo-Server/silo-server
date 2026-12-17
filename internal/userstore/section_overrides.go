@@ -18,6 +18,38 @@ type SectionOverrideDemotion struct {
 	Create    bool
 }
 
+// SectionOverrideHero names the merged profile override that keeps
+// Featured=true while every other featured profile override is cleared under
+// the save lock. An unnamed hero clears them all, for a save that turns the
+// page's hero off.
+type SectionOverrideHero struct {
+	SectionID string
+	ID        string
+}
+
+// DemoteCompetingHeroes clears Featured on every merged override except hero.
+// It is called under the store's section-override lock after applying a hero
+// selection, so a competing hero override saved concurrently is cleared
+// together with the save that supersedes it.
+func DemoteCompetingHeroes(overrides []SectionOverride, hero SectionOverrideHero, now string) {
+	for i := range overrides {
+		entry := &overrides[i]
+		if entry.Featured == nil || !*entry.Featured {
+			continue
+		}
+		if hero.SectionID != "" {
+			if entry.SectionID == hero.SectionID {
+				continue
+			}
+		} else if hero.ID != "" && entry.SectionID == "" && entry.ID == hero.ID {
+			continue
+		}
+		featured := false
+		entry.Featured = &featured
+		entry.UpdatedAt = now
+	}
+}
+
 var (
 	// ErrSectionOverrideIDInUse refuses a scoped save whose write reuses the
 	// id of a stored entry the save keeps.

@@ -286,8 +286,10 @@ type UserStore interface {
 	// SaveSectionOverridesWithDemotions is SaveSectionOverrides with featured
 	// demotions applied to the latest merged entries under the store lock (see
 	// ApplyFeaturedDemotions), so a demotion never overwrites another save's
-	// changes to a kept entry.
-	SaveSectionOverridesWithDemotions(ctx context.Context, profileID, scope, libraryID string, listed []string, overrides []SectionOverride, demotions []SectionOverrideDemotion) error
+	// changes to a kept entry. When hero is non-nil, every other merged override
+	// with Featured=true is cleared under the same lock (see
+	// DemoteCompetingHeroes).
+	SaveSectionOverridesWithDemotions(ctx context.Context, profileID, scope, libraryID string, listed []string, overrides []SectionOverride, demotions []SectionOverrideDemotion, hero *SectionOverrideHero) error
 	ResetSectionOverrides(ctx context.Context, profileID, scope, libraryID string) error
 	// RenameCollectionRows retitles the account's profile-built rows for one
 	// collection (kind is CollectionKindLibrary or CollectionKindUser) whose
