@@ -50,12 +50,20 @@ func TestEpisodeExactTierCursorAndPlanPostgres(t *testing.T) {
 		}
 	}
 	series := prefix + "-series"
+	const spillCount = 3000
 	exec(`INSERT INTO media_items(content_id,type,title,year,content_rating,advisory_age) VALUES($1,'series','Fixture',2024,'PG',10)`, series)
-	exec(`INSERT INTO media_items(content_id,type,title) SELECT $1||'-other-parent-'||i::text,'series','Unrelated Parent' FROM generate_series(1,3000)i`, prefix)
+	exec(`INSERT INTO media_items(content_id,type,title) SELECT $1||'-other-parent-'||i::text,'series','Unrelated Parent' FROM generate_series(1,$2::int)i`, prefix, spillCount)
 	exec(`INSERT INTO media_item_libraries(content_id,media_folder_id) SELECT content_id,$2 FROM media_items WHERE content_id LIKE $1`, prefix+"-other-parent-%", library)
 	exec(`INSERT INTO episodes(content_id,series_id,season_number,episode_number,title)
-		SELECT $1||'-spill-episode-'||i::text,$1||'-other-parent-'||i::text,1,1,'Parentspill Entry' FROM generate_series(1,3000)i`, prefix)
-	exec(`INSERT INTO episode_libraries(episode_id,media_folder_id) SELECT content_id,$2 FROM episodes WHERE content_id LIKE $1`, prefix+"-spill-episode-%", library)
+		SELECT $1||'-spill-episode-'||i::text,$1||'-other-parent-'||i::text,1,1,'Parentspill Entry' FROM generate_series(1,$2::int)i`, prefix, spillCount)
+	// Give the membership trigger statistics before the bulk insert. On an
+	// empty catalog it can keep scanning the growing table for every episode.
+	const membership = `INSERT INTO episode_libraries(episode_id,media_folder_id)
+		SELECT $1||'-spill-episode-'||i::text,$2 FROM generate_series($3::int,$4::int)i`
+	const sample = 200
+	exec(membership, prefix, library, 1, sample)
+	exec("ANALYZE episode_catalog_entries")
+	exec(membership, prefix, library, sample+1, spillCount)
 	exec(`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, series, library)
 	exec(`INSERT INTO episodes(content_id,series_id,season_number,episode_number,title,overview,air_date)
 		SELECT $1||'-episode-'||lpad(i::text,4,'0'),$2,1,i,
