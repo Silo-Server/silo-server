@@ -1647,10 +1647,7 @@ func (h *LibraryCollectionHandler) upsertTemplateBundleFeaturedSection(
 		existing.ItemLimit = templateBundleFeaturedSectionItemLimit
 		existing.Config = config
 		existing.Enabled = true
-		if err := h.SectionRepo.Update(ctx, existing); err != nil {
-			return "", err
-		}
-		if err := h.SectionRepo.ClearFeaturedForSurface(ctx, scope, sectionLibraryID, existing.ID); err != nil {
+		if err := h.SectionRepo.UpdateHero(ctx, existing); err != nil {
 			return "", err
 		}
 		return existing.ID, nil
@@ -1671,9 +1668,6 @@ func (h *LibraryCollectionHandler) upsertTemplateBundleFeaturedSection(
 		Enabled:     true,
 	})
 	if err != nil {
-		return "", err
-	}
-	if err := h.SectionRepo.ClearFeaturedForSurface(ctx, scope, sectionLibraryID, created.ID); err != nil {
 		return "", err
 	}
 	return created.ID, nil

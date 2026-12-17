@@ -677,6 +677,12 @@
       "value": "Příliš mnoho požadavků. Chvíli počkejte a zkuste to znovu."
     }
   ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "Přihlaste se znovu a hned potom to zkuste znovu."
+    }
+  ],
   "error.request_timeout": [
     {
       "type": 0,
@@ -2241,6 +2247,12 @@
       "value": "Kráva"
     }
   ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "Práškovací letadlo"
+    }
+  ],
   "profiles.farm.dev": [
     {
       "type": 0,
@@ -2253,10 +2265,28 @@
       "value": "Osel"
     }
   ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "Pochybující farmář"
+    }
+  ],
   "profiles.farm.duck": [
     {
       "type": 0,
       "value": "Kachna"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "Nadšené štěně"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "Farmářská čtyřkolka"
     }
   ],
   "profiles.farm.farmers": [
@@ -2277,10 +2307,34 @@
       "value": "Koza"
     }
   ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "Skleník"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "Rozchechtaný farmář"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "Mrzutá lama"
+    }
+  ],
   "profiles.farm.hana": [
     {
       "type": 0,
       "value": "Hana se žlutým kšiltem"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "Veselá žába"
     }
   ],
   "profiles.farm.harvest": [
@@ -2301,6 +2355,18 @@
       "value": "Slepice"
     }
   ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "Tele skotského náhorního skotu"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "Kejhající husa"
+    }
+  ],
   "profiles.farm.horse": [
     {
       "type": 0,
@@ -2317,6 +2383,24 @@
     {
       "type": 0,
       "value": "Kit v petrolejové čepici"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "Smějící se kráva"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "Smějící se farmář"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "Smějící se kůň"
     }
   ],
   "profiles.farm.loader": [
@@ -2361,6 +2445,18 @@
       "value": "Mei se stříbrnými vlasy"
     }
   ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "Cisterna na mléko"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "Nervózní mýval"
+    }
+  ],
   "profiles.farm.otis": [
     {
       "type": 0,
@@ -2379,6 +2475,18 @@
       "value": "Prase"
     }
   ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "Stánek s ovocem a zeleninou"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "Pyšný krocan"
+    }
+  ],
   "profiles.farm.pumpkin": [
     {
       "type": 0,
@@ -2389,6 +2497,12 @@
     {
       "type": 0,
       "value": "Králík"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "Červený traktor"
     }
   ],
   "profiles.farm.rosa": [
@@ -2421,6 +2535,60 @@
       "value": "Obilné silo"
     }
   ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "Nedůvěřivý farmář"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "Nedůvěřivá sova"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "Spící ovce"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "Ospalé káčátko"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "Usměvavý farmář"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "Ušklíbající se liška"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "Vylekaná slepice"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "Vylekaný králík"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "Překvapený farmář"
+    }
+  ],
   "profiles.farm.tala": [
     {
       "type": 0,
@@ -2433,10 +2601,40 @@
       "value": "Traktor"
     }
   ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "Vodárenská věž"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "Vodní mlýn"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "Pískající si farmář"
+    }
+  ],
   "profiles.farm.windmill": [
     {
       "type": 0,
       "value": "Větrný mlýn"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "Pomrkávající farmář"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "Pomrkávající prase"
     }
   ],
   "requests.error.create": [
@@ -2784,7 +2982,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "Vyberte, kterému mluvenému jazyku má Silo dávat přednost."
+      "value": "Vyberte, kterému mluvenému jazyku má Silo dávat přednost. Možnost Původní jazyk zvolí jazyk, ve kterém byl daný titul natočen."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2796,7 +2994,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "Bez preference"
+      "value": "Původní jazyk"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -4187,6 +4385,108 @@
       "value": "Vypnout náhodné přehrávání"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 0,
+      "value": "Uživatel "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " se připojil k Watch Party"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 0,
+      "value": "Uživatel "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " opustil Watch Party"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 0,
+      "value": "Uživatel "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " pozastavil přehrávání"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 0,
+      "value": "Uživatel "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " obnovil přehrávání"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 0,
+      "value": "Uživatel "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " přeskočil na "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 0,
+      "value": "Uživatel "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " přeskočil úvod"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 0,
+      "value": "Uživatel "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " přeskočil rekapitulaci"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4209,6 +4509,168 @@
     {
       "type": 0,
       "value": "Ukončit Watch Party"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "Po skončení dílu"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "Automaticky přehrát další díl"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "Zrušit"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "Ovládání přehrávání"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "Přehrání za "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " s"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "Všichni"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "Skryto z vašich tipů pro Watch Party"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "Skrýt pro mě"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "Jen hostitel"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "Hosté mohou přehrávat a pozastavovat"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "Přetáčet může jen hostitel"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "Pokračovat ve sledování"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "Přehrát hned"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "Příprava dalšího dílu…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 0,
+      "value": "Připraveno: "
+    },
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": " z "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "Přehrát od začátku"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "Pokračovat od "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "Všichni mohou přehrávat, pozastavovat, přetáčet a přeskakovat úvody"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "Spouštění…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "Následuje pro všechny"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "Pokračovat společně"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "Zpět"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "Počkat na hostitele"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -91106,6 +91568,18 @@
       "value": "Ukládat do knihovny"
     }
   ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "Vyberte, jak titulky vypadají a kdy se zobrazují. Stávající profily si ponechají svá nastavení."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "Titulky pro nové profily"
+    }
+  ],
   "web.admin.settings.playback.pausedPlayback.group": [
     {
       "type": 0,
@@ -99144,6 +99618,18 @@
       "value": "Požadavky na plakáty"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "Přihlášení přes aplikaci Silo: výzva"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "Přihlášení přes aplikaci Silo: přihlášení a přidání zařízení"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -99160,6 +99646,12 @@
     {
       "type": 0,
       "value": "Změna hesla"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "Aplikace Silo: změny profilů"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -99352,6 +99844,444 @@
     {
       "type": 0,
       "value": "Zabezpečení"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "Vytvořit přihlašovací odkaz pro uživatele "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "Lidé se přihlašují přes aplikaci Silo na zařízeních, která si přidali, bez hesla a změna zde se projeví, jakmile ji potvrdíte."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "Aplikace Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "Přihlášení přes aplikaci Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "Před vytvořením odkazu pro přihlášení nastavte veřejnou adresu URL serveru."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "Přihlašovací odkaz platí do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "Pro tento účet nemůžete vytvořit odkaz pro přihlášení. Zkontrolujte jeho nastavení přihlašování."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "Přihlašování heslem je vypnuté, takže tento účet nemůže použít přihlašovací odkaz. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Propojte ho s účtem poskytovatele přihlášení"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ", nebo znovu zapněte přihlašování heslem a nastavte mu heslo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "Nepodařilo se zjistit, kdo ještě potřebuje způsob přihlášení."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "Zjišťování, kdo ještě potřebuje způsob přihlášení…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "Vytvořit další odkaz"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "Vytvořit další přihlašovací odkaz pro uživatele "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "Žádný platný přihlašovací odkaz"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "Žádné heslo ani účet poskytovatele přihlášení"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "Odkaz funguje jednou, po dobu 24 hodin. Kdo si do jeho vypršení nenastaví heslo, bude od vás potřebovat další odkaz."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "Mezitím se změnilo něčí přihlášení: odkaz byl použit nebo vypršel, nebo se nový uživatel nyní přihlašuje jen přes aplikaci Silo. Seznam je opět aktuální: vytvořte odkaz tam, kde chybí."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Vypnout"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "Vypnutím se odhlásí všechna zařízení přihlášená přes aplikaci Silo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "Tlačítko Vypnout bude k dispozici, jakmile bude mít každý výše uvedený účet přihlašovací odkaz."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Tlačítko Vypnout bude k dispozici, jakmile bude mít každý výše uvedený účet přihlašovací odkaz nebo účet poskytovatele přihlášení."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nepodařilo se zjistit, které účty se přihlašují jen přes aplikaci Silo, takže tuto možnost zatím nelze vypnout."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "Zjišťování, které účty se přihlašují jen přes aplikaci Silo…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "Každý účet má jiný způsob přihlášení."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "Zařízení, která tito uživatelé schválili ze zařízení s aplikací Silo, si ponechávají vlastní relace: televize, aplikace Jellyfin spárovaná přes Quick Connect nebo předání vzdáleného přehrávání. Chcete-li je odhlásit, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "ukončete relace daného účtu"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " v sekci Uživatelé."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "Jste zde přihlášeni přes aplikaci Silo, takže se vypnutím odhlásíte i z této stránky. K opětovnému přihlášení budete potřebovat heslo nebo poskytovatele přihlášení."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "Vlastník serveru je právě přihlášen přes aplikaci Silo. Vypnutím by se odhlásil, takže dokud je přihlášen, může tuto možnost vypnout jen vlastník."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účet se přihlašuje jen přes aplikaci Silo."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účty se přihlašují jen přes aplikaci Silo."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účtu se přihlašuje jen přes aplikaci Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účtů se přihlašuje jen přes aplikaci Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Pro každý vytvořte přihlašovací odkaz, aby si jeho uživatel mohl nastavit heslo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účet se přihlašuje jen přes aplikaci Silo."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účty se přihlašují jen přes aplikaci Silo."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účtu se přihlašuje jen přes aplikaci Silo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účtů se přihlašuje jen přes aplikaci Silo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Přihlašování heslem je vypnuté, takže přihlašovací odkaz může použít jen nouzový správce. Všichni ostatní potřebují účet poskytovatele přihlášení."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "Vypnout přihlášení přes aplikaci Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "Vypínání…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "Zapnout"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "Zařízení s klíčem aplikace Silo se znovu přihlásí sama. Nikdo nemusí nic dělat."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "Zapnout přihlášení přes aplikaci Silo?"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "Zapínání…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "Toto nastavení se nepodařilo změnit. Zkuste to znovu."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "Od načtení této stránky se nastavení změnilo jinde. Stránka nyní zobrazuje nejnovější nastavení. Pokud máte na této stránce neuložené změny, nejprve je zahoďte a pak to zkuste znovu."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "Tyto účty se přihlašovaly jen přes aplikaci Silo. Každý potřebuje heslo, které si uživatel může nastavit pomocí přihlašovacího odkazu, nebo účet poskytovatele přihlášení."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "Tyto účty se přihlašovaly jen přes aplikaci Silo. Přihlašování heslem je vypnuté, takže každý potřebuje účet poskytovatele přihlášení; přihlašovací odkaz k nastavení hesla může použít jen nouzový správce."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " uživatel se zatím znovu nepřihlásil"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " uživatelé se zatím znovu nepřihlásili"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " uživatele se zatím znovu nepřihlásilo"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " uživatelů se zatím znovu nepřihlásilo"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "Přihlášení přes aplikaci Silo je vypnuto. Zařízení, která ho používala, jsou odhlášena."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "Přihlášení přes aplikaci Silo je zapnuto."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -100658,6 +101588,74 @@
       "value": "Povolit uživatelům vytvářet klíče API"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "Přihlašování heslem nelze vypnout, dokud jsou tyto účty v seznamu. Každý z nich propojte s účtem poskytovatele "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " na jeho stránce v sekci Uživatelé, nebo nastavte heslo nouzovému správci."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účet by se mohl přihlašovat jen klíči aplikace Silo, nebo vůbec ne"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účty by se mohly přihlašovat jen klíči aplikace Silo, nebo vůbec ne"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účtu by se mohlo přihlašovat jen klíči aplikace Silo, nebo vůbec ne"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " účtů by se mohlo přihlašovat jen klíči aplikace Silo, nebo vůbec ne"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -100676,6 +101674,20 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "Dokud je přihlašování heslem vypnuté, mohou se heslem přihlásit jen nouzoví správci. Ostatním účtům můžete heslo nastavit i tak, ale použít ho půjde až po opětovném zapnutí přihlašování heslem. Než budete pokračovat, propojte každý účet s účtem poskytovatele "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ". Zrušením klíčů aplikací by účet zůstal bez možnosti přihlášení."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -100758,6 +101770,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "Propojit účet poskytovatele"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "Propojit účet poskytovatele pro uživatele "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -100922,6 +101950,48 @@
       "value": "Po této změně se budou moci přihlásit všechny účty."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pokud tento uživatel není nouzový správce, nebude se moci heslem přihlásit, dokud je přihlašování heslem vypnuté."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dokud je přihlašování heslem vypnuté, budou se heslem moci přihlásit jen nouzoví správci."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dokud je přihlašování heslem vypnuté, budou se heslem moci přihlásit jen nouzoví správci."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dokud je přihlašování heslem vypnuté, budou se heslem moci přihlásit jen nouzoví správci."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -100934,10 +102004,22 @@
       "value": "Propojování podle e-mailu je vypnuté"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "Přihlášení jen klíči aplikace"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "Bez e-mailu"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "Nemohl by se vůbec přihlásit"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -103842,6 +104924,150 @@
     {
       "type": 0,
       "value": "ID uživatele"
+    }
+  ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "Automaticky"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "Přepis a překlad"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "Zrušit úlohu titulků pro titul "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "Úlohu titulků se nepodařilo zrušit."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "Dokončeno"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "Posledních 24 hodin"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "V tomto období nejsou žádné dokončené ani neúspěšné úlohy."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "Selhalo"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "Soubor "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "Historii úloh titulků se nepodařilo načíst."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "Nejčastější jazyky podle dokončených úloh"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "Úlohy titulků se nepodařilo načíst."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "Posledních 30 dní"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "Zobrazit další úlohy"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "Období"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "Nedávné úlohy"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "Žadatel: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "Úlohy AI titulků"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "Přepis"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "Překlad"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "Neznámý žadatel"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "Posledních 7 dní"
     }
   ],
   "web.admin.subtitles.page.loadFailed": [
@@ -114032,7 +115258,7 @@
     },
     {
       "type": 0,
-      "value": " se může vrátit při příští synchronizaci aplikace uživatele, pokud ho její profily stále zahrnují. Telefon uživatele "
+      "value": " se může vrátit při příští synchronizaci aplikace uživatele, pokud ho její profily stále zahrnují. Zařízení uživatele "
     },
     {
       "type": 1,
@@ -114040,7 +115266,7 @@
     },
     {
       "type": 0,
-      "value": " byl požádán o synchronizaci."
+      "value": " bylo požádáno o synchronizaci."
     }
   ],
   "web.admin.users.detail.profiles.setEdits.noticeNextSync": [
@@ -114060,7 +115286,7 @@
   "web.admin.users.detail.profiles.setEdits.noticeWoken": [
     {
       "type": 0,
-      "value": "Vymazáno. Telefon uživatele "
+      "value": "Vymazáno. Zařízení uživatele "
     },
     {
       "type": 1,
@@ -114068,7 +115294,7 @@
     },
     {
       "type": 0,
-      "value": " byl požádán o synchronizaci."
+      "value": " bylo požádáno o synchronizaci."
     }
   ],
   "web.admin.users.detail.profiles.setEdits.removedBy": [
@@ -117946,6 +119172,20 @@
       "value": "Schválit přihlášení"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " na serveru "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -117988,6 +119228,12 @@
       "value": "Stiskněte Otevřít Silo a pokračujte v aplikaci Silo na tomto zařízení. Pokud aplikaci nemáte nainstalovanou, nainstalujte ji, vraťte se na tuto kartu a znovu stiskněte Otevřít Silo."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "Zadat kód ručně"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -117998,6 +119244,12 @@
     {
       "type": 0,
       "value": "Otevřít Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "Místo toho naskenovat nebo zadat kód"
     }
   ],
   "web.auth.appCode.renew": [
@@ -118022,6 +119274,18 @@
     {
       "type": 0,
       "value": "Naskenujte ho skenerem v aplikaci Silo, nebo níže zadejte či zkopírujte adresu serveru a kód."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "Naskenujte kód v aplikaci Silo a vytvořte si účet. Kdokoli s tímto kódem se může připojit místo vás. Uchovejte ho v soukromí."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "Naskenujte kód v aplikaci Silo a přihlaste se. Kdokoli s tímto kódem se může přihlásit k tomuto účtu. Uchovejte ho v soukromí."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -165309,6 +166573,12 @@
       "value": "Ukládání…"
     }
   ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "Nastavte avatar, jméno a pravidla přístupu. Synchronizovaný PIN může změnit jen držitel účtu."
+    }
+  ],
   "web.profiles.editor.titleEdit": [
     {
       "type": 0,
@@ -169489,6 +170759,30 @@
       "value": "Přístupnost"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "Nastavit heslo"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "Tento účet zatím nemá heslo. Nastavte si ho, abyste se mohli přihlásit na webu tohoto serveru a v aplikacích, které heslo vyžadují."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "Heslo je nastaveno. Nyní se s ním můžete přihlásit."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "Nastavování…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -169529,6 +170823,18 @@
     {
       "type": 0,
       "value": "Sdílené heslo účtu může změnit jen hlavní profil. Je vyžadováno vaše současné heslo."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "Heslo se nepodařilo nastavit."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "Tento účet už má heslo. Můžete ho změnit na této stránce."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -170761,6 +172067,20 @@
       "value": "Odebrat zařízení"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "Odebráním aplikace "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " ji odhlásíte a zastavíte budoucí stahování. Již uložené soubory mohou v zařízení zůstat. Chcete-li tuto aplikaci znovu používat, povolte ji v Silo Sync."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -171016,7 +172336,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "Jiná aplikace"
+      "value": "Aplikace třetí strany"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -176827,6 +178147,12 @@
       "value": "Pro získání kódu pro aplikaci Silo zadejte PIN hlavního profilu."
     }
   ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "Přihlaste se na tomto webu přes svého poskytovatele a pak znovu zkuste Otevřít v Silo."
+    }
+  ],
   "web.settings.openInSilo.title": [
     {
       "type": 0,
@@ -180226,7 +181552,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "Chcete-li spravovat svá zařízení, přihlaste se znovu"
+      "value": "Chcete-li zde pokračovat ve sledování, spravujte svá zařízení v aplikaci Silo, nebo se k tomuto serveru přihlaste v anonymním okně prohlížeče."
     }
   ],
   "web.settings.signInAgain.useApp": [

@@ -1,15 +1,10 @@
 import type { PlayerSubtitleInfo, PlayerSubtitleTrackSignature, SubtitleMode } from "../types";
-import { canonicalLanguageTag, normalizeLanguageCode } from "@/lib/languageTags";
+import {
+  canonicalLanguageTag,
+  isOriginalLanguagePreference,
+  normalizeLanguageCode,
+} from "@/lib/languageTags";
 import { isBitmapCodec, isDeliverableSubtitleCodec, subtitleNeedsBurnIn } from "./subtitleCodecs";
-
-const ORIGINAL_LANGUAGE_SENTINEL = "original";
-// playback.audio_language stores the original-language choice as this
-// private-use tag (the settings contract only holds language tags).
-const ORIGINAL_LANGUAGE_TAG = "x-silo-original";
-
-function isOriginalLanguagePreference(normalized: string): boolean {
-  return normalized === ORIGINAL_LANGUAGE_SENTINEL || normalized === ORIGINAL_LANGUAGE_TAG;
-}
 
 const SOURCE_PRIORITY: Record<string, number> = {
   embedded: 0,

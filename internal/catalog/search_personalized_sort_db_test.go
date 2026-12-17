@@ -434,10 +434,19 @@ func TestCatalogDateViewedStreamPlanDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	// The test database's tables are near empty, where reading one whole or
-	// sorting a few rows is cheapest; production's are not. With sorts
-	// disabled the planner still sorts when the SQL leaves it no index order,
-	// which is the regression this test catches.
+	// For an empty episodes table PostgreSQL 18 can scan a season index
+	// and filter by content_id. Give the planner enough rows to distinguish
+	// a keyed lookup from a full scan, using the migrated table's indexes.
+	if _, err := tx.Exec(ctx, `
+		CREATE TEMP TABLE episodes (LIKE public.episodes INCLUDING ALL);
+		INSERT INTO episodes (content_id, series_id, season_number, episode_number, title)
+		SELECT 'episode-' || n, 'series', 1, n, 'Episode ' || n FROM generate_series(1, 1000) n;
+		ANALYZE episodes`); err != nil {
+		t.Fatal(err)
+	}
+	// The play tables are nearly empty, so scanning and sorting them is
+	// cheap. Even with sorts disabled PostgreSQL must sort if the SQL
+	// prevents the indexes from supplying the play order.
 	for _, setting := range []string{"SET LOCAL enable_seqscan = off", "SET LOCAL enable_sort = off"} {
 		if _, err := tx.Exec(ctx, setting); err != nil {
 			t.Fatal(err)

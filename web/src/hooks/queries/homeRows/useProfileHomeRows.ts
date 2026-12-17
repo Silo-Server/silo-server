@@ -97,7 +97,11 @@ export interface ProfileHomeRows {
    * the one before it. Rows that came or went since then don't shift it.
    */
   move(activeId: string, orderedIds: readonly string[]): void;
-  /** Replaces the row with the same id, or adds it at the bottom. */
+  /**
+   * Replaces the row with the same id, or adds it at the bottom. A page has
+   * one hero banner, so saving a featured row makes the hero before it a
+   * regular row in the same save.
+   */
   saveSection(section: SettingsSectionEntry): void;
   /** Removes server rows from this page and deletes the profile's own rows, in one save. */
   remove(ids: string | readonly string[]): void;
@@ -312,17 +316,26 @@ export function useProfileHomeRows(): ProfileHomeRows {
   );
 
   const saveSection = useCallback(
-    (section: SettingsSectionEntry) =>
-      change(section.id, (state) => ({
-        ...state,
-        sections: state.sections.some((s) => s.id === section.id)
-          ? state.sections.map((s) => (s.id === section.id ? section : s))
-          : [
-              ...state.sections,
-              { ...section, position: nextAppendPosition(state.sections.map((s) => s.position)) },
-            ],
-      })),
-    [change],
+    (section: SettingsSectionEntry) => {
+      const previousHeroes = section.featured
+        ? sections.filter((s) => s.featured && s.id !== section.id).map((s) => s.id)
+        : [];
+      change([section.id, ...previousHeroes], (state) => {
+        const others = section.featured
+          ? state.sections.map((s) => (s.featured ? { ...s, featured: false } : s))
+          : state.sections;
+        return {
+          ...state,
+          sections: others.some((s) => s.id === section.id)
+            ? others.map((s) => (s.id === section.id ? section : s))
+            : [
+                ...others,
+                { ...section, position: nextAppendPosition(others.map((s) => s.position)) },
+              ],
+        };
+      });
+    },
+    [change, sections],
   );
 
   // A removed row is not on the page any more, so naming it changes nothing

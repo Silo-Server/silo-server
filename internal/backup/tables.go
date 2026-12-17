@@ -44,7 +44,10 @@ var loggedTables = []string{"activity_log", "operational_logs", "policy_decision
 	tablePluginProvisionStatus, "plugin_provision_placement",
 	// Plugin builds for other platforms: a server fetches its own again
 	// from the catalog.
-	"plugin_platform_archives"}
+	"plugin_platform_archives",
+	// When each account was last sent a profile set wake: a one-minute
+	// limit, meaningless by the time a backup is restored.
+	"push_profile_set_wakes"}
 
 const tableIntroFingerprints = "media_intro_fingerprints"
 
@@ -71,7 +74,7 @@ var restoredDataTables = strings.Fields(`
 	overlay_images page_sections people playback_plan_outcomes playback_start_refusals
 	plugin_archives plugin_capabilities plugin_installations
 	 plugin_task_bindings podcast_feeds 
-	 profile_series_interest profile_series_notification_mutes request_group_limits
+	 profile_series_interest profile_series_notification_mutes profile_set_detached_overrides profile_set_edits request_group_limits
 	request_routes request_routing request_settings request_user_limits scanned_media_groups
 	scanned_media_roots season_localizations seasons series_custom_episode_slots
 	series_custom_season_uploads series_custom_seasons series_episode_orders server_settings skipped_media_roots
@@ -83,6 +86,7 @@ var restoredDataTables = strings.Fields(`
 	user_profile_allowed_libraries user_profile_onboarding profile_title_allowances profile_collection_allowances profile_server_collection_allowances user_ratings
 	user_series_playback_preferences user_setting_values user_settings user_subtitle_preferences
 	user_watch_history user_watch_progress user_watchlist user_watchlist_titles
+	watch_party_host_options watch_together_dismissals watch_together_history
 	watchlist_title_aliases watchlist_titles
 	plugin_auth_group_mappings plugin_auth_group_rules`)
 

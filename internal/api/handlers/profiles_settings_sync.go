@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -51,12 +52,12 @@ type profileSettingSync struct {
 }
 
 // planCreateProfileSettingsSync plans the canonical writes for POST
-// /profiles. Create requests carry plain strings, so an absent field arrives
-// as "" and plans a no-op delete against the freshly created profile.
+// /profiles. An omitted subtitle choice leaves room for the administrator's
+// default. An explicit empty string keeps the contract default.
 func planCreateProfileSettingsSync(req ProfileCreateRequest) ([]profileSettingSync, error) {
 	return planProfileSettingsSync(
-		&req.Language, &req.SubtitleLanguage, &req.PreferredMetadataLanguage,
-		&req.SubtitleMode, req.ShowForcedSubtitles,
+		&req.Language, req.SubtitleLanguage, &req.PreferredMetadataLanguage,
+		req.SubtitleMode, req.ShowForcedSubtitles,
 		profileSkipFields{
 			autoSkipIntro:       &req.AutoSkipIntro,
 			autoSkipCredits:     &req.AutoSkipCredits,
@@ -193,6 +194,11 @@ func normalizeCanonicalSettingValue(key string, raw json.RawMessage) (json.RawMe
 // profile limit when the creating transaction counted it.
 var errProfileLimitReached = errors.New("profile limit reached")
 
+// errProfileNameConflict is a create or rename whose name another profile of
+// the account took after the early check: the transaction read the names
+// again under the account lock.
+var errProfileNameConflict = errors.New("another profile has this name")
+
 // createProfileWithSettingsSync creates the profile, snapshots surviving
 // account-wide legacy settings, writes every canonical row and records the
 // audit action in one store transaction. PostgreSQL's transaction wrapper
@@ -234,26 +240,21 @@ func (h *ProfileHandler) createProfileWithSettingsSync(
 		if err := checkHouseholdPINRevision(ctx, tx, acting); err != nil {
 			return err
 		}
-		if limit >= 1 {
-			ids, err := tx.ListProfileIDs(ctx)
-			if err != nil {
-				return err
-			}
-			if len(ids) >= limit {
-				return errProfileLimitReached
-			}
-		}
-		if err := tx.CreateProfile(ctx, profile); err != nil {
+		names, err := tx.ListProfileNames(ctx)
+		if err != nil {
 			return err
 		}
-		// Both stores' CreateProfile store show_forced_subtitles false as
-		// true, the default other callers rely on. Turn it off in this
-		// transaction, so a failure can't leave the profile behind (#2743).
-		if !profile.ShowForcedSubtitles {
-			off := false
-			if err := tx.UpdateProfile(ctx, profile.ID, userstore.UpdateProfileInput{ShowForcedSubtitles: &off}); err != nil {
-				return err
-			}
+		if limit >= 1 && len(names) >= limit {
+			return errProfileLimitReached
+		}
+		if profileNameTaken(names, profile.Name, "") {
+			return errProfileNameConflict
+		}
+		seeded, err := userstore.CreateProfileWithSubtitles(ctx, tx, profile, func(key string) bool {
+			return slices.ContainsFunc(writes, func(w profileSettingSync) bool { return w.key == key })
+		})
+		if err != nil {
+			return err
 		}
 		inherited, err := planInheritedLegacyUserSettings(ctx, tx)
 		if err != nil {
@@ -265,6 +266,7 @@ func (h *ProfileHandler) createProfileWithSettingsSync(
 		if err != nil {
 			return err
 		}
+		changedKeys = append(changedKeys, seeded...)
 		if !recording {
 			return nil
 		}
@@ -320,6 +322,15 @@ func (h *ProfileHandler) applyProfileUpdateSettingsSync(
 		}
 		if err := checkHouseholdPINRevision(ctx, tx, acting); err != nil {
 			return err
+		}
+		if input.Name != nil {
+			names, err := tx.ListProfileNames(ctx)
+			if err != nil {
+				return err
+			}
+			if profileNameTaken(names, *input.Name, profileID) {
+				return errProfileNameConflict
+			}
 		}
 		var before *userstore.Profile
 		if recording {

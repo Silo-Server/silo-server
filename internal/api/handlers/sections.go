@@ -1081,6 +1081,8 @@ func filterResolvedSectionsByAccess(resolved []sections.ResolvedSection, filter 
 			out = append(out, section)
 		}
 	}
+	// The hero may have been a row the viewer cannot see.
+	sections.PickHero(out)
 	return out
 }
 

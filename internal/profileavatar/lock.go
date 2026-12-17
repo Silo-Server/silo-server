@@ -233,10 +233,15 @@ func (h *Held) lockCheck(ctx context.Context) error {
 // WriteRef checks the lock and writes the profile's avatar reference through
 // Store; a disabled service only writes.
 func (h *Held) WriteRef(ctx context.Context, profileID, ref string) error {
+	return h.WriteRefWithSource(ctx, profileID, ref, nil)
+}
+
+// WriteRefWithSource records the original file hash with the stored avatar revision.
+func (h *Held) WriteRefWithSource(ctx context.Context, profileID, ref string, sourceHash *string) error {
 	if err := h.Check(ctx); err != nil {
 		return err
 	}
-	return h.Store().UpdateProfile(ctx, profileID, userstore.UpdateProfileInput{Avatar: &ref})
+	return h.Store().UpdateProfile(ctx, profileID, userstore.UpdateProfileInput{Avatar: &ref, AvatarSourceSHA256: sourceHash})
 }
 
 // detached is ctx for work that must outlive the request after the reference

@@ -464,3 +464,34 @@ func TestStartV3WorkerRemuxFallsBackWhenAudioConversionIsDisabled(t *testing.T) 
 		t.Fatalf("start error %v, terminal %+v, want AAC alternate", err, played.Terminal)
 	}
 }
+
+// A playable dub does not authorize changing the language. The viewer can
+// select it explicitly after an automatic start refuses the original.
+func TestStartV3OriginalAudioNeedsPermissionToConvert(t *testing.T) {
+	file := languageVersionV3(t, 42, 8000, "en", "aac")
+	file.AudioTracks[0].Default = true
+	file.AudioTracks = append(file.AudioTracks, models.AudioTrack{
+		Language: "ja", Codec: "truehd", Channels: 6, Layout: "5.1(side)",
+	})
+	limits := playback.SessionLimits{TranscodingDisabled: true, AudioTranscodingDisabled: true}
+	handler := audioLimitsHandlerV3(limits, file, file)
+	handler.StoreProvider = testUserStoreProvider{store: newPlaybackTestStore(t)}
+	handler.OriginalLangLookup = staticOriginalLanguage("ja")
+	caller := PlaybackCaller{UserID: 1, ProfileID: "profile-1", InstallationID: serviceInstallation}
+	req := v3HandlerStartRequest()
+	req.FileID = file.ID
+	req.ClientPlaybackContext.Deliveries[playback.DeliveryClassProgressiveV3] = playback.DeliveryCapabilityV3{Enabled: true, SupportedOnDevice: true}
+	refused, err := handler.StartPlaybackV2(newAuthorizedPlaybackContext(), caller, req)
+	if err != nil || refused.Terminal == nil || refused.Terminal.Reason != playback.AdmissionReasonAudioTranscodingDisabled {
+		t.Fatalf("expected audio conversion refusal, got terminal %+v, err %v", refused.Terminal, err)
+	}
+
+	req.PlaybackAttemptID = "attempt-explicit-dub"
+	req.AudioTrackIndex = new(0)
+	played, err := handler.StartPlaybackV2(newAuthorizedPlaybackContext(), caller, req)
+	plan := played.PlaybackPlan
+	if err != nil || plan == nil || plan.SelectedTracks.Audio == nil || plan.SelectedTracks.Audio.ID != playback.TrackIDV3(file.ID, "audio", 0) {
+		t.Fatalf("expected the selected English dub, got terminal %+v, err %v", played.Terminal, err)
+	}
+	handler.waitForPlaybackStartSideEffectsV3(t.Context(), plan.SessionID)
+}

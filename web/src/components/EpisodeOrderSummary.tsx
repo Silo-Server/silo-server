@@ -2,7 +2,7 @@ import { useIsMutating } from "@tanstack/react-query";
 import { Info, Loader2 } from "lucide-react";
 import { episodeOrderSaveKey, useEpisodeOrder } from "@/hooks/queries/episodeOrder";
 import { useT } from "@/i18n";
-import { episodeOrderSummary } from "@/lib/episodeOrder";
+import { episodeOrderSummary } from "@/lib/seriesOrdering";
 
 /**
  * The series page note naming the show's episode order, with a link that
