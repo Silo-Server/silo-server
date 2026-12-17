@@ -11,9 +11,12 @@ both Intel QSV runtimes are present: the legacy Media SDK runtime
 (`/usr/lib/x86_64-linux-gnu/libmfx-gen.so*`). FFmpeg links only the `libvpl`
 dispatcher, which picks one of the two at run time.
 
-Debian updates do not reach the pinned packages. Bump their versions, the
-snapshot timestamp, and `scripts/intel-media.sha256` by hand in both Dockerfiles,
-and drop the pins once the base image's Debian release ships a new enough driver.
+The build downloads each pinned package from `deb.debian.org` while Debian still
+carries that version, and otherwise from the pinned `snapshot.debian.org`
+timestamp. The checksum manifest applies to both sources. Debian updates do not
+reach the pinned packages. Bump their versions, the snapshot timestamp, and
+`scripts/intel-media.sha256` by hand in both Dockerfiles, and drop the pins once
+the base image's Debian release ships a new enough driver.
 
 The Dockerfile's `INTEL_QSV_RUNTIME` build argument chooses what the image keeps:
 

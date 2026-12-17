@@ -66,9 +66,10 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
 FROM debian:trixie-slim
 ARG TARGETARCH
 # Debian trixie's Intel media driver cannot encode H.264, HEVC or AV1 on Panther
-# Lake. These newer Debian builds install on trixie; snapshot.debian.org keeps
-# them available after Debian testing moves on. Debian updates do not reach
-# pinned packages, so bump these by hand.
+# Lake. These newer Debian builds install on trixie. The build fetches them from
+# deb.debian.org while Debian still carries them, then from snapshot.debian.org,
+# which keeps them after Debian moves on. Debian updates do not reach pinned
+# packages, so bump these by hand.
 ARG DEBIAN_SNAPSHOT=20261021T083704Z
 ARG INTEL_LIBVA_VERSION=2.24.1-2
 ARG INTEL_GMMLIB_VERSION=22.10.2+ds1-1
@@ -135,11 +136,15 @@ COPY ${INTEL_MEDIA_CHECKSUMS} /tmp/intel-media.sha256
 RUN if [ "${TARGETARCH}" = "amd64" ]; then \
       media_dir="$(mktemp -d)" && \
       cd "${media_dir}" && \
-      curl -fsSLO --retry 8 --retry-all-errors --retry-max-time 600 --connect-timeout 20 "https://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}/pool/main/libv/libva/libva2_${INTEL_LIBVA_VERSION}_amd64.deb" && \
-      curl -fsSLO --retry 8 --retry-all-errors --retry-max-time 600 --connect-timeout 20 "https://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}/pool/main/libv/libva/libva-drm2_${INTEL_LIBVA_VERSION}_amd64.deb" && \
-      curl -fsSLO --retry 8 --retry-all-errors --retry-max-time 600 --connect-timeout 20 "https://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}/pool/main/i/intel-gmmlib/libigdgmm12_${INTEL_GMMLIB_VERSION}_amd64.deb" && \
-      curl -fsSLO --retry 8 --retry-all-errors --retry-max-time 600 --connect-timeout 20 "https://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}/pool/main/o/onevpl-intel-gpu/libmfx-gen1.2_${INTEL_VPL_GPU_VERSION}_amd64.deb" && \
-      curl -fsSLO --retry 8 --retry-all-errors --retry-max-time 600 --connect-timeout 20 "https://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}/pool/non-free/i/intel-media-driver-non-free/intel-media-va-driver-non-free_${INTEL_MEDIA_DRIVER_VERSION}_amd64.deb" && \
+      fetch_deb() { \
+        curl -fsSLO --retry 3 --connect-timeout 20 "https://deb.debian.org/debian/pool/$1" || \
+        curl -fsSLO --retry 8 --retry-all-errors --retry-max-time 600 --connect-timeout 20 "https://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}/pool/$1"; \
+      } && \
+      fetch_deb "main/libv/libva/libva2_${INTEL_LIBVA_VERSION}_amd64.deb" && \
+      fetch_deb "main/libv/libva/libva-drm2_${INTEL_LIBVA_VERSION}_amd64.deb" && \
+      fetch_deb "main/i/intel-gmmlib/libigdgmm12_${INTEL_GMMLIB_VERSION}_amd64.deb" && \
+      fetch_deb "main/o/onevpl-intel-gpu/libmfx-gen1.2_${INTEL_VPL_GPU_VERSION}_amd64.deb" && \
+      fetch_deb "non-free/i/intel-media-driver-non-free/intel-media-va-driver-non-free_${INTEL_MEDIA_DRIVER_VERSION}_amd64.deb" && \
       sha256sum -- *.deb > downloaded.sha256 && \
       LC_ALL=C sort /tmp/intel-media.sha256 > expected.sha256 && \
       LC_ALL=C sort downloaded.sha256 | diff -u expected.sha256 - && \
