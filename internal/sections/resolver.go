@@ -13,9 +13,18 @@ import (
 const jsonNullLiteral = "null"
 
 // Resolve merges admin sections with profile overrides, producing the final
-// ordered list without the hidden rows. A page has at most one hero banner, so
-// extra featured rows are demoted to regular rows.
+// ordered list without the hidden rows and with at most one hero banner.
 func Resolve(admin []*PageSection, overrides []ProfileSectionOverride) []ResolvedSection {
+	resolved := ResolvePage(admin, overrides)
+	KeepSingleFeatured(resolved)
+	return resolved
+}
+
+// ResolvePage merges admin sections with profile overrides into the visible
+// ordered list without choosing the hero banner yet. Callers apply their
+// viewer access filter and then call KeepSingleFeatured, so a hidden filtered
+// row does not take the banner away from a row the viewer can see.
+func ResolvePage(admin []*PageSection, overrides []ProfileSectionOverride) []ResolvedSection {
 	all := ResolveForSettings(admin, overrides)
 	result := make([]ResolvedSection, 0, len(all))
 	for _, section := range all {
@@ -103,16 +112,15 @@ func ResolveForSettings(admin []*PageSection, overrides []ProfileSectionOverride
 	sort.SliceStable(result, func(i, j int) bool {
 		return result[i].Position < result[j].Position
 	})
-	keepSingleFeatured(result)
 
 	return result
 }
 
-// keepSingleFeatured demotes every featured row except the page's one hero
+// KeepSingleFeatured demotes every featured row except the page's one hero
 // banner, and any row whose type cannot be a hero (a row of collections). A
 // shown row is preferred over a hidden one, and the first in display order
 // wins, matching the row the web renders.
-func keepSingleFeatured(resolved []ResolvedSection) {
+func KeepSingleFeatured(resolved []ResolvedSection) {
 	hero := -1
 	for i := range resolved {
 		if resolved[i].Featured && !resolved[i].Hidden && CanBeHero(resolved[i].SectionType) {
@@ -141,10 +149,9 @@ func keepSingleFeatured(resolved []ResolvedSection) {
 
 // ForClient returns the sections a client receives, in display order. The
 // web app receives every section. Any other client loses the page's hero
-// banner when the admin limited it to the web: the web shows the first
-// featured section as the banner and any later one as a regular row, and the
-// apps show every section as a regular row, so only that first one is the
-// web's alone. The input slice is never modified.
+// banner when the admin limited it to the web: the web shows the page's
+// featured section as the banner, and the apps show every section as a regular
+// row, so the banner is the web's alone. The input slice is never modified.
 func ForClient(resolved []ResolvedSection, web bool) []ResolvedSection {
 	hero := slices.IndexFunc(resolved, func(s ResolvedSection) bool { return s.Featured })
 	if web || hero < 0 || !resolved[hero].WebOnly {

@@ -501,7 +501,7 @@ func (h *SectionHandler) loadResolvedHomeSections(ctx context.Context) ([]sectio
 		return nil, nil, catalog.AccessFilter{}, profileID, err
 	}
 
-	resolved := sections.Resolve(adminSections, overrides)
+	resolved := sections.ResolvePage(adminSections, overrides)
 
 	var libraryIDs []int
 	accessFilter := catalog.AccessFilter{}
@@ -536,6 +536,7 @@ func (h *SectionHandler) loadResolvedHomeSections(ctx context.Context) ([]sectio
 	}
 
 	resolved = filterResolvedSectionsByAccess(resolved, accessFilter)
+	sections.KeepSingleFeatured(resolved)
 
 	return resolved, libraryIDs, accessFilter, profileID, nil
 }
@@ -565,8 +566,9 @@ func (h *SectionHandler) loadResolvedLibrarySections(ctx context.Context, librar
 		return nil, catalog.AccessFilter{}, profileID, err
 	}
 
-	resolved := sections.Resolve(adminSections, overrides)
+	resolved := sections.ResolvePage(adminSections, overrides)
 	resolved = h.maybeInjectNextUp(ctx, resolved, userID)
+	sections.KeepSingleFeatured(resolved)
 
 	accessFilter := catalog.AccessFilter{}
 	if scope, ok := access.GetScope(ctx); ok {
@@ -1067,7 +1069,9 @@ func (h *SectionHandler) resolveProfileSectionSettings(ctx context.Context, user
 	}
 
 	resolved := sections.ResolveForSettings(adminSections, overrides)
-	return filterResolvedSectionsByAccess(resolved, filter), nil
+	resolved = filterResolvedSectionsByAccess(resolved, filter)
+	sections.KeepSingleFeatured(resolved)
+	return resolved, nil
 }
 
 func filterResolvedSectionsByAccess(resolved []sections.ResolvedSection, filter catalog.AccessFilter) []sections.ResolvedSection {

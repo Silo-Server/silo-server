@@ -93,3 +93,84 @@ func TestSaveProfileOverridesClearsAKeptHeroOverrideOnAnotherRow(t *testing.T) {
 		t.Fatalf("kept hero row missing from %+v", saved)
 	}
 }
+
+func TestSaveProfileOverridesPrefersTheNewHeroOverAnEchoedOldHero(t *testing.T) {
+	store := newAccountProfileStore(t, "family", "p-kid")
+	admin := []*sections.PageSection{
+		{ID: "a", Scope: "home", Position: 0, SectionType: sections.SectionRecentlyAdded, Title: "A", Featured: true, Enabled: true, Config: json.RawMessage(`{}`)},
+		{ID: "b", Scope: "home", Position: 1, SectionType: sections.SectionRecentlyAdded, Title: "B", Enabled: true, Config: json.RawMessage(`{}`)},
+	}
+	h := &SectionHandler{
+		StoreProvider: accountStores{1: store},
+		sectionReader: stubSectionReader{"a": admin[0], "b": admin[1]},
+		sectionLister: &stubSectionScopeLister{all: admin},
+	}
+	q := SectionOverridesQuery{UserID: 1, ProfileID: "p-kid", Scope: "home"}
+	// A stale whole-page save still carries the old hero A after the new hero B.
+	writes := []SectionOverrideWrite{
+		{ID: "o-b", SectionID: "b", Featured: new(true)},
+		{ID: "o-a", SectionID: "a", Featured: new(true)},
+	}
+	if err := h.SaveAccountProfileOverrides(adminContext(), q, access.Scope{}, nil, writes); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	saved, err := store.ListSectionOverrides(t.Context(), "p-kid", "home", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bySection := map[string]*bool{}
+	for _, o := range saved {
+		bySection[o.SectionID] = o.Featured
+	}
+	if bySection["a"] == nil || *bySection["a"] {
+		t.Fatalf("old hero a = %v, want false", bySection["a"])
+	}
+	if bySection["b"] == nil || !*bySection["b"] {
+		t.Fatalf("new hero b = %v, want true", bySection["b"])
+	}
+}
+
+func TestSaveProfileOverridesTurningOffHeroClearsAnotherStoredHero(t *testing.T) {
+	store := newAccountProfileStore(t, "family", "p-kid")
+	admin := []*sections.PageSection{
+		{ID: "a", Scope: "home", Position: 0, SectionType: sections.SectionRecentlyAdded, Title: "A", Featured: true, Enabled: true, Config: json.RawMessage(`{}`)},
+		{ID: "b", Scope: "home", Position: 1, SectionType: sections.SectionRecentlyAdded, Title: "B", Enabled: true, Config: json.RawMessage(`{}`)},
+	}
+	// A stored override from before the single-hero rule leaves b featured too.
+	if err := store.SaveSectionOverrides(t.Context(), "p-kid", "home", "", nil, []userstore.SectionOverride{
+		{ID: "o-b", ProfileID: "p-kid", Scope: "home", SectionID: "b", Position: new(1), Featured: new(true)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h := &SectionHandler{
+		StoreProvider: accountStores{1: store},
+		sectionReader: stubSectionReader{"a": admin[0], "b": admin[1]},
+		sectionLister: &stubSectionScopeLister{all: admin},
+	}
+	q := SectionOverridesQuery{UserID: 1, ProfileID: "p-kid", Scope: "home"}
+	writes := []SectionOverrideWrite{
+		{ID: "o-b", SectionID: "b", Position: new(1), Featured: new(true)},
+		{ID: "o-a", SectionID: "a", Position: new(0), Featured: new(false)},
+	}
+	if err := h.SaveAccountProfileOverrides(adminContext(), q, access.Scope{}, []string{"a", "b"}, writes); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	saved, err := store.ListSectionOverrides(t.Context(), "p-kid", "home", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range saved {
+		if o.Featured != nil && *o.Featured {
+			t.Fatalf("override for %s stayed featured after turning off a: %+v", o.SectionID, o)
+		}
+	}
+	resolved, err := h.ResolveAccountProfileSectionSettings(adminContext(), q, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, section := range resolved {
+		if section.Featured {
+			t.Fatalf("%s stayed featured in settings: %+v", section.ID, resolved)
+		}
+	}
+}

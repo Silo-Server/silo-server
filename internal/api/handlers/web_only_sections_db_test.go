@@ -221,4 +221,27 @@ func TestAdminSectionWritesKeepOneHeroPerPageDB(t *testing.T) {
 	if storedSecond.Featured || storedSecond.WebOnly {
 		t.Fatalf("previous hero after updating another row: featured %v, web_only %v; want both false", storedSecond.Featured, storedSecond.WebOnly)
 	}
+	disabled, err := h.CreateAdminSection(t.Context(), AdminSectionCreate{
+		Scope: "library", LibraryID: &f.library, SectionType: string(sections.SectionRecentlyAdded),
+		Title: "Disabled hero", Featured: true, WebOnly: true, ItemLimit: 10,
+		Config: json.RawMessage(`{}`), Enabled: false,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = repo.Delete(context.Background(), disabled.ID) })
+	storedDisabled, err := repo.GetByID(t.Context(), disabled.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if storedDisabled.Featured || storedDisabled.WebOnly {
+		t.Fatalf("disabled row while an enabled hero exists: featured %v, web_only %v; want both false", storedDisabled.Featured, storedDisabled.WebOnly)
+	}
+	storedFirst, err = repo.GetByID(t.Context(), first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !storedFirst.Featured {
+		t.Fatal("enabled hero lost its featured flag to a disabled row")
+	}
 }

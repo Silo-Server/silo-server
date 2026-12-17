@@ -35,9 +35,11 @@ func TestResolveKeepsOneHeroBannerPerPage(t *testing.T) {
 		t.Fatalf("profile featured = %v, want only b", got)
 	}
 
-	// The settings view applies the same rule to hidden rows.
+	// The settings view applies the same rule to hidden rows once filtered.
 	overrides[0] = ProfileSectionOverride{ID: "o-a", SectionID: "a", Position: new(1), Hidden: true, Featured: new(false)}
-	if got := featuredIDs(ResolveForSettings(admin, overrides)); len(got) != 1 || got[0] != "b" {
+	settings := ResolveForSettings(admin, overrides)
+	KeepSingleFeatured(settings)
+	if got := featuredIDs(settings); len(got) != 1 || got[0] != "b" {
 		t.Fatalf("settings featured = %v, want only b", got)
 	}
 }
@@ -67,7 +69,27 @@ func TestResolveKeepsTheShownHeroOverAHiddenFeaturedRow(t *testing.T) {
 	if got := featuredIDs(Resolve(admin, overrides)); len(got) != 1 || got[0] != "shown" {
 		t.Fatalf("featured = %v, want only the shown row", got)
 	}
-	if got := featuredIDs(ResolveForSettings(admin, overrides)); len(got) != 1 || got[0] != "shown" {
+	settings := ResolveForSettings(admin, overrides)
+	KeepSingleFeatured(settings)
+	if got := featuredIDs(settings); len(got) != 1 || got[0] != "shown" {
 		t.Fatalf("settings featured = %v, want only the shown row", got)
+	}
+}
+
+func TestResolvePageKeepsAHeroVisibleAfterAccessFiltering(t *testing.T) {
+	admin := []*PageSection{
+		{ID: "hidden-by-access", Scope: "home", Position: 0, SectionType: SectionRecentlyAdded, Featured: true, Enabled: true, Config: []byte(`{"library_ids":[1]}`)},
+		{ID: "visible", Scope: "home", Position: 1, SectionType: SectionRecentlyAdded, Featured: true, Enabled: true, Config: []byte(`{"library_ids":[2]}`)},
+	}
+	resolved := ResolvePage(admin, nil)
+	visible := []ResolvedSection{}
+	for _, section := range resolved {
+		if section.ID != "hidden-by-access" {
+			visible = append(visible, section)
+		}
+	}
+	KeepSingleFeatured(visible)
+	if got := featuredIDs(visible); len(got) != 1 || got[0] != "visible" {
+		t.Fatalf("featured after access filtering = %v, want only the visible row", got)
 	}
 }

@@ -284,10 +284,7 @@ func (r *Repository) Create(ctx context.Context, s *PageSection) (out *PageSecti
 		if e != nil {
 			return e
 		}
-		if out.Featured {
-			return r.clearFeaturedForSurface(ctx, out.Scope, out.LibraryID, out.ID)
-		}
-		return nil
+		return r.keepSingleFeatured(ctx, out)
 	})
 	return
 }
@@ -298,10 +295,7 @@ func (r *Repository) Update(ctx context.Context, s *PageSection) error {
 		if err := r.update(ctx, s); err != nil {
 			return err
 		}
-		if s.Featured {
-			return r.clearFeaturedForSurface(ctx, s.Scope, s.LibraryID, s.ID)
-		}
-		return nil
+		return r.keepSingleFeatured(ctx, s)
 	})
 }
 func (r *Repository) UpdateIfRevision(ctx context.Context, s *PageSection, expected int64) error {
@@ -312,11 +306,45 @@ func (r *Repository) UpdateIfRevision(ctx context.Context, s *PageSection, expec
 		if err := r.update(ctx, s); err != nil {
 			return err
 		}
-		if s.Featured {
-			return r.clearFeaturedForSurface(ctx, s.Scope, s.LibraryID, s.ID)
-		}
-		return nil
+		return r.keepSingleFeatured(ctx, s)
 	})
+}
+
+// keepSingleFeatured keeps a written featured row the surface's one hero. An
+// enabled row clears every other featured row. A disabled featured row yields
+// to an enabled hero when one exists; otherwise it replaces the other disabled
+// hero settings, so the admin editor still shows at most one hero badge.
+func (r *Repository) keepSingleFeatured(ctx context.Context, s *PageSection) error {
+	if !s.Featured {
+		return nil
+	}
+	if s.Enabled {
+		return r.clearFeaturedForSurface(ctx, s.Scope, s.LibraryID, s.ID)
+	}
+	enabledOther, err := r.hasEnabledFeaturedOther(ctx, s)
+	if err != nil {
+		return err
+	}
+	if !enabledOther {
+		return r.clearFeaturedForSurface(ctx, s.Scope, s.LibraryID, s.ID)
+	}
+	if _, err := r.query(ctx).Exec(ctx, `UPDATE page_sections SET featured=false, web_only=false, updated_at=NOW() WHERE id=$1`, s.ID); err != nil {
+		return fmt.Errorf("demoting disabled hero: %w", err)
+	}
+	s.Featured = false
+	s.WebOnly = false
+	return nil
+}
+
+func (r *Repository) hasEnabledFeaturedOther(ctx context.Context, s *PageSection) (bool, error) {
+	var enabledOther bool
+	err := r.query(ctx).QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM page_sections
+			WHERE scope=$1 AND library_id IS NOT DISTINCT FROM $2
+			  AND featured AND enabled AND id <> $3
+		)`, s.Scope, surfaceOf(s.Scope, s.LibraryID).libraryArg(), s.ID).Scan(&enabledOther)
+	return enabledOther, err
 }
 func (r *Repository) Delete(ctx context.Context, id string) error {
 	return r.mutate(ctx, rowMutation(id), func(ctx context.Context) error { return r.delete(ctx, id) })
