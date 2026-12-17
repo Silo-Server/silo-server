@@ -114,9 +114,14 @@ func (s *Server) denied(ctx context.Context, transportID, playbackSessionID stri
 	return playbackSessionID != "" && playbackSessionID != transportID && s.opts.Deny.Denied(ctx, playbackSessionID)
 }
 
-// verifyToken verifies a stream token a node passed through. A core without a
-// stream secret verifies nothing: an HMAC key of "" is one anyone can sign
-// with.
+// verifyToken verifies a stream token a node passed through, in the
+// shared-secret format or, with Options.StreamTokens, the Ed25519 format a
+// proxy relayed. A core without a stream secret verifies nothing: an HMAC key
+// of "" is one anyone can sign with.
+//
+// The caller is the transcode node the transport runs on, not the proxy an
+// Ed25519 token names, so the token's renid is not compared with the caller;
+// servesNode binds the recipe to the calling node instead.
 func (s *Server) verifyToken(token string) (*streamtoken.Claims, *resolveRefusal) {
 	secret := ""
 	if s.opts.StreamSecret != nil {
@@ -125,7 +130,15 @@ func (s *Server) verifyToken(token string) (*streamtoken.Claims, *resolveRefusal
 	if strings.TrimSpace(secret) == "" {
 		return nil, refuseUnavailable
 	}
-	claims, err := streamtoken.Verify(token, secret)
+	var (
+		claims *streamtoken.Claims
+		err    error
+	)
+	if s.opts.StreamTokens != nil {
+		claims, err = s.opts.StreamTokens.Verify(token)
+	} else {
+		claims, err = streamtoken.Verify(token, secret)
+	}
 	if err != nil {
 		return nil, refuseInvalidToken
 	}

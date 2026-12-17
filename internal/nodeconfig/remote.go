@@ -15,6 +15,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
 	"github.com/Silo-Server/silo-server/internal/nodesource"
+	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
 // RemotePollInterval is how often a transcode node asks the core whether its
@@ -351,6 +352,25 @@ func (r *Remote) CaptureLevel() string {
 		return doc.Logging.CaptureLevel
 	}
 	return ""
+}
+
+// Proxy is the proxy section of the document as of the last read; nil before
+// the first read and for a transcode node. Its accessors are nil-safe, so a
+// proxy reads its grant cache time and sync interval through them directly.
+func (r *Remote) Proxy() *nodecontrol.ProxyConfig {
+	if doc := r.document(); doc != nil {
+		return doc.Proxy
+	}
+	return nil
+}
+
+// StreamTokenKeys is the core's public Ed25519 stream token key set as of
+// the last read, nil when the document carries none. It is read per call, so
+// a verifier built over it (streamtoken.NewProxyVerifier) follows a rotation
+// with the next poll, without a config change: the keys are not part of the
+// Config.
+func (r *Remote) StreamTokenKeys() streamtoken.KeySet {
+	return r.Proxy().TokenKeys()
 }
 
 // SourceAccess is how the node reads its job sources: the mode it declares
