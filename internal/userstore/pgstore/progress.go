@@ -573,7 +573,7 @@ func (s *PostgresUserStore) markBatchProgress(ctx context.Context, tx pgx.Tx, pr
 		INSERT INTO user_watch_progress
 			(user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at, event_at, resume_at)
 		SELECT $1, $2, media_item_id, 0, duration_seconds, TRUE, updated_at, COALESCE(event_at, updated_at),
-		       CASE WHEN $8 THEN statement_timestamp() ELSE COALESCE($7, 'epoch'::timestamptz) END
+		       CASE WHEN $8 THEN clock_timestamp() ELSE COALESCE($7, 'epoch'::timestamptz) END
 		FROM visible
  ORDER BY media_item_id
 		ON CONFLICT (user_id, profile_id, media_item_id) DO UPDATE SET

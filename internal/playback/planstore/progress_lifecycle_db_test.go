@@ -400,7 +400,7 @@ func TestMarkWatchedOrdersAfterBlockedBatchDB(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() {
-		_, err := userstore.MarkWatchedBatch(ctx, store, profile, []userstore.MarkWatchedTarget{{MediaItemID: "a"}, {MediaItemID: "b"}}, nil)
+		_, err := userstore.MarkWatchedBatch(ctx, store, profile, []userstore.MarkWatchedTarget{{MediaItemID: "a"}, {MediaItemID: "b"}, {MediaItemID: "c"}}, nil)
 		done <- err
 	}()
 	waitForLockWait(t, ctx, plans, "%INSERT INTO user_watch_progress%")
@@ -409,21 +409,25 @@ func TestMarkWatchedOrdersAfterBlockedBatchDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	sample := userstore.PlaybackSample{SessionID: session, Sequence: 1, AcceptedAt: receipt.AcceptedAt}
-	write := func() {
+	write := func(item string) {
 		t.Helper()
-		if _, _, err := userstore.WritePlaybackProgress(ctx, store, sample, profile, "b", 300, 1800, userstore.ProgressThresholds{}, userstore.VersionHints{}); err != nil {
+		if _, _, err := userstore.WritePlaybackProgress(ctx, store, sample, profile, item, 300, 1800, userstore.ProgressThresholds{}, userstore.VersionHints{}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	write()
+	write("b")
 	if err := lock.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	write()
-	if got, err := store.GetProgress(ctx, profile, "b"); err != nil || got == nil || got.PositionSeconds != 0 || !got.Completed {
-		t.Fatalf("replay after batch = %+v, %v", got, err)
+	// b had a row when the batch reached it; c was inserted by the batch
+	// after the heartbeat was accepted, and that heartbeat arrives late.
+	for _, item := range []string{"b", "c"} {
+		write(item)
+		if got, err := store.GetProgress(ctx, profile, item); err != nil || got == nil || got.PositionSeconds != 0 || !got.Completed {
+			t.Fatalf("%s replay after batch = %+v, %v", item, got, err)
+		}
 	}
 }
