@@ -449,8 +449,9 @@ func TestPlayableTargetResolverLocalSeriesCompletionLookupPlan(t *testing.T) {
 
 // matchProductionProgressSchema gives the plan fixture the production schema
 // where these plans depend on it: content IDs compare bytewise, completed is
-// NOT NULL, and the completed-history cursor index, whose leading updated_at
-// can neither bound a media_item_id range nor seek one ID, is available.
+// NOT NULL, progress has the extended user and profile statistics, and the
+// completed-history cursor index, whose leading updated_at can neither bound
+// a media_item_id range nor seek one ID, is available.
 func matchProductionProgressSchema(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	if _, err := pool.Exec(t.Context(), `
@@ -459,6 +460,7 @@ func matchProductionProgressSchema(t *testing.T, pool *pgxpool.Pool) {
 		ALTER TABLE user_watch_progress ALTER COLUMN media_item_id TYPE text COLLATE "C", ALTER COLUMN completed SET NOT NULL;
 		ALTER TABLE user_history_hidden_items ALTER COLUMN media_item_id TYPE text COLLATE "C";
 		CREATE INDEX user_watch_progress_completed_cursor ON user_watch_progress (user_id, profile_id, updated_at DESC, media_item_id DESC) WHERE completed;
+		CREATE STATISTICS (dependencies, ndistinct) ON user_id, profile_id FROM user_watch_progress;
 	`); err != nil {
 		t.Fatal(err)
 	}
