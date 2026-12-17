@@ -199,14 +199,22 @@ export function useAdminHomeRows(): AdminHomeRows {
   const pending = pendingCount > 0 || otherWrites > 0 || refetching;
 
   const sections = useMemo(() => list.data?.sections ?? [], [list.data?.sections]);
+  const optimisticHeroId = useMemo(
+    () => Object.entries(optimistic).find(([, fields]) => fields.hero === true)?.[0] ?? null,
+    [optimistic],
+  );
   const rows = useMemo(
     () =>
       orderRows(sections, draft).map((section) => {
         const override = optimistic[section.id];
         const mapped = toHomeRow(section);
-        return override ? { ...mapped, ...override } : mapped;
+        const row = override ? { ...mapped, ...override } : mapped;
+        // Only one row is the page's hero banner: a new selection clears the badge on the rest.
+        return optimisticHeroId !== null && row.id !== optimisticHeroId
+          ? { ...row, hero: false }
+          : row;
       }),
-    [sections, draft, optimistic],
+    [sections, draft, optimistic, optimisticHeroId],
   );
 
   let status: HomeRowsAdapter["status"] = "ready";
@@ -264,7 +272,21 @@ export function useAdminHomeRows(): AdminHomeRows {
           return next;
         });
       };
-      setOptimistic((current) => ({ ...current, [id]: { ...current[id], [field]: value } }));
+      setOptimistic((current) => {
+        const next: typeof current = { ...current };
+        if (field === "hero" && value) {
+          // A new hero clears every earlier hero selection on screen, not only in
+          // the row the server answers for.
+          for (const [rowId, fields] of Object.entries(current)) {
+            if (rowId === id) continue;
+            const { hero: _hero, ...rest } = fields;
+            if (Object.keys(rest).length > 0) next[rowId] = rest;
+            else delete next[rowId];
+          }
+        }
+        next[id] = { ...current[id], [field]: value };
+        return next;
+      });
       return enqueue(async () => {
         try {
           const onScreen = currentList().find((section) => section.id === id);

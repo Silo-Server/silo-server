@@ -64,6 +64,7 @@ function resolve(key: string): SettingsSectionEntry[] {
       ...row,
       position: override?.position ?? index,
       hidden: override?.hidden ?? row.hidden,
+      featured: override?.featured ?? row.featured,
       title: override?.title || row.title,
       customized: Boolean(override),
     });
@@ -452,6 +453,34 @@ describe("useProfileHomeRows", () => {
     );
     expect(puts.at(-1)!.overrides.some((o) => o.id === "own")).toBe(false);
     expect(result.current.sections.map((s) => s.id)).toEqual(["a", "c"]);
+  });
+
+  it("keeps one hero banner per page and clears the previous selection", async () => {
+    pages.home!.rows = [
+      entry("a", { featured: true }),
+      entry("b", { position: 1 }),
+      entry("c", { position: 2 }),
+    ];
+    const { result } = await ready();
+
+    act(() => result.current.saveSection({ ...result.current.sections[1]!, featured: true }));
+    expect(result.current.sections.map((s) => [s.id, s.featured])).toEqual([
+      ["a", false],
+      ["b", true],
+      ["c", false],
+    ]);
+    await waitFor(() => expect(result.current.pending).toBe(false));
+
+    expect(puts).toHaveLength(1);
+    expect(puts[0]!.overrides.map((o) => [o.section_id, o.featured])).toEqual([
+      ["a", false],
+      ["b", true],
+    ]);
+    expect(result.current.sections.map((s) => [s.id, s.featured])).toEqual([
+      ["a", false],
+      ["b", true],
+      ["c", false],
+    ]);
   });
 
   it("records when this tab last wrote each changed row", async () => {

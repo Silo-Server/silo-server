@@ -216,7 +216,32 @@ func (r *Repository) attemptMutation(ctx context.Context, m sectionMutation, wri
 	}
 	for _, section := range m.incoming {
 		surfaces = append(surfaces, surfaceOf(section.Scope, section.LibraryID))
+		if !section.Featured {
+			continue
+		}
+		// A featured write demotes the surface's current hero; lock those rows
+		// with the rest of the write in id order before taking the surface lock.
+		rows, err := tx.Query(ctx, `SELECT id FROM page_sections WHERE scope=$1 AND library_id IS NOT DISTINCT FROM $2 AND featured AND ($3 = '' OR id <> $3)`,
+			section.Scope, surfaceOf(section.Scope, section.LibraryID).libraryArg(), section.ID)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return err
+			}
+			ids = append(ids, id)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return err
+		}
+		rows.Close()
 	}
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
 	if len(ids) > 0 {
 		rows, err := tx.Query(ctx, `SELECT id FROM page_sections WHERE id=ANY($1) ORDER BY id FOR UPDATE`, ids)
 		if err != nil {
@@ -253,19 +278,45 @@ func (r *Repository) attemptMutation(ctx context.Context, m sectionMutation, wri
 	return tx.Commit(ctx)
 }
 func (r *Repository) Create(ctx context.Context, s *PageSection) (out *PageSection, err error) {
-	err = r.mutate(ctx, sectionMutation{incoming: []*PageSection{s}}, func(ctx context.Context) error { var e error; out, e = r.create(ctx, s); return e })
+	err = r.mutate(ctx, sectionMutation{incoming: []*PageSection{s}}, func(ctx context.Context) error {
+		var e error
+		out, e = r.create(ctx, s)
+		if e != nil {
+			return e
+		}
+		if out.Featured {
+			return r.clearFeaturedForSurface(ctx, out.Scope, out.LibraryID, out.ID)
+		}
+		return nil
+	})
 	return
 }
 func (r *Repository) Update(ctx context.Context, s *PageSection) error {
 	m := rowMutation(s.ID)
 	m.incoming = []*PageSection{s}
-	return r.mutate(ctx, m, func(ctx context.Context) error { return r.update(ctx, s) })
+	return r.mutate(ctx, m, func(ctx context.Context) error {
+		if err := r.update(ctx, s); err != nil {
+			return err
+		}
+		if s.Featured {
+			return r.clearFeaturedForSurface(ctx, s.Scope, s.LibraryID, s.ID)
+		}
+		return nil
+	})
 }
 func (r *Repository) UpdateIfRevision(ctx context.Context, s *PageSection, expected int64) error {
 	m := rowMutation(s.ID)
 	m.incoming = []*PageSection{s}
 	m.expected = &expected
-	return r.mutate(ctx, m, func(ctx context.Context) error { return r.update(ctx, s) })
+	return r.mutate(ctx, m, func(ctx context.Context) error {
+		if err := r.update(ctx, s); err != nil {
+			return err
+		}
+		if s.Featured {
+			return r.clearFeaturedForSurface(ctx, s.Scope, s.LibraryID, s.ID)
+		}
+		return nil
+	})
 }
 func (r *Repository) Delete(ctx context.Context, id string) error {
 	return r.mutate(ctx, rowMutation(id), func(ctx context.Context) error { return r.delete(ctx, id) })

@@ -976,6 +976,10 @@ func (h *SectionHandler) saveProfileOverrides(ctx context.Context, q SectionOver
 		}
 	}
 
+	overrides, err = h.keepSingleProfileFeatured(ctx, q, existing, listed, overrides, loadBaseSection)
+	if err != nil {
+		return err
+	}
 	if err := store.SaveSectionOverrides(ctx, q.ProfileID, q.Scope, q.LibraryID, listed, overrides); err != nil {
 		switch {
 		case errors.Is(err, userstore.ErrSectionOverrideIDInUse):

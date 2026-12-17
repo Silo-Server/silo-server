@@ -122,7 +122,18 @@ beforeEach(() => {
       const changes = Object.fromEntries(
         Object.entries(args.body ?? {}).filter(([, value]) => value !== undefined),
       );
-      rows = rows.map((entry) => (entry.id === args.path?.id ? { ...entry, ...changes } : entry));
+      const target = rows.find((entry) => entry.id === args.path?.id)!;
+      rows = rows.map((entry) => {
+        if (entry.id === args.path?.id) return { ...entry, ...changes };
+        if (
+          changes.featured === true &&
+          entry.scope === target.scope &&
+          entry.library_id === target.library_id
+        ) {
+          return { ...entry, featured: false };
+        }
+        return entry;
+      });
       return rows.find((entry) => entry.id === args.path?.id);
     }
     if (operation === "DELETE /api/v2/admin/sections/{id}") {
@@ -245,6 +256,40 @@ describe("useAdminHomeRows", () => {
     await act(async () => result.current.adapter.setHero("a", true));
     expect(result.current.adapter.conflict).toBeNull();
     expect(rows[0]).toEqual(expect.objectContaining({ enabled: false, featured: true }));
+  });
+
+  it("clears the previous hero badge as soon as another row becomes the hero", async () => {
+    rows = [row("a", { featured: true }), row("b")];
+    const { result } = setup();
+    await ready(result);
+    let done!: Promise<void>;
+    act(() => {
+      done = result.current.adapter.setHero("b", true);
+    });
+    expect(result.current.adapter.rows.map((entry) => [entry.id, entry.hero])).toEqual([
+      ["a", false],
+      ["b", true],
+    ]);
+    await act(async () => done);
+    expect(rows.map((entry) => [entry.id, entry.featured])).toEqual([
+      ["a", false],
+      ["b", true],
+    ]);
+    expect(result.current.adapter.rows.map((entry) => [entry.id, entry.hero])).toEqual([
+      ["a", false],
+      ["b", true],
+    ]);
+  });
+
+  it("turns the hero banner off and leaves the page without a hero", async () => {
+    rows = [row("a", { featured: true }), row("b")];
+    const { result } = setup();
+    await ready(result);
+    await act(async () => result.current.adapter.setHero("a", false));
+    expect(result.current.adapter.rows.map((entry) => [entry.id, entry.hero])).toEqual([
+      ["a", false],
+      ["b", false],
+    ]);
   });
 
   it("runs writes one at a time, each against the version after the last", async () => {

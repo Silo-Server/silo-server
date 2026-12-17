@@ -1,0 +1,95 @@
+package handlers
+
+import (
+	"encoding/json"
+	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/sections"
+	"github.com/Silo-Server/silo-server/internal/userstore"
+)
+
+func TestSaveProfileOverridesClearsThePreviousHero(t *testing.T) {
+	store := newAccountProfileStore(t, "family", "p-kid")
+	admin := []*sections.PageSection{
+		{ID: "a", Scope: "home", Position: 0, SectionType: sections.SectionRecentlyAdded, Title: "A", Featured: true, Enabled: true, Config: json.RawMessage(`{}`)},
+		{ID: "b", Scope: "home", Position: 1, SectionType: sections.SectionRecentlyAdded, Title: "B", Enabled: true, Config: json.RawMessage(`{}`)},
+	}
+	h := &SectionHandler{
+		StoreProvider: accountStores{1: store},
+		sectionReader: stubSectionReader{"a": admin[0], "b": admin[1]},
+		sectionLister: &stubSectionScopeLister{all: admin},
+	}
+	q := SectionOverridesQuery{UserID: 1, ProfileID: "p-kid", Scope: "home"}
+	writes := []SectionOverrideWrite{{ID: "o-b", SectionID: "b", Featured: new(true)}}
+	if err := h.SaveAccountProfileOverrides(adminContext(), q, access.Scope{}, nil, writes); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+
+	saved, err := store.ListSectionOverrides(t.Context(), "p-kid", "home", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bySection := map[string]*bool{}
+	for _, o := range saved {
+		bySection[o.SectionID] = o.Featured
+	}
+	if bySection["a"] == nil || *bySection["a"] {
+		t.Fatalf("admin hero a override = %v, want false", bySection["a"])
+	}
+	if bySection["b"] == nil || !*bySection["b"] {
+		t.Fatalf("new hero b override = %v, want true", bySection["b"])
+	}
+
+	resolved, err := h.ResolveAccountProfileSectionSettings(adminContext(), q, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resolved) != 2 || resolved[0].Featured || !resolved[1].Featured {
+		t.Fatalf("resolved settings = %+v, want only b featured", resolved)
+	}
+}
+
+func TestSaveProfileOverridesClearsAKeptHeroOverrideOnAnotherRow(t *testing.T) {
+	store := newAccountProfileStore(t, "family", "p-kid")
+	admin := []*sections.PageSection{
+		{ID: "a", Scope: "home", Position: 0, SectionType: sections.SectionRecentlyAdded, Title: "A", Enabled: true, Config: json.RawMessage(`{}`)},
+		{ID: "b", Scope: "home", Position: 1, SectionType: sections.SectionRecentlyAdded, Title: "B", Enabled: true, Config: json.RawMessage(`{}`)},
+	}
+	owned := userstore.SectionOverride{ID: "hero-row", ProfileID: "p-kid", Scope: "home", IsUserAdded: true, SectionType: string(sections.SectionRecentlyAdded), UserSectionType: string(sections.SectionRecentlyAdded), UserTitle: "Mine", Featured: new(true), Position: new(2), UserConfig: `{}`}
+	if err := store.SaveSectionOverrides(t.Context(), "p-kid", "home", "", nil, []userstore.SectionOverride{owned}); err != nil {
+		t.Fatal(err)
+	}
+	h := &SectionHandler{
+		StoreProvider: accountStores{1: store},
+		sectionReader: stubSectionReader{"a": admin[0], "b": admin[1]},
+		sectionLister: &stubSectionScopeLister{all: admin},
+	}
+	q := SectionOverridesQuery{UserID: 1, ProfileID: "p-kid", Scope: "home"}
+	// The editor listed the page rows; the profile's own row was not named in a
+	// write and is kept by listed_ids, but it is no longer the hero.
+	writes := []SectionOverrideWrite{{ID: "o-b", SectionID: "b", Featured: new(true)}}
+	listed := []string{"a", "b"}
+	if err := h.SaveAccountProfileOverrides(adminContext(), q, access.Scope{}, listed, writes); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	saved, err := store.ListSectionOverrides(t.Context(), "p-kid", "home", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundKept := false
+	for _, o := range saved {
+		if o.ID == "hero-row" {
+			foundKept = true
+			if o.Featured == nil || *o.Featured {
+				t.Fatalf("kept hero row = %+v, want featured false", o)
+			}
+		}
+		if o.SectionID == "b" && (o.Featured == nil || !*o.Featured) {
+			t.Fatalf("new hero b = %+v, want featured true", o)
+		}
+	}
+	if !foundKept {
+		t.Fatalf("kept hero row missing from %+v", saved)
+	}
+}

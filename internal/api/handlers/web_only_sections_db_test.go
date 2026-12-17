@@ -177,3 +177,48 @@ func testWebOnlyHeroRows(t *testing.T, page webOnlyRowsPage) {
 		t.Fatalf("after another hero took the page: featured %v, web_only %v", stored.Featured, stored.WebOnly)
 	}
 }
+
+func TestAdminSectionWritesKeepOneHeroPerPageDB(t *testing.T) {
+	f := newPagingIntegrationFixture(t)
+	repo := sections.NewRepository(f.pool)
+	h := NewSectionHandler(repo, nil)
+	create := func(title string, featured bool) AdminSection {
+		t.Helper()
+		row, err := h.CreateAdminSection(t.Context(), AdminSectionCreate{
+			Scope: "library", LibraryID: &f.library, SectionType: string(sections.SectionRecentlyAdded),
+			Title: title, Featured: featured, WebOnly: true, ItemLimit: 10,
+			Config: json.RawMessage(`{}`), Enabled: true,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = repo.Delete(context.Background(), row.ID) })
+		return row
+	}
+	first := create("Hero A", true)
+	second := create("Hero B", true)
+	storedFirst, err := repo.GetByID(t.Context(), first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if storedFirst.Featured || storedFirst.WebOnly {
+		t.Fatalf("first hero after creating a new one: featured %v, web_only %v; want both false", storedFirst.Featured, storedFirst.WebOnly)
+	}
+	storedSecond, err := repo.GetByID(t.Context(), second.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !storedSecond.Featured {
+		t.Fatal("new hero was not featured")
+	}
+	if _, err := h.UpdateAdminSection(t.Context(), first.ID, AdminSectionUpdate{Featured: new(true), WebOnly: new(true)}); err != nil {
+		t.Fatal(err)
+	}
+	storedSecond, err = repo.GetByID(t.Context(), second.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if storedSecond.Featured || storedSecond.WebOnly {
+		t.Fatalf("previous hero after updating another row: featured %v, web_only %v; want both false", storedSecond.Featured, storedSecond.WebOnly)
+	}
+}

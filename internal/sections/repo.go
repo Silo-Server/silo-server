@@ -751,6 +751,11 @@ func (r *Repository) createMany(ctx context.Context, rows []*PageSection) error 
 		); err != nil {
 			return fmt.Errorf("inserting section: %w", err)
 		}
+		if row.Featured {
+			if err := r.clearFeaturedForSurface(ctx, row.Scope, row.LibraryID, row.ID); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

@@ -1646,6 +1646,12 @@ read lists them all. The profile-built row is a saved override with no `section_
 written one with none. A profile-built row with no `id` refuses at `body.overrides[i].id` with code `required`, so
 replaying a save whose response was lost cannot add a second row; a save without `listed_ids`
 still gives such a row an id.
+A page has one hero banner. A profile save with an override that sets `featured: true` on a
+visible row clears the profile's other hero selections on that page, adding a `featured: false`
+override for an administrator's featured row or a kept profile override the save did not name.
+`getProfileSectionSettings` and every layout read also demote any later featured row to a regular
+row, keeping the first eligible one, so stored legacy overrides with several featured rows still show
+one banner.
 `getProfileSectionFlags` reports `scoped_override_replace`, always `true`, so a client can tell a
 server that accepts `listed_ids` from an older one that refuses the member.
 
@@ -2733,12 +2739,15 @@ service, preview, and atomic profile reset are available. Clients do not automat
 administrator section operations after a conflict or a partial multi-request flow.
 
 `web_only` keeps a featured row (a hero banner) on the web app alone. Create and PATCH accept it
-once the capabilities report `web_only`, and every definition answers it. Only a featured row
-keeps it: a save that leaves the row not featured stores `false`, and so does another row taking
-the page's hero spot (`ClearFeaturedForSurface`). A PATCH that makes a row featured stores `false`
-unless it sends `web_only`, so a value an older server left on a demoted row never returns. The
-web shows a page's first featured section as its banner and any later one as a regular row, so
-`web_only` applies to that first featured section only. The viewer section reads (`getHomeLayout`,
+once the capabilities report `web_only`, and every definition answers it. A page has one hero
+banner: creating, updating, bulk creating, or restoring a featured row clears `featured` and
+`web_only` on the page's other rows, and a profile save that selects a hero clears every other
+hero selection on the page. Reads also demote a later featured row to a regular row, keeping the
+first eligible one. Only a featured row keeps `web_only`: a save that leaves the row not featured
+stores `false`, and so does another row taking the page's hero spot (`ClearFeaturedForSurface`). A
+PATCH that makes a row featured stores `false` unless it sends `web_only`, so a value an older
+server left on a demoted row never returns. The web shows a page's featured section as its
+banner, so `web_only` applies to that one section only. The viewer section reads (`getHomeLayout`,
 `listHomeSections`, `getHomeSectionItems`, and the three library page equivalents) answer it
 only to a caller whose `X-Silo-Client-Family` is `web`. Any other caller, including one that sends
 no family, never gets it: layouts and lists leave it out and its single-section read answers
