@@ -995,8 +995,9 @@ func (r *BrowseRepository) ListGenres(ctx context.Context, filters BrowseFilters
 // the list's first values is still found.
 func (r *BrowseRepository) FindGenres(ctx context.Context, filters BrowseFilters, name string) ([]string, error) {
 	name = strings.TrimSpace(name)
-	// No stored genre matches invalid UTF-8, which PostgreSQL would reject.
-	if name == "" || !utf8.ValidString(name) {
+	// No stored genre holds invalid UTF-8 or a NUL byte, and PostgreSQL
+	// rejects both as text.
+	if name == "" || !utf8.ValidString(name) || strings.IndexByte(name, 0) >= 0 {
 		return []string{}, nil
 	}
 	fromClause, whereClause, args, empty := filterWhereClauseForSource(filters, mediaItemsBaseRelation, "")

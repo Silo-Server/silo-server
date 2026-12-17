@@ -44,7 +44,7 @@ func TestHandleGenreByNamePastListCapDB(t *testing.T) {
 	}
 	mux := chi.NewRouter()
 	mux.Get("/Genres/{name}", h.HandleGenreByName)
-	for name, want := range map[string]int{"zulu": http.StatusOK, "Missing Genre": http.StatusNotFound} {
+	for name, want := range map[string]int{"zulu": http.StatusOK, "Missing Genre": http.StatusNotFound, "Bad\x00Name": http.StatusNotFound} {
 		req := httptest.NewRequest(http.MethodGet, "/Genres/"+url.PathEscape(name), nil)
 		req = req.WithContext(context.WithValue(req.Context(), compatSessionKey, collectionsTestSession()))
 		rec := httptest.NewRecorder()
