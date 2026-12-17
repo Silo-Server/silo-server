@@ -380,7 +380,6 @@ func TestGrantCacheInvalidationDropsTheNamedEntries(t *testing.T) {
 				RevokedLogins: []nodecontrol.ProxyLogin{{UserID: 7, LoginSessionID: "login-token-b"}},
 			})
 		}, []entryKey{{"play-1", "token-a"}, {"play-3", "token-b"}}},
-		{"all", func(g *Grants) { g.InvalidateAll() }, allEntryKeys},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			g, core := fill(t)
