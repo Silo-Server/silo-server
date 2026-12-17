@@ -6,6 +6,7 @@ package corebackend
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -77,8 +78,9 @@ type Grants struct {
 
 	flight singleflight.Group
 	// generation advances on every invalidation. A call that started before
-	// one does not cache its answer, so a late answer cannot bring back
-	// authority the core has just revoked.
+	// one does not cache its answer, and a request that waited through one
+	// asks again, so a late answer cannot bring back authority the core has
+	// just revoked.
 	generation atomic.Uint64
 	// calls holds one slot per authorize call in flight.
 	calls   chan struct{}
@@ -148,22 +150,58 @@ func (g *Grants) strict() bool {
 // AuthorizeGrant implements proxy.GrantAuthorizer.
 func (g *Grants) AuthorizeGrant(ctx context.Context, playbackSessionID, accessToken string) (*proxy.AuthorizedGrant, *proxy.GrantRefusal) {
 	key := grantKey{token: sha256.Sum256([]byte(accessToken)), session: playbackSessionID}
-	if g.strict() {
-		grant, refusal, _ := g.authorize(ctx, key, playbackSessionID, accessToken, false)
-		return grant, refusal
+	strict := g.strict()
+	// An allowed answer is served only when no invalidation ran between
+	// this request's arrival and the answer: the decision may be older than
+	// the revocation, whether this request started the call or joined one
+	// in flight. Such a request asks once more, and is answered 503 when
+	// that answer is overtaken as well.
+	for attempt := 0; ; attempt++ {
+		arrived := g.generation.Load()
+		var (
+			grant   *proxy.AuthorizedGrant
+			refusal *proxy.GrantRefusal
+		)
+		if strict {
+			grant, refusal, _ = g.authorize(ctx, key, playbackSessionID, accessToken, false)
+		} else {
+			if cached, ok := g.cached(key); ok {
+				return cached, nil
+			}
+			if kept, ok := g.refused.get(key, g.now()); ok {
+				grantGuards.WithLabelValues("refused").Inc()
+				return nil, kept
+			}
+			grant, refusal = g.shared(ctx, key, arrived, playbackSessionID, accessToken)
+		}
+		if refusal != nil || grant == nil {
+			if refusal == nil {
+				refusal = unavailable(0)
+			}
+			return nil, refusal
+		}
+		if g.generation.Load() == arrived {
+			return grant, nil
+		}
+		if attempt > 0 {
+			grantGuards.WithLabelValues("raced").Inc()
+			return nil, unavailable(0)
+		}
 	}
-	if grant, ok := g.cached(key); ok {
-		return grant, nil
-	}
-	if kept, ok := g.refused.get(key, g.now()); ok {
-		grantGuards.WithLabelValues("refused").Inc()
-		return nil, kept
-	}
+}
+
+// shared authorizes key through the one call the concurrent misses on it
+// wait for. Only requests that arrived in the same generation share a call:
+// one that arrives after an invalidation never joins a call that started
+// before it.
+func (g *Grants) shared(ctx context.Context, key grantKey, arrived uint64, playbackSessionID, accessToken string) (*proxy.AuthorizedGrant, *proxy.GrantRefusal) {
 	type result struct {
 		grant   *proxy.AuthorizedGrant
 		refusal *proxy.GrantRefusal
 	}
-	flightKey := string(key.token[:]) + "\x00" + playbackSessionID
+	var generation [8]byte
+	binary.BigEndian.PutUint64(generation[:], arrived)
+	flightKey := string(key.token[:]) + string(generation[:]) + playbackSessionID
 	ch := g.flight.DoChan(flightKey, func() (any, error) {
 		// The call is shared, so it runs apart from the context of the
 		// request that happened to start it: that viewer going away must not

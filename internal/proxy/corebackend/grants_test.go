@@ -11,6 +11,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/proxy"
 )
 
 // fakeCore answers authorize with answer (or err), counting the calls. A
@@ -418,22 +419,85 @@ func TestGrantCacheListsItsGrantsAndLogins(t *testing.T) {
 	}
 }
 
-// An answer that arrives after an invalidation serves its own request but
-// is not kept: it may be the very authority the core just revoked.
-func TestLateAuthorizeAnswerIsNotCachedAfterInvalidation(t *testing.T) {
+// An allowed answer that an invalidation overtook is neither kept nor
+// served: the decision may be older than the revocation, so the request
+// asks once more and is answered by what the core says now.
+func TestAuthorizeOvertakenByAnInvalidationAsksAgain(t *testing.T) {
 	core := &fakeCore{answer: allow(2000, 0), gate: make(chan struct{}), entered: make(chan struct{}, 4)}
 	g := NewGrants(core, GrantsOptions{})
-	done := make(chan struct{})
+	answered := make(chan *proxy.GrantRefusal, 1)
 	go func() {
-		defer close(done)
-		mustAllow(t, g, "play-1", "token-a")
+		_, refusal := g.AuthorizeGrant(context.Background(), "play-1", "token-a")
+		answered <- refusal
 	}()
 	<-core.entered
 	g.InvalidateSessions("play-1")
+	core.mu.Lock()
+	core.answer = refuse(http.StatusGone, "playback_session_ended")
+	core.mu.Unlock()
 	close(core.gate)
-	<-done
-	if g.Len() != 0 {
-		t.Fatal("a late answer was cached after the invalidation")
+	if refusal := <-answered; refusal == nil || refusal.Status != http.StatusGone {
+		t.Fatalf("an answer from before the invalidation was served: %+v, want the core's 410", refusal)
+	}
+	if got := core.calls.Load(); got != 2 || g.Len() != 0 {
+		t.Fatalf("core calls = %d, grants kept %d; want 2 and none", got, g.Len())
+	}
+}
+
+// A request that arrives after an invalidation never joins a call that
+// started before it: it would be handed a decision older than the
+// revocation, which nothing would check again.
+func TestLateJoinerDoesNotShareACallFromBeforeAnInvalidation(t *testing.T) {
+	core := &fakeCore{answer: allow(2000, 0), gate: make(chan struct{}), entered: make(chan struct{}, 4)}
+	g := NewGrants(core, GrantsOptions{})
+	answers := make(chan *proxy.GrantRefusal, 2)
+	ask := func() {
+		_, refusal := g.AuthorizeGrant(context.Background(), "play-1", "token-a")
+		answers <- refusal
+	}
+	go ask()
+	<-core.entered
+	// The session is revoked while the first call is in flight, and the
+	// core refuses it from then on.
+	g.InvalidateSessions("play-1")
+	core.mu.Lock()
+	core.answer = refuse(http.StatusGone, "playback_session_ended")
+	core.mu.Unlock()
+	go ask()
+	select {
+	case <-core.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the request that arrived after the invalidation joined the call from before it")
+	}
+	close(core.gate)
+	for range 2 {
+		if refusal := <-answers; refusal == nil || refusal.Status != http.StatusGone {
+			t.Fatalf("a request was answered %+v after the revocation, want the core's 410", refusal)
+		}
+	}
+}
+
+// An answer overtaken twice is not served: the request is told to retry.
+func TestAuthorizeOvertakenTwiceIs503(t *testing.T) {
+	core := &fakeCore{}
+	g := NewGrants(core, GrantsOptions{})
+	core.answer = func(req nodecontrol.ProxyAuthorizeRequest) (*nodecontrol.ProxyAuthorizeResponse, error) {
+		// Every decision is overtaken by a revocation of another session.
+		g.InvalidateSessions("another")
+		return allow(2000, 0)(req)
+	}
+	for _, strict := range []bool{false, true} {
+		if strict {
+			g.opts.CacheMillis = func() int { return 0 }
+		}
+		before := core.calls.Load()
+		grant, refusal := g.AuthorizeGrant(context.Background(), "play-1", "token-a")
+		if grant != nil || refusal == nil || refusal.Status != http.StatusServiceUnavailable || refusal.RetryAfter != 1 {
+			t.Fatalf("strict %v: answer = %+v %+v, want 503 with Retry-After", strict, grant, refusal)
+		}
+		if got := core.calls.Load() - before; got != 2 || g.Len() != 0 {
+			t.Fatalf("strict %v: core calls = %d, grants kept %d; want 2 and none", strict, got, g.Len())
+		}
 	}
 }
 

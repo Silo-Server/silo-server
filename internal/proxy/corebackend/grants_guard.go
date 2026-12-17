@@ -59,7 +59,7 @@ const (
 
 var grantGuards = promauto.NewCounterVec(prometheus.CounterOpts{
 	Name: "silo_proxy_grant_guard_total",
-	Help: "Header-authenticated media requests a key-only proxy answered without the core's decision, by guard: refused (a refusal answered again within the refusal cache), client_limit (the client address started too many authorize calls, 429), busy (the authorize calls in flight were at their bound, 503).",
+	Help: "Header-authenticated media requests a key-only proxy answered without the core's decision, by guard: refused (a refusal answered again within the refusal cache), client_limit (the client address started too many authorize calls, 429), busy (the authorize calls in flight were at their bound, 503), raced (a revocation was applied while the decision was in flight, twice, 503).",
 }, []string{"guard"})
 
 // reusableRefusal reports whether a refusal of the core may be answered

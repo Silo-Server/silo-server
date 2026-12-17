@@ -23,7 +23,7 @@ import (
 )
 
 // syncCore is a core that authorizes every grant (for session ids it holds a
-// card for) and answers sync from what it has revoked: denied ids, revoked
+// card for and has not denied) and answers sync from what it has revoked: denied ids, revoked
 // logins and replanned grants. It records every sync request.
 type syncCore struct {
 	mu        sync.Mutex
@@ -66,6 +66,9 @@ func (c *syncCore) AuthorizeProxyGrant(ctx context.Context, req nodecontrol.Prox
 	card, ok := c.cards[req.PlaybackSessionID]
 	if !ok {
 		return &nodecontrol.ProxyAuthorizeResponse{Refusal: &nodecontrol.ProxyGrantRefusal{Status: http.StatusNotFound, Code: "playback_session_not_found"}}, nil
+	}
+	if c.denied[req.PlaybackSessionID] {
+		return &nodecontrol.ProxyAuthorizeResponse{Refusal: &nodecontrol.ProxyGrantRefusal{Status: http.StatusGone, Code: "playback_session_ended"}}, nil
 	}
 	return &nodecontrol.ProxyAuthorizeResponse{
 		Allow: true, Grant: &card, UserID: card.UserID, LoginSessionID: "login-" + req.AccessToken,
