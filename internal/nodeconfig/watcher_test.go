@@ -183,3 +183,19 @@ func TestReloadDoesNotLetAnEarlierSnapshotSupersedeALaterOne(t *testing.T) {
 		t.Errorf("reloads interleaved:\n got %v\nwant %v", events, want)
 	}
 }
+
+// The stream signing keys are read by the API servers' token service alone.
+// The watcher, which every proxy runs too, never decrypts them into the
+// settings a Config is built from.
+func TestWatcherLeavesTheStreamSigningKeysOutOfConfigSettings(t *testing.T) {
+	for key, skipped := range map[string]bool{
+		"auth.stream_signing_keys":  true,
+		"storage.transition.target": true,
+		"auth.jwt_secret":           false,
+		"server.log_level":          false,
+	} {
+		if notConfigSetting(key) != skipped {
+			t.Errorf("notConfigSetting(%q) = %v, want %v", key, !skipped, skipped)
+		}
+	}
+}

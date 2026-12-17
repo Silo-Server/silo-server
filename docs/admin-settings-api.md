@@ -95,9 +95,9 @@ Batch validation considers the prospective combined values. Single-key
 validation keeps the paired-setting repair behavior. Empty values follow the
 clear/default rules of each key. A validation failure is `422 validation_failed`,
 with an `errors[]` entry at `body.<field>` when the failure names a field.
-Machine-managed keys, including the `auth.jwt_secret` and
-`audiobooks.abs.jwt_secret` signing keys the server generates itself, are
-refused with `422 validation_failed` and the detail
+Machine-managed keys, including the `auth.jwt_secret`,
+`audiobooks.abs.jwt_secret` and `auth.stream_signing_keys` signing keys the
+server generates itself, are refused with `422 validation_failed` and the detail
 `<key> is managed internally`, and nothing is written. The batch PUT checks `If-Match` before the
 keys, so a stale validator still answers 412. Turning
 `auth.local_password_login` off while no enabled break-glass administrator can

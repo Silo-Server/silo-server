@@ -413,6 +413,18 @@ func (w *Watcher) reload(ctx context.Context) error {
 	return w.applySettings(ctx, m)
 }
 
+// notConfigSetting reports whether a server_settings row is left out of the
+// settings a Config is built from, undecrypted.
+//
+// The staged storage transition belongs to storage recovery; an unreadable
+// receipt is kept for that owner to report as blocked recovery. The stream
+// signing keys belong to the API servers' token service, and a proxy, which
+// runs this watcher too, only ever needs their public halves: the private
+// ones stay encrypted in the row.
+func notConfigSetting(key string) bool {
+	return key == config.StorageTransitionTargetKey || key == config.StreamSigningKeysSettingKey
+}
+
 // fetchSettings reads all server_settings rows and decrypts sensitive values.
 func (w *Watcher) fetchSettings(ctx context.Context) (map[string]string, error) {
 	rows, err := w.pool.Query(ctx, "SELECT key, value FROM server_settings")
@@ -427,9 +439,7 @@ func (w *Watcher) fetchSettings(ctx context.Context) (map[string]string, error) 
 		if err := rows.Scan(&k, &v); err != nil {
 			return nil, fmt.Errorf("scan server_settings row: %w", err)
 		}
-		// The staged transition belongs to storage recovery, not Config. Keep
-		// an unreadable receipt for that owner to report as blocked recovery.
-		if k == config.StorageTransitionTargetKey {
+		if notConfigSetting(k) {
 			continue
 		}
 		// Decrypt sensitive keys (read-path contract: legacy plaintext passes

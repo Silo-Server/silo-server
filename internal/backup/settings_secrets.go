@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/secret"
 	"github.com/Silo-Server/silo-server/internal/serversettings"
 )
@@ -29,12 +30,18 @@ var rotatedSettings = map[string]func([]byte) string{
 	settingJWTSecret: base64.StdEncoding.EncodeToString,
 	// internal/audiobooks generates it on first use when empty.
 	settingABSJWTSecret: hex.EncodeToString,
+	// The primary generates them when a proxy needs them and none are
+	// stored. A fresh set, never the backup's: its private keys would mint
+	// stream tokens again.
+	settingStreamSigningKeys: auth.NewStreamSigningKeysFromSeed,
 }
 
 // The signing key settings, named once for this package.
 const (
 	settingJWTSecret    = "auth.jwt_secret"           //nolint:gosec // G101: a setting name, not a credential
 	settingABSJWTSecret = "audiobooks.abs.jwt_secret" //nolint:gosec // G101: a setting name, not a credential
+	// settingStreamSigningKeys holds the Ed25519 stream token keys.
+	settingStreamSigningKeys = auth.StreamSigningKeysSettingKey
 )
 
 // restoredSecretSettings are the other sensitive settings
