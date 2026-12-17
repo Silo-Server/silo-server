@@ -262,7 +262,8 @@ func TestDirectStartKeepsTheFallbackWhenTheProxyGoesAfterThePinnedPreview(t *tes
 
 // rewriteStoredAttributionV3 rewrites the stored attempt of sessionID as an
 // older server would leave it: with no plan attribution when missing is set,
-// otherwise with one that is behind the row's current replan request ID.
+// otherwise after a replan that moved the row's current replan request ID and
+// left the attribution behind it.
 func rewriteStoredAttributionV3(t *testing.T, handler *PlaybackHandler, sessionID string, missing bool) {
 	t.Helper()
 	store, ok := handler.PlanStoreV3.(*playback.MemoryPlanStoreV3)
@@ -276,7 +277,7 @@ func rewriteStoredAttributionV3(t *testing.T, handler *PlaybackHandler, sessionI
 	if missing {
 		record.PlanAttribution = nil
 	} else {
-		record.PlanAttribution.Rev = "replan-an-older-server-did-not-record"
+		record.CurrentReplanRequestID = "replan-by-an-older-server"
 	}
 	store.ReplaceAttempt(context.Background(), *record)
 }
@@ -288,14 +289,13 @@ func rewriteStoredAttributionV3(t *testing.T, handler *PlaybackHandler, sessionI
 // went away moves a regular plan onto the direct path. The failed key stays
 // eligible even when the client lists it as attempted. A move onto the direct
 // path counts only when the replacement cannot run on the path that failed,
-// and once for each direct path: while the direct path is down, when a proxy
-// served the failed plan and may serve the next, or when the plan already left
-// the path the device has now, the recipe is excluded as after any failure, so
-// a recipe that fails on its own is not passed between the paths forever. A
-// path with a new generation, as after the device changed networks, is a new
-// path. An attempt whose plan attribution is missing or not current, as on a
-// row an older server wrote, cannot show where the plan ran, so its recipe is
-// excluded too.
+// and once for a plan in an attempt: while the direct path is down, when a
+// proxy served the failed plan and may serve the next, or when the plan
+// already ran over the direct path, even one whose generation has since
+// changed, the recipe is excluded as after any failure, so a recipe that fails
+// on its own is not passed between the paths at every recovery. An attempt
+// whose plan attribution is missing or not current, as on a row an older
+// server wrote, cannot show where the plan ran, so its recipe is excluded too.
 func TestRecoveryAcrossTheDirectPath(t *testing.T) {
 	const direct, regular = playback.MediaTransportDirectV3, playback.MediaTransportRegularV3
 	for _, tc := range []struct {
@@ -304,10 +304,9 @@ func TestRecoveryAcrossTheDirectPath(t *testing.T) {
 		pathLive bool
 		proxies  int
 		// before, when set, is the transport the attempt starts on; a first
-		// recovery then moves the plan to from, and newPath then gives the
-		// device's direct path a new generation.
-		before  string
-		newPath bool
+		// recovery then moves the plan to from, and the device's direct path
+		// then gets a new generation, as when a path flaps.
+		before string
 		// attribution, when set, rewrites the stored attempt before the tested
 		// recovery: "missing" drops its plan attribution and "stale" leaves it
 		// behind the row's current replan request ID.
@@ -319,8 +318,7 @@ func TestRecoveryAcrossTheDirectPath(t *testing.T) {
 		{name: "direct_only client moves onto the direct path", policy: directPolicyDirectOnlyV3, pathLive: true, from: regular, to: direct, wantKept: true},
 		{name: "direct path down", policy: directPolicyDirectOnlyV3, from: regular, to: direct},
 		{name: "a proxy served the failed plan", policy: "automatic", pathLive: true, proxies: 1, from: regular, to: direct},
-		{name: "the plan already left this direct path", policy: "automatic", pathLive: true, before: direct, from: regular, to: direct},
-		{name: "the plan left an earlier direct path", policy: "automatic", pathLive: true, before: direct, newPath: true, from: regular, to: direct, wantKept: true},
+		{name: "the plan already ran over the direct path", policy: "automatic", pathLive: true, before: direct, from: regular, to: direct},
 		{name: "plan attribution missing", policy: directPolicyDirectOnlyV3, pathLive: true, attribution: "missing", from: regular, to: direct},
 		{name: "plan attribution stale", policy: directPolicyDirectOnlyV3, pathLive: true, attribution: "stale", from: regular, to: direct},
 	} {
@@ -360,11 +358,9 @@ func TestRecoveryAcrossTheDirectPath(t *testing.T) {
 					t.Fatalf("fixture: the first recovery from %s to %s did not keep the recipe", tc.before, tc.from)
 				}
 				plan, attempt = moved.PlaybackPlan, attempt+1
-				if tc.newPath {
-					state.mu.Lock()
-					state.device.ConnectionKey, state.device.PathGeneration = "direct:path-2", 4
-					state.mu.Unlock()
-				}
+				state.mu.Lock()
+				state.device.ConnectionKey, state.device.PathGeneration = "direct:path-2", 4
+				state.mu.Unlock()
 			}
 			if tc.attribution != "" {
 				rewriteStoredAttributionV3(t, f.handler, started.SessionID, tc.attribution == "missing")
