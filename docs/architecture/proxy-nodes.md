@@ -571,9 +571,35 @@ has not seen:
 A replaced key is dropped from the row only once its `not_after` has passed.
 A rotation that would need a ninth key while the other eight are still
 accepted is refused (`ErrStreamSigningKeysFull`); a key that is still
-accepted is never dropped to make room. Nothing calls
-`BeginStreamSigningRotation` yet: the steps after it are automatic, the first
-is a function without a route, a command or a schedule.
+accepted is never dropped to make room.
+
+An operator starts a rotation from the server's command line, on a host with
+the API servers' environment (`DATABASE_URL` and `SECRET_KEY`, from `-env`
+or the environment): `silo stream-keys rotate`
+(`cmd/silo/stream_keys_command.go`). It calls `BeginStreamSigningRotation`
+against the shared database, says when the new key starts signing, and
+reports a rotation already under way instead of starting another; the
+primary's keeper does the rest, and no server needs a restart
+(`TestStreamKeysCommandRotatesAndReplaces`). Nothing rotates on a schedule.
+
+**A signing key that leaked.** Its holder can mint Ed25519 stream tokens a
+proxy accepts until the key's `not_after`, though a token's media path must
+still be sealed under that proxy's node key to name a file. Two remedies:
+
+- `silo stream-keys rotate`, the ordinary rotation: the leaked key stops
+  signing 10 minutes later, but stays accepted for 25 hours and 10 minutes
+  more, so no viewer is interrupted. Use it when the leak is only suspected.
+- `silo stream-keys rotate -now` (`auth.ReplaceStreamSigningKeys`): every
+  stored key is replaced by one new key that signs at once, with no overlap.
+  Each API server and proxy reads the new set within about 30 seconds; until
+  then a token signed under one set fails on a proxy that holds the other,
+  and every token handed out before stops verifying. Viewers on Ed25519
+  tokens are interrupted once and start playback again. Use it when the key
+  is known to be out.
+
+If a proxy's node key leaked as well, issue that proxy a new key too
+(`POST /api/v2/admin/nodes/{id}/key`): it ends the tokens sealed under the
+old one.
 
 The overlap is about the signing key only. The media path of an Ed25519 token
 is sealed with the proxy's node key, so issuing a proxy a new node key ends

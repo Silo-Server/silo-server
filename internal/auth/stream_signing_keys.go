@@ -471,6 +471,30 @@ func BeginStreamSigningRotation(ctx context.Context, store StreamSigningKeysStor
 	return keys, kid, nil
 }
 
+// ReplaceStreamSigningKeys replaces every stored key with one new key that
+// signs at once, and returns its id: the emergency answer to a signing key
+// that leaked. Unlike a rotation it has no overlap. Every Ed25519 stream
+// token minted before it stops verifying as soon as a proxy reads the new
+// set, and until every API server and proxy has read it (each reads at least
+// every 30 seconds) a token signed under one set fails on a proxy that holds
+// the other; clients that are refused start playback again. A deployment
+// with no keys gets ErrNoStreamSigningKeys: there is nothing to replace.
+func ReplaceStreamSigningKeys(ctx context.Context, store StreamSigningKeysStore, now time.Time) (*StreamSigningKeys, string, error) {
+	var kid string
+	keys, err := updateStreamSigningKeys(ctx, store, func(*StreamSigningKeys) (*StreamSigningKeys, error) {
+		fresh, err := newStreamSigningKeys(nil, now)
+		if err != nil {
+			return nil, err
+		}
+		kid = fresh.keys[0].ID
+		return fresh, nil
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	return keys, kid, nil
+}
+
 // AdvanceStreamSigningKeys applies the rotation steps due at now (see
 // advanced) and returns the stored set and whether it changed. It reads
 // before it locks, so the usual call, with nothing due, writes nothing.

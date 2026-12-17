@@ -295,3 +295,37 @@ func TestStreamSigningPublicSetHoldsNoPrivateKey(t *testing.T) {
 		t.Fatal("a short seed produced a set")
 	}
 }
+
+// An emergency replacement swaps every stored key, the one signing and any
+// pending, for one new key that signs at once: nothing the old keys signed
+// verifies against the new set. Without keys there is nothing to replace.
+func TestReplaceStreamSigningKeysDropsEveryOldKeyAtOnce(t *testing.T) {
+	ctx := context.Background()
+	store := &secretStore{}
+	if _, _, err := ReplaceStreamSigningKeys(ctx, store, signingT0); !errors.Is(err, ErrNoStreamSigningKeys) {
+		t.Fatalf("a replacement without keys = %v, want ErrNoStreamSigningKeys", err)
+	}
+	first, err := EnsureStreamSigningKeys(ctx, store, signingT0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldKID, _, _ := first.Signing()
+	_, pendingKID, err := BeginStreamSigningRotation(ctx, store, signingT0.Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := signingT0.Add(2 * time.Hour)
+	keys, kid, err := ReplaceStreamSigningKeys(ctx, store, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if signing, _, _ := keys.Signing(); signing != kid || kid == oldKID || kid == pendingKID || len(keys.Keys()) != 1 {
+		t.Fatalf("after the replacement: signing %q (new %q), %d keys", signing, kid, len(keys.Keys()))
+	}
+	stored := mustStoredSigningKeys(t, store)
+	for _, old := range []string{oldKID, pendingKID} {
+		if _, err := stored.Public().Lookup(old, now); err == nil {
+			t.Fatalf("key %s is still accepted after the replacement", old)
+		}
+	}
+}

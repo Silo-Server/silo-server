@@ -869,6 +869,13 @@ func main() {
 		return
 	}
 
+	if len(os.Args) > 1 && os.Args[1] == "stream-keys" {
+		if err := runStreamKeysCommand(context.Background(), os.Args[2:], os.Stdout); err != nil {
+			log.Fatalf("stream-keys: %v", err)
+		}
+		return
+	}
+
 	if len(os.Args) > 1 && os.Args[1] == "postgres-tune-conf" {
 		if err := runPostgresTuneConfCommand(os.Args[2:], os.Stdout); err != nil {
 			log.Fatalf("postgres-tune-conf: %v", err)
