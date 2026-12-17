@@ -471,7 +471,8 @@ func (s *Scanner) reloadExtraFile(ctx context.Context, lookup extraParentLookup,
 // carries. A sibling or second version still matching attaches the rest when
 // it finishes, so they must not park this movie's job. A job whose file is
 // gone or became an extra will be dropped without attaching, so it carries
-// nothing.
+// nothing. Two jobs that have both matched can finish at once, so only the
+// one with the lower file ID leaves the path to the other and one retries.
 func (s *Scanner) unclaimedExtras(ctx context.Context, batch models.MovieExtraBatch, deferred []extraCandidate) (int, error) {
 	if len(deferred) == 0 {
 		return 0, nil
@@ -485,8 +486,11 @@ func (s *Scanner) unclaimedExtras(ctx context.Context, batch models.MovieExtraBa
 		SELECT count(DISTINCT path)
 		FROM movie_match_queue q
 		JOIN media_files mf ON mf.id = q.media_file_id AND mf.missing_since IS NULL AND mf.extra_id IS NULL
+		LEFT JOIN media_items mi ON mi.content_id = mf.content_id
 		CROSS JOIN unnest(q.deferred_extra_paths) AS path
 		WHERE q.media_folder_id = $1 AND q.media_file_id <> $2 AND q.state = 'pending'
+		  AND (q.media_file_id > $2 OR NULLIF(mf.content_id, '') IS NULL
+		       OR lower(trim(COALESCE(mi.status, ''))) IN ('pending', 'unmatched', 'ambiguous'))
 		  AND path = ANY($3::text[])`, batch.FolderID, batch.FileID, paths).Scan(&claimed)
 	if err != nil {
 		return 0, fmt.Errorf("checking other movie jobs for extras: %w", err)

@@ -9,9 +9,10 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-// Two versions share a trailer. The version that matches first must not fail
-// its job while the other version's pending job still carries the path, and
-// must keep retrying once that job's file is gone.
+// Versions share a trailer while an unlinked late version keeps its owner
+// unknown. The version that matches first must not fail its job while
+// another version's pending job carries the path. When both have matched,
+// exactly one of them keeps retrying, and no job whose file is gone counts.
 func TestSharedExtraWaitsForPendingVersionDB(t *testing.T) {
 	pool := newScannerTestPool(t)
 	ctx := t.Context()
@@ -35,9 +36,11 @@ func TestSharedExtraWaitsForPendingVersionDB(t *testing.T) {
 	}
 	matched := filepath.Join(l.root, "Film (2026)/Film (2026) - 1080p.mkv")
 	pending := filepath.Join(l.root, "Film (2026)/Film (2026) - 2160p.mkv")
+	late := filepath.Join(l.root, "Film (2026)/Film (2026) - 720p.mkv")
 	for _, file := range []models.MediaFile{
 		{MediaFolderID: l.folder.ID, FilePath: matched, ContentID: movie, FileSize: 1},
 		{MediaFolderID: l.folder.ID, FilePath: pending, FileSize: 1},
+		{MediaFolderID: l.folder.ID, FilePath: late, FileSize: 1},
 	} {
 		if _, err := l.scanner.fileRepo.Upsert(ctx, file); err != nil {
 			t.Fatal(err)
@@ -51,9 +54,14 @@ func TestSharedExtraWaitsForPendingVersionDB(t *testing.T) {
 		RETURNING media_file_id`, matched, batch.LeaseToken, batch.Paths).Scan(&batch.FileID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO movie_match_queue (media_file_id, media_folder_id)
-		SELECT id, media_folder_id FROM media_files WHERE file_path = $1`, pending); err != nil {
+	other := models.MovieExtraBatch{FolderID: l.folder.ID, Paths: batch.Paths, LeaseToken: "second"}
+	if err := pool.QueryRow(ctx, `INSERT INTO movie_match_queue (media_file_id, media_folder_id, lease_token)
+		SELECT id, media_folder_id, $2 FROM media_files WHERE file_path = $1
+		RETURNING media_file_id`, pending, other.LeaseToken).Scan(&other.FileID); err != nil {
 		t.Fatal(err)
+	}
+	if other.FileID < batch.FileID {
+		t.Fatal("the fixture needs the first version to have the lower file ID")
 	}
 
 	if _, err := l.scanner.AttachMovieExtras(ctx, batch); err == nil {
@@ -66,11 +74,15 @@ func TestSharedExtraWaitsForPendingVersionDB(t *testing.T) {
 	if _, err := l.scanner.AttachMovieExtras(ctx, batch); err != nil {
 		t.Fatalf("attachment failed although the pending version carries the trailer: %v", err)
 	}
-	// A late version that is still unlinked keeps the owner unknown once the
-	// pending version's file disappears, and that job can no longer attach.
-	late := filepath.Join(l.root, "Film (2026)/Film (2026) - 720p.mkv")
-	if _, err := l.scanner.fileRepo.Upsert(ctx, models.MediaFile{MediaFolderID: l.folder.ID, FilePath: late, FileSize: 1}); err != nil {
+	// Both versions have matched and finish at the same time.
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET content_id = $2 WHERE file_path = $1`, pending, movie); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := l.scanner.AttachMovieExtras(ctx, batch); err != nil {
+		t.Fatalf("the lower file ID did not leave the trailer to its matched sibling: %v", err)
+	}
+	if _, err := l.scanner.AttachMovieExtras(ctx, other); err == nil {
+		t.Fatal("both matched versions left the trailer to each other")
 	}
 	if _, err := pool.Exec(ctx, `UPDATE media_files SET missing_since = now() WHERE file_path = $1`, pending); err != nil {
 		t.Fatal(err)
