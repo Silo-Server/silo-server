@@ -449,11 +449,12 @@ a transcode node's is.
 
   Dropped records are counted in
   `silo_node_report_deliveries_dropped_total{node, reason}` (`unlisted_session`,
-  `over_budget`) and logged at most once a minute per node and reason. The
-  core does not check that a listed session's grant or token names the
-  reporting proxy, so a keyed proxy that lists another proxy's session can
-  keep it from the idle sweep. That check needs the egress proxy of each
-  playback session, which the core does not record.
+  `over_budget`, `unassigned_session`) and logged at most once a minute per
+  node and reason. A listed session is enough only on a core with no
+  delivery proof verifier; with one, a record is written only when its
+  session carries a delivery proof that names the reporting proxy (see
+  [revocation sync](#revocation-sync)), so a keyed proxy that lists another
+  proxy's session cannot keep it from the idle sweep.
 - **Shadow reports** (`"shadow": true`): a proxy that still writes its own
   records to Redis can send what it would report. The core checks the report
   as it would a real one (bounds, session ids, telemetry, deliveries), fences
@@ -642,8 +643,8 @@ Each route has an authority in `nodecontrol.Options.Proxy`
 one factory per route, in `internal/api/proxy_authority.go`, `proxy_sync.go`,
 `proxy_relay.go` and `proxy_aux.go`. A factory returns nil when this server
 cannot serve its route, and a route without an authority answers `501`.
-`authorize` is served (see "Grant authorization" below) on a core with
-Postgres and Redis.
+`authorize` and `sync` are served (see "Grant authorization" and
+"Revocation sync" below) on a core with Postgres and Redis.
 
 Two rules about status codes hold for every route:
 
@@ -1158,6 +1159,119 @@ answer that started before one serves its own request and is not kept, so it
 cannot bring back authority the core has just revoked. Until the sync runs,
 a revoked login or ended session can be served from the cache for at most
 `cache_ms`.
+
+## Revocation sync
+
+A key-only proxy reads no deny markers, login sessions or grants itself, so
+it learns that authority it serves under has ended by asking the core:
+`corebackend.Revocations` (`internal/proxy/corebackend/revocations.go`)
+reconciles with `POST self/proxy/sync` every `sync_ms` (1,000 by default,
+at least 100), and is the proxy's `PlaybackAdmission` for the token routes.
+
+### What the proxy lists
+
+Each reconcile lists, at most 2,000 of each per call and as many calls as
+that takes, one at a time, within a five-second deadline:
+
+- as `sessions` and `transports`: the ids of open media responses
+  (`playback.OpenStreams.IDs`), of cached grants (the session asked for,
+  the grant's own session and its transport) and of the ids a token route
+  admitted and used in the last two minutes;
+- as `logins`: the login sessions behind open `/stream/v3` responses
+  (`OpenStreams.Logins`) and cached grants, so a login stays reconciled for
+  as long as a response it authorized is open, after its grant has left the
+  cache;
+- as `grants`: each cached grant's session and digest.
+
+An idle proxy sends nothing.
+
+### What the core answers
+
+`proxyauth.Sync` (`internal/proxyauth/sync.go`), built in
+`internal/api/proxy_sync.go`, keeps nothing between calls and reads three
+stores concurrently, each uncached:
+
+- `denied`: the listed ids that carry a deny marker, read in batched `MGET`s
+  (`playback.StreamDeny.LookupMany`). Sessions and transports are read alike.
+- `revoked_logins`: the listed logins not signed in as the account listed
+  (`auth.SessionRepository.LiveSessions`), and any without an account or
+  id. `LiveSessions` answers by session id, so a session id listed under two
+  accounts is asked about once per account, in separate calls: one account's
+  live session never vouches for the other.
+- `stale_grants`: the listed grants whose session has no grant in the proxy
+  grant store, a grant no longer bound to the calling proxy
+  (`proxyauth.BoundToProxy`), or a grant with another digest
+  (`proxyauth.GrantDigest`, the digest `authorize` answers).
+
+A store that cannot be read fails the whole call with `503`; the core never
+answers a partial or guessed reconcile. The route only reads, so any API
+server answers it. Its budget is the background one of reports and logs
+(`LimitNode`).
+
+### What the proxy does with the answer
+
+At once, for each answer as it arrives:
+
+- a denied id is refused by the token routes from then on (`410`, no core
+  call) for 24 hours, the life of the deny marker and of the longest stream
+  token; its open responses are cut (`OpenStreams.Cut`), and the grants that
+  name it are dropped;
+- a revoked login's open responses are cut (`OpenStreams.CutLogin`) and its
+  grants dropped;
+- a stale grant drops only that cached entry (`Grants.InvalidateGrant`,
+  matching the digest): the session is not refused, its open responses keep
+  serving, and its next request asks for the current grant.
+
+The grant cache's own fence then keeps an `authorize` answer that was in
+flight from caching what the sync just revoked (see "On a key-only proxy"
+under "Grant authorization"). A cut is remembered for 30 seconds, so a
+response that registers just after it is ended too.
+
+A reconcile that fails (the core unreachable, `429`, `503`) changes nothing:
+it never invents a revocation, open responses keep serving, admitted ids
+stay admitted, and the next reconcile is after `sync_ms`, or the core's
+`Retry-After` when longer (at most 30 seconds); a core that does not serve
+the route (`404`, `501`) is asked again every 30 seconds. One failure is
+logged a minute. One second is the target when the core is healthy, not a
+bound during an outage.
+
+### First use
+
+A token route's first use of a playback session or transport id the proxy
+has not reconciled (a new session, every session after a restart, an id
+unused for two minutes) waits for a sync of that id before any media is
+served. Concurrent first uses share calls: at most one first-use call is in
+flight, and the ids that arrive meanwhile go together in the next one, so a
+busy proxy that restarts makes one call at a time instead of one per
+request. A denied id is answered `410`; a check that fails, or that takes
+longer than five seconds, `503` with `Retry-After: 1` and no media. The
+grant routes need no first-use check: every grant is authorized by the core
+when it is not cached.
+
+The proxy keeps at most 100,000 admitted and 65,536 denied ids; past those
+an id is not remembered, which costs a first-use check, never a wrong
+answer. `silo_proxy_revocation_syncs_total{kind, result}` counts the calls
+(`reconcile`, `first_use`; `ok`, `error`) and
+`silo_proxy_revocations_applied_total{kind}` what they revoked (`denied`,
+`login`, `stale_grant`).
+
+### Delivery proofs
+
+A proxy's report may date only the sessions the core assigned to it. A
+grant's `delivery_proof` rides with the request
+(`grantLoginFrom(ctx).deliveryProof`) into the session record the proxy's
+tracker holds (`nodesessions.SessionInfo.DeliveryProof`). A reporting
+tracker keeps the latest proof each session's requests carried, never in the
+record itself, and adds it to that session in each report, so a report cut
+to fit carries the proofs of the sessions it keeps only. The core checks the
+proof of each session a delivery record names against the reporting proxy
+and the session (`nodecontrol.ProxyOptions.Deliveries`), writes the records
+that pass, and counts the others as `unassigned_session`. It drops the proof
+before it stores the session record (`nodesessions.IngestNodeSessions`).
+Without a verifier the core writes the records of every listed session, as
+before; `proxyDeliveryProofs` in `internal/api/proxy_sync.go` configures none
+until the core mints delivery proofs. A session served on a token route, or
+by a proxy that reads the database, carries no proof.
 
 ## Shadow mode
 
