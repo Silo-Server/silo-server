@@ -12,6 +12,7 @@ import { sectionKeys } from "@/hooks/queries/keys";
 import {
   replaceProfileSectionOverrides,
   resetProfileSectionOverrides,
+  profileSectionSettingsKey,
   useProfileSectionOverrides,
   useProfileSectionSettings,
 } from "@/hooks/queries/sections";
@@ -180,6 +181,9 @@ export function useProfileHomeRows(): ProfileHomeRows {
         savedOverrides: queryClient.getQueryData<{ overrides: SectionOverride[] }>(
           sectionKeys.profileOverridesRaw(scope, libraryKey),
         )?.overrides,
+        currentSections: queryClient.getQueryData<{ sections: SettingsSectionEntry[] }>(
+          profileSectionSettingsKey(scope, libraryKey ? Number(libraryKey) : undefined),
+        )?.sections,
         baseline: entry.baseline,
         newId: newOverrideId.current,
         listed,

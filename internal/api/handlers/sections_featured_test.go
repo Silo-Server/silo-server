@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -289,14 +290,14 @@ func TestChooseFeaturedWriteIgnoresAnAccessFilteredRow(t *testing.T) {
 		{ID: "o-hidden", ProfileID: "p", Scope: "home", SectionID: "hidden", Featured: new(true)},
 	}
 	visibleType := map[string]sections.SectionType{"shown": sections.SectionRecentlyAdded}
-	chosen, changed, err := chooseFeaturedWrite(writes, nil, nil, true, "", loadBase)
+	chosen, changed, err := chooseFeaturedWrite(writes, nil, nil, true, "", catalog.AccessFilter{}, loadBase)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if chosen != -1 || changed {
 		t.Fatalf("chosen = %d, changed = %v; want inaccessible row rejected", chosen, changed)
 	}
-	chosen, changed, err = chooseFeaturedWrite(writes, nil, []*sections.PageSection{{ID: "hidden", Enabled: true, SectionType: visibleType["shown"]}}, true, "", loadBase)
+	chosen, changed, err = chooseFeaturedWrite(writes, nil, []*sections.PageSection{{ID: "hidden", Enabled: true, SectionType: visibleType["shown"]}}, true, "", catalog.AccessFilter{}, loadBase)
 	if err != nil {
 		t.Fatal(err)
 	}

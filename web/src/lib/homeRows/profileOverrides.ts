@@ -31,6 +31,8 @@ export interface SectionOverrideIds {
    * the page holds is sent.
    */
   listed?: ReadonlySet<string>;
+  /** The latest resolved rows read again after a queued save; see serverRowFields. */
+  currentSections?: SettingsSectionEntry[];
 }
 
 type ServerRowFields = Pick<SectionOverride, "title" | "featured" | "item_limit" | "config">;
@@ -45,6 +47,7 @@ function serverRowFields(
   s: SettingsSectionEntry,
   base: SettingsSectionEntry | undefined,
   saved: SectionOverride | undefined,
+  current: SettingsSectionEntry | undefined,
 ): ServerRowFields {
   const fields: ServerRowFields = {};
   if (!base || s.title !== base.title) {
@@ -54,9 +57,14 @@ function serverRowFields(
   }
   let featured: boolean | undefined = s.featured;
   if (base && s.featured === base.featured) {
-    // A saved featured value that the read normalized away (a legacy second hero)
-    // must not be echoed back and resurrected; keep only a pin matching the read.
-    featured = saved?.featured === base.featured ? saved.featured : undefined;
+    // Keep a saved pin that matches this read, or one saved by another session
+    // after the baseline was read (it matches the freshly refetched read). A
+    // legacy saved featured value that read normalization demoted matches
+    // neither and is dropped instead of being echoed back.
+    const matchesRead = current
+      ? saved?.featured === current.featured
+      : saved?.featured === base.featured;
+    featured = matchesRead ? saved?.featured : undefined;
   }
   if (featured !== undefined) fields.featured = featured;
   const itemLimit = !base || s.item_limit !== base.item_limit ? s.item_limit : saved?.item_limit;
@@ -105,7 +113,13 @@ function movedNewRow(sections: SettingsSectionEntry[], baseline: SettingsSection
 export function buildSectionOverrides(
   sections: SettingsSectionEntry[],
   removedSystemSections: RemovedSystemOverride[] = [],
-  { savedOverrides = [], newId = () => randomUUID(), baseline, listed }: SectionOverrideIds = {},
+  {
+    savedOverrides = [],
+    newId = () => randomUUID(),
+    baseline,
+    listed,
+    currentSections,
+  }: SectionOverrideIds = {},
 ): SectionOverride[] {
   // The server resolves the last saved override for a section. One saved
   // without an ID still holds the profile's changes; it gets a new ID below.
@@ -115,6 +129,7 @@ export function buildSectionOverrides(
   }
   const savedId = (sectionId: string) => saved.get(sectionId)?.id || newId(sectionId);
   const baseById = new Map(baseline?.map((s) => [s.id, s]));
+  const currentById = new Map(currentSections?.map((s) => [s.id, s]));
   // Positions follow the list once the profile orders the page; until then
   // admin sections keep the admin order and only added rows store a position.
   const ordered =
@@ -154,7 +169,7 @@ export function buildSectionOverrides(
       });
       continue;
     }
-    const fields = serverRowFields(s, baseById.get(s.id), savedOverride);
+    const fields = serverRowFields(s, baseById.get(s.id), savedOverride, currentById.get(s.id));
     if (!ordered && !savedOverride && !s.hidden && Object.keys(fields).length === 0) continue;
     overrides.push({
       section_id: s.id,
