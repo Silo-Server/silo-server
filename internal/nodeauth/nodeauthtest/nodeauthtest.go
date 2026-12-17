@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
 )
@@ -85,4 +86,60 @@ func SignFromNode(t testing.TB, r *http.Request, nodeID int, key string) {
 	if err := nodeauth.SignToCore(r, "", nodeID, key); err != nil {
 		t.Fatalf("sign node request: %v", err)
 	}
+}
+
+// RelayProxyKey is the proxy key RelayKeyring wraps its signing keys under.
+// It is only ever used inside that helper.
+const RelayProxyKey = "relay-proxy-key-for-tests"
+
+// MintRelay mints permit for the transcode node that holds nodeKey and
+// returns the encoded permit and its signing key. A zero Exp is the full
+// lifetime from now, a zero ProxyID is 1.
+func MintRelay(t testing.TB, nodeKey string, permit nodeauth.RelayPermit) (string, []byte) {
+	t.Helper()
+	if permit.Exp == 0 {
+		permit.Exp = nodeauth.RelayPermitExpiry(time.Now())
+	}
+	if permit.ProxyID == 0 {
+		permit.ProxyID = 1
+	}
+	encoded, key, err := nodeauth.MintRelayPermit(nodeKey, permit)
+	if err != nil {
+		t.Fatalf("mint relay permit: %v", err)
+	}
+	return encoded, key
+}
+
+// SignRelay signs a request to a transcode node handler under test with a
+// fresh relay permit minted with nodeKey, as a proxy holding that permit
+// would. Set the URL, the body, and the stream token and generation headers
+// first: the signature covers them.
+func SignRelay(t testing.TB, r *http.Request, nodeKey string, permit nodeauth.RelayPermit) {
+	t.Helper()
+	encoded, key := MintRelay(t, nodeKey, permit)
+	if err := nodeauth.SignRelay(r, "", encoded, key); err != nil {
+		t.Fatalf("sign relayed request: %v", err)
+	}
+}
+
+// RelayKeyring is the Keyring a key-only proxy relays with: a
+// nodeauth.PermitSigner over a fresh permit for the transcode node at nodeURL
+// that holds nodeKey. It goes through the same wrapping a core answer does.
+func RelayKeyring(t testing.TB, nodeKey, nodeURL string, permit nodeauth.RelayPermit) *nodeauth.PermitSigner {
+	t.Helper()
+	if permit.ProxyID == 0 {
+		permit.ProxyID = 1
+	}
+	encoded, key := MintRelay(t, nodeKey, permit)
+	wrapped, err := nodeauth.WrapRelayKey(RelayProxyKey, encoded, key)
+	if err != nil {
+		t.Fatalf("wrap relay key: %v", err)
+	}
+	signer, err := nodeauth.NewPermitSigner(RelayProxyKey, permit.ProxyID, nodeauth.RelayCredential{
+		NodeURL: nodeURL, Permit: encoded, WrappedKey: wrapped,
+	})
+	if err != nil {
+		t.Fatalf("open relay credential: %v", err)
+	}
+	return signer
 }
