@@ -236,13 +236,15 @@ proxy holds no other credential, which no proxy does today.
 
 A proxy that holds the shared `auth.jwt_secret` can mint any stream token, so
 the secret cannot leave the core's trust boundary. `internal/streamtoken`
-therefore has a second token format that a proxy can check but not mint. It is
-a library only: no server mints or accepts it, and the HS256 token stays
-exactly as described in
+therefore has a second token format that a proxy can check but not mint. The
+core mints it only for a proxy that says it verifies it
+([which tokens are Ed25519](#which-tokens-are-ed25519)) and accepts both
+formats wherever a token comes back to it. Every other token is the HS256
+token, exactly as described in
 [media paths in stream tokens](worker-http-protocol.md#media-paths-in-stream-tokens).
 
 Both formats sit behind `streamtoken.Signer` and `streamtoken.Verifier`.
-`NewHMAC` wraps today's `Sign` and `Verify` unchanged.
+`NewHMAC` wraps the shared-secret `Sign` and `Verify` unchanged.
 
 ### Format
 
@@ -313,7 +315,162 @@ key retires early, never late.
 
 A zero or nil verifier refuses every token.
 
-The library holds keys in memory only; nothing stores or rotates them.
+### Signing keys
+
+The core's Ed25519 keys are one `server_settings` row,
+`auth.stream_signing_keys` (`internal/auth/stream_signing_keys.go`): a JSON
+document of up to 8 keys, each with its kid, its 32-byte private seed, and
+when it was created, started signing and stops being accepted. Every API
+server of a deployment shares the row.
+
+A kid is `st1-` and 128 random bits in lowercase hex. A stored set always has
+exactly one signing key and at most one key waiting to sign; a set that does
+not parse is an error and is never repaired or replaced.
+
+The row holds private keys, so it is kept away from everything that handles
+settings in bulk:
+
+- It is in `serversettings.SensitiveSettingKeys`: encrypted at rest under
+  `SECRET_KEY`, bound to its name, and left out of every admin settings read.
+- It is in `machineManagedSettingKeys` (`internal/api/handlers/admin.go`):
+  the admin settings routes answer a write, single or batch, with
+  `<key> is managed internally` and write nothing, and a read by name is
+  `404`. The one-time `silo.yaml` import maps a fixed set of fields and has
+  none for it.
+- No configuration reader loads it. `nodeconfig.Watcher`, which proxies run
+  too, skips the row undecrypted (`notConfigSetting`), and the settings a node
+  document is built from leave it out (`nodeConfigSettings`). Only the token
+  service reads it, by name.
+- A backup restore never brings it back: like `auth.jwt_secret` it is a
+  rotated setting (`internal/backup/settings_secrets.go`), replaced by a
+  fresh set, or deleted when the restore has no `SECRET_KEY`.
+
+A proxy that reads the database holds `SECRET_KEY` and the database
+credentials, so it could read the row like any other; it is inside the
+core's trust boundary until it runs on its key alone.
+
+**Creation.** The row does not exist until a proxy needs it. The primary's
+`streamSigningKeeper` (`cmd/silo/stream_signing.go`) creates the first set
+when the node credential registry holds a proxy with a key of its own
+(`KeyRegistry.HasKeyedProxy`), with `SetIfAbsent` and a read of the winner, as
+`EnsureJWTSecret` does, so servers that start together converge on one set. A
+deployment whose proxies all work from the database never has the row. An API
+server from before this setting neither hides the row from administrators nor
+refuses to overwrite it, so every API server must run a build with this
+setting before a proxy is issued a key.
+
+**Reading.** Every API server reads the row every 30 seconds, and two seconds
+after a `settings_changed` announcement that names it or a
+`node_pool_changed`, into `auth.StreamTokens`: one immutable reading with the
+signer and the public set built once. A server signs an Ed25519 token only
+with keys it read within the last 10 minutes
+(`StreamSigningIssuanceGrace`); after that the mint fails until a read
+succeeds. Verifying uses whatever was last read.
+
+**Rotation** has two steps, so no token is ever signed with a key a verifier
+has not seen:
+
+1. `auth.BeginStreamSigningRotation` adds a new key that does not sign yet.
+   It is in the public set at once, so every API server and, through its
+   configuration document, every proxy learns it.
+2. After 10 minutes (`StreamSigningPublishLead`) the primary's keeper makes
+   it the signing key (`AdvanceStreamSigningKeys`). The key it replaces gets
+   a `not_after` of the activation time plus the 10 minute issuance grace
+   plus 25 hours (`StreamSigningOverlap`, an hour more than the longest token
+   lifetime), so it is accepted for 25 hours after the last moment any server
+   could have signed with it.
+
+A replaced key is dropped from the row only once its `not_after` has passed.
+A rotation that would need a ninth key while the other eight are still
+accepted is refused (`ErrStreamSigningKeysFull`); a key that is still
+accepted is never dropped to make room. Nothing calls
+`BeginStreamSigningRotation` yet: the steps after it are automatic, the first
+is a function without a route, a command or a schedule.
+
+The overlap is about the signing key only. The media path of an Ed25519 token
+is sealed with the proxy's node key, so issuing a proxy a new node key ends
+every token already minted for it, whatever the signing keys are.
+
+### Which tokens are Ed25519
+
+`auth.StreamTokens` is the one place the core signs and verifies stream
+tokens. `SignForProxy(node, claims, ttl)` picks the format from the proxy the
+token is for (`MintsEd25519For`):
+
+- the row is a proxy with an id,
+- its stored capability report advertises `stream_token_ed25519_v1`
+  (`playback.NodeAdvertisesTransportFeature`, which also refuses a report
+  whose hash is not the one the proxy advertises now), and
+- the registry holds a node key of that proxy's own (`KeyRegistry.ProxyKey`,
+  which never answers with a transcode node's key).
+
+All three give an Ed25519 token; anything else, a nil node included, gives
+the HS256 token with its claims untouched. No proxy advertises the feature
+yet, so every token is still HS256.
+
+The choice is about the proxy alone. Once it says Ed25519, a failure to sign
+(no keys read, keys read too long ago, the proxy's key gone between the check
+and the seal, claims with no session or method) is an error, never an HS256
+token: a proxy that only verifies Ed25519 would refuse one anyway. The native
+URL builders then fall back to the API server's own route.
+
+An Ed25519 token gets `renid` set to the proxy's id. Claims that already name
+another proxy in `renid` or `pxnid` are refused (`ErrStreamTokenBinding`). A
+playback token (`Claims.AuthorizesPlaybackMedia`) also gets `dprf`, a
+[delivery proof](#delivery-proof).
+
+| Token | Minted in | Format for a keyed proxy |
+|---|---|---|
+| Direct play, progressive remux | `PlaybackHandler.identityStreamURLV3` | Ed25519 |
+| HLS manifest through a proxy | `PlaybackHandler.buildProxyManifestURL` | Ed25519 |
+| Prepared download | `DownloadHandler.redirectToProxy` | Ed25519, `pxnid` kept, `renid` added |
+| Bandwidth probe | `PlaybackHandler.PlaybackProbeRedirect` | Ed25519, `pxnid` kept, `renid` added |
+| Jellyfin-compatible redirect | `jellycompat.PlaybackHandler.buildProxyRedirectURL` | Ed25519 |
+| Theme audio | `themedelivery.Router.publish` | Ed25519 |
+| API-local stream and manifest URLs | `signSessionToken` | HS256 always |
+| Connection receipts | `playback_receipt.go` | HS256 always |
+
+A probe token now carries its reservation id (`probe-…`) as `sid` in both
+formats, because an Ed25519 token must name a session; proxies ignore it on
+an HS256 probe token.
+
+The core verifies both formats (`StreamTokens.Verify`, a
+`streamtoken.CoreVerifier`) at every place a token comes back:
+
+- `verifiedStreamCard`, which the native serve handlers use to rebuild a
+  session from the token a client presents (`PlaybackHandler`,
+  `StreamHandler`, the transcode move in `playback_transcode_rehome.go`);
+- the API relay to a transcode node (`relayToTranscodeNode`), before it
+  forwards the token;
+- the stream reference a media request authenticates with
+  (`SetStreamReferenceVerifier`);
+- `nodecontrol` `resolve`, where a transcode node hands in the token a proxy
+  relayed to it (`Options.StreamTokens`). The caller there is the transcode
+  node, not the proxy the token names, so `renid` is not compared with the
+  caller; `servesNode` still binds the recipe to the calling node.
+
+An Ed25519 token is always a proxy's: its card names proxy egress, so the API
+server's own media routes refuse to serve or rebuild from it, as they refuse
+an HS256 token minted for a proxy.
+
+A handler built without the service (as tests build them) signs and verifies
+HS256 with its `JWTSecret`.
+
+### Delivery proof
+
+A delivery proof is the core's statement that one playback session was routed
+through one proxy until an expiry (`internal/streamtoken/delivery_proof.go`).
+It is `base64url(expiry || HMAC-SHA256(key, "silo-proxy-delivery-proof-v1"
+0x00 || proxy id || session id length || session id || expiry))`, integers as
+big-endian uint64 and the expiry in Unix seconds, 54 characters. The key is
+HKDF-SHA256 over `auth.jwt_secret` with the info label
+`silo/proxy-delivery-proof/v1`, used for nothing else. A proxy that works
+from its own node key does not hold the shared secret and cannot make one.
+
+`StreamTokens.DeliveryProof` and `VerifyDeliveryProof` mint and check it; the
+verifier takes the proxy id the request was authenticated as. The core puts
+one in the `dprf` claim of every Ed25519 playback token, for the token's
+session id and lifetime. Nothing reads it back yet.
 
 ## Control plane
 
@@ -344,10 +501,14 @@ section (`nodecontrol.ProxyConfig`, `internal/nodecontrol/proxy_config.go`):
   "logging": {"level": "", "format": "", "quiet": "", "capture_level": ""},
   "proxy": {
     "trusted_proxies": "",
-    "download": {"server_bandwidth_bps": 0, "user_bandwidth_bps": 0}
+    "download": {"server_bandwidth_bps": 0, "user_bandwidth_bps": 0},
+    "stream_token_keys": {"keys": [{"kty": "OKP", "crv": "Ed25519", "kid": "st1-…", "x": "…"}]}
   }
 }
 ```
+
+`stream_token_keys`, `grant_cache_ms` and `sync_ms` are `omitempty` and
+absent unless set.
 
 Between them these carry every configuration value proxy mode reads today:
 
@@ -365,9 +526,28 @@ fields the proxy's code reads (`ClientIP.TrustedProxies`,
 `Download.ServerBandwidthBPS`, `Download.UserBandwidthBPS`), so a
 `nodeconfig.Remote` built from a proxy's document gives the same values as
 the watcher (`TestConfigServesAProxysDocument`). The document never carries
-`auth.jwt_secret`, and it carries no stream token keys. A field added to the
-`proxy` section must be `omitempty`, so that a proxy's revision moves only
-when the field is set.
+`auth.jwt_secret`. A field added to the `proxy` section must be `omitempty`,
+so that a proxy's revision moves only when the field is set.
+
+`stream_token_keys` is the public half of the core's
+[signing keys](#signing-keys) as the token service last read them
+(`Options.StreamTokenKeys`), in the JWK set form: the signing key, a key
+published ahead of its activation, and each replaced key with its
+`not_after`. Every proxy's document carries it once the deployment has keys,
+whether or not that proxy verifies Ed25519 tokens, and none carries it
+before, so a proxy that works from the database keeps the revision it had
+until the first key exists. The set is encoded once before the document is
+built; one that does not encode answers `503` instead of a document whose
+revision is the hash of nothing. `ProxyConfig.TokenKeys` returns it to the
+proxy. API servers that have read different versions of the row give
+different revisions for up to 30 seconds after a rotation step.
+
+`grant_cache_ms` and `sync_ms` are how long a proxy may reuse an authorized
+`/stream/v3` grant and how often it reconciles with the core's revocations.
+The core sets neither yet. `ProxyConfig.GrantCacheMS` and `SyncMS` give a
+proxy the value to use: the document's, where an explicit `0` for
+`grant_cache_ms` means every request asks the core, or 2000 and 1000
+milliseconds when the document does not say.
 
 The section is omitted from a transcode node's document, so its bytes and
 revision are what they were before proxies had documents
