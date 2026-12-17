@@ -270,11 +270,15 @@ duration is known, credits
 must start in the file's tail window (for an episode the last 450 seconds or
 40% of the file, whichever is shorter; for anything else the last 900 seconds
 or 25%), at or after the end of the intro, and run from 15 seconds up to the
-window's seconds limit (450 or 900). PUT rejects credits that fail this and
-names the rule they broke. Provider, sidecar, and on-demand results drop those
+window's seconds limit (450 or 900). A manual movie edit may go further:
+its credits may start anywhere in the last 25% of the file and run that long,
+because a long film's credits can outrun the 900-second window. Such credits
+still skip, but reaching them before the shared window does not mark the item
+watched. PUT rejects credits that fail this and names the rule they broke. Provider, sidecar, and on-demand results drop those
 occurrences instead, and a refreshed provider that returns only misplaced
 credits loses its stored ones. `markers.CreditsLimits` holds the rule, and `markers.CreditsLimitsForFile` picks
-the episode or movie bounds for a file.
+the episode or movie bounds for a file, and `markers.ManualCreditsLimitsForFile`
+the bounds of a manual edit.
 
 The existing manual fields address one kind at a time. Setting one replaces
 that kind's occurrences with the supplied range; clearing it removes every

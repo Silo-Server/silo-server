@@ -1779,7 +1779,7 @@ func applyMarkerUpdateToMutationState(update *MarkerUpdate, state *markerMutatio
 		if patch.kind == models.MarkerSegmentCredits {
 			// The intro has already been patched, so this checks against the
 			// intro the file is left with.
-			start, end, kindRanges = placedCredits(state, start, end, kindRanges)
+			start, end, kindRanges = placedCredits(state, update.MarkersSource == models.MarkerSourceManual, start, end, kindRanges)
 		}
 		source, provider, confidence, algorithm := resolveSegmentProvenance(*update, patch.provenance)
 		// A concurrent episode scan may have corrected the intro since
@@ -1842,9 +1842,13 @@ func applyMarkerMutation(update *MarkerUpdate, clearFlags markerSegmentFlags, st
 // marker source shares (markers.CheckCreditsPlacement), from its ranges and
 // from its singular bounds. Dropping them before the write lets a refresh that
 // returns only misplaced credits clear the provider's stored ones like any
-// other withdrawn range.
-func placedCredits(state *markerMutationState, start, end *float64, ranges []models.MarkerSegment) (*float64, *float64, []models.MarkerSegment) {
+// other withdrawn range. Manual credits are held to the manual bounds
+// (markers.ManualCreditsLimitsForFile), which the API already checked.
+func placedCredits(state *markerMutationState, manual bool, start, end *float64, ranges []models.MarkerSegment) (*float64, *float64, []models.MarkerSegment) {
 	limits := markers.CreditsLimitsForFile(&state.file)
+	if manual {
+		limits = markers.ManualCreditsLimitsForFile(&state.file, state.duration)
+	}
 	kept := limits.KeepPlaced(ranges, state.duration, state.intro.end)
 	if start != nil || end != nil {
 		s, e := state.credits.start, state.credits.end
