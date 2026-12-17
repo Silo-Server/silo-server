@@ -414,6 +414,39 @@ func (r *KeyRegistry) ReloadProxyKey(nodeID int) string {
 	return r.lookupID(nodeID).proxyKey()
 }
 
+// ProxyKey returns proxy nodeID's own key, reloading once on a miss like
+// NodeKey. A row that is not a proxy's, or a proxy that works with the shared
+// secret, is ErrNoNodeKey: the answer is the key a stream token's media path
+// is sealed with for that proxy, and a transcode node's key must never seal
+// one.
+func (r *KeyRegistry) ProxyKey(nodeID int) (string, error) {
+	if key := r.lookupID(nodeID).proxyKey(); key != "" {
+		return key, nil
+	}
+	r.refreshAfterMiss()
+	cred := r.lookupID(nodeID)
+	if cred == nil {
+		return "", ErrNodeNotFound
+	}
+	if key := cred.proxyKey(); key != "" {
+		return key, nil
+	}
+	return "", ErrNoNodeKey
+}
+
+// HasKeyedProxy reports whether any proxy row holds a usable key of its own,
+// as last loaded. It never reloads.
+func (r *KeyRegistry) HasKeyedProxy() bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, cred := range r.byID {
+		if cred.proxyKey() != "" {
+			return true
+		}
+	}
+	return false
+}
+
 // KeyUnreadable reports whether node nodeID's row holds a key this server
 // cannot decrypt, as last loaded. It never reloads. Nothing can sign a
 // request to such a node until it is issued a new key.

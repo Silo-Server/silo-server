@@ -484,3 +484,49 @@ func TestKeyringReloadsAfterANodeRefusesItsSignature(t *testing.T) {
 		}
 	})
 }
+
+// ProxyKey is the key a stream token's media path is sealed with for one
+// proxy. It answers only for a proxy's own key: a transcode node's key, which
+// every API server and proxy signs with, must never seal a path.
+func TestKeyRegistryProxyKeyIsAProxysOwnKeyOnly(t *testing.T) {
+	rows := &fakeCredentialRows{}
+	transcode, _ := keyedRow(t, 1, "http://node:8090")
+	keyed, proxyKey := keyedProxyRow(t, 2, "http://proxy-a:8090")
+	rows.set(transcode, keyed, credentialRow(3, NodeTypeProxy, "http://proxy-b:8090"))
+	registry, clock := newTestKeyRegistry(t, rows)
+	if err := registry.Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if !registry.HasKeyedProxy() {
+		t.Fatal("HasKeyedProxy = false with a keyed proxy loaded")
+	}
+	if got, err := registry.ProxyKey(2); err != nil || got != proxyKey {
+		t.Fatalf("ProxyKey(keyed proxy) = %q, %v", got, err)
+	}
+	loads := rows.loads.Load()
+	for id, want := range map[int]error{1: ErrNoNodeKey, 3: ErrNoNodeKey, 9: ErrNodeNotFound} {
+		clock.Advance(2 * keyRegistryMissInterval)
+		if got, err := registry.ProxyKey(id); !errors.Is(err, want) || got != "" {
+			t.Errorf("ProxyKey(%d) = %q, %v, want %v", id, got, err, want)
+		}
+	}
+	if rows.loads.Load() == loads {
+		t.Fatal("a miss did not reload: a key issued since the last load would stay unseen")
+	}
+
+	// A proxy issued its first key is seen on the next lookup, and a fleet
+	// whose proxies all lost theirs has none.
+	second, secondKey := keyedProxyRow(t, 3, "http://proxy-b:8090")
+	rows.set(transcode, keyed, second)
+	clock.Advance(2 * keyRegistryMissInterval)
+	if got, err := registry.ProxyKey(3); err != nil || got != secondKey {
+		t.Fatalf("ProxyKey after the key was issued = %q, %v", got, err)
+	}
+	rows.set(transcode, credentialRow(2, NodeTypeProxy, "http://proxy-a:8090"), credentialRow(3, NodeTypeProxy, "http://proxy-b:8090"))
+	if err := registry.Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if registry.HasKeyedProxy() {
+		t.Fatal("HasKeyedProxy = true with only a keyed transcode node")
+	}
+}
