@@ -75,6 +75,8 @@ func TestResetFileMarkersForwardsSegments(t *testing.T) {
 		{"absent body", "", http.StatusOK, nil},
 		{"unknown kind", `{"segments":["opening"]}`, http.StatusUnprocessableEntity, nil},
 		{"object kind", `{"segments":[{}]}`, http.StatusUnprocessableEntity, nil},
+		{"null kinds", `{"segments":null}`, http.StatusUnprocessableEntity, nil},
+		{"null body", `null`, http.StatusUnprocessableEntity, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			markers.resets = nil

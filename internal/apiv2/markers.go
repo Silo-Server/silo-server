@@ -108,12 +108,33 @@ type FileMarkersOutput struct{ Body FileMarkers }
 // sources.
 type MarkerReset struct {
 	Segments []string `json:"segments,omitempty" minItems:"1" enum:"intro,credits,recap,preview" doc:"Kinds to reset; omitted resets every kind, and a repeated kind is reset once" example:"[\"intro\"]"`
+	// segmentsNull records an explicit {"segments": null}. The decoder leaves
+	// Segments nil for null and for omission alike, and omission resets every
+	// kind; a null must not widen a malformed request to all of them.
+	segmentsNull bool
+}
+
+func (m *MarkerReset) UnmarshalJSON(data []byte) error {
+	type plain MarkerReset
+	var decoded plain
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(data, &members); err != nil {
+		return err
+	}
+	*m = MarkerReset(decoded)
+	m.segmentsNull = bytes.Equal(bytes.TrimSpace(members["segments"]), jsonNull)
+	return nil
 }
 
 type ResetMarkersInput struct {
 	FileMarkerInput
-	Body      *MarkerReset `required:"false" doc:"Absent resets every kind"`
-	UserAgent string       `header:"User-Agent"`
+	Body *MarkerReset `required:"false" doc:"Absent resets every kind"`
+	// RawBody tells an omitted body from a literal null one.
+	RawBody   []byte
+	UserAgent string `header:"User-Agent"`
 }
 
 // MarkerCapabilities describes the marker editing this API build supports.
@@ -177,6 +198,12 @@ func registerMarkers(reg *Registry) {
 		if p != nil {
 			return nil, p
 		}
+		if in.Body == nil && len(in.RawBody) != 0 {
+			return nil, validationProblem(locationBody, codeInvalidType, "null is not a request body; send an object or omit the body to reset every kind.")
+		}
+		if in.Body != nil && in.Body.segmentsNull {
+			return nil, validationProblem(locationBody+".segments", codeInvalidType, "null is not a value for this member; omit it to reset every kind.")
+		}
 		access, p := reg.markerAccess(ctx)
 		if p != nil {
 			return nil, p
@@ -188,6 +215,9 @@ func registerMarkers(reg *Registry) {
 		view, err := reg.deps.Markers.ResetMarkers(handlers.MarkerRequestAuditContext(ctx, in.UserAgent), access, id, segments)
 		return markerOutput(view, err)
 	})
+	// Huma infers required=true from RawBody. Keep this operation's
+	// documented optional body in both decoding and the OpenAPI document.
+	registeredOperation(reg.api.OpenAPI(), reset).RequestBody.Required = false
 	capabilities := Operation{Operation: humaOp(http.MethodGet, Prefix+"/markers/capabilities", "getMarkerCapabilities", "playback", "Discover marker editing supported by this build, such as resetting manual markers to automatic. Like the marker writes, it needs the marker_edit permission."), Class: ClassPermissionGated, Permission: policy.PermissionMarkerEdit, Origins: grantedRefusedCatalogEdit}
 	Register(reg, capabilities, func(context.Context, *CapabilityInput) (*MarkerCapabilitiesOutput, error) {
 		return &MarkerCapabilitiesOutput{Body: MarkerCapabilities{ManualReset: true}}, nil

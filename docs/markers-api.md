@@ -161,7 +161,8 @@ marker kinds are unchanged.
 
 `POST /api/v2/markers/files/{file_id}/reset` removes manual provenance, a
 manual marker or a manual deletion, from the kinds its optional `segments`
-array names, or from every kind when the body is absent. A reset kind has no
+array names, or from every kind when the body or `segments` is absent. A
+`null` body or `segments` is a 422 validation error. A reset kind has no
 bounds and no provenance, so provider lookups and local detection may fill it
 like a kind nobody edited. A selected kind from another source keeps its
 marker, and so does a kind with bounds but no `source` while another kind has
