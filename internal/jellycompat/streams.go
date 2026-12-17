@@ -989,6 +989,10 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 		if startErr != nil {
 			lastPreparationErr = startErr
 			h.releaseCompatSessionReservation(playSession.UpstreamSessionID)
+			if errors.Is(startErr, errServerVideoTranscodingDisabled) {
+				// The same policy applies to every worker and the local fallback.
+				break
+			}
 			excludedNodes[strings.TrimRight(tcNode.URL, "/")] = struct{}{}
 			if errors.Is(startErr, errRemoteSoftwareToneMapStartFailed) {
 				requiredToneMapMode = tonemap.ModeSoftware
@@ -2922,6 +2926,11 @@ func (h *PlaybackHandler) ensureUpstream(
 		return nil, errUpstreamReplaced
 	}
 
+	// Refuse a new encode before retiring the stream it would replace.
+	if compatPlayMethod(method) == playback.PlayTranscode && !compatHLSCopiesVideo(source) && !h.videoTranscodingEnabled() {
+		return nil, errServerVideoTranscodingDisabled
+	}
+
 	// replaced is this replica's copy of the upstream session a switch of play
 	// method or media source retires. Its play ends once the switch has moved
 	// the play off it.
@@ -3017,9 +3026,6 @@ func (h *PlaybackHandler) ensureUpstream(
 // startCompatUpstream starts a native session streaming source with method.
 func (h *PlaybackHandler) startCompatUpstream(ctx context.Context, compatSession *Session, source PlaybackMediaSource, method string) (*playback.Session, error) {
 	playMethod := compatPlayMethod(method)
-	if playMethod == playback.PlayTranscode && !compatHLSCopiesVideo(source) && !h.videoTranscodingEnabled() {
-		return nil, errServerVideoTranscodingDisabled
-	}
 	// Only a remux transcodes audio on its own; a transcode encodes it anyway.
 	transcodeAudio := playMethod == playback.PlayRemux && source.TranscodeAudio
 	var session *playback.Session
@@ -3360,7 +3366,8 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 
 	initialSeekSeconds := 0.0
 	startSegmentNumber := 0
-	if playSession, ok := h.playbackStore.Get(playSessionID); ok {
+	playSession, ok := h.playbackStore.Get(playSessionID)
+	if ok {
 		initialSeekSeconds, startSegmentNumber = compatInitialTranscodePosition(
 			source,
 			h.compatSegmentDuration(),
@@ -3471,6 +3478,10 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 		// Remove a concurrently started or stale hardware writer before spawning
 		// the replacement in the same output directory.
 		h.tm.CloseTranscodeSessionIf(upstreamSessionID, existing, "")
+	}
+	if h.refuseFirstVideoEncode(playSession, upstreamSessionID, source) {
+		unlock()
+		return nil, errServerVideoTranscodingDisabled
 	}
 	manifestDeadline := time.Now().Add(compatManifestStartupTimeout)
 	// A disabled pipeline returns opts unchanged. An enabled one never carries

@@ -14,6 +14,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/nodepool"
+	"github.com/Silo-Server/silo-server/internal/nodepool/nodepooltest"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
@@ -214,40 +216,86 @@ func TestPlaybackInfoKeepsHLSVideoCopyWhenServerTranscodingIsOff(t *testing.T) {
 	}
 }
 
-// A stale or hand-crafted HLS URL cannot bypass PlaybackInfo and start a new
-// full video encode after the server switch is turned off. Video-copy HLS is
-// still admitted at the same start boundary.
-func TestStartCompatUpstreamHonorsServerVideoTranscodingSwitch(t *testing.T) {
+// A stale HLS URL must not stop a working stream when the server now
+// refuses its replacement. Switching to a video copy is still allowed.
+func TestUpstreamSwitchHonorsServerVideoTranscodingSwitch(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		source    PlaybackMediaSource
 		wantStart bool
 	}{
-		{name: "full video encode", source: PlaybackMediaSource{FileID: 42}},
-		{name: "HLS video copy", source: PlaybackMediaSource{FileID: 42, HLSRemux: true}, wantStart: true},
+		{name: "full video encode", source: PlaybackMediaSource{FileID: 43}},
+		{name: "HLS video copy", source: PlaybackMediaSource{FileID: 43, HLSRemux: true}, wantStart: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			manager := &testCompatSessionManager{}
-			handler := &PlaybackHandler{
-				sessionMgr: manager,
-				PlaybackConfig: func() config.PlaybackConfig {
-					return config.PlaybackConfig{TranscodeEnabled: false}
-				},
+			handler, manager, store := newRemoteTranscodeHandler(t, "", &stubRecipeNodeStore{})
+			store.Put(PlaybackSession{
+				ID: "play-1", UpstreamSessionID: "upstream-1",
+				UpstreamPlayMethod: "transcode", UpstreamMediaFileID: 42,
+			})
+			handler.PlaybackConfig = func() config.PlaybackConfig {
+				return config.PlaybackConfig{TranscodeEnabled: false}
 			}
-			_, err := handler.startCompatUpstream(t.Context(), &Session{StreamAppUserID: 7, ProfileID: "profile-1"}, tc.source, "transcode")
+			_, err := handler.ensureUpstreamPlayback(t.Context(), &Session{StreamAppUserID: 7, ProfileID: "profile-1"}, "play-1", tc.source, "transcode")
 			if tc.wantStart {
 				if err != nil || manager.startCalls != 1 {
-					t.Fatalf("startCompatUpstream() error=%v, starts=%d, want one start", err, manager.startCalls)
+					t.Fatalf("video copy error=%v, starts=%d, want one start", err, manager.startCalls)
 				}
 				return
 			}
-			if err == nil || manager.startCalls != 0 {
-				t.Fatalf("startCompatUpstream() error=%v, starts=%d, want refusal before start", err, manager.startCalls)
+			if err == nil || manager.startCalls != 0 || len(manager.stopCalls) != 0 {
+				t.Fatalf("switch error=%v, starts=%d, stopped=%v, want refusal without interrupting playback", err, manager.startCalls, manager.stopCalls)
 			}
 			rr := httptest.NewRecorder()
 			writeCompatUpstreamError(rr, err)
 			if rr.Code != http.StatusForbidden || !strings.Contains(rr.Body.String(), `"Error":"TranscodingDisabled"`) {
 				t.Fatalf("refusal response status=%d, body=%s", rr.Code, rr.Body.String())
+			}
+		})
+	}
+}
+
+// The native session can already exist when an admin disables encoding.
+// Its first master request still needs permission to start a video encoder.
+func TestMasterManifestRefusesFirstEncodeOnAttachedUpstream(t *testing.T) {
+	for _, execution := range []string{"local", "worker"} {
+		t.Run(execution, func(t *testing.T) {
+			handler, _, store := newRemoteTranscodeHandler(t, "", &stubRecipeNodeStore{})
+			source := testRemoteTranscodeSource()
+			store.Put(PlaybackSession{
+				ID: "play-1", CompatToken: "compat-token", RouteItemID: "item",
+				UpstreamSessionID: "upstream-1", UpstreamPlayMethod: "transcode",
+				UpstreamMediaFileID: source.FileID, MediaSources: []PlaybackMediaSource{source},
+			})
+			handler.PlaybackConfig = func() config.PlaybackConfig {
+				return config.PlaybackConfig{TranscodeEnabled: false}
+			}
+			if execution == "worker" {
+				node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path == "/transcode/start" {
+						t.Error("sent a start request to the worker with encoding disabled")
+					}
+					http.NotFound(w, r)
+				}))
+				defer node.Close()
+				pool := nodepooltest.NewTranscodePool()
+				pool.SetNodes([]*nodepool.Node{{URL: node.URL, Enabled: true, Healthy: true}})
+				handler.NodePlanner = nodepool.NewPlanner(nodepool.NewProxyPool(), pool)
+				requireCompatWorkerRouting(handler)
+			} else {
+				handler.TranscodeDir = t.TempDir()
+				handler.FFmpegPath = writeCompatTestFFmpeg(t)
+				t.Cleanup(func() { handler.tm.CloseTranscodeSession("upstream-1", "") })
+			}
+			request := httptest.NewRequest(http.MethodGet, "/Videos/item/master.m3u8?PlaySessionId=play-1&MediaSourceId="+source.ID, nil)
+			request = request.WithContext(context.WithValue(request.Context(), compatSessionKey, &Session{Token: "compat-token", StreamAppUserID: 7, ProfileID: "profile-1"}))
+			recorder := httptest.NewRecorder()
+			handler.HandleMasterManifest(recorder, request)
+			if handler.tm.GetTranscodeSession("upstream-1") != nil {
+				t.Error("started a local encoder with encoding disabled")
+			}
+			if recorder.Code != http.StatusForbidden || !strings.Contains(recorder.Body.String(), `"Error":"TranscodingDisabled"`) {
+				t.Errorf("master status=%d, body=%.120s, want 403 TranscodingDisabled", recorder.Code, recorder.Body.String())
 			}
 		})
 	}

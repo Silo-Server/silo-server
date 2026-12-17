@@ -1601,6 +1601,17 @@ func (h *PlaybackHandler) videoTranscodingEnabled() bool {
 	return true
 }
 
+// Attaching a native session can precede the first encoder launch. Check the
+// live switch again at launch, but allow a committed encode to resume on
+// the same upstream after a seek, audio change or worker failover.
+func (h *PlaybackHandler) refuseFirstVideoEncode(play *PlaybackSession, upstreamID string, source PlaybackMediaSource) bool {
+	if compatHLSCopiesVideo(source) || h.videoTranscodingEnabled() {
+		return false
+	}
+	return play == nil || play.UpstreamSessionID != upstreamID || !play.TranscodeStarted ||
+		play.Recipe == nil || play.Recipe.MediaFileID != source.FileID || !compatRecipeTargetVideoMatchesSource(play.Recipe, source)
+}
+
 // compatProgressiveRemuxRouteAvailable reports whether a Jellyfin client may
 // use any progressive-remux transport admitted by the current policy. This is
 // a structural check only: temporary node capacity remains a runtime concern.
@@ -1865,10 +1876,12 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 			return errRemoteStartAdoptedLocal
 		}
 	}
+	var current *PlaybackSession
 	if h.playbackStore != nil {
 		expectedSourceAudioChannels := compatHLSRecipeSourceAudioChannels(source)
 		expectedAudioTrackIndex := compatAudioTrackIndexOrDefault(source)
-		if current, ok := h.playbackStore.Get(playSessionID); ok && current.TranscodeStarted && current.Recipe != nil && current.Recipe.TranscodeNodeURL != "" &&
+		current, _ = h.playbackStore.Get(playSessionID)
+		if current != nil && current.TranscodeStarted && current.Recipe != nil && current.Recipe.TranscodeNodeURL != "" &&
 			current.Recipe.MediaFileID == source.FileID &&
 			compatRecipeTargetVideoMatchesSource(current.Recipe, source) &&
 			current.Recipe.SourceAudioChannels == expectedSourceAudioChannels &&
@@ -2153,6 +2166,9 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 			return transcodenode.TranscodeStartResponse{}, resp.StatusCode, true, err
 		}
 		return result, resp.StatusCode, false, nil
+	}
+	if h.refuseFirstVideoEncode(current, upstreamSessionID, source) {
+		return errServerVideoTranscodingDisabled
 	}
 	nodeResponse, status, cleanupRequired, err := dispatch(reqBody)
 	initialValidationErr := error(nil)

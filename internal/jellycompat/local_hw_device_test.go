@@ -38,6 +38,7 @@ func TestLocalCompatTranscodeUsesConfiguredHWDevice(t *testing.T) {
 		"upstream-1": {ID: "upstream-1", UserID: 7, ProfileID: "profile-1", MediaFileID: version.FileID, PlayMethod: playback.PlayTranscode, BasePlayMethod: playback.PlayTranscode},
 	}}
 	cfg := &config.Config{}
+	cfg.Playback.TranscodeEnabled = true
 	cfg.Playback.HWAccel = "vaapi"
 	cfg.Playback.HWDevice = device
 	cfg.Playback.TranscodeDir = t.TempDir()
