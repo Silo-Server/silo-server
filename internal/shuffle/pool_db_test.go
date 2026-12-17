@@ -101,3 +101,57 @@ func TestShuffleSpannedCollectionMembersDB(t *testing.T) {
 		t.Fatalf("season shuffle = %+v, %v, want only the visible episode", got, err)
 	}
 }
+
+// The hidden-library check belongs to season members. A series member's
+// episode, also linked from a library the viewer hid, plays the same with or
+// without a season member beside its series.
+func TestShuffleSeriesMemberBesideASeasonDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := t.Context()
+	db, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	series := fmt.Sprintf("shuffle-beside-%d", time.Now().UnixNano())
+	var library, hidden int
+	const folder = `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`
+	if err := db.QueryRow(ctx, folder, series).Scan(&library); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(ctx, folder, series+"-hidden").Scan(&hidden); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		bg := context.Background()
+		_, _ = db.Exec(bg, `DELETE FROM media_files WHERE media_folder_id = $1`, library)
+		_, _ = db.Exec(bg, `DELETE FROM media_items WHERE content_id = $1`, series)
+		_, _ = db.Exec(bg, `DELETE FROM media_folders WHERE id = ANY($1)`, []int{library, hidden})
+	}()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO media_items (content_id,type,title,status) VALUES ($1,'series','Show','matched')`, series)
+	exec(`INSERT INTO media_item_libraries (content_id,media_folder_id) VALUES ($1,$2)`, series, library)
+	exec(`INSERT INTO seasons (content_id,series_id,season_number,title) VALUES ($1||'-s1',$1,1,'One')`, series)
+	exec(`INSERT INTO episodes (content_id,series_id,season_id,season_number,episode_number,title)
+		VALUES ($1||'-a',$1,$1||'-s1',1,1,'First')`, series)
+	exec(`INSERT INTO episode_libraries (episode_id,media_folder_id) VALUES ($1||'-a',$2), ($1||'-a',$3)`, series, library, hidden)
+	exec(`INSERT INTO media_files (media_folder_id,file_path,file_size,content_id,episode_id,season_number,episode_number)
+		VALUES ($1,$2||'-a.mkv',1,$2,$2||'-a',1,1)`, library, series)
+	access := catalog.AccessFilter{AllowedLibraryIDs: []int{library, hidden}, DisabledLibraryIDs: []int{hidden}}
+	alone, err := playable(ctx, db, pool{seriesIDs: []string{series}, episodes: true}, access, series+"-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	beside, err := playable(ctx, db, pool{seriesIDs: []string{series}, seasonIDs: []string{series + "-other-season"}, episodes: true}, access, series+"-a")
+	if err != nil || beside != alone {
+		t.Errorf("series episode playable beside a season member = %v, %v; alone = %v", beside, err, alone)
+	}
+}

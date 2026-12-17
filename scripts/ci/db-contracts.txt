@@ -42,6 +42,7 @@
 ./internal/catalog TestLibraryCollectionWatchedFilterJudgesEpisodeAndSeasonMembersDB
 ./internal/catalog TestLibraryCollectionFileRulesJudgeEpisodeAndSeasonMembersDB
 ./internal/shuffle TestShuffleSpannedCollectionMembersDB
+./internal/shuffle TestShuffleSeriesMemberBesideASeasonDB
 ./internal/catalog TestSeasonMemberKeepsASpanLinkedFromAHiddenEpisodeDB
 ./internal/catalog TestLocalizeSectionItemsLocalizesSeasonCardsDB
 ./internal/jellycompat TestBoxSetChildrenListsEpisodeAndSeasonMembersDB
