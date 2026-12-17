@@ -70,19 +70,13 @@ func TestKeyOnlyWorkerRelayAndRestart(t *testing.T) {
 
 	const grantSession, grantTransport = "relay-grant", "relay-grant-transport"
 	const tokenSession, tokenTransport = "relay-token", "relay-token-transport"
-	grantCard := c.hlsCard(grantSession, grantTransport, proxyID)
-	tokenCard := c.hlsCard(tokenSession, tokenTransport, proxyID)
+	// The grant and the token name the transport and its route only, so a
+	// node that lost a session rebuilds it from the stored recipe.
+	grantCard := c.storedHLS(t, grantSession, grantTransport)
+	tokenCard := c.storedHLS(t, tokenSession, tokenTransport)
 	c.putGrant(grantCard)
-	// The complete recipes the core's playback API stores at plan time. The
-	// grant and the token name the transport and its route only, so a node
-	// that lost a session rebuilds it from the stored recipe.
-	for transport, card := range map[string]playback.RecipeCard{grantTransport: grantCard, tokenTransport: tokenCard} {
-		card.SourceVideoCodec, card.TargetCodecVideo, card.TargetCodecAudio, card.SegmentDuration = "h264", "h264", "aac", 2
-		if err := c.recipes.Put(t.Context(), transport, card); err != nil {
-			t.Fatal(err)
-		}
-		c.startTranscode(t, transport, card.SessionID)
-	}
+	c.startTranscode(t, grantTransport, grantSession)
+	c.startTranscode(t, tokenTransport, tokenSession)
 	token := c.mintToken(tokenCard.ToClaims(), time.Hour)
 	grantBase := p.url() + "/stream/v3/" + grantSession
 	tokenBase := p.url() + "/stream/transcode/" + token
@@ -143,18 +137,103 @@ func TestKeyOnlyWorkerRelayAndRestart(t *testing.T) {
 	}
 }
 
-// TestWorkerMoveReplacesPermit must show a store-backed transport following
-// its authoritative executor when the worker it ran on stops answering:
+// secondWorkerID is the row of the transcode node a transport moves to.
+const secondWorkerID = 8
+
+// storedHLS writes the complete recipe of an HLS transport to the recipe
+// store, as the core's playback API does at plan time, and returns the
+// identity-only card a grant or a token carries for it. Such a transport is
+// store-backed: its record, not its token, says which node it runs on.
+func (c *cluster) storedHLS(t *testing.T, sessionID, transportID string) playback.RecipeCard {
+	t.Helper()
+	card := c.hlsCard(sessionID, transportID, proxyID)
+	stored := card
+	stored.SourceVideoCodec, stored.TargetCodecVideo, stored.TargetCodecAudio, stored.SegmentDuration = "h264", "h264", "aac", 2
+	if err := c.recipes.Put(t.Context(), transportID, stored); err != nil {
+		t.Fatal(err)
+	}
+	return card
+}
+
+// A store-backed transport follows its executor when the node it ran on
+// stops answering, and its permit with it:
 //
-//   - a second worker row and process join the cluster;
-//   - the first worker is stopped mid-session; the proxy's relay fails to
-//     connect, asks the core for a permit naming failed_nodes, and the core
-//     moves the transport (its recipe's executor) and answers a permit for
-//     the second worker;
-//   - the old permit is not reused for the new node (nid differs), and the
-//     client's playlist and next segment are served from the second worker
-//     without the client seeing an error beyond one retry;
-//   - a transport that is not store-backed is not followed.
+//   - a second transcode node joins the cluster; the first one's listener
+//     closes mid-session, so the proxy's relay cannot connect;
+//   - the proxy asks the core for a permit naming the node it could not
+//     reach, the core has the transport moved and answers a permit for the
+//     second node: another node id, so the first node's permit signs nothing
+//     there;
+//   - the client's same URL is served from the second node, playlist and
+//     segments, with no error in between;
+//   - a transport whose token carries its whole recipe is not store-backed
+//     and is not followed: its relay fails and nothing is moved.
 func TestWorkerMoveReplacesPermit(t *testing.T) {
-	t.Skip("needs a second worker and a mover in the fixture: the core side that answers a transcode move request (jellycompat's HandleTranscodeMoveRequest) by starting the transport on another node and rewriting its recipe")
+	c := newCluster(t, clusterOptions{})
+	p := c.startProxy(t)
+	second := c.addWorker(t, secondWorkerID)
+
+	const session, transport = "move-play", "move-transport"
+	card := c.storedHLS(t, session, transport)
+	c.startTranscode(t, transport, session)
+	token := c.mintToken(card.ToClaims(), time.Hour)
+	base := p.url() + "/stream/transcode/" + token
+	permit := func(failed ...string) *nodecontrol.RelayPermitResponse {
+		t.Helper()
+		answer, err := p.client.RelayPermit(t.Context(), nodecontrol.RelayPermitRequest{
+			TransportID: transport, PlaybackSessionID: session, StreamToken: token, FailedNodes: failed,
+		})
+		if err != nil {
+			t.Fatalf("relay permit (failed nodes %v): %v", failed, err)
+		}
+		return answer
+	}
+
+	playHLS(t, base, nil)
+	before := permit()
+	if before.NodeID != workerID || len(second.answers(http.MethodGet, "/master.m3u8")) != 0 {
+		t.Fatalf("before the move the permit names node %d and the second node served %v", before.NodeID, second.answers(http.MethodGet, "/master.m3u8"))
+	}
+
+	// A token that carries its whole recipe names its node for good.
+	fixed := c.hlsCard("move-fixed", "move-fixed-transport", proxyID)
+	fixed.SourceVideoCodec, fixed.TargetCodecVideo, fixed.TargetCodecAudio, fixed.SegmentDuration = "h264", "h264", "aac", 2
+	c.startTranscode(t, "move-fixed-transport", "move-fixed")
+	fixedBase := p.url() + "/stream/transcode/" + c.mintToken(fixed.ToClaims(), time.Hour)
+	playHLS(t, fixedBase, nil)
+
+	// The first node goes away: nothing listens at its address.
+	c.worker.stop()
+	c.worker.http.Close()
+
+	playHLS(t, base, nil)
+	if moved := c.mover.requests(); len(moved) != 1 || moved[0].TransportID != transport {
+		t.Fatalf("move requests = %+v, want one for %s", moved, transport)
+	}
+	if statuses := second.answers(http.MethodGet, "/master.m3u8"); len(statuses) == 0 || slices.Contains(statuses, http.StatusUnauthorized) {
+		t.Fatalf("the second node answered the playlist with %v", statuses)
+	}
+	after := permit(c.worker.url())
+	if after.NodeID != secondWorkerID || after.NodeURL != second.url() || after.Permit == before.Permit {
+		t.Fatalf("after the move the permit names node %d at %s", after.NodeID, after.NodeURL)
+	}
+	// The first node's permit does not sign for the second.
+	signingKey, err := nodeauth.UnwrapRelayKey(p.key, before.Permit, before.WrappedKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale := newRequest(t, http.MethodGet, second.url()+"/transcode/"+transport+"/master.m3u8", nil)
+	if err := nodeauth.SignRelay(stale, second.url(), before.Permit, signingKey); err != nil {
+		t.Fatal(err)
+	}
+	if status, _, _ := do(t, stale); status != http.StatusUnauthorized {
+		t.Fatalf("the second node answered the first node's permit with %d, want 401", status)
+	}
+
+	if status, _, _ := do(t, newRequest(t, http.MethodGet, fixedBase+"/master.m3u8", nil)); status != http.StatusBadGateway {
+		t.Fatalf("a transport that is not store-backed = %d after its node went away, want 502", status)
+	}
+	if moved := c.mover.requests(); len(moved) != 1 {
+		t.Fatalf("a transport that is not store-backed was moved: %+v", moved)
+	}
 }

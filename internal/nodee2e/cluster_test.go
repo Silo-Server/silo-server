@@ -464,9 +464,13 @@ type cluster struct {
 	media  string
 	ffmpeg string
 
-	workerKey string
-	worker    *worker
-	proxies   map[int]*keyOnlyProxy
+	// worker is the first transcode node, the one every recipe names until
+	// a test moves a transport; workers lists every node by row id, and
+	// mover is the core side that performs a move.
+	worker  *worker
+	workers map[int]*worker
+	mover   *mover
+	proxies map[int]*keyOnlyProxy
 }
 
 // newCluster builds the core replicas and the transcode worker. Proxies
@@ -489,7 +493,9 @@ func newCluster(t *testing.T, opts clusterOptions) *cluster {
 		calls:        &coreCalls{counts: map[string]int{}, fail: map[string]int{}},
 		proxies:      map[int]*keyOnlyProxy{},
 		keyStore:     &settingsStore{values: map[string]string{}},
+		workers:      map[int]*worker{},
 	}
+	c.mover = &mover{c: c}
 	c.media = writeMedia(t, dir)
 	c.catalog = &catalog{files: map[int]string{mediaFileID: c.media}}
 	c.ffmpeg = writeFakeFFmpeg(t, dir)
@@ -510,14 +516,10 @@ func newCluster(t *testing.T, opts clusterOptions) *cluster {
 		t.Fatal(err)
 	}
 	c.readSigningKeys(t)
-	// The worker's address is known before its row is written, so its
-	// listener starts first and serves whichever process runs now.
-	c.worker = newWorkerListener(t)
-	c.workerKey = c.nodes.add(t, nodepool.Node{ID: workerID, Name: "gpu-7", Type: nodepool.NodeTypeTranscode, URL: c.worker.url(), Enabled: true, SourceAccess: nodepool.SourceAccessLocal})
 	for range 2 {
 		c.replicas = append(c.replicas, c.newReplica())
 	}
-	c.restartWorker(t)
+	c.worker = c.addWorker(t, workerID)
 	return c
 }
 
@@ -534,6 +536,10 @@ func (c *cluster) newReplica() *coreReplica {
 		ms := *c.opts.coreCacheMillis
 		grants.CacheMillis = func() int { return ms }
 	}
+	// A transport whose node the proxy could not reach is moved by the
+	// core, which waits for the move as internal/api's follower does.
+	moves := noderecipe.NewMoveFollower(c.recipes, c.mover, "nodecontrol")
+	moves.SetTimings(nodecontrol.RelayMoveWait, 20*time.Millisecond, 0)
 	proxyOpts := nodecontrol.ProxyOptions{
 		Grants:    grants,
 		Sync:      &proxyauth.Sync{Grants: c.grantStore, Logins: c.logins, Deny: deny},
@@ -549,6 +555,7 @@ func (c *cluster) newReplica() *coreReplica {
 			Tokens: c.tokens, Proofs: relayProofs{proofs: grants.RelayProofs, logins: c.logins},
 			Grants: c.grantStore, Recipes: c.recipes, Deny: deny,
 			Nodes:  relayNodes{c.nodes},
+			Moves:  moves,
 			Secret: func() string { return coreJWTSecret },
 		}),
 	}
