@@ -174,3 +174,27 @@ func TestSaveProfileOverridesTurningOffHeroClearsAnotherStoredHero(t *testing.T)
 		}
 	}
 }
+
+func TestSaveProfileOverridesIgnoresAStaleHeroRow(t *testing.T) {
+	store := newAccountProfileStore(t, "family", "p-kid")
+	admin := []*sections.PageSection{
+		{ID: "a", Scope: "home", Position: 0, SectionType: sections.SectionRecentlyAdded, Title: "A", Featured: true, Enabled: true, Config: json.RawMessage(`{}`)},
+	}
+	h := &SectionHandler{
+		StoreProvider: accountStores{1: store},
+		sectionReader: stubSectionReader{"a": admin[0]},
+		sectionLister: &stubSectionScopeLister{all: admin},
+	}
+	q := SectionOverridesQuery{UserID: 1, ProfileID: "p-kid", Scope: "home"}
+	writes := []SectionOverrideWrite{{ID: "o-old", SectionID: "deleted-row", Featured: new(true)}}
+	if err := h.SaveAccountProfileOverrides(adminContext(), q, access.Scope{}, nil, writes); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	resolved, err := h.ResolveAccountProfileSectionSettings(adminContext(), q, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resolved) != 1 || !resolved[0].Featured {
+		t.Fatalf("resolved settings = %+v, want the active hero a featured", resolved)
+	}
+}

@@ -207,8 +207,8 @@ export default function HomeScreenSettings() {
           ? t("web.settings.homeScreen.stopHero")
           : t("web.settings.homeScreen.useHero"),
         icon: row.hero ? StarOff : Star,
-        // A row of collections has no title to show as the hero.
-        disabled: busy || (!row.hero && holdsCollections(row.sectionType)),
+        // A row of collections has no title to show as the hero, and a hidden row cannot become it.
+        disabled: busy || (!row.hero && (holdsCollections(row.sectionType) || !row.shown)),
         onSelect: () => void adapter.setHero(row.id, !row.hero),
       },
       shared.moveToTop,

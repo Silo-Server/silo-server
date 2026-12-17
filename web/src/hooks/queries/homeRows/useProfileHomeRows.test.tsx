@@ -483,6 +483,26 @@ describe("useProfileHomeRows", () => {
     ]);
   });
 
+  it("keeps the shown hero when a hidden row is marked as hero", async () => {
+    pages.home!.rows = [
+      entry("a", { featured: true }),
+      entry("b", { position: 1 }),
+      entry("c", { position: 2, hidden: true }),
+    ];
+    const { result } = await ready();
+
+    act(() => result.current.saveSection({ ...result.current.sections[2]!, featured: true }));
+    expect(result.current.sections.map((s) => [s.id, s.featured])).toEqual([
+      ["a", true],
+      ["b", false],
+      ["c", true],
+    ]);
+    await waitFor(() => expect(result.current.pending).toBe(false));
+    expect(puts[0]!.overrides.some((o) => o.section_id === "a" && o.featured === false)).toBe(
+      false,
+    );
+  });
+
   it("records when this tab last wrote each changed row", async () => {
     const { result } = await ready();
     expect(result.current.lastWriteAt("a")).toBeUndefined();

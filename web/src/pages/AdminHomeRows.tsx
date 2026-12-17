@@ -497,8 +497,10 @@ export default function AdminHomeRows() {
           ? t("web.admin.homeRows.rowMenu.stopUsingAsHero")
           : t("web.admin.homeRows.rowMenu.useAsHero"),
         icon: row.hero ? StarOff : Star,
-        // A row of collections has no title to show as the hero.
-        disabled: !canManageCurrentScope || (!row.hero && holdsCollections(row.sectionType)),
+        // A row of collections has no title to show as the hero, and an off row cannot become it.
+        disabled:
+          !canManageCurrentScope ||
+          (!row.hero && (holdsCollections(row.sectionType) || !row.shown)),
         onSelect: () => void adapter.setHero(row.id, !row.hero),
       },
       shared.moveToTop,

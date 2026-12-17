@@ -24,7 +24,7 @@ func (h *SectionHandler) keepSingleProfileFeatured(
 	if err != nil {
 		return nil, err
 	}
-	chosen, changedSelection, err := chooseFeaturedWrite(writes, existing, loadBase)
+	chosen, changedSelection, err := chooseFeaturedWrite(writes, existing, active, hasActive, loadBase)
 	if err != nil {
 		return nil, err
 	}
@@ -108,12 +108,18 @@ func (h *SectionHandler) profilePageActiveSections(ctx context.Context, q Sectio
 // KeepSingleFeatured.
 func chooseFeaturedWrite(
 	writes, existing []userstore.SectionOverride,
+	active []*sections.PageSection,
+	hasActive bool,
 	loadBase func(sectionID string) (*sections.PageSection, bool, error),
 ) (int, bool, error) {
+	activeTypes := make(map[string]sections.SectionType, len(active))
+	for _, section := range active {
+		activeTypes[section.ID] = section.SectionType
+	}
 	var candidates, changed []int
 	for i := range writes {
 		w := &writes[i]
-		ok, err := writeCanBeHero(w, loadBase)
+		ok, err := writeCanBeHero(w, activeTypes, hasActive, loadBase)
 		if err != nil {
 			return -1, false, err
 		}
@@ -154,7 +160,12 @@ func chooseFeaturedWrite(
 	return best, changedSelection, nil
 }
 
-func writeCanBeHero(w *userstore.SectionOverride, loadBase func(string) (*sections.PageSection, bool, error)) (bool, error) {
+func writeCanBeHero(
+	w *userstore.SectionOverride,
+	activeTypes map[string]sections.SectionType,
+	hasActive bool,
+	loadBase func(string) (*sections.PageSection, bool, error),
+) (bool, error) {
 	if w.Hidden || w.Removed || w.Featured == nil || !*w.Featured {
 		return false, nil
 	}
@@ -165,10 +176,14 @@ func writeCanBeHero(w *userstore.SectionOverride, loadBase func(string) (*sectio
 	if err != nil {
 		return false, err
 	}
-	if hasBase && (!base.Enabled || !sections.CanBeHero(base.SectionType)) {
-		return false, nil
+	if hasBase {
+		return base.Enabled && sections.CanBeHero(base.SectionType), nil
 	}
-	return true, nil
+	if !hasActive {
+		return true, nil
+	}
+	sectionType, ok := activeTypes[w.SectionID]
+	return ok && sections.CanBeHero(sectionType), nil
 }
 
 func storedFeatured(w *userstore.SectionOverride, existing []userstore.SectionOverride, loadBase func(string) (*sections.PageSection, bool, error)) (bool, error) {

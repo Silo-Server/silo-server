@@ -314,12 +314,13 @@ export function useProfileHomeRows(): ProfileHomeRows {
   const saveSection = useCallback(
     (section: SettingsSectionEntry) =>
       change(section.id, (state) => {
-        // One hero banner per page: selecting one clears the badge on every other row.
-        const withoutOtherHeroes = section.featured
-          ? state.sections.map((s) =>
-              s.id !== section.id && s.featured ? { ...s, featured: false } : s,
-            )
-          : state.sections;
+        // One hero banner per page: selecting a shown hero clears the badge on every other row.
+        const withoutOtherHeroes =
+          section.featured && !section.hidden
+            ? state.sections.map((s) =>
+                s.id !== section.id && s.featured ? { ...s, featured: false } : s,
+              )
+            : state.sections;
         return {
           ...state,
           sections: withoutOtherHeroes.some((s) => s.id === section.id)
