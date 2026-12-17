@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Silo-Server/silo-server/internal/access"
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
 	"github.com/Silo-Server/silo-server/internal/auth"
@@ -22,6 +24,7 @@ import (
 type webOnlyRowsPage struct {
 	h          *SectionHandler
 	repo       *sections.Repository
+	pool       *pgxpool.Pool
 	store      userstore.UserStore
 	account    int
 	profile    string
@@ -108,7 +111,7 @@ func TestWebOnlyHeroRowsDB(t *testing.T) {
 	h := NewSectionHandler(repo, nil)
 	h.StoreProvider = provider
 	h.FolderRepo = catalog.NewFolderRepository(f.pool)
-	home := webOnlyRowsPage{h: h, repo: repo, store: store, account: f.account, profile: profile, scope: "home", library: f.library}
+	home := webOnlyRowsPage{h: h, repo: repo, pool: f.pool, store: store, account: f.account, profile: profile, scope: "home", library: f.library}
 	library := home
 	library.scope, library.libraryID, library.libraryKey = "library", &f.library, strconv.Itoa(f.library)
 	for _, page := range []webOnlyRowsPage{home, library} {
@@ -161,12 +164,14 @@ func testWebOnlyHeroRows(t *testing.T, page webOnlyRowsPage) {
 		}
 	}
 
-	// A featured collection taking the hero spot clears web_only too. Home
-	// is shared with other tests, so only the library page runs it.
+	// A page has one hero banner: making another row the hero, by an edit
+	// or by adding a featured row, takes it from the row that had it, and
+	// web_only goes with it. Home is shared with other tests, so only the
+	// library page runs it.
 	if page.scope != "library" {
 		return
 	}
-	if err := page.repo.ClearFeaturedForSurface(t.Context(), page.scope, page.libraryID, ""); err != nil {
+	if _, err := page.h.UpdateAdminSection(t.Context(), plain.ID, AdminSectionUpdate{Featured: new(true)}); err != nil {
 		t.Fatal(err)
 	}
 	stored, err := page.repo.GetByID(t.Context(), hero.ID)
@@ -175,6 +180,28 @@ func testWebOnlyHeroRows(t *testing.T, page webOnlyRowsPage) {
 	}
 	if stored.Featured || stored.WebOnly || !page.layout(t, app)[hero.ID] {
 		t.Fatalf("after another hero took the page: featured %v, web_only %v", stored.Featured, stored.WebOnly)
+	}
+	added := page.create(t, "Added hero", true)
+	if stored, err = page.repo.GetByID(t.Context(), plain.ID); err != nil {
+		t.Fatal(err)
+	}
+	if stored.Featured {
+		t.Fatal("an added hero row left the previous hero featured")
+	}
+
+	// A page an older server left with two heroes keeps both through an
+	// edit of one that does not pick it as the hero again.
+	if _, err := page.pool.Exec(t.Context(), `UPDATE page_sections SET featured = true WHERE id = $1`, plain.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := page.h.UpdateAdminSection(t.Context(), added.ID, AdminSectionUpdate{Title: "Renamed hero"}); err != nil {
+		t.Fatal(err)
+	}
+	if stored, err = page.repo.GetByID(t.Context(), plain.ID); err != nil {
+		t.Fatal(err)
+	}
+	if !stored.Featured {
+		t.Fatal("renaming one hero row took the hero from the other")
 	}
 }
 

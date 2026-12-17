@@ -89,6 +89,6 @@ describe("buildSectionOverrides hero pins", () => {
       currentSections: baseline,
       listed: new Set(["a", "b", "c"]),
     });
-    expect(overrides.find((o) => o.section_id === "a")?.featured).toBeUndefined();
+    expect(overrides.find((o) => o.section_id === "a")?.featured).toBe(false);
   });
 });

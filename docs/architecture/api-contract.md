@@ -1649,9 +1649,9 @@ still gives such a row an id.
 A page has one hero banner. A profile save with an override that sets `featured: true` on a
 visible row clears the profile's other hero selections on that page, adding a `featured: false`
 override for an administrator's featured row or a kept profile override the save did not name.
-`getProfileSectionSettings` and every layout read also demote any later featured row to a regular
-row, keeping the first eligible one, so stored legacy overrides with several featured rows still show
-one banner.
+`getProfileSectionSettings` and every layout read also demote other featured rows to regular
+rows, keeping the first row the profile made the hero itself, else the first featured
+administrator row, so stored legacy overrides with several featured rows still show one banner.
 `getProfileSectionFlags` reports `scoped_override_replace`, always `true`, so a client can tell a
 server that accepts `listed_ids` from an older one that refuses the member.
 
@@ -2739,22 +2739,27 @@ service, preview, and atomic profile reset are available. Clients do not automat
 administrator section operations after a conflict or a partial multi-request flow.
 
 `web_only` keeps a featured row (a hero banner) on the web app alone. Create and PATCH accept it
-once the capabilities report `web_only`, and every definition answers it. A page has one hero
-banner: creating, updating, bulk creating, or restoring a featured row clears `featured` and
-`web_only` on the page's other rows, and a profile save that selects a hero clears every other
-hero selection on the page. Reads also demote a later featured row to a regular row, keeping the
-first eligible one. Only a featured row keeps `web_only`: a save that leaves the row not featured
-stores `false`, and so does another row taking the page's hero spot (`ClearFeaturedForSurface`). A
-PATCH that makes a row featured stores `false` unless it sends `web_only`, so a value an older
-server left on a demoted row never returns. The web shows a page's featured section as its
-banner, so `web_only` applies to that one section only. The viewer section reads (`getHomeLayout`,
-`listHomeSections`, `getHomeSectionItems`, and the three library page equivalents) answer it
-only to a caller whose `X-Silo-Client-Family` is `web`. Any other caller, including one that sends
-no family, never gets it: layouts and lists leave it out and its single-section read answers
+once the capabilities report `web_only`, and every definition answers it. Only a featured row
+keeps it: a save that leaves the row not featured stores `false`, and so does another row taking
+the page's hero spot. A PATCH that makes a row featured stores `false`
+unless it sends `web_only`, so a value an older server left on a demoted row never returns. The
+viewer section reads (`getHomeLayout`, `listHomeSections`, `getHomeSectionItems`, and the three
+library page equivalents) answer the page's web-only hero only to a caller whose
+`X-Silo-Client-Family` is `web`. Any other caller, including one that sends no family, never gets
+it: layouts and lists leave it out and its single-section read answers
 `404`. The rule is a positive match because some native callers, such as the tvOS Top Shelf
 extension, send no client headers at all. A profile that turns the row's hero banner off gets a
 regular row, which every client receives. The profile layout editor reads and the catalog browse
 of a section (`source=section`) are not filtered, so the web's See all keeps working.
+
+A page has one hero banner. A create, bulk create, or PATCH that makes a row featured takes the
+hero from every other row on its page in the same transaction; a save of a row that already was
+featured leaves the other rows alone. A migration demotes extra featured administrator rows
+saved before this rule, keeping the first enabled row in display order and clearing `web_only` on
+demoted rows. The viewer section reads and the profile section settings resolve at most one
+featured row per page: the first row in display order that the profile made the hero itself, else
+the first featured administrator row. A hidden row or a row of collections is never the hero, and
+every other row answers `featured: false`.
 
 ### Administrator policy document storage
 

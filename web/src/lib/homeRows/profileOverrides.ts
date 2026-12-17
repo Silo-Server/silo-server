@@ -55,17 +55,7 @@ function serverRowFields(
   } else if (saved?.title) {
     fields.title = saved.title;
   }
-  let featured: boolean | undefined = s.featured;
-  if (base && s.featured === base.featured) {
-    // Keep a saved pin that matches this read, or one saved by another session
-    // after the baseline was read (it matches the freshly refetched read). A
-    // legacy saved featured value that read normalization demoted matches
-    // neither and is dropped instead of being echoed back.
-    const matchesRead = current
-      ? saved?.featured === current.featured
-      : saved?.featured === base.featured;
-    featured = matchesRead ? saved?.featured : undefined;
-  }
+  const featured = storedHero(s, base, saved?.featured, current);
   if (featured !== undefined) fields.featured = featured;
   const itemLimit = !base || s.item_limit !== base.item_limit ? s.item_limit : saved?.item_limit;
   if (itemLimit !== undefined) fields.item_limit = itemLimit;
@@ -73,6 +63,28 @@ function serverRowFields(
     !base || stableJson(s.config) !== stableJson(base.config) ? s.config : saved?.config;
   if (config !== undefined) fields.config = config;
   return fields;
+}
+
+/**
+ * The hero choice a save stores for a row, or undefined to store none: the
+ * row's value when the profile changed it since `base` was read, else the
+ * saved choice stored again as the row shows it. A hidden row keeps its saved
+ * choice, also when this save shows it again. A saved pin that a freshly
+ * refetched read agrees with, such as one saved by another session after the
+ * baseline was read, is kept; a legacy saved pin that read normalization
+ * demoted is stored as false instead of echoed back.
+ */
+function storedHero(
+  s: SettingsSectionEntry,
+  base: SettingsSectionEntry | undefined,
+  saved: boolean | undefined,
+  current: SettingsSectionEntry | undefined,
+): boolean | undefined {
+  if (!base || s.featured !== base.featured) return s.featured;
+  if (saved === undefined) return undefined;
+  if (s.hidden || base.hidden) return saved;
+  if (current && saved === current.featured) return saved;
+  return s.featured;
 }
 
 /** The ids of `a` in order, keeping only the ids `b` also has. */
@@ -140,13 +152,16 @@ export function buildSectionOverrides(
   const overrides: SectionOverride[] = [];
   for (const [listPosition, s] of sections.entries()) {
     if (s.is_custom) {
+      const savedOwn = savedOverrides.find((o) => !o.section_id && o.id === s.id);
       overrides.push({
         section_id: undefined,
         id: s.id,
         position: ordered ? listPosition : s.position,
         hidden: s.hidden,
         title: s.title,
-        featured: s.featured,
+        featured:
+          storedHero(s, baseById.get(s.id), savedOwn?.featured, currentById.get(s.id)) ??
+          s.featured,
         item_limit: s.item_limit,
         section_type: s.section_type,
         config: s.config,

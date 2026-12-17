@@ -15,25 +15,94 @@ const jsonNullLiteral = "null"
 // Resolve merges admin sections with profile overrides, producing the final
 // ordered list without the hidden rows and with at most one hero banner.
 func Resolve(admin []*PageSection, overrides []ProfileSectionOverride) []ResolvedSection {
-	resolved := ResolvePage(admin, overrides)
-	KeepSingleFeatured(resolved)
-	return resolved
+	overrideBySection := make(map[string]*ProfileSectionOverride)
+	var userAdded []ProfileSectionOverride
+	for i := range overrides {
+		o := &overrides[i]
+		if o.SectionID != "" {
+			overrideBySection[o.SectionID] = o
+		} else {
+			userAdded = append(userAdded, *o)
+		}
+	}
+
+	var result []ResolvedSection
+
+	for _, s := range admin {
+		o, hasOverride := overrideBySection[s.ID]
+
+		if hasOverride && o.Removed {
+			continue
+		}
+		if hasOverride && o.Hidden {
+			continue
+		}
+
+		rs := ResolvedSection{
+			ID:          s.ID,
+			SectionType: s.SectionType,
+			Title:       s.Title,
+			Featured:    s.Featured,
+			ItemLimit:   ClampItemLimit(s.ItemLimit),
+			Config:      s.Config,
+			Position:    s.Position,
+			WebOnly:     s.WebOnly,
+			TitleKey:    s.TitleKey,
+			TitleArgs:   s.TitleArgs,
+		}
+
+		if rs.Featured {
+			rs.heroBid = bidAdmin
+		}
+		if hasOverride {
+			rs.Customized = true
+			if o.Position != nil {
+				rs.Position = *o.Position
+			}
+			if o.Title != "" {
+				rs.Title = o.Title
+				rs.TitleKey, rs.TitleArgs = overrideTitleKey(s, o.Title)
+			}
+			if o.Featured != nil {
+				rs.Featured = *o.Featured
+				rs.heroBid = bidNone
+				if rs.Featured {
+					rs.heroBid = bidProfile
+				}
+			}
+			if o.ItemLimit != nil {
+				rs.ItemLimit = ClampItemLimit(*o.ItemLimit)
+			}
+			if len(o.Config) > 0 && string(o.Config) != "" && string(o.Config) != jsonNullLiteral {
+				rs.Config = o.Config
+			}
+		}
+
+		rs.Title = readableTitle(rs.SectionType, rs.Title, rs.Config)
+		result = append(result, rs)
+	}
+
+	for _, o := range userAdded {
+		if o.Removed || o.Hidden {
+			continue
+		}
+		result = append(result, resolveUserAdded(o))
+	}
+
+	sort.Slice(result, func(i, j int) bool {
+		return result[i].Position < result[j].Position
+	})
+	PickHero(result)
+
+	return result
 }
 
 // ResolvePage merges admin sections with profile overrides into the visible
-// ordered list without choosing the hero banner yet. Callers apply their
-// viewer access filter and then call KeepSingleFeatured, so a hidden filtered
-// row does not take the banner away from a row the viewer can see.
+// ordered list. Callers apply their viewer access filter, which calls PickHero
+// again so a hidden filtered row does not take the banner from a row the
+// viewer can see.
 func ResolvePage(admin []*PageSection, overrides []ProfileSectionOverride) []ResolvedSection {
-	all := ResolveForSettings(admin, overrides)
-	result := make([]ResolvedSection, 0, len(all))
-	for _, section := range all {
-		if section.Hidden {
-			continue
-		}
-		result = append(result, section)
-	}
-	return result
+	return Resolve(admin, overrides)
 }
 
 // ResolveForSettings is like Resolve but includes hidden sections with Hidden=true
@@ -72,6 +141,9 @@ func ResolveForSettings(admin []*PageSection, overrides []ProfileSectionOverride
 			TitleArgs:   s.TitleArgs,
 		}
 
+		if rs.Featured {
+			rs.heroBid = bidAdmin
+		}
 		if hasOverride {
 			rs.Customized = true
 			rs.Hidden = o.Hidden
@@ -84,6 +156,10 @@ func ResolveForSettings(admin []*PageSection, overrides []ProfileSectionOverride
 			}
 			if o.Featured != nil {
 				rs.Featured = *o.Featured
+				rs.heroBid = bidNone
+				if rs.Featured {
+					rs.heroBid = bidProfile
+				}
 			}
 			if o.ItemLimit != nil {
 				rs.ItemLimit = ClampItemLimit(*o.ItemLimit)
@@ -109,49 +185,60 @@ func ResolveForSettings(admin []*PageSection, overrides []ProfileSectionOverride
 		result = append(result, resolveUserAdded(o))
 	}
 
-	sort.SliceStable(result, func(i, j int) bool {
+	sort.Slice(result, func(i, j int) bool {
 		return result[i].Position < result[j].Position
 	})
+	PickHero(result)
 
 	return result
 }
 
-// KeepSingleFeatured demotes every featured row except the page's one hero
-// banner, and any row whose type cannot be a hero (a row of collections). A
-// shown row is preferred over a hidden one, and the first in display order
-// wins, matching the row the web renders.
-func KeepSingleFeatured(resolved []ResolvedSection) {
-	hero := -1
-	for i := range resolved {
-		if resolved[i].Featured && !resolved[i].Hidden && CanBeHero(resolved[i].SectionType) {
-			hero = i
-			break
+// heroBid is who asked for a resolved row to be the page's hero banner.
+type heroBid int8
+
+const (
+	bidNone heroBid = iota
+	// bidAdmin is a featured administrator row the profile left alone.
+	bidAdmin
+	// bidProfile is a row the profile made the hero itself.
+	bidProfile
+)
+
+// PickHero leaves at most one featured row on a resolved page, as a page
+// shows one hero banner: the first row in display order the profile made
+// the hero itself, else the first featured administrator row. A hidden row
+// or a row of collections is never the hero. Resolve and ResolveForSettings
+// call it; a caller that drops rows afterwards, such as an access filter,
+// calls it again so a row the viewer still sees can take the banner.
+func PickHero(rows []ResolvedSection) {
+	candidate := func(bid heroBid) func(ResolvedSection) bool {
+		return func(s ResolvedSection) bool {
+			return s.heroBid == bid && !s.Hidden && CanBeHero(s.SectionType)
 		}
 	}
+	hero := slices.IndexFunc(rows, candidate(bidProfile))
 	if hero < 0 {
-		for i := range resolved {
-			if resolved[i].Featured && CanBeHero(resolved[i].SectionType) {
-				hero = i
-				break
-			}
-		}
+		hero = slices.IndexFunc(rows, candidate(bidAdmin))
 	}
-	for i := range resolved {
-		if !resolved[i].Featured {
-			continue
-		}
-		if i != hero || !CanBeHero(resolved[i].SectionType) {
-			resolved[i].Featured = false
-			resolved[i].WebOnly = false
+	for i := range rows {
+		rows[i].Featured = i == hero
+		if i != hero {
+			rows[i].WebOnly = false
 		}
 	}
 }
 
+// KeepSingleFeatured re-applies PickHero after rows are filtered by viewer
+// access. Kept as a named call by the section handlers.
+func KeepSingleFeatured(rows []ResolvedSection) {
+	PickHero(rows)
+}
+
 // ForClient returns the sections a client receives, in display order. The
 // web app receives every section. Any other client loses the page's hero
-// banner when the admin limited it to the web: the web shows the page's
-// featured section as the banner, and the apps show every section as a regular
-// row, so the banner is the web's alone. The input slice is never modified.
+// banner when the admin limited it to the web: the web shows the featured
+// section as the banner and the apps show it as a regular row, so it is the
+// web's alone. The input slice is never modified.
 func ForClient(resolved []ResolvedSection, web bool) []ResolvedSection {
 	hero := slices.IndexFunc(resolved, func(s ResolvedSection) bool { return s.Featured })
 	if web || hero < 0 || !resolved[hero].WebOnly {
@@ -174,8 +261,9 @@ func resolveUserAdded(o ProfileSectionOverride) ResolvedSection {
 		limit = ClampItemLimit(*o.ItemLimit)
 	}
 	featured := false
-	if o.Featured != nil {
-		featured = *o.Featured
+	bid := bidNone
+	if o.Featured != nil && *o.Featured {
+		featured, bid = true, bidProfile
 	}
 
 	// Prefer the explicit user-added fields when present; fall back to the
@@ -205,6 +293,7 @@ func resolveUserAdded(o ProfileSectionOverride) ResolvedSection {
 		Position:    pos,
 		IsCustom:    true,
 		Hidden:      o.Hidden,
+		heroBid:     bid,
 	}
 }
 

@@ -98,7 +98,11 @@ export interface ProfileHomeRows {
    * the one before it. Rows that came or went since then don't shift it.
    */
   move(activeId: string, orderedIds: readonly string[]): void;
-  /** Replaces the row with the same id, or adds it at the bottom. */
+  /**
+   * Replaces the row with the same id, or adds it at the bottom. A page has
+   * one hero banner, so saving a featured row makes the hero before it a
+   * regular row in the same save.
+   */
   saveSection(section: SettingsSectionEntry): void;
   /** Removes server rows from this page and deletes the profile's own rows, in one save. */
   remove(ids: string | readonly string[]): void;

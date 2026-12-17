@@ -82,7 +82,17 @@ function resolve(key: string): SettingsSectionEntry[] {
       }),
     );
   }
-  return resolved.sort((a, b) => a.position - b.position);
+  const sorted = resolved.sort((a, b) => a.position - b.position);
+  // The settings route resolves at most one hero per page: the first row the
+  // profile pinned as hero, else the first featured server row. Hidden rows
+  // and collection rows are never the hero.
+  const eligible = (row: SettingsSectionEntry) => row.featured && !row.hidden;
+  let hero = sorted.findIndex((row) => eligible(row) && byRow.get(row.id)?.featured === true);
+  if (hero < 0) hero = sorted.findIndex(eligible);
+  sorted.forEach((row, index) => {
+    row.featured = index === hero;
+  });
+  return sorted;
 }
 
 function hold(operation: string) {
@@ -204,6 +214,62 @@ describe("useProfileHomeRows", () => {
     expect.soft([...(puts[1]!.listed_ids ?? [])].sort()).toEqual(["a", "b", "c", "x"]);
     expect.soft(puts[1]!.overrides.some((o) => o.section_id === "gone")).toBe(false);
     expect(puts[1]!.overrides.some((o) => o.id === "x")).toBe(false);
+  });
+
+  it("makes the hero before it a regular row in the save that picks a new hero", async () => {
+    pages.home!.rows[0] = entry("a", { featured: true });
+    const { result } = await ready();
+
+    act(() => result.current.saveSection({ ...result.current.sections[1]!, featured: true }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+
+    const featured = Object.fromEntries(puts[0]!.overrides.map((o) => [o.section_id, o.featured]));
+    expect(featured).toMatchObject({ a: false, b: true });
+  });
+
+  it("stores a saved hero pin the server resolved away as a regular row", async () => {
+    // Both rows were pinned as the hero; the server shows only b as the hero.
+    pages.home!.rows[1] = entry("b", { position: 1, featured: true });
+    pages.home!.saved = [
+      { id: "ov-b", section_id: "b", featured: true },
+      { id: "ov-c", section_id: "c", featured: true },
+    ];
+    const { result } = await ready();
+
+    act(() => result.current.setHidden("a", true));
+    await waitFor(() => expect(puts).toHaveLength(1));
+
+    const featured = Object.fromEntries(puts[0]!.overrides.map((o) => [o.section_id, o.featured]));
+    expect(featured).toMatchObject({ b: true, c: false });
+  });
+
+  it("keeps a hidden hero's saved choice when the row is shown again", async () => {
+    pages.home!.saved = [{ id: "ov-c", section_id: "c", hidden: true, featured: true }];
+    const { result } = await ready();
+
+    act(() => result.current.setHidden("c", false));
+    await waitFor(() => expect(puts).toHaveLength(1));
+
+    expect(puts[0]!.overrides.find((o) => o.section_id === "c")?.featured).toBe(true);
+  });
+
+  it("keeps the saved choice of a hidden hero row the profile added", async () => {
+    pages.home!.saved = [
+      {
+        id: "mine",
+        hidden: true,
+        featured: true,
+        title: "Mine",
+        section_type: "recently_added",
+        position: 3,
+      },
+    ];
+    const { result } = await ready();
+
+    act(() => result.current.setHidden("mine", false));
+    await waitFor(() => expect(puts).toHaveLength(1));
+
+    expect(puts[0]!.overrides.find((o) => o.id === "mine")?.featured).toBe(true);
   });
 
   it("does not pin an admin edit that lands between two saves of one burst", async () => {

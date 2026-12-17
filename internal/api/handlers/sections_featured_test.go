@@ -137,7 +137,8 @@ func TestSaveProfileOverridesTurningOffHeroClearsAnotherStoredHero(t *testing.T)
 		{ID: "a", Scope: "home", Position: 0, SectionType: sections.SectionRecentlyAdded, Title: "A", Featured: true, Enabled: true, Config: json.RawMessage(`{}`)},
 		{ID: "b", Scope: "home", Position: 1, SectionType: sections.SectionRecentlyAdded, Title: "B", Enabled: true, Config: json.RawMessage(`{}`)},
 	}
-	// A stored override from before the single-hero rule leaves b featured too.
+	// The profile's saved hero b wins over the admin's hero a, and a legacy
+	// admin hero still carries its stored flag.
 	if err := store.SaveSectionOverrides(t.Context(), "p-kid", "home", "", nil, []userstore.SectionOverride{
 		{ID: "o-b", ProfileID: "p-kid", Scope: "home", SectionID: "b", Position: new(1), Featured: new(true)},
 	}); err != nil {
@@ -150,7 +151,7 @@ func TestSaveProfileOverridesTurningOffHeroClearsAnotherStoredHero(t *testing.T)
 	}
 	q := SectionOverridesQuery{UserID: 1, ProfileID: "p-kid", Scope: "home"}
 	writes := []SectionOverrideWrite{
-		{ID: "o-a", SectionID: "a", Position: new(0), Featured: new(false)},
+		{ID: "o-b", SectionID: "b", Position: new(1), Featured: new(false)},
 	}
 	if err := h.SaveAccountProfileOverrides(adminContext(), q, access.Scope{}, []string{}, writes); err != nil {
 		t.Fatalf("save: %v", err)
@@ -161,7 +162,7 @@ func TestSaveProfileOverridesTurningOffHeroClearsAnotherStoredHero(t *testing.T)
 	}
 	for _, o := range saved {
 		if o.Featured != nil && *o.Featured {
-			t.Fatalf("override for %s stayed featured after turning off a: %+v", o.SectionID, o)
+			t.Fatalf("override for %s stayed featured after turning off b: %+v", o.SectionID, o)
 		}
 	}
 	resolved, err := h.ResolveAccountProfileSectionSettings(adminContext(), q, nil)
