@@ -377,7 +377,9 @@ reports and logs under its own id. It also reaches the
 decide a viewer's `/stream/v3` request for a session routed through that
 proxy (and so receive that session's recipe card), reconcile revocations,
 report a missing download artifact named by a download token bound to that
-proxy, and lease download bytes; `relay-permits` answers `501`. It can sign
+proxy, lease download bytes, and ask for a [relay permit](#relay-permits)
+for a session it serves, which names the transcode node the core chooses and
+not one the proxy asks for. It can sign
 connection receipts for that proxy's own host
 ([probe receipts](#probe-receipts)), and verify the Ed25519 stream tokens
 minted for that proxy, whose sealed media paths it opens. It cannot call a
@@ -437,6 +439,21 @@ stream_nodes SET env_managed = array_remove(env_managed, '<field>') WHERE id =
 <node id>` (or `env_managed = '{}'` for all of them), then set the value. Until
 then `updateAdminNode` refuses a change to that field with field code
 `managed_by_environment`.
+
+**Residual risk: the viewer's access token reaches the proxy.** A
+`/stream/v3` request carries the viewer's own access token, a full-scope API
+credential and not one limited to that stream, and the proxy forwards it to
+`authorize` for every decision. So whoever controls a proxy host, key or no
+key, sees the access tokens of every viewer who plays through it and can call
+the core's API as those viewers until each token expires
+(`auth.access_token_expiry`, 8 hours by default) or its login session is
+ended (signing the device out, a password change), which `authorize` and
+every API route check. A key-only proxy does not widen this: a database-mode
+proxy receives the same tokens, and the route was designed that way so a
+viewer needs no second credential. What the key does bound is everything
+else above: the proxy cannot mint tokens or proofs, redirect its clients,
+or act as another node. Treat a proxy host as trusted with its viewers'
+sessions, and end those logins if one is compromised.
 
 While a proxy also holds the database credentials and `SECRET_KEY`, its key
 isolates nothing: such a proxy can read every node's key and the shared
