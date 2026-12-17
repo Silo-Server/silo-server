@@ -1486,7 +1486,7 @@ func (s *Server) proxyToTranscodeNode(w http.ResponseWriter, r *http.Request, cl
 		writeRelayPrepareError(w, r, err, "transcode node unavailable")
 		return
 	}
-	// A revocation ends the call to the node by cancelling it, never by
+	// A revocation ends the call to the node by canceling it, never by
 	// closing its body under the copy that reads it (see below).
 	relayCtx, cancelRelay := context.WithCancel(r.Context())
 	defer cancelRelay()
@@ -1599,7 +1599,7 @@ func (s *Server) proxyToTranscodeNode(w http.ResponseWriter, r *http.Request, cl
 	}
 	// A relayed progressive remux is one response for the rest of the title.
 	// A revocation breaks both ends of the copy, which then fails like any
-	// other relay that ended short. The node's side is cancelled rather than
+	// other relay that ended short. The node's side is canceled rather than
 	// closed: the body belongs to the goroutine reading it, and closing it
 	// from the cut's goroutine raced its liveness watch.
 	revoked, releaseRevoked := s.watchOpenStream(r, claims)

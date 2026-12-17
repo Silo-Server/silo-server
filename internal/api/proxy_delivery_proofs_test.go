@@ -146,6 +146,7 @@ func TestKeyOnlyProxyDeliveryRecordsNeedItsOwnSessions(t *testing.T) {
 	sessions := []string{"token-session", "grant-session"}
 	snapshot := tracker.ReportSnapshot()
 	for deadline := time.Now().Add(5 * time.Second); len(snapshot.Deliveries) < 2 && time.Now().Before(deadline); {
+		//nolint:forbidigo // The record is made as the handler's copy returns, which a client that read every byte cannot observe; this polls the tracker for it.
 		time.Sleep(10 * time.Millisecond)
 		snapshot = tracker.ReportSnapshot()
 	}
@@ -153,43 +154,62 @@ func TestKeyOnlyProxyDeliveryRecordsNeedItsOwnSessions(t *testing.T) {
 		t.Fatalf("the proxy reports %d delivery records, want one for each session", len(snapshot.Deliveries))
 	}
 
-	// The core's report route, with this server's proxy options.
-	rdb := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
-	t.Cleanup(func() { _ = rdb.Close() })
-	control := nodecontrol.NewServer(nodecontrol.Options{Identities: keys, Redis: rdb, Proxy: deps.proxyControlOptions()})
-	reportRoute := nodecontrol.RequireNode(keys)(http.HandlerFunc(control.HandleReport))
-	send := func(id int, key, boot string) {
-		t.Helper()
-		body, err := json.Marshal(nodecontrol.Report{BootID: boot, Seq: 1, Sessions: snapshot.Sessions, Deliveries: snapshot.Deliveries})
-		if err != nil {
-			t.Fatal(err)
-		}
-		req := httptest.NewRequest(http.MethodPost, nodecontrol.PathReport, bytes.NewReader(body))
-		nodeauthtest.SignFromNode(t, req, id, key)
-		rec := httptest.NewRecorder()
-		reportRoute.ServeHTTP(rec, req)
-		if rec.Code != http.StatusNoContent {
-			t.Fatalf("report of proxy %d = %d %s", id, rec.Code, rec.Body.String())
-		}
+	core := newReportRoute(t, deps, keys)
+	send := func(id int, key string) {
+		core.send(t, id, key, nodecontrol.Report{BootID: "1800000000000000000", Seq: 1, Sessions: snapshot.Sessions, Deliveries: snapshot.Deliveries})
 	}
-	recent := func() map[string]nodesessions.Delivery {
-		t.Helper()
-		got, err := nodesessions.RecentDeliveries(t.Context(), rdb, sessions)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return got
-	}
+	recent := func() map[string]nodesessions.Delivery { return core.recent(t, sessions) }
 
-	send(proxyauthtest.OtherProxyID, otherKey, "1800000000000000000")
+	send(proxyauthtest.OtherProxyID, otherKey)
 	if got := recent(); len(got) != 0 {
 		t.Fatalf("another proxy dated sessions assigned to proxy %d with their proofs: %v", proxyauthtest.ProxyID, got)
 	}
-	send(proxyauthtest.ProxyID, ownKey, "1800000000000000000")
+	send(proxyauthtest.ProxyID, ownKey)
 	got := recent()
 	for _, session := range sessions {
 		if got[session].Media.IsZero() {
 			t.Fatalf("the assigned proxy's delivery of %s was not written: %v", session, got)
 		}
 	}
+}
+
+// reportRoute is the core's self/report route with deps' proxy options, over
+// a miniredis the delivery records land in.
+type reportRoute struct {
+	handler http.Handler
+	redis   *redis.Client
+}
+
+func newReportRoute(t *testing.T, deps Dependencies, keys keyedProxies) *reportRoute {
+	t.Helper()
+	rdb := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
+	t.Cleanup(func() { _ = rdb.Close() })
+	control := nodecontrol.NewServer(nodecontrol.Options{Identities: keys, Redis: rdb, Proxy: deps.proxyControlOptions()})
+	return &reportRoute{handler: nodecontrol.RequireNode(keys)(http.HandlerFunc(control.HandleReport)), redis: rdb}
+}
+
+// send posts report as proxy id, signed with key, and wants it taken.
+func (c *reportRoute) send(t *testing.T, id int, key string, report nodecontrol.Report) {
+	t.Helper()
+	body, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, nodecontrol.PathReport, bytes.NewReader(body))
+	nodeauthtest.SignFromNode(t, req, id, key)
+	rec := httptest.NewRecorder()
+	c.handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("report of proxy %d = %d %s", id, rec.Code, rec.Body.String())
+	}
+}
+
+// recent reads the delivery records written for sessions.
+func (c *reportRoute) recent(t *testing.T, sessions []string) map[string]nodesessions.Delivery {
+	t.Helper()
+	got, err := nodesessions.RecentDeliveries(t.Context(), c.redis, sessions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
 }

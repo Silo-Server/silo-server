@@ -66,7 +66,10 @@ func TestRevocationCutsARelayedRemuxWithoutRacingItsReader(t *testing.T) {
 	if n, err := io.ReadFull(body, make([]byte, remuxHead)); err != nil {
 		t.Fatalf("first relayed bytes = %d, %v", n, err)
 	}
-	// The relay is now blocked reading the node's answer.
+	// Give the relay time to block in its next read of the node's answer,
+	// where the cut used to race it. Without the wait the cut is still
+	// checked, but may land before that read.
+	//nolint:forbidigo // Nothing observable says the relay is inside Read; the race needs it there.
 	time.Sleep(50 * time.Millisecond)
 	if cut := streams.Cut("relayed-remux-1"); cut != 1 {
 		t.Fatalf("the revocation cut %d responses, want the relayed remux", cut)
