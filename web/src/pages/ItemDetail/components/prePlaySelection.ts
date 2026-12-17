@@ -25,6 +25,8 @@ import {
 export interface PrePlaySubtitleCandidate extends VersionSubtitleInventoryRow {
   selection: PrePlaySubtitleSelection;
   summary: string;
+  /** Older item pages numbered unnamed tracks within each source section. */
+  legacyLabel?: string;
 }
 
 export interface PrePlaySubtitleCandidateSections {
@@ -35,14 +37,16 @@ export interface PrePlaySubtitleCandidateSections {
 }
 
 // These labels are part of a saved subtitle preference's track signature, which is matched
-// exactly later, so they stay the same in every interface language.
-function normalizeTrackLabel(track: VersionSubtitleTrack, fallbackIndex: number): string {
+// exactly later, so they stay the same in every interface language. A track with nothing to
+// name it by gets no label: the player numbers tracks differently, and a signature without a
+// label matches on its other fields, as the server and other clients save it.
+function normalizeTrackLabel(track: VersionSubtitleTrack): string {
   return (
     track.title?.trim() ||
     track.embedded_title?.trim() ||
     track.file_name?.trim() ||
     track.language?.trim() ||
-    `Subtitle ${fallbackIndex + 1}`
+    ""
   );
 }
 
@@ -175,6 +179,7 @@ export function subtitleSelectionEquals(
     left.source === right.source &&
     (left.downloaded_subtitle_id ?? null) === (right.downloaded_subtitle_id ?? null) &&
     (left.external_subtitle_path ?? null) === (right.external_subtitle_path ?? null) &&
+    (left.track_index ?? null) === (right.track_index ?? null) &&
     (left.language ?? "") === (right.language ?? "") &&
     (left.codec ?? "") === (right.codec ?? "") &&
     (left.label ?? "") === (right.label ?? "") &&
@@ -192,14 +197,11 @@ export function buildPrePlaySubtitleCandidates(
 
   const mapBuiltIn = (rows: VersionSubtitleInventoryRow[], source: "embedded" | "external") =>
     rows.map((row, index) => {
-      const track = (tracks ?? []).find(
-        (candidate, candidateIndex) =>
-          (candidate.external ? "external" : "embedded") === source &&
-          (candidate.index ?? candidateIndex) === row.index,
-      );
-      const label = track ? normalizeTrackLabel(track, index) : row.title || row.languageLabel;
+      const track = row.catalogPosition == null ? undefined : tracks?.[row.catalogPosition];
+      const label = track ? normalizeTrackLabel(track) : row.title || "";
       const candidate: PrePlaySubtitleCandidate = {
         ...row,
+        legacyLabel: label ? undefined : `Subtitle ${index + 1}`,
         selection: {
           source,
           language: row.language,
@@ -270,12 +272,25 @@ export function resolveAutoSubtitleSelection(options: {
     index,
     language: candidate.language,
     codec: candidate.codec,
-    label: candidate.selection.label || candidate.languageLabel,
+    label:
+      candidate.selection.label ||
+      (preferredSubtitleTrackSignature?.label ? candidate.legacyLabel : "") ||
+      "",
     source: candidate.source,
     forced: candidate.forced,
     hearing_impaired: candidate.hearingImpaired,
     url: "",
   }));
+
+  // Display order can put a default track first. Restore a saved choice in
+  // catalog order, as the watch route does, without moving the visible rows.
+  if (preferredSubtitleTrackSignature && !preferredSubtitleTrackSignature.label) {
+    tracks.sort(
+      (a, b) =>
+        (candidates[a.index]?.catalogPosition ?? candidates.length) -
+        (candidates[b.index]?.catalogPosition ?? candidates.length),
+    );
+  }
 
   const matchIndex = resolveSubtitleAutoSelect({
     mode: normalizeSubtitleMode(subtitleMode),

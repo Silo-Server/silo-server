@@ -15,6 +15,10 @@ import {
   usePasswordPolicy,
 } from "@/hooks/queries/account";
 import { useT } from "@/i18n";
+import { useOptionalAuth } from "@/hooks/useAuth";
+import { OpenInSiloSection } from "@/components/appKeys/OpenInSiloSection";
+import { SignsBackInNote } from "@/components/appKeys/SignsBackInNote";
+import { ownDevicesPath } from "@/components/appKeys/devicePaths";
 import {
   newPasswordPolicyProblem,
   newPasswordRuleHint,
@@ -22,9 +26,12 @@ import {
   refusedPasswordMember,
 } from "@/lib/newPassword";
 import { AccountSignInSection } from "./AccountSignInSection";
+import { AddAccountPasswordForm } from "./AddAccountPasswordForm";
 
 export default function AccountSettings() {
   const t = useT();
+  // An administrator acting as the account has no devices list to go to.
+  const isImpersonating = useOptionalAuth()?.isImpersonating ?? false;
   const capability = useAccountPasswordCapability();
   const passwordPolicy = usePasswordPolicy();
   const ruleHint = newPasswordRuleHint(passwordPolicy);
@@ -34,6 +41,9 @@ export default function AccountSettings() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [signOutOtherSessions, setSignOutOtherSessions] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  // An account with no password may set one (addAccountPassword) where it
+  // can't change one.
+  const offersAdd = !capability.data?.allowed && capability.data?.add_password === true;
   // The field a refusal before sending is about, until that field changes.
   const [invalidField, setInvalidField] = useState<"new" | "confirm" | null>(null);
   // The new password as typed now. The fields stay editable while a change is
@@ -105,9 +115,15 @@ export default function AccountSettings() {
         subtitle={t("web.settings.account.subtitle")}
       />
 
+      <OpenInSiloSection showDevicesLink />
+
       <SettingsGroup
         title={t("web.settings.account.password.title")}
-        description={t("web.settings.account.password.description")}
+        description={
+          offersAdd
+            ? t("web.settings.account.password.addDescription")
+            : t("web.settings.account.password.description")
+        }
       >
         {capability.isLoading ? (
           <div
@@ -123,6 +139,8 @@ export default function AccountSettings() {
           <p className="text-destructive text-sm">
             {t("web.settings.account.password.loadFailed")}
           </p>
+        ) : offersAdd ? (
+          <AddAccountPasswordForm />
         ) : !capability.data?.allowed ? (
           <div className="max-w-2xl space-y-1 text-sm">
             <p className="font-medium">{t("web.settings.account.password.unavailableTitle")}</p>
@@ -214,6 +232,7 @@ export default function AccountSettings() {
                     className="text-muted-foreground text-xs"
                   >
                     {t("web.settings.account.password.signOutOthersDescription")}
+                    <SignsBackInNote to={isImpersonating ? undefined : ownDevicesPath()} />
                   </p>
                 </div>
               </div>

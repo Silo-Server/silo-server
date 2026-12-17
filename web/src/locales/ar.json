@@ -197,6 +197,12 @@
       "value": "إعادة المحاولة"
     }
   ],
+  "detail.error.loadEpisodes": [
+    {
+      "type": 0,
+      "value": "تعذّر تحميل الحلقات."
+    }
+  ],
   "error.account_disabled": [
     {
       "type": 0,
@@ -669,6 +675,12 @@
     {
       "type": 0,
       "value": "طلبات كثيرة جدًا. انتظر قليلًا وحاول مرة أخرى."
+    }
+  ],
+  "error.recent_sign_in_required": [
+    {
+      "type": 0,
+      "value": "سجّل الدخول مرة أخرى، ثم حاول مرة أخرى فورًا."
     }
   ],
   "error.request_timeout": [
@@ -2251,6 +2263,12 @@
       "value": "بقرة"
     }
   ],
+  "profiles.farm.crop_duster": [
+    {
+      "type": 0,
+      "value": "طائرة رش المحاصيل"
+    }
+  ],
   "profiles.farm.dev": [
     {
       "type": 0,
@@ -2263,10 +2281,28 @@
       "value": "حمار"
     }
   ],
+  "profiles.farm.doubtful_farmer": [
+    {
+      "type": 0,
+      "value": "مزارع متردد"
+    }
+  ],
   "profiles.farm.duck": [
     {
       "type": 0,
       "value": "بطة"
+    }
+  ],
+  "profiles.farm.excited_puppy": [
+    {
+      "type": 0,
+      "value": "جرو متحمس"
+    }
+  ],
+  "profiles.farm.farm_quad": [
+    {
+      "type": 0,
+      "value": "دراجة زراعية رباعية العجلات"
     }
   ],
   "profiles.farm.farmers": [
@@ -2287,10 +2323,34 @@
       "value": "عنزة"
     }
   ],
+  "profiles.farm.greenhouse": [
+    {
+      "type": 0,
+      "value": "بيت زجاجي"
+    }
+  ],
+  "profiles.farm.grinning_farmer": [
+    {
+      "type": 0,
+      "value": "مزارع بابتسامة عريضة"
+    }
+  ],
+  "profiles.farm.grumpy_llama": [
+    {
+      "type": 0,
+      "value": "لاما عابسة"
+    }
+  ],
   "profiles.farm.hana": [
     {
       "type": 0,
       "value": "هانا بقبعة شمسية صفراء"
+    }
+  ],
+  "profiles.farm.happy_frog": [
+    {
+      "type": 0,
+      "value": "ضفدع سعيد"
     }
   ],
   "profiles.farm.harvest": [
@@ -2311,6 +2371,18 @@
       "value": "دجاجة"
     }
   ],
+  "profiles.farm.highland_calf": [
+    {
+      "type": 0,
+      "value": "عجل من سلالة هايلاند"
+    }
+  ],
+  "profiles.farm.honking_goose": [
+    {
+      "type": 0,
+      "value": "إوزة تصيح"
+    }
+  ],
   "profiles.farm.horse": [
     {
       "type": 0,
@@ -2327,6 +2399,24 @@
     {
       "type": 0,
       "value": "كيت بقبعة صوفية خضراء مزرقة"
+    }
+  ],
+  "profiles.farm.laughing_cow": [
+    {
+      "type": 0,
+      "value": "بقرة ضاحكة"
+    }
+  ],
+  "profiles.farm.laughing_farmer": [
+    {
+      "type": 0,
+      "value": "مزارع ضاحك"
+    }
+  ],
+  "profiles.farm.laughing_horse": [
+    {
+      "type": 0,
+      "value": "حصان ضاحك"
     }
   ],
   "profiles.farm.loader": [
@@ -2371,6 +2461,18 @@
       "value": "مي بشعر فضي"
     }
   ],
+  "profiles.farm.milk_tanker": [
+    {
+      "type": 0,
+      "value": "صهريج نقل الحليب"
+    }
+  ],
+  "profiles.farm.nervous_raccoon": [
+    {
+      "type": 0,
+      "value": "راكون متوتر"
+    }
+  ],
   "profiles.farm.otis": [
     {
       "type": 0,
@@ -2389,6 +2491,18 @@
       "value": "خنزير"
     }
   ],
+  "profiles.farm.produce_stand": [
+    {
+      "type": 0,
+      "value": "كشك لبيع الخضار والفواكه"
+    }
+  ],
+  "profiles.farm.proud_turkey": [
+    {
+      "type": 0,
+      "value": "ديك رومي مزهو بنفسه"
+    }
+  ],
   "profiles.farm.pumpkin": [
     {
       "type": 0,
@@ -2399,6 +2513,12 @@
     {
       "type": 0,
       "value": "أرنب"
+    }
+  ],
+  "profiles.farm.red_tractor": [
+    {
+      "type": 0,
+      "value": "جرار أحمر"
     }
   ],
   "profiles.farm.rosa": [
@@ -2431,6 +2551,60 @@
       "value": "صومعة حبوب"
     }
   ],
+  "profiles.farm.skeptical_farmer": [
+    {
+      "type": 0,
+      "value": "مزارع متشكك"
+    }
+  ],
+  "profiles.farm.skeptical_owl": [
+    {
+      "type": 0,
+      "value": "بومة متشككة"
+    }
+  ],
+  "profiles.farm.sleeping_sheep": [
+    {
+      "type": 0,
+      "value": "خروف نائم"
+    }
+  ],
+  "profiles.farm.sleepy_duckling": [
+    {
+      "type": 0,
+      "value": "فرخ بط نعسان"
+    }
+  ],
+  "profiles.farm.smiling_farmer": [
+    {
+      "type": 0,
+      "value": "مزارع مبتسم"
+    }
+  ],
+  "profiles.farm.smirking_fox": [
+    {
+      "type": 0,
+      "value": "ثعلب بابتسامة ماكرة"
+    }
+  ],
+  "profiles.farm.startled_hen": [
+    {
+      "type": 0,
+      "value": "دجاجة مذعورة"
+    }
+  ],
+  "profiles.farm.startled_rabbit": [
+    {
+      "type": 0,
+      "value": "أرنب مذعور"
+    }
+  ],
+  "profiles.farm.surprised_farmer": [
+    {
+      "type": 0,
+      "value": "مزارع مندهش"
+    }
+  ],
   "profiles.farm.tala": [
     {
       "type": 0,
@@ -2443,10 +2617,40 @@
       "value": "جرار"
     }
   ],
+  "profiles.farm.water_tower": [
+    {
+      "type": 0,
+      "value": "برج مياه"
+    }
+  ],
+  "profiles.farm.watermill": [
+    {
+      "type": 0,
+      "value": "طاحونة مائية"
+    }
+  ],
+  "profiles.farm.whistling_farmer": [
+    {
+      "type": 0,
+      "value": "مزارع يصفّر"
+    }
+  ],
   "profiles.farm.windmill": [
     {
       "type": 0,
       "value": "طاحونة هواء"
+    }
+  ],
+  "profiles.farm.winking_farmer": [
+    {
+      "type": 0,
+      "value": "مزارع يغمز"
+    }
+  ],
+  "profiles.farm.winking_pig": [
+    {
+      "type": 0,
+      "value": "خنزير يغمز"
     }
   ],
   "requests.error.create": [
@@ -2826,7 +3030,7 @@
   "settingsManifest.playback.audio_language.description": [
     {
       "type": 0,
-      "value": "اختر اللغة المنطوقة التي يفضّلها Silo أولًا."
+      "value": "اختر اللغة المنطوقة التي يشغّلها Silo أولًا. يختار خيار «اللغة الأصلية» اللغة التي أُنتج بها كل عنوان."
     }
   ],
   "settingsManifest.playback.audio_language.label": [
@@ -2838,7 +3042,7 @@
   "settingsManifest.playback.audio_language.unsetLabel": [
     {
       "type": 0,
-      "value": "بلا تفضيل"
+      "value": "اللغة الأصلية"
     }
   ],
   "settingsManifest.playback.auto_play_next.description": [
@@ -3049,6 +3253,18 @@
     {
       "type": 0,
       "value": "الحد الأقصى لمعدل البت"
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.description": [
+    {
+      "type": 0,
+      "value": "عرض بطاقة «الحلقات التالية» قرب نهاية الحلقة."
+    }
+  ],
+  "settingsManifest.playback.next_up_enabled.label": [
+    {
+      "type": 0,
+      "value": "عرض الحلقات التالية"
     }
   ],
   "settingsManifest.playback.next_up_prompt_seconds.description": [
@@ -3783,6 +3999,18 @@
       "value": "تفعيل الإجراءات السريعة للبطاقات"
     }
   ],
+  "settingsManifest.ui.card_unstarted_episode_counts.description": [
+    {
+      "type": 0,
+      "value": "عرض عدد حلقات المسلسل أو الموسم على ملصقه قبل أن تبدأ مشاهدته."
+    }
+  ],
+  "settingsManifest.ui.card_unstarted_episode_counts.label": [
+    {
+      "type": 0,
+      "value": "عدد الحلقات في المسلسلات التي لم تبدأها"
+    }
+  ],
   "settingsManifest.ui.custom_css.description": [
     {
       "type": 0,
@@ -4205,6 +4433,108 @@
       "value": "إيقاف التشغيل العشوائي"
     }
   ],
+  "watchParty.activity.joined": [
+    {
+      "type": 0,
+      "value": "انضم "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " إلى Watch Party"
+    }
+  ],
+  "watchParty.activity.left": [
+    {
+      "type": 0,
+      "value": "غادر "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " Watch Party"
+    }
+  ],
+  "watchParty.activity.pause": [
+    {
+      "type": 0,
+      "value": "أوقف "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " التشغيل مؤقتًا"
+    }
+  ],
+  "watchParty.activity.play": [
+    {
+      "type": 0,
+      "value": "استأنف "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " التشغيل"
+    }
+  ],
+  "watchParty.activity.seek": [
+    {
+      "type": 0,
+      "value": "انتقل "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " إلى "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.activity.skipIntro": [
+    {
+      "type": 0,
+      "value": "تخطّى "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " المقدمة"
+    }
+  ],
+  "watchParty.activity.skipRecap": [
+    {
+      "type": 0,
+      "value": "تخطّى "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " الملخص"
+    }
+  ],
   "watchParty.button.imReady": [
     {
       "type": 0,
@@ -4227,6 +4557,168 @@
     {
       "type": 0,
       "value": "إنهاء Watch Party"
+    }
+  ],
+  "watchParty.next.after": [
+    {
+      "type": 0,
+      "value": "بعد انتهاء الحلقة"
+    }
+  ],
+  "watchParty.next.auto": [
+    {
+      "type": 0,
+      "value": "تشغيل الحلقة التالية تلقائيًا"
+    }
+  ],
+  "watchParty.next.cancel": [
+    {
+      "type": 0,
+      "value": "إلغاء"
+    }
+  ],
+  "watchParty.next.controls": [
+    {
+      "type": 0,
+      "value": "عناصر التحكم في التشغيل"
+    }
+  ],
+  "watchParty.next.countdown": [
+    {
+      "type": 0,
+      "value": "التشغيل خلال "
+    },
+    {
+      "type": 1,
+      "value": "seconds"
+    },
+    {
+      "type": 0,
+      "value": " ث"
+    }
+  ],
+  "watchParty.next.everyone": [
+    {
+      "type": 0,
+      "value": "الجميع"
+    }
+  ],
+  "watchParty.next.hidden": [
+    {
+      "type": 0,
+      "value": "مخفي من اختياراتك في Watch Party"
+    }
+  ],
+  "watchParty.next.hide": [
+    {
+      "type": 0,
+      "value": "إخفاء لي"
+    }
+  ],
+  "watchParty.next.hostOnly": [
+    {
+      "type": 0,
+      "value": "المضيف فقط"
+    }
+  ],
+  "watchParty.next.legacy": [
+    {
+      "type": 0,
+      "value": "يمكن للضيوف التشغيل والإيقاف المؤقت"
+    }
+  ],
+  "watchParty.next.limited": [
+    {
+      "type": 0,
+      "value": "المضيف وحده يمكنه التقديم والإرجاع"
+    }
+  ],
+  "watchParty.next.personal": [
+    {
+      "type": 0,
+      "value": "متابعة المشاهدة"
+    }
+  ],
+  "watchParty.next.playNow": [
+    {
+      "type": 0,
+      "value": "التشغيل الآن"
+    }
+  ],
+  "watchParty.next.preparing": [
+    {
+      "type": 0,
+      "value": "جارٍ تجهيز الحلقة التالية…"
+    }
+  ],
+  "watchParty.next.ready": [
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": " من "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " جاهزون"
+    }
+  ],
+  "watchParty.next.restart": [
+    {
+      "type": 0,
+      "value": "التشغيل من البداية"
+    }
+  ],
+  "watchParty.next.resume": [
+    {
+      "type": 0,
+      "value": "الاستئناف من "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "watchParty.next.sharedControls": [
+    {
+      "type": 0,
+      "value": "يمكن للجميع التشغيل والإيقاف المؤقت والتقديم والإرجاع وتخطي المقدمات"
+    }
+  ],
+  "watchParty.next.starting": [
+    {
+      "type": 0,
+      "value": "جارٍ البدء…"
+    }
+  ],
+  "watchParty.next.title": [
+    {
+      "type": 0,
+      "value": "التالي للجميع"
+    }
+  ],
+  "watchParty.next.together": [
+    {
+      "type": 0,
+      "value": "المتابعة معًا"
+    }
+  ],
+  "watchParty.next.undo": [
+    {
+      "type": 0,
+      "value": "التراجع"
+    }
+  ],
+  "watchParty.next.wait": [
+    {
+      "type": 0,
+      "value": "انتظار المضيف"
     }
   ],
   "watchParty.options.everyoneVotes": [
@@ -11174,7 +11666,7 @@
   "web.admin.autoscan.activity.reason.pathIgnored": [
     {
       "type": 0,
-      "value": "تستبعد ملفات التجاهل في المكتبة هذا الملف، لذا لم يُفحص."
+      "value": "تتخطى عمليات الفحص هذا المسار لأن الملف أو أحد المجلدات مخفي، أو لأن قاعدة تجاهل في المكتبة تستبعده."
     }
   ],
   "web.admin.autoscan.activity.reason.pathNotFileOrDir": [
@@ -32524,7 +33016,7 @@
   "web.admin.common.adminUserSignIn.breakGlass.noPassword": [
     {
       "type": 0,
-      "value": "لا يمكن لهذا الحساب تسجيل الدخول بكلمة مرور، لذا لا يمكنه العمل كحساب طوارئ. عيّن كلمة مرور له."
+      "value": "لا يمكن لهذا الحساب تسجيل الدخول بكلمة مرور، لذا لا يمكنه العمل كحساب طوارئ."
     }
   ],
   "web.admin.common.adminUserSignIn.breakGlass.off": [
@@ -32991,6 +33483,12 @@
     {
       "type": 0,
       "value": " تسجيل الدخول بكلمة مرور Silo."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.password.ownerOnly": [
+    {
+      "type": 0,
+      "value": "اطلب من مالك الخادم تعيين كلمة مرور Silo لحسابك."
     }
   ],
   "web.admin.common.adminUserSignIn.password.set": [
@@ -72769,6 +73267,856 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.insights.problems.card.failedStarts": [
+    {
+      "type": 0,
+      "value": "عمليات البدء الفاشلة"
+    }
+  ],
+  "web.admin.insights.problems.card.inSessions": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " في جلسة واحدة"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " في جلستين"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": " من إجمالي "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": " من الجلسات"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.card.inSessionsOnly": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " في الجلسات"
+    }
+  ],
+  "web.admin.insights.problems.card.notCounted": [
+    {
+      "type": 0,
+      "value": "لا تُحتسب مشكلات"
+    }
+  ],
+  "web.admin.insights.problems.card.problems": [
+    {
+      "type": 0,
+      "value": "المشكلات"
+    }
+  ],
+  "web.admin.insights.problems.card.refusedByServer": [
+    {
+      "type": 0,
+      "value": "رفضها الخادم: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "web.admin.insights.problems.card.refusedStarts": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "عملية بدء مرفوضة واحدة"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "عمليتا بدء مرفوضتان"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "عمليات بدء مرفوضة: "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.card.webUnverified": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "جلسة ويب واحدة غير موثّقة"
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "جلستا ويب غير موثّقتين"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "جلسات ويب غير موثّقة: "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "web.admin.insights.problems.chip.device": [
+    {
+      "type": 0,
+      "value": "الجهاز: "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "web.admin.insights.problems.column.clientDevice": [
+    {
+      "type": 0,
+      "value": "العميل / الجهاز"
+    }
+  ],
+  "web.admin.insights.problems.column.evidence": [
+    {
+      "type": 0,
+      "value": "الدليل"
+    }
+  ],
+  "web.admin.insights.problems.column.kind": [
+    {
+      "type": 0,
+      "value": "النوع"
+    }
+  ],
+  "web.admin.insights.problems.column.last": [
+    {
+      "type": 0,
+      "value": "الأخير"
+    }
+  ],
+  "web.admin.insights.problems.column.problem": [
+    {
+      "type": 0,
+      "value": "المشكلة"
+    }
+  ],
+  "web.admin.insights.problems.column.reason": [
+    {
+      "type": 0,
+      "value": "السبب"
+    }
+  ],
+  "web.admin.insights.problems.column.times": [
+    {
+      "type": 0,
+      "value": "المرات"
+    }
+  ],
+  "web.admin.insights.problems.column.title": [
+    {
+      "type": 0,
+      "value": "العنوان"
+    }
+  ],
+  "web.admin.insights.problems.column.when": [
+    {
+      "type": 0,
+      "value": "الوقت"
+    }
+  ],
+  "web.admin.insights.problems.column.who": [
+    {
+      "type": 0,
+      "value": "المستخدم"
+    }
+  ],
+  "web.admin.insights.problems.column.withPicture": [
+    {
+      "type": 0,
+      "value": "مع صورة"
+    }
+  ],
+  "web.admin.insights.problems.coverage": [
+    {
+      "type": 5,
+      "value": "sessions_amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "الجلسات المُبلَّغ فيها عن صورة: "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": " من جلسة واحدة."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "الجلسات المُبلَّغ فيها عن صورة: "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": " من جلستين."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "الجلسات المُبلَّغ فيها عن صورة: "
+            },
+            {
+              "type": 1,
+              "value": "pictured"
+            },
+            {
+              "type": 0,
+              "value": " من "
+            },
+            {
+              "type": 1,
+              "value": "sessions"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 5,
+      "value": "unreported_amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لم ترسل جلسة واحدة أي تقارير."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لم ترسل جلستان أي تقارير."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "جلسات لم ترسل أي تقارير: "
+            },
+            {
+              "type": 1,
+              "value": "unreported"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " التقارير منذ "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.insights.problems.empty.noProblems": [
+    {
+      "type": 0,
+      "value": "لا مشكلات في هذا النطاق."
+    }
+  ],
+  "web.admin.insights.problems.empty.noReports": [
+    {
+      "type": 0,
+      "value": "لا تتوفر تقارير تشغيل لهذه الجلسات. تبدأ التقارير مع هذا التحديث، وبعض التطبيقات، مثل مشغّلات Jellyfin، لا ترسلها أبدًا."
+    }
+  ],
+  "web.admin.insights.problems.empty.noSessions": [
+    {
+      "type": 0,
+      "value": "لا جلسات في هذا النطاق."
+    }
+  ],
+  "web.admin.insights.problems.evidence.noPicture": [
+    {
+      "type": 0,
+      "value": "توقف بعد "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " من البدء دون صورة"
+    }
+  ],
+  "web.admin.insights.problems.evidence.playerError": [
+    {
+      "type": 0,
+      "value": "خطأ المشغّل: "
+    },
+    {
+      "type": 1,
+      "value": "classification"
+    }
+  ],
+  "web.admin.insights.problems.evidence.serverEnded": [
+    {
+      "type": 0,
+      "value": "أنهى الخادم الجلسة"
+    }
+  ],
+  "web.admin.insights.problems.evidence.stalled": [
+    {
+      "type": 0,
+      "value": "توقف لمدة "
+    },
+    {
+      "type": 1,
+      "value": "stall"
+    },
+    {
+      "type": 0,
+      "value": " خلال "
+    },
+    {
+      "type": 1,
+      "value": "played"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "share"
+    },
+    {
+      "type": 0,
+      "value": "%)"
+    }
+  ],
+  "web.admin.insights.problems.filter.allReasons": [
+    {
+      "type": 0,
+      "value": "كل الأسباب"
+    }
+  ],
+  "web.admin.insights.problems.group.noConversion": [
+    {
+      "type": 0,
+      "value": "دون تحويل"
+    }
+  ],
+  "web.admin.insights.problems.group.unknown": [
+    {
+      "type": 0,
+      "value": "غير معروف"
+    }
+  ],
+  "web.admin.insights.problems.group.unverified": [
+    {
+      "type": 0,
+      "value": "(غير موثّقة: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.adaptationReason": [
+    {
+      "type": 0,
+      "value": "سبب التحويل"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.client": [
+    {
+      "type": 0,
+      "value": "العميل"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.device": [
+    {
+      "type": 0,
+      "value": "الجهاز"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.hint": [
+    {
+      "type": 0,
+      "value": "انقر على صف للتصفية حسبه"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.label": [
+    {
+      "type": 0,
+      "value": "التجميع حسب"
+    }
+  ],
+  "web.admin.insights.problems.groupBy.playMethod": [
+    {
+      "type": 0,
+      "value": "طريقة التشغيل"
+    }
+  ],
+  "web.admin.insights.problems.kind.endedBeforePicture": [
+    {
+      "type": 0,
+      "value": "انتهى قبل ظهور الصورة"
+    }
+  ],
+  "web.admin.insights.problems.kind.failedStart": [
+    {
+      "type": 0,
+      "value": "فشل البدء"
+    }
+  ],
+  "web.admin.insights.problems.kind.fault": [
+    {
+      "type": 0,
+      "value": "عطل"
+    }
+  ],
+  "web.admin.insights.problems.kind.heavyBuffering": [
+    {
+      "type": 0,
+      "value": "تخزين مؤقت مفرط"
+    }
+  ],
+  "web.admin.insights.problems.kind.notSupported": [
+    {
+      "type": 0,
+      "value": "غير مدعوم"
+    }
+  ],
+  "web.admin.insights.problems.kind.policy": [
+    {
+      "type": 0,
+      "value": "سياسة"
+    }
+  ],
+  "web.admin.insights.problems.policyRefusals": [
+    {
+      "type": 0,
+      "value": "مرفوضة بموجب السياسة: "
+    },
+    {
+      "type": 1,
+      "value": "policy"
+    },
+    {
+      "type": 0,
+      "value": ". لا تُحتسب مشكلات."
+    }
+  ],
+  "web.admin.insights.problems.reason.adaptation_exhausted": [
+    {
+      "type": 0,
+      "value": "جُرّبت كل المسارات بالفعل"
+    }
+  ],
+  "web.admin.insights.problems.reason.adaptation_unavailable": [
+    {
+      "type": 0,
+      "value": "لا مسار يمكن للعميل تشغيله"
+    }
+  ],
+  "web.admin.insights.problems.reason.audio_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "تعذّر تحويل الصوت"
+    }
+  ],
+  "web.admin.insights.problems.reason.audio_transcoding_disabled": [
+    {
+      "type": 0,
+      "value": "تحويل ترميز الصوت معطّل"
+    }
+  ],
+  "web.admin.insights.problems.reason.bitrate_policy_unavailable": [
+    {
+      "type": 0,
+      "value": "لا مسار ضمن حد معدل البت"
+    }
+  ],
+  "web.admin.insights.problems.reason.capacity_unavailable": [
+    {
+      "type": 0,
+      "value": "لا سعة متاحة"
+    }
+  ],
+  "web.admin.insights.problems.reason.client_hls_unsupported": [
+    {
+      "type": 0,
+      "value": "العميل لا يدعم HLS"
+    }
+  ],
+  "web.admin.insights.problems.reason.conversion_tool_unavailable": [
+    {
+      "type": 0,
+      "value": "أداة التحويل مفقودة"
+    }
+  ],
+  "web.admin.insights.problems.reason.dv_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "تعذّر تحويل Dolby Vision"
+    }
+  ],
+  "web.admin.insights.problems.reason.hdr_transcode_unsupported": [
+    {
+      "type": 0,
+      "value": "تعذّر تحويل ترميز HDR"
+    }
+  ],
+  "web.admin.insights.problems.reason.internal_error": [
+    {
+      "type": 0,
+      "value": "خطأ في الخادم"
+    }
+  ],
+  "web.admin.insights.problems.reason.local_transcode_disabled": [
+    {
+      "type": 0,
+      "value": "تحويل الترميز على هذا الخادم معطّل"
+    }
+  ],
+  "web.admin.insights.problems.reason.no_alternate_version": [
+    {
+      "type": 0,
+      "value": "لا إصدار آخر للتشغيل"
+    }
+  ],
+  "web.admin.insights.problems.reason.policy_denied": [
+    {
+      "type": 0,
+      "value": "رفضته سياسة الخادم"
+    }
+  ],
+  "web.admin.insights.problems.reason.route_capacity_unavailable": [
+    {
+      "type": 0,
+      "value": "لا سعة على المسار"
+    }
+  ],
+  "web.admin.insights.problems.reason.routing_policy_unsatisfied": [
+    {
+      "type": 0,
+      "value": "لا مسار تسمح به سياسة التوجيه"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_metadata_incomplete": [
+    {
+      "type": 0,
+      "value": "لم يُفحص الملف بعد"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_unavailable": [
+    {
+      "type": 0,
+      "value": "الملف غير متاح"
+    }
+  ],
+  "web.admin.insights.problems.reason.source_unreadable": [
+    {
+      "type": 0,
+      "value": "تعذّرت قراءة الملف"
+    }
+  ],
+  "web.admin.insights.problems.reason.stream_limit_reached": [
+    {
+      "type": 0,
+      "value": "بلغ حد البث"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_burn_in_source_unsupported": [
+    {
+      "type": 0,
+      "value": "تعذّر دمج الترجمة في الصورة من مصدرها"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_codec_unsupported": [
+    {
+      "type": 0,
+      "value": "صيغة الترجمة غير مدعومة"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "تعذّر دمج الترجمة في الصورة"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_track_invalid": [
+    {
+      "type": 0,
+      "value": "مسار الترجمة غير صالح"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_track_unavailable": [
+    {
+      "type": 0,
+      "value": "مسار الترجمة غير متاح"
+    }
+  ],
+  "web.admin.insights.problems.reason.subtitle_unavailable_in_version": [
+    {
+      "type": 0,
+      "value": "الترجمة غير موجودة في هذا الإصدار"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_limit_reached": [
+    {
+      "type": 0,
+      "value": "بلغ حد تحويل الترميز"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_node_unavailable": [
+    {
+      "type": 0,
+      "value": "لا عقدة تحويل ترميز متاحة"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcode_start_failed": [
+    {
+      "type": 0,
+      "value": "تعذّر بدء تحويل الترميز"
+    }
+  ],
+  "web.admin.insights.problems.reason.transcoding_disabled": [
+    {
+      "type": 0,
+      "value": "تحويل الترميز معطّل"
+    }
+  ],
+  "web.admin.insights.problems.reason.video_conversion_unsupported": [
+    {
+      "type": 0,
+      "value": "تعذّر تحويل الفيديو"
+    }
+  ],
+  "web.admin.insights.problems.recentProblems": [
+    {
+      "type": 0,
+      "value": "المشكلات الأخيرة"
+    }
+  ],
+  "web.admin.insights.problems.refusalRetention": [
+    {
+      "type": 0,
+      "value": "تُحفظ عمليات البدء المرفوضة لمدة 90 يومًا."
+    }
+  ],
+  "web.admin.insights.problems.refusedStarts": [
+    {
+      "type": 0,
+      "value": "عمليات البدء المرفوضة"
+    }
+  ],
+  "web.admin.insights.problems.truncated.groups": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "تُعرض المجموعة الأكثر جلسات فقط."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "تُعرض المجموعتان الأكثر جلسات فقط."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "تُعرض أول "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " من المجموعات الأكثر جلسات."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " ضيّق النطاق أو عوامل التصفية لرؤية المزيد."
+    }
+  ],
+  "web.admin.insights.problems.truncated.newest": [
+    {
+      "type": 5,
+      "value": "amount",
+      "options": {
+        "exactlyOne": {
+          "value": [
+            {
+              "type": 0,
+              "value": "يُعرض أحدث صف فقط."
+            }
+          ]
+        },
+        "exactlyTwo": {
+          "value": [
+            {
+              "type": 0,
+              "value": "يُعرض أحدث صفين فقط."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "تُعرض أحدث "
+            },
+            {
+              "type": 1,
+              "value": "limit"
+            },
+            {
+              "type": 0,
+              "value": " من الصفوف."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " ضيّق النطاق أو عوامل التصفية لرؤية المزيد."
+    }
+  ],
+  "web.admin.insights.problems.unverifiedTooltip": [
+    {
+      "type": 0,
+      "value": "قد تحتسب مشغّلات Silo Web التي حُمّلت قبل هذا التحديث التشغيل التلقائي المحظور تخزينًا مؤقتًا. تُستبعد أرقام التخزين المؤقت الخاصة بها إلى أن تُعاد تحميل الصفحة."
+    }
+  ],
   "web.admin.insights.range.1y": [
     {
       "type": 0,
@@ -72921,6 +74269,12 @@
     {
       "type": 0,
       "value": "الأشخاص"
+    }
+  ],
+  "web.admin.insights.tabs.problems": [
+    {
+      "type": 0,
+      "value": "المشكلات"
     }
   ],
   "web.admin.insights.tabs.titles": [
@@ -97863,6 +99217,18 @@
       "value": "عام"
     }
   ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.description": [
+    {
+      "type": 0,
+      "value": "تعرض صفحات العناوين الحلقات والمواسم التي عُرضت لكنها غير موجودة في المكتبة، وتلك التي لم تُعرض بعد."
+    }
+  ],
+  "web.admin.settings.libraryMetadata.general.unavailableEpisodes.label": [
+    {
+      "type": 0,
+      "value": "عرض الحلقات المفقودة والقادمة"
+    }
+  ],
   "web.admin.settings.libraryMetadata.maturity.description": [
     {
       "type": 0,
@@ -98379,6 +99745,12 @@
     {
       "type": 0,
       "value": "إعداد"
+    }
+  ],
+  "web.admin.settings.markers.provider.sharingOnly": [
+    {
+      "type": 0,
+      "value": "المشاركة فقط"
     }
   ],
   "web.admin.settings.markers.provider.statsAcceptanceRate": [
@@ -102715,6 +104087,18 @@
     {
       "type": 0,
       "value": "الحفظ في المكتبة"
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.description": [
+    {
+      "type": 0,
+      "value": "اختر مظهر الترجمة ووقت ظهورها. تحتفظ الملفات الشخصية الحالية بإعداداتها."
+    }
+  ],
+  "web.admin.settings.playback.newProfileSubtitles.heading": [
+    {
+      "type": 0,
+      "value": "الترجمة للملفات الشخصية الجديدة"
     }
   ],
   "web.admin.settings.playback.pausedPlayback.group": [
@@ -107396,6 +108780,18 @@
       "value": "فشل الحذف."
     }
   ],
+  "web.admin.settings.requests.serverEditor.deleteInProgress": [
+    {
+      "type": 0,
+      "value": "لا تزال هناك طلبات قيد التنفيذ على هذا الخادم. انتظر حتى تكتمل، أو عطّل الخادم أولًا: يؤدي حذف خادم معطّل إلى تغيير حالتها إلى «فشل» حتى تمكن إعادة محاولتها."
+    }
+  ],
+  "web.admin.settings.requests.serverEditor.deleteRouted": [
+    {
+      "type": 0,
+      "value": "لا تزال قواعد التوجيه ترسل الطلبات إلى هذا الخادم. وجّهها إلى مكان آخر قبل حذفه. في «التوجيه القياسي» تكون هذه القواعد متوقفة مؤقتًا: انتقل إلى «التوجيه المتقدم» لتغييرها."
+    }
+  ],
   "web.admin.settings.requests.serverEditor.deleteTitle": [
     {
       "type": 0,
@@ -110892,6 +112288,18 @@
       "value": "طلبات الملصقات"
     }
   ],
+  "web.admin.settings.security.endpoint.keyChallenge": [
+    {
+      "type": 0,
+      "value": "تسجيل الدخول باستخدام تطبيق Silo: طلب التحقق"
+    }
+  ],
+  "web.admin.settings.security.endpoint.keySignIn": [
+    {
+      "type": 0,
+      "value": "تسجيل الدخول باستخدام تطبيق Silo: تسجيل الدخول وإضافة الأجهزة"
+    }
+  ],
   "web.admin.settings.security.endpoint.login": [
     {
       "type": 0,
@@ -110908,6 +112316,12 @@
     {
       "type": 0,
       "value": "تغيير كلمة المرور"
+    }
+  ],
+  "web.admin.settings.security.endpoint.profileSet": [
+    {
+      "type": 0,
+      "value": "تطبيق Silo: تغييرات الملفات الشخصية"
     }
   ],
   "web.admin.settings.security.endpoint.setup": [
@@ -111100,6 +112514,483 @@
     {
       "type": 0,
       "value": "الأمان"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.createLinkFor": [
+    {
+      "type": 0,
+      "value": "إنشاء رابط تسجيل دخول لـ "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.description": [
+    {
+      "type": 0,
+      "value": "يسجّل الأشخاص الدخول باستخدام تطبيق Silo على الأجهزة التي أضافوها، دون كلمة مرور، ويسري أي تغيير هنا فور تأكيده."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.group": [
+    {
+      "type": 0,
+      "value": "تطبيق Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.label": [
+    {
+      "type": 0,
+      "value": "تسجيل الدخول باستخدام تطبيق Silo"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "عيّن عنوان URL عامًا للخادم قبل إنشاء رابط تسجيل الدخول."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkReady": [
+    {
+      "type": 0,
+      "value": "رابط تسجيل الدخول جاهز حتى "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkRestricted": [
+    {
+      "type": 0,
+      "value": "لا يمكنك إنشاء رابط تسجيل دخول لهذا الحساب. راجع إعدادات تسجيل الدخول الخاصة به."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.linkUnavailable": [
+    {
+      "type": 0,
+      "value": "تسجيل الدخول بكلمة المرور معطّل، لذا لا يمكن لهذا الحساب استخدام رابط تسجيل الدخول. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "اربط به حسابًا لدى مزود تسجيل الدخول"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "، أو أعد تفعيل تسجيل الدخول بكلمة المرور وامنحه كلمة مرور."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر التحقق ممن لا يزال يحتاج إلى طريقة لتسجيل الدخول."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.listLoading": [
+    {
+      "type": 0,
+      "value": "جارٍ التحقق ممن لا يزال يحتاج إلى طريقة لتسجيل الدخول…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnother": [
+    {
+      "type": 0,
+      "value": "إنشاء رابط آخر"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.makeAnotherFor": [
+    {
+      "type": 0,
+      "value": "إنشاء رابط تسجيل دخول آخر لـ "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noLiveLink": [
+    {
+      "type": 0,
+      "value": "لا يوجد رابط تسجيل دخول صالح"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.noOtherWay": [
+    {
+      "type": 0,
+      "value": "لا توجد كلمة مرور أو حساب لدى مزود تسجيل الدخول"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.afterNote": [
+    {
+      "type": 0,
+      "value": "يعمل الرابط مرة واحدة، لمدة 24 ساعة. من لا يعيّن كلمة مرور قبل انتهاء صلاحيته يحتاج إلى رابط آخر منك."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.changed": [
+    {
+      "type": 0,
+      "value": "تغيّر تسجيل دخول أحد الأشخاص في هذه الأثناء: استُخدم رابط أو انتهت صلاحيته، أو أصبح شخص جديد يسجّل الدخول باستخدام تطبيق Silo فقط. القائمة محدّثة مجددًا: أنشئ رابطًا حيث يكون مفقودًا."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.confirm": [
+    {
+      "type": 0,
+      "value": "تعطيل"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.effect": [
+    {
+      "type": 0,
+      "value": "سيؤدي إيقاف هذا الخيار إلى تسجيل خروج كل جهاز سجّل الدخول باستخدام تطبيق Silo."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissing": [
+    {
+      "type": 0,
+      "value": "يصبح «تعطيل» متاحًا بمجرد أن يكون لكل حساب أعلاه رابط تسجيل دخول."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.linksMissingPasswordsOff": [
+    {
+      "type": 0,
+      "value": "يصبح «تعطيل» متاحًا بمجرد أن يكون لكل حساب أعلاه رابط تسجيل دخول أو حساب لدى مزود تسجيل الدخول."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loadFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر التحقق من الحسابات التي تسجّل الدخول باستخدام تطبيق Silo فقط، لذا لا يمكن تعطيله بعد."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.loading": [
+    {
+      "type": 0,
+      "value": "جارٍ التحقق من الحسابات التي تسجّل الدخول باستخدام تطبيق Silo فقط…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.nobody": [
+    {
+      "type": 0,
+      "value": "لكل حساب طريقة أخرى لتسجيل الدخول."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.notEnded": [
+    {
+      "type": 0,
+      "value": "تحتفظ الأجهزة التي وافق عليها هؤلاء الأشخاص من جهاز يعمل بتطبيق Silo بجلساتها الخاصة: التلفزيون، أو تطبيق Jellyfin مقترن عبر Quick Connect، أو تسليم التشغيل عن بُعد. لتسجيل خروجها، "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "أنهِ جلسات ذلك الحساب"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " في «المستخدمون»."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownSession": [
+    {
+      "type": 0,
+      "value": "لقد سجّلت الدخول هنا باستخدام تطبيق Silo، لذا سيؤدي تعطيله إلى تسجيل خروجك من هذه الصفحة أيضًا. ستحتاج إلى كلمة مرور أو مزود تسجيل الدخول لتسجيل الدخول مرة أخرى."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.ownerProtected": [
+    {
+      "type": 0,
+      "value": "مالك الخادم مسجّل الدخول باستخدام تطبيق Silo الآن. سيؤدي تعطيله إلى تسجيل خروجه، لذا لا يمكن تعطيله إلا للمالك ما دام مسجّلًا بهذه الطريقة."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.some": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لا توجد حسابات تسجّل الدخول باستخدام تطبيق Silo فقط."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "حساب واحد يسجّل الدخول باستخدام تطبيق Silo فقط."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "حسابان يسجّلان الدخول باستخدام تطبيق Silo فقط."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حسابات تسجّل الدخول باستخدام تطبيق Silo فقط."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حسابًا يسجّل الدخول باستخدام تطبيق Silo فقط."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حساب يسجّل الدخول باستخدام تطبيق Silo فقط."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " أنشئ رابط تسجيل دخول لكل منها، ليتمكن أصحابها من تعيين كلمة مرور."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.somePasswordsOff": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لا توجد حسابات تسجّل الدخول باستخدام تطبيق Silo فقط."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "حساب واحد يسجّل الدخول باستخدام تطبيق Silo فقط."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "حسابان يسجّلان الدخول باستخدام تطبيق Silo فقط."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حسابات تسجّل الدخول باستخدام تطبيق Silo فقط."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حسابًا يسجّل الدخول باستخدام تطبيق Silo فقط."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حساب يسجّل الدخول باستخدام تطبيق Silo فقط."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " تسجيل الدخول بكلمة المرور معطّل، لذا لا يمكن استخدام رابط تسجيل الدخول إلا لمسؤول الطوارئ. يحتاج الجميع الآخرون إلى حساب لدى مزود تسجيل الدخول."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.title": [
+    {
+      "type": 0,
+      "value": "تعطيل تسجيل الدخول باستخدام تطبيق Silo؟"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.offDialog.working": [
+    {
+      "type": 0,
+      "value": "جارٍ التعطيل…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.confirm": [
+    {
+      "type": 0,
+      "value": "تفعيل"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.description": [
+    {
+      "type": 0,
+      "value": "تعيد الأجهزة التي لديها مفتاح تطبيق Silo تسجيل الدخول تلقائيًا. لا يلزم أن يفعل أحد أي شيء."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.title": [
+    {
+      "type": 0,
+      "value": "تفعيل تسجيل الدخول باستخدام تطبيق Silo؟"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.onDialog.working": [
+    {
+      "type": 0,
+      "value": "جارٍ التفعيل…"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.saveFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر تغيير هذا الإعداد. حاول مرة أخرى."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.settingsChanged": [
+    {
+      "type": 0,
+      "value": "تغيّرت الإعدادات في مكان آخر منذ تحميل هذه الصفحة. تعرض الصفحة الآن أحدث الإعدادات. إذا كانت لديك تغييرات غير محفوظة في هذه الصفحة، فتجاهلها أولًا، ثم حاول مرة أخرى."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplain": [
+    {
+      "type": 0,
+      "value": "كانت هذه الحسابات تسجّل الدخول باستخدام تطبيق Silo فقط. يحتاج كل منها إلى كلمة مرور، يتيح رابط تسجيل الدخول لصاحبه تعيينها، أو إلى حساب لدى مزود تسجيل الدخول."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutExplainPasswordsOff": [
+    {
+      "type": 0,
+      "value": "كانت هذه الحسابات تسجّل الدخول باستخدام تطبيق Silo فقط. تسجيل الدخول بكلمة المرور معطّل، لذا يحتاج كل منها إلى حساب لدى مزود تسجيل الدخول؛ ولا يمكن إلا لمسؤول الطوارئ استخدام رابط تسجيل الدخول لتعيين كلمة مرور."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.stillOutHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لا أحد لم يستعد الدخول بعد"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شخص واحد لم يستعد الدخول بعد"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "شخصان لم يستعيدا الدخول بعد"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " أشخاص لم يستعيدوا الدخول بعد"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " شخصًا لم يستعيدوا الدخول بعد"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " شخص لم يستعيدوا الدخول بعد"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOff": [
+    {
+      "type": 0,
+      "value": "تسجيل الدخول باستخدام تطبيق Silo معطّل. تم تسجيل خروج الأجهزة التي استخدمته."
+    }
+  ],
+  "web.admin.settings.signIn.appKeys.turnedOn": [
+    {
+      "type": 0,
+      "value": "تسجيل الدخول باستخدام تطبيق Silo مفعّل."
     }
   ],
   "web.admin.settings.signIn.configField.clear": [
@@ -112550,6 +114441,87 @@
       "value": "السماح للمستخدمين بإنشاء مفاتيح API"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.blockedExplain": [
+    {
+      "type": 0,
+      "value": "لا يمكن تعطيل تسجيل الدخول بكلمة المرور ما دامت هذه الحسابات مدرجة. اربط كلًّا منها بحساب "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " من صفحته في «المستخدمون»، أو امنح مسؤول الطوارئ كلمة مرور."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.blockedHeading": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لا حسابات ستبقى بمفاتيح تطبيق Silo فقط، أو بلا وسيلة للدخول"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "حساب واحد سيبقى بمفاتيح تطبيق Silo فقط، أو بلا وسيلة للدخول"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "حسابان سيبقيان بمفاتيح تطبيق Silo فقط، أو بلا وسيلة للدخول"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حسابات ستبقى بمفاتيح تطبيق Silo فقط، أو بلا وسيلة للدخول"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حسابًا سيبقى بمفاتيح تطبيق Silo فقط، أو بلا وسيلة للدخول"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حساب سيبقى بمفاتيح تطبيق Silo فقط، أو بلا وسيلة للدخول"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.confirm": [
     {
       "type": 0,
@@ -112568,6 +114540,20 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.keysOnlyExplain": [
+    {
+      "type": 0,
+      "value": "أثناء تعطيل تسجيل الدخول بكلمة المرور، لا يمكن تسجيل الدخول بكلمة مرور إلا لمسؤولي الطوارئ. لا يزال بإمكانك تعيين كلمة مرور للحسابات الأخرى، لكنها لن تتمكن من استخدامها إلا بعد إعادة تفعيل تسجيل الدخول بكلمة المرور. اربط كل حساب بحساب "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " قبل المتابعة. إلغاء مفاتيح التطبيق الخاصة به سيتركه بلا أي وسيلة لتسجيل الدخول."
     }
   ],
   "web.admin.settings.signIn.passwordsOff.linkAutoCreate": [
@@ -112663,6 +114649,22 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProvider": [
+    {
+      "type": 0,
+      "value": "ربط حساب لدى مزود"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.linkProviderFor": [
+    {
+      "type": 0,
+      "value": "ربط حساب لدى مزود لـ "
+    },
+    {
+      "type": 1,
+      "value": "username"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.loadFailed": [
@@ -112849,6 +114851,64 @@
       "value": "سيظل بإمكان كل حساب تسجيل الدخول بعد ذلك."
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.passwordWontHelp": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لن يتمكن من تسجيل الدخول بكلمة مرور أثناء تعطيل تسجيل الدخول بكلمة المرور إلا مسؤولو الطوارئ."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ما لم يكن هذا الشخص مسؤول طوارئ، فلن يتمكن من تسجيل الدخول بكلمة مرور أثناء تعطيل تسجيل الدخول بكلمة المرور."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لن يتمكن من تسجيل الدخول بكلمة مرور أثناء تعطيل تسجيل الدخول بكلمة المرور إلا مسؤولو الطوارئ."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لن يتمكن من تسجيل الدخول بكلمة مرور أثناء تعطيل تسجيل الدخول بكلمة المرور إلا مسؤولو الطوارئ."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لن يتمكن من تسجيل الدخول بكلمة مرور أثناء تعطيل تسجيل الدخول بكلمة المرور إلا مسؤولو الطوارئ."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لن يتمكن من تسجيل الدخول بكلمة مرور أثناء تعطيل تسجيل الدخول بكلمة المرور إلا مسؤولو الطوارئ."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.administrator": [
     {
       "type": 0,
@@ -112861,10 +114921,22 @@
       "value": "مطابقة البريد الإلكتروني معطّلة"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.keysOnly": [
+    {
+      "type": 0,
+      "value": "لن يسجّل الدخول إلا بمفاتيح التطبيق"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.reason.noEmail": [
     {
       "type": 0,
       "value": "لا يوجد بريد إلكتروني"
+    }
+  ],
+  "web.admin.settings.signIn.passwordsOff.reason.noWayIn": [
+    {
+      "type": 0,
+      "value": "لن يتمكن من تسجيل الدخول إطلاقًا"
     }
   ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
@@ -115861,6 +117933,150 @@
     {
       "type": 0,
       "value": "معرّف المستخدم"
+    }
+  ],
+  "web.admin.subtitleJobs.auto": [
+    {
+      "type": 0,
+      "value": "تلقائي"
+    }
+  ],
+  "web.admin.subtitleJobs.both": [
+    {
+      "type": 0,
+      "value": "النسخ والترجمة"
+    }
+  ],
+  "web.admin.subtitleJobs.cancel": [
+    {
+      "type": 0,
+      "value": "إلغاء عملية الترجمة النصية لـ "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.admin.subtitleJobs.cancelError": [
+    {
+      "type": 0,
+      "value": "تعذّر إلغاء عملية الترجمة النصية."
+    }
+  ],
+  "web.admin.subtitleJobs.completed": [
+    {
+      "type": 0,
+      "value": "مكتملة"
+    }
+  ],
+  "web.admin.subtitleJobs.day": [
+    {
+      "type": 0,
+      "value": "آخر 24 ساعة"
+    }
+  ],
+  "web.admin.subtitleJobs.empty": [
+    {
+      "type": 0,
+      "value": "لا توجد عمليات مكتملة أو فاشلة في هذه الفترة."
+    }
+  ],
+  "web.admin.subtitleJobs.failed": [
+    {
+      "type": 0,
+      "value": "فاشلة"
+    }
+  ],
+  "web.admin.subtitleJobs.file": [
+    {
+      "type": 0,
+      "value": "الملف "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "web.admin.subtitleJobs.historyError": [
+    {
+      "type": 0,
+      "value": "تعذّر تحميل سجل عمليات الترجمة النصية."
+    }
+  ],
+  "web.admin.subtitleJobs.languages": [
+    {
+      "type": 0,
+      "value": "أكثر اللغات حسب العمليات المكتملة"
+    }
+  ],
+  "web.admin.subtitleJobs.loadError": [
+    {
+      "type": 0,
+      "value": "تعذّر تحميل عمليات الترجمة النصية."
+    }
+  ],
+  "web.admin.subtitleJobs.month": [
+    {
+      "type": 0,
+      "value": "آخر 30 يومًا"
+    }
+  ],
+  "web.admin.subtitleJobs.more": [
+    {
+      "type": 0,
+      "value": "عرض المزيد من العمليات"
+    }
+  ],
+  "web.admin.subtitleJobs.period": [
+    {
+      "type": 0,
+      "value": "الفترة الزمنية"
+    }
+  ],
+  "web.admin.subtitleJobs.recent": [
+    {
+      "type": 0,
+      "value": "العمليات الأخيرة"
+    }
+  ],
+  "web.admin.subtitleJobs.requester": [
+    {
+      "type": 0,
+      "value": "طلبها "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.subtitleJobs.title": [
+    {
+      "type": 0,
+      "value": "عمليات الترجمة النصية بالذكاء الاصطناعي"
+    }
+  ],
+  "web.admin.subtitleJobs.transcribe": [
+    {
+      "type": 0,
+      "value": "النسخ"
+    }
+  ],
+  "web.admin.subtitleJobs.translate": [
+    {
+      "type": 0,
+      "value": "الترجمة"
+    }
+  ],
+  "web.admin.subtitleJobs.unknownRequester": [
+    {
+      "type": 0,
+      "value": "صاحب الطلب غير معروف"
+    }
+  ],
+  "web.admin.subtitleJobs.week": [
+    {
+      "type": 0,
+      "value": "آخر 7 أيام"
     }
   ],
   "web.admin.subtitles.page.loadFailed": [
@@ -127140,7 +129356,7 @@
     },
     {
       "type": 0,
-      "value": " عند المزامنة التالية لتطبيق المستخدم، إذا كانت ملفاته الشخصية لا تزال تتضمنه. طُلب من هاتف "
+      "value": " عند المزامنة التالية لتطبيق المستخدم، إذا كانت ملفاته الشخصية لا تزال تتضمنه. طُلب من جهاز "
     },
     {
       "type": 1,
@@ -127168,7 +129384,7 @@
   "web.admin.users.detail.profiles.setEdits.noticeWoken": [
     {
       "type": 0,
-      "value": "تم المسح. طُلب من هاتف "
+      "value": "تم المسح. طُلب من جهاز "
     },
     {
       "type": 1,
@@ -131491,6 +133707,20 @@
       "value": "الموافقة على تسجيل الدخول"
     }
   ],
+  "web.auth.appCode.accountOnServer": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": " على "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.appCode.code": [
     {
       "type": 0,
@@ -131533,6 +133763,12 @@
       "value": "اضغط على «فتح Silo» للمتابعة في تطبيق Silo على هذا الجهاز. إذا لم يكن التطبيق مثبّتًا، فثبّته ثم عد إلى علامة التبويب هذه واضغط على «فتح Silo» مرة أخرى."
     }
   ],
+  "web.auth.appCode.manual": [
+    {
+      "type": 0,
+      "value": "إدخال الرمز يدويًا"
+    }
+  ],
   "web.auth.appCode.noScanCode": [
     {
       "type": 0,
@@ -131543,6 +133779,12 @@
     {
       "type": 0,
       "value": "فتح Silo"
+    }
+  ],
+  "web.auth.appCode.otherDevice": [
+    {
+      "type": 0,
+      "value": "المسح أو إدخال رمز بدلًا من ذلك"
     }
   ],
   "web.auth.appCode.renew": [
@@ -131567,6 +133809,18 @@
     {
       "type": 0,
       "value": "امسح هذا الرمز بالماسح في تطبيق Silo، أو اكتب عنوان الخادم والرمز أدناه أو انسخهما."
+    }
+  ],
+  "web.auth.appCode.scanJoin": [
+    {
+      "type": 0,
+      "value": "امسح الرمز ضوئيًا باستخدام تطبيق Silo لإنشاء حسابك. يمكن لأي شخص لديه هذا الرمز الانضمام بدلًا منك. احتفظ به سرًا."
+    }
+  ],
+  "web.auth.appCode.scanSession": [
+    {
+      "type": 0,
+      "value": "امسح الرمز ضوئيًا باستخدام تطبيق Silo لتسجيل الدخول. يمكن لأي شخص لديه هذا الرمز تسجيل الدخول إلى هذا الحساب. احتفظ به سرًا."
     }
   ],
   "web.auth.appCode.serverAddress": [
@@ -158206,6 +160460,377 @@
       "value": "نعم"
     }
   ],
+  "web.detail.missing.aired": [
+    {
+      "type": 0,
+      "value": "عُرضت في "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "، مفقودة، عُرضت في "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.missing.fold": [
+    {
+      "type": 0,
+      "value": "طيّ"
+    }
+  ],
+  "web.detail.missing.notifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " مطلوب بالفعل. احصل على إشعار عند اكتمال الطلب"
+    }
+  ],
+  "web.detail.missing.notifyMe": [
+    {
+      "type": 0,
+      "value": "إشعاري"
+    }
+  ],
+  "web.detail.missing.notifying": [
+    {
+      "type": 0,
+      "value": "الإشعار مفعّل"
+    }
+  ],
+  "web.detail.missing.request": [
+    {
+      "type": 0,
+      "value": "طلب"
+    }
+  ],
+  "web.detail.missing.requestHint": [
+    {
+      "type": 0,
+      "value": "يطلب "
+    },
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " لحلقاته المفقودة"
+    }
+  ],
+  "web.detail.missing.requested": [
+    {
+      "type": 0,
+      "value": "مطلوب"
+    }
+  ],
+  "web.detail.missing.requesting": [
+    {
+      "type": 0,
+      "value": "جارٍ الطلب…"
+    }
+  ],
+  "web.detail.missing.showAll": [
+    {
+      "type": 0,
+      "value": "عرض الكل"
+    }
+  ],
+  "web.detail.missing.stackAired": [
+    {
+      "type": 0,
+      "value": "عُرضت "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لا حلقات مفقودة"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "حلقة مفقودة واحدة"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "حلقتان مفقودتان"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقات مفقودة"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقةً مفقودة"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقة مفقودة"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.missing.stackDateRange": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " – "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.missing.stackLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لا حلقات مفقودة"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "حلقة مفقودة واحدة"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "حلقتان مفقودتان"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقات مفقودة"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقةً مفقودة"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقة مفقودة"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "، من "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " إلى "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": ". عرض الكل."
+    }
+  ],
+  "web.detail.missing.stackLabelOneDay": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لا حلقات مفقودة"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "حلقة مفقودة واحدة"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "حلقتان مفقودتان"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقات مفقودة"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقةً مفقودة"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقة مفقودة"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "، "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ". عرض الكل."
+    }
+  ],
+  "web.detail.missing.stopNotifyHint": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": " مطلوب بالفعل. أوقف الإشعارات للطلب بأكمله"
+    }
+  ],
+  "web.detail.missing.tag": [
+    {
+      "type": 0,
+      "value": "مفقودة"
+    }
+  ],
   "web.detail.overview.byAuthors": [
     {
       "type": 0,
@@ -158928,6 +161553,386 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.detail.seasons.missingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "، مفقود. "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لم تُعرض أي حلقة"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "عُرضت حلقة واحدة"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "عُرضت حلقتان"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "عُرضت "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقات"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "عُرضت "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقةً"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "عُرضت "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقة"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.missingMeta": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لم تُعرض أي حلقة"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "عُرضت حلقة واحدة"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "عُرضت حلقتان"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "عُرضت "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقات"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "عُرضت "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقةً"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "عُرضت "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " حلقة"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRun": [
+    {
+      "type": 0,
+      "value": "المواسم "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " مفقودة"
+    }
+  ],
+  "web.detail.seasons.missingRunCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لا مواسم"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "موسم واحد"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "موسمان"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " مواسم"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " موسمًا"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " موسم"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.seasons.missingRunFold": [
+    {
+      "type": 0,
+      "value": "طيّ"
+    }
+  ],
+  "web.detail.seasons.missingRunLabel": [
+    {
+      "type": 0,
+      "value": "المواسم من "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " إلى "
+    },
+    {
+      "type": 1,
+      "value": "last"
+    },
+    {
+      "type": 0,
+      "value": " مفقودة، "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لا مواسم"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "موسم واحد"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "موسمان"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " مواسم"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " موسمًا"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " موسم"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". عرض الكل."
+    }
+  ],
+  "web.detail.seasons.missingRunTitle": [
+    {
+      "type": 0,
+      "value": "المواسم "
+    },
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "last"
+    }
+  ],
+  "web.detail.seasons.missingTag": [
+    {
+      "type": 0,
+      "value": "مفقود"
+    }
+  ],
   "web.detail.seasons.navigationRegion": [
     {
       "type": 0,
@@ -158982,6 +161987,30 @@
     {
       "type": 1,
       "value": "count"
+    }
+  ],
+  "web.detail.seasons.upcomingLabel": [
+    {
+      "type": 1,
+      "value": "season"
+    },
+    {
+      "type": 0,
+      "value": "، قادم. يبدأ عرضه في "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.detail.seasons.upcomingTag": [
+    {
+      "type": 0,
+      "value": "قادم"
     }
   ],
   "web.detail.seasons.watchedCount": [
@@ -159630,6 +162659,127 @@
     {
       "type": 0,
       "value": "جارٍ الترجمة…"
+    }
+  ],
+  "web.detail.upcoming.airs": [
+    {
+      "type": 0,
+      "value": "تُعرض – "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.airsToday": [
+    {
+      "type": 0,
+      "value": "تُعرض اليوم"
+    }
+  ],
+  "web.detail.upcoming.cardLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "، تُعرض في "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.detail.upcoming.inDays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "اليوم"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "خلال يوم واحد"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "خلال يومين"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "خلال "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " أيام"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "خلال "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " يومًا"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "خلال "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " يوم"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.detail.upcoming.tag": [
+    {
+      "type": 0,
+      "value": "قادمة"
+    }
+  ],
+  "web.detail.upcoming.tomorrow": [
+    {
+      "type": 0,
+      "value": "غدًا"
     }
   ],
   "web.detail.versions.editionButton": [
@@ -178651,6 +181801,36 @@
       "value": "تعذّر تحميل بيانات هذا الشخص"
     }
   ],
+  "web.person.missingEmpty": [
+    {
+      "type": 0,
+      "value": "لا توجد عناوين لعرضها خارج المكتبة."
+    }
+  ],
+  "web.person.missingLoadFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر تحميل العناوين غير الموجودة في المكتبة."
+    }
+  ],
+  "web.person.missingRequestStatusFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر التحقق مما إذا كانت الطلبات مفعّلة، لذا لا يمكن طلب هذه العناوين الآن."
+    }
+  ],
+  "web.person.missingRequestsOff": [
+    {
+      "type": 0,
+      "value": "الطلبات معطّلة على هذا الخادم، لذا لا يمكن طلب هذه العناوين."
+    }
+  ],
+  "web.person.missingUnlinked": [
+    {
+      "type": 0,
+      "value": "هذا الشخص غير مرتبط بـ TMDB، لذا لا يمكن عرض العناوين غير الموجودة في المكتبة."
+    }
+  ],
   "web.person.notFoundTitle": [
     {
       "type": 0,
@@ -178709,6 +181889,18 @@
     {
       "type": 0,
       "value": "هذا الشخص غير متاح"
+    }
+  ],
+  "web.person.viewInLibrary": [
+    {
+      "type": 0,
+      "value": "في المكتبة"
+    }
+  ],
+  "web.person.viewMissing": [
+    {
+      "type": 0,
+      "value": "ليست في المكتبة"
     }
   ],
   "web.player.audioMenu.defaultBadge": [
@@ -181457,6 +184649,12 @@
       "value": "أنهى أحد المسؤولين جلسة التشغيل هذه."
     }
   ],
+  "web.player.session.endedNoProgress": [
+    {
+      "type": 0,
+      "value": "توقف التشغيل لأنه بقي متعثرًا مدة طويلة جدًا."
+    }
+  ],
   "web.player.session.endedPausedTimeout": [
     {
       "type": 0,
@@ -183506,6 +186704,12 @@
     {
       "type": 0,
       "value": "جارٍ الحفظ..."
+    }
+  ],
+  "web.profiles.editor.sharedPinDescription": [
+    {
+      "type": 0,
+      "value": "عيّن الصورة الرمزية والاسم وقواعد الوصول. لا يمكن إلا لصاحب الحساب تغيير رمز PIN المتزامن."
     }
   ],
   "web.profiles.editor.titleEdit": [
@@ -188120,6 +191324,30 @@
       "value": "إمكانية الوصول"
     }
   ],
+  "web.settings.account.password.add": [
+    {
+      "type": 0,
+      "value": "تعيين كلمة المرور"
+    }
+  ],
+  "web.settings.account.password.addDescription": [
+    {
+      "type": 0,
+      "value": "لا توجد كلمة مرور لهذا الحساب بعد. عيّن واحدة لتسجيل الدخول على موقع هذا الخادم وفي التطبيقات التي تطلب كلمة مرور."
+    }
+  ],
+  "web.settings.account.password.added": [
+    {
+      "type": 0,
+      "value": "تم تعيين كلمة المرور. يمكنك الآن تسجيل الدخول بها."
+    }
+  ],
+  "web.settings.account.password.adding": [
+    {
+      "type": 0,
+      "value": "جارٍ التعيين…"
+    }
+  ],
   "web.settings.account.password.change": [
     {
       "type": 0,
@@ -188160,6 +191388,18 @@
     {
       "type": 0,
       "value": "لا يمكن تغيير كلمة المرور المشتركة للحساب إلا من الملف الشخصي الأساسي. كلمة المرور الحالية مطلوبة."
+    }
+  ],
+  "web.settings.account.password.error.addFailed": [
+    {
+      "type": 0,
+      "value": "فشل تعيين كلمة المرور."
+    }
+  ],
+  "web.settings.account.password.error.alreadySet": [
+    {
+      "type": 0,
+      "value": "لهذا الحساب كلمة مرور بالفعل. يمكنك تغييرها في هذه الصفحة."
     }
   ],
   "web.settings.account.password.error.failed": [
@@ -189448,6 +192688,20 @@
       "value": "إزالة الجهاز"
     }
   ],
+  "web.settings.appKeys.confirm.removeAppDescription": [
+    {
+      "type": 0,
+      "value": "تؤدي إزالة "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " إلى تسجيل خروجه وإيقاف التنزيلات المستقبلية. قد تبقى الملفات المحفوظة بالفعل على الجهاز. لاستخدام هذا التطبيق مرة أخرى، اسمح به في Silo Sync."
+    }
+  ],
   "web.settings.appKeys.confirm.removeDescription": [
     {
       "type": 0,
@@ -189695,7 +192949,7 @@
   "web.settings.appKeys.row.kindApp": [
     {
       "type": 0,
-      "value": "تطبيق آخر"
+      "value": "تطبيق جهة خارجية"
     }
   ],
   "web.settings.appKeys.row.kindDevice": [
@@ -189946,6 +193200,12 @@
       "value": "تعذّرت إعادة تعيين الاختصارات"
     }
   ],
+  "web.settings.cardOverlay.saveFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر حفظ هذا الإعداد"
+    }
+  ],
   "web.settings.cardOverlay.shortcutBoth": [
     {
       "type": 0,
@@ -190036,6 +193296,12 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.settings.cardOverlay.unstartedCountsLoadFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر تحميل هذا الإعداد. حدّث الصفحة وحاول مرة أخرى."
     }
   ],
   "web.settings.connectApps.appType.jellyfin": [
@@ -195862,6 +199128,12 @@
       "value": "أدخل PIN الملف الشخصي الرئيسي للحصول على رمز لتطبيق Silo."
     }
   ],
+  "web.settings.openInSilo.providerRequired": [
+    {
+      "type": 0,
+      "value": "سجّل الدخول باستخدام المزود على هذا الموقع، ثم جرّب «الفتح في Silo» مرة أخرى."
+    }
+  ],
   "web.settings.openInSilo.title": [
     {
       "type": 0,
@@ -199530,7 +202802,7 @@
   "web.settings.signInAgain.manageDevices": [
     {
       "type": 0,
-      "value": "سجّل الدخول مجددًا لإدارة أجهزتك"
+      "value": "لمواصلة المشاهدة هنا، أدر أجهزتك في تطبيق Silo أو سجّل الدخول إلى هذا الخادم في نافذة تصفح خاصة."
     }
   ],
   "web.settings.signInAgain.useApp": [

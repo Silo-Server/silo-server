@@ -1,4 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+  type QueryFilters,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
 import { t } from "@/i18n";
 
@@ -17,12 +23,14 @@ import type {
   SubtitleSearchRequest,
   SubtitleSearchResponse,
   SubtitleUploadRequest,
+  WatchDetail,
 } from "@/api/types";
 
-import { settingsKeys, subtitleKeys } from "./keys";
+import { itemKeys, settingsKeys, subtitleKeys } from "./keys";
 import { settingWriteOptions, toastSettingWriteError } from "./settingWriteOffline";
 import { invalidateItemDetails, runOrderedPreferenceWrite } from "./trackPreferences";
 import { canonicalLanguageWireValue } from "@/lib/languageNames";
+import { UNTAGGED_SUBTITLE_LANGUAGE } from "@/player/utils/subtitleSort";
 
 interface DownloadSubtitleResponse {
   subtitle: DownloadedSubtitle;
@@ -165,6 +173,22 @@ export function useSubtitleProviderStatus() {
   });
 }
 
+async function refreshSubtitlePreference(client: QueryClient, prefId: string) {
+  const watch: QueryFilters = {
+    queryKey: [...itemKeys.all, "watchDetail"],
+    predicate: ({ state }) => {
+      const detail = state.data as WatchDetail | undefined;
+      return !detail || detail.content_id === prefId || detail.series_id === prefId;
+    },
+  };
+  // Play starts from cached data even during a refetch. Discard prefetches,
+  // but keep a mounted player's data while refreshing it. A first read can
+  // predate the save and would otherwise be reused by invalidateQueries.
+  client.removeQueries({ ...watch, type: "inactive" });
+  await client.cancelQueries(watch);
+  await Promise.all([client.invalidateQueries(watch), invalidateItemDetails(client)]);
+}
+
 /**
  * Clears the persisted subtitle override (saved when a track is manually
  * selected during playback) so profile-level auto selection applies again.
@@ -189,8 +213,8 @@ export function useDeleteSubtitlePreference() {
       ),
     // Not awaited: the write has landed, and a caller waiting on mutateAsync
     // to learn that should not also wait for these refetches.
-    onSuccess: () => {
-      void invalidateItemDetails(queryClient);
+    onSuccess: (_, prefId) => {
+      void refreshSubtitlePreference(queryClient, prefId);
       // The player and the settings screens read these keys through the
       // effective endpoint, so the cleared rows have to leave that cache too.
       void queryClient.invalidateQueries({ queryKey: [...settingsKeys.all, "values"] });
@@ -218,13 +242,18 @@ export function useSetSubtitlePreference() {
 
   return useMutation({
     ...settingWriteOptions,
-    mutationFn: ({ prefId, selection }: SetSubtitlePreferenceInput) =>
-      runOrderedPreferenceWrite("subtitle", prefId, (profileContext) =>
+    mutationFn: ({ prefId, selection }: SetSubtitlePreferenceInput) => {
+      // The picker's "unknown" is no language: the preference saves none, and
+      // the signature leaves it empty as playback inventory does. The server
+      // checks and canonicalizes every other value.
+      const language =
+        selection?.language === UNTAGGED_SUBTITLE_LANGUAGE ? "" : (selection?.language ?? "");
+      return runOrderedPreferenceWrite("subtitle", prefId, (profileContext) =>
         v2("PUT /api/v2/subtitle-prefs/{series_id}", {
           path: { series_id: prefId },
           profileContext,
           body: {
-            subtitle_language: selection?.language ?? "",
+            subtitle_language: language,
             // -1 is the "no track" sentinel the contract admits for "off".
             subtitle_track_index: selection?.track_index ?? -1,
             subtitle_mode: derivePersistedSubtitleMode(
@@ -234,7 +263,7 @@ export function useSetSubtitlePreference() {
             track_signature: selection
               ? {
                   source: selection.source,
-                  language: selection.language,
+                  language,
                   codec: selection.codec,
                   label: selection.label,
                   forced: selection.forced,
@@ -245,10 +274,11 @@ export function useSetSubtitlePreference() {
             // the profile's "Show forced subtitles" toggle.
           },
         }),
-      ),
+      );
+    },
     // Not awaited, as in useDeleteSubtitlePreference.
-    onSuccess: () => {
-      void invalidateItemDetails(queryClient);
+    onSuccess: (_, { prefId }) => {
+      void refreshSubtitlePreference(queryClient, prefId);
     },
     onError: (err) => {
       toastSettingWriteError(err, t("web.common.toast.subtitles.savePreferenceFailed"));

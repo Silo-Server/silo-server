@@ -135,7 +135,7 @@ func (s *MetadataService) localItemIdentityOutcome(ctx context.Context, folderID
 	// The re-anchoring refresh is a manual one, which an admin's Identify
 	// choice outranks: then the item keeps its identity and nothing local
 	// applies.
-	if kept, err := s.localIdentityConflict(ctx, ModeManualRefresh, item.ContentID, []localIdentityHint{{ids: declared}}, stored, stale); err != nil || kept {
+	if kept, err := s.localIdentityConflict(ctx, ModeManualRefresh, item.ContentID, []localIdentityHint{{ids: declared}}, stored, durable, stale); err != nil || kept {
 		return localReapplyNone, err
 	}
 	live := maps.Clone(declared)
@@ -322,7 +322,7 @@ func (s *MetadataService) reapplyLocalSeriesChildren(
 		return nil
 	}
 	providerIDs := canonicalIdentityProviderIDs(storedIdentityProviderIDs(series))
-	written, err := s.persistSeasonAndEpisodeRows(ctx, series, providerIDs, language, language, seasons, episodes, MergeReplaceUnlocked)
+	_, written, err := s.persistSeasonAndEpisodeRows(ctx, series, providerIDs, language, language, seasons, episodes, MergeReplaceUnlocked)
 	if written && hasProviderChildRows(seasons, episodes) {
 		// Only rows a provider answered for change what the series-wide passes
 		// read: an artwork-only write sets a slot and nothing they look at.

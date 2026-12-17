@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Silo-Server/silo-server/internal/secret"
 )
@@ -47,6 +48,7 @@ func (r *runtimeConfigBackfillRows) CommandTag() pgconn.CommandTag              
 func (r *runtimeConfigBackfillRows) FieldDescriptions() []pgconn.FieldDescription { return nil }
 func (r *runtimeConfigBackfillRows) Values() ([]any, error)                       { return nil, nil }
 func (r *runtimeConfigBackfillRows) RawValues() [][]byte                          { return nil }
+func (r *runtimeConfigBackfillRows) TypeMap() *pgtype.Map                         { return pgtype.NewMap() }
 func (r *runtimeConfigBackfillRows) Conn() *pgx.Conn                              { return nil }
 
 type runtimeConfigBackfillExec struct {

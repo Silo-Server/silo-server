@@ -81,6 +81,7 @@ func runMain() int {
 	var lists listFlag
 	flag.Var(&lists, "list", "file naming the pinned tests; repeat to run several lists in one pass")
 	shared := flag.Bool("shared", false, "run every package against SILO_TEST_DATABASE_URL instead of a copy of it")
+	shard := flag.String("shard", "all", "package shard to run: all, 1/2 or 2/2")
 	flag.Parse()
 	if len(lists) == 0 {
 		lists = listFlag{"scripts/ci/db-pins.txt"}
@@ -89,6 +90,11 @@ func runMain() int {
 	pins, err := readLists(lists)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "dbpins: %v\n", err)
+		return 1
+	}
+	pins, err = selectShard(pins, *shard)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "dbpins:", err)
 		return 1
 	}
 	// GOWORK=off: in a workspace, go list -m prints every module.
@@ -264,15 +270,44 @@ func parseList(data string) ([]pin, error) {
 	return pins, nil
 }
 
-// goTestArgs runs exactly the pinned tests, uncached: the test cache cannot
-// see the database the results depend on.
-func goTestArgs(pins []pin, shared bool) []string {
-	var names, dirs []string
+// Alternate packages in priority order after validating both complete lists.
+// The backup round trips alone take longer than a shard of other packages,
+// so alternate those tests too. Each runner has its own migrated database.
+func selectShard(pins []pin, shard string) ([]pin, error) {
+	var index int
+	switch shard {
+	case "all":
+		return pins, nil
+	case "1/2":
+		index = 0
+	case "2/2":
+		index = 1
+	default:
+		return nil, fmt.Errorf("invalid shard %q: want all, 1/2 or 2/2", shard)
+	}
+	assignment := make(map[string]int)
+	for i, dir := range packageDirs(pins, false) {
+		assignment[dir] = i % 2
+	}
+	var group []pin
+	for _, p := range pins {
+		if assignment[p.dir] == index {
+			group = append(group, p)
+		}
+		if p.dir == "./internal/backup" {
+			assignment[p.dir] = 1 - assignment[p.dir]
+		}
+	}
+	if len(group) == 0 {
+		return nil, fmt.Errorf("shard %s has no tests", shard)
+	}
+	return group, nil
+}
+
+func packageDirs(pins []pin, shared bool) []string {
+	var dirs []string
 	pinCounts := make(map[string]int)
 	for _, p := range pins {
-		if !slices.Contains(names, p.test) {
-			names = append(names, p.test)
-		}
 		if pinCounts[p.dir] == 0 {
 			dirs = append(dirs, p.dir)
 		}
@@ -288,6 +323,19 @@ func goTestArgs(pins []pin, shared bool) []string {
 			return cmp.Compare(pinCounts[b], pinCounts[a])
 		})
 	}
+	return dirs
+}
+
+// goTestArgs runs exactly the pinned tests, uncached: the test cache cannot
+// see the database the results depend on.
+func goTestArgs(pins []pin, shared bool) []string {
+	var names []string
+	for _, p := range pins {
+		if !slices.Contains(names, p.test) {
+			names = append(names, p.test)
+		}
+	}
+	dirs := packageDirs(pins, shared)
 	return append([]string{"test", "-count=1", "-json", "-run", "^(" + strings.Join(names, "|") + ")$"}, dirs...)
 }
 

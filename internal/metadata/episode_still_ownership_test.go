@@ -73,7 +73,7 @@ func TestPersistQueuesStillsOnlyForOwnedEpisodes(t *testing.T) {
 	secondStill := "file:///media/Show/S01E02-thumb.jpg"
 	persist := func() {
 		t.Helper()
-		_, err := service.persistSeasonAndEpisodeRows(
+		_, _, err := service.persistSeasonAndEpisodeRows(
 			context.Background(), series, map[string]string{"tvdb": "456"}, "en", "en",
 			[]SeasonResult{{SeasonNumber: 1, Title: "Season 1"}},
 			[]EpisodeResult{

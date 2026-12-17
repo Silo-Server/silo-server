@@ -37,7 +37,6 @@ import {
   useItemMarkers,
   useResetFileMarkers,
   useSetFileMarkers,
-  useSetItemMarkers,
 } from "@/hooks/queries/markers";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
 import { formatTime, preferredDateLocale } from "@/lib/datetime";
@@ -203,16 +202,11 @@ function MarkerEditorBody({
   const fileMarkers = useFileMarkers(itemId, fileId, { enabled: byFile });
   const itemHistory = useItemMarkerHistory(itemId, { enabled: isAdmin && !byFile, limit: 25 });
   const fileHistory = useFileMarkerHistory(fileId, { enabled: isAdmin && byFile, limit: 25 });
-  const setItemMarkers = useSetItemMarkers(itemId);
   const setFileMarkers = useSetFileMarkers(itemId);
   const resetMarkers = useResetFileMarkers(itemId);
   const capabilities = useMarkerCapabilities();
   const canReset = !capabilities.isError && capabilities.data?.manual_reset === true;
-  const saving = setItemMarkers.isPending || setFileMarkers.isPending || resetMarkers.isPending;
-  const save = (body: SetMarkersRequest, onSaved: () => void) => {
-    if (fileId != null) setFileMarkers.mutate({ fileId, body }, { onSuccess: onSaved });
-    else setItemMarkers.mutate(body, { onSuccess: onSaved });
-  };
+  const saving = setFileMarkers.isPending || resetMarkers.isPending;
   const markers = byFile ? fileMarkers : itemMarkers;
   const { data, isError } = markers;
   // The form pins the markers it opens with, so a stale cached read (another
@@ -278,7 +272,9 @@ function MarkerEditorBody({
         <MarkerEditorForm
           key={data.file_id}
           data={data}
-          save={save}
+          save={(body, onSaved) =>
+            setFileMarkers.mutate({ fileId: data.file_id, body }, { onSuccess: onSaved })
+          }
           // The file the form read, which an item read names too.
           reset={
             canReset

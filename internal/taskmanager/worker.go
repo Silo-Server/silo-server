@@ -122,6 +122,11 @@ func (w *taskWorker) infoLocked() TaskInfo {
 		info.StartedAt = &started
 	}
 	info.ManualOnly = isManualOnly(w.task)
+	if !w.manager.schedules(w.task) {
+		// Paused tasks have no live timers. Keep their saved schedule visible
+		// in the task list and detail view without advertising a next run.
+		info.Triggers = slices.Clone(w.schedule)
+	}
 
 	var earliest time.Time
 	for _, tr := range w.triggers {
@@ -158,7 +163,7 @@ func (w *taskWorker) setTriggers(configs []TriggerConfig, factory func(TriggerCo
 	w.triggerGen++
 	configs = normalizedTriggers(configs)
 	w.schedule = configs
-	if w.isRetired() {
+	if w.isRetired() || !w.manager.schedules(w.task) {
 		configs = nil
 	}
 	// A run that completed after the caller chose lastResult rearmed no

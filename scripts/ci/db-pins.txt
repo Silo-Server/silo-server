@@ -140,8 +140,17 @@
 ./internal/catalog TestPlayableTargetResolverResumesDeepInsideLongSeries
 ./internal/catalog TestPlayableTargetResolverStaleCompletedProgressPlan
 ./internal/catalog TestPlayableTargetResolverAnchoredCompletedRangePlan
-./internal/catalog TestCatalogOverlaySummariesPreserveLegacyWinners
+./internal/catalog TestCatalogOverlaySummariesBreakTiesLikeSections
+# Card badges use a Limit over the rank index for each card.
+./internal/catalog TestOverlaySummariesReadWinnersFromRankIndexDB
+# Card badges look up a long card list in bounded statements, each card once.
+./internal/catalog TestOverlaySummariesQueryBoundedBatchesDB
 ./internal/catalog TestPlayableTargetsPostgresMatchesGeneral
+
+# Season badges: the parked-row check on episodes a multi-episode file spans
+# probes the episode's file place once per spanned row, so a page of series
+# with many parked rows reads its episodes a fixed number of times.
+./internal/catalog TestSeriesSeasonAvailabilityParkedRowsPlanDB
 
 # One series' watch rollup runs on a generic plan that looks up each episode's
 # completed history instead of hashing a heavy profile's whole history.
@@ -166,6 +175,10 @@
 # order, with no Sort node.
 ./internal/catalog TestRatingsPageIndexDB
 ./internal/catalog TestLibraryCollectionContinuationDB
+
+# Watched episodes by date viewed stream the plays in time order: no Sort over
+# the plays, per-play probes, and a per-play catalog lookup.
+./internal/catalog TestCatalogDateViewedStreamPlanDB
 
 # Collection artwork: tag reads refresh usage at most daily and keep active
 # variants out of retirement.
@@ -390,6 +403,9 @@
 # their details as one batch and answer exactly what per-item lookups did.
 ./internal/jellycompat TestCompatDetailBatchesMatchPerItemDB
 
+# Episode pages release their rows before resolving artwork in batches.
+./internal/jellycompat TestCompatEpisodeArtworkBatchesDB
+
 # A Jellyfin item request resolves the viewer access scope once, however many
 # catalog reads in the request need it.
 ./internal/jellycompat TestCompatEpisodeItemResolvesScopeOnceDB
@@ -414,3 +430,4 @@
 # The scan-cost write counter sees writes inside CTEs and triggers, and
 # setup writes do not leak into a measured interval.
 ./internal/metadata TestScanCostCounterSeesNestedWritesDB
+./internal/historyimport TestMappingTargetsInOneRead

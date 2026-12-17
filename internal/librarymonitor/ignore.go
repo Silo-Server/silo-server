@@ -26,21 +26,17 @@ var ignoredNamePatterns = []string{
 	"lost+found",
 }
 
-// Ignore-file names honored by the walk. See
+// markerNoMedia is the ignore file that excludes its whole directory. See
 // docs/architecture/scanner-ignore-files.md.
-const (
-	markerNoMedia      = ".nomedia"
-	ignoreFileName     = ".ignore"
-	siloIgnoreFileName = ".siloignore"
-)
+const markerNoMedia = ".nomedia"
 
 // ignoreFile reports whether name is a file that sets ignore rules for its
-// directory: .nomedia and a marker .ignore exclude it (see dirSkipped), and
-// the patterns in .ignore and .siloignore exclude entries in it. Such files
-// are never reported as changes themselves; a change to one re-checks and
-// rescans its directory.
+// directory (scanner.IsIgnoreFile): .nomedia and a marker .ignore exclude it
+// (see dirSkipped), and the patterns in .ignore and .siloignore exclude
+// entries in it. Such files are never reported as changes themselves; a
+// change to one re-checks and rescans its directory.
 func ignoreFile(name string) bool {
-	return name == markerNoMedia || name == ignoreFileName || name == siloIgnoreFileName
+	return scanner.IsIgnoreFile(name)
 }
 
 // ignoredName reports whether a file or directory name matches the fixed

@@ -9,7 +9,6 @@ import {
   getItemMarkers,
   resetFileMarkers,
   setFileMarkers,
-  setItemMarkers,
 } from "@/api/v2/markers";
 import { v2 } from "@/api/v2/request";
 import { adminKeys, itemKeys } from "@/hooks/queries/keys";
@@ -24,36 +23,16 @@ export function useItemMarkers(itemId: string | undefined, options?: { enabled?:
   });
 }
 
-/** Sets/clears manual markers on a catalog item's primary file. */
-export function useSetItemMarkers(itemId: string | undefined) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: SetMarkersRequest) => setItemMarkers(itemId ?? "", body),
-    onSuccess: (data) => {
-      toast.success(t("web.common.toast.markers.saved"));
-      if (itemId) {
-        queryClient.setQueryData(itemKeys.markers(itemId), data);
-        queryClient.setQueryData(itemKeys.fileMarkers(itemId, data.file_id), data);
-        invalidateItemMarkerViews(queryClient, itemId);
-      }
-    },
-    onError: (error: unknown) => {
-      toast.error(
-        error instanceof Error ? error.message : t("web.common.toast.markers.saveFailed"),
-      );
-    },
-  });
-}
-
 /** Loads the markers + provenance for one file (one version of an item). */
 export function useFileMarkers(
   itemId: string,
   fileId: number | undefined,
   options?: { enabled?: boolean },
 ) {
+  const id = String(fileId ?? 0);
   return useQuery({
-    queryKey: itemKeys.fileMarkers(itemId, fileId ?? 0),
-    queryFn: ({ signal }) => getFileMarkers(fileId ?? 0, signal),
+    queryKey: itemKeys.fileMarkers(itemId, id),
+    queryFn: ({ signal }) => getFileMarkers(id, signal),
     enabled: fileId != null && (options?.enabled ?? true),
     staleTime: 30_000,
   });
@@ -66,11 +45,19 @@ export function useFileMarkers(
 export function useSetFileMarkers(itemId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ fileId, body }: { fileId: number; body: SetMarkersRequest }) =>
+    mutationFn: ({ fileId, body }: { fileId: string; body: SetMarkersRequest }) =>
       setFileMarkers(fileId, body),
     onSuccess: (data) => {
       toast.success(t("web.common.toast.markers.saved"));
-      storeFileMarkers(queryClient, itemId, data);
+      queryClient.setQueryData(itemKeys.fileMarkers(itemId, data.file_id), data);
+      // A reopened form takes its initial values from the cache before the
+      // refetch can tell us whether the primary file changed.
+      const itemKey = itemKeys.markers(itemId);
+      queryClient.setQueryData<FileMarkersResponse>(itemKey, (current) =>
+        current?.file_id === data.file_id ? data : undefined,
+      );
+      void queryClient.invalidateQueries({ queryKey: itemKey, exact: true });
+      invalidateItemMarkerViews(queryClient, itemId);
     },
     onError: (error: unknown) => {
       toast.error(
@@ -105,7 +92,7 @@ export function useMarkerCapabilities(enabled = true) {
 export function useResetFileMarkers(itemId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (fileId: number) => resetFileMarkers(fileId),
+    mutationFn: (fileId: string) => resetFileMarkers(fileId),
     onSuccess: () => {
       toast.success(t("web.common.toast.markers.reset"));
       // The item prefix covers the item read and every file read under it.
@@ -136,15 +123,6 @@ export function useFileMarkerHistory(
     enabled: fileId != null && (options?.enabled ?? true),
     staleTime: 30_000,
   });
-}
-
-/** Stores one file's markers as a write returned them. */
-function storeFileMarkers(queryClient: QueryClient, itemId: string, data: FileMarkersResponse) {
-  queryClient.setQueryData(itemKeys.fileMarkers(itemId, data.file_id), data);
-  // The item read may name this file, so drop it too; exact, so the file
-  // entry just written stays fresh.
-  void queryClient.invalidateQueries({ queryKey: itemKeys.markers(itemId), exact: true });
-  invalidateItemMarkerViews(queryClient, itemId);
 }
 
 /**
