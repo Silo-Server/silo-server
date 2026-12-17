@@ -253,7 +253,13 @@ func (h *MarkersHandler) ResetMarkers(ctx context.Context, access catalog.Access
 		return FileMarkersView{}, h.markerWriteError(ctx, file.ID, err, "reset", "Failed to reset markers")
 	}
 	if len(reset) == 0 {
-		return h.fileMarkersView(ctx, file), nil
+		// Nothing was manual once the row was locked. Another write, such as
+		// a concurrent reset, may have changed it since it was read above.
+		current, err := h.reloadMarkerFile(ctx, file.ID)
+		if err != nil {
+			return FileMarkersView{}, h.markerWriteError(ctx, file.ID, err, "reload after reset", "Failed to reload markers")
+		}
+		return h.fileMarkersView(ctx, current), nil
 	}
 	refreshed, err := h.reloadAndNotify(ctx, file.ID)
 	if err != nil {

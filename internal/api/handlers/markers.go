@@ -220,17 +220,23 @@ func MarkerRequestAuditContext(ctx context.Context, userAgent string) context.Co
 }
 
 func (h *MarkersHandler) reloadAndNotify(ctx context.Context, fileID int) (*models.MediaFile, error) {
-	refreshed, err := h.Files.GetByID(ctx, fileID)
-	if err != nil || refreshed == nil {
-		if err == nil {
-			err = scanner.ErrFileNotFound
-		}
+	refreshed, err := h.reloadMarkerFile(ctx, fileID)
+	if err != nil {
 		return nil, err
 	}
 	if h.Notifier != nil {
 		h.Notifier.MarkersUpdated(ctx, refreshed)
 	}
 	return refreshed, nil
+}
+
+// reloadMarkerFile reads the file again after a marker write.
+func (h *MarkersHandler) reloadMarkerFile(ctx context.Context, fileID int) (*models.MediaFile, error) {
+	file, err := h.Files.GetByID(ctx, fileID)
+	if err == nil && file == nil {
+		err = scanner.ErrFileNotFound
+	}
+	return file, err
 }
 
 // maybeContribute fires a best-effort, detached contribution run for the

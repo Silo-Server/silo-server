@@ -316,11 +316,20 @@ describe("MarkerEditor", () => {
     expect(screen.queryByRole("button", { name: "Use automatic markers" })).toBeNull();
   });
 
-  it("offers no automatic markers on a server that cannot reset them", async () => {
+  it.each([
+    [
+      "the server cannot reset them",
+      () => {
+        throw new Error("not found");
+      },
+    ],
+    [
+      "the server won't let this caller reset them",
+      { state: "available", allowed: false, manual_reset: true },
+    ],
+  ])("offers no automatic markers when %s", async (_, capabilities) => {
     answerMarkers();
-    v2Recorder.answer("GET /api/v2/markers/capabilities", () => {
-      throw new Error("not found");
-    });
+    v2Recorder.answer("GET /api/v2/markers/capabilities", capabilities);
     renderEditor({ versions: [hd], defaultFileId: hd.file_id });
 
     expect(await screen.findByLabelText("Intro start")).toHaveValue("1:00");

@@ -205,7 +205,10 @@ function MarkerEditorBody({
   const setFileMarkers = useSetFileMarkers(itemId);
   const resetMarkers = useResetFileMarkers(itemId);
   const capabilities = useMarkerCapabilities();
-  const canReset = !capabilities.isError && capabilities.data?.manual_reset === true;
+  const canReset =
+    !capabilities.isError &&
+    capabilities.data?.allowed === true &&
+    capabilities.data?.manual_reset === true;
   const saving = setFileMarkers.isPending || resetMarkers.isPending;
   const markers = byFile ? fileMarkers : itemMarkers;
   const { data, isError } = markers;

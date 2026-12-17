@@ -197,6 +197,44 @@ func TestMarkerServiceResetFillsOnlyTheResetFile(t *testing.T) {
 	}
 }
 
+// markerRacedResetWriter stands in for a reset that another reset beat to
+// the row: by the time it holds the row, nothing on it is manual.
+type markerRacedResetWriter struct {
+	markerServiceWriter
+	files map[int]*models.MediaFile
+	after *models.MediaFile
+}
+
+func (w *markerRacedResetWriter) ResetManualMarkers(_ context.Context, id int, _ []string) ([]string, error) {
+	w.files[id] = w.after
+	return nil, nil
+}
+
+// A reset that finds nothing manual answers with the markers as they are once
+// it holds the row, not as the request first read them, since a concurrent
+// reset may have handed them back in between.
+func TestMarkerServiceNoOpResetAnswersWithTheCurrentMarkers(t *testing.T) {
+	manual := models.MarkerSourceManual
+	start, end := 10.0, 20.0
+	byID := map[int]*models.MediaFile{5: {ID: 5, ContentID: "item", Duration: 100, IntroStart: &start, IntroEnd: &end, IntroMarkersSource: &manual}}
+	files := fakeMarkerFiles{byID: byID}
+	w := &markerRacedResetWriter{files: byID, after: &models.MediaFile{ID: 5, ContentID: "item", Duration: 100}}
+	n := &markerServiceNotifier{}
+	h := newTestMarkersHandler(files, w, nil, nil, n, nil)
+	h.Authorizer = &MediaFileAuthorizer{FileResolver: files, ItemAccess: stubItemAccessChecker{}}
+
+	view, err := h.ResetMarkers(t.Context(), catalog.AccessFilter{}, 5, nil)
+	if err != nil {
+		t.Fatalf("ResetMarkers: %v", err)
+	}
+	if view.Intro.Start != nil || view.Intro.Source != nil {
+		t.Fatalf("intro = %v from %v, want the cleared marker the other reset left", view.Intro.Start, view.Intro.Source)
+	}
+	if n.calls != 0 {
+		t.Fatalf("notifications=%d, want none for a reset that changed nothing", n.calls)
+	}
+}
+
 func TestMarkerServiceResetRejectsUnknownKindBeforeWriting(t *testing.T) {
 	h, w, n := markerServiceFixture()
 	_, err := h.ResetMarkers(t.Context(), catalog.AccessFilter{}, 5, []string{"intro", "unknown"})
