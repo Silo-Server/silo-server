@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus/testutil"
+
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
 	"github.com/Silo-Server/silo-server/internal/nodesessions"
@@ -605,6 +607,11 @@ func TestSyncFailureKeepsOpenResponses(t *testing.T) {
 		t.Fatalf("admitted id during the outage = %v %v", denied, err)
 	}
 
+	// The proxy says how old its knowledge is: nothing has reconciled yet.
+	if last := rev.LastReconciled(); !last.IsZero() {
+		t.Fatalf("a failed reconcile was dated %v", last)
+	}
+
 	core.set(func(c *syncCore) { c.syncErr = nil })
 	if err := rev.Reconcile(t.Context()); err != nil {
 		t.Fatal(err)
@@ -614,11 +621,15 @@ func TestSyncFailureKeepsOpenResponses(t *testing.T) {
 	default:
 		t.Fatal("the first successful sync did not cut the ended session")
 	}
+	last := rev.LastReconciled()
+	if last.IsZero() || testutil.ToFloat64(revocationLastReconcile) != float64(last.UnixNano())/float64(time.Second) {
+		t.Fatalf("the successful reconcile was dated %v, gauge %v", last, testutil.ToFloat64(revocationLastReconcile))
+	}
 }
 
-// An authorize answer that was in flight when a sync revoked its session
-// serves its own request but is not cached, so it cannot bring the revoked
-// authority back.
+// An authorize answer that was in flight when a sync revoked its session is
+// neither served nor cached: its request asks again and is refused, so the
+// late answer cannot bring the revoked authority back.
 func TestLateAuthorizeCannotResurrectRevokedGrant(t *testing.T) {
 	core := newSyncCore()
 	core.cards["play-1"] = proxyauthtest.Card("play-1", "/media/movie.mkv")

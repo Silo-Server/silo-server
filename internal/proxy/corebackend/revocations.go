@@ -68,6 +68,10 @@ var (
 		Name: "silo_proxy_revocation_syncs_total",
 		Help: "Calls of a key-only proxy to the core's self/proxy/sync, by kind (reconcile: the periodic one; first_use: the check of ids a token route has not seen) and result (ok, error).",
 	}, []string{"kind", "result"})
+	revocationLastReconcile = promauto.NewGauge(prometheus.GaugeOpts{
+		Name: "silo_proxy_revocation_last_reconcile_timestamp_seconds",
+		Help: "When a key-only proxy last reconciled with the core (self/proxy/sync), as a Unix time; an idle proxy with nothing to list counts. While it stands still the proxy has not heard of any revocation since: open responses and admitted sessions keep serving on what the proxy last knew. 0 until the first reconcile.",
+	})
 	revocationsApplied = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "silo_proxy_revocations_applied_total",
 		Help: "What a key-only proxy's sync answers revoked, by kind: denied (a playback session or transport id), login (a login session), stale_grant (a cached grant the core replaced).",
@@ -108,11 +112,15 @@ type RevocationsOptions struct {
 //
 // A token route's first use of an id the proxy has not reconciled (after a
 // restart, or a new session) is checked with the core before it serves:
-// concurrent first uses share one call, at most one in flight, so a busy
-// proxy that restarts does not run into the core's rate limit. A check that
-// fails is answered 503 by the server. A reconcile that fails changes
-// nothing: it never invents a revocation, and open responses keep serving
-// until a reconcile succeeds.
+// concurrent first uses share one call, at most one in flight and their
+// starts firstUseGap apart, so a busy proxy that restarts stays inside the
+// sync budget on the core. A check that fails is answered 503 by the
+// server. A reconcile that fails changes nothing: it never invents a
+// revocation, and open responses keep serving until a reconcile succeeds,
+// however long that takes. That is deliberate (a core that cannot be
+// reached must not end every viewer's playback; see "When the core cannot
+// be reached" in docs/architecture/proxy-nodes.md), and LastReconciled and
+// its gauge say how old the proxy's knowledge is.
 type Revocations struct {
 	core nodecontrol.ProxyCore
 	opts RevocationsOptions
@@ -129,6 +137,8 @@ type Revocations struct {
 	sending       bool
 	firstUseAfter time.Time
 	lastWarn      time.Time
+	// lastReconciled is when a reconcile last succeeded.
+	lastReconciled time.Time
 }
 
 // identity is a playback session or transport id, and which of the two it is.
@@ -371,12 +381,33 @@ func (r *Revocations) Reconcile(ctx context.Context) error {
 		grants = r.opts.Grants.Snapshot()
 	}
 	if len(sessions)+len(transports)+len(logins)+len(grants) == 0 {
+		r.reconciled()
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, syncDeadline)
 	defer cancel()
-	_, err := r.syncAll(ctx, "reconcile", sessions, transports, logins, grants, false)
-	return err
+	if _, err := r.syncAll(ctx, "reconcile", sessions, transports, logins, grants, false); err != nil {
+		return err
+	}
+	r.reconciled()
+	return nil
+}
+
+// reconciled dates a reconcile that left nothing unasked.
+func (r *Revocations) reconciled() {
+	now := r.now()
+	r.mu.Lock()
+	r.lastReconciled = now
+	r.mu.Unlock()
+	revocationLastReconcile.Set(float64(now.UnixNano()) / float64(time.Second))
+}
+
+// LastReconciled is when the proxy last reconciled with the core; the zero
+// time before the first.
+func (r *Revocations) LastReconciled() time.Time {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.lastReconciled
 }
 
 // reconcileIDs is the session and transport ids a reconcile lists: those of
@@ -605,7 +636,11 @@ func (r *Revocations) warn(ctx context.Context, err error) {
 		return
 	}
 	r.lastWarn = now
+	last := r.lastReconciled
 	r.mu.Unlock()
-	slog.WarnContext(ctx, "revocation sync with the core failed; open responses keep serving until it succeeds",
-		"component", "proxy", "error", err)
+	attrs := []any{"component", "proxy", "error", err}
+	if !last.IsZero() {
+		attrs = append(attrs, "last_reconciled_seconds_ago", int(now.Sub(last).Seconds()))
+	}
+	slog.WarnContext(ctx, "revocation sync with the core failed; open responses keep serving until it succeeds", attrs...)
 }
