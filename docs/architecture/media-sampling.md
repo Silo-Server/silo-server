@@ -559,15 +559,16 @@ must use the returned height and reject chunks whose geometry differs.
   without B-frames, decoded every keyframe either way. So an H.264 list
   that fails as `empty` without a message takes the reference-picture
   window too, and that window checks its own result: a sample whose
-  keyframe packet did not decode, or that lies more than 2 seconds past
-  the last video packet before it while more packets follow (the demuxer
-  skipping a zeroed region of a damaged file), counts as filled, against
-  the normal 10 % limit unless the window itself logs a drop. A keyframe
-  packet without a time fails the window, since it leaves those samples
-  unknown. A damaged H.264 file that failed without the retry still
-  fails, after one extra read of the failing chunk's span, unless its
-  damage fits within the fill limit. Direct window reads and other codecs
-  still need a dropped-keyframe message for an extra read.
+  keyframe packet did not decode, or after whose keyframe a stretch of
+  more than 2 seconds without video packets starts before the sample (the
+  demuxer skipping a zeroed region of a damaged file, which may hide the
+  sample's own keyframe), counts as filled, against the normal 10 % limit
+  unless the window itself logs a drop. A keyframe packet without a time
+  fails the window, since it leaves those samples unknown. A damaged H.264
+  file that failed without the retry still fails, after one extra read of
+  the failing chunk's span, unless its damage fits within the fill limit.
+  Direct window reads and other codecs still need a dropped-keyframe
+  message for an extra read.
 - Skipped pictures do not advance the decoder's count, so keyframes a whole
   count cycle apart (256 pictures with the common 8-bit count) collide in a
   keyframes-only window too, and H.264 windows discard keyframes as lists

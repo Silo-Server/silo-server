@@ -78,9 +78,10 @@ type Window struct {
 	referencePictures bool
 	// verifyKeyframes checks the window that replaces an empty H.264 list
 	// against its packet times when the decoder reported no dropped
-	// keyframe: a sample whose own keyframe did not decode, or that lies in
-	// a stretch without video packets, counts as filled. It is set only by
-	// the samples fallback, never sent to another node.
+	// keyframe: a sample whose keyframe did not decode, or after whose
+	// keyframe a stretch without video packets starts before the sample,
+	// counts as filled. It is set only by the samples fallback, never sent
+	// to another node.
 	verifyKeyframes bool
 }
 
