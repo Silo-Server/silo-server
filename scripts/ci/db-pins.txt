@@ -161,6 +161,12 @@
 # matches the per-episode rollup, unanchored episode IDs included.
 ./internal/userstore/pgstore TestSeriesWatchCountsReadsProgressByKeyRangeDB
 
+# Per-row completed-progress probes read by primary key in their generic
+# plans, never through the completed-history cursor index, which cannot seek
+# one item: card played flags and the hide-watched watchlist's episode check.
+./internal/userstore/pgstore TestItemUserFlagsPlayedProbeUsesPrimaryKeyDB
+./internal/catalog TestWatchlistVisibleSeriesProbeUsesPrimaryKeyDB
+
 # Home Recently Added TV: the newest cards take one round trip for the cutoff
 # and one for the window, with the JIT guard in the same batches.
 ./internal/catalog TestRecentTVListNewestRoundTrips
