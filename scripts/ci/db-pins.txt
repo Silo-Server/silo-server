@@ -135,11 +135,13 @@
 
 # Card play targets: leaf cards and a validated anchor hint resolve without a
 # watch-progress query, a page of cards reads the profile's resumable progress
-# once, and the PostgreSQL path picks what the general path picks.
+# once, a walked episode's completion is a primary-key lookup, and the
+# PostgreSQL path picks what the general path picks.
 ./internal/catalog TestPlayableTargetResolverProfileStateAvailabilityAndAccess
 ./internal/catalog TestPlayableTargetResolverResumesDeepInsideLongSeries
 ./internal/catalog TestPlayableTargetResolverStaleCompletedProgressPlan
 ./internal/catalog TestPlayableTargetResolverAnchoredCompletedRangePlan
+./internal/catalog TestPlayableTargetResolverLocalSeriesCompletionLookupPlan
 ./internal/catalog TestCatalogOverlaySummariesBreakTiesLikeSections
 # Card badges use a Limit over the rank index for each card.
 ./internal/catalog TestOverlaySummariesReadWinnersFromRankIndexDB
