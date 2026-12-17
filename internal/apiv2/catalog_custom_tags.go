@@ -28,7 +28,7 @@ type CatalogCustomTagCollectionOutput struct {
 func registerCatalogCustomTags(reg *Registry) {
 	op := viewerOperation(humaOp(http.MethodGet, Prefix+"/catalog/custom-tags", "listCatalogCustomTags", "catalog",
 		"The custom tags on the movies and series the caller can see, most used first, for the metadata editor and a profile's excluded_tags."))
-	Register(reg, op, reg.listCatalogCustomTags)
+	Register(reg, withOrigins(op, grantedCatalogRead), reg.listCatalogCustomTags)
 }
 
 func (reg *Registry) listCatalogCustomTags(ctx context.Context, _ *struct{}) (*CatalogCustomTagCollectionOutput, error) {

@@ -197356,6 +197356,12 @@
           "catalog"
         ],
         "x-silo-class": "profile_scoped",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "allowed",
+            "reason": "reading the catalog"
+          }
+        },
         "x-silo-service-backed": true
       }
     },
