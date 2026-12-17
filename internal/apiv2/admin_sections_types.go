@@ -21,7 +21,7 @@ type AdminSection struct {
 	ItemLimit   int           `json:"item_limit"`
 	Config      SectionConfig `json:"config"`
 	Enabled     bool          `json:"enabled"`
-	WebOnly     bool          `json:"web_only" doc:"Keeps the section off every client but the web app while it is its page's first featured section, the one the web shows as the banner: a viewer section read then answers it only to a caller whose X-Silo-Client-Family is web. Once another featured section comes first, every client gets it as a regular row. Always false on a section that is not featured."`
+	WebOnly     bool          `json:"web_only" doc:"Keeps the section off every client but the web app while it is its page's featured section, the one the web shows as the banner: a viewer section read then answers it only to a caller whose X-Silo-Client-Family is web. A page has one featured section, so making another section featured clears this. Always false on a section that is not featured."`
 	CreatedAt   Instant       `json:"created_at"`
 	UpdatedAt   Instant       `json:"updated_at"`
 	SectionTitleKey

@@ -217,6 +217,11 @@ func (r *Repository) attemptMutation(ctx context.Context, m sectionMutation, wri
 	for _, section := range m.incoming {
 		surfaces = append(surfaces, surfaceOf(section.Scope, section.LibraryID))
 	}
+	heroes, err := featuredRowsBeside(ctx, tx, m.incoming)
+	if err != nil {
+		return err
+	}
+	ids = append(ids, heroes...)
 	if len(ids) > 0 {
 		rows, err := tx.Query(ctx, `SELECT id FROM page_sections WHERE id=ANY($1) ORDER BY id FOR UPDATE`, ids)
 		if err != nil {
@@ -253,8 +258,7 @@ func (r *Repository) attemptMutation(ctx context.Context, m sectionMutation, wri
 	return tx.Commit(ctx)
 }
 func (r *Repository) Create(ctx context.Context, s *PageSection) (out *PageSection, err error) {
-	m := withHeroSurfaces(sectionMutation{incoming: []*PageSection{s}})
-	err = r.mutate(ctx, m, func(ctx context.Context) error {
+	err = r.mutate(ctx, sectionMutation{incoming: []*PageSection{s}}, func(ctx context.Context) error {
 		var e error
 		if out, e = r.create(ctx, s); e != nil {
 			return e
@@ -266,49 +270,60 @@ func (r *Repository) Create(ctx context.Context, s *PageSection) (out *PageSecti
 func (r *Repository) Update(ctx context.Context, s *PageSection) error {
 	m := rowMutation(s.ID)
 	m.incoming = []*PageSection{s}
-	return r.mutate(ctx, withHeroSurfaces(m), func(ctx context.Context) error { return r.updateHero(ctx, s) })
+	return r.mutate(ctx, m, func(ctx context.Context) error { return r.updateHero(ctx, s) })
 }
 func (r *Repository) UpdateIfRevision(ctx context.Context, s *PageSection, expected int64) error {
 	m := rowMutation(s.ID)
 	m.incoming = []*PageSection{s}
 	m.expected = &expected
-	return r.mutate(ctx, withHeroSurfaces(m), func(ctx context.Context) error { return r.updateHero(ctx, s) })
+	return r.mutate(ctx, m, func(ctx context.Context) error { return r.updateHero(ctx, s) })
 }
 
-// updateHero updates s and, when s is featured, unfeatures the rest of its
-// surface.
+// updateHero updates s and, when the update makes s featured, unfeatures
+// the rest of its surface. Editing a row that already was the hero leaves
+// the other rows alone, so a rename or a library rename never moves it.
 func (r *Repository) updateHero(ctx context.Context, s *PageSection) error {
+	var wasFeatured bool
+	if s.Featured {
+		err := r.query(ctx).QueryRow(ctx, `SELECT featured FROM page_sections WHERE id = $1`, s.ID).Scan(&wasFeatured)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("reading section hero flag: %w", err)
+		}
+	}
 	if err := r.update(ctx, s); err != nil {
 		return err
+	}
+	if wasFeatured {
+		return nil
 	}
 	return r.keepOneHero(ctx, []*PageSection{s})
 }
 
-// withHeroSurfaces widens m to also lock the rows a featured incoming
-// section unfeatures: the featured rows already on its surface. A page has
-// one hero banner, so a featured write takes it from the row that had it.
-func withHeroSurfaces(m sectionMutation) sectionMutation {
-	clauses := []string{}
-	if m.where != "" {
-		clauses = append(clauses, "("+m.where+")")
-	}
-	args := slices.Clone(m.args)
+// featuredRowsBeside lists the featured rows on the surface of each
+// featured incoming section: the rows keepOneHero may unfeature. They are
+// locked with the written rows, by id, without their collection parents,
+// since unfeaturing a row leaves its references alone.
+func featuredRowsBeside(ctx context.Context, tx pgx.Tx, incoming []*PageSection) ([]string, error) {
+	var ids []string
 	seen := map[sectionSurface]bool{}
-	for _, s := range m.incoming {
+	for _, s := range incoming {
 		surface := surfaceOf(s.Scope, s.LibraryID)
 		if !s.Featured || seen[surface] {
 			continue
 		}
 		seen[surface] = true
-		args = append(args, surface.scope, surface.libraryArg())
-		clauses = append(clauses, fmt.Sprintf("(scope=$%d AND library_id IS NOT DISTINCT FROM $%d AND featured)", len(args)-1, len(args)))
+		rows, err := tx.Query(ctx, `SELECT id FROM page_sections WHERE scope = $1 AND library_id IS NOT DISTINCT FROM $2 AND featured`,
+			surface.scope, surface.libraryArg())
+		if err != nil {
+			return nil, err
+		}
+		featured, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, featured...)
 	}
-	if len(seen) == 0 {
-		return m
-	}
-	m.where = strings.Join(clauses, " OR ")
-	m.args = args
-	return m
+	return ids, nil
 }
 
 // keepOneHero unfeatures every other row on the surface of each featured
@@ -438,7 +453,7 @@ func (r *Repository) EnsureHomeContinueListeningSection(ctx context.Context) (ou
 	return
 }
 func (r *Repository) CreateMany(ctx context.Context, rows []*PageSection) error {
-	return r.mutate(ctx, withHeroSurfaces(sectionMutation{incoming: rows}), func(ctx context.Context) error {
+	return r.mutate(ctx, sectionMutation{incoming: rows}, func(ctx context.Context) error {
 		if err := r.createMany(ctx, rows); err != nil {
 			return err
 		}

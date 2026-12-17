@@ -54,9 +54,9 @@ function serverRowFields(
   }
   // A saved hero choice is stored again as the row shows it: a page has one
   // hero banner, and a row that lost it to another keeps the pin as false.
-  if (!base || s.featured !== base.featured || saved?.featured !== undefined) {
-    fields.featured = s.featured;
-  }
+  // A hidden row is never shown as the hero, so it keeps its saved choice.
+  if (!base || s.featured !== base.featured) fields.featured = s.featured;
+  else if (saved?.featured !== undefined) fields.featured = s.hidden ? saved.featured : s.featured;
   const itemLimit = !base || s.item_limit !== base.item_limit ? s.item_limit : saved?.item_limit;
   if (itemLimit !== undefined) fields.item_limit = itemLimit;
   const config =

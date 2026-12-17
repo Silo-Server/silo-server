@@ -268,7 +268,11 @@ export function useAdminHomeRows(): AdminHomeRows {
           return next;
         });
       };
-      setOptimistic((current) => ({ ...current, [id]: { ...current[id], [field]: value } }));
+      // The row goes last, so the newest pick is the last hero below.
+      setOptimistic(({ [id]: fields, ...rest }) => ({
+        ...rest,
+        [id]: { ...fields, [field]: value },
+      }));
       return enqueue(async () => {
         try {
           const onScreen = currentList().find((section) => section.id === id);

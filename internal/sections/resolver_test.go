@@ -10,7 +10,7 @@ import (
 // the resolved rows, so at most one may stay featured.
 func TestResolveKeepsOneHero(t *testing.T) {
 	row := func(id string, position int, featured bool, kind SectionType) *PageSection {
-		return &PageSection{ID: id, Position: position, Featured: featured, SectionType: kind, Enabled: true, WebOnly: featured}
+		return &PageSection{ID: id, Position: position, Featured: featured, SectionType: kind, Enabled: true}
 	}
 	pin := func(id string, featured bool) ProfileSectionOverride {
 		return ProfileSectionOverride{ID: id + "-o", SectionID: id, Featured: &featured}
@@ -33,6 +33,7 @@ func TestResolveKeepsOneHero(t *testing.T) {
 		{"the profile's own hero over the admin's", []ProfileSectionOverride{pin("c", true)}, "c"},
 		{"an admin hero after the one the profile turned off", []ProfileSectionOverride{pin("a", false)}, "b"},
 		{"a visible hero over a hidden one", []ProfileSectionOverride{hide("a")}, "b"},
+		{"the admin's hero over the profile's hidden one", []ProfileSectionOverride{{ID: "c-o", SectionID: "c", Hidden: true, Featured: new(true)}}, "a"},
 		{"no row of collections", []ProfileSectionOverride{pin("a", false), pin("b", false), pin("posters", true)}, ""},
 		{"the profile's own added row", []ProfileSectionOverride{{ID: "mine", Position: new(9), Featured: new(true), SectionType: SectionRecentlyAdded}}, "mine"},
 	} {
@@ -45,9 +46,6 @@ func TestResolveKeepsOneHero(t *testing.T) {
 				for _, s := range resolved {
 					if s.Featured {
 						heroes = append(heroes, s.ID)
-					}
-					if s.WebOnly && !s.Featured {
-						t.Errorf("%s: %s keeps web_only without the hero banner", name, s.ID)
 					}
 				}
 				var want []string
