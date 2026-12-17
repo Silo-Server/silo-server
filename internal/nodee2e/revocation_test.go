@@ -111,15 +111,10 @@ func TestTerminationCutsOpenMediaAcrossReplicas(t *testing.T) {
 }
 
 // A transport deny on one replica cuts a progressive remux the proxy relays
-// from the worker. The cut closes the relayed body from the revocation's
-// goroutine while the copy is still reading it, and
-// transcodeproxy.watchedBody is not safe for that: Close sets b.watch to
-// nil while Read uses it (liveness.go:193-205 against :215-223, reached
-// from proxy/server.go:1596-1602), a data race the race detector reports on
-// every run and a nil dereference when Close lands between the read and the
-// timer stop.
+// from the worker. The cut cancels the relay request instead of closing the
+// relayed body from the revocation's goroutine, so the copy still reading it
+// sees no data race.
 func TestTerminationCutsRelayedRemuxAcrossReplicas(t *testing.T) {
-	t.Skip("BUG: cutting a relayed remux closes transcodeproxy.watchedBody concurrently with its Read (data race) — see report")
 	c := newCluster(t, clusterOptions{})
 	p := c.startProxy(t)
 	relay := c.relayRemuxClaims(t, "cut-relay", "cut-relay-transport")
