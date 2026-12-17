@@ -36,7 +36,9 @@ const (
 	// core's deny marker and the longest stream token live.
 	killedFor = playback.MaxTokenTTL
 	// maxAdmitted and maxKilled bound the two sets. Past a bound an id is
-	// not remembered, which costs a first-use check, never a wrong answer.
+	// not remembered, which costs a first-use check on its next use, never
+	// a wrong answer: an id the core denied is never admitted, whether or
+	// not there was room to remember the denial.
 	maxAdmitted = 100_000
 	maxKilled   = 65_536
 	// maxSyncBackoff bounds how long a failing core is left alone, and
@@ -126,11 +128,24 @@ type admission struct {
 }
 
 // firstUseBatch is the ids of one first-use call and its outcome, which is
-// set before done closes.
+// set before done closes: the ids the core denied, or the error of a check
+// that could not be made.
 type firstUseBatch struct {
-	ids  map[string]bool // id -> transport
-	done chan struct{}
-	err  error
+	ids    map[string]bool // id -> transport
+	done   chan struct{}
+	denied map[string]struct{}
+	err    error
+}
+
+// deniedAny reports whether the batch's own answer denied one of ids. A
+// request is answered from it, not from what the proxy could remember.
+func (b *firstUseBatch) deniedAny(ids []identity) bool {
+	for _, id := range ids {
+		if _, ok := b.denied[id.id]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 var _ proxy.PlaybackAdmission = (*Revocations)(nil)
@@ -193,6 +208,12 @@ func (r *Revocations) Check(ctx context.Context, sessionID, transportID string) 
 	}
 	if batch.err != nil {
 		return false, batch.err
+	}
+	// The answer of the check this request waited for decides it. The
+	// remembered denials are read too, for one a reconcile applied
+	// meanwhile.
+	if batch.deniedAny(ids) {
+		return true, nil
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -277,7 +298,7 @@ func (r *Revocations) sendFirstUses() {
 		}
 		// Detached from any one request: the others in the batch wait on it.
 		ctx, cancel := context.WithTimeout(context.Background(), firstUseDeadline)
-		batch.err = r.syncAll(ctx, "first_use", sessions, transports, nil, nil, true)
+		batch.denied, batch.err = r.syncAll(ctx, "first_use", sessions, transports, nil, nil, true)
 		cancel()
 		close(batch.done)
 	}
@@ -298,7 +319,8 @@ func (r *Revocations) Reconcile(ctx context.Context) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, syncDeadline)
 	defer cancel()
-	return r.syncAll(ctx, "reconcile", sessions, transports, logins, grants, false)
+	_, err := r.syncAll(ctx, "reconcile", sessions, transports, logins, grants, false)
+	return err
 }
 
 // reconcileIDs is the session and transport ids a reconcile lists: those of
@@ -372,8 +394,10 @@ func (r *Revocations) logins() []nodecontrol.ProxyLogin {
 
 // syncAll sends the lists in batches within the route's bounds, one call at
 // a time, and applies each answer as it arrives. With admit set, the ids of
-// a batch the core did not deny are admitted.
-func (r *Revocations) syncAll(ctx context.Context, kind string, sessions, transports []string, logins []nodecontrol.ProxyLogin, grants []nodecontrol.ProxyGrantDigest, admit bool) error {
+// a batch the core did not deny are admitted. It returns every id the
+// answers denied.
+func (r *Revocations) syncAll(ctx context.Context, kind string, sessions, transports []string, logins []nodecontrol.ProxyLogin, grants []nodecontrol.ProxyGrantDigest, admit bool) (map[string]struct{}, error) {
+	denied := make(map[string]struct{})
 	for len(sessions)+len(transports)+len(logins)+len(grants) > 0 {
 		var req nodecontrol.ProxySyncRequest
 		req.Sessions, sessions = cut(sessions)
@@ -383,9 +407,14 @@ func (r *Revocations) syncAll(ctx context.Context, kind string, sessions, transp
 		answer, err := r.core.SyncProxy(ctx, req)
 		if err != nil {
 			revocationSyncs.WithLabelValues(kind, "error").Inc()
-			return err
+			return nil, err
 		}
 		revocationSyncs.WithLabelValues(kind, "ok").Inc()
+		if answer != nil {
+			for _, id := range answer.Denied {
+				denied[id] = struct{}{}
+			}
+		}
 		var admitted []identity
 		if admit {
 			for _, id := range req.Sessions {
@@ -397,7 +426,7 @@ func (r *Revocations) syncAll(ctx context.Context, kind string, sessions, transp
 		}
 		r.apply(answer, admitted)
 	}
-	return nil
+	return denied, nil
 }
 
 // cut splits off the first MaxProxySyncEntries of list.
@@ -409,24 +438,39 @@ func cut[T any](list []T) (head, rest []T) {
 // apply records a sync answer and acts on it: denied ids are refused from
 // now on and their responses cut, revoked logins' responses are cut, and
 // the grant cache drops what the answer names. Then the admitted ids the
-// answer did not deny are admitted. A denied id is never admitted again
-// while it is refused, whichever answer arrives last.
+// answer did not deny are admitted. A denied id is never admitted: not by
+// the answer that denies it, whether or not the denial could be remembered,
+// and not while it is refused, whichever answer arrives last. A denial
+// there was no room to remember leaves the id unknown, so its next use asks
+// the core again.
 func (r *Revocations) apply(answer *nodecontrol.ProxySyncResponse, admitted []identity) {
 	if answer == nil {
 		answer = &nodecontrol.ProxySyncResponse{}
 	}
 	now := r.now()
+	denied := make(map[string]struct{}, len(answer.Denied))
+	swept := false
 	r.mu.Lock()
 	for _, id := range answer.Denied {
 		if id == "" {
 			continue
 		}
+		denied[id] = struct{}{}
 		delete(r.admitted, id)
+		if _, ok := r.killed[id]; !ok && len(r.killed) >= maxKilled && !swept {
+			// Once an answer: a full set of live denials is not walked
+			// again for each id.
+			r.forgetLapsedLocked(now)
+			swept = true
+		}
 		if _, ok := r.killed[id]; ok || len(r.killed) < maxKilled {
 			r.killed[id] = now.Add(killedFor)
 		}
 	}
 	for _, id := range admitted {
+		if _, ok := denied[id.id]; ok {
+			continue
+		}
 		if until, ok := r.killed[id.id]; ok && now.Before(until) {
 			continue
 		}
@@ -450,6 +494,16 @@ func (r *Revocations) apply(answer *nodecontrol.ProxySyncResponse, admitted []id
 	revocationsApplied.WithLabelValues("stale_grant").Add(float64(len(answer.StaleGrants)))
 	if r.opts.Grants != nil {
 		r.opts.Grants.Invalidate(*answer)
+	}
+}
+
+// forgetLapsedLocked drops the denied ids whose refusal has lapsed, to make
+// room in a full set.
+func (r *Revocations) forgetLapsedLocked(now time.Time) {
+	for id, until := range r.killed {
+		if !now.Before(until) {
+			delete(r.killed, id)
+		}
 	}
 }
 

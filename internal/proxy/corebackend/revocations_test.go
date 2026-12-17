@@ -461,6 +461,63 @@ func TestConcurrentFirstUsesShareOneCall(t *testing.T) {
 	}
 }
 
+// A full set of denied ids never turns a denial into an admission. The id
+// the core denies is refused from the answer of the check itself, is not
+// admitted, and every later use asks the core again; an id a reconcile
+// denies leaves the admitted set even when the denial cannot be remembered.
+func TestFullKilledSetNeverAdmitsADeniedID(t *testing.T) {
+	core := newSyncCore()
+	core.denied["ended"] = true
+	core.denied["ended-transport"] = true
+	rev := NewRevocations(core, RevocationsOptions{})
+	fill := func() {
+		rev.mu.Lock()
+		defer rev.mu.Unlock()
+		until := time.Now().Add(time.Hour)
+		for i := 0; len(rev.killed) < maxKilled; i++ {
+			rev.killed["filler-"+strconv.Itoa(i)] = until
+		}
+	}
+	fill()
+
+	for use := int32(1); use <= 2; use++ {
+		denied, err := rev.Check(t.Context(), "ended", "ended")
+		if err != nil || !denied {
+			t.Fatalf("use %d of a denied id with the set full = %v %v, want denied", use, denied, err)
+		}
+		if calls := core.syncCalls.Load(); calls != use {
+			t.Fatalf("%d sync calls after use %d, want one each: a denial that is not remembered is asked for again", calls, use)
+		}
+	}
+	if denied, err := rev.Check(t.Context(), "live", "ended-transport"); err != nil || !denied {
+		t.Fatalf("a live session on a denied transport = %v %v, want denied", denied, err)
+	}
+	rev.mu.Lock()
+	_, sessionAdmitted := rev.admitted["ended"]
+	_, transportAdmitted := rev.admitted["ended-transport"]
+	rev.mu.Unlock()
+	if sessionAdmitted || transportAdmitted {
+		t.Fatal("a denied id was admitted because the set was full")
+	}
+
+	// An id admitted while it stood, then denied by a reconcile.
+	if denied, err := rev.Check(t.Context(), "later", "later"); err != nil || denied {
+		t.Fatalf("a standing id = %v %v, want admitted", denied, err)
+	}
+	fill()
+	core.set(func(c *syncCore) { c.denied["later"] = true })
+	if err := rev.Reconcile(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	before := core.syncCalls.Load()
+	if denied, err := rev.Check(t.Context(), "later", "later"); err != nil || !denied {
+		t.Fatalf("after the reconcile denied it = %v %v, want denied", denied, err)
+	}
+	if core.syncCalls.Load() == before {
+		t.Fatal("an id whose denial was not remembered was answered without asking the core")
+	}
+}
+
 func errString(err error) string {
 	if err == nil {
 		return "<nil>"

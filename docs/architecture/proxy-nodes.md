@@ -1858,9 +1858,14 @@ longer than five seconds, `503` with `Retry-After: 1` and no media. The
 grant routes need no first-use check: every grant is authorized by the core
 when it is not cached.
 
-The proxy keeps at most 100,000 admitted and 65,536 denied ids; past those
-an id is not remembered, which costs a first-use check, never a wrong
-answer. `silo_proxy_revocation_syncs_total{kind, result}` counts the calls
+The proxy keeps at most 100,000 admitted and 65,536 denied ids. Past
+either bound an id is not remembered, and its next use is a first use
+again. A request is answered from the answer of the check it waited for,
+not from what the proxy could remember, and an id that answer denies is
+never admitted: with the denied set full, a denied id is still answered
+`410`, and every later use of it asks the core again
+(`TestFullKilledSetNeverAdmitsADeniedID`). A full set costs calls, never a
+wrong answer. `silo_proxy_revocation_syncs_total{kind, result}` counts the calls
 (`reconcile`, `first_use`; `ok`, `error`) and
 `silo_proxy_revocations_applied_total{kind}` what they revoked (`denied`,
 `login`, `stale_grant`).
