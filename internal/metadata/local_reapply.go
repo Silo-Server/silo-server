@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -50,6 +51,15 @@ func (selection splitSelection) recheckReadableVersions(ctx context.Context, rec
 	var err error
 	record.Fingerprint, err = itemSidecarFingerprint(ctx, sources, req)
 	return localReapplyNone, err
+}
+
+// A split write that yields to another writer, or finds its ownership
+// changed, keeps the previous record so the next check tries again.
+func localReapplyFailure(err error) (localReapplyOutcome, map[string]string, error) {
+	if errors.Is(err, errSplitChanged) {
+		return localReapplyBlocked, nil, nil
+	}
+	return localReapplyNone, nil, err
 }
 
 func (r *localSidecarRecord) previousIDs() map[string]string {
@@ -166,7 +176,7 @@ func (s *MetadataService) applyLocalItem(
 		localReapply: true,
 		split:        split,
 	}, accumulator, images, nil, nil, item.Type); err != nil {
-		return localReapplyNone, nil, err
+		return localReapplyFailure(err)
 	}
 	slog.InfoContext(ctx, "metadata: re-applied changed local metadata", "component", "metadata",
 		"content_id", item.ContentID, "folder_id", folderID)

@@ -862,6 +862,27 @@ func TestSplitMovieRescanLosesRootDB(t *testing.T) {
 	}
 }
 
+func TestSplitMovieKeepsIdentityWhileFilesMissingDB(t *testing.T) {
+	h, folder, remote, file, initial := provisionalSplitMovie(t)
+	writeFixtureFile(t, filepath.Join(filepath.Dir(file), "movie.nfo"), "<movie><plot>Independent production.</plot></movie>")
+	h.ingest(t, folder)
+	if got := h.itemOf(t, file); got.status != "matched" {
+		t.Fatalf("local match: %+v", got)
+	}
+	// An offline mount marks every version missing. The background refresh
+	// must not search by the split's title and merge it back.
+	if _, err := h.pool.Exec(t.Context(), "UPDATE media_files SET missing_since = now() WHERE content_id = $1", initial.contentID); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.service.RefreshScheduledItem(t.Context(), initial.contentID); err != nil {
+		t.Fatal(err)
+	}
+	item, err := catalog.NewItemRepository(h.pool).GetByID(t.Context(), initial.contentID)
+	if err != nil || item.TmdbID != "" || remote.searches != 0 {
+		t.Fatalf("refresh re-identified the split: %+v, %v, searches %d", item, err, remote.searches)
+	}
+}
+
 func checkEmptySplitReset(t *testing.T, h *ingestHarness, folder *models.MediaFolder, dir string, item *models.MediaItem) {
 	t.Helper()
 	repo := catalog.NewItemRepository(h.pool)

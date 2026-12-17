@@ -32,10 +32,14 @@ func (s *MetadataService) pinnedUnmatchedBySplit(ctx context.Context, contentID 
 	return splitPin(ctx, s.dbPool, contentID)
 }
 
+// A locally matched split keeps its pin while every file is missing, as on an
+// offline mount: a refresh would otherwise search by its title and could merge
+// it back into the movie it was split from. Only present files supply local
+// metadata, so such a split has no whole roots.
 func splitPin(ctx context.Context, db rowQuerier, contentID string) (pinned, wholeRoots bool, err error) {
 	err = db.QueryRow(ctx, `
 		SELECT COALESCE(bool_and(o.id IS NOT NULL), false),
-		       COALESCE(bool_and(o.scope = 'root' AND NOT EXISTS (
+		       COALESCE(bool_and(mf.missing_since IS NULL AND o.scope = 'root' AND NOT EXISTS (
 		           SELECT 1 FROM media_files sibling
 		           WHERE sibling.media_folder_id = mf.media_folder_id
 		             AND sibling.observed_root_path = mf.observed_root_path
@@ -48,7 +52,10 @@ func splitPin(ctx context.Context, db rowQuerier, contentID string) (pinned, who
 		  AND o.forced_tmdb_id = '' AND o.forced_imdb_id = '' AND o.forced_tvdb_id = ''
 		  AND ((o.scope = 'root' AND o.root_path = mf.observed_root_path)
 		    OR (o.scope = 'file' AND o.file_path = mf.file_path))
-		WHERE mi.content_id = $1 AND mf.missing_since IS NULL
+		WHERE mi.content_id = $1
+		  AND (mf.missing_since IS NULL OR (mi.status = 'matched' AND NOT EXISTS (
+		      SELECT 1 FROM media_files present
+		      WHERE present.content_id = mi.content_id AND present.missing_since IS NULL)))
 		  AND (lower(trim(mi.status)) IN ('pending', 'unmatched', 'ambiguous')
 		    OR ($2 AND mi.type = 'movie' AND mi.status = 'matched' AND mi.identity_chosen_at IS NULL
 		        AND COALESCE(mi.tmdb_id,'') = '' AND COALESCE(mi.imdb_id,'') = '' AND COALESCE(mi.tvdb_id,'') = ''))

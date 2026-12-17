@@ -255,7 +255,9 @@ the ownership check and commit. Inserting a file, restoring a missing
 file or moving a file into the root takes a shared key lock on the root
 override. The split writer locks that override exclusively before its
 final ownership check. If a scanner already holds it, the writer skips
-the stale read.
+the stale read. The pin also holds while every file of a locally matched
+split is missing, so a refresh during a mount outage cannot match the
+title back to the original movie.
 
 If a version becomes unreadable during application, the scan records only
 the versions it could read and retries the folder on the next scan. With
