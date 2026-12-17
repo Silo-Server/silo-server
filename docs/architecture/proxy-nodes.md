@@ -116,7 +116,8 @@ purpose.
 
 Only a proxy in [shadow mode](#shadow-mode) calls the routes for both kinds,
 and it acts on none of their answers. No proxy calls the proxy-only routes
-yet.
+yet: their proxy-side callers (`internal/proxy/corebackend`) exist, but no
+proxy mode builds them.
 
 ### Health
 
@@ -188,9 +189,18 @@ routes (read its capabilities and status, make it reload, re-probe, and
 connect or disconnect its network access providers) and as that proxy towards
 the core's routes for both kinds: declare the fields of its own row, and post
 reports and logs under its own id. It also reaches the
-[proxy-only routes](#proxy-only-routes), which answer `501` today. It cannot
-call a transcode node's routes, sign for another node, or mint or verify any
-token.
+[proxy-only routes](#proxy-only-routes) as that proxy: it can have the core
+decide a viewer's `/stream/v3` request for a session routed through that
+proxy (and so receive that session's recipe card), reconcile revocations,
+report a missing download artifact named by a download token bound to that
+proxy, and lease download bytes; `relay-permits` answers `501`. It can sign
+connection receipts for that proxy's own host
+([probe receipts](#probe-receipts)), and verify the Ed25519 stream tokens
+minted for that proxy, whose sealed media paths it opens. It cannot call a
+transcode node's routes, sign for another node, mint any stream token (an
+Ed25519 one needs the core's private key, an HS256 one the shared secret),
+or mint a [delivery proof](#delivery-proof) or relay proof (both derived from
+the shared secret).
 
 Declaring the row's fields does not include `public_url`, the address
 clients are sent to for that proxy's media. Only an administrator sets a
@@ -440,6 +450,9 @@ The core verifies both formats (`StreamTokens.Verify`, a
 - `verifiedStreamCard`, which the native serve handlers use to rebuild a
   session from the token a client presents (`PlaybackHandler`,
   `StreamHandler`, the transcode move in `playback_transcode_rehome.go`);
+- `self/proxy/artifact-missing`, which verifies the download token a proxy
+  reports (`Dependencies.downloadTokenVerifier`) and compares its proxy with
+  the caller itself ([artifact misses](#artifact-misses));
 - the API relay to a transcode node (`relayToTranscodeNode`), before it
   forwards the token;
 - the stream reference a media request authenticates with
@@ -470,7 +483,17 @@ from its own node key does not hold the shared secret and cannot make one.
 `StreamTokens.DeliveryProof` and `VerifyDeliveryProof` mint and check it; the
 verifier takes the proxy id the request was authenticated as. The core puts
 one in the `dprf` claim of every Ed25519 playback token, for the token's
-session id and lifetime. Nothing reads it back yet.
+session id and lifetime, and one in every allowed `authorize` answer
+(`delivery_proof`, [grant authorization](#on-the-core)), for the asked
+session until the access token's expiry. Both come from the same
+`StreamTokens.DeliveryProof`, so the core's report route checks either the
+same way ([delivery proofs](#delivery-proofs)). An HS256 token carries none.
+
+A delivery proof is not a [relay proof](#relay-proofs): a delivery proof
+says a session was routed through a proxy and is read back only from that
+proxy's reports; a relay proof says the core authorized one grant relay and
+is read back only by `relay-permits`. They use different HKDF labels and
+never stand in for each other.
 
 ## Control plane
 
@@ -547,7 +570,9 @@ different revisions for up to 30 seconds after a rotation step.
 The core sets neither yet. `ProxyConfig.GrantCacheMS` and `SyncMS` give a
 proxy the value to use: the document's, where an explicit `0` for
 `grant_cache_ms` means every request asks the core, or 2000 and 1000
-milliseconds when the document does not say.
+milliseconds (`nodecontrol.DefaultGrantCacheMillis`, `DefaultSyncMillis`)
+when the document does not say. The core's `authorize` answers `cache_ms`
+from the same `DefaultGrantCacheMillis`.
 
 The section is omitted from a transcode node's document, so its bytes and
 revision are what they were before proxies had documents
@@ -631,10 +656,11 @@ a transcode node's is.
   `silo_node_report_deliveries_dropped_total{node, reason}` (`unlisted_session`,
   `over_budget`, `unassigned_session`) and logged at most once a minute per
   node and reason. A listed session is enough only on a core with no
-  delivery proof verifier; with one, a record is written only when its
-  session carries a delivery proof that names the reporting proxy (see
-  [revocation sync](#revocation-sync)), so a keyed proxy that lists another
-  proxy's session cannot keep it from the idle sweep.
+  delivery proof verifier (one without the stream token service); with one,
+  a record is written only when its session carries a delivery proof that
+  names the reporting proxy (see [delivery proofs](#delivery-proofs)), so a
+  keyed proxy that lists another proxy's session cannot keep it from the idle
+  sweep.
 - **Shadow reports** (`"shadow": true`): a proxy that still writes its own
   records to Redis can send what it would report. The core checks the report
   as it would a real one (bounds, session ids, telemetry, deliveries), fences
@@ -809,7 +835,7 @@ and the proxy's calls in `proxy_client.go` (`nodecontrol.ProxyCore`, which
 | Route | Budget | Request and answer |
 |---|---|---|
 | `authorize` | viewer path | Whether the viewer who sent `access_token` may play `playback_session_id` on the calling proxy. `200` with `allow` and either the grant (a recipe card, the login's `user_id` and `login_session_id`, `expires_at`, `cache_ms`, `digest`, `relay_proof`, `delivery_proof`) or a `refusal` (`status`, `code`, `message`, `retry_after`). |
-| `sync` | background | The proxy lists the `sessions`, `transports`, `logins` and `grants` it serves under, at most 2,000 of each; the answer names the `denied` ids, the `revoked_logins` and the `stale_grants`. `413` over a bound. |
+| `sync` | viewer path | The proxy lists the `sessions`, `transports`, `logins` and `grants` it serves under, at most 2,000 of each; the answer names the `denied` ids, the `revoked_logins` and the `stale_grants`. `413` over a bound. |
 | `relay-permits` | viewer path | A credential to relay one `transport_id` or one `artifact_id` from a transcode node, for a `stream_token` or a `relay_proof`. The answer names `node_id` and `node_url`, the `permit`, the `wrapped_key`, an optional `forward_token`, `expires_at` and `valid_ms`. |
 | `artifact-missing` | background | The `download_token` of a download whose origin node lost the artifact. `204`. |
 | `download-budget` | viewer path | `requests` of `user_id` and `bytes`, at most 256; the answer has one grant each (`bytes`, `retry_after_ms`) and `valid_ms`. |
@@ -823,8 +849,15 @@ Each route has an authority in `nodecontrol.Options.Proxy`
 one factory per route, in `internal/api/proxy_authority.go`, `proxy_sync.go`,
 `proxy_relay.go` and `proxy_aux.go`. A factory returns nil when this server
 cannot serve its route, and a route without an authority answers `501`.
-`authorize` and `sync` are served (see "Grant authorization" and
-"Revocation sync" below) on a core with Postgres and Redis.
+`authorize` and `sync` are served on a core with Postgres and Redis (see
+"Grant authorization" and "Revocation sync" below), `artifact-missing` on a
+core with the artifact manager and `download-budget` on any core with its
+configuration (see "Probe receipts, artifact misses and download budget").
+`relay-permits` has no authority yet and answers `501`.
+
+`sync` is on the viewer-path budget because a token route's first use of a
+session waits for it ([first use](#first-use)): a busy proxy that restarts
+must not have its first-use checks throttled with its reports and logs.
 
 Two rules about status codes hold for every route:
 
@@ -851,9 +884,11 @@ plain `Client` post keeps. The proxy calls read up to 1 MiB and fail on a
 longer answer instead of decoding a cut one
 (`TestProxyControlClientReadsLargeGrant`).
 
-Two transport features are named for these routes and advertised by no node
-yet: `stream_token_ed25519_v1`, a proxy that verifies Ed25519 stream tokens,
-and `relay_permit_v1`, a transcode node that accepts a relay permit.
+Two transport features are named for these routes:
+`stream_token_ed25519_v1`, a proxy that verifies Ed25519 stream tokens,
+which no proxy advertises yet, and `relay_permit_v1`, a transcode node that
+accepts a relay permit, which a transcode node whose key names its row
+advertises ([on the transcode node](#on-the-transcode-node)).
 
 ## What a proxy serves from
 
@@ -861,7 +896,11 @@ and `relay_permit_v1`, a transcode node that accepts a relay permit.
 (`internal/proxy/backend.go`), so the serving code is the same whichever
 source answers them. A proxy that reads the database answers each from the
 objects it was always given (`internal/proxy/dbbackend.go`, and
-`mediagrant.go` for the grant authorizer); nothing else answers them today.
+`mediagrant.go` for the grant authorizer). A proxy that holds only its key
+answers them from the core (`internal/proxy/corebackend`: `Grants`,
+`Revocations`, `Receipts`, `Artifacts`, `Budget`) and verifies tokens with
+`streamtoken.NewProxyVerifier`; no proxy mode builds those yet, and no
+`RelayAuthority` for one exists.
 
 | Interface | Asked for | A database proxy's answer |
 |---|---|---|
@@ -1179,9 +1218,10 @@ The core picks the verifier by the header
   must be `node:<id>` with a canonical positive id; any other, empty, or
   unknown `kid` is refused, and a `kid`'d receipt is never tried against the
   shared secret. The key is that proxy's own node key
-  (`PlaybackHandler.NodeReceiptKeys`, `Dependencies.ProxyReceiptKeys`: the key
-  registry's `LoadedProxyKey`, then one bounded `ReloadProxyKey`), never a
-  transcode node's. The receipt must be unexpired, name the same host as its
+  (`PlaybackHandler.NodeReceiptKeys`, which the router sets to
+  `Dependencies.ProxyReceiptKeys`: the key registry's `LoadedProxyKey`, then
+  one bounded `ReloadProxyKey`), never a transcode node's
+  (`TestPlaybackHandlerChecksProxyReceiptsWithTheKeyRegistryDB`). The receipt must be unexpired, name the same host as its
   `kid`, the account and device of the result, the regular class, and no
   connection key or path generation
   (`TestNodeReceiptMatchesProxyUserAndDevice`,
@@ -1209,8 +1249,10 @@ next miss.
 
 The core's authority (`nodecontrol.ProxyArtifactMisses`, wired in
 `internal/api/proxy_aux.go` over the artifact manager) verifies the token as
-it minted it (HS256 under the live `auth.jwt_secret`) and takes everything from
-it, never from the proxy:
+it minted it, in either format (`StreamTokens.Verify`: the Ed25519 token of a
+key-only proxy, the HS256 token of a database proxy; HS256 under the live
+`auth.jwt_secret` alone on a server without the token service), and takes
+everything from it, never from the proxy:
 
 | Token | Answer |
 |---|---|
@@ -1335,8 +1377,10 @@ markers. It answers a refused viewer with `200` and `allow: false` (see
   the token's expiry;
 - `digest`, base64url of the first 128 bits of SHA-256 over the card's JSON
   (`proxyauth.GrantDigest`), which a replan changes;
-- `relay_proof` (below), and `delivery_proof` when the core has a minter for
-  it.
+- `relay_proof` (below), and `delivery_proof`, the token service's
+  [delivery proof](#delivery-proof) for the asked session, valid until the
+  access token's expiry (15 minutes for a token without one). A server
+  without the token service sends none.
 
 The core also holds the grant to the calling proxy, whose id `RequireNode`
 verified, before it answers (`proxyauth.BoundToProxy`). A grant whose route
@@ -1352,8 +1396,9 @@ planned through it.
 A proxy without the shared secret cannot mint the node-facing stream token
 a grant relay to a transcode node needs. The core's answer carries
 `relay_proof` instead, which the proxy sends as `RelayTarget.RelayProof` and
-`self/proxy/relay-permits` checks. A proof is
-`rp1.<base64url JSON>.<base64url HMAC-SHA256>` stating the proxy id, the
+`self/proxy/relay-permits` is to check in place of a stream token; that route
+has no authority yet (`501`), so nothing reads a relay proof back today. A
+proof is `rp1.<base64url JSON>.<base64url HMAC-SHA256>` stating the proxy id, the
 playback session, the transport, the user and login session, and an expiry
 (the access token's; 15 minutes for a token without one). Its key is derived
 from `auth.jwt_secret` with HKDF under `silo/proxy-relay-proof/v1`, so it is
@@ -1361,7 +1406,8 @@ not a token, only the core can mint or check it, and rotating the secret ends
 every proof. `proxyauth.RelayProofs.Verify` checks the MAC, the expiry, and
 that the proof names the calling proxy and the asked session. A valid proof
 says only that the core authorized the relay when it minted it: the deny
-markers and the login are checked again where it is used.
+markers and the login are checked again where it is used. It is not the
+[delivery proof](#delivery-proof) the same answer carries.
 
 ### On a key-only proxy
 
@@ -1440,8 +1486,8 @@ stores concurrently, each uncached:
 
 A store that cannot be read fails the whole call with `503`; the core never
 answers a partial or guessed reconcile. The route only reads, so any API
-server answers it. Its budget is the background one of reports and logs
-(`LimitNode`).
+server answers it. Its budget is the viewer-path one of `authorize`
+(`LimitNodePlayback`), because a token route's first use waits for it.
 
 ### What the proxy does with the answer
 
@@ -1494,8 +1540,9 @@ answer. `silo_proxy_revocation_syncs_total{kind, result}` counts the calls
 
 A proxy's report may date only the sessions the core assigned to it. A
 grant's `delivery_proof` rides with the request
-(`grantLoginFrom(ctx).deliveryProof`) into the session record the proxy's
-tracker holds (`nodesessions.SessionInfo.DeliveryProof`). A reporting
+(`grantLoginFrom(ctx).deliveryProof`), and on a token route the token's own
+`dprf` claim, into the session record the proxy's tracker holds
+(`nodesessions.SessionInfo.DeliveryProof`, `proxy.deliveryProof`). A reporting
 tracker keeps the latest proof each session's requests carried, never in the
 record itself, and adds it to that session in each report, so a report cut
 to fit carries the proofs of the sessions it keeps only. The core checks the
@@ -1503,10 +1550,16 @@ proof of each session a delivery record names against the reporting proxy
 and the session (`nodecontrol.ProxyOptions.Deliveries`), writes the records
 that pass, and counts the others as `unassigned_session`. It drops the proof
 before it stores the session record (`nodesessions.IngestNodeSessions`).
-Without a verifier the core writes the records of every listed session, as
-before; `proxyDeliveryProofs` in `internal/api/proxy_sync.go` configures none
-until the core mints delivery proofs. A session served on a token route, or
-by a proxy that reads the database, carries no proof.
+The verifier is the token service (`proxyDeliveryProofs` in
+`internal/api/proxy_sync.go`, `StreamTokens.VerifyDeliveryProof`), which
+mints both kinds of proof, so a key-only proxy's token-route and `/stream/v3`
+records are written for its own sessions and refused for another proxy's
+(`TestKeyOnlyProxyDeliveryRecordsNeedItsOwnSessions`). Without the token
+service the core writes the records of every listed session, as before.
+A session served under an HS256 token carries no proof, so its records in
+a real report are dropped as `unassigned_session`: only a proxy that writes
+its own records to Redis serves those, and its reports are shadow reports,
+which are discarded before this check.
 
 ## Shadow mode
 
