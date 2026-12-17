@@ -2,7 +2,10 @@ package handlers
 
 import (
 	"context"
+	"fmt"
+	"net/http"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -18,29 +21,47 @@ func (h *SectionHandler) keepSingleProfileFeatured(
 	existing []userstore.SectionOverride,
 	listed []string,
 	writes []userstore.SectionOverride,
+	pageAccess pageAccessFunc,
 	loadBase func(sectionID string) (*sections.PageSection, bool, error),
 ) ([]userstore.SectionOverride, error) {
 	active, hasActive, err := h.profilePageActiveSections(ctx, q)
 	if err != nil {
 		return nil, err
 	}
+	var filter catalog.AccessFilter
+	if pageAccess != nil {
+		filter, err = pageAccess(ctx, q.UserID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	visibleActive := allowedPageSections(active, filter)
 	chosen, changedSelection, err := chooseFeaturedWrite(writes, existing, active, hasActive, loadBase)
 	if err != nil {
 		return nil, err
 	}
-	turningOff := hasActive && turnsOffCurrentHero(active, existing, writes)
-	if turningOff && !changedSelection {
+	turningOff, err := turnsOffCurrentHero(active, existing, writes, filter)
+	if err != nil {
+		return nil, err
+	}
+	if hasActive && turningOff && !changedSelection {
 		chosen = -1
 	}
 	if chosen < 0 && !turningOff {
 		return writes, nil
 	}
-	writes, covered, remaining := clearFinalFeatured(existing, listed, writes, chosen, loadBase)
+	writes, covered, remaining, err := clearFinalFeatured(existing, listed, writes, chosen, loadBase)
+	if err != nil {
+		return nil, err
+	}
 	chosenSectionID := ""
 	if chosen >= 0 {
 		chosenSectionID = writes[chosen].SectionID
 	}
-	return h.clearUnwrittenAdminFeatured(ctx, q, writes, chosenSectionID, active, hasActive, covered, remaining)
+	if !hasActive {
+		visibleActive = nil
+	}
+	return h.clearUnwrittenAdminFeatured(ctx, q, writes, chosenSectionID, visibleActive, hasActive, covered, remaining)
 }
 
 // clearFinalFeatured applies the page's one-hero rule to the merged override
@@ -53,10 +74,10 @@ func clearFinalFeatured(
 	writes []userstore.SectionOverride,
 	chosen int,
 	loadBase func(string) (*sections.PageSection, bool, error),
-) ([]userstore.SectionOverride, map[string]bool, int) {
-	final, mergeErr := userstore.MergeSectionOverrides(existing, listed, writes)
-	if mergeErr != nil {
-		return writes, map[string]bool{}, 0
+) ([]userstore.SectionOverride, map[string]bool, int, error) {
+	final, merged := mergeOverrides(existing, listed, writes)
+	if !merged {
+		return writes, map[string]bool{}, 0, nil
 	}
 	covered := make(map[string]bool, len(final))
 	for _, entry := range final {
@@ -71,7 +92,14 @@ func clearFinalFeatured(
 	writeCount := len(writes)
 	keptCount := len(final) - writeCount
 	for i := range final {
-		if i == finalChosen || !featuredInPage(final[i], loadBase) {
+		if i == finalChosen {
+			continue
+		}
+		featured, err := featuredInPage(final[i], loadBase)
+		if err != nil {
+			return nil, nil, 0, err
+		}
+		if !featured {
 			continue
 		}
 		if i >= keptCount {
@@ -86,7 +114,16 @@ func clearFinalFeatured(
 	if remaining < 0 {
 		remaining = 0
 	}
-	return writes, covered, remaining
+	return writes, covered, remaining, nil
+}
+
+func mergeOverrides(
+	existing []userstore.SectionOverride,
+	listed []string,
+	writes []userstore.SectionOverride,
+) ([]userstore.SectionOverride, bool) {
+	final, err := userstore.MergeSectionOverrides(existing, listed, writes)
+	return final, err == nil
 }
 
 func (h *SectionHandler) profilePageActiveSections(ctx context.Context, q SectionOverridesQuery) ([]*sections.PageSection, bool, error) {
@@ -243,8 +280,15 @@ func findExistingOverride(w *userstore.SectionOverride, existing []userstore.Sec
 // currently showing the banner. Other featured rows left over from before the
 // single-hero rule must be cleared too, or turning the banner off would reveal
 // one of them.
-func turnsOffCurrentHero(active []*sections.PageSection, existing []userstore.SectionOverride, writes []userstore.SectionOverride) bool {
-	resolved := sections.Resolve(active, toSectionOverrides(existing))
+func turnsOffCurrentHero(
+	active []*sections.PageSection,
+	existing []userstore.SectionOverride,
+	writes []userstore.SectionOverride,
+	filter catalog.AccessFilter,
+) (bool, error) {
+	resolved := sections.ResolveForSettings(active, toSectionOverrides(existing))
+	resolved = filterResolvedSectionsByAccess(resolved, filter)
+	sections.KeepSingleFeatured(resolved)
 	hero := ""
 	for i := range resolved {
 		if resolved[i].Featured {
@@ -253,7 +297,7 @@ func turnsOffCurrentHero(active []*sections.PageSection, existing []userstore.Se
 		}
 	}
 	if hero == "" {
-		return false
+		return false, nil
 	}
 	for i := range writes {
 		w := &writes[i]
@@ -261,13 +305,13 @@ func turnsOffCurrentHero(active []*sections.PageSection, existing []userstore.Se
 			continue
 		}
 		if w.SectionID != "" && w.SectionID == hero {
-			return true
+			return true, nil
 		}
 		if w.SectionID == "" && w.ID == hero {
-			return true
+			return true, nil
 		}
 	}
-	return false
+	return false, nil
 }
 
 // clearUnwrittenAdminFeatured writes a Featured=false override for an active
@@ -287,14 +331,15 @@ func (h *SectionHandler) clearUnwrittenAdminFeatured(
 		return writes, nil
 	}
 	for _, section := range active {
-		if remaining <= 0 {
-			break
-		}
 		if !section.Featured || !sections.CanBeHero(section.SectionType) || section.ID == chosenSectionID {
 			continue
 		}
 		if covered[section.ID] {
 			continue
+		}
+		if remaining <= 0 {
+			return nil, apiError(http.StatusBadRequest, "override_limit",
+				fmt.Sprintf("a page holds at most %d section overrides", userstore.MaxSectionOverridesPerPage))
 		}
 		writes = append(writes, userstore.SectionOverride{
 			ProfileID: q.ProfileID,
@@ -319,22 +364,22 @@ func userAddedSectionType(o *userstore.SectionOverride) sections.SectionType {
 // featuredInPage reports whether a stored override leaves its row featured on
 // the page. A removed or hidden override is not shown, but clearing its old
 // hero flag keeps a later unhide from bringing a second banner back.
-func featuredInPage(o userstore.SectionOverride, loadBase func(string) (*sections.PageSection, bool, error)) bool {
+func featuredInPage(o userstore.SectionOverride, loadBase func(string) (*sections.PageSection, bool, error)) (bool, error) {
 	if o.SectionID == "" {
 		if o.Featured == nil || !*o.Featured {
-			return false
+			return false, nil
 		}
-		return sections.CanBeHero(userAddedSectionType(&o))
+		return sections.CanBeHero(userAddedSectionType(&o)), nil
 	}
 	base, hasBase, err := loadBase(o.SectionID)
 	if err != nil {
-		return false
+		return false, err
 	}
 	if hasBase && (!base.Enabled || !sections.CanBeHero(base.SectionType)) {
-		return false
+		return false, nil
 	}
 	if o.Featured != nil {
-		return *o.Featured
+		return *o.Featured, nil
 	}
-	return hasBase && base.Featured
+	return hasBase && base.Featured, nil
 }

@@ -278,7 +278,9 @@ func (r *Repository) attemptMutation(ctx context.Context, m sectionMutation, wri
 	return tx.Commit(ctx)
 }
 func (r *Repository) Create(ctx context.Context, s *PageSection) (out *PageSection, err error) {
+	featured, webOnly := s.Featured, s.WebOnly
 	err = r.mutate(ctx, sectionMutation{incoming: []*PageSection{s}}, func(ctx context.Context) error {
+		s.Featured, s.WebOnly = featured, webOnly
 		var e error
 		out, e = r.create(ctx, s)
 		if e != nil {
@@ -291,7 +293,9 @@ func (r *Repository) Create(ctx context.Context, s *PageSection) (out *PageSecti
 func (r *Repository) Update(ctx context.Context, s *PageSection) error {
 	m := rowMutation(s.ID)
 	m.incoming = []*PageSection{s}
+	featured, webOnly := s.Featured, s.WebOnly
 	return r.mutate(ctx, m, func(ctx context.Context) error {
+		s.Featured, s.WebOnly = featured, webOnly
 		if err := r.update(ctx, s); err != nil {
 			return err
 		}
@@ -302,7 +306,9 @@ func (r *Repository) UpdateIfRevision(ctx context.Context, s *PageSection, expec
 	m := rowMutation(s.ID)
 	m.incoming = []*PageSection{s}
 	m.expected = &expected
+	featured, webOnly := s.Featured, s.WebOnly
 	return r.mutate(ctx, m, func(ctx context.Context) error {
+		s.Featured, s.WebOnly = featured, webOnly
 		if err := r.update(ctx, s); err != nil {
 			return err
 		}
@@ -456,7 +462,17 @@ func (r *Repository) EnsureHomeContinueListeningSection(ctx context.Context) (ou
 	return
 }
 func (r *Repository) CreateMany(ctx context.Context, rows []*PageSection) error {
-	return r.mutate(ctx, sectionMutation{incoming: rows}, func(ctx context.Context) error { return r.createMany(ctx, rows) })
+	type rowFlags struct{ featured, webOnly bool }
+	flags := make([]rowFlags, len(rows))
+	for i, row := range rows {
+		flags[i] = rowFlags{row.Featured, row.WebOnly}
+	}
+	return r.mutate(ctx, sectionMutation{incoming: rows}, func(ctx context.Context) error {
+		for i, row := range rows {
+			row.Featured, row.WebOnly = flags[i].featured, flags[i].webOnly
+		}
+		return r.createMany(ctx, rows)
+	})
 }
 
 // SeedNewLibrarySections adds the rows a new library starts with where none

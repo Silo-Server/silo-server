@@ -199,10 +199,10 @@ export function useAdminHomeRows(): AdminHomeRows {
   const pending = pendingCount > 0 || otherWrites > 0 || refetching;
 
   const sections = useMemo(() => list.data?.sections ?? [], [list.data?.sections]);
-  const optimisticHeroId = useMemo(
-    () => Object.entries(optimistic).find(([, fields]) => fields.hero === true)?.[0] ?? null,
-    [optimistic],
-  );
+  const optimisticHeroId = useMemo(() => {
+    const id = Object.entries(optimistic).find(([, fields]) => fields.hero === true)?.[0];
+    return id && sections.some((section) => section.id === id) ? id : null;
+  }, [optimistic, sections]);
   const rows = useMemo(
     () =>
       orderRows(sections, draft).map((section) => {

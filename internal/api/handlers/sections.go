@@ -978,7 +978,7 @@ func (h *SectionHandler) saveProfileOverrides(ctx context.Context, q SectionOver
 		}
 	}
 
-	overrides, err = h.keepSingleProfileFeatured(ctx, q, existing, listed, overrides, loadBaseSection)
+	overrides, err = h.keepSingleProfileFeatured(ctx, q, existing, listed, overrides, pageAccess, loadBaseSection)
 	if err != nil {
 		return err
 	}
