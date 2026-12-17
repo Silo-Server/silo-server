@@ -2143,12 +2143,13 @@
 ./internal/nodepool TestNodeDeclarationsLockFieldsDB
 ./internal/nodepool TestProxyDeclarationsDB
 
-# A proxy's declaration over its key never sets public_url, malformed values
-# included, and neither creates nor releases its lock: the database
-# declaration of a shadow-mode proxy keeps owning it, and an administrator can
-# change an unlocked one.
+# A proxy's declaration over its key never sets public_url or group, malformed
+# values included, never raises a cap, and neither creates nor releases a
+# lock: the database declaration of a shadow-mode proxy keeps owning it, and
+# an administrator can change an unlocked one.
 ./internal/nodepool TestSignedProxyDeclarationIgnoresPublicURLDB
 ./internal/nodepool TestSignedDeclarationPreservesDatabaseOriginLockDB
+./internal/nodepool TestSignedProxyDeclarationCannotMoveGroupOrRaiseCapsDB
 
 # Declared transcode nodes: an API server creates the declared rows with their
 # keys and owns them (no rewrite on repeat, rotation, admin key issue and delete
@@ -2182,6 +2183,10 @@
 # landed on a transcode node's row must not accept that node's key.
 ./internal/nodeconfig TestProxyWatcherTakesOnlyAProxyRowDB
 ./internal/proxy TestProxyAdminAuthRefusesATranscodeRowsKeyDB
+
+# A proxy's own receipt key is looked up in the real credential registry and
+# never answers with a transcode node's key.
+./internal/api TestPlaybackHandlerChecksProxyReceiptsWithTheKeyRegistryDB
 
 # The operational log row cap keeps the newest rows across a timestamp tie.
 ./internal/opslog TestRowCapKeepsNewestRowsAcrossTimestampTieDB
