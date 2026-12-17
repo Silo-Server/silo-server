@@ -203,3 +203,59 @@ func TestRemoteServesTheDocumentsStreamTokenKeys(t *testing.T) {
 		t.Fatal("a failed read dropped the keys")
 	}
 }
+
+// A proxy's Remote builds a proxy's config, names the URL of its row, and
+// tells whoever follows the proxy section when only that changed: a key
+// rotation or a new cache time moves no setting of the Config, so OnChange
+// stays silent, and the proxy would otherwise go on advertising what it could
+// do with the previous keys.
+func TestProxyRemoteReportsProxySectionChanges(t *testing.T) {
+	body := remoteBody()
+	body.Node = nodecontrol.NodeIdentity{ID: 11, Name: "edge-11", URL: "http://edge-11:8090"}
+	body.Proxy = &nodecontrol.ProxyConfig{}
+	core := newFakeCore(body)
+	remote := NewProxyRemote(core, ":8090")
+	configChanges, proxyChanges := 0, 0
+	remote.OnChange(func(_, _ *config.Config) { configChanges++ })
+	remote.OnProxyChange(func() { proxyChanges++ })
+	if remote.NodeURL() != "" {
+		t.Fatal("a URL before the first read")
+	}
+	if err := remote.Load(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := remote.Config().Server; got.Mode != "proxy" || got.Listen != ":8090" {
+		t.Fatalf("server config = %+v, want a proxy listening on :8090", got)
+	}
+	if remote.NodeURL() != "http://edge-11:8090" || remote.NodeName() != "edge-11" {
+		t.Fatalf("identity = %q %q", remote.NodeURL(), remote.NodeName())
+	}
+	if proxyChanges != 0 {
+		t.Fatal("the first read counted as a change")
+	}
+
+	withKeys := body
+	withKeys.Proxy = &nodecontrol.ProxyConfig{StreamTokenKeys: &nodecontrol.StreamTokenKeys{
+		KeySet: streamtoken.KeySet{{ID: "st1-a", Key: bytes.Repeat([]byte{1}, 32)}}}}
+	core.set(withKeys)
+	if err := remote.ForceReload(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if proxyChanges != 1 || configChanges != 0 {
+		t.Fatalf("after the keys arrived: %d proxy changes, %d config changes; want 1 and 0", proxyChanges, configChanges)
+	}
+
+	// The same proxy section under a new revision is no change.
+	drained := withKeys
+	drained.DrainRequested = true
+	core.set(drained)
+	if err := remote.ForceReload(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if proxyChanges != 1 {
+		t.Fatalf("%d proxy changes after a document that changed nothing of the section", proxyChanges)
+	}
+	if NewRemote(core, "").mode != transcodeMode {
+		t.Fatal("a transcode node's Remote no longer builds a transcode config")
+	}
+}

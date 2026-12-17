@@ -24,8 +24,12 @@ import (
 // /admin/reload-config.
 const RemotePollInterval = 30 * time.Second
 
-// transcodeMode is the server mode of every config Remote builds.
-const transcodeMode = "transcode"
+// The server modes of the configs Remote builds: a transcode node's
+// (NewRemote) and a proxy's (NewProxyRemote).
+const (
+	transcodeMode = "transcode"
+	proxyMode     = "proxy"
+)
 
 // rejectedPollLogInterval spaces the poll warning while the core refuses the
 // node's key. The change into and out of that state is logged at once; the
@@ -44,10 +48,12 @@ type ConfigFetcher interface {
 	FetchConfig(ctx context.Context, etag string) (doc *nodecontrol.NodeConfig, notModified bool, err error)
 }
 
-// Remote is a transcode node's configuration, read from the core rather than
-// from the database: the counterpart of Watcher for a node that holds no
-// database, Redis or secret. It polls every RemotePollInterval with
-// If-None-Match, and at once on ForceReload or RequestReload.
+// Remote is a node's configuration, read from the core rather than from the
+// database: the counterpart of Watcher for a node that holds no database,
+// Redis or secret, which is every transcode node (NewRemote) and a proxy that
+// works from its node key alone (NewProxyRemote). It polls every
+// RemotePollInterval with If-None-Match, and at once on ForceReload or
+// RequestReload.
 //
 // The *config.Config it returns changes only when the configuration a node
 // runs with does. Handlers refuse work when the pointer changes under them, so
@@ -55,6 +61,8 @@ type ConfigFetcher interface {
 // keeps the pointer; a failed read keeps everything.
 type Remote struct {
 	fetcher ConfigFetcher
+	// mode is the server mode of every config Remote builds.
+	mode string
 	// listen is the node's own listen address (from PORT), which the core
 	// does not know.
 	listen string
@@ -73,6 +81,7 @@ type Remote struct {
 	declared nodecontrol.Registration
 	onChange []func(old, updated *config.Config)
 	onDrain  []func(requested bool)
+	onProxy  []func()
 
 	reloadCh chan struct{}
 
@@ -91,10 +100,19 @@ type Remote struct {
 	rejectedPollWarnedAt time.Time
 }
 
-// NewRemote returns a Remote that reads through fetcher. Call Load before
-// using it and Run to keep it current.
+// NewRemote returns a transcode node's Remote, which reads through fetcher.
+// Call Load before using it and Run to keep it current.
 func NewRemote(fetcher ConfigFetcher, listen string) *Remote {
-	return &Remote{fetcher: fetcher, listen: listen, reloadCh: make(chan struct{}, 1)}
+	return &Remote{fetcher: fetcher, mode: transcodeMode, listen: listen, reloadCh: make(chan struct{}, 1)}
+}
+
+// NewProxyRemote is NewRemote for a proxy that works from its node key
+// alone: the configs it builds are a proxy's. The document it reads must
+// carry a proxy section, which only a proxy's row gets; Proxy reports it.
+func NewProxyRemote(fetcher ConfigFetcher, listen string) *Remote {
+	remote := NewRemote(fetcher, listen)
+	remote.mode = proxyMode
+	return remote
 }
 
 // OnLoad registers a normalization applied to every config Remote builds.
@@ -115,6 +133,16 @@ func (r *Remote) OnChange(fn func(old, updated *config.Config)) {
 func (r *Remote) OnNodeDrainChange(fn func(requested bool)) {
 	r.mu.Lock()
 	r.onDrain = append(r.onDrain, fn)
+	r.mu.Unlock()
+}
+
+// OnProxyChange registers fn to run after a read finds a different proxy
+// section: the stream token key set, the grant cache time or the sync
+// interval, none of which is part of the Config, so OnChange says nothing
+// about them, or a value OnChange also reports. fn must not block.
+func (r *Remote) OnProxyChange(fn func()) {
+	r.mu.Lock()
+	r.onProxy = append(r.onProxy, fn)
 	r.mu.Unlock()
 }
 
@@ -272,6 +300,7 @@ func (r *Remote) apply(doc *nodecontrol.NodeConfig) error {
 	r.doc = doc
 	onChange := slices.Clone(r.onChange)
 	onDrain := slices.Clone(r.onDrain)
+	onProxy := slices.Clone(r.onProxy)
 	r.mu.Unlock()
 
 	if changed && old != nil {
@@ -282,6 +311,11 @@ func (r *Remote) apply(doc *nodecontrol.NodeConfig) error {
 	if oldDoc != nil && oldDoc.DrainRequested != doc.DrainRequested {
 		for _, fn := range onDrain {
 			fn(doc.DrainRequested)
+		}
+	}
+	if oldDoc != nil && len(onProxy) > 0 && !reflect.DeepEqual(oldDoc.Proxy, doc.Proxy) {
+		for _, fn := range onProxy {
+			fn()
 		}
 	}
 	return nil
@@ -295,7 +329,7 @@ func (r *Remote) build(doc *nodecontrol.NodeConfig) (*config.Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("default config: %w", err)
 	}
-	cfg.Server.Mode = transcodeMode
+	cfg.Server.Mode = r.mode
 	if r.listen != "" {
 		cfg.Server.Listen = r.listen
 	}
@@ -333,6 +367,15 @@ func (r *Remote) NodeRowID() (int, bool) {
 func (r *Remote) NodeName() string {
 	if doc := r.document(); doc != nil {
 		return doc.Node.Name
+	}
+	return ""
+}
+
+// NodeURL returns the node's registered URL: the address the core reaches
+// it at.
+func (r *Remote) NodeURL() string {
+	if doc := r.document(); doc != nil {
+		return doc.Node.URL
 	}
 	return ""
 }
