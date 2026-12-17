@@ -200,9 +200,18 @@ func TestMatroskaTrackBackfillReadsEachFileOnce(t *testing.T) {
 	}
 	// The server reads a PGS track through the index only by its Matroska
 	// track number, so a file with only PGS tracks is read too.
-	path, info = writeFile("PGS Only (2020).mkv", fixture)
+	pgsFixture, err := os.ReadFile("testdata/pgs.mkv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, info = writeFile("PGS Only (2020).mkv", pgsFixture)
 	pgsOnly := insertMatroskaBackfillRow(t, ctx, pool, path, info.Size(), new(info.ModTime()),
 		`[{"index":2,"codec":"hdmv_pgs_subtitle","language":"eng"}]`)
+	// A file whose tracks without an ID have only other codecs, such as
+	// VobSub, is not.
+	path, info = writeFile("VobSub Only (2020).mkv", fixture)
+	vobSubOnly := insertMatroskaBackfillRow(t, ctx, pool, path, info.Size(), new(info.ModTime()),
+		`[{"index":2,"codec":"dvd_subtitle","language":"eng"}]`)
 
 	backfiller := NewMatroskaTrackBackfiller(NewFileRepository(pool))
 	before := backfillCandidateIDs(t, ctx, backfiller)
@@ -211,8 +220,8 @@ func TestMatroskaTrackBackfillReadsEachFileOnce(t *testing.T) {
 			t.Fatalf("file %d is not a candidate before its first pass", id)
 		}
 	}
-	if before[noSize] {
-		t.Fatalf("sizeless file %d is a candidate", noSize)
+	if before[noSize] || before[vobSubOnly] {
+		t.Fatalf("sizeless file %d or VobSub-only file %d is a candidate", noSize, vobSubOnly)
 	}
 
 	if _, err := backfiller.Run(ctx, nil); err != nil {
@@ -226,6 +235,9 @@ func TestMatroskaTrackBackfillReadsEachFileOnce(t *testing.T) {
 	}
 	if !after[missing] || !after[changed] {
 		t.Fatalf("unopenable file %d or changed file %d is no longer a candidate", missing, changed)
+	}
+	if got := readBackfilledSubtitleTracks(t, ctx, pool, pgsOnly); len(got) != 1 || got[0].ContainerTrackID != "3" {
+		t.Fatalf("PGS-only file %d tracks = %+v, want its PGS track numbered 3", pgsOnly, got)
 	}
 	// The updated row's check matches the tracks as written.
 	var current bool
