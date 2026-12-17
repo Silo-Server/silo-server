@@ -84,7 +84,7 @@ func loadProxyNodeEnv(getenv func(string) string) (proxyNodeEnv, error) {
 		return proxyNodeEnv{}, fmt.Errorf("%s must be an absolute http or https URL", transcodenode.EnvCoreURL)
 	}
 	env.coreSPKI = strings.TrimSpace(getenv(transcodenode.EnvCoreSPKI))
-	if parsed.Scheme == "http" && env.coreSPKI == "" && !loopbackHost(parsed.Hostname()) {
+	if plainHTTPOffHost(parsed, env.coreSPKI) {
 		return proxyNodeEnv{}, fmt.Errorf("%s must use https, or name this host's loopback: a proxy that works from its node key sends viewers' access tokens "+
 			"to the main server and reads media paths from its answers, so plain HTTP to another host is refused (%s also makes the connection TLS)",
 			transcodenode.EnvCoreURL, transcodenode.EnvCoreSPKI)

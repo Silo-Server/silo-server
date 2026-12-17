@@ -176,7 +176,7 @@ func loadProxyShadowEnv(getenv func(string) string) (env proxyShadowEnv, enabled
 		return proxyShadowEnv{}, false, err
 	}
 	env.coreSPKI = strings.TrimSpace(getenv(transcodenode.EnvCoreSPKI))
-	env.insecureCoreURL = parsed.Scheme == "http" && env.coreSPKI == "" && !loopbackHost(parsed.Hostname())
+	env.insecureCoreURL = plainHTTPOffHost(parsed, env.coreSPKI)
 	return env, true, nil
 }
 

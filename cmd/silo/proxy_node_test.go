@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -148,7 +149,7 @@ func newProxyNodeCore(t *testing.T, nodeType string) *proxyNodeCore {
 	dir := t.TempDir()
 	ffmpeg := filepath.Join(dir, "ffmpeg")
 	script := "#!/bin/sh\ncase \"$*\" in\n  *-bsfs*) echo 'dovi_rpu' ;;\n  *-encoders*) printf ' V..... libx264 H.264\\n A..... aac AAC\\n' ;;\nesac\nexit 0\n"
-	if err := os.WriteFile(ffmpeg, []byte(script), 0o700); err != nil { //nolint:gosec // G306: the stand-in FFmpeg must be executable
+	if err := os.WriteFile(ffmpeg, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	media := filepath.Join(dir, "movie.mp4")
@@ -165,7 +166,7 @@ func newProxyNodeCore(t *testing.T, nodeType string) *proxyNodeCore {
 	settings := map[string]string{
 		"playback.ffmpeg_path":   ffmpeg,
 		"playback.transcode_dir": filepath.Join(dir, "transcode"),
-		"auth.jwt_secret":        "the-shared-secret-a-key-only-proxy-never-sees",
+		"auth.jwt_secret":        proxyNodeSharedSecret,
 	}
 	server := nodecontrol.NewServer(nodecontrol.Options{
 		Nodes: core.nodes, Identities: core.nodes, Redis: rdb, Logs: shadowDiscardLogs{}, Events: shadowDiscardBus{}, Registrar: core.nodes,
@@ -199,21 +200,7 @@ func newProxyNodeCore(t *testing.T, nodeType string) *proxyNodeCore {
 // count keeps how often each route was called and every report's content.
 func (c *proxyNodeCore) count(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var report *nodecontrol.Report
-		if r.URL.Path == nodecontrol.PathReport {
-			body, _ := io.ReadAll(r.Body)
-			r.Body = io.NopCloser(bytes.NewReader(body))
-			plain := body
-			if r.Header.Get("Content-Encoding") == "gzip" {
-				if reader, err := gzip.NewReader(bytes.NewReader(body)); err == nil {
-					plain, _ = io.ReadAll(reader)
-				}
-			}
-			var decoded nodecontrol.Report
-			if json.Unmarshal(plain, &decoded) == nil {
-				report = &decoded
-			}
-		}
+		report := readReport(r)
 		c.mu.Lock()
 		c.paths[r.Method+" "+r.URL.Path]++
 		if report != nil {
@@ -222,6 +209,29 @@ func (c *proxyNodeCore) count(next http.Handler) http.Handler {
 		c.mu.Unlock()
 		next.ServeHTTP(w, r)
 	})
+}
+
+// readReport decodes the report a request to the report route carries and
+// puts the body back; nil for any other request.
+func readReport(r *http.Request) *nodecontrol.Report {
+	if r.URL.Path != nodecontrol.PathReport {
+		return nil
+	}
+	body, _ := io.ReadAll(r.Body)
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	plain := body
+	if r.Header.Get("Content-Encoding") == "gzip" {
+		reader, err := gzip.NewReader(bytes.NewReader(body))
+		if err != nil {
+			return nil
+		}
+		plain, _ = io.ReadAll(reader)
+	}
+	var report nodecontrol.Report
+	if json.Unmarshal(plain, &report) != nil {
+		return nil
+	}
+	return &report
 }
 
 func (c *proxyNodeCore) calls(route string) int {
@@ -299,7 +309,7 @@ type proxyNodeProcess struct {
 // the test process's own environment reaches it.
 func startProxyNodeProcess(t *testing.T, port string, env ...string) *proxyNodeProcess {
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestCoreProxyStartsWithOnlyURLAndNodeKeyFile$") //nolint:gosec // G204: re-runs this test binary
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestCoreProxyStartsWithOnlyURLAndNodeKeyFile$")
 	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "TMPDIR=" + t.TempDir(), "SILO_TEST_PROXY_NODE=1"}, env...)
 	p := &proxyNodeProcess{cmd: cmd, exited: make(chan error, 1), output: &syncBuffer{}, base: "http://127.0.0.1:" + port}
 	cmd.Stdout, cmd.Stderr = p.output, p.output
@@ -369,6 +379,25 @@ func (p *proxyNodeProcess) stop(t *testing.T) {
 	}
 }
 
+// runAsProxyNodeProcess is the proxy process of
+// TestCoreProxyStartsWithOnlyURLAndNodeKeyFile: the mode decision main makes
+// before the bootstrap, then the key-only proxy.
+func runAsProxyNodeProcess() {
+	control, err := proxyStartupControl("", os.Getenv)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "proxy:", err)
+		os.Exit(1)
+	}
+	if control != proxy.ControlCore {
+		fmt.Fprintln(os.Stderr, "not a key-only proxy:", control)
+		os.Exit(3)
+	}
+	runProxyNode()
+	os.Exit(0)
+}
+
+const proxyNodeSharedSecret = "the-shared-secret-a-key-only-proxy-never-sees"
+
 // A proxy starts with MODE=proxy, SILO_PROXY_CONTROL=core and three
 // variables: the core URL, its node key (here from a file) and its port. It
 // has no database, Redis or SECRET_KEY to read, declares itself over its
@@ -380,17 +409,7 @@ func (p *proxyNodeProcess) stop(t *testing.T) {
 // and an unknown mode, stop the process before it does anything.
 func TestCoreProxyStartsWithOnlyURLAndNodeKeyFile(t *testing.T) {
 	if os.Getenv("SILO_TEST_PROXY_NODE") == "1" {
-		control, err := proxyStartupControl("", os.Getenv)
-		if err != nil {
-			os.Stderr.WriteString("proxy: " + err.Error() + "\n")
-			os.Exit(1)
-		}
-		if control != proxy.ControlCore {
-			os.Stderr.WriteString("not a key-only proxy: " + control + "\n")
-			os.Exit(3)
-		}
-		runProxyNode()
-		os.Exit(0)
+		runAsProxyNodeProcess()
 	}
 	if testing.Short() {
 		t.Skip("starts a proxy process")
@@ -400,7 +419,58 @@ func TestCoreProxyStartsWithOnlyURLAndNodeKeyFile(t *testing.T) {
 	if err := os.WriteFile(keyFile, []byte(core.key+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	proxyNodeRefusesToStart(t, core, keyFile)
 
+	port := freePort(t)
+	p := startProxyNodeProcess(t, port, "MODE=proxy", "SILO_PROXY_CONTROL=core", "SILO_CORE_URL="+core.URL, "SILO_NODE_KEY_FILE="+keyFile, "PORT="+port)
+	health, raw := p.waitHealthy(t)
+	if health.Status != "ok" || health.Control != proxy.ControlCore || !health.NodeKeyAuth || health.KeyRejected {
+		t.Fatalf("health = %+v, want an ok key-only proxy that verifies with its own key", health)
+	}
+	if _, present := raw["node_control_version"]; present {
+		t.Fatalf("proxy health carries node_control_version, which names a transcode node: %s", raw["node_control_version"])
+	}
+	proxyNodeTakesOnlyItsOwnKey(t, core, p)
+
+	// Media: the core's Ed25519 token, never an HS256 one.
+	const session = "play-direct"
+	if status, body := p.get(t, "/stream/direct/"+core.directToken(t, session), nil); status != http.StatusOK || string(body) != "the movie's bytes" {
+		t.Fatalf("direct play = %d %q\n%s", status, body, p.output.String())
+	}
+	legacy, err := streamtoken.Sign(streamtoken.Claims{SessionID: session, UserID: 3, MediaFileID: 42, MediaPath: core.media, PlayMethod: string(playback.PlayDirect)},
+		proxyNodeSharedSecret, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := p.get(t, "/stream/direct/"+legacy, nil); status != http.StatusUnauthorized {
+		t.Fatalf("an HS256 token = %d, want 401", status)
+	}
+
+	p.stop(t)
+	if core.calls("PUT "+nodecontrol.PathRegistration) == 0 || core.calls("POST "+nodecontrol.PathProxySync) == 0 {
+		t.Fatal("the proxy never declared itself to the core, or never reconciled revocations with it")
+	}
+	reports := core.sentReports()
+	delivered := slices.ContainsFunc(reports, func(report nodecontrol.Report) bool {
+		return slices.ContainsFunc(report.Deliveries, func(record nodesessions.DeliveryRecord) bool { return record.SessionID == session })
+	})
+	if len(reports) < 2 || !delivered || len(reports[len(reports)-1].Sessions) != 0 {
+		t.Fatalf("%d reports, delivery of %s reported %v; want the delivery and then an empty list\n%s", len(reports), session, delivered, p.output.String())
+	}
+	output := p.output.String()
+	for _, name := range []string{"DATABASE_URL", "REDIS_URL", "SECRET_KEY"} {
+		if strings.Contains(output, name) {
+			t.Fatalf("a proxy given none of them mentions %s:\n%s", name, output)
+		}
+	}
+	proxyNodeIgnoresDatabaseVariables(t, core)
+}
+
+// proxyNodeRefusesToStart starts the proxy with environments it must not
+// run with, and requires exit status 1, the variable named, and no call to
+// the core.
+func proxyNodeRefusesToStart(t *testing.T, core *proxyNodeCore, keyFile string) {
+	t.Helper()
 	for name, tc := range map[string]struct {
 		env  []string
 		want []string
@@ -430,18 +500,13 @@ func TestCoreProxyStartsWithOnlyURLAndNodeKeyFile(t *testing.T) {
 	if n := core.calls("GET " + nodecontrol.PathConfig); n != 0 {
 		t.Fatalf("a refused proxy called the core %d times", n)
 	}
+}
 
-	port := freePort(t)
-	p := startProxyNodeProcess(t, port, "MODE=proxy", "SILO_PROXY_CONTROL=core", "SILO_CORE_URL="+core.URL, "SILO_NODE_KEY_FILE="+keyFile, "PORT="+port)
-	health, raw := p.waitHealthy(t)
-	if health.Status != "ok" || health.Control != proxy.ControlCore || !health.NodeKeyAuth || health.KeyRejected {
-		t.Fatalf("health = %+v, want an ok key-only proxy that verifies with its own key", health)
-	}
-	if _, present := raw["node_control_version"]; present {
-		t.Fatalf("proxy health carries node_control_version, which names a transcode node: %s", raw["node_control_version"])
-	}
-
-	// The core's admin calls: its own key, and nothing else.
+// proxyNodeTakesOnlyItsOwnKey makes the core's admin calls: signed with the
+// proxy's key they are answered, with the shared secret or its bearer they
+// are not, and the capability report advertises Ed25519 tokens.
+func proxyNodeTakesOnlyItsOwnKey(t *testing.T, core *proxyNodeCore, p *proxyNodeProcess) {
+	t.Helper()
 	status, body := p.get(t, "/status", func(r *http.Request) { nodeauthtest.Sign(t, r, core.key) })
 	var state struct {
 		Control string            `json:"control"`
@@ -452,10 +517,8 @@ func TestCoreProxyStartsWithOnlyURLAndNodeKeyFile(t *testing.T) {
 		t.Fatalf("signed /status = %d %s", status, body)
 	}
 	for name, prepare := range map[string]func(*http.Request){
-		"the shared secret's signature": func(r *http.Request) { nodeauthtest.Sign(t, r, "the-shared-secret-a-key-only-proxy-never-sees") },
-		"the legacy bearer": func(r *http.Request) {
-			r.Header.Set("Authorization", "Bearer the-shared-secret-a-key-only-proxy-never-sees")
-		},
+		"the shared secret's signature": func(r *http.Request) { nodeauthtest.Sign(t, r, proxyNodeSharedSecret) },
+		"the legacy bearer":             func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+proxyNodeSharedSecret) },
 	} {
 		if status, _ := p.get(t, "/status", prepare); status != http.StatusUnauthorized {
 			t.Fatalf("/status with %s = %d, want 401", name, status)
@@ -467,52 +530,21 @@ func TestCoreProxyStartsWithOnlyURLAndNodeKeyFile(t *testing.T) {
 		!slices.Contains(capabilities.TransportFeatures, playback.TransportFeatureStreamTokenEd25519V1) {
 		t.Fatalf("capabilities = %d %s, want %s advertised", status, body, playback.TransportFeatureStreamTokenEd25519V1)
 	}
+}
 
-	// Media: the core's Ed25519 token, never an HS256 one.
-	const session = "play-direct"
-	if status, body := p.get(t, "/stream/direct/"+core.directToken(t, session), nil); status != http.StatusOK || string(body) != "the movie's bytes" {
-		t.Fatalf("direct play = %d %q\n%s", status, body, p.output.String())
-	}
-	legacy, err := streamtoken.Sign(streamtoken.Claims{SessionID: session, UserID: 3, MediaFileID: 42, MediaPath: core.media, PlayMethod: string(playback.PlayDirect)},
-		"the-shared-secret-a-key-only-proxy-never-sees", time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if status, _ := p.get(t, "/stream/direct/"+legacy, nil); status != http.StatusUnauthorized {
-		t.Fatalf("an HS256 token = %d, want 401", status)
-	}
-
-	p.stop(t)
-	if n := core.calls("PUT " + nodecontrol.PathRegistration); n == 0 {
-		t.Fatal("the proxy never declared itself to the core")
-	}
-	if n := core.calls("POST " + nodecontrol.PathProxySync); n == 0 {
-		t.Fatal("the proxy never reconciled revocations with the core")
-	}
-	reports := core.sentReports()
-	delivered := slices.ContainsFunc(reports, func(report nodecontrol.Report) bool {
-		return slices.ContainsFunc(report.Deliveries, func(record nodesessions.DeliveryRecord) bool { return record.SessionID == session })
-	})
-	if len(reports) < 2 || !delivered || len(reports[len(reports)-1].Sessions) != 0 {
-		t.Fatalf("%d reports, delivery of %s reported %v, last lists %d sessions; want the delivery and then an empty list\n%s",
-			len(reports), session, delivered, len(reports[len(reports)-1].Sessions), p.output.String())
-	}
-	output := p.output.String()
-	for _, name := range []string{"DATABASE_URL", "REDIS_URL", "SECRET_KEY"} {
-		if strings.Contains(output, name) {
-			t.Fatalf("a proxy given none of them mentions %s:\n%s", name, output)
-		}
-	}
-
-	// An environment shared with a database proxy: ignored, by name.
-	port = freePort(t)
+// proxyNodeIgnoresDatabaseVariables starts the proxy with an environment
+// shared with a database proxy: it runs all the same, and names what it
+// ignores once, without a value.
+func proxyNodeIgnoresDatabaseVariables(t *testing.T, core *proxyNodeCore) {
+	t.Helper()
+	port := freePort(t)
 	shared := startProxyNodeProcess(t, port, "MODE=proxy", "SILO_PROXY_CONTROL=core", "SILO_CORE_URL="+core.URL, "SILO_NODE_KEY="+core.key, "PORT="+port,
 		"DATABASE_URL=postgres://silo:hunter2@127.0.0.1:1/silo", "REDIS_URL=redis://:hunter2@127.0.0.1:1", "SECRET_KEY=hunter2hunter2hunter2hunter2hunter2")
 	if health, _ := shared.waitHealthy(t); health.Control != proxy.ControlCore {
 		t.Fatalf("health = %+v with a database proxy's variables set", health)
 	}
 	shared.stop(t)
-	output = shared.output.String()
+	output := shared.output.String()
 	if strings.Count(output, "ignores these variables") != 1 || !strings.Contains(output, "DATABASE_URL") || !strings.Contains(output, "REDIS_URL") || !strings.Contains(output, "SECRET_KEY") {
 		t.Fatalf("want one warning naming the ignored variables:\n%s", output)
 	}
