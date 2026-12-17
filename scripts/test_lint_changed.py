@@ -443,6 +443,101 @@ sys.exit(int(os.environ.get('LINT_EXIT', '0')))
         self.assertEqual(result.returncode, 4, result.stderr)
         self.assertEqual(self.packages(output), ["./internal/a"])
 
+    def test_invalid_lint_shard_fails_closed(self):
+        self.write("internal/a/code.go", "package a\n\nconst Value = 2\n")
+        for bad in ("0/4", "5/4", "1/0", "bad", "1/"):
+            with self.subTest(shard=bad):
+                result, output = self.run_lint(LINT_CHANGED_CI="1", LINT_SHARD=bad)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIsNone(output)
+
+    def test_lint_shard_partitions_full_tree_disjointly_and_isolates_apiv2(self):
+        # Create 20 packages including internal/apiv2, cmd/silo, and heavy packages.
+        extra = [
+            "cmd/silo",
+            "internal/apiv2",
+            "internal/api/handlers",
+            "internal/playback",
+            "internal/jellycompat",
+        ] + [f"internal/p{i:02d}" for i in range(15)]
+        for pkg in extra:
+            self.write(f"{pkg}/code.go", f"package {pkg.split('/')[-1]}\n\nconst V = 1\n")
+        self.commit()
+        self.write("Makefile", "all:\n")
+        seen = []
+        by_shard = {}
+        for i in range(1, 5):
+            if self.output.exists():
+                self.output.unlink()
+            result, output = self.run_lint(LINT_CHANGED_CI="1", LINT_SHARD=f"{i}/4")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIsNotNone(output)
+            pkgs = self.packages(output)
+            by_shard[i] = pkgs
+            seen.extend(pkgs)
+        self.assertEqual(len(seen), len(set(seen)), "duplicate package across shards")
+        expected = sorted(["./", "./internal/a", "./internal/b", "./internal/c", "./internal/deleted"] + [f"./{p}" for p in extra])
+        self.assertEqual(sorted(seen), expected)
+        self.assertEqual(by_shard[1], ["./cmd/silo", "./internal/apiv2"])
+        self.assertIn("./internal/api/handlers", by_shard[2])
+        self.assertIn("./internal/playback", by_shard[3])
+        self.assertIn("./internal/jellycompat", by_shard[4])
+        # Across 5 shards, isolate apiv2, handlers, and playback+cmd/silo.
+        seen5 = []
+        by_shard5 = {}
+        for i in range(1, 6):
+            if self.output.exists():
+                self.output.unlink()
+            result, output = self.run_lint(LINT_CHANGED_CI="1", LINT_SHARD=f"{i}/5")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIsNotNone(output)
+            pkgs = self.packages(output)
+            by_shard5[i] = pkgs
+            seen5.extend(pkgs)
+        self.assertEqual(len(seen5), len(set(seen5)), "duplicate package across 5 shards")
+        self.assertEqual(sorted(seen5), expected)
+        self.assertEqual(by_shard5[1], ["./internal/apiv2"])
+        self.assertEqual(by_shard5[2], ["./internal/api/handlers"])
+        self.assertEqual(by_shard5[3], ["./cmd/silo", "./internal/playback"])
+        self.assertIn("./internal/jellycompat", by_shard5[4])
+
+    def test_lint_shard_skips_empty_shards_on_small_pr(self):
+        self.write("internal/a/code.go", "package a\n\nconst Value = 2\n")
+        ran = 0
+        for i in range(1, 5):
+            if self.output.exists():
+                self.output.unlink()
+            result, output = self.run_lint(LINT_CHANGED_CI="1", LINT_SHARD=f"{i}/4")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            if output is not None:
+                ran += 1
+                self.assertEqual(self.packages(output), ["./internal/a"])
+        self.assertEqual(ran, 1)
+
+    def test_lint_shard_missing_base_and_unusual_paths_fail_closed(self):
+        # Missing base shards unfiltered packages across all shards.
+        seen = []
+        for i in range(1, 3):
+            if self.output.exists():
+                self.output.unlink()
+            result, output = self.run_lint(BASE_REF="missing-ref", LINT_CHANGED_CI="1", LINT_SHARD=f"{i}/2")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIsNotNone(output)
+            self.assertIsNone(output["patch"])
+            seen.extend(self.packages(output))
+        self.assertEqual(sorted(seen), ["./", "./internal/a", "./internal/b", "./internal/c", "./internal/deleted"])
+        # Unusual paths fail closed on shard 1 and skip redundant full-tree runs on shards > 1.
+        self.write("internal/a/space name.go", "package a\n")
+        if self.output.exists():
+            self.output.unlink()
+        res1, out1 = self.run_lint(BASE_REF="base", LINT_CHANGED_CI="1", LINT_SHARD="1/4")
+        self.assertEqual(res1.returncode, 0, res1.stderr)
+        self.assertEqual(out1["args"], ["run", "./..."])
+        self.output.unlink()
+        res2, out2 = self.run_lint(BASE_REF="base", LINT_CHANGED_CI="1", LINT_SHARD="2/4")
+        self.assertEqual(res2.returncode, 0, res2.stderr)
+        self.assertIsNone(out2)
+
 
 class TestDependencyGuardTests(unittest.TestCase):
     def run_guard(self, metadata, exit_code="0"):
@@ -558,34 +653,41 @@ for package in (arg for arg in sys.argv[1:] if arg.startswith('./')):
                     self.assertFalse(any(c["kind"] == "run" for c in calls), calls)
 
     def test_integration_keeps_database_assignments_and_all_filters(self):
-        names = ["Test Watch Party coordination against Postgres",
-                 "Test history import cancellation and profile authorization against Postgres",
-                 "Test the marker claim migration against Postgres",
-                 "Test image cache cleanup resumption against Postgres",
-                 "Test device sign-in against Postgres",
-                 "Test taste cluster replacement against Postgres",
-                 "Test Jellyfin detail preferences against Postgres"]
-        result, calls = self.execute("go-integration", names)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        runs = [c for c in calls if c["kind"] == "run"]
-        self.assertEqual([c["cwd"] for c in runs],
-                         ["internal/watchtogether", "migrations", "internal/historyimport", "internal/api/handlers",
-                          "migrations", "internal/adminjob", "internal/auth", "internal/recommendations", "cmd/silo"])
-        self.assertTrue(all("-test.count=1" in c["args"] and "-test.timeout=10m" in c["args"] for c in runs), calls)
-        # Steps override the job's pgvector URL only for the PG17 database.
+        pg17_names = [
+            "Test Watch Party coordination against Postgres",
+            "Test history import cancellation and profile authorization against Postgres",
+            "Test the marker claim migration against Postgres",
+        ]
+        pg18_names = [
+            "Test image cache cleanup resumption against Postgres",
+            "Test device sign-in against Postgres",
+            "Test taste cluster replacement against Postgres",
+            "Test Jellyfin detail preferences against Postgres",
+        ]
+        res17, calls17 = self.execute("go-integration", pg17_names, INTEGRATION_GROUP="pg17")
+        self.assertEqual(res17.returncode, 0, res17.stderr)
+        res18, calls18 = self.execute("go-integration", pg18_names, INTEGRATION_GROUP="pg18")
+        self.assertEqual(res18.returncode, 0, res18.stderr)
+        runs17 = [c for c in calls17 if c["kind"] == "run"]
+        runs18 = [c for c in calls18 if c["kind"] == "run"]
+        self.assertEqual([c["cwd"] for c in runs17],
+                         ["internal/watchtogether", "migrations", "internal/historyimport", "internal/api/handlers", "migrations"])
+        self.assertEqual([c["cwd"] for c in runs18],
+                         ["internal/adminjob", "internal/auth", "internal/recommendations", "cmd/silo"])
+        self.assertTrue(all("-test.count=1" in c["args"] and "-test.timeout=10m" in c["args"] for c in runs17 + runs18))
+        # PG17 steps override the job's pgvector URL for the PG17 database.
         workflow = (REPO_ROOT / ".github/workflows/trusted-linux-ci.yml").read_text()
-        for name in names[:3]:
+        for name in pg17_names:
             step = workflow.split("      - name: " + name + "\n", 1)[1].split("      - name:", 1)[0]
             self.assertIn("SILO_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/watch_party?sslmode=disable", step)
-        self.assertTrue(all(c["database"] == "pgvector-fixture" for c in runs[5:]), calls)
-        self.assertTrue(all(c["database"] == "postgres://postgres:postgres@localhost:5432/watch_party?sslmode=disable"
-                            for c in runs[:5]), calls)
+        self.assertTrue(all(c["database"] == "postgres://postgres:postgres@localhost:5432/watch_party?sslmode=disable" for c in runs17), calls17)
+        self.assertTrue(all(c["database"] == "pgvector-fixture" for c in runs18), calls18)
 
     def test_jellyfin_detail_requires_a_passing_race_test(self):
         name = "Test Jellyfin detail preferences against Postgres"
-        result, _ = self.execute("go-integration", [name], DETAIL_RESULT="SKIP")
+        result, _ = self.execute("go-integration", [name], INTEGRATION_GROUP="pg18", DETAIL_RESULT="SKIP")
         self.assertNotEqual(result.returncode, 0, "a skipped detail test passed CI")
-        result, calls = self.execute("go-integration", [name])
+        result, calls = self.execute("go-integration", [name], INTEGRATION_GROUP="pg18")
         self.assertEqual(result.returncode, 0, result.stderr)
         build = next(c for c in calls if c["kind"] == "build" and "./cmd/silo/jellycompat_detail_test.go" in c["args"])
         self.assertIn("-race", build["args"])

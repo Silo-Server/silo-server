@@ -30,6 +30,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -37,21 +38,43 @@ import (
 	"time"
 )
 
-// packagePriority starts the longest-running packages first on isolated
-// databases so shorter packages pack beside them instead of launching ahead
-// of them by raw pin count.
-var packagePriority = map[string]int{
-	"./internal/backup":          100,
-	"./internal/catalog":         90,
-	"./internal/auth":            85,
-	"./internal/scanner":         80,
-	"./internal/api/handlers":    76,
-	"./cmd/silo":                 75,
-	"./internal/metadata":        70,
-	"./internal/notifications":   60,
-	"./internal/recommendations": 55,
-	"./internal/downloads":       50,
-	"./internal/trickplay":       45,
+const (
+	backupPackage = "./internal/backup"
+	apiv2Package  = "./internal/apiv2"
+)
+
+// packageWeights records approximate total CPU-seconds per package so sharding
+// balances runners without splitting moderate packages across every shard, and
+// heavy packages start first on isolated databases.
+var packageWeights = map[string]int{
+	backupPackage:                234,
+	"./internal/catalog":         109,
+	"./internal/auth":            64,
+	"./internal/scanner":         62,
+	"./internal/api/handlers":    48,
+	"./internal/metadata":        44,
+	"./cmd/silo":                 26,
+	"./internal/notifications":   24,
+	"./internal/recommendations": 24,
+	"./internal/downloads":       16,
+	"./internal/trickplay":       12,
+	apiv2Package:                 10,
+}
+
+func isAPIV2Group(dir string) bool {
+	switch dir {
+	case apiv2Package, "./cmd/silo", "./internal/api":
+		return true
+	default:
+		return false
+	}
+}
+
+func packageWeight(dir string, pinCount int) int {
+	if w, ok := packageWeights[dir]; ok {
+		return w
+	}
+	return max(1, (pinCount+3)/4)
 }
 
 // listFlag collects every -list.
@@ -73,9 +96,6 @@ type pin struct {
 var testName = regexp.MustCompile(`^Test[A-Za-z0-9_]*$`)
 
 func main() {
-	if template := os.Getenv(cloneTemplateEnv); template != "" {
-		os.Exit(runCloned(template, os.Args[1:]))
-	}
 	os.Exit(runMain())
 }
 
@@ -108,8 +128,7 @@ func runMain() int {
 		return 1
 	}
 
-	args := goTestArgs(pins, *shared)
-	env := os.Environ()
+	moduleName := strings.TrimSpace(string(module))
 	template := os.Getenv("SILO_TEST_DATABASE_URL")
 	// Keep SIGINT/SIGTERM trapped across every mode (including -shared and
 	// unset-URL, because runGoTest isolates go test in its own process group)
@@ -118,11 +137,19 @@ func runMain() int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	var (
+		res     *results
+		waitErr error
+		readErr error
+	)
 	switch {
 	case template == "":
 		fmt.Println("dbpins: SILO_TEST_DATABASE_URL is not set, so every pin will skip")
-	case !*shared:
-		execPath, run, setupErr := setUpClones(ctx, template)
+		res, waitErr, readErr = runGoTest(ctx, goTestArgs(pins, *shared), os.Environ())
+	case *shared:
+		res, waitErr, readErr = runGoTest(ctx, goTestArgs(pins, true), os.Environ())
+	default:
+		run, setupErr := setUpClones(ctx, template)
 		if run != "" {
 			defer func() {
 				if dropErr := dropRunClones(template, run); dropErr != nil {
@@ -134,17 +161,14 @@ func runMain() int {
 			fmt.Fprintf(os.Stderr, "dbpins: %v\n", setupErr)
 			return 1
 		}
-		args = slices.Insert(args, 1, "-exec", execPath)
-		env = append(env, cloneTemplateEnv+"="+template, cloneRunEnv+"="+run)
+		res, waitErr, readErr = runParallelPins(ctx, pins, moduleName, template, run, max(1, runtime.NumCPU()))
 	}
-
-	res, waitErr, readErr := runGoTest(ctx, args, env)
 	if readErr != nil {
 		fmt.Fprintf(os.Stderr, "dbpins: %v\n", readErr)
 		return 1
 	}
 
-	report, problems := summarizeRun(res, pins, strings.TrimSpace(string(module)), waitErr)
+	report, problems := summarizeRun(res, pins, moduleName, waitErr)
 	fmt.Print(report)
 	if len(problems) > 0 {
 		fmt.Printf("\n::error::%d problem(s) running the pins in %s; a missing or skipped test fails like a failing one\n", len(problems), strings.Join(lists, " and "))
@@ -272,9 +296,51 @@ func parseList(data string) ([]pin, error) {
 	return pins, nil
 }
 
-// Spread packages across runners after validating both complete lists. Backup
-// round trips and catalog plan tests dominate the longest shards, so distribute
-// their tests in manifest order too. Each runner has its own migrated database.
+// slowPinWeights spreads the longest-running tests across distinct shards and
+// worker batches using greedy load balancing so no single worker stacks several
+// slow tests serially on one core.
+var slowPinWeights = map[string]int{
+	"TestFullRestoreCarriesAppKeysOnlyOntoTheSameAccountDB":     24,
+	"TestFullRestoreCarriesCredentialsOnlyOntoTheSameAccountDB": 22,
+	"TestUserRestoreDB":                                                   20,
+	"TestFullRestoreOntoAnotherServerDB":                                  16,
+	"TestRestorePluginProvisioningDB":                                     15,
+	"TestFullRestoreLeavingOutCredentialsKeepsTheLiveAccountIDSequenceDB": 15,
+	"TestNodeWritesReachEveryCredentialRegistryDB":                        15,
+	"TestBeforeUpgradeRetriesDB":                                          11,
+	"TestPreparedReplacementRefusesAStaleGuardUnderTheLockDB":             10,
+	"TestEpisodeExactTierCursorAndPlanPostgres":                           9,
+	"TestLocalArtworkChildrenDB":                                          8,
+	"TestListRootsWithCatalogedFilesUsesPathRangeUnderGenericPlanDB":      7,
+	"TestFullRestoreOfAnotherDeploymentKeepsItsAccountIDSequenceDB":       7,
+	"TestEncryptedS3RoundTripDB":                                          7,
+	"TestPreparedPartyActivationDB":                                       7,
+	"TestFullRestoreCountsNoOtherAccountsKeyAsAWayInDB":                   6,
+	"TestFullRestoreOntoTheSameServerDB":                                  6,
+	"TestFullRestoreLeavingOutCredentialsKeepsNoAppKeyDB":                 6,
+	"TestSelectiveRestoreDB":                                              6,
+	"TestCatalogOverlaySummariesBreakTiesLikeSections":                    6,
+	"TestOverlaySummariesReadWinnersFromRankIndexDB":                      6,
+	"TestPlayableTargetResolverResumesDeepInsideLongSeries":               6,
+	"TestSearchOptimizedAccuracyPostgres":                                 6,
+	"TestRecentTVListNewestReadsRecentArrivalsOnly":                       6,
+	"TestFullRestoreKeepsTheLiveAccountIDSequenceDB":                      5,
+	"TestBackupCommandsReadS3DB":                                          5,
+	"TestBeforeMigrateBackupOnAnOldSchemaDB":                              4,
+}
+
+type pkgChunk struct {
+	dir    string
+	pins   []pin
+	weight int
+}
+
+// Spread packages across runners after validating both complete lists. When 3+
+// shards run and apiv2-importing packages are present alongside others, shard 1
+// runs those packages alone so it restores the dedicated go-test-apiv2 cache
+// while shards 2..N never compile internal/apiv2. Remaining packages only split
+// when a single package exceeds the per-shard target weight, avoiding redundant
+// compilation of moderate packages across every runner.
 func selectShard(pins []pin, shard string) ([]pin, error) {
 	if shard == "all" {
 		return pins, nil
@@ -285,23 +351,116 @@ func selectShard(pins []pin, shard string) ([]pin, error) {
 	if errNumber != nil || errCount != nil || number < 1 || number > count {
 		return nil, fmt.Errorf("invalid shard %q: want all or index/total", shard)
 	}
-	assignment := make(map[string]int)
-	for i, dir := range packageDirs(pins, false) {
-		assignment[dir] = i % count
-	}
-	var group []pin
+	var apiv2Pins, otherPins []pin
 	for _, p := range pins {
-		if assignment[p.dir] == number-1 {
-			group = append(group, p)
-		}
-		if p.dir == "./internal/backup" || (count > 2 && p.dir == "./internal/catalog") {
-			assignment[p.dir] = (assignment[p.dir] + 1) % count
+		if isAPIV2Group(p.dir) {
+			apiv2Pins = append(apiv2Pins, p)
+		} else {
+			otherPins = append(otherPins, p)
 		}
 	}
+	dedicatedAPIV2 := count >= 3 && len(apiv2Pins) > 0 && len(otherPins) > 0
+	if dedicatedAPIV2 && number == 1 {
+		return apiv2Pins, nil
+	}
+	workerPins := pins
+	workerCount := count
+	targetWorker := number - 1
+	if dedicatedAPIV2 {
+		workerPins = otherPins
+		workerCount = count - 1
+		targetWorker = number - 2
+	}
+	buckets := packShards(workerPins, workerCount)
+	group := buckets[targetWorker]
 	if len(group) == 0 {
 		return nil, fmt.Errorf("shard %s has no tests", shard)
 	}
 	return group, nil
+}
+
+func packShards(pins []pin, workerCount int) [][]pin {
+	if workerCount <= 1 {
+		return [][]pin{slices.Clone(pins)}
+	}
+	byDir := make(map[string][]pin)
+	for _, p := range pins {
+		byDir[p.dir] = append(byDir[p.dir], p)
+	}
+	dirs := packageDirs(pins, false)
+	totalWeight := 0
+	for _, dir := range dirs {
+		totalWeight += packageWeight(dir, len(byDir[dir]))
+	}
+	avg := (totalWeight + workerCount - 1) / workerCount
+	chunkTarget := max(avg, 78)
+
+	var chunks []pkgChunk
+	for _, dir := range dirs {
+		pkgPins := byDir[dir]
+		w := packageWeight(dir, len(pkgPins))
+		n := 1
+		if w > chunkTarget && len(pkgPins) >= 2 {
+			n = min(workerCount, len(pkgPins), (w+chunkTarget-1)/chunkTarget)
+		}
+		parts := splitPinsBalanced(pkgPins, n)
+		chunkW := max(1, (w+len(parts)-1)/len(parts))
+		for _, part := range parts {
+			chunks = append(chunks, pkgChunk{dir: dir, pins: part, weight: chunkW})
+		}
+	}
+	slices.SortStableFunc(chunks, func(a, b pkgChunk) int {
+		return cmp.Compare(b.weight, a.weight)
+	})
+
+	const pkgCompileWeight = 4
+	loads := make([]int, workerCount)
+	buckets := make([][]pin, workerCount)
+	for _, ch := range chunks {
+		best := 0
+		for i := 1; i < workerCount; i++ {
+			if loads[i] < loads[best] {
+				best = i
+			}
+		}
+		buckets[best] = append(buckets[best], ch.pins...)
+		loads[best] += ch.weight + pkgCompileWeight
+	}
+	return buckets
+}
+
+func splitPinsBalanced(pins []pin, n int) [][]pin {
+	if n <= 1 || len(pins) <= 1 {
+		return [][]pin{slices.Clone(pins)}
+	}
+	if n > len(pins) {
+		n = len(pins)
+	}
+	ordered := slices.Clone(pins)
+	slices.SortStableFunc(ordered, func(a, b pin) int {
+		return cmp.Compare(slowPinWeights[b.test], slowPinWeights[a.test])
+	})
+	loads := make([]int, n)
+	parts := make([][]pin, n)
+	for _, p := range ordered {
+		w := slowPinWeights[p.test]
+		if w == 0 {
+			if p.dir == backupPackage {
+				w = 2
+			} else {
+				w = 1
+			}
+		}
+		best := 0
+		for i := 1; i < n; i++ {
+			if loads[i] < loads[best] {
+				best = i
+			}
+		}
+		parts[best] = append(parts[best], p)
+		loads[best] += w
+	}
+	return parts
 }
 
 func packageDirs(pins []pin, shared bool) []string {
@@ -317,7 +476,7 @@ func packageDirs(pins []pin, shared bool) []string {
 	// isolated databases. A caller using a shared database keeps manifest order.
 	if !shared {
 		slices.SortStableFunc(dirs, func(a, b string) int {
-			if c := cmp.Compare(packagePriority[b], packagePriority[a]); c != 0 {
+			if c := cmp.Compare(packageWeight(b, pinCounts[b]), packageWeight(a, pinCounts[a])); c != 0 {
 				return c
 			}
 			return cmp.Compare(pinCounts[b], pinCounts[a])
