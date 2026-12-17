@@ -488,8 +488,10 @@ not loaded yet, and a sender without a keyring or with an empty key gets
 A keyring can also sign a request itself (`nodeauth.RequestSigner`) instead of
 supplying a key. That is how a relay signs under a
 [relay permit](proxy-nodes.md#relay-permits), the `Silo-Relay-HMAC-SHA256`
-scheme for a proxy that holds no transcode node's key. No worker accepts that
-scheme yet.
+scheme for a proxy that holds no transcode node's key. A transcode node
+accepts that scheme on its manifest, segment, segment acknowledgement,
+progressive remux and prepared artifact routes, beside its own key's
+signature, and answers it `401` everywhere else. A proxy never accepts it.
 
 A signed request never carries the input key. The shared secret also signs
 login, profile, and stream tokens, so a copy captured from a worker link would

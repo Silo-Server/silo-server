@@ -239,8 +239,10 @@ A fourth scheme, `Silo-Relay-HMAC-SHA256`, is for a proxy that holds no node's
 key: it signs a relay with a key the core derives from the node's key for one
 short-lived permit (`nodeauth.SignRelay`, `nodeauth.VerifyRelay`, HKDF label
 `silo/relay-permit/v1`, canonical version `silo-relay-request-v1`). It is
-described in [relay permits](proxy-nodes.md#relay-permits). No node accepts it
-yet.
+described in [relay permits](proxy-nodes.md#relay-permits). A node accepts it
+only on the routes a proxy relays from: manifest, segment, segment
+acknowledgement, progressive remux and prepared artifact
+([on the transcode node](proxy-nodes.md#on-the-transcode-node)).
 
 The header is
 `Authorization: Silo-Node-HMAC-SHA256 n=<node id>,t=<unix seconds>,b=<hex body SHA-256>,sig=<hex HMAC>`;
@@ -266,8 +268,11 @@ plain-text `401`.
   shared-secret signature, and a proxy's key never answers for a transcode
   target. The node verifies with its own key in
   `transcodenode.(*Server).requireBearer`, which has no legacy-bearer branch
-  and answers `401` to everything else. Work for a node is granted to the id of
-  the key that will sign for it (`nodepool.SignedTranscodeNodeID`).
+  and answers `401` to everything else. The routes a proxy relays from sit
+  behind `requireBearerOrRelayPermit` instead, which accepts the same
+  signature or a relay permit that covers the request. Work for a node is
+  granted to the id of the key that will sign for it
+  (`nodepool.SignedTranscodeNodeID`).
 - **Node to core.** `nodecontrol.RequireNode` parses `n`, takes that node's key
   from the registry and verifies. A disabled node is accepted, since it keeps
   serving its streams; a deleted or keyless row gets `401`, logged with
@@ -1623,6 +1628,11 @@ API servers, since a rebuild's resolve answer would outgrow what a node reads.
   segments and artifacts, stop its sessions). It cannot sign for another node,
   mint a grant, verify or mint a token, or make the node read a path the core
   did not approve.
+- A relay permit and its signing key let their holder read one transport or
+  one prepared artifact from the node, and acknowledge that transport's
+  segments, until the permit lapses (at most 35 seconds after the core minted
+  it). They open no other route of the node and say nothing about the node's
+  key ([what a permit allows](proxy-nodes.md#what-a-permit-allows)).
 - A node cannot write another node's state: report fences, session keys,
   telemetry publishers and log entries are keyed by the authenticated id and
   timed by the core's clock.

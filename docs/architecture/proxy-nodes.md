@@ -735,10 +735,11 @@ node's key. A relay permit is the credential the core gives it instead: it
 lets one proxy relay one transport or one download artifact from one node, for
 at most 30 seconds, and nothing else on that node.
 
-`internal/nodeauth` implements all of it (`relay.go`, `relay_permit.go`,
-`relay_wrap.go`, `permit_signer.go`). Nothing uses it yet: the core mints no
-permit (`relay-permits` answers `501`), and no transcode node accepts the
-scheme or advertises `relay_permit_v1`.
+`internal/nodeauth` implements the scheme (`relay.go`, `relay_permit.go`,
+`relay_wrap.go`, `permit_signer.go`). A transcode node accepts it on the
+routes a proxy relays from and advertises `relay_permit_v1`
+([on the transcode node](#on-the-transcode-node)). The core mints no permit
+yet: `relay-permits` answers `501`, so no proxy holds one.
 
 ### The permit
 
@@ -869,6 +870,60 @@ node-key signature or the reverse, even with the scheme name swapped
 (`TestRelayAndExistingNodeSignaturesAreDirectionSeparated`).
 `nodeauth.IsRelayRequest` tells a receiver which of the two a request
 presents.
+
+### On the transcode node
+
+The node's routes are in two groups (`transcodenode.(*Server).router`):
+
+| Routes | Middleware | Accepts |
+|---|---|---|
+| the five relay routes of [the permit](#the-permit) (seven with `HEAD`) | `requireBearerOrRelayPermit` (`relay_auth.go`) | the node's own key, or a relay permit |
+| everything else: start, stop, prepare, delete, list, extract, measure, administer, identify, capabilities, status | `requireBearer` | the node's own key |
+
+`requireBearerOrRelayPermit` picks by the scheme of the `Authorization`
+header, and never tries the second after the first refused:
+
+- `Silo-Node-HMAC-SHA256` is checked as on every other route
+  (`nodeauth.VerifySigned`). A proxy that reads the database, and the core's
+  own relays, are served exactly as before relay permits.
+- `Silo-Relay-HMAC-SHA256` goes to `nodeauth.VerifyRelay` with the node's own
+  key and the node id that key names (`nodepool.ParseNodeKey`; the core seals
+  a key only onto the row it names, so that is the node's row id, known
+  without asking the core). Then `authorizeRelayOperation` decides the scope
+  again from what the handler acts on: the route pattern the router matched
+  must be in `relayRoutes`, and the permit must list that route's operation
+  for the transport or artifact id in the route parameter. The two tables name
+  the same routes (`TestAuthorizeRelayOperationChecksTheRoutedRequest`), so a
+  disagreement is a defect in the node, logged at most once a minute.
+
+`requireBearer` checks the node's key and nothing else, so a permit there is
+one more credential it does not know. `TestPermitCannotStartStopDeletePrepareOrAdminister`
+walks every registered route with correctly signed permit requests and
+requires a `401` from each one outside the relay routes.
+
+Every refusal is the same plain-text `401`, whichever step refused: a relay
+reads only that status as the node refusing its credential
+(`transcodeproxy.NodeRefusedRelay`), and the reason is in the node's log. The
+remux route also answers `401` for a forwarded stream token the core calls
+invalid, so the status alone does not tell a refused permit from a refused
+token.
+
+A node says it accepts permits with `relay_permit_v1` in the
+`transport_features` of its capability report, which is part of the
+capability hash, so the core reads the report of a node upgraded to accept
+them again (`TestRelayCapabilityParticipatesInCapabilityHash`). A node
+advertises it when its key names a node; `SILO_NODE_KEY` is refused at
+startup otherwise. A node from before relay permits does not know the scheme
+and answers it `401`, so permits are for nodes that advertise the feature:
+upgrade the transcode nodes first.
+
+A segment acknowledgement is signed over its generation, so
+`transcodeproxy.Acknowledge` sets `X-Silo-Transcode-Segment-Generation`
+before it signs. A node-key signature does not cover that header, so nothing
+changes between a proxy and a node on different versions. The header names
+are defined once: `transcodeproxy.GenerationHeader` is
+`nodeauth.RelayGenerationHeader`, and the header the node reads the stream
+token from is `nodeauth.RelayStreamTokenHeader`.
 
 ### On the proxy
 
