@@ -1909,9 +1909,11 @@ HDR, 4K, or transcode-policy reason — deselecting the subtitle restores playba
 
 *Subtitle policy:* `subtitle_burn_in_source_unsupported`,
 `subtitle_codec_unsupported`, `subtitle_track_invalid`,
-`subtitle_track_unavailable`. Older servers may also return
-`subtitle_unavailable_in_version`. The server now skips an alternate when it
-cannot map the selected tracks onto that version.
+`subtitle_track_unavailable`. Version fallback passes over a version when the
+selected subtitle is invalid or its downloaded subtitles can't be listed.
+Earlier servers refused such a version with `subtitle_unavailable_in_version`,
+which clients still handle. A version without an equivalent subtitle still
+plays with subtitles off (§6).
 
 *Transport and session:* `internal_error`, `session_expired`,
 `subtitle_artifact_unavailable`, `capacity_unavailable`,
@@ -2510,7 +2512,7 @@ device limit needs a lower quality; that reduction also comes from the lower
 version, transcoded to fit, rather than the 4K source at original quality.
 When no version can play the reduction, the 4K version plans as though it had
 no lower version. If that final attempt fails, its refusal replaces the
-earlier instruction to try a lower version.
+`no_alternate_version` refusal that sent playback to the lower version.
 
 The menu stays the same while the lower version plays. It
 needs HLS and transcoding enabled on the server; otherwise the menu stays as
