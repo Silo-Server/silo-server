@@ -246,8 +246,8 @@ original language and content rating lists hold trimmed values in byte order.
 These lists keep the first 1,000 distinct values in the database's collation
 after trimming. The resolution list has no cap.
 
-A scope of whole libraries and item types, for a viewer without maturity limits
-or disabled libraries, is read from a snapshot of each library's values that
+A scope of whole libraries and item types other than episodes, for a viewer
+without maturity limits or disabled libraries, is read from a snapshot of each library's values that
 the API servers keep in PostgreSQL (`internal/catalog/facet_snapshot.go`). The
 read applies the same order and limits as the live query. One server at a
 time rebuilds a library's snapshot
