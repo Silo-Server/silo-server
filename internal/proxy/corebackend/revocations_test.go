@@ -23,7 +23,7 @@ import (
 )
 
 // syncCore is a core that authorizes every grant (for session ids it holds a
-// card for and has not denied) and answers sync from what it has revoked: denied ids, revoked
+// card for) and answers sync from what it has revoked: denied ids, revoked
 // logins and replanned grants. It records every sync request.
 type syncCore struct {
 	mu        sync.Mutex
@@ -41,6 +41,10 @@ type syncCore struct {
 	// authorizeGate holds authorize calls the same way.
 	authorizeGate    chan struct{}
 	authorizeEntered chan struct{}
+	// authorizesDenied makes authorize allow a session sync denies, as a
+	// core whose cached deny lookup has not caught up does.
+	authorizesDenied bool
+	authorizeCalls   atomic.Int32
 }
 
 func newSyncCore() *syncCore {
@@ -51,6 +55,7 @@ func newSyncCore() *syncCore {
 }
 
 func (c *syncCore) AuthorizeProxyGrant(ctx context.Context, req nodecontrol.ProxyAuthorizeRequest) (*nodecontrol.ProxyAuthorizeResponse, error) {
+	c.authorizeCalls.Add(1)
 	if c.authorizeEntered != nil {
 		c.authorizeEntered <- struct{}{}
 	}
@@ -67,7 +72,7 @@ func (c *syncCore) AuthorizeProxyGrant(ctx context.Context, req nodecontrol.Prox
 	if !ok {
 		return &nodecontrol.ProxyAuthorizeResponse{Refusal: &nodecontrol.ProxyGrantRefusal{Status: http.StatusNotFound, Code: "playback_session_not_found"}}, nil
 	}
-	if c.denied[req.PlaybackSessionID] {
+	if c.denied[req.PlaybackSessionID] && !c.authorizesDenied {
 		return &nodecontrol.ProxyAuthorizeResponse{Refusal: &nodecontrol.ProxyGrantRefusal{Status: http.StatusGone, Code: "playback_session_ended"}}, nil
 	}
 	return &nodecontrol.ProxyAuthorizeResponse{

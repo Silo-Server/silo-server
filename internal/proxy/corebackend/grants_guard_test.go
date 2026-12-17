@@ -9,8 +9,17 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
+	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/proxy"
+	"github.com/Silo-Server/silo-server/internal/proxyauth/proxyauthtest"
 )
+
+// playbackCard is the fixture's grant for session, running on transport.
+func playbackCard(session, transport string) playback.RecipeCard {
+	card := proxyauthtest.Card(session, "/media/movie.mkv")
+	card.TranscodeTransportID = transport
+	return card
+}
 
 // mustRefuse authorizes and requires a refusal of status.
 func mustRefuse(t *testing.T, g *Grants, ctx context.Context, session, token string, status int) *proxy.GrantRefusal {
@@ -242,4 +251,40 @@ func TestClientAddressOfARequest(t *testing.T) {
 	if len(budget.buckets) > maxClientBuckets {
 		t.Fatalf("%d addresses counted, want at most %d", len(budget.buckets), maxClientBuckets)
 	}
+}
+
+// A session the revocation sync has denied is refused on the grant routes
+// without asking the core, and so is a grant whose own session or transport
+// it denied: the core's deny lookup is cached and fails open, so its
+// authorize can still allow what its sync has denied.
+func TestKilledSessionIsRefusedOnTheGrantRoutes(t *testing.T) {
+	core := newSyncCore()
+	core.authorizesDenied = true
+	core.cards["play-1"] = playbackCard("play-1", "transport-1")
+	core.cards["play-2"] = playbackCard("play-2", "transport-2")
+	grants := NewGrants(core, GrantsOptions{})
+	rev := NewRevocations(core, RevocationsOptions{Grants: grants})
+	grants.SetKillList(rev)
+
+	if grant, refusal := grants.AuthorizeGrant(t.Context(), "play-1", "token"); grant == nil {
+		t.Fatalf("a standing session was refused: %+v", refusal)
+	}
+	core.set(func(c *syncCore) { c.denied["play-1"], c.denied["transport-2"] = true, true })
+	// The sync learns of both: play-1 from its cached grant, transport-2
+	// from a token route's use.
+	if _, err := rev.Check(t.Context(), "play-2", "transport-2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := rev.Reconcile(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	before := core.authorizeCalls.Load()
+	refusal := mustRefuse(t, grants, t.Context(), "play-1", "token", http.StatusGone)
+	if refusal.Code != "playback_session_ended" || core.authorizeCalls.Load() != before {
+		t.Fatalf("a killed session = %+v after %d more calls, want playback_session_ended without a call", refusal, core.authorizeCalls.Load()-before)
+	}
+	// The request names a session that stands; its grant's transport does
+	// not, which only the answer shows.
+	mustRefuse(t, grants, t.Context(), "play-2", "token", http.StatusGone)
+	mustRefuse(t, grants, t.Context(), "play-2", "token", http.StatusGone)
 }

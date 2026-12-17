@@ -170,6 +170,9 @@ func NewNode(opts NodeOptions) (*Node, error) {
 		Grants:     n.Grants, Streams: n.Streams, Now: opts.Now,
 	})
 	srv.SetPlaybackAdmission(n.Revocations)
+	// The grant routes refuse what the sync has denied, as the token routes
+	// do, without waiting for the core's own (cached) deny lookup.
+	n.Grants.SetKillList(n.Revocations)
 
 	srv.SetArtifactMissCallback(NewArtifacts(opts.Core).Report)
 	srv.SetDownloadBandwidthManager(NewDownloadBandwidth(opts.Core))

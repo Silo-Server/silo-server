@@ -67,7 +67,9 @@ type GrantsOptions struct {
 // the core allows the key; no other refusal is kept, and a core that could
 // not decide (503, a transport error) answers 503 and is asked again next
 // time. Concurrent misses on one key wait for one call. Invalidate and its
-// relatives drop entries as the core revokes them (WP8).
+// relatives drop entries as the core revokes them (WP8), and a session or
+// transport the revocation sync has denied is refused here without a call
+// (SetKillList).
 //
 // A request that needs a call is held to three bounds, since it needs no
 // credential to cost one: its client address's budget of calls (429), the
@@ -86,6 +88,8 @@ type Grants struct {
 	calls   chan struct{}
 	clients clientBudget
 	refused refusals
+	// kills is the revocation sync's denied ids; nil refuses none.
+	kills KillList
 
 	mu      sync.Mutex
 	entries map[grantKey]*grantEntry
@@ -133,6 +137,29 @@ func NewGrants(core nodecontrol.ProxyCore, opts GrantsOptions) *Grants {
 	}
 }
 
+// SetKillList gives the cache the revocation sync's denied ids: a request
+// for one, and a grant that names one, is refused 410 without asking the
+// core, whose own deny lookup is cached and fails open. It must be called
+// during construction, before the first request.
+func (g *Grants) SetKillList(kills KillList) {
+	g.kills = kills
+}
+
+// killed reports whether the revocation sync has denied one of ids.
+func (g *Grants) killed(ids ...string) bool {
+	return g.kills != nil && g.kills.Killed(ids...)
+}
+
+// unlessKilled is grant, or the refusal of a grant whose own session or
+// transport the revocation sync has denied.
+func (g *Grants) unlessKilled(grant *proxy.AuthorizedGrant) (*proxy.AuthorizedGrant, *proxy.GrantRefusal) {
+	if g.killed(grant.Card.SessionID, proxyauth.TransportID(&grant.Card)) {
+		grantGuards.WithLabelValues("killed").Inc()
+		return nil, ended()
+	}
+	return grant, nil
+}
+
 func (g *Grants) now() time.Time {
 	if g.opts.Now != nil {
 		return g.opts.Now()
@@ -149,6 +176,10 @@ func (g *Grants) strict() bool {
 
 // AuthorizeGrant implements proxy.GrantAuthorizer.
 func (g *Grants) AuthorizeGrant(ctx context.Context, playbackSessionID, accessToken string) (*proxy.AuthorizedGrant, *proxy.GrantRefusal) {
+	if g.killed(playbackSessionID) {
+		grantGuards.WithLabelValues("killed").Inc()
+		return nil, ended()
+	}
 	key := grantKey{token: sha256.Sum256([]byte(accessToken)), session: playbackSessionID}
 	strict := g.strict()
 	// An allowed answer is served only when no invalidation ran between
@@ -166,7 +197,7 @@ func (g *Grants) AuthorizeGrant(ctx context.Context, playbackSessionID, accessTo
 			grant, refusal, _ = g.authorize(ctx, key, playbackSessionID, accessToken, false)
 		} else {
 			if cached, ok := g.cached(key); ok {
-				return cached, nil
+				return g.unlessKilled(cached)
 			}
 			if kept, ok := g.refused.get(key, g.now()); ok {
 				grantGuards.WithLabelValues("refused").Inc()
@@ -181,7 +212,7 @@ func (g *Grants) AuthorizeGrant(ctx context.Context, playbackSessionID, accessTo
 			return nil, refusal
 		}
 		if g.generation.Load() == arrived {
-			return grant, nil
+			return g.unlessKilled(grant)
 		}
 		if attempt > 0 {
 			grantGuards.WithLabelValues("raced").Inc()

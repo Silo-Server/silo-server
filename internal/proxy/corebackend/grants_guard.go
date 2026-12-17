@@ -12,6 +12,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/proxy"
+	"github.com/Silo-Server/silo-server/internal/proxyauth"
 )
 
 // What keeps /stream/v3 requests that need no credential from spending the
@@ -59,8 +60,15 @@ const (
 
 var grantGuards = promauto.NewCounterVec(prometheus.CounterOpts{
 	Name: "silo_proxy_grant_guard_total",
-	Help: "Header-authenticated media requests a key-only proxy answered without the core's decision, by guard: refused (a refusal answered again within the refusal cache), client_limit (the client address started too many authorize calls, 429), busy (the authorize calls in flight were at their bound, 503), raced (a revocation was applied while the decision was in flight, twice, 503).",
+	Help: "Header-authenticated media requests a key-only proxy answered without the core's decision, by guard: killed (the revocation sync had denied the session), refused (a refusal answered again within the refusal cache), client_limit (the client address started too many authorize calls, 429), busy (the authorize calls in flight were at their bound, 503), raced (a revocation was applied while the decision was in flight, twice, 503).",
 }, []string{"guard"})
+
+// KillList is the denied playback session and transport ids a revocation
+// sync holds. *Revocations implements it.
+type KillList interface {
+	// Killed reports whether one of ids is refused.
+	Killed(ids ...string) bool
+}
 
 // reusableRefusal reports whether a refusal of the core may be answered
 // again without asking: one about the token or the session that a new
@@ -236,6 +244,12 @@ func clientOf(ctx context.Context) string {
 		}
 	}
 	return addr.String()
+}
+
+// ended is the refusal of a session the revocation sync has denied, as the
+// core answers one.
+func ended() *proxy.GrantRefusal {
+	return &proxy.GrantRefusal{Status: http.StatusGone, Code: proxyauth.CodeEnded, Message: "Playback session ended"}
 }
 
 // tooMany is the refusal of a client address past its budget of calls.

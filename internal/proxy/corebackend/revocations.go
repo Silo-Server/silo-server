@@ -163,7 +163,10 @@ func (b *firstUseBatch) deniedAny(ids []identity) bool {
 	return false
 }
 
-var _ proxy.PlaybackAdmission = (*Revocations)(nil)
+var (
+	_ proxy.PlaybackAdmission = (*Revocations)(nil)
+	_ KillList                = (*Revocations)(nil)
+)
 
 // NewRevocations returns the revocation sync over core. Start Run for the
 // periodic reconcile.
@@ -233,6 +236,20 @@ func (r *Revocations) Check(ctx context.Context, sessionID, transportID string) 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.killedLocked(ids, r.now()), nil
+}
+
+// Killed implements KillList: whether one of ids is a denied id the proxy
+// still refuses.
+func (r *Revocations) Killed(ids ...string) bool {
+	now := r.now()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, id := range ids {
+		if until, ok := r.killed[id]; ok && id != "" && now.Before(until) {
+			return true
+		}
+	}
+	return false
 }
 
 func identities(sessionID, transportID string) []identity {
