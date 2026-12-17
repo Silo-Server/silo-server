@@ -10,7 +10,8 @@ import (
 )
 
 // Two versions share a trailer. The version that matches first must not fail
-// its job while the other version's pending job still carries the path.
+// its job while the other version's pending job still carries the path, and
+// must keep retrying once that job's file is gone.
 func TestSharedExtraWaitsForPendingVersionDB(t *testing.T) {
 	pool := newScannerTestPool(t)
 	ctx := t.Context()
@@ -64,6 +65,18 @@ func TestSharedExtraWaitsForPendingVersionDB(t *testing.T) {
 	}
 	if _, err := l.scanner.AttachMovieExtras(ctx, batch); err != nil {
 		t.Fatalf("attachment failed although the pending version carries the trailer: %v", err)
+	}
+	// A late version that is still unlinked keeps the owner unknown once the
+	// pending version's file disappears, and that job can no longer attach.
+	late := filepath.Join(l.root, "Film (2026)/Film (2026) - 720p.mkv")
+	if _, err := l.scanner.fileRepo.Upsert(ctx, models.MediaFile{MediaFolderID: l.folder.ID, FilePath: late, FileSize: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET missing_since = now() WHERE file_path = $1`, pending); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.scanner.AttachMovieExtras(ctx, batch); err == nil {
+		t.Fatal("a pending job whose file is gone was trusted to attach the trailer")
 	}
 	var attached bool
 	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_files WHERE file_path = $1 AND extra_id IS NOT NULL)`, path).Scan(&attached); err != nil {

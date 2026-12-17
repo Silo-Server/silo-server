@@ -676,29 +676,6 @@ func (s *Scanner) AttachMovieExtras(ctx context.Context, batch models.MovieExtra
 	return parents, ctx.Err()
 }
 
-// unclaimedExtras counts the unresolved paths no other pending movie job
-// carries. A sibling or second version still matching attaches the rest when
-// it finishes, so they must not park this movie's job.
-func (s *Scanner) unclaimedExtras(ctx context.Context, batch models.MovieExtraBatch, deferred []extraCandidate) (int, error) {
-	if len(deferred) == 0 {
-		return 0, nil
-	}
-	paths := make([]string, len(deferred))
-	for i, extra := range deferred {
-		paths[i] = extra.Path
-	}
-	var claimed int
-	err := s.fileRepo.pool.QueryRow(ctx, `
-		SELECT count(DISTINCT path)
-		FROM movie_match_queue q, unnest(q.deferred_extra_paths) AS path
-		WHERE q.media_folder_id = $1 AND q.media_file_id <> $2 AND q.state = 'pending'
-		  AND path = ANY($3::text[])`, batch.FolderID, batch.FileID, paths).Scan(&claimed)
-	if err != nil {
-		return 0, fmt.Errorf("checking other movie jobs for extras: %w", err)
-	}
-	return len(paths) - claimed, nil
-}
-
 // processExtraFiles ingests classified extras: bind to a parent item, upsert
 // the media_extras entity, and upsert the backing media_files row (probe data
 // included) with extra_id set and content/episode ids cleared. Files whose
