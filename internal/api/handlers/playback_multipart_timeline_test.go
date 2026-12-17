@@ -105,6 +105,18 @@ func TestPersistStopAndHistoryMultipartItemTimeline(t *testing.T) {
 			t.Fatalf("position %v for a missing final part", pos)
 		}
 	})
+	t.Run("playing file removed before stop with an equal copy left", func(t *testing.T) {
+		files := splitEpisodeParts()
+		files[42].MissingSince = new(time.Now())
+		// The remaining copy spans the whole part, so the timeline is unchanged.
+		same := *files[42]
+		same.ID, same.MissingSince = 43, nil
+		files[43] = &same
+		_, stop := newMultipartPersistHandler(t, files)
+		if pos, dur, completed := stop(65, 42); pos != 185 || dur != 240 || completed {
+			t.Fatalf("progress = %v/%v completed=%v, want 185/240 in progress", pos, dur, completed)
+		}
+	})
 	t.Run("shorter final version ends the presentation", func(t *testing.T) {
 		files := splitEpisodeParts()
 		shorter := *files[42]
@@ -260,6 +272,28 @@ func TestMultipartResumeChoosesVersionContainingPosition(t *testing.T) {
 		if err != nil || part == nil || part.ID != 42 || local != 90 {
 			t.Fatalf("resume at %v (err %v), want 90 on the longer second part", local, err)
 		}
+	}
+}
+
+// lowerVersionV3 reads catalog rows without probing them, so a stored zero
+// duration is unknown rather than shorter than the resume point.
+func TestMultipartLowerVersionKeepsCopyOfUnknownLength(t *testing.T) {
+	part := func(id int, resolution string, duration int) *models.MediaFile {
+		return &models.MediaFile{
+			ID: id, ContentID: "movie-1", MediaFolderID: 7, Resolution: resolution, Duration: duration,
+			PresentationKind: "multipart_movie", PresentationGroupKey: "movie", PresentationPartIndex: 2, PresentationPartTotal: 2,
+		}
+	}
+	base, lower := part(1, "2160p", 120), part(2, "1080p", 0)
+	h := &PlaybackHandler{FileVersionFetcher: testPlaybackFileVersionFetcher{byContent: map[string][]*models.MediaFile{"movie-1": {base, lower}}}}
+	settings := playback.PlannerSettingsV3{TranscodeEnabled: true}
+	req := playback.StartRequestV3{StartPosition: new(35.0)}
+	if h.lowerVersionV3(t.Context(), req, base, settings, catalog.AccessFilter{}) == nil {
+		t.Fatal("dropped the lower copy whose length is unknown")
+	}
+	lower.Duration = 30
+	if h.lowerVersionV3(t.Context(), req, base, settings, catalog.AccessFilter{}) != nil {
+		t.Fatal("offered a lower copy that ends before the resume point")
 	}
 }
 

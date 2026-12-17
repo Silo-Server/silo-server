@@ -7906,7 +7906,9 @@ func (h *PlaybackHandler) lowerVersionV3(ctx context.Context, req playback.Start
 	}
 	for _, alternate := range alternates {
 		// A part of a multi-part version falls back only to the same part.
-		if (base.PresentationPartTotal > 1 && alternate.PresentationPartIndex != base.PresentationPartIndex) || multipartSeekPastEnd(alternate, req.StartPosition) {
+		// These rows are not probed, so only a known duration can rule one out.
+		if (base.PresentationPartTotal > 1 && alternate.PresentationPartIndex != base.PresentationPartIndex) ||
+			(alternate.Duration > 0 && multipartSeekPastEnd(alternate, req.StartPosition)) {
 			continue
 		}
 		if playback.Is4KMediaFileV3(alternate) {

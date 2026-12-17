@@ -206,10 +206,6 @@ func (h *PlaybackHandler) sessionProgressFrameErr(ctx context.Context, session *
 		if err != nil {
 			return progressFrame{}, err
 		}
-		// A remaining copy may be shorter than the one that supplied the sample.
-		if playing.MissingSince != nil {
-			return progressFrame{}, errMultipartIncomplete
-		}
 		file = playing
 	}
 	duration := float64(file.Duration)
@@ -228,6 +224,12 @@ func (h *PlaybackHandler) sessionProgressFrameErr(ctx context.Context, session *
 		return progressFrame{}, err
 	}
 	placement := placeMultipartPartV3(parts, file)
+	// A copy that went missing no longer counts toward its part's length.
+	// Unless a remaining copy is as long, the item's timeline has shrunk
+	// under the sample, which could then finish the item too early.
+	if file.MissingSince != nil && placement.length < float64(file.Duration) {
+		return progressFrame{}, errMultipartIncomplete
+	}
 	thresholds.WatchedFromSeconds = placement.total
 	if placement.last {
 		thresholds.WatchedFromSeconds = placement.offset
