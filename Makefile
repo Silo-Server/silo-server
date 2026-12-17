@@ -134,7 +134,9 @@ test-go: embed-stub
 # DATABASE_URL=<url> SECRET_KEY=<32+ chars> go run ./cmd/silo/ --migrate-only.
 DB_PINS := scripts/ci/db-pins.txt
 DB_CONTRACTS := scripts/ci/db-contracts.txt
-DB_PINS_SHARD ?= all
+# Older branches ignore CI_DB_PINS_SHARD and run the full list when the
+# reusable workflow on main requests more shards than their runner supports.
+DB_PINS_SHARD ?= $(or $(CI_DB_PINS_SHARD),all)
 test-db-pins: embed-stub
 	SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL="$${SILO_SUBTITLE_STORAGE_TEST_DATABASE_URL:-$$SILO_TEST_DATABASE_URL}" \
 		go run ./scripts/ci/dbpins -list $(DB_PINS) -list $(DB_CONTRACTS) -shard "$(DB_PINS_SHARD)"

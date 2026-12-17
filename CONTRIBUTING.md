@@ -290,15 +290,22 @@ canceled, missing, or unexpectedly skipped work; only jobs excluded by the
 selection may skip. Selection tools come from the trusted reusable workflow's
 main branch.
 
-`Go test` runs the full Go suite, which owns the spec and fixture assertions.
-`Go vet`, `Go contracts`, `Go lint` and `Go router` run in parallel. Router
-recovery checks the whole tree. The contract job checks generated artifacts
-and API compatibility with `CONTRACT_GO_TESTS=0` to avoid repeating the suite's
-assertions. Local verify targets remain complete by default. Scheduled runs
-and pushes to `main` also run `Go govulncheck`. On pull requests, scheduled runs
-and manual runs, web lint and formatting run alongside the build. On pushes,
-the same job checks and uploads the frontend so retrying a failed check
-also produces a fresh bundle for the image build.
+`Go test` splits the Go suite across six shards (`internal/apiv2` split across
+two shards alongside `cmd/silo` and the other `apiv2`-importing packages,
+`internal/api/handlers`, `internal/playback`/`internal/transcodenode`/`internal/auth`,
+dependency and subprocess checks plus the remaining uncached packages and
+`queryattr -race`, and the rest of the repository), which own the spec and
+fixture assertions. `Go vet` splits Linux vet across four shards alongside
+`Go vet-darwin` and `Go contracts`; `Go lint` shards changed-line and full-tree
+linting across five shards alongside `Go router`, which also checks module
+tidiness, fork pins, and `gofmt`. Router recovery checks the whole tree. The
+contract job checks generated artifacts and API compatibility with
+`CONTRACT_GO_TESTS=0` to avoid repeating the suite's assertions. Local verify
+targets remain complete by default. Scheduled runs and pushes to `main` also
+run `Go govulncheck`. Seven runners share `Web test` on all runs. On pull
+requests, scheduled runs and manual runs, web lint and formatting run alongside
+the build. On pushes, the same job checks and uploads the frontend so retrying a
+failed check also produces a fresh bundle for the image build.
 
 `Go integration` runs its race tests against a PostgreSQL 17 database
 for the Watch Party, history import, and marker claim migration tests, and a
@@ -312,12 +319,14 @@ stale.
 
 `make test-go` has no database, so every DB-backed test in it skips. The
 `Go DB pins` jobs read both [query budgets](scripts/ci/db-pins.txt) and
-[database contracts](scripts/ci/db-contracts.txt). They divide the packages
-between two runners. Both runners share the backup test load, alternating
-tests in manifest order. Each package uses its own copy of the migrated database.
-Run `make test-db-pins` for both lists locally or add `DB_PINS_SHARD=1/2` or
-`DB_PINS_SHARD=2/2` to reproduce one shard. A missing, skipped or failing test in
-either list fails the job. A test that pins a statement count or query plan
+[database contracts](scripts/ci/db-contracts.txt). Twelve runners share the
+work: shard 1 runs the `internal/apiv2`-dependent packages, and shards 2
+through 12 balance the remaining packages while only splitting the largest
+packages (`backup` and `catalog`). Each package compiles once per shard and
+runs its tests against cloned copies of the migrated database.
+Run `make test-db-pins` for both lists locally or add `DB_PINS_SHARD=1/12`
+through `DB_PINS_SHARD=12/12` to reproduce one shard. A missing, skipped or failing
+test in either list fails the job. A test that pins a statement count or query plan
 belongs in the budget list, added in the same change. Run this target when you
 change database or query code or add a pin. It needs a disposable, migrated
 database that nothing else is connected to (`go run ./scripts/ci/dbpins -shared`

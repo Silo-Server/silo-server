@@ -4610,21 +4610,21 @@ func main() {
 				fileFetcher = deps.FileRepo
 			}
 
-			detailSvc := newCompatDetailService(&deps, itemRepo, episodeRepo, seasonRepo, personRepo, fileFetcher, userStoreProvider)
-
 			compatDeps.BrowseRepo = browseRepo
 			compatDeps.ItemRepo = itemRepo
 			compatDeps.SeasonRepo = seasonRepo
 			compatDeps.EpisodeRepo = episodeRepo
 			compatDeps.ProviderIDRepo = providerIDRepo
 			compatDeps.StableIdentityResolver = watchstate.NewStableIdentityResolver(itemRepo, episodeRepo, providerIDRepo)
-			compatDeps.DetailSvc = detailSvc
 			compatDeps.FolderRepo = folderRepo
 			compatDeps.SessionMgr = sessionMgr
 			if deps.MarkerPopulation != nil {
 				compatDeps.MarkerPopulation = deps.MarkerPopulation
 			}
 			compatDeps.UserStoreProvider = userStoreProvider
+			compatDeps.PersonRepo = personRepo
+			compatDeps.DetailSvc = newCompatDetailService(&compatDeps, fileFetcher, deps.ProbeEnsurer,
+				deps.ChapterThumbnailQueuer, deps.TrickplayReader, deps.ImageResolver)
 			compatDeps.WatchCompletionObserver = deps.WatchCompletionObserver
 			if eventsHub != nil {
 				compatDeps.UserStateEvents = eventsHub
@@ -4644,7 +4644,6 @@ func main() {
 			// API reads it, so Jellyfin clients get the Rotten Tomatoes
 			// critic score only while that source is shown.
 			compatDeps.RatingSources = deps.RatingSources
-			compatDeps.PersonRepo = personRepo
 			if deps.CollectionService != nil {
 				compatDeps.CollectionPosters = deps.CollectionService
 			}

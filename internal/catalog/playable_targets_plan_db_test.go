@@ -108,14 +108,9 @@ func (p playableTargetPlan) progressRows() float64 {
 
 // explainPlayableTargetPlan runs EXPLAIN ANALYZE on the generic plan the
 // resolver keeps for its statement.
-func explainPlayableTargetPlan(t *testing.T, pool *pgxpool.Pool, query string, args []any) []byte {
+func explainPlayableTargetPlan(t *testing.T, conn *pgx.Conn, query string, args []any) []byte {
 	t.Helper()
 	ctx := t.Context()
-	conn, err := pool.Acquire(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Release()
 	if _, err := conn.Exec(ctx, "SET plan_cache_mode = force_generic_plan; PREPARE playable_target_plan AS "+query); err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +137,12 @@ func explainPlayableTargetPlan(t *testing.T, pool *pgxpool.Pool, query string, a
 // its single plan.
 func explainOnePlayableTargetPlan(t *testing.T, pool *pgxpool.Pool, capture *playableTargetSQLCapture, label string) (playableTargetPlan, []byte) {
 	t.Helper()
-	raw := explainPlayableTargetPlan(t, pool, capture.query, capture.args)
+	conn, err := pool.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	raw := explainPlayableTargetPlan(t, conn.Conn(), capture.query, capture.args)
 	var documents []struct {
 		Plan playableTargetPlan `json:"Plan"`
 	}
