@@ -378,6 +378,17 @@ func TestSubtitleTrackFacts(t *testing.T) {
 	if repo.fileTrackCalls != 1 {
 		t.Fatalf("%d lookups for one plan", repo.fileTrackCalls)
 	}
+	// A track kept before the scanner recorded its ID keeps its facts once
+	// the ID is recorded: the kept row serves it, so nothing reads it again.
+	repo.mu.Lock()
+	for key, kept := range repo.tracks {
+		kept.ContainerTrackID = ""
+		repo.tracks[key] = kept
+	}
+	repo.mu.Unlock()
+	if got := s.SubtitleTrackFacts(t.Context(), file).OverrideTags(file, file.SubtitleTracks[0]); got != playback.SubtitleFactYesV3 {
+		t.Fatalf("facts of a track kept without an ID: %v", got)
+	}
 	changed := *file
 	changed.FileSize++
 	if got := s.SubtitleTrackFacts(t.Context(), &changed).OverrideTags(&changed, changed.SubtitleTracks[0]); got != playback.SubtitleFactUnknownV3 {

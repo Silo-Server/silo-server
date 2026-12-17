@@ -54,7 +54,7 @@ func (f *fileFacts) OverrideTags(file *models.MediaFile, track models.SubtitleTr
 	}
 	f.once.Do(f.load)
 	t, ok := f.tracks[track.Index]
-	if !ok || t.HasOverrideTags == nil || t.ContainerTrackID != track.ContainerTrackID ||
+	if !ok || t.HasOverrideTags == nil || !t.namesTrack(track.ContainerTrackID) ||
 		codecFamily(t.Codec) != codecFamily(track.Codec) || t.SourceSize != file.FileSize ||
 		!models.NormalizeFileModifiedAt(time.Unix(0, t.SourceModTime)).Equal(models.NormalizeFileModifiedAt(*file.FileModifiedAt)) {
 		return playback.SubtitleFactUnknownV3
