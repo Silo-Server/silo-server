@@ -1481,13 +1481,17 @@ func (s *Server) proxyToTranscodeNode(w http.ResponseWriter, r *http.Request, cl
 		writeRelayPrepareError(w, r, err, "transcode node unavailable")
 		return
 	}
+	// A revocation ends the call to the node by cancelling it, never by
+	// closing its body under the copy that reads it (see below).
+	relayCtx, cancelRelay := context.WithCancel(r.Context())
+	defer cancelRelay()
 	relay := func(prepared PreparedRelay) (*http.Response, string, error) {
 		nodeURL := prepared.NodeURL
 		targetURL := nodeURL + path
 		if rawQuery := r.URL.RawQuery; rawQuery != "" {
 			targetURL = fmt.Sprintf("%s?%s", targetURL, rawQuery)
 		}
-		req, err := http.NewRequestWithContext(r.Context(), method, targetURL, nil)
+		req, err := http.NewRequestWithContext(relayCtx, method, targetURL, nil)
 		if err != nil {
 			return nil, targetURL, fmt.Errorf("%w: %w", errBuildNodeRequest, err)
 		}
@@ -1590,12 +1594,14 @@ func (s *Server) proxyToTranscodeNode(w http.ResponseWriter, r *http.Request, cl
 	}
 	// A relayed progressive remux is one response for the rest of the title.
 	// A revocation breaks both ends of the copy, which then fails like any
-	// other relay that ended short.
+	// other relay that ended short. The node's side is cancelled rather than
+	// closed: the body belongs to the goroutine reading it, and closing it
+	// from the cut's goroutine raced its liveness watch.
 	revoked, releaseRevoked := s.watchOpenStream(r, claims)
 	defer releaseRevoked()
 	stopRevoked := playback.OnAbort(revoked, func() {
 		_ = sw.Abort()
-		_ = resp.Body.Close()
+		cancelRelay()
 	})
 	// Deferred for the panic below, which ends a relay that broke off.
 	defer stopRevoked()
