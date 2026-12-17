@@ -252,15 +252,17 @@ type attemptRun struct {
 // codec decides how their keyframes are decoded (see keyframeSkipFor and
 // keyframeLowDelayFor).
 //
-// An empty H.264 list or a list that lost keyframes to duplicate picture
-// order counts is read again as a window. One decoder serves every
-// entry of a list, and nothing resets it between them: an HEVC CRA keyframe
-// after a jump takes a picture order count derived from the previous
-// sample's, and when that count matches a picture still in the decoder's
-// buffer, the decoder drops the keyframe ("Duplicate POC in a sequence").
-// Open-GOP encodes then lose most of their samples on every run. A window
-// decodes its keyframes in order, so their counts stay consistent.
-// Other empty lists still fail.
+// Sheets read through a list that comes back empty are read again as a
+// window when the decoder dropped keyframes as duplicates, or when the video
+// is H.264. One decoder serves every entry of a list, and nothing resets it
+// between them: an HEVC CRA keyframe after a jump takes a picture order
+// count derived from the previous sample's, and when that count matches a
+// picture still in the decoder's buffer, the decoder drops the keyframe
+// ("Duplicate POC in a sequence"). Open-GOP encodes then lose most of their
+// samples on every run. A window decodes its keyframes in order, so their
+// counts stay consistent. An H.264 decoder that skips every non-keyframe
+// can also lose open-GOP keyframes, whose leading B-frames it skipped,
+// without logging anything. Other empty lists still fail.
 func (a attemptRun) samples(req Request) (Result, *AttemptError) {
 	var listFailure *AttemptError
 	window := sampledWindow(req.Samples.Seconds)
@@ -301,8 +303,10 @@ func (a attemptRun) samples(req Request) (Result, *AttemptError) {
 			if failure == nil || failure.Reason != ReasonEmpty {
 				return result, failure
 			}
-			// H.264 can silently discard keyframes when reference pictures
-			// are skipped. A keyframes-only window loses the same frames.
+			// H.264 can lose open-GOP keyframes without a message (see
+			// above), and a keyframes-only window loses the same ones, so
+			// the window decodes the reference pictures and checks what it
+			// decoded against the packets it read (verifyKeyframes).
 			if !loggedDrop && header.info.VideoCodec != "h264" {
 				return result, failure
 			}

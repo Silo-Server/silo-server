@@ -68,6 +68,14 @@ const maxQueuedFrameBytes = 64 << 20
 // time and its decoded frame's, which keyframes seconds apart never reach.
 const keyframeMatchSeconds = 0.01
 
+// maxVideoGapSeconds is the longest stretch without a video packet that a
+// verified window (sheetAssembler.verifyKeyframes) accepts around a sample.
+// Video carries several packets a second, so a longer stretch is data the
+// file lacks, such as a zeroed region the demuxer skipped. A sample inside
+// it shows the last keyframe before it, and no keyframe packet in the
+// timing file reveals that.
+const maxVideoGapSeconds = 2.0
+
 // maxDroppedKeyframeShare replaces maxFilledShare for a window whose
 // decoder dropped keyframes over skipped pictures (see droppedKeyframe):
 // such a file is whole, and a sample showing the keyframe a few seconds
@@ -147,16 +155,20 @@ type sheetAssembler struct {
 	// goes on after its video ends, which a truncated file does not, so they
 	// show the last frame like a gap in the video does.
 	audioEnd float64
-	// A window whose decoder dropped keyframes (see droppedKeyframe) gives
-	// the samples after each dropped keyframe an earlier one. The times of
-	// the frames decoded and of the keyframe packets read find those
-	// samples, which then count as filled. A keyframe packet without a time
-	// leaves them unknown (untimedKey).
+	// A window whose decoder dropped keyframes (see droppedKeyframe), or
+	// that may have lost them without a message (verifyKeyframes, see
+	// Window), gives the samples after each lost keyframe an earlier one.
+	// The times of the frames decoded and of the keyframe packets read find
+	// those samples, which then count as filled. A keyframe packet without a
+	// time leaves them unknown (untimedKey). A verified window also counts
+	// the samples inside a stretch without video packets (videoTimes, see
+	// maxVideoGapSeconds).
 	verifyKeyframes  bool
 	droppedKeyframes bool
 	untimedKey       bool
 	frameTimes       []float64
 	keyTimes         []float64
+	videoTimes       []float64
 
 	open      map[int]*sheetCanvas
 	finalized int
@@ -240,7 +252,6 @@ func (a *sheetAssembler) Write(p []byte) (int, error) {
 func (a *sheetAssembler) line(line string) {
 	if droppedKeyframe(line) {
 		a.mu.Lock()
-		a.verifyKeyframes = true
 		a.droppedKeyframes = true
 		a.mu.Unlock()
 		return
@@ -371,8 +382,13 @@ func (a *sheetAssembler) packetLine(line string) {
 	if !video {
 		return
 	}
+	at := a.offset + float64(pts)*timeBase
+	timed := hasPTS && finite(at)
+	if timed && a.verifyKeyframes {
+		a.videoTimes = append(a.videoTimes, at)
+	}
 	if packetIsKey(fields[5]) {
-		if at := a.offset + float64(pts)*timeBase; hasPTS && finite(at) {
+		if timed {
 			a.keyTimes = append(a.keyTimes, at)
 		} else {
 			a.untimedKey = true
@@ -394,13 +410,15 @@ func packetIsKey(rest string) bool {
 }
 
 // staleSamples counts the samples that hold a frame but not their own
-// keyframe, the last keyframe packet at or before the sample. A sample
+// keyframe, the last keyframe packet at or before the sample, and in a
+// verified window those inside a stretch without video packets. A sample
 // without any frame is counted when its sheet is finalized.
 func (a *sheetAssembler) staleSamples() int {
 	keys := slices.Clone(a.keyTimes)
 	slices.Sort(keys)
 	frames := slices.Clone(a.frameTimes)
 	slices.Sort(frames)
+	slices.Sort(a.videoTimes)
 	stale, next := 0, 0
 	for cell, at := range a.times {
 		for next < len(keys) && keys[next] <= at+sampleMatchSeconds {
@@ -411,11 +429,32 @@ func (a *sheetAssembler) staleSamples() int {
 		}
 		key := keys[next-1]
 		i, _ := slices.BinarySearch(frames, key-keyframeMatchSeconds)
-		if i == len(frames) || frames[i] > key+keyframeMatchSeconds {
+		if i == len(frames) || frames[i] > key+keyframeMatchSeconds || a.inVideoGap(at) {
 			stale++
 		}
 	}
 	return stale
+}
+
+// inVideoGap reports whether a verified window's video packets around at,
+// the last at or before it and the next or else the video's end, lie more
+// than maxVideoGapSeconds apart. videoTimes must be sorted.
+func (a *sheetAssembler) inVideoGap(at float64) bool {
+	if !a.verifyKeyframes {
+		return false
+	}
+	i, _ := slices.BinarySearch(a.videoTimes, at+sampleMatchSeconds)
+	for i < len(a.videoTimes) && a.videoTimes[i] <= at+sampleMatchSeconds {
+		i++
+	}
+	if i == 0 {
+		return true
+	}
+	next := a.packetEnd
+	if i < len(a.videoTimes) {
+		next = a.videoTimes[i]
+	}
+	return next-a.videoTimes[i-1] > maxVideoGapSeconds
 }
 
 // packetTimestamp parses a framecrc DTS or PTS field. framecrc prints
@@ -606,7 +645,7 @@ func (a *sheetAssembler) close() *AttemptError {
 			return fail(ReasonOutput, errors.New("ffmpeg reported no usable packet timing for the sampled window"))
 		}
 		a.assignWindow(max(a.packetEnd, a.audioEnd) + sampleMatchSeconds)
-		if a.verifyKeyframes {
+		if a.verifyKeyframes || a.droppedKeyframes {
 			a.filled += a.staleSamples()
 		}
 	}
@@ -623,8 +662,13 @@ func (a *sheetAssembler) finish() ([]Sheet, SheetFrames, *AttemptError) {
 	if a.decoded == 0 {
 		return fail(ReasonEmpty, errors.New("ffmpeg decoded no frame for any sample"))
 	}
-	if a.verifyKeyframes && a.untimedKey && !a.sampled {
-		return fail(ReasonEmpty, errors.New("cannot verify a window with an untimed keyframe packet"))
+	if a.untimedKey && !a.sampled {
+		switch {
+		case a.droppedKeyframes:
+			return fail(ReasonEmpty, errors.New("ffmpeg dropped keyframes in a window with an untimed keyframe packet"))
+		case a.verifyKeyframes:
+			return fail(ReasonEmpty, errors.New("cannot verify a window with an untimed keyframe packet"))
+		}
 	}
 	sheets := (len(a.times) + a.perSheet - 1) / a.perSheet
 	a.finalizeThrough(sheets)

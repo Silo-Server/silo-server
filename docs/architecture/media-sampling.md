@@ -551,13 +551,21 @@ must use the returned height and reject chunks whose geometry differs.
   containers use, which decodes keyframes in order and keeps the counts
   consistent, at the cost of reading the whole span. An H.264 list goes
   straight to the reference-picture window below, since a keyframes-only
-  window discards the same keyframes. This can happen without a decoder
-  warning on interlaced H.264. In that case the replacement window checks
-  decoded frames against keyframe packet times. Stale samples identified
-  by those times count toward the normal 10 % fill limit unless the decoder
-  reports a drop. Even damaged inputs can incur this extra read. The silent
-  retry applies to list failures only, not to direct window reads.
-  Other codecs still require a dropped-keyframe message for the extra read.
+  window discards the same keyframes. An H.264 list can also lose its
+  keyframes without any message. In synthetic open-GOP encodes whose
+  keyframes have leading B-frames, interlaced or not, a continuous
+  `-skip_frame:v nokey` read decoded 3 of 200 keyframes, and `noref` with
+  `select=key` decoded all of them; closed-GOP encodes, and open-GOP ones
+  without B-frames, decoded every keyframe either way. So any H.264 list
+  that fails as `empty` takes the reference-picture window, which checks
+  its own result: a sample whose keyframe packet did not decode, or that
+  lies in a stretch of more than 2 seconds without video packets (the
+  demuxer skipping a zeroed region of a damaged file), counts as filled,
+  against the normal 10 % limit unless the decoder reports a drop, and a
+  keyframe packet without a time fails the window, since it leaves those
+  samples unknown. A damaged H.264 file therefore still fails, after one
+  extra read of the failing chunk's span. Direct window reads and other
+  codecs still need a dropped-keyframe message for an extra read.
 - Skipped pictures do not advance the decoder's count, so keyframes a whole
   count cycle apart (256 pictures with the common 8-bit count) collide in a
   keyframes-only window too, and H.264 windows discard keyframes as lists
